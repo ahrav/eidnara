@@ -258,10 +258,10 @@ Fault/timing angle: none; single snapshot.
 Required faults and enabling state: decisions in two domains at one snapshot;
 a corrupt or oversize payload in the other domain.
 Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain-and-kind-in-sql.md).
-Read `admission.rs:3845-3856` (`ids_predicate`) and `:3291-3336`.
+Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:6635-6651`. Status unaudited.
+in-module `admission.rs:7243-7259`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -290,11 +290,11 @@ the filtered read; equivalently the filtered set is a superset of the
 algebra's match set. `always` because a dropped matching row is a silent
 cross-project omission on every read.
 Fault/timing angle: redaction placeholders decode to `Uncertain`; the filter
-must keep them (`admission.rs:3834-3841`).
+must keep them (`admission.rs:3914-3921`).
 Required faults and enabling state: scopes with no term, with a non-exact
 operator, with a redacted value; a redacted filter value; a NULL scope row.
 Confidence: high - [evidence](evidence/p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict.md).
-Read `admission.rs:3938-3952` (the `WHERE` tail) and `project.rs:207-220`.
+Read `admission.rs:4114-4121` (the `WHERE` tail) and `project.rs:207-220`.
 Existing check: `a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain`.
 Status unaudited.
 Re-exercised by #1167: the pass applies the SQL prefilter and then
@@ -308,7 +308,7 @@ and rows with no scope (D5); a prefilter that dropped uncertain rows would
 hide same-project decisions from the candidate set.
 Open questions:
 - D5: the daemon `ScopeFilter::matches` returns `false` for a `None` scope
-  (`project.rs:212-214`) while the SQL keeps NULL scopes (`admission.rs:3949`). Is a
+  (`project.rs:212-214`) while the SQL keeps NULL scopes (`admission.rs:4057`). Is a
   decision with no scope ever written in the `memory` domain at HEAD?
   (partial: `ProjectBinding::scope_spec` always attaches a scope for
   route-written rows; other writers not audited)
@@ -328,7 +328,7 @@ Exercised: yes - on the `newest_page` path,
 over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2080`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:1088` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs:1120` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
 `crates/daemon/src/lib.rs:39341` puts over-budget payloads through
 `read_visible`.
@@ -375,7 +375,7 @@ cursor under the row cap,
 (`:7273`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:7414`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1088`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs:1120`). The route tests' over-cap
 and over-budget reads carry no `object_ids`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -394,7 +394,7 @@ Reachability: default-production - any in-process `DomainDecisions` read
 through `read_visible` (`read.rs:472-477`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1088` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1120` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -402,7 +402,7 @@ value is not asserted.
 Guarantee: the situation "the Kernel returned more rows than the daemon
 keeps" is reachable at HEAD: `visible_domain_decisions_as_of_in_scope` has
 no `max_rows`, `max_bytes`, or `EvalBudget` parameter and materializes every
-matching row (`admission.rs:3323-3328`); the only bounds are the daemon's,
+matching row (`admission.rs:3406-3411`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
@@ -416,10 +416,10 @@ Fault/timing angle: none; a large project is the enabling state.
 Required faults and enabling state: at least 8193 visible same-project
 `memory` decisions at one snapshot.
 Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound.md).
-Read the signature at `admission.rs:3278-3287` and `visible_selected_as_of`.
+Read the signature at `admission.rs:3304-3313` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1088`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs:1120`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:1958`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
@@ -431,7 +431,7 @@ Impact: the plan's R2 reads the whole scope-filtered domain per pass; the
 work is unbounded in project size at the Kernel layer (plan OQ5-1). A P5
 design that assumes the domain read is bounded is unsound at HEAD; the read
 with row and payload arguments, `visible_chunk_as_of_in_scope`
-(`admission.rs:3249-3276`), has no domain selection.
+(`admission.rs:3275-3302`), has no domain selection.
 Open questions:
 - OQ5-1 (plan): add a budgeted or bounded variant, or read ids then page.
   (needs human input)
@@ -894,7 +894,7 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:422-481`.
+Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:441-481`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:448-463+`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -912,7 +912,7 @@ joined the family after `3a3b916b7`: it reads the Kernel alone and has no
 `disabled` terminal (`host-wire-protocol.md:855`); this record does not
 cover it.
 Open questions:
-- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:468`, `:474-477`) but the doc at
+- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:487`, `:493-496`) but the doc at
   `host-wire-protocol.md:829` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 

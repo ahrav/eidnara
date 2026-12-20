@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`POLICY_REVISION` (`crates/kernel/src/admission.rs:20`) names the policy. `policy_revision_matches_policy_content` (`:5931`) and `the_served_fold_is_under_the_serving_digest` (`:5900`) hash the regions between `policy-digest` markers. `newer_policy_revision_fails_closed_while_older_still_serves` (`crates/kernel/tests/kernel_admission.rs:3371`) covers a stored row at a newer revision. This ticket leaves `evaluate_admission` untouched.
+`POLICY_REVISION` (`crates/kernel/src/admission.rs:20`) names the policy. `policy_revision_matches_policy_content` (`:6011`) and `the_served_fold_is_under_the_serving_digest` (`:5980`) hash the regions between `policy-digest` markers. `newer_policy_revision_fails_closed_while_older_still_serves` (`crates/kernel/tests/kernel_admission.rs:3371`) covers a stored row at a newer revision. This ticket leaves `evaluate_admission` untouched.
 
 ## Failure scenario
 

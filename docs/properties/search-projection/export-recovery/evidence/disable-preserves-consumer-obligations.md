@@ -24,7 +24,7 @@ lagging. D R6 is a lead; its prose is not imported as an implemented contract.
 - `crates/kernel/src/outbox.rs:578-588` refuses prune when no consumers remain.
   Removing one consumer changes the minimum; removing the last does not create
   an unconstrained pruning horizon.
-- `crates/kernel/src/facts.rs:203-223` counts published positions after the
+- `crates/kernel/src/facts.rs:233-253` counts published positions after the
   minimum checkpoint and ages all unconsumed rows, including unpublished rows.
 - `crates/daemon/src/kernel_routes/serving.rs:41-52` judges no-consumer gated
   reads unavailable; the daemon's canonical memory tip read takes no serving

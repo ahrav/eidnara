@@ -612,7 +612,7 @@ the kernel. Five adjacent observations, not disagreements:
 [tmp-sweep]: ../../../../../crates/kernel/src/cas/mod.rs#L486-L512
 [recover]: ../../../../../crates/kernel/src/open.rs#L419-L422
 [lock-writer]: ../../../../../crates/kernel/src/open.rs#L433-L442
-[facts]: ../../../../../crates/kernel/src/facts.rs#L144-L164
+[facts]: ../../../../../crates/kernel/src/facts.rs#L192-L212
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L190-L211
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L237
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424

@@ -322,7 +322,7 @@ Confidence: high -
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
 (`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:544`).
+(`crates/daemon/src/kernel_routes/read.rs:573`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions
@@ -415,10 +415,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs:4686`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs:4559`).
+(`crates/kernel/src/admission.rs:4930`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:4639`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs:5445`);
+(`crates/kernel/src/admission.rs:5525`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -476,7 +476,7 @@ its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs:5775`). Status: unaudited.
+(`crates/kernel/src/admission.rs:5855`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -783,7 +783,7 @@ Required faults and enabling state: An observational route and an ordinary route
 bound to one project.
 Confidence: high -
 [evidence](evidence/uo-review-reads-authorize-by-bearer-and-project-binding-not-owner.md).
-`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:422`);
+`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:441`);
 `bind_review` (`crates/daemon/src/memory_reviewer/wire.rs:203`);
 `crates/daemon/src/lib.rs:280`.
 Existing check:

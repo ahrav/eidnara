@@ -14,20 +14,20 @@ resource boundaries, vacuity.
 
 ## Evidence trail
 
-- `crates/kernel/src/admission.rs:3278-3287`: signature `(surface,
+- `crates/kernel/src/admission.rs:3409-3415`: signature `(surface,
   requested: i64, domain_id: &str, scope: Option<ScopeTermFilter>) ->
   Result<VisibleAsOf, KernelError>`. No `max_rows`, no `max_bytes`, no
   `EvalBudget`.
-- `admission.rs:3315-3340` `visible_selected_as_of`: `served_rows(..)?
+- `admission.rs:3443-3465` `visible_selected_as_of`: `served_rows(..)?
   .into_iter().filter_map(..).collect()` into `Vec<VisibleRow>`, then
   `sort_unstable_by`. Every matching row is materialized.
-- `admission.rs:3587-3605` `served_rows`: `served_classes_selected(..)?
+- `admission.rs:3667-3685` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
 - `crates/kernel/src/open.rs:595-607` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
-- Daemon: `read.rs:480-481`, in `read_visible_page`, applies `NewestRows`
+- Daemon: `read.rs:528-529`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
-  loop at `:481` with no intermediate binding, so the observable is the
+  loop at `:529` with no intermediate binding, so the observable is the
   Kernel API's return value. The caller is the domain arm at `:472-477`,
   which `read_visible_within` reaches for the capture read of the `memory`
   domain. `domain_decisions_in_serving_order` (`:404-432`) calls the API for
@@ -37,10 +37,10 @@ resource boundaries, vacuity.
   `visible_as_of_in_scope` (`read.rs:469-471`). A request with none reads
   `visible_chunk_as_of_in_scope` (`read.rs:310-319`), which ends a chunk at
   the first commit boundary that holds `min_rows` rows or passes
-  `payload_budget` bytes (`admission.rs:3244-3276`).
+  `payload_budget` bytes (`admission.rs:3277-3326`).
 - The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
-  response. `crates/daemon/src/kernel_routes/read.rs:1088`
+  response. `crates/daemon/src/kernel_routes/read.rs:1120`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193
   same-project `memory` decisions through the domain read by way of
   `read_visible` and observes the daemon's `truncated` flag; the Kernel-side
@@ -67,7 +67,7 @@ None; the cost is in the read itself.
 
 - At least 8193 visible same-project `memory` decisions at one snapshot.
 - Inside an over-cap fixture of `memory` decisions
-  (`crates/daemon/src/kernel_routes/read.rs:1088` builds one), call the Kernel API
+  (`crates/daemon/src/kernel_routes/read.rs:1120` builds one), call the Kernel API
   directly and record `rows.len()` on its return value; assert
   `sometimes(len > MAX_READ_ROWS)` across the campaign. No production marker
   is needed.
@@ -79,15 +79,15 @@ None; the cost is in the read itself.
 
 - Sources examined: `slice/read.rs:126-220` (`decision_page_within_budget`),
   `:236-243` (`decisions_for_objects_as_of_within_budget`),
-  `claim_facts.rs:240-257`, `admission.rs:3220-3242`
-  (`visible_as_of_in_scope` with `ids`), `admission.rs:3244-3276`
+  `claim_facts.rs:240-257`, `admission.rs:3227-3243`
+  (`visible_as_of_in_scope` with `ids`), `admission.rs:3277-3326`
   (`visible_chunk_as_of_in_scope`).
 - Findings: the page API is store-wide (no domain or scope predicate) and its
   budget bounds only the reader wait (D2). The `ids` variant of
   `visible_as_of_in_scope` narrows before SQL but needs the ids first.
   `visible_chunk_as_of_in_scope` takes a row count, a payload budget, and the
   scope prefilter, but its statement selects every object kind and domain
-  (`admission.rs:3857-3858`). No bounded, domain- and scope-filtered read
+  (`admission.rs:3937-3938`). No bounded, domain- and scope-filtered read
   exists.
 - Missing evidence: the P5 author's choice between adding a bounded variant
   and accepting a page-then-filter design.

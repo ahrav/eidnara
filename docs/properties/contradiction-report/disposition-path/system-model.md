@@ -36,7 +36,7 @@ the difference noted.
   HEAD. The arm carries no `#[cfg]` attribute, so the route is reachable in
   a default build.
 - `kernel_request` binds the route scope from the channel's management
-  binding and the body's `project_root` (`kernel_routes/mod.rs:422-448`),
+  binding and the body's `project_root` (`kernel_routes/mod.rs:441-467`),
   then strips `method, kind, session_id, project_root` before strict
   parsing (`mod.rs:465-478`). The session id reaches the daemon only
   through the channel binding; no body field or commit-log column carries
@@ -70,14 +70,14 @@ the difference noted.
 - `commit_log` columns: `commit_seq, transaction_id, writer_epoch,
   producer, operation_key, request_digest, recorded_at, actor, cause`
   (`crates/kernel/src/schema.rs:26`); INSERT at
-  `crates/kernel/src/envelope.rs:1484-1499`. Append-only triggers. No
+  `crates/kernel/src/envelope.rs:1617-1633`. Append-only triggers. No
   `session_id`, no `source_kind` column.
 - `operation_receipts` keyed `UNIQUE(producer, operation_key)` with
   `request_digest` and `result_payload` (`schema.rs:42`);
-  `stored_receipt` (`envelope.rs:1426-1456`) replays on equal digest and
+  `stored_receipt` (`envelope.rs:1558-1590`) replays on equal digest and
   returns `Conflict` on a different digest. The lookup runs before the
   operation inside the writer transaction
-  (`envelope.rs:1472-1481`).
+  (`envelope.rs:1606-1614`).
 - `admission_decisions` (`schema.rs:164`): `source_kind`/`source_id` are
   the subject's (`load_subject_facts`, `admission.rs:2207-2246`),
   `source_class`/`taint_class` are what the request carried,
@@ -86,11 +86,11 @@ the difference noted.
   `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1035`.
 - `evidence_meta` (`schema.rs:139`): live means `invalidated_commit_seq IS
   NULL`. The table has no `scope_id` column.
-- `object_state_sql` (`envelope.rs:1962-1976`) reads `scope_id` as
+- `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
   `COALESCE(dec.scope_id, obs.scope_id)`, so any object that is not a
   decision or observation has `scope_id = None`. `load_object_state`
-  (`envelope.rs:1989-2004`) carries the doc comment at
-  `envelope.rs:1987-1988` (shared-facts cites "~1870").
+  (`envelope.rs:1975-1990`) carries the doc comment at
+  `envelope.rs:1973-1974` (shared-facts cites "~1870").
 - `ScopeFilter::matches` returns `Ok(false)` for `scope_id = None`
   (`kernel_routes/project.rs:199-206`), so `scoped_object_state`
   (`commit.rs:682-697`) answers `NotFound` for every evidence object id.
@@ -108,7 +108,7 @@ the difference noted.
 ## Lens: concurrency model
 
 - One exclusive writer transaction per commit (`TransactionBehavior::
-  Immediate`, `envelope.rs:1459-1469`); `deadline_ms` bounds writer
+  Immediate`, `envelope.rs:1445-1455`); `deadline_ms` bounds writer
   acquisition only, operation count bounds the hold (`commit.rs:91-93`).
 - Within an envelope, `admission_latest` caches each subject's newest
   decision so a later operation on the same object sees the earlier one as
@@ -136,7 +136,7 @@ the difference noted.
 - Plan P4 R4: "the report never raises maturity or relaxes a disposition;
   Active to Disputed needs no approval and lands regardless of source
   class". Code: `event_effect` returns `(current, Some(Disputed), Deny)`
-  for MarkDisputed (`admission.rs:4237`); `historical = current.max(target)`
+  for MarkDisputed (`admission.rs:4317`); `historical = current.max(target)`
   with `target == current` (`admission.rs:352-353`); approval is required
   only when `relaxes_disposition` (`:337-346`); the class check compares
   the request to the prior (`:284-289`) and the route sends the prior's
@@ -153,7 +153,7 @@ the difference noted.
   evidence field and `deny_unknown_fields` refused one. Claim under test.
   PR A: the request carries the dispute's `evidence_id` (`commit.rs:738`).
 - Index D3: "Authority never derives from model confidence". Code: no
-  disposition event is in `event_can_raise_support` (`admission.rs:4265-4275`).
+  disposition event is in `event_can_raise_support` (`admission.rs:4871`).
   The complement is implemented: a disposition can withdraw
   authority from an approval bearer and cascade demotion
   (`with_authority_cascade`, `admission.rs:1110-1132`). Claim under test.
@@ -206,7 +206,7 @@ disposition row.
 ## Lens: wildcard
 
 - `disposition_restrictiveness` ranks Stale, Disputed, and Superseded
-  equal (`admission.rs:4244-4251`): Stale to Disputed and Disputed to
+  equal (`admission.rs:4324-4331`): Stale to Disputed and Disputed to
   Stale are neither tightening nor relaxing, so both land without
   approval. R4's "tightening only" wording does not describe this lateral
   move.
@@ -226,15 +226,15 @@ disposition row.
 
 1. Plan P4 R3 says the event row "can be joined to the commit log entry
    carrying caller-asserted `actor`, `cause`, `session_id`, and
-   `source_kind`" citing `envelope.rs:1401-1410`. The `commit_log` schema
-   (`schema.rs:26`) and the INSERT (`envelope.rs:1484-1499`) carry
+   `source_kind`" citing `envelope.rs:1387-1396`. The `commit_log` schema
+   (`schema.rs:26`) and the INSERT (`envelope.rs:1617-1633`) carry
    `actor` and `cause` only. `session_id` is stripped at
-   `kernel_routes/mod.rs:468` and `source_kind` is consumed by
+   `kernel_routes/mod.rs:487` and `source_kind` is consumed by
    `resolve_classes`. Joinability today is by `actor` and `cause` text.
    Lead for record `disposition-commit-log-row-carries-actor-and-cause-only`.
 2. Plan P4 R2 says a cited `evidence_id` "must resolve to a live
    `evidence_meta` row visible to the caller's project scope". Evidence
-   objects carry no scope (`envelope.rs:1923-1924`, `:1901`), and
+   objects carry no scope (`envelope.rs:1909-1910`, `:1887`), and
    `scoped_object_state` answers `NotFound` for every evidence object id.
    The route's project-scope mechanism cannot answer R2 as written. Lead
    for record `evidence-objects-carry-no-scope-and-fail-scoped-lookup`.

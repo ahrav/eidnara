@@ -45,16 +45,16 @@ folds case and diacritics. The daemon depends on `retrieval` at
 `crates/daemon/Cargo.toml:45` (plan cited `:41`; drifted).
 
 S2 scope-filtered Kernel read. `KernelStore::visible_domain_decisions_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3281-3313`) calls `visible_selected_as_of`
-(`:3315-3340`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
+(`crates/kernel/src/admission.rs:3409-3423`) calls `visible_selected_as_of`
+(`:3443-3465`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
 one snapshot through `served_rows` (`:3589-3605`), which runs
 `served_classes_selected` (`:3979-3998`) over the SQL in `served_classes_sql`
 (`:3818-3955`). The domain/kind predicate is `o.domain_id=:domain_id AND
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:448-550`: SQL
-prefilter with `project.scope_term()` (`:465`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:479-610`: SQL
+prefilter with `project.scope_term()` (`:469`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
 `MAX_READ_ROWS = 8192` (`read.rs:27`, `:148-181`, `:480-488`), then payload
@@ -67,7 +67,7 @@ for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:3
 with `object_ids` reads `visible_as_of_in_scope` through the same
 `read_visible_page` (`read.rs:469-471`), and a request with none reads, in
 `newest_page` (`read.rs:289-381`), `visible_chunk_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3249-3276`), which takes a row count and a
+(`crates/kernel/src/admission.rs:3275-3302`), which takes a row count and a
 payload budget and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
@@ -144,7 +144,7 @@ S7 routed reads. `docs/host-wire-protocol.md:824-828` and `:848-856`
 (`:855` is `review.use_outcome`, added by #1157).
 `crates/daemon/src/memory_reviewer/wire.rs:1-26`; strict request structs
 (`:33-60`, `deny_unknown_fields`); `bind_review` (`:203-220`) calls
-`kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:453-462`) which
+`kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:472-481`) which
 binds scope (`kernel_route_scope` `:422-448`, project check at `:435-439`)
 before `parse_request_body` (`:470-481`, removes `ENVELOPE_KEYS` `:468`:
 `method`, `kind`, `session_id`, `project_root`). `authority_project`
@@ -209,7 +209,7 @@ C2 `analysis.rs:6`: "Parts keep their original bytes; the engine folds case
 and diacritics."
 C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
-C4 `admission.rs:3278-3280`: domain and kind matched in SQL before any row is
+C4 `admission.rs:3406-3408`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
 C5 `admission.rs:3220-3225`: the scope restriction is a superset of the
 algebra's verdict.
@@ -299,13 +299,13 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:3949`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4057`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.
 
 D6 `host-wire-protocol.md:825` names the envelope as `method`, `session_id`,
-`project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:468`) also strips
+`project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:487`) also strips
 `kind`. A body field named `kind` is therefore not `invalid_params`. The doc
 is silent on `kind`; recorded as a lead, not a defect.
 

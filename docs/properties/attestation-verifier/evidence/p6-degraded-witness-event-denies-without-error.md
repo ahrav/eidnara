@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`validate_trigger` (`crates/kernel/src/admission.rs:2807`) looks the trigger up by id, kind (`code_present` or `config_present`), and the subject's `(source_kind, source_id, source_revision)`, requiring the observation and any backing evidence live. Every miss returns `Ok(None)`. `record_admission` (`:998`) calls it at `:1662` and evaluates `EventKind::Other` when it returned `None` (`:1699`). `event_effect` (`:4245`) maps `Other` to the current maturity, no disposition, and `Outcome::Deny`. The trigger id first passes `identity`, which returns an error for a malformed id, so the degradation holds for well-formed ids (refinement R3).
+`validate_trigger` (`crates/kernel/src/admission.rs:2871`) looks the trigger up by id, kind (`code_present` or `config_present`), and the subject's `(source_kind, source_id, source_revision)`, requiring the observation and any backing evidence live. Every miss returns `Ok(None)`. `record_admission` (`:998`) calls it at `:1726` and evaluates `EventKind::Other` when it returned `None` (`:1766`). `event_effect` (`:4827`) maps `Other` to the current maturity, no disposition, and `Outcome::Deny`. The trigger id first passes `identity`, which returns an error for a malformed id, so the degradation holds for well-formed ids (refinement R3).
 
 ## Failure scenario
 

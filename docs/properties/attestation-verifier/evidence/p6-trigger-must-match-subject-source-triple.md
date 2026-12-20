@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-The SQL in `validate_trigger` (`crates/kernel/src/admission.rs:2807`) selects the observation by `object_id`, `object_kind='observation'`, live registry and observation rows, `source_kind`, `source_id`, `source_revision`, and `observation_kind`, and requires `observed.evidence_id IS NULL` or a live backing evidence row. The trusted-class precondition comes from `automatic_ceiling` (`:4302`): under other classes a validated trigger still cannot raise maturity.
+The SQL in `validate_trigger` (`crates/kernel/src/admission.rs:2871`) selects the observation by `object_id`, `object_kind='observation'`, live registry and observation rows, `source_kind`, `source_id`, `source_revision`, and `observation_kind`, and requires `observed.evidence_id IS NULL` or a live backing evidence row. The trusted-class precondition comes from `automatic_ceiling` (`:4382`): under other classes a validated trigger still cannot raise maturity.
 
 ## Failure scenario
 

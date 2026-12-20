@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`evaluate_admission` (`crates/kernel/src/admission.rs:280`) refuses with `AdmissionPolicy` when the prior admission's source or taint class differs from the request's (`:284`). `automatic_ceiling` (`:4302`) maps `AssistantInference`, `MemoryClassifierInference`, and the other untrusted taints to `Candidate`; only `(TrustedLocalCode | TrustedToolResult, CurrentCode | CurrentTest | CurrentConfig)` and the explicit-user pairs reach `Verified`. The tests are `inference_ceiling_requires_authority_and_lifts_only_to_event_target` (`:4942`) and `every_legal_source_taint_pair_enforces_its_automatic_ceiling` (`:4720`). This is why the verifier writes a new subject (C1).
+`evaluate_admission` (`crates/kernel/src/admission.rs:280`) refuses with `AdmissionPolicy` when the prior admission's source or taint class differs from the request's (`:284`). `automatic_ceiling` (`:4382`) maps `AssistantInference`, `MemoryClassifierInference`, and the other untrusted taints to `Candidate`; only `(TrustedLocalCode | TrustedToolResult, CurrentCode | CurrentTest | CurrentConfig)` and the explicit-user pairs reach `Verified`. The tests are `inference_ceiling_requires_authority_and_lifts_only_to_event_target` (`:5022`) and `every_legal_source_taint_pair_enforces_its_automatic_ceiling` (`:4800`). This is why the verifier writes a new subject (C1).
 
 ## Failure scenario
 
