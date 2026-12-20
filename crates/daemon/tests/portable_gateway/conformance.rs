@@ -14,8 +14,9 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
     ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{Gateway, Received, SeedMemory, SeedStatement, Written};
+use portable_gateway::{Gateway, GatewayConfig, Received, SeedMemory, SeedStatement, Written};
 
+use super::support::direct_host::FixtureProcess;
 use super::{Daemon, admitted, bind_request};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
@@ -37,16 +38,18 @@ struct Kept {
     lineage: String,
 }
 
-/// One case's store: a fixture daemon of its own, the directory its case directories stand in, and its gateways.
+/// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
+/// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
+/// the daemon admits five connections, and a case binds up to five gateways at once.
 struct Store {
-    daemon: Daemon,
-    _root: tempfile::TempDir,
+    fixture: FixtureProcess,
+    config: GatewayConfig,
+    _dirs: [tempfile::TempDir; 3],
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Workspace>,
     memories: HashMap<String, Kept>,
     scan_bound: Option<u32>,
     puts: usize,
-    bound: HashSet<String>,
     killed: bool,
 }
 
@@ -88,7 +91,7 @@ impl Library {
                 for (_, gateway) in store.gateways {
                     gateway.close().await;
                 }
-                drop(store.daemon);
+                drop(store.fixture);
             });
         }
     }
@@ -124,7 +127,7 @@ impl Store {
 
     /// The gateway `name`, started at its first call.
     fn gateway(&mut self, name: &str) -> &mut Gateway {
-        let config = self.daemon.config();
+        let config = self.config.clone();
         let scan_bound = self.scan_bound;
         self.gateways.entry(name.to_owned()).or_insert_with(|| {
             let gateway = Gateway::new(config);
@@ -144,17 +147,25 @@ impl Provider for Library {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
         self.end_store();
         let daemon = self.runtime.block_on(Daemon::start());
+        let config = daemon.config();
+        let Daemon {
+            fixture,
+            client,
+            scratch,
+            _state: state,
+        } = daemon;
+        self.runtime.block_on(async move { drop(client) });
         let root = tempfile::tempdir().map_err(|error| failed("a root", error))?;
         let path = root.path().to_str().expect("a UTF-8 root").to_owned();
         self.store = Some(Store {
-            daemon,
-            _root: root,
+            fixture,
+            config,
+            _dirs: [scratch, state, root],
             gateways: HashMap::new(),
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             scan_bound,
             puts: 0,
-            bound: HashSet::new(),
             killed: false,
         });
         Ok(Opened { root: path })
@@ -162,7 +173,7 @@ impl Provider for Library {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let (runtime, store) = self.parts()?;
-        let config = store.daemon.config();
+        let config = store.config.clone();
         match statement {
             Statement::Workspace {
                 workspace,
@@ -262,7 +273,7 @@ impl Provider for Library {
             StoreState::Unavailable => {
                 let store = self.parts()?.1;
                 if !store.killed {
-                    store.daemon.fixture.kill();
+                    store.fixture.kill();
                     store.killed = true;
                 }
                 Ok(())
@@ -294,14 +305,24 @@ impl Provider for Library {
             }
         };
         let (runtime, store) = self.parts()?;
-        if !store.killed {
-            let held = 1 + store.bound.len() as u64;
-            runtime.block_on(store.daemon.await_live_connections(held));
-        }
-        let answer = runtime.block_on(store.gateway(gateway).bind(&request));
-        if matches!(answer.body, BindBody::Bound { .. }) {
-            store.bound.insert(gateway.to_owned());
-        }
+        // The daemon counts a closed connection for some milliseconds behind its close, so a Bind that follows a
+        // seed or a close can be refused `daemon_unreachable` while a connection is free; while the daemon runs,
+        // such a Bind is sent again.
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        let answer = loop {
+            let answer = runtime.block_on(store.gateway(gateway).bind(&request));
+            let unreachable = matches!(
+                answer.body,
+                BindBody::Refused {
+                    refusal: Refusal::DaemonUnreachable,
+                    ..
+                }
+            );
+            if !unreachable || store.killed || Instant::now() >= deadline {
+                break answer;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
         Ok(answer)
     }
 
@@ -359,7 +380,6 @@ impl Provider for Library {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         let (runtime, store) = self.parts()?;
-        store.bound.remove(gateway);
         if let Some(gateway) = store.gateways.remove(gateway) {
             runtime.block_on(gateway.close());
         }
@@ -382,7 +402,12 @@ fn every_case_file_runs_through_the_library() {
         .map(|case| case.name.clone())
         .collect();
     assert!(!unserved.is_empty(), "a case needs the derived source");
-    let stale_files = ["find-stale", "find-stale-corrected", "find-stale-retired"];
+    let stale_files = [
+        "find-stale",
+        "find-stale-corrected",
+        "find-stale-retired",
+        "find-stale-scan-bound",
+    ];
     let stale_names: HashSet<String> = (stale_files.iter())
         .map(|file| {
             let path = fixtures_dir().join(format!("{file}.json"));

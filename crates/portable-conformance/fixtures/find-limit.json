@@ -20,6 +20,9 @@
       "includes": ["one", "two", "three", "four"],
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "whole"}}}
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "whole"}}},
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 1, "prefix_of": "whole"}}},
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 2, "deadline_ms": 1000, "expect": {"count": 2, "prefix_of": "whole", "equal_to": "cut"}}},
+    {"find": {"gateway": "g", "query": "mike", "sources": ["memory"], "limit": 3, "deadline_ms": 1000, "expect": {"count": 3, "prefix_of": "whole"}}}
   ]
 }

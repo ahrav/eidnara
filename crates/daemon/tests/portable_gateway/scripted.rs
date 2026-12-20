@@ -133,6 +133,14 @@ fn heads_page(ids: &[&str], truncated: bool) -> Step {
     step
 }
 
+/// `step` answered whole, but only once its time limit has passed.
+fn late(step: Step) -> Step {
+    Step {
+        took: Duration::MAX,
+        ..step
+    }
+}
+
 /// A read of heads that fails.
 fn heads_failed() -> Step {
     Step {
@@ -188,6 +196,10 @@ impl Scripted {
         assert_eq!(step.kind, kind, "the script orders another call: {call:?}");
         if let (Some(asks), Call::Chain(ids, _) | Call::Heads(ids, _, _)) = (&step.asks, &call) {
             assert_eq!(asks, ids, "the script answers other ids: {call:?}");
+        }
+        if step.took == Duration::MAX {
+            self.clock.pass(limit);
+            return Ok(serde_json::to_vec(&step.body.unwrap()).unwrap());
         }
         if step.took >= limit {
             self.clock.pass(limit);
@@ -559,7 +571,8 @@ async fn no_term_reads_no_row_and_no_match_is_complete() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
-/// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends the scan with
+/// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends
+/// the scan with
 /// `scan_bound`, also where it holds `limit` rows that match every term and one such row lies past the bound, which
 /// is not ranked; a scan whose rows of the memory all fall within the bound is `complete`.
 #[tokio::test]
@@ -1166,15 +1179,10 @@ async fn a_result_whose_head_is_no_longer_served_is_left_out() {
         "a dead head, and a head that is another object, are not read"
     );
     let moved = vec![memory(4, "moved", "alpha"), memory(3, "m-3", "alpha")];
-    let mut successor = heads(0, &["m-3"]);
-    let served = successor.body.as_mut().unwrap()["rows"]
-        .as_array_mut()
-        .unwrap();
-    served.push(memory(50, "moved-head", "beta"));
     fixture.script(vec![
         read(0, page(moved, false)),
         lookup(0, &["moved", "m-3"]),
-        successor,
+        heads(0, &["m-3"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(
@@ -2028,4 +2036,71 @@ async fn a_reserved_path_that_appears_during_the_open_refuses_the_bind() {
     std::fs::remove_dir(&probe).unwrap();
     fixture.bind(&request).await;
     assert_eq!(fixture.calls(), [Call::Open, Call::Open]);
+}
+
+/// A daemon answer that breaks the scan's rules is no answer: an object id read twice in one scan fails its page
+/// (C30); a read of the heads that serves an id twice or one it was not asked for, or that stands at a state older
+/// than the scan's, fails (C52, C51); a body that arrives after the budget ended counts as none, so a late first page
+/// is `unavailable` (C38); and a second chain lookup that outlasts the budget answers `deadline` (C44).
+#[tokio::test]
+async fn answers_that_break_the_scans_rules_are_no_answers() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let first = || read(0, page(vec![memory(9, "m-9", "alpha")], true));
+    fixture.script(vec![
+        first(),
+        read(0, page(vec![memory(5, "m-9", "alpha")], false)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-9")], partial("read_interrupted")),
+        "an id read twice"
+    );
+    fixture.calls();
+
+    let one = || read(0, page(vec![memory(9, "m-9", "alpha")], false));
+    let twice = edited(vec![memory(50, "m-9", "h"), memory(50, "m-9", "h")], |_| ());
+    let stranger = edited(vec![memory(50, "m-9", "h"), memory(50, "m-8", "h")], |_| ());
+    let older = edited(vec![memory(50, "m-9", "h")], |body| {
+        body["known_as_of"] = json!(80)
+    });
+    for (why, heads_body) in [("twice", twice), ("not asked", stranger), ("older", older)] {
+        let mut heads_step = heads(0, &["m-9"]);
+        heads_step.body = heads_body;
+        fixture.script(vec![one(), lookup(0, &["m-9"]), heads_step]);
+        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+        assert_eq!(
+            found,
+            answer(vec![], partial("read_interrupted")),
+            "a head {why}"
+        );
+        fixture.calls();
+    }
+
+    fixture.script(vec![late(one())]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![], outcome("unavailable")),
+        "a late first page"
+    );
+    fixture.calls();
+
+    let busy = vec![memory(9, "busy", "alpha")];
+    let mut retry = lookup(0, &["busy"]);
+    retry.took = Duration::from_millis(5_000);
+    fixture.script(vec![
+        read(0, page(busy, false)),
+        chain(0, chains(&["unresolved"])),
+        retry,
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![], partial("deadline")),
+        "a retry past the budget"
+    );
 }
