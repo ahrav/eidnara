@@ -16,7 +16,9 @@ pub use case::{
     KeyRef, Needed, PutStatement, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
     WorkspaceStatement, load_cases,
 };
-pub use provider::{Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+pub use provider::{
+    MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+};
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency reads its cases from this path.

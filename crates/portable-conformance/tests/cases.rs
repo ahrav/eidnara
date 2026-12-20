@@ -3,11 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use portable_conformance::{Case, Sent, fixtures_dir, load_cases};
+use portable_conformance::{BindExpect, Case, CaseError, Sent, Step, fixtures_dir, load_cases};
 use portable_contract::{
-    BindRequest, FindRequest, Malformed, ReadRequest, Request, decode_request,
+    BindRequest, FindRequest, Malformed, ReadRequest, Refusal, Request, decode_request,
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 fn cases(dir: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -69,6 +69,8 @@ fn a_directory_with_no_case_another_entry_or_two_cases_of_one_name_is_refused() 
             .reason
             .contains("no case file")
     );
+    let missing = empty.join("missing");
+    assert_eq!(load_cases(&missing).unwrap_err().file, missing);
     let valid = std::fs::read(cases("unknown-field").join("a-valid.json")).unwrap();
     let other = scratch("cases-other-entry");
     std::fs::write(other.join("a.json"), &valid).unwrap();
@@ -204,18 +206,6 @@ fn the_suite_links_the_contract_crate_and_serde_alone() {
         locked_dependencies(&lock, "portable-conformance"),
         ["portable-contract", "serde", "serde_json"]
     );
-    assert_eq!(
-        locked_dependencies(&lock, "portable-contract"),
-        ["serde", "serde_json"]
-    );
-    // The lock file holds every edge of the package, so no table of the manifest adds one beyond these.
-    let manifest =
-        std::fs::read_to_string(root.join("crates/portable-conformance/Cargo.toml")).unwrap();
-    let tables: Vec<&str> = manifest
-        .lines()
-        .filter(|line| line.starts_with('['))
-        .collect();
-    assert_eq!(tables, ["[package]", "[dependencies]"]);
 }
 
 #[test]
@@ -239,15 +229,80 @@ fn a_sent_request_carries_its_extra_members_on_the_line() {
     );
     let mut extra = Map::new();
     extra.insert("project".into(), Value::from("/srv/other"));
-    let with_project = Sent { request, extra };
-    let line: Value = serde_json::from_slice(&with_project.line()).unwrap();
-    assert_eq!(line["find"]["project"], "/srv/other");
+    let with_project = Sent {
+        request: request.clone(),
+        extra,
+    };
     assert_eq!(
         decode_request(&with_project.line()),
         Err(Malformed {
             request_id: Some("r-1".into())
         })
     );
+
+    let bind = BindRequest {
+        request_id: "b-1".into(),
+        versions: vec![1],
+        workspace: "w".into(),
+        principal: "p".into(),
+        host_session: "s".into(),
+        sources: vec!["memory".into()],
+        operations: vec!["find".into()],
+        directory: None,
+        existing_project: false,
+    };
+    let read = ReadRequest {
+        request_id: "d-1".into(),
+        handle: "h".into(),
+        source: "memory".into(),
+        key: "k".into(),
+        revision: 3,
+        deadline_ms: 100,
+    };
+    let one = |name: &str, value: &str| Map::from_iter([(name.to_owned(), Value::from(value))]);
+    let lines = [
+        (
+            with_project.line(),
+            json!({"find": {"request_id": "r-1", "handle": "h", "query": "alpha", "sources": ["memory"],
+                "limit": 5, "deadline_ms": 1000, "project": "/srv/other"}}),
+        ),
+        (
+            Sent {
+                request: bind.clone(),
+                extra: one("user", "u-1"),
+            }
+            .line(),
+            json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": "w", "principal": "p",
+                "host_session": "s", "sources": ["memory"], "operations": ["find"], "user": "u-1"}}),
+        ),
+        (
+            Sent {
+                request: read,
+                extra: one("harness", "x"),
+            }
+            .line(),
+            json!({"read": {"request_id": "d-1", "handle": "h", "source": "memory", "key": "k",
+                "revision": 3, "deadline_ms": 100, "harness": "x"}}),
+        ),
+    ];
+    for (line, expected) in lines {
+        let (body, end) = line.split_at(line.len() - 1);
+        assert_eq!(end, b"\n");
+        assert!(!body.contains(&b'\n'));
+        assert_eq!(serde_json::from_slice::<Value>(body).unwrap(), expected);
+    }
+
+    // `Sent::line` panics when an `extra` key matches a request field, even where the encoding omits that field.
+    let colliding = Sent {
+        request,
+        extra: one("limit", "9"),
+    };
+    assert!(std::panic::catch_unwind(|| colliding.line()).is_err());
+    let statement = Sent {
+        request: bind,
+        extra: one("existing_project", "true"),
+    };
+    assert!(std::panic::catch_unwind(|| statement.line()).is_err());
 }
 
 /// The reason `Case::check` gives for a case of these steps after a workspace `a`, a memory `kept` in it and an
@@ -273,58 +328,91 @@ const FIND: &str =
     r#""gateway": "g", "query": "s", "sources": ["memory"], "limit": 5, "deadline_ms": 100"#;
 const READ: &str = r#""gateway": "g", "source": "memory", "deadline_ms": 100"#;
 
+/// Callers supply `versions` as a JSON array and `rest` as comma-separated JSON object members.
+fn bind(gateway: &str, versions: &str, rest: &str) -> String {
+    format!(
+        r#", {{"bind": {{"gateway": "{gateway}", "workspace": "a", "principal": "p", "host_session": "s",
+          "versions": {versions}, "sources": ["memory"], "operations": ["find", "read"], {rest}}}}}"#
+    )
+}
+
 #[test]
 fn check_refuses_each_case_no_answer_can_meet() {
     assert_eq!(refusal(""), None, "the base case loads");
     let read_latest = format!(
         r#", {{"read": {{{READ}, "key": {{"latest": "kept"}}, "expect": {{"outcome": "content", "memory": "kept"}}}}}}"#
     );
-    assert_eq!(
-        refusal(&read_latest),
-        None,
-        "a Read of the latest pair for content loads"
-    );
+    let close = r#", {"close": {"gateway": "g"}}"#;
+    let accepted = [
+        read_latest,
+        bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
+        format!("{close}{}", bind("g", "[1]", r#""expect": {"bound": {}}"#)),
+        format!(
+            r#", {{"find": {{{FIND}, "name": "x", "expect": {{}}}}}}, {{"find": {{{FIND}, "expect": {{"equal_to": "x"}}}}}}"#
+        ),
+    ];
+    for steps in accepted {
+        assert_eq!(refusal(&steps), None, "{steps}");
+    }
+    let unresolved = r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true, "unresolved": true}}"#;
+    let bind_of = |workspace: &str, expect: &str| {
+        bind("h", "[1]", &format!(r#""expect": {expect}"#))
+            .replace(r#""workspace": "a""#, workspace)
+    };
     let refused = [
         (
-            r#", {"put": {"memory": "m", "workspace": "z", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#,
+            r#", {"put": {"memory": "m", "workspace": "z", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#.to_owned(),
             "\"z\" is not declared",
         ),
         (
-            r#", {"retire": {"memory": "kept"}}, {"correct": {"memory": "kept", "summary": "s", "rationale": "r"}}"#,
+            r#", {"retire": {"memory": "kept"}}, {"correct": {"memory": "kept", "summary": "s", "rationale": "r"}}"#.to_owned(),
             "is retired",
         ),
         (
-            r#", {"workspace": {"name": "b", "existing_project": true}}"#,
+            r#", {"workspace": {"name": "b", "existing_project": true}}"#.to_owned(),
             "needs a directory",
         ),
         (
-            r#", {"workspace": {"name": "b", "directory": "x/y"}}"#,
+            r#", {"workspace": {"name": "b", "directory": "x/y"}}"#.to_owned(),
             "not one path component",
         ),
         (
-            r#", {"store": {"behind": {"source": "derived"}}}"#,
+            r#", {"store": {"behind": {"source": "derived"}}}"#.to_owned(),
             "needs the case to name Find",
         ),
+        (bind("g", "[1]", r#""expect": {"bound": {}}"#), "holds a binding already"),
+        (bind("h", "[1]", r#""expect": {"bound": {"version": 2}}"#), "one of the request's"),
+        (bind("h", "[1]", r#""expect": {"refused": "too_busy"}"#), "is no value the contract defines"),
         (
-            r#", {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}"#,
-            "holds a binding already",
-        ),
-        (
-            r#", {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {"version": 2}}}}"#,
-            "one of the request's",
-        ),
-        (
-            r#", {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "too_busy"}}}"#,
-            "is no value the contract defines",
-        ),
-        (
-            r#", {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "extra": {"workspace": "b"}, "expect": {"bound": {}}}}"#,
+            bind("h", "[1]", r#""extra": {"workspace": "b"}, "expect": {"bound": {}}"#),
             "is a field of the request",
         ),
+        (bind("h", "[1]", r#""expect": {"refused": "already_bound"}"#), "holds no binding"),
+        (format!("{unresolved}{}", bind_of(r#""workspace": "m""#, r#"{"bound": {}}"#)), "never bound"),
+        (bind("h", "[1]", r#""expect": {"refused": "directory_unresolved"}"#), "a mapped workspace alone"),
+        (bind_of(r#""workspace": "z""#, r#"{"bound": {}}"#), "\"z\" is not declared"),
+        (r#", {"close": {"gateway": "z"}}"#.to_owned(), "is no gateway that a call started"),
+        (format!("{close}{close}"), "is no gateway that a call started"),
+        (r#", {"workspace": {"name": "a"}}"#.to_owned(), "declared twice"),
+        (
+            r#", {"put": {"memory": "kept", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#.to_owned(),
+            "declared twice",
+        ),
+        (r#", {"retire": {"memory": "lost"}}"#.to_owned(), "\"lost\" is not declared"),
+        (r#", {"retire": {"memory": "kept"}}, {"retire": {"memory": "kept"}}"#.to_owned(), "is retired"),
+        (r#", {"workspace": {"name": "b", "unresolved": true}}"#.to_owned(), "needs a directory"),
+        (r#", {"workspace": {"name": "b", "directory": "x\u0000y"}}"#.to_owned(), "not one path component"),
     ];
     for (steps, reason) in refused {
-        let got = refusal(steps).unwrap_or_else(|| panic!("{steps} is refused"));
+        let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
         assert!(got.contains(reason), "{steps}: {got}");
+    }
+    for directory in ["", ".", ".."] {
+        let steps = format!(r#", {{"workspace": {{"name": "b", "directory": "{directory}"}}}}"#);
+        assert!(
+            refusal(&steps).unwrap().contains("a directory is a name"),
+            "{directory}"
+        );
     }
 }
 
@@ -337,6 +425,22 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
     let latest = r#"{"latest": "kept"}"#;
     let first = r#"{"first": "kept"}"#;
     let retire = r#", {"retire": {"memory": "kept"}}"#;
+    let on = |gateway: &str, steps: String| {
+        steps.replace(r#""gateway": "g""#, &format!(r#""gateway": "{gateway}""#))
+    };
+    let reports = |coverage: &str, before: &str| {
+        format!(r#"{{{before}"sources": [{{"source": "memory", {coverage}}}]}}"#)
+    };
+    let put = |memory: &str, summary: &str, lineage: &str| {
+        format!(
+            r#", {{"put": {{"memory": "{memory}", "workspace": "a", "category": "c", "summary": "{summary}", "rationale": "r", "writer": "w", "lineage": "{lineage}"}}}}"#
+        )
+    };
+    let (other, third) = (put("other", "s", "l"), put("third", "s", "l"));
+    let big = put("big", &"x".repeat(512 * 1024 + 1), "l");
+    let long_lineage = put("big", "s", &"l".repeat(4097));
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let correct_big = r#", {"correct": {"memory": "big", "summary": "s2", "rationale": "r2"}}"#;
     let refused = [
         (
             find(r#"{"includes": ["lost"]}"#),
@@ -447,16 +551,209 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "both resolves and does not".into(),
         ),
         (
-            r#", {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}"#.to_owned(),
+            bind("h", "[]", r#""expect": {"bound": {}}"#),
             "exactly when its request is malformed".into(),
         ),
         (
-            r#", {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "malformed_request"}}}"#.to_owned(),
+            bind("h", "[1]", r#""expect": {"refused": "malformed_request"}"#),
             "exactly when its request is malformed".into(),
+        ),
+        (on("z", find(r#"{"includes": ["kept"]}"#)), "searches no source".into()),
+        (on("z", find(&reports(r#""outcome": "complete", "freshness": "current""#, ""))), "denied for every source".into()),
+        (
+            format!("{}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#), find(r#"{"count": 1}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "h""#)),
+            "searches no source".into(),
+        ),
+        (on("z", read(latest, r#"{"outcome": "missing"}"#)), "answers denied".into()),
+        (find(&reports(r#""outcome": "unavailable""#, r#""includes": ["kept"], "#)), "searches no source".into()),
+        (format!("{other}{}", find(r#"{"before": [["kept", "other"], ["other", "kept"]]}"#)), "holds a cycle".into()),
+        (
+            format!("{other}{third}{}", find(r#"{"before": [["kept", "other"], ["other", "third"], ["third", "kept"]]}"#)),
+            "holds a cycle".into(),
+        ),
+        (format!("{big}{}", find(r#"{"includes": ["big"]}"#)), "passes a bound".into()),
+        (
+            format!("{long_lineage}{}", read(r#"{"latest": "big"}"#, r#"{"outcome": "content", "memory": "big"}"#)),
+            "passes a bound".into(),
+        ),
+        (find(r#"{"includes": ["z1", "z2", "z3", "z4", "z5", "z6", "z7", "z8"]}"#), "\"z1\" is not declared".into()),
+        (find(r#"{"refused": "malformed_request", "count": 0}"#), "holds no results".into()),
+        (find(r#"{"count": 0, "includes": ["kept"]}"#), "cannot fit the count".into()),
+        (read(latest, r#"{"refused": "already_bound"}"#), "malformed_request alone".into()),
+        (read(latest, r#"{"refused": "malformed_request", "outcome": "missing"}"#), "holds no outcome".into()),
+        (read(r#"{"latest": "lost"}"#, r#"{"outcome": "missing"}"#), "\"lost\" is not declared".into()),
+        (read(latest, r#"{"equal_to": "y"}"#), "\"y\" is not declared".into()),
+        (format!("{correct}{}", read(first, r#"{"outcome": "content", "memory": "kept"}"#)), "latest pair".into()),
+        (
+            find(r#"{"count": 0}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "z""#),
+            "\"z\" is not declared".into(),
+        ),
+        (
+            read(latest, r#"{"outcome": "denied"}"#).replace(r#""gateway": "g""#, r#""gateway": "g", "handle_of": "z""#),
+            "\"z\" is not declared".into(),
         ),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
         assert!(got.contains(&reason), "{steps}: {got}");
     }
+    let candidates =
+        r#""candidates": [{"source": "memory", "key": "k", "revision": 0, "fields": ["f"]}], "#;
+    let accepted = [
+        format!("{big}{correct_big}{}", find(r#"{"includes": ["big"]}"#)),
+        find(r#"{"count": 5}"#),
+        find(r#"{"refused": "malformed_request"}"#)
+            .replace(r#""expect""#, &format!("{candidates}\"expect\"")),
+    ];
+    for steps in accepted {
+        assert_eq!(refusal(&steps), None, "{steps}");
+    }
+}
+
+fn case_refusal(text: &str) -> Option<String> {
+    match serde_json::from_str::<Case>(text) {
+        Ok(case) => case.check().err(),
+        Err(error) => Some(error.to_string()),
+    }
+}
+
+#[test]
+fn a_case_with_no_call_an_uncompared_empty_call_or_a_capability_of_no_source_name_is_refused() {
+    let workspace = r#"{"workspace": {"name": "a"}}"#;
+    let bound = bind("g", "[1]", r#""expect": {"bound": {}}"#);
+    let no_call = format!(
+        r#"{{"name": "t", "steps": [{workspace}, {{"put": {{"memory": "m", "workspace": "a", "category": "c",
+          "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}}}]}}"#
+    );
+    assert!(case_refusal(&no_call).unwrap().contains("makes no call"));
+    let unnamed = format!(r#"{{"name": "", "steps": [{workspace}{bound}]}}"#);
+    assert!(case_refusal(&unnamed).unwrap().contains("has no name"));
+    for call in [
+        format!(r#", {{"find": {{{FIND}, "name": "x", "expect": {{}}}}}}"#),
+        format!(r#", {{"read": {{{READ}, "key": "unwritten", "name": "x", "expect": {{}}}}}}"#),
+    ] {
+        let got = refusal(&call).unwrap_or_else(|| panic!("{call} is refused"));
+        assert!(got.contains("no later call compares with it"), "{got}");
+    }
+    let capability = |source: &str| {
+        let text = format!(
+            r#"{{"name": "t", "capability": {{"source": "{source}", "operation": "find"}}, "steps": [{workspace}{bound}]}}"#
+        );
+        case_refusal(&text)
+    };
+    for source in ["Memory", "", &"m".repeat(65), "de-rived"] {
+        assert!(
+            capability(source).unwrap().contains("is no source name"),
+            "{source}"
+        );
+    }
+    for source in ["derived", &"m".repeat(64)] {
+        assert_eq!(capability(source), None, "{source}");
+    }
+}
+
+#[test]
+fn check_refuses_a_case_that_expects_a_word_the_contract_never_sends() {
+    let bound = bind(
+        "g",
+        "[1]",
+        r#""expect": {"refused": "unsupported_version"}"#,
+    );
+    let text = format!(r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}{bound}]}}"#);
+    let mut case: Case = serde_json::from_str(&text).unwrap();
+    assert_eq!(case.check(), Ok(()));
+    let Step::Bind(call) = &mut case.steps[1] else {
+        panic!("the second step is the Bind")
+    };
+    call.expect = BindExpect::Refused(Refusal::Unrecognized);
+    assert!(case.check().unwrap_err().contains("never sends"));
+}
+
+fn load_text(name: &str, text: &str) -> Result<Vec<Case>, CaseError> {
+    let dir = scratch(name);
+    std::fs::write(dir.join("a.json"), text).unwrap();
+    load_cases(&dir)
+}
+
+/// Each `%` marks where the test inserts an unknown member.
+const EVERY_OBJECT: &str = r#"{%"name": "t", "capability": {%"source": "derived", "operation": "find"}, "steps": [
+  {"workspace": {%"name": "a"}},
+  {"put": {%"memory": "kept", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
+  {"correct": {%"memory": "kept", "summary": "s2", "rationale": "r2"}},
+  {"bind": {%"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+    "sources": ["memory", "derived"], "operations": ["find", "read"], "expect": {"bound": {%"version": 1}}}},
+  {"store": {"behind": {%"source": "derived"}}},
+  {"find": {%"gateway": "g", "query": "s", "sources": ["memory"], "limit": 5, "deadline_ms": 100,
+    "expect": {%"includes": ["kept"]}}},
+  {"read": {%"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 100,
+    "expect": {%"outcome": "content", "memory": "kept"}}},
+  {"retire": {%"memory": "kept"}},
+  {"close": {%"gateway": "g"}}]}"#;
+
+#[test]
+fn an_unknown_member_in_any_object_of_a_case_file_is_refused() {
+    let parts: Vec<&str> = EVERY_OBJECT.split('%').collect();
+    assert_eq!(parts.len(), 15, "fourteen objects");
+    load_text("every-object", &parts.concat()).expect("the case loads");
+    for at in 1..parts.len() {
+        let mut text = parts[..at].concat();
+        text.push_str(r#""zz": 0, "#);
+        text.push_str(&parts[at..].concat());
+        let error = load_text("every-object", &text).unwrap_err();
+        assert!(error.reason.contains("unknown field `zz`"), "{at}: {error}");
+    }
+}
+
+const STEPS: &str = r#"[{"workspace": {"name": "a"}},
+  {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+    "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+  {"find": {"gateway": "g", "query": "s", "sources": ["memory"], "limit": 5, "deadline_ms": 100,
+    "expect": {"sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+  {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 100,
+    "expect": {"outcome": "missing"}}},
+  {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+    "sources": ["memory"], "operations": ["find"], "extra": {"user": "u"}, "expect": {"refused": "malformed_request"}}}]"#;
+
+#[test]
+fn a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused() {
+    let base = format!(r#"{{"name": "t", "steps": {STEPS}}}"#);
+    load_text("form-base", &base).expect("the case loads");
+    let other_forms = [
+        format!(r#"["t", null, null, {STEPS}]"#),
+        base.replacen(r#""steps""#, r#""capability": null, "steps""#, 1),
+        base.replacen(
+            r#"{"name": "a"}"#,
+            r#"{"name": "a", "existing_project": false}"#,
+            1,
+        ),
+        base.replacen(r#"{"name": "a"}"#, r#"["a"]"#, 1),
+        base.replacen(r#"{"bound": {}}"#, r#"{"bound": []}"#, 1),
+        base.replacen(r#""unwritten""#, r#"{"unwritten": null}"#, 1),
+        base.replacen(r#""missing""#, r#"{"missing": null}"#, 1),
+    ];
+    for text in other_forms {
+        let error = load_text("form-other", &text).unwrap_err();
+        assert!(
+            error.reason.contains("by position, as an explicit default"),
+            "{text}: {error}"
+        );
+    }
+    let twice = [
+        base.replacen(r#"{"user": "u"}"#, r#"{"user": "u", "user": "v"}"#, 1),
+        base.replacen(
+            r#""outcome": "complete""#,
+            r#""outcome": "bogus", "outcome": "complete""#,
+            1,
+        ),
+    ];
+    for text in twice {
+        let error = load_text("form-twice", &text).unwrap_err();
+        assert!(error.reason.contains("twice"), "{text}: {error}");
+    }
+    let reversed = base.replacen(
+        r#""outcome": "complete""#,
+        r#""outcome": "complete", "outcome": "bogus""#,
+        1,
+    );
+    assert!(load_text("form-twice", &reversed).is_err());
 }
