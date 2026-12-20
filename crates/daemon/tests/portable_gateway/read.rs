@@ -80,6 +80,7 @@ fn missing() -> Value {
 
 /// A gateway bound to the unmapped workspace `workspace`, and its handle.
 async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
+    daemon.await_live_connections(1).await;
     let mut gateway = daemon.gateway();
     let handle = handle_of(
         &gateway
@@ -370,6 +371,7 @@ async fn racing<'a>(
         calls,
     };
     let frozen = Instant::now();
+    daemon.await_live_connections(1).await;
     let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_clock(move || frozen);
     let handle = handle_of(
         &gateway
@@ -522,6 +524,7 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         calls: Arc::clone(&calls),
     };
     let mut gateway = Gateway::with_daemon(daemon.config(), seam);
+    daemon.await_live_connections(1).await;
     let handle = handle_of(
         &gateway
             .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
@@ -565,6 +568,7 @@ async fn foreign_and_hidden_keys_answer_as_an_unwritten_key() {
         .expect("the sensitive row");
     let answer = read_at(&gateway, &handle, "is2-sensitive", 1).await;
     assert_eq!(answer, content_of(&sensitive, 1));
+    drop(gateway);
 
     let (beta, handle) = bound(&daemon, "ws-beta").await;
     let row = daemon
@@ -628,7 +632,9 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         operations: vec!["find".to_owned()],
         ..bind_request("b-1", &[1], "ws-alpha", "p-1")
     };
+    daemon.await_live_connections(1).await;
     let narrow_handle = handle_of(&narrow.bind(&find_only).await);
+    daemon.await_live_connections(2).await;
     let mut gateway = Gateway::with_daemon(config, counting());
     let handle = handle_of(
         &gateway

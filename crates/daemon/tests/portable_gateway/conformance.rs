@@ -14,11 +14,9 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
     ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{
-    Gateway, MEMORY_SOURCE, Received, SeedMemory, SeedStatement, Written, seed,
-};
+use portable_gateway::{Gateway, MEMORY_SOURCE, Received, SeedMemory, SeedStatement, Written};
 
-use super::Daemon;
+use super::{Daemon, admitted};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
@@ -49,6 +47,8 @@ struct Store {
     memories: HashMap<String, Kept>,
     scan_bound: Option<u32>,
     puts: usize,
+    bound: HashSet<String>,
+    killed: bool,
 }
 
 /// The provider over the gateway library.
@@ -160,6 +160,8 @@ impl Provider for Library {
             memories: HashMap::new(),
             scan_bound,
             puts: 0,
+            bound: HashSet::new(),
+            killed: false,
         });
         Ok(Opened { root: path })
     }
@@ -201,7 +203,7 @@ impl Provider for Library {
                 };
                 let request = store.seeder(workspace)?;
                 let head = runtime
-                    .block_on(seed(&config, &request, &put))
+                    .block_on(admitted(&config, &request, &put))
                     .map_err(|error| failed("a put", error))?;
                 let stored = Stored {
                     key: head.object_id.clone(),
@@ -237,7 +239,7 @@ impl Provider for Library {
                 };
                 let request = store.seeder(&kept.workspace)?;
                 let head = runtime
-                    .block_on(seed(&config, &request, &correct))
+                    .block_on(admitted(&config, &request, &correct))
                     .map_err(|error| failed("a correction", error))?;
                 let stored = Stored {
                     key: key.clone(),
@@ -254,7 +256,7 @@ impl Provider for Library {
                 };
                 let request = store.seeder(&kept.workspace)?;
                 runtime
-                    .block_on(seed(&config, &request, &retire))
+                    .block_on(admitted(&config, &request, &retire))
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
@@ -264,7 +266,9 @@ impl Provider for Library {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => {
-                self.parts()?.1.daemon.fixture.kill();
+                let store = self.parts()?.1;
+                store.daemon.fixture.kill();
+                store.killed = true;
                 Ok(())
             }
             StoreState::Behind { .. } => Err(ProviderError(
@@ -294,8 +298,16 @@ impl Provider for Library {
             }
         };
         let (runtime, store) = self.parts()?;
-        let gateway = store.gateway(gateway);
-        Ok(runtime.block_on(gateway.bind(&request)))
+        if !store.killed {
+            let held = 1 + store.bound.len() as u64;
+            runtime.block_on(store.daemon.await_live_connections(held));
+        }
+        let name = gateway;
+        let answer = runtime.block_on(store.gateway(name).bind(&request));
+        if matches!(answer.body, BindBody::Bound { .. }) {
+            store.bound.insert(name.to_owned());
+        }
+        Ok(answer)
     }
 
     fn find(
@@ -348,6 +360,7 @@ impl Provider for Library {
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         let (runtime, store) = self.parts()?;
+        store.bound.remove(gateway);
         if let Some(gateway) = store.gateways.remove(gateway) {
             runtime.block_on(gateway.close());
         }

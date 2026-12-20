@@ -159,6 +159,32 @@ impl Daemon {
         answer
     }
 
+    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
+    /// A closed connection stays held for some milliseconds behind its close.
+    async fn live_connections(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        count("activation") - count("reclamation")
+    }
+
+    /// Waits until the daemon holds at most `held` connections, so a Bind that follows a close finds the closed
+    /// connection released: a connection the daemon still counts can leave a Bind no room and refuse it
+    /// `daemon_unreachable`.
+    async fn await_live_connections(&self, held: u64) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while self.live_connections().await > held {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "a closed connection was never released"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    }
+
     /// Writes one memory through a plugin's route at `root`, as the memory tool does.
     async fn plugin_put(&self, root: &Path, object_id: &str) {
         let insert = insert_decision(object_id, "written by a plugin", json!({}));
@@ -1113,7 +1139,6 @@ fn the_gateway_depends_on_no_logging_crate() {
         "serde_json",
         "sha2",
         "subtle",
-        "tokio",
     ]
     .map(str::to_owned)
     .into();

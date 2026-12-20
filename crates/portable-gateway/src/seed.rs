@@ -28,15 +28,6 @@ const CAUSE: &str = "portable_seed";
 /// The domain tag of the digest seeded ids and operation keys are taken from.
 const SEED_TAG: &[u8] = b"eidnara.portable.seed.v1";
 
-/// How many times a statement tries a connection the daemon does not take. A daemon can refuse a connection's
-/// shared-memory setup right behind the connection of the statement before it, which it is still closing, so a
-/// test that seeds statement after statement tries again before it reports the daemon unreachable. Nothing is
-/// sent before a connection opens, so a second try repeats no effect.
-const OPEN_ATTEMPTS: u32 = 4;
-
-/// The pause before the second try, which grows by itself at each further try.
-const OPEN_PAUSE: std::time::Duration = std::time::Duration::from_millis(50);
-
 /// The text of a seeded memory and the names its writer gives it. The seeding function writes each as given,
 /// also past the contract's bounds where the daemon stores it (a source kind is a word of the daemon's table), so a
 /// test can build a record the contract does not serve.
@@ -116,8 +107,7 @@ pub struct Written {
 /// Why a statement may not have been written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
-    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent. A
-    /// connection the daemon does not take is tried four times, with a pause between tries, before it is refused.
+    /// The workspace's identity or the daemon connection is refused as Bind would refuse it; nothing was sent.
     Refused(Refusal),
     /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
     Rejected(String),
@@ -144,17 +134,9 @@ pub async fn seed(
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
     let wire = Wire::new(config.connection_file());
-    let mut attempt = 1;
-    let route = loop {
-        match route::open(&wire, config, bind).await {
-            Ok((route, _)) => break route,
-            Err(Refusal::DaemonUnreachable) if attempt < OPEN_ATTEMPTS => {
-                tokio::time::sleep(OPEN_PAUSE * attempt).await;
-                attempt += 1;
-            }
-            Err(refusal) => return Err(SeedError::Refused(refusal)),
-        }
-    };
+    let (route, _) = route::open(&wire, config, bind)
+        .await
+        .map_err(SeedError::Refused)?;
     let commit = commit_of(&route, statement);
     let answer = send(&route, &commit, writer_of(statement))
         .await
