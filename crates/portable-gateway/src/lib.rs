@@ -14,8 +14,10 @@
 //! A Bind, a [`seed`] call or a [`Gateway::close`] that reaches the daemon runs on a Tokio runtime with its I/O and
 //! time drivers enabled, and panics outside one; a refusal decided before the connection, and closing an unbound
 //! gateway, need none. A successful Bind starts its client's tasks on the runtime that polled it, which must keep
-//! running until the binding is closed or dropped: where it stops first, the daemon connection ends while
-//! [`Gateway::binding`] still answers.
+//! running until the binding is closed or dropped. Where it stops first, those tasks end with it and no request
+//! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
+//! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
+//! still answers.
 //!
 //! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
 //! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing, dropping and the
