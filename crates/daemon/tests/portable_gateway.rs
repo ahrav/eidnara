@@ -1649,6 +1649,8 @@ struct Script {
     answer: Mutex<String>,
     /// Whether the host takes requests yet.
     active: AtomicBool,
+    /// Whether the host answers `kernel.chain` as a daemon of a build without the route answers it.
+    no_chain_route: AtomicBool,
 }
 
 /// The scripted host's handler: the module `context` as a tool provider, as the daemon publishes it.
@@ -1702,8 +1704,17 @@ impl HostHandler for Scripted {
     }
 
     async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        let request = serde_json::from_slice(&ctx.body).expect("a request is JSON");
+        let request: Value = serde_json::from_slice(&ctx.body).expect("a request is JSON");
+        let unrouted =
+            self.0.no_chain_route.load(Ordering::SeqCst) && request["method"] == "kernel.chain";
         self.0.requests.lock().unwrap().push(request);
+        if unrouted {
+            // The code and the words of the daemon's `unrecognized_request_error`.
+            return RequestOutcome::error(
+                "unrecognized_request_shape",
+                "no `method` or `kind` field matched a known request",
+            );
+        }
         let answer = self.0.answer.lock().unwrap().clone();
         let Ok(mut body) = ctx.reserve_output(answer.len()).await else {
             return RequestOutcome::error("internal_error", "no output buffer");
@@ -1794,6 +1805,11 @@ impl ScriptedHost {
         *self.script.answer.lock().unwrap() = answer.to_string();
     }
 
+    /// Makes the host answer `kernel.chain` as a daemon of a build without the route does, or as its script says.
+    fn route_no_chain(&self, absent: bool) {
+        self.script.no_chain_route.store(absent, Ordering::SeqCst);
+    }
+
     /// Waits until `count` admitted routes have ended.
     async fn await_ended(&self, count: usize) {
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -1849,6 +1865,30 @@ fn fresh_commit(objects: &[&str]) -> Value {
     })
 }
 
+/// A daemon of a build without `kernel.chain` admits the route and answers the lookup as a method it does not
+/// route. Such a daemon names no key and reads no record, so Bind is refused with `daemon_unreachable`, the route
+/// it opened is ended, and the gateway stays open to a Bind, which is bound once the daemon routes the lookup. A
+/// gateway that binds on the route's open alone answers the first Bind with a handle.
+#[tokio::test]
+async fn a_bind_to_a_daemon_without_the_chain_lookup_is_refused() {
+    let host = ScriptedHost::start();
+    host.route_no_chain(true);
+    let mut gateway = Gateway::new(host.config());
+    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let refused = gateway.bind(&request).await;
+    assert_eq!(refusal_of(&refused), Refusal::DaemonUnreachable);
+    assert_eq!(host.opens().len(), 1);
+    host.await_ended(1).await;
+    let asked = host.script.requests.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["method"], "kernel.chain");
+
+    host.route_no_chain(false);
+    let bound = reached!(host, gateway.bind(&request).await);
+    handle_of(&bound);
+    gateway.close().await;
+}
+
 /// K9, I6, ID3, CF3: what a route of the gateway carries across the daemon's admission boundary, as a scripted
 /// host reads it: the module `context` as a tool provider, the harness `cli`, the workspace's root in its own
 /// bytes, the session of the request's workspace, principal and host session, and no other claim. A seed opens
@@ -1893,7 +1933,9 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
         opens[1] == carried,
         "a seed's route carries what Bind's does"
     );
-    let sent = host.script.requests.lock().unwrap().clone();
+    let mut sent = host.script.requests.lock().unwrap().clone();
+    // Each route's open asks one `kernel.chain`, of an id that names no record; the commit is the one request else.
+    sent.retain(|request| request["method"] != "kernel.chain");
     assert_eq!(sent.len(), 1);
     let object_id = sent[0]["operations"][0]["spec"]["object_id"]
         .as_str()

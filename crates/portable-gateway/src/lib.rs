@@ -13,7 +13,9 @@
 //! code that it would accept; Bind and [`seed`] refuse a request built in code outside those rules with
 //! `malformed_request`.
 //!
-//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
+//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind, behind which
+//! [`Wire`] asks one `kernel.chain` of an id that names no record and refuses, as unreachable, a daemon of a build
+//! that does not route the lookup; for Find the
 //! pages of `kernel.read`, one `kernel.chain` and the reads of the results' heads; for Read a `kernel.chain` of
 //! the key and the read of its head by id, and where a head's read returns a complete page with no row a further
 //! `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three lookups and two

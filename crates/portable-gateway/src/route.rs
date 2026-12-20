@@ -30,6 +30,15 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
+/// The code under which a call reaches the gateway whose method the daemon's `context` module does not route.
+const UNROUTED: &str = "host.unrecognized_request_shape";
+
+/// The id of the lookup that asks a daemon at Bind whether it routes `kernel.chain`; it names no record.
+const CHAIN_PROBE_ID: &str = "portable-gateway-bind-probe";
+
+/// The time limit of that lookup.
+const CHAIN_PROBE_LIMIT: Duration = Duration::from_secs(2);
+
 /// The route could not be opened: no daemon answered at the connection file, or it refused the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
@@ -195,12 +204,22 @@ impl Daemon for Wire {
             credential_fingerprints: Default::default(),
         };
         match client.open_route(target, route_identity).await {
-            Ok(route) => Ok(Route {
-                client,
-                route,
-                project_root: root.to_path_buf(),
-                session: session.to_owned(),
-            }),
+            Ok(route) => {
+                let route = Route {
+                    client,
+                    route,
+                    project_root: root.to_path_buf(),
+                    session: session.to_owned(),
+                };
+                // A daemon of a build without `kernel.chain` opens the route and then names no key and reads no
+                // record, so every Find that matches would answer `partial` with no result and every Read
+                // `unavailable`. Such a daemon is not the one this gateway serves.
+                if route.lacks_chain().await {
+                    route.close().await;
+                    return Err(Unreachable);
+                }
+                Ok(route)
+            }
             Err(_) => {
                 let _ = client.close().await;
                 Err(Unreachable)
@@ -334,6 +353,17 @@ impl Route {
     pub(crate) async fn request(&self, body: &Value) -> Result<Value, Failure> {
         let body = self.send(body, RequestOptions::default().timeout).await?;
         serde_json::from_slice(&body).map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
+    }
+
+    /// Whether the daemon answers `kernel.chain` as a method it does not route. Every other outcome of the lookup,
+    /// a failure of this one call among them, reads as a daemon that routes it.
+    async fn lacks_chain(&self) -> bool {
+        let mut body = self.body("kernel.chain");
+        body["ids"] = json!([CHAIN_PROBE_ID]);
+        matches!(
+            self.send(&body, CHAIN_PROBE_LIMIT).await,
+            Err(Failure::NoEffect(code) | Failure::Unknown(code)) if code == UNROUTED
+        )
     }
 
     /// Ends the route and its client.

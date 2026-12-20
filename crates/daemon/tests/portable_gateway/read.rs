@@ -670,7 +670,8 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
 
 /// I2, I5, K8: what a Read sends across the daemon's admission boundary, as a scripted host reads it: one
 /// `kernel.chain` of the key and one `kernel.read` of the head by id, ungated, on the explicit-search surface, each
-/// on the binding's root and session, and no other request, so the batch eligibility method is not among them. The
+/// on the binding's root and session, and no other request behind the one lookup of Bind's own, of an id that names
+/// no record, so the batch eligibility method is not among them. The
 /// host answers every request with one body that holds a chain entry and a page, which each call decodes its own
 /// members from, and the Read answers the row's content.
 #[tokio::test]
@@ -735,13 +736,15 @@ async fn a_read_sends_one_lookup_and_one_read_of_the_head_and_no_other_request()
     );
     let sent = host.script.requests.lock().unwrap().clone();
     let on_route = |method: &str| json!({"method": method, "session_id": ALPHA_SESSION, "project_root": ALPHA_ROOT});
+    let mut at_bind = on_route("kernel.chain");
+    at_bind["ids"] = json!(["portable-gateway-bind-probe"]);
     let mut lookup = on_route("kernel.chain");
     lookup["ids"] = json!(["k"]);
     let mut head = on_route("kernel.read");
     head["surface"] = json!("explicit_search");
     head["gated"] = json!(false);
     head["object_ids"] = json!(["h-1"]);
-    assert_eq!(sent, [lookup, head]);
+    assert_eq!(sent, [at_bind, lookup, head]);
     gateway.close().await;
 }
 
