@@ -163,7 +163,7 @@ impl ScriptedProvider {
         } else {
             Freshness::Current
         };
-        // A query with no term matches nothing, so it reads no row.
+        // A query with no term matches nothing, so the scan reads no row.
         if query_terms(query).is_empty() {
             return (Coverage::Complete { freshness }, Vec::new());
         }

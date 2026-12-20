@@ -7,6 +7,8 @@
     {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}},
     {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
     {"read": {"gateway": "u", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "u", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "u", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "extra": {"verbose": true}, "expect": {"refused": "malformed_request"}}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"project": "/srv/other"}, "expect": {"refused": "malformed_request"}}},
     {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"user": "u-2"}, "expect": {"refused": "malformed_request"}}},
