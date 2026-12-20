@@ -283,10 +283,10 @@ mod tests {
     }
 
     /// PC3, PC4 without a process: each line gets one answer line, in order, with its request id where the line
-    /// yielded one; a line over the bound, a line that does not parse and a body with a member the contract does not
-    /// define are refused with `malformed_request`, and the next line is served; a Find and a Read before Bind are
-    /// `denied`. The log names each answer's id, written as a JSON string, so an id that holds a quote and a line
-    /// feed stays one member of one line, and its word, and no handle, query, key or workspace id.
+    /// yielded one; a line over the bound, an empty line, a line that does not parse and a body with a member the
+    /// contract does not define are refused with `malformed_request`, and the next line is served; a Find and a Read
+    /// before Bind are `denied`. The log names each answer's id, written as a JSON string, so an id that holds a
+    /// quote and a line feed stays one member of one line, and its word, and no handle, query, key or workspace id.
     #[test]
     fn each_line_gets_one_answer_and_the_log_names_no_request_text() {
         let find = json!({"find": {"request_id": "f-1", "handle": "h-secret", "query": "q-secret",
@@ -301,6 +301,7 @@ mod tests {
         let mut input = Vec::new();
         for line in [
             &over,
+            b"".as_slice(),
             b"{\"bind\":".as_slice(),
             named.to_string().as_bytes(),
         ] {
@@ -322,6 +323,7 @@ mod tests {
         assert_eq!(
             answers,
             [
+                json!({"refusal": "malformed_request"}),
                 json!({"refusal": "malformed_request"}),
                 json!({"refusal": "malformed_request"}),
                 json!({"request_id": "f-1", "refusal": "malformed_request"}),
@@ -354,13 +356,14 @@ mod tests {
             [
                 ("answered", None, Some("malformed_request")),
                 ("answered", None, Some("malformed_request")),
+                ("answered", None, Some("malformed_request")),
                 ("answered", Some("f-1"), Some("malformed_request")),
                 ("answered", Some("f-1"), Some("denied")),
                 ("answered", Some(escaped), Some("denied")),
                 ("input_ended", None, None),
             ]
         );
-        assert!(notes[..5].iter().all(|note| note["duration_us"].is_u64()));
+        assert!(notes[..6].iter().all(|note| note["duration_us"].is_u64()));
         for secret in ["h-secret", "q-secret", "k-secret", "w-secret", "r-over"] {
             assert!(!log.contains(secret), "the log holds {secret}");
         }
