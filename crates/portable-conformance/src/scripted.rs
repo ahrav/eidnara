@@ -184,10 +184,15 @@ impl ScriptedProvider {
                 .collect()
         });
         let rows = behind.unwrap_or(&self.store.rows);
-        let mut visible = rows.iter().filter(|row| {
-            row.visible_to(&binding.owner)
-                && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
-        });
+        let mut visible: Vec<&Row> = (rows.iter())
+            .filter(|row| {
+                row.visible_to(&binding.owner)
+                    && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
+            })
+            .collect();
+        // The latest write first, as a build that reads its rows newest first meets its scan bound.
+        visible.sort_by_key(|row| std::cmp::Reverse(row.written));
+        let mut visible = visible.into_iter();
         let read = visible.by_ref().take(self.store.scan_bound).collect();
         let coverage = if visible.next().is_some() {
             Coverage::Partial {
