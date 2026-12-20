@@ -4628,6 +4628,12 @@ async fn the_kernel_reopen_yields_to_a_queued_task_that_holds_the_lease() {
         }
     });
     drop((handler, kernel));
+    let started = tokio::time::Instant::now();
     let _reopened = reopen_kernel_after_restart(&dir.path().join("kernel")).await;
     assert!(owner.is_finished(), "the queued owner ran first");
+    let waited = started.elapsed();
+    assert!(
+        (Duration::from_millis(20)..Duration::from_millis(40)).contains(&waited),
+        "one retry on the paused clock, waited {waited:?}"
+    );
 }
