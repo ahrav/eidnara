@@ -22,8 +22,10 @@
 //! still answers.
 //!
 //! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
-//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing, dropping and the
-//! return of a seed start the connection's end, which the daemon completes on its own side afterwards. The daemon
+//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
+//! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
+//! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
+//! can then leave the daemon's connection taken. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
 //! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
 //! `daemon_unreachable`.
