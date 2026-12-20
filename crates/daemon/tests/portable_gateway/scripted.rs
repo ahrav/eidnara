@@ -593,6 +593,27 @@ async fn no_term_reads_no_row_and_no_match_is_complete() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
+/// PC5, on the contract document's two sentences for a budget spent before any page: "a request that passes the
+/// checks with its budget spent reads no record and answers ... `unavailable`", and a source that needs no page
+/// "reports `complete` where that is before the deadline, and `unavailable` where the budget is spent first". The
+/// Find is received 600 ms before the gateway takes it up, with a budget of 500 ms. The query with a term is the
+/// control and answers `unavailable` with no call. A Find that answers the query with no term ahead of its
+/// budget, `complete` whatever time has passed, fails on the second query.
+#[tokio::test]
+async fn a_no_term_find_whose_budget_is_spent_is_unavailable() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    for query in ["alpha", ""] {
+        let at = fixture.double.clock.now();
+        fixture.double.clock.pass(limit_ms(600));
+        let found = fixture
+            .find_at(&find_request(&handle, query, 5, 500), at)
+            .await;
+        assert_eq!(found, answer(vec![], outcome("unavailable")), "{query:?}");
+        assert_eq!(fixture.calls(), [], "{query:?}");
+    }
+}
+
 /// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends the scan with
 /// `scan_bound`, also where it holds `limit` rows that match every term and one such row lies past the bound, which
 /// is not ranked; a scan whose rows of the memory all fall within the bound is `complete`.
