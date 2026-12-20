@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, GatewayConfig, Received, Route, Rows, SeedStatement,
-    Unreachable, Wire, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedStatement, Unreachable, Wire,
+    Written,
 };
 use serde_json::{Value, json};
 
@@ -62,29 +62,23 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     }
 }
 
-/// Seeds `statement` in the unmapped workspace `workspace`.
-async fn seeded(config: &GatewayConfig, workspace: &str, statement: &SeedStatement<'_>) -> Written {
-    seed(
-        config,
-        &bind_request("s", &[1], workspace, "p-1"),
-        statement,
-    )
-    .await
-    .expect("seeded")
+/// Seeds `statement` in the unmapped workspace `workspace` through the test binary's resend helper, since a seed
+/// sent right after another's end can find the daemon still ending that connection.
+async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+    let request = bind_request("s", &[1], workspace, "p-1");
+    daemon
+        .admitted(&daemon.config(), &request, statement)
+        .await
+        .expect("seeded")
 }
 
 /// Each large row gets its own commit to keep the payload within the commit limit.
-async fn large_rows(
-    config: &GatewayConfig,
-    workspace: &str,
-    prefix: &str,
-    count: usize,
-) -> Vec<Written> {
+async fn large_rows(daemon: &Daemon, workspace: &str, prefix: &str, count: usize) -> Vec<Written> {
     let mut written = Vec::with_capacity(count);
     for index in 0..count {
         let name = format!("{workspace}-large-{index}");
         let text = format!("{prefix}{}", large_text(index));
-        written.push(seeded(config, workspace, &put(&name, &text)).await);
+        written.push(seeded(daemon, workspace, &put(&name, &text)).await);
     }
     written
 }
@@ -147,16 +141,15 @@ fn unavailable() -> Value {
 #[tokio::test]
 async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let beta = Path::new(BETA_ROOT);
     let old = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("old", "the release checklist, first draft"),
     )
     .await;
-    let new = seeded(&config, "ws-alpha", &put("new", "Release checklist again")).await;
+    let new = seeded(&daemon, "ws-alpha", &put("new", "Release checklist again")).await;
     let sensitive = json!({"sensitivity": "sensitive"});
     let sensitive = insert_decision(
         "alpha-sensitive",
@@ -185,7 +178,7 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         )
     );
 
-    let beta_rows = large_rows(&config, "ws-beta", "release checklist ", LARGE_ROWS).await;
+    let beta_rows = large_rows(&daemon, "ws-beta", "release checklist ", LARGE_ROWS).await;
     assert!(
         daemon.truncated(beta, None).await,
         "the other workspace's rows pass one page"
@@ -271,14 +264,13 @@ async fn rows_of_another_workspace_do_not_move_the_scan_bound() {
     let mut answers = Vec::new();
     for interleaved in [false, true] {
         let daemon = Daemon::start().await;
-        let config = daemon.config();
         let mut memories = Vec::new();
         for index in 0..3 {
             let name = format!("alpha-{index}");
-            memories.push(seeded(&config, "ws-alpha", &put(&name, "alpha beta")).await);
+            memories.push(seeded(&daemon, "ws-alpha", &put(&name, "alpha beta")).await);
             if interleaved {
                 let name = format!("beta-{index}");
-                seeded(&config, "ws-beta", &put(&name, "alpha beta")).await;
+                seeded(&daemon, "ws-beta", &put(&name, "alpha beta")).await;
             }
         }
         let mut gateway = frozen(&daemon).with_scan_bound(2);
@@ -315,9 +307,8 @@ struct Between<'a> {
 
 impl Between<'_> {
     async fn write(&self, writes: Writes) {
-        let config = self.daemon.config();
         let newer = put("newer", "alpha beta, written during the scan");
-        let newer = seeded(&config, "ws-alpha", &newer).await;
+        let newer = seeded(self.daemon, "ws-alpha", &newer).await;
         *self.newer.lock().unwrap() = Some(newer);
         for predecessor in &writes.corrected {
             let correct = SeedStatement::Correct {
@@ -326,13 +317,13 @@ impl Between<'_> {
                 text: "alpha beta, corrected during the scan",
                 writer: "agent:test",
             };
-            seeded(&config, "ws-alpha", &correct).await;
+            seeded(self.daemon, "ws-alpha", &correct).await;
         }
         let retire = SeedStatement::Retire {
             memory: &writes.retired,
             writer: "agent:test",
         };
-        seeded(&config, "ws-alpha", &retire).await;
+        seeded(self.daemon, "ws-alpha", &retire).await;
         let reject =
             json!({"op": "disposition", "object_id": "alpha-doomed", "event": "explicit_reject"});
         self.daemon
@@ -389,26 +380,26 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let bottom = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("bottom", "alpha beta, below the cut"),
     )
     .await;
     let oldest = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("oldest", "alpha beta, the oldest"),
     )
     .await;
-    large_rows(&config, "ws-alpha", "", LARGE_ROWS).await;
+    large_rows(&daemon, "ws-alpha", "", LARGE_ROWS).await;
     let newest = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("newest", "alpha beta, the newest"),
     )
     .await;
     let retired = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("retired", "alpha beta, to retire"),
     )
@@ -486,21 +477,20 @@ fn rejected_approach(expires_ms: u64) -> String {
 #[tokio::test]
 async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     let mut daemon = Daemon::start().await;
-    let config = daemon.config();
     let lasting = SeedStatement::Put {
         name: "lasting",
         category: REJECTED_APPROACH,
         text: &rejected_approach(2_000),
         writer: "agent:test",
     };
-    let lasting = seeded(&config, "ws-alpha", &lasting).await;
+    let lasting = seeded(&daemon, "ws-alpha", &lasting).await;
     let expiring = SeedStatement::Put {
         name: "expiring",
         category: REJECTED_APPROACH,
         text: &rejected_approach(1_000),
         writer: "agent:test",
     };
-    let expiring = seeded(&config, "ws-alpha", &expiring).await;
+    let expiring = seeded(&daemon, "ws-alpha", &expiring).await;
     let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "deploy force push", 1);
@@ -633,12 +623,7 @@ async fn shaped_find(daemon: &Daemon, shape: Shape) -> Value {
 #[tokio::test]
 async fn the_answer_follows_the_budget_the_page_and_the_tip() {
     let daemon = Daemon::start().await;
-    let memory = seeded(
-        &daemon.config(),
-        "ws-alpha",
-        &put("alpha", "alpha, the one memory"),
-    )
-    .await;
+    let memory = seeded(&daemon, "ws-alpha", &put("alpha", "alpha, the one memory")).await;
     let plain = shaped_find(&daemon, Shape::Plain).await;
     assert_eq!(plain, found(vec![result(&memory.object_id, 1)], complete()));
 
@@ -679,7 +664,6 @@ enum Moment {
 /// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names.
 struct Staged {
     wire: Wire,
-    config: GatewayConfig,
     daemon: Arc<tokio::sync::Mutex<Daemon>>,
     next: Arc<Mutex<Option<(Moment, Act)>>>,
     put: Arc<Mutex<Vec<Written>>>,
@@ -697,7 +681,8 @@ impl Staged {
             Some((_, Act::Put)) => {
                 let name = format!("during-{}", self.put.lock().unwrap().len());
                 let text = "alpha beta, written during a Find";
-                let written = seeded(&self.config, "ws-alpha", &put(&name, text)).await;
+                let daemon = self.daemon.lock().await;
+                let written = seeded(&daemon, "ws-alpha", &put(&name, text)).await;
                 self.put.lock().unwrap().push(written);
             }
             Some((_, Act::Reject(object_id))) => {
@@ -771,13 +756,12 @@ struct Stage {
 impl Stage {
     async fn new(daemon: Daemon) -> Self {
         let wire = Wire::at(&daemon.fixture.connection_file());
-        let (config, seam_config) = (daemon.config(), daemon.config());
+        let config = daemon.config();
         let daemon = Arc::new(tokio::sync::Mutex::new(daemon));
         let next = Arc::new(Mutex::new(None));
         let put = Arc::new(Mutex::new(Vec::new()));
         let seam = Staged {
             wire,
-            config: seam_config,
             daemon: Arc::clone(&daemon),
             next: Arc::clone(&next),
             put: Arc::clone(&put),
@@ -813,17 +797,16 @@ impl Stage {
 #[tokio::test]
 async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let bottom = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("bottom", "alpha beta, the oldest"),
     )
     .await;
-    let large = large_rows(&config, "ws-alpha", "alpha ", LARGE_ROWS).await;
+    let large = large_rows(&daemon, "ws-alpha", "alpha ", LARGE_ROWS).await;
     let newest = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("newest", "alpha beta, the newest"),
     )
@@ -871,10 +854,9 @@ async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unav
 #[tokio::test]
 async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
     let daemon = Daemon::start().await;
-    let config = daemon.config();
     let alpha = Path::new(ALPHA_ROOT);
     let lesser = seeded(
-        &config,
+        &daemon,
         "ws-alpha",
         &put("lesser", "alpha, the lesser match"),
     )
