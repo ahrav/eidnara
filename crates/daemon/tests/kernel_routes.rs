@@ -8199,3 +8199,258 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     }
     daemon.handler.shutdown().await.unwrap();
 }
+
+// ---------------------------------------------------------------------------
+// Outside seat h05 (attack, review): `kernel.chain` against random histories
+// that the commit route writes for two projects of one store.
+// ---------------------------------------------------------------------------
+
+/// A memory as the contract's key rule sees it, kept apart from the store.
+#[derive(Clone)]
+struct Kept {
+    project: usize,
+    live: bool,
+    /// The memory that took this one's place.
+    link: Option<i64>,
+    /// The memory whose id is this one's key, by the contract's words: a new
+    /// memory and the survivor of a merge start a key, a correction keeps its
+    /// predecessor's, and a fold leaves the survivor's as it was.
+    key: i64,
+}
+
+/// SplitMix64, so a failing history is named by its seed and step.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut mixed = self.0;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound as u64) as usize
+    }
+}
+
+fn object_id(index: i64) -> String {
+    format!("decision-object-{index}")
+}
+
+/// The entry `project`'s route answers for `index` under the key rule.
+fn kept_entry(kept: &std::collections::BTreeMap<i64, Kept>, index: i64, project: usize) -> Value {
+    let Some(named) = kept.get(&index).filter(|named| named.project == project) else {
+        return absent();
+    };
+    let mut head = index;
+    while let Some(next) = kept[&head].link {
+        head = next;
+    }
+    resolved(
+        &object_id(named.key),
+        &object_id(head),
+        &object_id(kept[&head].key),
+        head,
+        kept[&head].live,
+    )
+}
+
+/// Random histories of insert, revise, fold, merge and retire, written through
+/// `kernel.commit` on the routes of two projects of one store, with attempts
+/// of each project to supersede the other's memory or fold into it. After each
+/// commit every id answers on each route as the contract's key rule says, an
+/// id of the other project answers `absent`, and the first project's replies
+/// are byte-equal to those of a store that never held the second project.
+#[tokio::test]
+async fn random_histories_of_two_projects_answer_by_the_key_rule_and_alone() {
+    use std::collections::BTreeMap;
+
+    const STEPS: usize = 140;
+    for seed in 1..=4u64 {
+        let shared = Daemon::start().await;
+        seed_domain(&shared.store());
+        let (route_b, root_b) = shared.bind_project("second").await;
+        let solo = Daemon::start().await;
+        seed_domain(&solo.store());
+        let mut random = Random(seed);
+        let mut kept: BTreeMap<i64, Kept> = BTreeMap::new();
+        let mut next_index = 1i64;
+        let mut refused = 0usize;
+        for step in 0..STEPS {
+            let at = format!("seed {seed} step {step}");
+            let project = random.below(2);
+            let live_of = |kept: &BTreeMap<i64, Kept>, project: usize| -> Vec<i64> {
+                kept.iter()
+                    .filter(|(_, memory)| memory.project == project && memory.live)
+                    .map(|(index, _)| *index)
+                    .collect()
+            };
+            let live = live_of(&kept, project);
+            let foreign = live_of(&kept, 1 - project);
+            let fresh = next_index;
+            // The operations of this step's commit under the key rule, and
+            // whether the route accepts the commit.
+            let mut after = kept.clone();
+            let (operations, accepted): (Vec<Value>, bool) = match random.below(11) {
+                3 | 4 if !live.is_empty() => {
+                    let replaced = live[random.below(live.len())];
+                    let key = kept[&replaced].key;
+                    let old = after.get_mut(&replaced).unwrap();
+                    (old.live, old.link) = (false, Some(fresh));
+                    after.insert(
+                        fresh,
+                        Kept {
+                            project,
+                            live: true,
+                            link: None,
+                            key,
+                        },
+                    );
+                    next_index += 1;
+                    (
+                        vec![supersede_decision(replaced, decision_spec(fresh))],
+                        true,
+                    )
+                }
+                5 | 6 if live.len() >= 2 => {
+                    let first = random.below(live.len() - 1);
+                    let second = first + 1 + random.below(live.len() - 1 - first);
+                    // A survivor's stored revision exceeds the folded one's.
+                    let (folded, survivor) = (live[first], live[second]);
+                    let old = after.get_mut(&folded).unwrap();
+                    (old.live, old.link) = (false, Some(survivor));
+                    (
+                        vec![supersede_decision(folded, decision_spec(survivor))],
+                        true,
+                    )
+                }
+                7 if live.len() >= 2 => {
+                    let count = 2 + random.below(live.len().min(3) - 1);
+                    let start = random.below(live.len() - count + 1);
+                    let merged = &live[start..start + count];
+                    for index in merged {
+                        let old = after.get_mut(index).unwrap();
+                        (old.live, old.link) = (false, Some(fresh));
+                    }
+                    after.insert(
+                        fresh,
+                        Kept {
+                            project,
+                            live: true,
+                            link: None,
+                            key: fresh,
+                        },
+                    );
+                    next_index += 1;
+                    (
+                        merged
+                            .iter()
+                            .map(|index| supersede_decision(*index, decision_spec(fresh)))
+                            .collect(),
+                        true,
+                    )
+                }
+                8 if !live.is_empty() => {
+                    let retired = live[random.below(live.len())];
+                    after.get_mut(&retired).unwrap().live = false;
+                    (
+                        vec![json!({"op": "retire_decision", "object_id": object_id(retired)})],
+                        true,
+                    )
+                }
+                // The other project's memory, superseded from this route.
+                9 if !foreign.is_empty() => {
+                    let target = foreign[random.below(foreign.len())];
+                    next_index += 1;
+                    (
+                        vec![supersede_decision(target, decision_spec(fresh))],
+                        false,
+                    )
+                }
+                // This project's memory, folded into the other project's.
+                10 if !live.is_empty() && foreign.last().is_some_and(|last| *last > live[0]) => {
+                    let survivor = *foreign.last().unwrap();
+                    (
+                        vec![supersede_decision(live[0], decision_spec(survivor))],
+                        false,
+                    )
+                }
+                _ => {
+                    after.insert(
+                        fresh,
+                        Kept {
+                            project,
+                            live: true,
+                            link: None,
+                            key: fresh,
+                        },
+                    );
+                    next_index += 1;
+                    (vec![insert_decision(fresh)], true)
+                }
+            };
+            let key = format!("history-{seed}-{step}");
+            let answer = match project {
+                0 => shared.commit(&key, operations.clone(), vec![]).await,
+                _ => commit_b(&shared, route_b, &root_b, &key, operations.clone()).await,
+            };
+            if accepted {
+                assert_state(&answer, "available", None);
+                kept = after;
+            } else {
+                assert_ne!(state_of(&answer).0, "available", "{at}: {answer}");
+                refused += 1;
+            }
+            // The store that never holds the second project takes the first
+            // project's accepted commits. A refused one stays out: there the
+            // id of the other project's memory is free, so the same commit
+            // would write.
+            if project == 0 && accepted {
+                let alone = solo.commit(&key, operations, vec![]).await;
+                assert_state(&alone, "available", None);
+            }
+            let mut ids: Vec<String> = kept.keys().map(|index| object_id(*index)).collect();
+            ids.push(object_id(next_index + 1_000));
+            for chunk in ids.chunks(64) {
+                let chunk: Vec<&str> = chunk.iter().map(String::as_str).collect();
+                let index_of =
+                    |id: &&str| -> i64 { id.rsplit('-').next().unwrap().parse().unwrap() };
+                let on_first = shared.chain(&chunk).await;
+                let on_second = shared.chain_on(route_b, &root_b, &chunk).await;
+                for (project, answered) in [(0, &on_first), (1, &on_second)] {
+                    let expected: Vec<Value> = chunk
+                        .iter()
+                        .map(|id| kept_entry(&kept, index_of(id), project))
+                        .collect();
+                    assert_eq!(
+                        answered["chains"],
+                        json!(expected),
+                        "{at} project {project}"
+                    );
+                }
+                assert_eq!(
+                    shared.chain_bytes(&chunk).await,
+                    solo.chain_bytes(&chunk).await,
+                    "{at}: the first project's reply with and without the second project"
+                );
+            }
+        }
+        // The histories reach what they claim to: both projects hold chains
+        // with a merge or a fold, and refused cross-project commits occurred.
+        for project in 0..2 {
+            let folded = kept
+                .values()
+                .filter(|memory| memory.project == project && memory.link.is_some())
+                .count();
+            assert!(
+                folded >= 10,
+                "seed {seed}: project {project} linked {folded}"
+            );
+        }
+        assert!(refused >= 3, "seed {seed}: {refused} refused commits");
+        shared.handler.shutdown().await.unwrap();
+        solo.handler.shutdown().await.unwrap();
+    }
+}
