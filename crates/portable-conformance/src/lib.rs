@@ -5,7 +5,8 @@
 //! with an unknown statement, an unknown field or word, or an expectation that no answer can meet. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
-//! supplied and the host revision its caller passed in.
+//! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
+//! [`fixtures_dir`], the cases of the release, from statements it holds in memory.
 //!
 //! A case that names a capability is classed by the first accepted Bind answer of that case: it is not served
 //! exactly when that answer's capabilities do not list the capability. A run in which another Bind answer lists
@@ -13,6 +14,7 @@
 
 mod case;
 mod provider;
+mod scripted;
 mod suite;
 
 use std::path::{Path, PathBuf};
@@ -25,8 +27,10 @@ pub use case::{
 pub use provider::{
     MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
+pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
-    CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
+    CaseReport, CaseResult, MEMORY_SOURCE, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run,
+    run_dir,
 };
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes

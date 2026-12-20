@@ -30,7 +30,7 @@ pub const NO_BINDING: &str = "conformance-no-binding";
 pub const UNWRITTEN_KEY: &str = "conformance-unwritten";
 
 /// The source of every memory a case puts.
-const MEMORY_SOURCE: &str = "memory";
+pub const MEMORY_SOURCE: &str = "memory";
 
 /// The longest root a provider may open: room for `/` and a directory name of at most 255 bytes, the case
 /// format's bound, within the contract's directory bound.

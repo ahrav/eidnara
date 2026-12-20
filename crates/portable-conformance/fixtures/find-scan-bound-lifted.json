@@ -1,0 +1,16 @@
+{
+  "name": "without the scan bound the same memories answer complete coverage with every one among the results",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "oscar papa one", "rationale": "a memory that holds every term", "writer": "agent:pi", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "oscar papa two", "rationale": "a memory that holds every term", "writer": "agent:pi", "lineage": "two"}},
+    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "oscar papa three", "rationale": "a memory that holds every term", "writer": "agent:opencode", "lineage": "three"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "oscar papa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 3,
+      "includes": ["one", "two", "three"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}
