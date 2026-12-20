@@ -47,10 +47,15 @@ writes:
 - Pi: the `npm:@eidnara/pi` package entry in `settings.json`.
 - OMP: the plugin enabled through `omp`. So that two context managers do not
   run at once, setup turns off `compaction.enabled` while Eidnara compaction
-  is on and sets `memory.backend` to `off` while Eidnara memory is on, each
-  after you confirm it, and leaves each as found otherwise. Setup stops
-  without changing OMP when a project `.omp/config.yml` or a
-  `PI_CONFIG_FILES` file applies.
+  is on and sets `memory.backend` to `off` while Eidnara memory is on, with
+  both modes read from the shared user config, each after you confirm it, and
+  leaves each as found otherwise. Declining either prompt stops setup before
+  it enables the plugin or writes the user config. Setup also stops before it
+  enables the plugin or runs `omp config set` when `PI_CONFIG_FILES` names any
+  file or `.omp/config.yml` exists in the current directory; its model
+  discovery runs `omp models --json` before that check. A project
+  `.omp/settings.json` is not among the files setup checks, so its values can
+  override the global write.
 - All three: the user configuration at
   `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc` with its `$schema` URL.
 
@@ -86,8 +91,8 @@ it repairs depends on the harness:
   missing default `eidnara.jsonc`, and turns off `compaction.enabled` while
   Eidnara compaction is on and `memory.backend` while Eidnara memory is on.
   `--force` leaves both as found on an OMP without a version or older than
-  17.1.7, under a project `.omp/config.yml` or a `PI_CONFIG_FILES` file, and
-  when the plugin is not enabled with a verified extension manifest.
+  17.1.7, under the same `PI_CONFIG_FILES` and `.omp/config.yml` check setup
+  uses, and when the plugin is not enabled with a verified extension manifest.
   A plugin that is not installed is reported; install it
   with `omp plugin install @eidnara/pi`.
 
