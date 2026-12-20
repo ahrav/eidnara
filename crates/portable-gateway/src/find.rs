@@ -286,9 +286,10 @@ impl Budget<'_> {
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a first page that is not read, and a daemon lost at a call while the budget lasts, answer
-/// `unavailable`. `search` checks the budget before matching each row and after `keys` returns. On expiry, `search`
-/// returns empty results, with `deadline` unless an earlier cause set the gap. The rows [`keys`] leaves out are not
-/// replaced from below the limit.
+/// `unavailable`. `search` checks the budget once the query's terms are read, before matching each row and after
+/// `keys` returns. A query with no term reads no row: it answers `complete` while the budget lasts and
+/// `unavailable` once it is spent. On expiry behind a page, `search` returns empty results, with `deadline` unless
+/// an earlier cause set the gap. The rows [`keys`] leaves out are not replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -298,9 +299,6 @@ pub(crate) async fn search<D: Daemon>(
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
     let terms = query_terms(&request.query);
-    if terms.is_empty() {
-        return (Vec::new(), COMPLETE);
-    }
     let Some(deadline) = received
         .at
         .checked_add(Duration::from_millis(request.deadline_ms.into()))
@@ -308,6 +306,14 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), Coverage::Unavailable);
     };
     let budget = Budget { deadline, clock };
+    if terms.is_empty() {
+        let decided = if budget.left().is_zero() {
+            Coverage::Unavailable
+        } else {
+            COMPLETE
+        };
+        return (Vec::new(), decided);
+    }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;

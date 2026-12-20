@@ -633,6 +633,22 @@ async fn no_term_reads_no_row_and_no_match_is_complete() {
         assert_eq!(found, answer(vec![], complete()), "{query:?}");
         assert_eq!(fixture.calls(), [], "{query:?}");
     }
+    // PC5: the no-term answer is decided when the terms are read, `complete` while one nanosecond of the budget
+    // is left and `unavailable` once it is spent, with no call either way.
+    let at = fixture.double.clock.now();
+    fixture
+        .double
+        .clock
+        .pass(limit_ms(1000) - Duration::from_nanos(1));
+    for (passes_ns, report) in [(0, complete()), (1, outcome("unavailable"))] {
+        fixture.double.clock.pass(Duration::from_nanos(passes_ns));
+        for query in ["", "  ...  "] {
+            let request = find_request(&handle, query, 5, 1000);
+            let found = fixture.find_at(&request, at).await;
+            assert_eq!(found, answer(vec![], report.clone()), "{query:?}");
+            assert_eq!(fixture.calls(), [], "{query:?}");
+        }
+    }
     fixture.script(vec![
         read(0, page(vec![memory(5, "m-5", "gamma")], true)),
         read(0, page(vec![memory(4, "m-4", "delta")], false)),
