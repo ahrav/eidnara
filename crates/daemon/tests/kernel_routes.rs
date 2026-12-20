@@ -8454,8 +8454,11 @@ async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The own admission is read for a labeled head alone: a hidden head and a head served with no label resolve with
+/// no caution, also once the kernel's loader refuses the own admission rows of each. A route that read the own
+/// admission of every served head, or of every head, would answer `disputed` for one of them.
 #[tokio::test]
-async fn a_hidden_live_head_resolves_with_no_caution() {
+async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
     let daemon = Daemon::start().await;
     seed_domain(&daemon.store());
     let mut secret = decision_spec(1);
@@ -8470,24 +8473,60 @@ async fn a_hidden_live_head_resolves_with_no_caution() {
     assert_state(&created, "available", None);
     assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
     assert!(object_ids(&daemon.read("explicit_search", None).await).is_empty());
-    let hidden = daemon.chain(&["decision-object-1"]).await;
-    let entry = json!([resolved(
-        "decision-object-1",
-        "decision-object-1",
-        "decision-object-1",
-        1,
-        true,
-    )]);
-    assert_eq!(hidden["chains"], entry);
-    core_connection(&daemon)
+    let scope_id: String = core_connection(&daemon)
+        .query_row(
+            "SELECT scope_id FROM decisions WHERE object_id='decision-object-1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    daemon
+        .store()
+        .commit(intent("verified"), |envelope| {
+            envelope.insert_observation(code_observation(1, "verified-lineage"))?;
+            envelope.insert_decision(store_decision(1, &scope_id, "verified-lineage"))?;
+            envelope.record_admission(admission(
+                "store-decision-object-1",
+                EventKind::CodeObserved,
+                Some("observation-object-1"),
+                (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let unlabeled = |read: &Value| {
+        assert_eq!(object_ids(read), ["store-decision-object-1"]);
+        assert_eq!(read["rows"][0]["labeled"], false, "{read}");
+    };
+    unlabeled(&daemon.read("explicit_search", None).await);
+    let ids = ["decision-object-1", "store-decision-object-1"];
+    let entries = json!([
+        resolved(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+            true,
+        ),
+        resolved(
+            "store-decision-object-1",
+            "store-decision-object-1",
+            "store-decision-object-1",
+            1,
+            true,
+        ),
+    ]);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let refused = core_connection(&daemon)
         .execute(
             "UPDATE admission_decisions SET policy_revision=0
-             WHERE subject_object_id='decision-object-1'",
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
             [],
         )
         .unwrap();
-    let refused = daemon.chain(&["decision-object-1"]).await;
-    assert_eq!(refused["chains"], entry);
+    assert!(refused >= 2, "{refused} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
     daemon.handler.shutdown().await.unwrap();
 }
 
