@@ -336,7 +336,7 @@ undecodable.
 
 | `outcome` | Further fields | Meaning |
 | --- | --- | --- |
-| `complete` | `freshness` | no record of the source that ranks above the answer's last result is left out, as the coverage rule below defines |
+| `complete` | `freshness` | no record of the source that the provider's one ranking places within the request's limit is left out, as the coverage rule below defines |
 | `partial` | `gap`, `freshness` | the provider does not vouch that its results equal a full read's, for the one reason `gap` names, so more records may match |
 | `denied` | none | a source that Bind's `sources` does not list, that the build does not serve, or that the build serves for another operation than Find |
 | `unavailable` | none | the source could not be searched; no cause is given |
@@ -384,16 +384,16 @@ source.
   the same entries in the same order, that the provider's own ranking of every record of the source that it serves
   and that is visible to the binding in that state would give at the request's limit, with the expiry rule applied
   before the cut. A Find over several sources is ranked and cut once over the whole answer, and `complete` for
-  each of them says that no record of the source that ranks above the answer's last result is left out. A provider
-  that cannot vouch for this answers `partial` with the one gap of the first cause it met, and may do so even
-  where the results happen to be equal. How a provider comes to vouch is its own; reading every visible record is
-  one way. The query with no term and the host-supplied candidates are cases of this rule and no exceptions:
-  nothing unread could change either answer. `complete` beside `stale` means complete over the derived state the
-  provider serves, which is behind its records. A source whose first page fails, or whose deadline ends before it
-  read a page, answers `unavailable`; a page after the first that fails for another reason than the deadline,
-  while the store still answers, answers `partial` with `read_interrupted`, and a provider whose store is lost at
-  any point of a Find answers that Find `unavailable`. No match is zero results in the whole answer with
-  `complete` coverage for every requested source.
+  each of them says that no record of the source that the one ranking places within the request's limit is left
+  out. A provider that cannot vouch for this answers `partial` with the one gap of the first cause it met, and may
+  do so even where the results happen to be equal. How a provider comes to vouch is its own; reading every visible
+  record is one way. The query with no term and the host-supplied candidates are cases of this rule and no
+  exceptions: nothing unread could change either answer. `complete` beside `stale` means complete over the derived
+  state the provider serves, which is behind its records. A source whose first page fails, or whose deadline ends
+  before it read a page, answers `unavailable`; a page after the first that fails for another reason than the
+  deadline, while the store still answers, answers `partial` with `read_interrupted`, and a provider whose store
+  is lost at any point of a Find answers that Find `unavailable`. No match is zero results in the whole answer
+  with `complete` coverage for every requested source.
 - **Expiry.** Find leaves out a memory of category `REJECTED_APPROACH` whose summary has expired. The summary is
   read whole. It splits into lines at each line feed, a carriage return before it dropped; a blank line is skipped.
   Every other line is a label before its first colon and a value after it, each trimmed of the characters that
@@ -515,7 +515,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 
 | Word | Where | What the caller does |
 | --- | --- | --- |
-| `complete` | Find source report | No record of the source that ranks above the answer's last result is left out; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched. |
+| `complete` | Find source report | No record of the source that the provider's one ranking places within the limit is left out; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results. |
