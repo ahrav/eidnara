@@ -309,11 +309,7 @@ export function encodeOpenCodeWindowToCk(
 }
 
 function isRawCompactionSummaryMessage(message: unknown): boolean {
-    return (
-        message !== null &&
-        typeof message === "object" &&
-        isRawCompactionSummaryInfo((message as Record<string, unknown>).info)
-    );
+    return isRecord(message) && isRawCompactionSummaryInfo(message.info);
 }
 
 /**
