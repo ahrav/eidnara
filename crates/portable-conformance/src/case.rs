@@ -642,17 +642,14 @@ impl Case {
                     },
                 };
                 for (call, then) in &class.calls {
-                    class
-                        .expect
-                        .check(call, class.limit, then)
-                        .map_err(earlier)?;
+                    let expect = class.expect.as_of(then);
+                    expect.check(call, class.limit, then).map_err(earlier)?;
                 }
                 class.expect.check(find, class.limit, declared)?;
                 compared(&mut declared.finds, equal_to)?;
                 if let Some(longer) = &find.expect.prefix_of {
-                    class
-                        .expect
-                        .prefix(find, class.limit, declared.equal_finds.held(longer)?)?;
+                    let of = declared.equal_finds.held(longer)?;
+                    class.expect.prefix(find, class.limit, of, longer)?;
                     compared(&mut declared.finds, Some(longer))?;
                 }
                 let empty = find.expect == FindExpect::default();
@@ -667,7 +664,7 @@ impl Case {
                 extra_ok(&read.extra, &READ_FIELDS)?;
                 read.expect.check(read, declared)?;
                 let equal_to = read.expect.equal_to.as_ref();
-                let mut class = match equal_to {
+                let class = match equal_to {
                     Some(earlier) => {
                         let class = declared.equal_reads.held(earlier)?;
                         let expect = read.expect.joined(&class.expect)?;
@@ -681,13 +678,16 @@ impl Case {
                         ..Class::default()
                     },
                 };
-                let memory = class.expect.memory.as_ref();
-                let now = memory.map(|memory| declared.corrected.get(memory).map_or(0, |n| *n));
-                if class.at.is_some_and(|at| now != Some(at)) {
-                    return Err("a Read equals an answer of its memory at another revision".into());
-                }
-                class.at = now;
+                let corrections = |at: &Declared| {
+                    let memory = class.expect.memory.as_ref()?;
+                    Some(at.corrected.get(memory).map_or(0, |n| *n))
+                };
                 for (call, then) in &class.calls {
+                    if corrections(then) != corrections(declared) {
+                        return Err(
+                            "a Read equals an answer of its memory at another revision".into()
+                        );
+                    }
                     class.expect.check(call, then).map_err(earlier)?;
                 }
                 class.expect.check(read, declared)?;
@@ -871,6 +871,15 @@ impl FindExpect {
         Ok(())
     }
 
+    /// The expectation as a call of an earlier step meets it: a memory put since then is excluded already.
+    fn as_of(&self, then: &Declared) -> FindExpect {
+        let mut expect = self.clone();
+        expect
+            .excludes
+            .retain(|memory| then.memories.contains(memory));
+        expect
+    }
+
     /// What an answer equal to an earlier Find's meets: this expectation and the earlier one's together.
     fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
@@ -895,9 +904,14 @@ impl FindExpect {
         find: &FindCall,
         limit: u32,
         longer: &Class<FindExpect, FindCall>,
+        name: &String,
     ) -> Result<(), String> {
-        let (its_limit, its_sources) = (longer.limit, &longer.calls[0].0.sources);
-        let longer = &longer.expect;
+        let named = longer
+            .calls
+            .iter()
+            .find(|(call, _)| call.name.as_ref() == Some(name));
+        let its_sources = &named.expect("a class holds its named calls").0.sources;
+        let (its_limit, longer) = (longer.limit, &longer.expect);
         if its_limit <= limit {
             return Err("prefix_of names a Find with a larger limit".into());
         }
@@ -1003,8 +1017,6 @@ struct Class<E, C> {
     expect: E,
     /// The least limit of the class's Finds.
     limit: u32,
-    /// How many corrections the memory the class's Reads name had.
-    at: Option<usize>,
     calls: Vec<(C, Declared)>,
 }
 
@@ -1013,7 +1025,6 @@ impl<E: Default, C> Default for Class<E, C> {
         Self {
             expect: E::default(),
             limit: 0,
-            at: None,
             calls: Vec::new(),
         }
     }

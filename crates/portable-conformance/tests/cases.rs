@@ -679,6 +679,7 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
         (format!("{}{}", read("x", latest, content), read("y", latest, r#"{"outcome": "content", "equal_to": "x"}"#)), "name a memory"),
         (format!("{}{}", find("x", "{}").replace(r#""gateway": "g""#, r#""gateway": "z""#), find("y", r#"{"count": 1, "equal_to": "x"}"#)), "an earlier call it equals: a Find that searches no source"),
         (format!("{open}{other}{}", find("y", r#"{"includes": ["other"], "equal_to": "x"}"#)), "an earlier call it equals: \"other\" is not declared"),
+        (format!("{}{correct}{}", read("x", latest, "{}"), read("y", latest, r#"{"outcome": "content", "memory": "kept", "equal_to": "x"}"#)), "at another revision"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
@@ -688,6 +689,7 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
     let accepted = [
         format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 1, "equal_to": "y"}"#)),
         format!("{}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)),
+        format!("{open}{other}{}", find("y", r#"{"excludes": ["other"], "equal_to": "x"}"#)),
     ];
     for steps in accepted {
         assert_eq!(refusal(&steps), None, "{steps}");
