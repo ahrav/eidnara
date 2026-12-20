@@ -14,6 +14,7 @@ use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
 use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
 
@@ -108,11 +109,11 @@ impl Fixture {
 
     fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
-        let project = ProjectBinding::new(Path::new(&self.project_a));
+        let mut filter = ScopeFilter::new(&ProjectBinding::new(Path::new(&self.project_a)));
         let deadline = Instant::now() + Duration::from_secs(5);
         self.store
             .preview(deadline, |preview| {
-                chain_entries(preview, &project, &ids, bounds)
+                chain_entries(preview, &mut filter, &ids, bounds)
             })
             .unwrap()
             .1

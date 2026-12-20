@@ -15,14 +15,14 @@ use std::time::{Duration, Instant};
 use context_core::redaction::reject_secret_text;
 use host_runtime::RouteHandle;
 use kernel::{
-    Disposition, Envelope, KernelError, ObjectState, ScopeTermFilter, SupersessionPredecessors,
-    Surface, SurfaceVisibility,
+    Disposition, Envelope, KernelError, ObjectState, SupersessionPredecessors, Surface,
+    SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::commit::scoped_object_state;
-use super::project::{ProjectBinding, ScopeFilter};
+use super::project::ScopeFilter;
 use super::{KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -186,22 +186,19 @@ pub(crate) fn caution(
 }
 
 /// The caution of `head`, read at the preview's state: the surface's verdict
-/// as the commit route takes it, then the head's own admission for a labeled
-/// head alone. A head that is not live has none. Each read names the head
-/// alone and stands outside the walks' row total.
+/// on the head by its id alone, since the walk has scope-tested it, then the
+/// head's own admission for a labeled head alone. A head that is not live has
+/// none. Each read names the head alone and stands outside the walks' row
+/// total.
 fn head_caution(
     envelope: &Envelope<'_>,
-    scope: ScopeTermFilter<'_>,
     head: &ObjectState,
 ) -> Result<Option<Caution>, KernelError> {
     if head.object.invalidated_commit_seq.is_some() {
         return Ok(None);
     }
     let head_id = head.object.object_id.as_str();
-    let Some(row) = envelope
-        .served_rows_for(&[head_id], Some(scope))?
-        .remove(head_id)
-    else {
+    let Some(row) = envelope.served_rows_for(&[head_id], None)?.remove(head_id) else {
         return Ok(reject_secret_text(head_id)
             .is_err()
             .then_some(Caution::Disputed));
@@ -350,7 +347,6 @@ fn member(
 fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
-    scope: ScopeTermFilter<'_>,
     bounds: &mut Bounds,
     named: ObjectState,
 ) -> Result<ChainEntry, Stop> {
@@ -366,7 +362,7 @@ fn resolve(
             .object
             .object_id
     };
-    let caution = head_caution(envelope, scope, &head)?;
+    let caution = head_caution(envelope, &head)?;
     Ok(ChainEntry::Resolved {
         first_id,
         head_id: head.object.object_id,
@@ -377,34 +373,29 @@ fn resolve(
     })
 }
 
-/// The entries of `ids` in request order, for the bound `project`. Each id's
-/// scope test comes before any walk, also once the row total or the reply's
-/// byte cap is spent, so a foreign id answers `absent` wherever it stands in
-/// the request.
+/// The entries of `ids` in request order. Each id's scope test comes before
+/// any walk, also once the row total or the reply's byte cap is spent, so a
+/// foreign id answers `absent` wherever it stands in the request.
 pub(crate) fn chain_entries(
     envelope: &Envelope<'_>,
-    project: &ProjectBinding,
+    filter: &mut ScopeFilter,
     ids: &[String],
     mut bounds: Bounds,
 ) -> Result<Vec<ChainEntry>, KernelError> {
-    let mut filter = ScopeFilter::new(project);
-    let scope = project.scope_term();
     let mut spent = false;
     ids.iter()
         .map(|object_id| {
-            let Some(named) = in_project(envelope, &mut filter, object_id)? else {
+            let Some(named) = in_project(envelope, filter, object_id)? else {
                 return Ok(ChainEntry::Absent);
             };
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry =
-                resolve(envelope, &mut filter, scope, &mut bounds, named).and_then(|entry| {
-                    let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
-                    bounds.reply_bytes =
-                        bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
-                    Ok(entry)
-                });
+            let entry = resolve(envelope, filter, &mut bounds, named).and_then(|entry| {
+                let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
+                bounds.reply_bytes = bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
+                Ok(entry)
+            });
             match entry {
                 Ok(entry) => Ok(entry),
                 Err(Stop::Outside) => Ok(ChainEntry::Absent),
@@ -438,13 +429,14 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         let result = blocking(move || {
+            let mut filter = ScopeFilter::new(&project);
             let bounds = Bounds {
                 max_hops: MAX_CHAIN_HOPS,
                 rows: MAX_CHAIN_ROWS,
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                chain_entries(preview, &project, &parsed.ids, bounds)
+                chain_entries(preview, &mut filter, &parsed.ids, bounds)
             })
         })
         .await;
