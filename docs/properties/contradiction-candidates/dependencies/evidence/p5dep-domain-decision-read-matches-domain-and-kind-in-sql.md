@@ -36,10 +36,10 @@ outside the domain never fails this read." Lens: protocol contracts; C4.
   `RowSelection::keeps` re-checks `object_kind == "decision" && domain_id ==
   domain_id` on each returned row ("Applied in the kernel query as well;
   `keeps` re-checks each returned row", `:104`).
-- Tests: `crates/kernel/tests/kernel_canonical_read.rs:229`
-  `the_domain_selection_equals_the_filtered_full_read`; `:476`
+- Tests: `crates/kernel/tests/kernel_canonical_read.rs:228`
+  `the_domain_selection_equals_the_filtered_full_read`; `:432`
   `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`;
-  `:448` `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order`;
+  `:404` `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order`;
   in-module `admission.rs:6635-6643` reads `"memory"` after a reopen.
 
 ## Failure scenario
