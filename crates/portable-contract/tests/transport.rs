@@ -457,6 +457,46 @@ fn a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gatew
     drop(client);
 }
 
+/// A peer that answers the Bind it reads with `line`, under the request's id in place of `ID`, then counts the
+/// request lines that follow until its input closes and reports the count, with its own output kept open.
+fn answering_peer(
+    line: String,
+) -> (
+    Client,
+    std::sync::mpsc::Receiver<usize>,
+    JoinHandle<PipeWriter>,
+) {
+    let (report, counted) = std::sync::mpsc::channel();
+    let (client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        peer.send(&line.replace("ID", &id));
+        let Peer { requests, answers } = peer;
+        let _ = report.send(requests.split(b'\n').count());
+        answers
+    });
+    (client, counted, peer)
+}
+
+#[test]
+fn a_binding_of_an_unoffered_version_is_read_from_its_version_ahead_of_the_rest() {
+    // Version 2's body is not version 1's, so a client that decodes the whole line under version 1 ahead of its
+    // version drops it and waits out the Bind.
+    let (mut client, counted, peer) =
+        answering_peer(r#"{"request_id":"ID","version":2,"session":"s-9"}"#.to_owned());
+    assert_eq!(
+        client.bind(bind_request(), Duration::from_secs(5)),
+        BindReply::UnofferedVersion
+    );
+    assert_eq!(
+        counted.recv_timeout(Duration::from_secs(5)),
+        Ok(0),
+        "the peer's input ended with no request behind the Bind"
+    );
+    assert!(client.take_end());
+    drop(client);
+    drop(peer.join().unwrap());
+}
+
 #[test]
 fn a_binding_of_any_offered_version_is_taken() {
     // The first offered version and the last, so a check against one entry of the offer fails one of the two.
