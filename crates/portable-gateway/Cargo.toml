@@ -9,7 +9,8 @@ publish.workspace = true
 description = "The gateway of the portable contract over the internal client: the daemon connection, Bind and the workspace's identity, and the seeding of test memory."
 
 [features]
-# Lets a test move the reserved-path probe and the home directory; enabled only through dev-dependencies.
+# Lets a test move the reserved-path probe and the home directory, run a step between the two resolutions of an
+# identity, and read the routes' harness; enabled only through dev-dependencies.
 test-support = []
 
 [dependencies]
