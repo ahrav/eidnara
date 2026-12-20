@@ -334,8 +334,12 @@ fn an_answer_behind_a_cancel_is_dropped() {
 
 const BOUND: &str = r#""version":1,"handle":"h-1","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}"#;
 
-/// A Bind's answer under a wait, from a peer that sends `lines` for its request id and keeps its output open.
-fn bind_with(lines: &'static [&'static str], wait: Duration) -> (BindReply, Client, Peer) {
+/// A Bind's answer under a wait, from a peer that sends `lines` for its request id and keeps its output open,
+/// with the peer's thread, which the test joins behind its assertions on the reply.
+fn bind_with(
+    lines: &'static [&'static str],
+    wait: Duration,
+) -> (BindReply, Client, JoinHandle<Peer>) {
     let (mut client, peer) = connect(move |mut peer, _| {
         let id = peer.request_id();
         for line in lines {
@@ -344,7 +348,6 @@ fn bind_with(lines: &'static [&'static str], wait: Duration) -> (BindReply, Clie
         peer
     });
     let reply = client.bind(bind_request(), wait);
-    let peer = peer.join().unwrap();
     (reply, client, peer)
 }
 
@@ -365,6 +368,7 @@ fn a_bind_answered_within_its_wait_is_delivered() {
     let (reply, mut client, peer) = bind_with(&[BOUND_ANSWER], Duration::from_secs(5));
     assert_eq!(handle(&reply), "h-1");
     assert!(!client.take_end());
+    let peer = peer.join().unwrap();
     drop(client);
     assert_eq!(peer.remaining(), 0);
 }
@@ -396,7 +400,7 @@ fn a_bind_line_that_holds_a_refusal_is_a_refusal() {
         r#"{"request_id":"ID","refusal":"unsupported_version","versions":["1"],"version":2,"handle":"h-x","#,
         r#""capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#
     );
-    let (reply, mut client, _peer) = bind_with(&[REFUSED, BOUND_ANSWER], Duration::from_secs(5));
+    let (reply, mut client, peer) = bind_with(&[REFUSED, BOUND_ANSWER], Duration::from_secs(5));
     assert!(matches!(
         reply,
         BindReply::Answer(BindAnswer {
@@ -408,11 +412,12 @@ fn a_bind_line_that_holds_a_refusal_is_a_refusal() {
         })
     ));
     assert!(!client.take_end(), "a refusal leaves the gateway serving");
+    drop(peer.join().unwrap());
 }
 
 #[test]
 fn a_valid_refusal_of_a_bind_is_delivered_with_its_versions() {
-    let (reply, _client, _peer) = bind_with(
+    let (reply, _client, peer) = bind_with(
         &[r#"{"request_id":"ID","refusal":"unsupported_version","versions":[2,3]}"#],
         Duration::from_secs(5),
     );
@@ -426,7 +431,8 @@ fn a_valid_refusal_of_a_bind_is_delivered_with_its_versions() {
             ..
         }) if versions == &[2, 3]
     ));
-    let (reply, _client, _peer) = bind_with(
+    drop(peer.join().unwrap());
+    let (reply, _client, peer) = bind_with(
         &[r#"{"request_id":"ID","refusal":"already_bound"}"#],
         Duration::from_secs(5),
     );
@@ -440,36 +446,7 @@ fn a_valid_refusal_of_a_bind_is_delivered_with_its_versions() {
             ..
         })
     ));
-}
-
-/// A Bind that offers `versions`, answered by a binding of `version`.
-fn bind_offering(versions: &[u32], version: u32) -> (BindReply, Client, Peer) {
-    let mut request = bind_request();
-    request.versions = versions.to_vec();
-    let (mut client, peer) = connect(move |mut peer, _| {
-        let id = peer.request_id();
-        peer.send(&format!(
-            r#"{{"request_id":"{id}",{}}}"#,
-            BOUND.replace(r#""version":1"#, &format!(r#""version":{version}"#))
-        ));
-        peer
-    });
-    let reply = client.bind(request, Duration::from_secs(5));
-    (reply, client, peer.join().unwrap())
-}
-
-#[test]
-fn a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway() {
-    // Version 2 lies between the two offered ones, so a check against the lowest and the highest offered version
-    // would take it.
-    let (reply, mut client, peer) = bind_offering(&[1, 3], 2);
-    assert_eq!(reply, BindReply::UnofferedVersion);
-    assert!(client.take_end());
-    assert!(!client.take_end());
-    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
-    // The count ends when the peer's input closes, which the client's end does while the client lives.
-    assert_eq!(peer.remaining(), 0, "no request followed the Bind");
-    drop(client);
+    drop(peer.join().unwrap());
 }
 
 /// A peer that answers the Bind it reads with `line`, under the request's id in place of `ID`, then counts the
@@ -490,6 +467,47 @@ fn answering_peer(
         answers
     });
     (client, counted, peer)
+}
+
+/// A Bind that offers `versions`, answered by a binding of `version`, with the count the peer reports once its
+/// input closes and the peer's thread.
+fn bind_offering(
+    versions: &[u32],
+    version: u32,
+) -> (
+    BindReply,
+    Client,
+    std::sync::mpsc::Receiver<usize>,
+    JoinHandle<PipeWriter>,
+) {
+    let mut request = bind_request();
+    request.versions = versions.to_vec();
+    let (mut client, counted, peer) = answering_peer(format!(
+        r#"{{"request_id":"ID",{}}}"#,
+        BOUND.replace(r#""version":1"#, &format!(r#""version":{version}"#))
+    ));
+    let reply = client.bind(request, Duration::from_secs(5));
+    (reply, client, counted, peer)
+}
+
+#[test]
+fn a_binding_of_a_version_the_bind_did_not_offer_is_not_taken_and_ends_the_gateway() {
+    // Version 2 lies between the two offered ones, so a check against the lowest and the highest offered version
+    // would take it.
+    let (reply, mut client, counted, peer) = bind_offering(&[1, 3], 2);
+    assert_eq!(reply, BindReply::UnofferedVersion);
+    // The Bind's own end of the gateway closes the peer's input, ahead of any report of the end that could close
+    // it instead, while the peer's output stays open.
+    assert_eq!(
+        counted.recv_timeout(Duration::from_secs(5)),
+        Ok(0),
+        "the peer's input ended with no request behind the Bind"
+    );
+    assert!(client.take_end());
+    assert!(!client.take_end());
+    assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
+    drop(client);
+    drop(peer.join().unwrap());
 }
 
 #[test]
@@ -516,9 +534,11 @@ fn a_binding_of_an_unoffered_version_is_read_from_its_version_ahead_of_the_rest(
 fn a_binding_of_any_offered_version_is_taken() {
     // The first offered version and the last, so a check against one entry of the offer fails one of the two.
     for version in [1, 3] {
-        let (reply, mut client, _peer) = bind_offering(&[1, 3], version);
+        let (reply, mut client, _counted, peer) = bind_offering(&[1, 3], version);
         assert_eq!(handle(&reply), "h-1");
         assert!(!client.take_end());
+        drop(client);
+        drop(peer.join().unwrap());
     }
 }
 
@@ -533,7 +553,12 @@ fn holding_peer(
 ) {
     let (release, released) = std::sync::mpsc::channel::<()>();
     let (client, peer) = connect(move |mut peer, canceller| {
-        let id = peer.request_id();
+        // A wait that ends while the Bind's line still waits in the writer's queue leaves the line unwritten, so
+        // the end of the input ahead of the line is a lawful outcome.
+        let Some(request) = peer.next() else {
+            return (0, peer.answers);
+        };
+        let id = request.request_id().to_owned();
         if cancel_at_once {
             canceller.cancel();
         }
@@ -556,8 +581,8 @@ fn a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is
     assert!(started.elapsed() >= Duration::from_millis(150));
     assert!(client.take_end());
     // The late answer comes now; the client treats the gateway as ended, writes no later request and delivers
-    // no later answer.
-    release.send(()).unwrap();
+    // no later answer. A peer whose input ended ahead of the Bind's line has left, and takes no release.
+    let _ = release.send(());
     assert_eq!(client.read(read_request(5000)), Reply::Unavailable);
     assert_eq!(
         client.bind(bind_request(), Duration::from_secs(5)),
@@ -574,9 +599,13 @@ fn a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is
 fn a_bind_answered_behind_its_wait_has_no_grace() {
     // The answer comes 50 ms behind the wait of 150 ms, where the grace of a Find or a Read would still take it.
     // The peer counts its 200 ms from when it read the line, which is behind the client's hand-off, so the answer
-    // is behind the wait however the threads are scheduled.
+    // is behind the wait however the threads are scheduled. A wait that ends while the line still waits in the
+    // writer's queue leaves it unwritten, and the peer then meets the end of its input ahead of it, lawfully.
     let (mut client, peer) = connect(|mut peer, _| {
-        let id = peer.request_id();
+        let Some(request) = peer.next() else {
+            return peer;
+        };
+        let id = request.request_id().to_owned();
         thread::sleep(Duration::from_millis(200));
         peer.send_behind_the_end(&BOUND_ANSWER.replace("ID", &id));
         peer
