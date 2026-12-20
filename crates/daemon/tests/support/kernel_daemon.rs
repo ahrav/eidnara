@@ -352,12 +352,17 @@ impl KernelDaemon {
     /// byte and an unequal pair prints legibly.
     pub async fn read_text(&self, surface: &str) -> String {
         let request = read_request(&self.project, surface, None);
-        let PreparedOutcome::Response(output) = self.outcome(request).await else {
-            panic!("kernel.read answered no response");
-        };
-        let mut bytes = Vec::new();
-        output.measure().unwrap().write_to(&mut bytes).unwrap();
-        String::from_utf8(bytes).unwrap()
+        match self.outcome(request).await {
+            PreparedOutcome::Response(output) => {
+                let mut bytes = Vec::new();
+                output.measure().unwrap().write_to(&mut bytes).unwrap();
+                String::from_utf8(bytes).unwrap()
+            }
+            PreparedOutcome::Error { code, message } => {
+                panic!("kernel.read answered {code}: {message}")
+            }
+            PreparedOutcome::Streamed => panic!("kernel.read streamed"),
+        }
     }
 
     /// The kernel store's directory: the kernel root beside the cache store file the descriptor

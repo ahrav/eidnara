@@ -44,11 +44,9 @@ fn insert_domain(store: &KernelStore, key: &str, index: i64) -> Result<CommitRec
     })
 }
 
-/// The length of the store's log, which a close that checkpointed it would cut or remove.
-fn log_length(root: &Path) -> u64 {
-    std::fs::metadata(root.join("kernel.sqlite-wal"))
-        .unwrap()
-        .len()
+/// The store's log, which a close that checkpointed it would cut, remove or restart.
+fn log_bytes(root: &Path) -> Vec<u8> {
+    std::fs::read(root.join("kernel.sqlite-wal")).unwrap()
 }
 
 fn commit_records(root: &Path) -> i64 {
@@ -78,12 +76,11 @@ fn a_commit_refused_while_every_log_sync_fails_is_absent_after_a_reopen() {
         Err(KernelError::Io)
     ));
     let failed = fault.failed();
-    let log = log_length(root);
+    let log = log_bytes(root);
     drop(fault);
     drop(store);
-    assert_eq!(
-        log_length(root),
-        log,
+    assert!(
+        log_bytes(root) == log,
         "the log the reopen recovers from is whole"
     );
 

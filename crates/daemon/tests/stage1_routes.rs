@@ -141,17 +141,12 @@ async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
     assert_eq!(state_reason(&refused), Some("store_unavailable"));
     assert_eq!(fault.failed(), 1, "the refused commit's sync failed");
     drop(fault);
-    let log_length = || {
-        std::fs::metadata(kernel.join("kernel.sqlite-wal"))
-            .unwrap()
-            .len()
-    };
-    let log = log_length();
+    let log_bytes = || std::fs::read(kernel.join("kernel.sqlite-wal")).unwrap();
+    let log = log_bytes();
     assert_eq!(daemon.read_text("explicit_search").await, before);
     let data = daemon.shutdown_keeping_data().await;
-    assert_eq!(
-        log_length(),
-        log,
+    assert!(
+        log_bytes() == log,
         "the log the restart recovers from is whole"
     );
 

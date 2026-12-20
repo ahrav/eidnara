@@ -21,7 +21,6 @@ use rusqlite::ffi;
 /// What the layer keeps in a log's file buffer, past the default VFS's part of it: the log's
 /// name, which SQLite keeps valid and unchanged until the file closes, and the methods table the
 /// default VFS opened it with.
-#[repr(C)]
 struct LogSlot {
     name: *const c_char,
     default: *const ffi::sqlite3_io_methods,
@@ -208,9 +207,6 @@ unsafe extern "C" fn open(
     }
     // SAFETY: a successful open leaves the buffer holding a file with its methods table.
     let methods = unsafe { (*file).pMethods };
-    if methods.is_null() {
-        return rc;
-    }
     // SAFETY: the slot lies in the buffer, past the default VFS's part of it; SQLite names a log
     // by a nul-terminated full path that stays valid until the file closes.
     unsafe {
