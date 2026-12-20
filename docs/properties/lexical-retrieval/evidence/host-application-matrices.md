@@ -60,15 +60,17 @@ Host wire and application:
 
 End-to-end host matrix that exists:
 
-- `packages/e2e-tests/tests/payload-fused-search.test.ts:81`
+- `packages/e2e-tests/tests/payload-fused-search.test.ts:70`
   `fused search through a built payload` starts a built payload host
   (`PayloadHost`, `src/rust-runner/payload-host.ts:180`) under the OpenCode
   harness (`RustTestHarness`, `src/rust-harness.ts:229`) and a Pi harness,
   creates one memory before and one after admission in each host, and
   asserts each ranks through `expectDenseOnly`
-  (`payload-fused-search.test.ts:43`), whose header regex requires
-  `lanes=dense` (`:49`). The query and memory word sets are disjoint by
-  construction (`:17`), so the lexical lane contributes nothing. These
+  (`payload-fused-search.test.ts:32`), whose header regex requires
+  `lanes=dense` (`:38`). The query and memory word sets are disjoint by
+  construction (`:18`), so the lexical lane contributes nothing. The later
+  memory is also ranked through `expectExactRow` (`:44`), for its bare
+  identifier and for that identifier beside prose. These
   lines were corrected to HEAD; the earlier ones had drifted.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
@@ -128,13 +130,15 @@ is unset.
 
 ### Q: Does any existing host test reach a lexical contribution?
 
-- Sources examined: `payload-fused-search.test.ts:17`, `:43`, `:49`;
+- Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:259`.
-- Findings: the payload suite asserts `lanes=dense` exclusively and builds
-  disjoint word sets so lexical cannot rank; the Pi unit test scripts a
-  dense-only entry; the wire test parses lexical status only; the daemon
-  handler test returns an empty entry list.
+- Findings: the payload suite asserts `lanes=dense` for the queries whose
+  words are disjoint from their memories (`payload-fused-search.test.ts:32`),
+  and `lanes=exact` for a bare identifier and for an identifier beside prose
+  (`:44`, `:169-180`); no assertion requires `lexical`. The Pi unit test
+  scripts a dense-only entry; the wire test parses lexical status only; the
+  daemon handler test returns an empty entry list.
 - Missing evidence: a host test whose query shares a word with a memory.
 - Conclusion: resolved with answer - no; every lexical check stops at the
   daemon or at status parsing, which is why the record is `not yet`.

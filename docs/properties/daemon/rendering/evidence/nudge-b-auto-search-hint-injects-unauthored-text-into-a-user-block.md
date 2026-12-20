@@ -242,7 +242,8 @@ Existing checks are `:23075-23090` (empty decision suppresses future queries),
 
 - Sources examined: `assets/eidnara.schema.json:853` and `:858`;
   `packages/docs/src/content/docs/reference/configuration.md:119-120` (source-catalog path, not present at HEAD);
-  line 200 of the source catalog's `README.md` (not present at HEAD);
+  line 200 of the source catalog's `README.md` (the root README at HEAD holds no
+  such text);
   `transform.rs:8843-8961`; the comment at `:9111-9112`.
 - Findings: no. The schema says "transform-time eidnara_search" over "memories,
   conversation, or commits"; the code runs a local IDF scan over history_segments
