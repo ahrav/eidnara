@@ -80,7 +80,7 @@ pub enum SeedError {
     Refused(Refusal),
     /// Nothing was sent, or the daemon answered that it wrote nothing; the words say what it answered.
     Rejected(String),
-    /// The commit may have taken effect; sending the statement again replays it.
+    /// The commit may have taken effect.
     Unknown(String),
 }
 
@@ -206,7 +206,8 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
 /// Sends `commit` through the route's `kernel.commit` with `writer` as its actor.
 async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
-    let request_digest = format!("{:x}", Sha256::digest(operations.to_string().as_bytes()));
+    let fingerprint = json!({"actor": writer, "operations": &operations});
+    let request_digest = format!("{:x}", Sha256::digest(fingerprint.to_string().as_bytes()));
     let body = json!({
         "method": "kernel.commit",
         "session_id": route.session(),
@@ -222,21 +223,64 @@ async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedEr
         "operations": operations,
         "source_kind": SOURCE_KIND,
     });
-    let answer = route
-        .request(&body)
-        .await
-        .map_err(|failure| match failure {
-            Failure::NoEffect(code) => SeedError::Rejected(code),
-            Failure::Unknown(code) => SeedError::Unknown(code),
-        })?;
+    outcome_of(route.request(&body).await)
+}
+
+/// An `available` state confirms the commit only when `receipt.commit_seq` is a `u64` and `receipt.replayed` is a
+/// boolean; an `unavailable`, `conflict` or `invalid` state with its reason is a rejection, and every other
+/// answer leaves the outcome unknown.
+fn outcome_of(answer: Result<Value, Failure>) -> Result<(), SeedError> {
+    let answer = answer.map_err(|failure| match failure {
+        Failure::NoEffect(code) => SeedError::Rejected(code),
+        Failure::Unknown(code) => SeedError::Unknown(code),
+    })?;
     let state = &answer["state"];
-    if state["kind"] == "available" {
-        return Ok(());
+    let receipt = &answer["receipt"];
+    match (state["kind"].as_str(), state["reason"].as_str()) {
+        (Some("available"), _)
+            if receipt["commit_seq"].is_u64() && receipt["replayed"].is_boolean() =>
+        {
+            Ok(())
+        }
+        (Some(kind @ ("unavailable" | "conflict" | "invalid")), Some(reason)) => {
+            Err(SeedError::Rejected(format!("{kind}: {reason}")))
+        }
+        _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
-    let word = |field: &str| state[field].as_str().unwrap_or("none").to_owned();
-    Err(SeedError::Rejected(format!(
-        "{}: {}",
-        word("kind"),
-        word("reason")
-    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_receipt_shows_a_write_and_only_a_defined_state_shows_none() {
+        let available = json!({"state": {"kind": "available"}, "receipt": {"commit_seq": 7, "replayed": false}});
+        assert_eq!(outcome_of(Ok(available)), Ok(()));
+        let reused = json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}});
+        assert_eq!(
+            outcome_of(Ok(reused)),
+            Err(SeedError::Rejected(
+                "invalid: operation_key_reused".to_owned()
+            ))
+        );
+        let unknown = || Err(SeedError::Unknown("unrecognized_answer".to_owned()));
+        for answer in [
+            json!({"state": {"kind": "available"}}),
+            json!({"state": {"kind": "available"}, "receipt": {"commit_seq": -1, "replayed": false}}),
+            json!({"state": {"kind": "invalid"}}),
+            json!({"state": {"kind": "stale", "reason": "lag"}}),
+            json!({"receipt": {"commit_seq": 7, "replayed": false}}),
+        ] {
+            assert_eq!(outcome_of(Ok(answer.clone())), unknown(), "{answer}");
+        }
+        assert_eq!(
+            outcome_of(Err(Failure::NoEffect("host.server_busy".to_owned()))),
+            Err(SeedError::Rejected("host.server_busy".to_owned()))
+        );
+        assert_eq!(
+            outcome_of(Err(Failure::Unknown("deadline_expired".to_owned()))),
+            Err(SeedError::Unknown("deadline_expired".to_owned()))
+        );
+    }
 }

@@ -1,6 +1,6 @@
 //! The workspace's root and the internal session, derived from Bind's request alone.
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, NAME_BYTES, Refusal};
 use sha2::{Digest, Sha256};
@@ -130,7 +130,18 @@ impl<'a> Identity<'a> {
 /// exists through links, as the plugins' `existsSync` tests it: a link named `.git` whose target is absent is no
 /// entry, and the search goes on above it.
 fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
-    let real = std::fs::canonicalize(directory).ok()?;
+    // `mapped_root` treats `..` lexically, so `link/..` names the link's parent.
+    let mut lexical = PathBuf::new();
+    for component in directory.components() {
+        match component {
+            Component::ParentDir => {
+                lexical.pop();
+            }
+            Component::CurDir => {}
+            other => lexical.push(other),
+        }
+    }
+    let real = std::fs::canonicalize(&lexical).ok()?;
     if !real.is_dir() || real.to_str().is_none() {
         return None;
     }

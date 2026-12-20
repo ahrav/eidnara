@@ -519,6 +519,7 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
         ("at-root", nested.clone(), nested.clone()),
         ("dir", dir_repo.join("a/b"), dir_repo.clone()),
         ("symlinked", file_repo.join("link-to-b"), dir_repo.clone()),
+        ("dotdot", file_repo.join("link-to-b/.."), file_repo.clone()),
         ("file", file_repo.join("sub"), file_repo.clone()),
         ("plain", plain.clone(), plain.clone()),
         (
@@ -767,10 +768,17 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         text: "a reused name with other text",
         writer: "agent:test",
     };
-    assert!(matches!(
-        seed(&config, &request, &other_text).await,
-        Err(SeedError::Rejected(_))
+    let reused = Err(SeedError::Rejected(
+        "invalid: operation_key_reused".to_owned(),
     ));
+    assert_eq!(seed(&config, &request, &other_text).await, reused);
+    let other_writer = SeedStatement::Put {
+        name: "style",
+        category: "DECISION",
+        text: "tabs, not spaces",
+        writer: "agent:other",
+    };
+    assert_eq!(seed(&config, &request, &other_writer).await, reused);
     let row = daemon.row(&root, &first.object_id).await.expect("put row");
     assert_eq!(row["scope_id"], scope_of(&root).as_str());
     assert_eq!(row["scope_id"], ALPHA_SCOPE);

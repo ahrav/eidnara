@@ -151,8 +151,9 @@ impl Binding {
         &self.scope
     }
 
-    /// The root the binding's route was opened with. The daemon's scope id for the binding's rows is `project:`
-    /// and the SHA-256 of this path's bytes.
+    /// The root the binding's route was opened with. The daemon forms the scope id for the binding's rows as
+    /// `project:` followed by the SHA-256 of this path's bytes when all components of a mapped root remain stable
+    /// throughout the resolution window.
     pub fn project_root(&self) -> &Path {
         self.route.project_root()
     }
