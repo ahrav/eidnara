@@ -502,9 +502,9 @@ impl<D: Daemon> Gateway<D> {
     /// key from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id, and leaves
     /// out a result whose chain names another object as its head, or whose row no read by id serves, so no record
     /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
-    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call while the
-    /// budget lasts answers the Find `unavailable`, and a Find whose budget has ended answers by the deadline's rule,
-    /// whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
+    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call answers the
+    /// Find `unavailable` whatever time is left, and a Find whose budget has ended otherwise answers by the deadline's
+    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
     /// position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
