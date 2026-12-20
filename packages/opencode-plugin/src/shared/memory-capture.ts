@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { normalizeSummarizerChain } from "../config/fold-authority";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
@@ -51,6 +52,20 @@ export function memoryAutoCaptureEnabled(config: {
         memory?.auto_promote !== false &&
         memory?.auto_capture !== false
     );
+}
+
+export const MEMORY_EXTRACTION_WAITS_NOTICE =
+    "Memory extraction waits for a summarizer model; run `eidnara setup` to configure one.";
+
+/** Memory extraction requires a summarizer model even when auto-capture is enabled. */
+export function memoryExtractionNotice(config: {
+    memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
+    history_summarizer?: unknown;
+}): string | undefined {
+    return memoryAutoCaptureEnabled(config) &&
+        normalizeSummarizerChain(config.history_summarizer).length === 0
+        ? MEMORY_EXTRACTION_WAITS_NOTICE
+        : undefined;
 }
 
 export interface CaptureSourceOptions {
