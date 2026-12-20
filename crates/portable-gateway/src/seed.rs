@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
-use crate::identity::tagged_digest;
+use crate::identity::{Identity, tagged_digest};
 use crate::route::{Failure, Route};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
@@ -90,8 +90,9 @@ pub enum SeedError {
 /// The commit carries the memory tool's producer, source kind, domain and lineage, the category as the decision
 /// kind, the text as the summary and an empty rationale. Ids and the operation key derive from the root, the
 /// session and the statement, so a repeated statement replays the first commit, and one that reuses a name with
-/// other content is rejected. A correct whose predecessor stands at the contract's highest revision is rejected
-/// before anything is sent.
+/// other content is rejected. A replayed Put answers the memory its first commit wrote and writes nothing, so its
+/// answer holds also where that memory has since been corrected or retired. A correct whose predecessor stands at
+/// the contract's highest revision is rejected before anything is sent.
 pub async fn seed(
     config: &GatewayConfig,
     bind: &BindRequest,
@@ -102,7 +103,8 @@ pub async fn seed(
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    let route = Route::open(config, bind)
+    let identity = Identity::of(bind).map_err(SeedError::Refused)?;
+    let route = Route::open(config, &identity, bind)
         .await
         .map_err(SeedError::Refused)?;
     let commit = commit_of(&route, statement);

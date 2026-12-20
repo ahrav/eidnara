@@ -15,7 +15,7 @@ use crate::identity::{Identity, internal_session};
 const MODULE: &str = "context";
 
 /// The harness every route of the gateway is bound with, as any command-line client binds.
-const HARNESS: &str = "cli";
+pub const HARNESS: &str = "cli";
 
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
@@ -38,9 +38,9 @@ pub(crate) struct Route {
 }
 
 impl Route {
-    /// Derives the root and the session `request` names and opens a route with them on the daemon at the
-    /// configured connection file. It answers Bind's refusals for the identity first, then `daemon_unreachable`
-    /// when the connection or the route fails.
+    /// Opens a route on the daemon at the configured connection file with the root and the session `request`
+    /// derives, `identity` being its statement. It answers Bind's refusals for the identity first, then
+    /// `daemon_unreachable` when the connection or the route fails.
     ///
     /// The identity is derived once more behind the daemon's resolution, and the route is closed and refused where
     /// it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for a mapped
@@ -48,9 +48,10 @@ impl Route {
     /// goes between the two resolutions is the residual the crate's documentation names.
     pub(crate) async fn open(
         config: &GatewayConfig,
+        identity: &Identity<'_>,
         request: &BindRequest,
     ) -> Result<Self, Refusal> {
-        let identity = Identity::of(request)?;
+        identity.check_reserved(config)?;
         let project_root = identity.project_root(config)?;
         let session = internal_session(
             &request.workspace,
@@ -87,7 +88,11 @@ impl Route {
             project_root,
             session,
         };
-        match identity.project_root(config) {
+        config.between_resolutions();
+        let again = identity
+            .check_reserved(config)
+            .and_then(|()| identity.project_root(config));
+        match again {
             Ok(again) if again.as_os_str() == route.project_root.as_os_str() => Ok(route),
             again => {
                 route.close().await;
@@ -117,16 +122,7 @@ impl Route {
                 RequestOptions::default(),
             )
             .await
-            .map_err(|error| {
-                let code = error.code().to_owned();
-                if error.outcome() == SendOutcome::NotSent
-                    || NOT_DISPATCHED.contains(&code.as_str())
-                {
-                    Failure::NoEffect(code)
-                } else {
-                    Failure::Unknown(code)
-                }
-            })?;
+            .map_err(|error| failure_of(error.outcome(), error.code()))?;
         serde_json::from_slice(&response.body)
             .map_err(|_| Failure::Unknown("unparsed_answer".to_owned()))
     }
@@ -134,5 +130,43 @@ impl Route {
     /// Ends the route and its client.
     pub(crate) async fn close(self) {
         let _ = self.client.close().await;
+    }
+}
+
+/// A request the client did not send, or one the host refused before dispatching it, took no effect; every other
+/// failure may have.
+fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
+    if outcome == SendOutcome::NotSent || NOT_DISPATCHED.contains(&code) {
+        Failure::NoEffect(code.to_owned())
+    } else {
+        Failure::Unknown(code.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_unsent_or_undispatched_request_took_no_effect() {
+        let cases = [
+            (SendOutcome::NotSent, "client_closed", true),
+            (SendOutcome::NotSent, "deadline_expired", true),
+            (SendOutcome::Terminal, "host.server_busy", true),
+            (SendOutcome::Terminal, "host.unknown_channel", true),
+            (SendOutcome::Terminal, "host.invalid_params", false),
+            (SendOutcome::Terminal, "handler_failed", false),
+            (SendOutcome::OutcomeUnknown, "connection_lost", false),
+        ];
+        for (outcome, code, no_effect) in cases {
+            let failure = failure_of(outcome, code);
+            let (Failure::NoEffect(named) | Failure::Unknown(named)) = &failure;
+            assert_eq!(named, code);
+            assert_eq!(
+                matches!(failure, Failure::NoEffect(_)),
+                no_effect,
+                "{outcome:?} {code}"
+            );
+        }
     }
 }

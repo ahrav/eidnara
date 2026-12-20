@@ -1,8 +1,10 @@
-//! The workspace's root and the internal session, derived from Bind's request alone.
+//! The workspace's root, the internal session and the handle. The session and an unmapped root derive from Bind's
+//! request alone; a mapped root also reads the file system and the home directory, and the handle comes from the
+//! operating system's random source.
 
 use std::path::{Component, Path, PathBuf};
 
-use portable_contract::{BindRequest, MAX_DIRECTORY_BYTES, NAME_BYTES, Refusal};
+use portable_contract::{BindRequest, Refusal, Request, decode_request};
 use sha2::{Digest, Sha256};
 
 use crate::GatewayConfig;
@@ -69,39 +71,24 @@ pub(crate) enum Identity<'a> {
 }
 
 impl<'a> Identity<'a> {
-    /// Reads the statement. A workspace, principal or host session outside its bounds is malformed, and so is a
-    /// statement without `directory`, or with a directory that is not absolute, holds a NUL or passes its bound: the
-    /// contract crate's decoding refuses each, and a request built in code is held to the same rules, so an identity
-    /// no decoded Bind reaches is never derived, and a relative directory never resolves against the process's
-    /// working directory. A statement of `false` is none.
+    /// Reads the statement of a request the contract crate's `decode_request` accepts. A request built in code is
+    /// encoded and decoded again, so it is held to the decoder's rules and an identity no decoded Bind reaches is
+    /// never derived: a relative directory never resolves against the process's working directory. A statement of
+    /// `false` is none.
     pub(crate) fn of(request: &'a BindRequest) -> Result<Self, Refusal> {
-        let (fewest, most) = NAME_BYTES;
-        let names = [
-            &request.workspace,
-            &request.principal,
-            &request.host_session,
-        ];
-        if !names
-            .iter()
-            .all(|name| (fewest..=most).contains(&name.len()))
-        {
-            return Err(Refusal::MalformedRequest);
-        }
-        match (request.existing_project, request.directory.as_deref()) {
-            (false, _) => Ok(Self::Unmapped(&request.workspace)),
-            (true, Some(directory))
-                if directory.starts_with('/')
-                    && !directory.contains('\0')
-                    && directory.len() <= MAX_DIRECTORY_BYTES =>
-            {
-                Ok(Self::Mapped(Path::new(directory)))
-            }
-            _ => Err(Refusal::MalformedRequest),
-        }
+        let line = serde_json::to_vec(&Request::Bind(request.clone()))
+            .map_err(|_| Refusal::MalformedRequest)?;
+        decode_request(&line).map_err(|_| Refusal::MalformedRequest)?;
+        Ok(
+            match (request.existing_project, request.directory.as_deref()) {
+                (true, Some(directory)) => Self::Mapped(Path::new(directory)),
+                _ => Self::Unmapped(&request.workspace),
+            },
+        )
     }
 
     /// Refuses an unmapped identity while anything stands at the configured probe.
-    fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
+    pub(crate) fn check_reserved(&self, config: &GatewayConfig) -> Result<(), Refusal> {
         match self {
             Self::Unmapped(_) if reserved_path_present(config.reserved_probe()) => {
                 Err(Refusal::ReservedPathPresent)
@@ -110,9 +97,8 @@ impl<'a> Identity<'a> {
         }
     }
 
-    /// The root the daemon's route is opened with, or the refusal that applies.
+    /// The root the daemon's route is opened with, or `directory_unresolved`.
     pub(crate) fn project_root(&self, config: &GatewayConfig) -> Result<PathBuf, Refusal> {
-        self.check_reserved(config)?;
         match *self {
             Self::Mapped(directory) => {
                 mapped_root(directory, config.home()).ok_or(Refusal::DirectoryUnresolved)
@@ -123,8 +109,8 @@ impl<'a> Identity<'a> {
 }
 
 /// The project root a plugin started in `directory` binds, or `None` where the gateway binds none: the directory
-/// does not resolve to a directory whose real path is UTF-8, as the daemon's routes take it, or its real path or
-/// its root is the home directory's real path.
+/// does not resolve to a directory, its root is not UTF-8, as the daemon's routes take it, or its real path or its
+/// root is the home directory's real path.
 ///
 /// The search starts at the real path and takes the first directory that holds an entry named `.git` that
 /// exists through links, as the plugins' `existsSync` tests it: a link named `.git` whose target is absent is no
@@ -142,7 +128,7 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
         }
     }
     let real = std::fs::canonicalize(&lexical).ok()?;
-    if !real.is_dir() || real.to_str().is_none() {
+    if !real.is_dir() {
         return None;
     }
     let root = real
@@ -150,6 +136,7 @@ fn mapped_root(directory: &Path, home: Option<&Path>) -> Option<PathBuf> {
         .find(|candidate| candidate.join(".git").exists())
         .unwrap_or(&real)
         .to_path_buf();
+    root.to_str()?;
     let home = home.and_then(|home| std::fs::canonicalize(home).ok());
     if home.is_some_and(|home| home == real || home == root) {
         return None;

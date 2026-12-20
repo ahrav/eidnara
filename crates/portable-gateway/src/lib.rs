@@ -6,8 +6,14 @@
 //! no start request: it connects to the connection file its caller names, and every route it opens is on the
 //! module `context` with harness `cli`, which takes no part in the daemon's background work.
 //!
-//! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code to the
-//! same bounds; they check again only the fields that decide the workspace's identity.
+//! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code that it
+//! would accept; a request built in code outside those rules is refused with `malformed_request`.
+//!
+//! Bind, [`seed`] and [`Gateway::close`] run on a Tokio runtime with its I/O and time drivers enabled; outside one
+//! they panic rather than refuse. A bound gateway holds one daemon connection until [`Gateway::close`] or its drop,
+//! and each [`seed`] call holds one while it runs. The daemon admits a bounded number of connections, shared with
+//! the plugins' clients and retiring none for idleness, and a Bind or a seed that finds them all taken is refused
+//! with `daemon_unreachable`.
 //!
 //! # Identity
 //!
@@ -32,16 +38,25 @@
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
 //! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
-//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which
-//! neither a lookup nor a `mkdir` can reach where `/proc` is the process file system. On a host where `/proc` is
-//! an ordinary directory, the gateway probes `/proc/eidnara-workspace` before the open and again behind it, so
-//! only a directory that comes and goes inside the window escapes; the same holds for every [`seed`] call. The
-//! probe speaks for the daemon only where both processes see one filesystem. The full cure, which a later release
-//! may take, is the daemon binding the identity the gateway approved, carried in the route's admission facts.
+//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an
+//! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
+//! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
+//! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
+//! the daemon's own resolution, or a process with mount rights in the daemon's namespace that covers `/proc`.
+//! The gateway probes before the open and again behind it, so only a path that comes and goes inside the window
+//! escapes; the same holds for every [`seed`] call. The probe speaks for the daemon only where both processes see
+//! one filesystem. The cure for the mapped residual, which a later release may take, is the daemon pinning the
+//! identity it admitted, carried in the route's admission facts.
 
 #![forbid(unsafe_code)]
-// The library writes no log line: no print or debug macro passes the repository's clippy run.
-#![deny(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
+// The library writes no log line: no print or debug macro, and no call of a standard stream or of the host's log
+// writer (`clippy.toml`), passes the repository's clippy run.
+#![deny(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::dbg_macro,
+    clippy::disallowed_methods
+)]
 
 mod identity;
 mod route;
@@ -57,6 +72,8 @@ use portable_contract::{
 use subtle::ConstantTimeEq as _;
 
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+#[cfg(feature = "test-support")]
+pub use route::HARNESS;
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
 use identity::Identity;
@@ -69,11 +86,25 @@ pub const MEMORY_SOURCE: &str = "memory";
 const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// Where a gateway finds its daemon and the paths its identity rules read.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct GatewayConfig {
     connection_file: PathBuf,
     reserved_probe: PathBuf,
     home: Option<PathBuf>,
+    #[cfg(feature = "test-support")]
+    between_resolutions: Option<Hook>,
+}
+
+/// A test's step between the gateway's two resolutions of a workspace's identity.
+#[cfg(feature = "test-support")]
+#[derive(Clone)]
+struct Hook(std::sync::Arc<dyn Fn() + Send + Sync>);
+
+#[cfg(feature = "test-support")]
+impl fmt::Debug for Hook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Hook")
+    }
 }
 
 impl GatewayConfig {
@@ -84,6 +115,26 @@ impl GatewayConfig {
             connection_file: connection_file.into(),
             reserved_probe: PathBuf::from(RESERVED_PATH),
             home: std::env::home_dir(),
+            #[cfg(feature = "test-support")]
+            between_resolutions: None,
+        }
+    }
+
+    /// The same configuration running `hook` once a route stands and before the identity is derived again, so a
+    /// test can change the file system between the gateway's two resolutions.
+    #[cfg(feature = "test-support")]
+    pub fn with_between_resolutions(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            between_resolutions: Some(Hook(std::sync::Arc::new(hook))),
+            ..self
+        }
+    }
+
+    /// Runs the test's step between the two resolutions, where one is set.
+    fn between_resolutions(&self) {
+        #[cfg(feature = "test-support")]
+        if let Some(Hook(hook)) = &self.between_resolutions {
+            hook();
         }
     }
 
@@ -200,7 +251,7 @@ impl Gateway {
     }
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
-    /// `malformed_request` for the fields of the identity, `already_bound`, `unsupported_version`,
+    /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
@@ -208,23 +259,25 @@ impl Gateway {
     ///
     /// # Panics
     ///
-    /// Panics when the operating system's random source fails, since no handle can then be made.
+    /// Panics when the operating system's random source fails, since no handle can then be made, and outside a
+    /// Tokio runtime with its I/O and time drivers.
     #[must_use = "the answer carries the binding's only handle"]
     pub async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
         let refused = |refusal, versions| BindAnswer {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
         };
-        if let Err(refusal) = Identity::of(request) {
-            return refused(refusal, None);
-        }
+        let identity = match Identity::of(request) {
+            Ok(identity) => identity,
+            Err(refusal) => return refused(refusal, None),
+        };
         if self.binding.is_some() {
             return refused(Refusal::AlreadyBound, None);
         }
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let route = match Route::open(&self.config, request).await {
+        let route = match Route::open(&self.config, &identity, request).await {
             Ok(route) => route,
             Err(refusal) => return refused(refusal, None),
         };

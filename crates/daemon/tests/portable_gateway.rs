@@ -11,14 +11,16 @@ mod support;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
-use host_runtime::{Client, ClientRoute, RouteIdentity, RouteTarget, TargetKind};
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity};
+use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, SeedError, SeedStatement, Written, internal_session, seed,
-    unmapped_root,
+    Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, SeedError, SeedStatement, Written,
+    internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -69,26 +71,16 @@ impl Daemon {
         Gateway::new(self.config())
     }
 
-    /// A route a plugin opens at `root`, with harness `opencode`.
-    async fn plugin_route(&self, root: &Path, session: &str) -> ClientRoute {
-        let identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: "opencode".to_owned(),
-            session: session.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: Default::default(),
-        };
+    /// A route opened at `root` with `harness`, as a plugin opens one with `opencode`.
+    async fn route(&self, root: &Path, harness: &str, session: &str) -> ClientRoute {
         let target = RouteTarget {
             module_id: "context".to_owned(),
             kind: TargetKind::ToolProvider,
         };
         self.client
-            .open_route(target, identity)
+            .open_route(target, route_identity(root, harness, session))
             .await
-            .expect("plugin route opens")
+            .expect("route opens")
     }
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
@@ -105,20 +97,10 @@ impl Daemon {
 
     /// A read of `object_id` through a route at `root`.
     async fn read(&self, root: &Path, object_id: &str) -> Value {
-        let route = self.plugin_route(root, "reader").await;
-        let read = request_json(
-            &self.client,
-            route,
-            json!({
-                "method": "kernel.read",
-                "session_id": "reader",
-                "project_root": root.to_str().unwrap(),
-                "surface": "explicit_search",
-                "gated": false,
-                "object_ids": [object_id],
-            }),
-        )
-        .await;
+        let route = self.route(root, "opencode", "reader").await;
+        let mut request = read_request(root, "reader", "explicit_search", None);
+        request["object_ids"] = json!([object_id]);
+        let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         assert_eq!(read["state"]["kind"], "available", "{read}");
         read
@@ -126,37 +108,79 @@ impl Daemon {
 
     /// Writes one memory through a plugin's route at `root`, as the memory tool does.
     async fn plugin_put(&self, root: &Path, object_id: &str) {
-        let route = self.plugin_route(root, "plugin-session").await;
-        let answer = request_json(
-            &self.client,
-            route,
-            json!({
-                "method": "kernel.commit",
-                "session_id": "plugin-session",
-                "project_root": root.to_str().unwrap(),
-                "intent": {
-                    "producer": "plugin",
-                    "operation_key": object_id,
-                    "request_digest": hex(object_id.as_bytes()),
-                    "actor": "agent:opencode",
-                    "cause": "eidnara_memory",
-                },
-                "tokens": [],
-                "operations": [{"op": "insert_decision", "spec": {
-                    "decision_id": format!("dec-{object_id}"),
-                    "object_id": object_id,
-                    "domain_id": "memory",
-                    "decision_kind": "DECISION",
-                    "payload": {"summary": "written by a plugin", "rationale": ""},
-                    "source_id": "eidnara_memory",
-                    "source_revision": 1,
-                }}],
-                "source_kind": "assistant",
-            }),
-        )
-        .await;
+        let route = self.route(root, "opencode", "plugin-session").await;
+        self.commit(route, root, "plugin-session", object_id).await;
         self.client.close_route(route).await.expect("route closes");
+    }
+
+    /// Writes the memory `object_id` through `route` at `root`, as the memory tool does.
+    async fn commit(&self, route: ClientRoute, root: &Path, session: &str, object_id: &str) {
+        let operation = json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("dec-{object_id}"),
+            "object_id": object_id,
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": "written by a plugin", "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }});
+        let mut request = commit_request(root, session, object_id, vec![operation], vec![]);
+        request["intent"]["actor"] = json!("agent:opencode");
+        let answer = request_json(&self.client, route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// The object id and scope id of each row a read through `route` at `root` serves.
+    async fn served(
+        &self,
+        route: ClientRoute,
+        root: &Path,
+        session: &str,
+    ) -> Vec<(String, String)> {
+        let request = read_request(root, session, "explicit_search", None);
+        let read = request_json(&self.client, route, request).await;
+        let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
+        let text = |value: &Value| value.as_str().expect("a string").to_owned();
+        rows.iter()
+            .map(|row| (text(&row["object"]["object_id"]), text(&row["scope_id"])))
+            .collect()
+    }
+
+    /// The daemon's count of the connections that have ended, as `host.status` reports it.
+    async fn ended_connections(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        status.shared_memory["reclamation"]["completed"]
+            .as_u64()
+            .expect("host.status counts ended connections")
+    }
+
+    /// Waits until the daemon counts `count` ended connections, as it does once a gateway closed its route.
+    async fn await_ended_connections(&self, count: u64) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.ended_connections().await < count {
+            assert!(Instant::now() < deadline, "the route was never closed");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(self.ended_connections().await, count);
+    }
+
+    /// The commit log's producer, actor and cause of the commit that created `object_id`, and the object that
+    /// superseded it, read from the kernel's store.
+    fn stored(&self, object_id: &str) -> (String, String, String, Option<String>) {
+        let store = rusqlite::Connection::open(
+            self.fixture
+                .root()
+                .join("eidnara/context/kernel/kernel.sqlite"),
+        )
+        .expect("the kernel's store opens");
+        store
+            .query_row(
+                "SELECT c.producer, c.actor, c.cause, o.superseded_by FROM object_registry o \
+                 JOIN commit_log c ON c.commit_seq = o.created_commit_seq WHERE o.object_id = ?1",
+                [object_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .expect("the object is registered")
     }
 }
 
@@ -197,6 +221,16 @@ fn mapped(request_id: &str, workspace: &str, directory: &Path) -> BindRequest {
     }
 }
 
+/// A Put of the memory `name` with `text`, as the tests write it.
+fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
+    SeedStatement::Put {
+        name,
+        category: "DECISION",
+        text,
+        writer: "agent:test",
+    }
+}
+
 /// The handle of a bound answer.
 fn handle_of(answer: &BindAnswer) -> String {
     match &answer.body {
@@ -205,11 +239,11 @@ fn handle_of(answer: &BindAnswer) -> String {
     }
 }
 
-/// The refusal of a refused answer.
+/// The refusal of a refused answer; a failure names no handle.
 fn refusal_of(answer: &BindAnswer) -> Refusal {
     match &answer.body {
         BindBody::Refused { refusal, .. } => *refusal,
-        BindBody::Bound { .. } => panic!("Bind was bound: {answer:?}"),
+        BindBody::Bound { .. } => panic!("Bind was bound"),
     }
 }
 
@@ -279,6 +313,14 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
         };
         let mut gateway = daemon.gateway();
         let answer = gateway.bind(&request).await;
+        let BindBody::Bound { capabilities, .. } = &answer.body else {
+            panic!("Bind refused with {:?}", refusal_of(&answer));
+        };
+        assert_eq!(
+            serde_json::to_value(capabilities).unwrap(),
+            json!([{"source": "memory", "operations": ["find", "read"]}]),
+            "{operations:?}"
+        );
         let binding = gateway.binding(&handle_of(&answer)).unwrap();
         assert_eq!(
             binding.allows("memory", Operation::Find),
@@ -291,6 +333,7 @@ async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
             "{operations:?}"
         );
         assert!(!binding.allows("other", Operation::Find));
+        assert!(!binding.allows("other", Operation::Read));
         gateway.close().await;
     }
 }
@@ -307,13 +350,15 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
         .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
         .await;
     let handle = handle_of(&first);
-    let second = gateway
-        .bind(&bind_request("b-2", &[7], "ws-beta", "p-2"))
-        .await;
-    assert_eq!(
-        serde_json::to_value(&second).unwrap(),
-        json!({"request_id": "b-2", "refusal": "already_bound"})
-    );
+    for second in [
+        bind_request("b-2", &[1], "ws-beta", "p-2"),
+        bind_request("b-2", &[7], "ws-beta", "p-2"),
+    ] {
+        assert_eq!(
+            serde_json::to_value(gateway.bind(&second).await).unwrap(),
+            json!({"request_id": "b-2", "refusal": "already_bound"})
+        );
+    }
     let malformed = BindRequest {
         existing_project: true,
         ..bind_request("b-3", &[1], "ws-beta", "p-2")
@@ -349,8 +394,9 @@ async fn a_second_bind_is_refused_and_a_lookup_needs_no_daemon() {
 
 /// ID3, CF3: an unmapped workspace binds the root a hand computes from its id, and the rows the seeding function
 /// writes for it carry `project:` and the SHA-256 of that root. A `directory` without the statement changes
-/// nothing of it; a second principal writes under the same scope with a session of its own; a second workspace
-/// gets another scope, and its rows are not served to the first. Bind writes nothing, and a seed does.
+/// nothing of it; a second principal and a second host session write under the same scope with a session of their
+/// own; a second workspace gets another scope, and neither workspace is served the other's rows. Bind writes
+/// nothing, and a seed does.
 #[tokio::test]
 async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let daemon = Daemon::start().await;
@@ -369,12 +415,7 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert_eq!(daemon.tip().await, tip, "Bind writes nothing");
 
     let config = daemon.config();
-    let put = |name| SeedStatement::Put {
-        name,
-        category: "DECISION",
-        text: "kept in one workspace",
-        writer: "agent:test",
-    };
+    let put = |name| put(name, "kept in one workspace");
     let seeded = |workspace, principal| bind_request("s", &[1], workspace, principal);
     let alpha = seed(&config, &seeded("ws-alpha", "p-1"), &put("m"))
         .await
@@ -387,18 +428,30 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let other_principal = seed(&config, &seeded("ws-alpha", "p-2"), &put("m"))
         .await
         .expect("seeded by a second principal");
+    let other_session = BindRequest {
+        host_session: "s-2".to_owned(),
+        ..seeded("ws-alpha", "p-1")
+    };
+    let other_session = seed(&config, &other_session, &put("m"))
+        .await
+        .expect("seeded in a second host session");
     let beta = seed(&config, &seeded("ws-beta", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-beta");
     assert_ne!(other_principal.object_id, alpha.object_id);
+    assert_ne!(other_session.object_id, alpha.object_id);
     assert_ne!(beta.object_id, alpha.object_id);
 
-    for written in [&alpha, &other_principal] {
+    for written in [&alpha, &other_principal, &other_session] {
         let row = daemon
             .row(Path::new(ALPHA_ROOT), &written.object_id)
             .await
             .expect("ws-alpha's row is served at its root");
         assert_eq!(row["scope_id"], ALPHA_SCOPE);
+        assert_eq!(
+            daemon.row(Path::new(BETA_ROOT), &written.object_id).await,
+            None
+        );
     }
     let row = daemon
         .row(Path::new(BETA_ROOT), &beta.object_id)
@@ -419,54 +472,60 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert!(!log.contains("config warning"), "{log}");
 }
 
-/// The unmapped root lies under the process file system, which holds only the names the kernel gives it: the
-/// root does not resolve, and neither it nor the probed directory can be made, so no directory takes its
-/// identity.
+/// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
+/// `/proc` is that file system, by its type, the root does not resolve, and neither it nor the probed directory
+/// can be made. Nothing is tried under `/proc` where it is not.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_unmapped_root_can_be_neither_resolved_nor_made() {
+    let procfs =
+        rustix::fs::statfs("/proc").is_ok_and(|fs| fs.f_type == rustix::fs::PROC_SUPER_MAGIC);
+    if !procfs {
+        return;
+    }
     let root = unmapped_root("ws-alpha");
     let resolved = std::fs::canonicalize(&root).expect_err("the root does not resolve");
     assert_eq!(resolved.kind(), std::io::ErrorKind::NotFound);
     let created = std::fs::create_dir_all(&root).expect_err("the root cannot be made");
     assert_eq!(created.kind(), std::io::ErrorKind::NotFound);
-    let probe = GatewayConfig::new("/run/connection.json");
-    let made = std::fs::create_dir(probe.reserved_probe())
-        .expect_err("the probed directory cannot be made");
+    let made = std::fs::create_dir(RESERVED_PATH).expect_err("the probed directory cannot be made");
     assert_eq!(made.kind(), std::io::ErrorKind::NotFound);
-    assert!(std::fs::symlink_metadata(probe.reserved_probe()).is_err());
+    assert!(std::fs::symlink_metadata(RESERVED_PATH).is_err());
 }
 
-/// ID3: while anything stands at the probed path, a directory or a link whose target is absent, an unmapped Bind
-/// and an unmapped seed are refused with `reserved_path_present`, and a mapped Bind on the same gateway binds.
+/// ID3: while anything stands at the probed path, a directory, a file or a link whose target is absent, and where
+/// the probe fails for another reason than absence, an unmapped Bind and an unmapped seed are refused with
+/// `reserved_path_present` and no handle, ahead of any connection, so no route opens; a mapped Bind on the same
+/// gateway binds.
 #[tokio::test]
 async fn an_unmapped_bind_is_refused_while_the_probed_path_exists() {
     let daemon = Daemon::start().await;
-    let reserved = daemon.scratch.path().join("reserved");
-    std::fs::create_dir(&reserved).unwrap();
-    let dangling = daemon.scratch.path().join("dangling");
-    std::os::unix::fs::symlink(daemon.scratch.path().join("absent"), &dangling).unwrap();
-    let statement = SeedStatement::Put {
-        name: "m",
-        category: "DECISION",
-        text: "never written",
-        writer: "agent:test",
-    };
-    for probe in [&reserved, &dangling] {
-        let config = daemon.config().with_reserved_probe(probe);
-        let mut gateway = Gateway::new(config.clone());
-        let refused = gateway
-            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
-            .await;
-        assert_eq!(refusal_of(&refused), Refusal::ReservedPathPresent);
-        let request = bind_request("s", &[1], "ws-alpha", "p-1");
+    let scratch = daemon.scratch.path();
+    std::fs::create_dir(scratch.join("directory")).unwrap();
+    std::fs::write(scratch.join("file"), "not a directory").unwrap();
+    std::os::unix::fs::symlink(scratch.join("absent"), scratch.join("dead-link")).unwrap();
+    let project = scratch.join("project");
+    std::fs::create_dir_all(project.join(".git")).unwrap();
+    let unmapped = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    for name in ["directory", "file", "dead-link", "file/under-a-file"] {
+        let probe = scratch.join(name);
+        let no_daemon =
+            GatewayConfig::new(scratch.join("no-daemon.json")).with_reserved_probe(&probe);
+        let config = daemon.config().with_reserved_probe(&probe);
+        for config in [no_daemon, config.clone()] {
+            let answer = Gateway::new(config).bind(&unmapped).await;
+            assert_eq!(
+                serde_json::to_value(&answer).unwrap(),
+                json!({"request_id": "b-1", "refusal": "reserved_path_present"}),
+                "{name}"
+            );
+        }
         assert_eq!(
-            seed(&config, &request, &statement).await,
-            Err(SeedError::Refused(Refusal::ReservedPathPresent))
+            seed(&config, &unmapped, &put("m", "never written")).await,
+            Err(SeedError::Refused(Refusal::ReservedPathPresent)),
+            "{name}"
         );
-
-        let project = daemon.scratch.path().join("project");
-        std::fs::create_dir_all(project.join(".git")).unwrap();
+        let mut gateway = Gateway::new(config);
         let bound = gateway.bind(&mapped("b-2", "ws-alpha", &project)).await;
         let binding = gateway.binding(&handle_of(&bound)).unwrap();
         assert_eq!(
@@ -475,6 +534,98 @@ async fn an_unmapped_bind_is_refused_while_the_probed_path_exists() {
         );
         gateway.close().await;
     }
+}
+
+/// C8 of the first review round: the gateway derives the identity again once the route stands. A mapped directory
+/// that resolves to another root by then, and an unmapped workspace whose probed path appeared by then, are
+/// refused; the daemon sees the route's connection end, and the gateway stays unbound.
+#[tokio::test]
+async fn a_change_between_the_two_resolutions_closes_the_route_and_refuses() {
+    let daemon = Daemon::start().await;
+    let scratch = std::fs::canonicalize(daemon.scratch.path()).unwrap();
+    let (first, second) = (scratch.join("first"), scratch.join("second"));
+    std::fs::create_dir_all(first.join(".git")).unwrap();
+    std::fs::create_dir_all(second.join(".git")).unwrap();
+    let link = scratch.join("project");
+    std::os::unix::fs::symlink(&first, &link).unwrap();
+    let swap = {
+        let link = link.clone();
+        move || {
+            std::fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(&second, &link).unwrap();
+        }
+    };
+    let probe = scratch.join("appears");
+    let appear = {
+        let probe = probe.clone();
+        move || std::fs::create_dir(&probe).unwrap()
+    };
+    let cases = [
+        (
+            daemon.config().with_between_resolutions(swap),
+            mapped("b-1", "ws-alpha", &link),
+            Refusal::DirectoryUnresolved,
+        ),
+        (
+            daemon
+                .config()
+                .with_reserved_probe(&probe)
+                .with_between_resolutions(appear),
+            bind_request("b-1", &[1], "ws-alpha", "p-1"),
+            Refusal::ReservedPathPresent,
+        ),
+    ];
+    for (config, request, refusal) in cases {
+        let ended = daemon.ended_connections().await;
+        let mut gateway = Gateway::new(config);
+        assert_eq!(refusal_of(&gateway.bind(&request).await), refusal);
+        daemon.await_ended_connections(ended + 1).await;
+        let unknown_version = BindRequest {
+            versions: vec![7],
+            ..request
+        };
+        assert_eq!(
+            refusal_of(&gateway.bind(&unknown_version).await),
+            Refusal::UnsupportedVersion,
+            "the refused gateway holds no binding"
+        );
+    }
+}
+
+/// Why the unmapped root lies where no directory can stand, after the outside seat's `workspace_root_names.rs`:
+/// under a scratch directory that stands where an ordinary `eidnara-workspace` directory would, a root keeps its
+/// `.` spelling and binds as the workspace's own identity while nothing stands at its resolved path. A directory
+/// that appears there takes the identity of a later bind under the same spelling, while the binding made before
+/// keeps its rows.
+#[tokio::test]
+async fn a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity() {
+    let daemon = Daemon::start().await;
+    let reserved = std::fs::canonicalize(daemon.scratch.path())
+        .unwrap()
+        .join("eidnara-workspace");
+    let hex = ALPHA_ROOT.rsplit('/').next().unwrap();
+    let spelled = PathBuf::from(format!("{}/./{hex}", reserved.display()));
+    let directory = reserved.join(hex);
+
+    let before = daemon.route(&spelled, HARNESS, "before").await;
+    daemon
+        .commit(before, &spelled, "before", "memory-before")
+        .await;
+    let kept = [("memory-before".to_owned(), scope_of(&spelled))];
+    assert_eq!(daemon.served(before, &spelled, "before").await, kept);
+
+    std::fs::create_dir_all(&directory).unwrap();
+    assert_eq!(daemon.served(before, &spelled, "before").await, kept);
+    let after = daemon.route(&spelled, HARNESS, "after").await;
+    assert_eq!(daemon.served(after, &spelled, "after").await, []);
+    daemon
+        .commit(after, &spelled, "after", "memory-after")
+        .await;
+    let taken = [("memory-after".to_owned(), scope_of(&directory))];
+    assert_eq!(daemon.served(after, &spelled, "after").await, taken);
+    assert_ne!(scope_of(&directory), scope_of(&spelled));
+    let inside = daemon.route(&directory, "opencode", "plugin").await;
+    assert_eq!(daemon.served(inside, &directory, "plugin").await, taken);
 }
 
 /// The shape with no `.git` at or above a directory passes vacuously where a directory above the test's tree
@@ -490,8 +641,9 @@ fn assert_no_git_above(tree: &Path) {
 }
 
 /// ID2: a workspace mapped to a directory reaches the project a plugin binds there: the nearest directory at or
-/// above the directory's real path that holds `.git` as a directory or a file, past a `.git` link whose target
-/// is absent, or the real path itself where no `.git` stands at or above it.
+/// above the directory's real path that holds `.git` as a directory, a file or a link to a directory, past a `.git`
+/// link whose target is absent, or the real path itself where no `.git` stands at or above it. A real path that is
+/// not UTF-8 binds its root where that root is. Two workspaces at one root seed under sessions of their own.
 #[tokio::test]
 async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let daemon = Daemon::start().await;
@@ -514,8 +666,11 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     std::fs::create_dir_all(dead_link_repo.join(".git")).unwrap();
     std::fs::create_dir_all(dead_link_repo.join("inner")).unwrap();
     std::os::unix::fs::symlink(tree.join("absent"), dead_link_repo.join("inner/.git")).unwrap();
+    let live_link_repo = tree.join("live-link-repo");
+    std::fs::create_dir_all(live_link_repo.join("sub")).unwrap();
+    std::os::unix::fs::symlink(dir_repo.join(".git"), live_link_repo.join(".git")).unwrap();
 
-    let cases = [
+    let mut cases = vec![
         ("at-root", nested.clone(), nested.clone()),
         ("dir", dir_repo.join("a/b"), dir_repo.clone()),
         ("symlinked", file_repo.join("link-to-b"), dir_repo.clone()),
@@ -527,7 +682,21 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
             dead_link_repo.join("inner"),
             dead_link_repo.clone(),
         ),
+        (
+            "live-link",
+            live_link_repo.join("sub"),
+            live_link_repo.clone(),
+        ),
     ];
+    #[cfg(target_os = "linux")]
+    {
+        let not_utf8 = dir_repo.join(std::ffi::OsStr::from_bytes(b"not-utf8-\xff"));
+        std::fs::create_dir(&not_utf8).unwrap();
+        std::os::unix::fs::symlink(&not_utf8, tree.join("to-not-utf8")).unwrap();
+        cases.push(("not-utf8", tree.join("to-not-utf8"), dir_repo.clone()));
+    }
+    let statement = put("m", "seeded in a mapped workspace");
+    let mut seeded_ids = std::collections::BTreeMap::new();
     for (case, directory, root) in cases {
         let workspace = format!("ws-{case}");
         let mut gateway = daemon.gateway();
@@ -538,12 +707,6 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
 
         let plugin_id = format!("plugin-{case}");
         daemon.plugin_put(&root, &plugin_id).await;
-        let statement = SeedStatement::Put {
-            name: "m",
-            category: "DECISION",
-            text: "seeded in a mapped workspace",
-            writer: "agent:test",
-        };
         let seeded = seed(
             &daemon.config(),
             &mapped("s", &workspace, &directory),
@@ -563,21 +726,29 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
         } else {
             assert_ne!(seeded_row["scope_id"], own.as_str(), "{case}");
         }
+        seeded_ids.insert(case, seeded.object_id);
     }
+    assert_ne!(
+        seeded_ids["dir"], seeded_ids["symlinked"],
+        "two workspaces at one root seed under sessions of their own"
+    );
 
-    let put = SeedStatement::Put {
-        name: "m",
-        category: "DECISION",
-        text: "seeded in a mapped workspace",
-        writer: "agent:test",
-    };
     let config = daemon.config();
-    let mapped_seed = seed(&config, &mapped("s", "ws-dir", &dir_repo.join("a/b")), &put)
-        .await
-        .expect("the mapped statement replays");
-    let unmapped_seed = seed(&config, &bind_request("s", &[1], "ws-dir", "p-1"), &put)
-        .await
-        .expect("the same names under another root write another memory");
+    let mapped_seed = seed(
+        &config,
+        &mapped("s", "ws-dir", &dir_repo.join("a/b")),
+        &statement,
+    )
+    .await
+    .expect("the mapped statement replays");
+    assert_eq!(mapped_seed.object_id, seeded_ids["dir"]);
+    let unmapped_seed = seed(
+        &config,
+        &bind_request("s", &[1], "ws-dir", "p-1"),
+        &statement,
+    )
+    .await
+    .expect("the same names under another root write another memory");
     assert_ne!(mapped_seed.object_id, unmapped_seed.object_id);
 }
 
@@ -613,17 +784,11 @@ async fn a_mapped_bind_is_refused_where_the_directory_does_not_resolve() {
             directory.display()
         );
     }
-    let statement = SeedStatement::Put {
-        name: "m",
-        category: "DECISION",
-        text: "never written",
-        writer: "agent:test",
-    };
     assert_eq!(
         seed(
             &daemon.config(),
             &mapped("s", "ws-alpha", &home),
-            &statement
+            &put("m", "never written")
         )
         .await,
         Err(SeedError::Refused(Refusal::DirectoryUnresolved))
@@ -733,8 +898,9 @@ async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
 }
 
 /// CF3: the seeding function writes under the scope of the binding Bind gives the workspace, with the memory
-/// tool's values; a correct keeps the lineage and raises the revision under a new object id, a repeated
-/// statement replays, and a retire invalidates.
+/// tool's values, the statement's category and its writer as the commit's actor; a correct supersedes its
+/// predecessor on the lineage at the next revision under a new object id, a repeated statement replays, and a
+/// retire invalidates.
 #[tokio::test]
 async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let daemon = Daemon::start().await;
@@ -751,9 +917,9 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let put = SeedStatement::Put {
         name: "style",
-        category: "DECISION",
+        category: "PROJECT_RULES",
         text: "tabs, not spaces",
-        writer: "agent:test",
+        writer: "agent:seeder",
     };
     let first = seed(&config, &request, &put).await.expect("put");
     assert_eq!(first.revision, 1);
@@ -762,19 +928,19 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         !format!("{put:?}").contains("tabs") && !format!("{put:?}").contains("style"),
         "the debug form holds neither the memory's name nor its text"
     );
-    let other_text = SeedStatement::Put {
-        name: "style",
-        category: "DECISION",
-        text: "a reused name with other text",
-        writer: "agent:test",
-    };
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
+    let other_text = SeedStatement::Put {
+        name: "style",
+        category: "PROJECT_RULES",
+        text: "a reused name with other text",
+        writer: "agent:seeder",
+    };
     assert_eq!(seed(&config, &request, &other_text).await, reused);
     let other_writer = SeedStatement::Put {
         name: "style",
-        category: "DECISION",
+        category: "PROJECT_RULES",
         text: "tabs, not spaces",
         writer: "agent:other",
     };
@@ -786,38 +952,55 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     assert_eq!(row["object"]["domain_id"], "memory");
     assert_eq!(row["object"]["source_id"], "eidnara_memory");
     assert_eq!(row["object"]["source_revision"], 1);
-    assert_eq!(row["decision"]["decision_kind"], "DECISION");
+    assert_eq!(row["decision"]["decision_kind"], "PROJECT_RULES");
     assert_eq!(row["decision"]["payload"]["summary"], "tabs, not spaces");
     assert_eq!(row["decision"]["payload"]["rationale"], "");
+    let (producer, actor, cause, _) = daemon.stored(&first.object_id);
+    assert_eq!(
+        [producer, actor, cause],
+        ["plugin", "agent:seeder", "portable_seed"]
+    );
 
-    let correct = SeedStatement::Correct {
-        predecessor: &first,
+    let correct = |predecessor, text| SeedStatement::Correct {
+        predecessor,
         category: "DECISION",
-        text: "spaces, after all",
+        text,
         writer: "agent:test",
     };
-    let second = seed(&config, &request, &correct).await.expect("correct");
-    assert_ne!(second.object_id, first.object_id);
-    assert_eq!(second.revision, 2);
+    let second = seed(&config, &request, &correct(&first, "spaces, after all"))
+        .await
+        .expect("correct");
+    let third = seed(&config, &request, &correct(&second, "tabs again"))
+        .await
+        .expect("a second correct");
+    assert_eq!([second.revision, third.revision], [2, 3]);
     let row = daemon
-        .row(&root, &second.object_id)
+        .row(&root, &third.object_id)
         .await
         .expect("corrected row");
     assert_eq!(row["scope_id"], ALPHA_SCOPE);
     assert_eq!(row["object"]["source_id"], "eidnara_memory");
-    assert_eq!(row["object"]["source_revision"], 2);
-    assert_eq!(row["decision"]["payload"]["summary"], "spaces, after all");
-    assert_eq!(daemon.row(&root, &first.object_id).await, None);
+    assert_eq!(row["object"]["source_revision"], 3);
+    assert_eq!(row["decision"]["payload"]["summary"], "tabs again");
+    let ids: BTreeSet<_> = [&first, &second, &third]
+        .map(|w| w.object_id.clone())
+        .into();
+    assert_eq!(ids.len(), 3, "each correct is served under a new object id");
+    for (predecessor, successor) in [(&first, &second), (&second, &third)] {
+        assert_eq!(daemon.row(&root, &predecessor.object_id).await, None);
+        let superseded_by = daemon.stored(&predecessor.object_id).3;
+        assert_eq!(superseded_by.as_deref(), Some(successor.object_id.as_str()));
+    }
 
     let retire = SeedStatement::Retire {
-        memory: &second,
+        memory: &third,
         writer: "agent:test",
     };
     assert_eq!(
         seed(&config, &request, &retire).await.expect("retire"),
-        second
+        third
     );
-    assert_eq!(daemon.row(&root, &second.object_id).await, None);
+    assert_eq!(daemon.row(&root, &third.object_id).await, None);
 }
 
 /// K9: with no daemon at the connection file, Bind is refused with `daemon_unreachable`, the gateway stays
@@ -859,6 +1042,19 @@ async fn bind_is_refused_where_no_daemon_runs() {
         (statement_alone, &config, "malformed_request"),
         (statement_false, &config, "daemon_unreachable"),
         (relative, &config, "malformed_request"),
+        (
+            BindRequest {
+                directory: Some("relative/project".to_owned()),
+                ..bind_request("b-1", &[1], "ws-alpha", "p-1")
+            },
+            &config,
+            "malformed_request",
+        ),
+        (
+            bind_request("b-1", &[0, 1], "ws-alpha", "p-1"),
+            &config,
+            "malformed_request",
+        ),
         (with_nul, &config, "malformed_request"),
         (too_long, &config, "malformed_request"),
         (empty_workspace, &config, "malformed_request"),
@@ -901,11 +1097,24 @@ async fn bind_is_refused_where_no_daemon_runs() {
         assert_eq!(answer["request_id"], "b-1", "{refusal}");
         assert_eq!(answer["refusal"], refusal);
         assert!(answer.get("handle").is_none(), "{refusal}");
-        assert_eq!(gateway.binding("").unwrap_err(), Denied);
+        let unknown_version = bind_request("b-2", &[7], "ws-alpha", "p-1");
+        assert_eq!(
+            refusal_of(&gateway.bind(&unknown_version).await),
+            Refusal::UnsupportedVersion,
+            "{refusal}: the refused gateway holds no binding"
+        );
     }
     assert!(!connection_file.exists());
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0);
+}
 
+/// A correct whose predecessor stands at the contract's highest revision is rejected before anything is sent,
+/// and one below it goes on to the daemon.
+#[tokio::test]
+async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
+    let scratch = tempfile::tempdir().unwrap();
+    let config = GatewayConfig::new(scratch.path().join("connection.json"))
+        .with_reserved_probe(scratch.path().join("no-reserved-path"));
     let at_the_bound = Written {
         object_id: "mem_0".to_owned(),
         revision: MAX_REVISION,
@@ -947,18 +1156,25 @@ async fn bind_is_refused_where_no_daemon_runs() {
     );
 }
 
-/// The production constructor probes `/proc/eidnara-workspace` itself and takes the home directory from `HOME`.
+/// The production constructor probes `/proc/eidnara-workspace` itself, the unmapped root lies beneath that same
+/// path, and the home directory comes from `HOME`.
 #[test]
 fn the_production_configuration_probes_the_reserved_path() {
     let config = GatewayConfig::new("/run/connection.json");
     assert_eq!(config.connection_file(), Path::new("/run/connection.json"));
-    assert_eq!(
-        config.reserved_probe().as_os_str(),
-        "/proc/eidnara-workspace"
-    );
+    assert_eq!(RESERVED_PATH, "/proc/eidnara-workspace");
+    assert_eq!(config.reserved_probe().as_os_str(), RESERVED_PATH);
+    assert!(ALPHA_ROOT.starts_with(&format!("{RESERVED_PATH}/./")));
     if let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) {
         assert_eq!(config.home(), Some(Path::new(&home)));
     }
+}
+
+/// I6: every route of the gateway binds with `cli`, the harness the daemon keeps out of its background work.
+#[test]
+fn the_gateway_binds_as_an_observational_harness() {
+    assert_eq!(HARNESS, "cli");
+    assert_eq!(HARNESS, daemon::OBSERVATIONAL_HARNESS);
 }
 
 /// The package names `cargo tree` prints for `args`, one per line.
@@ -1002,9 +1218,9 @@ fn only_the_gateway_and_the_daemon_depend_on_the_internal_client() {
     );
 }
 
-/// I5: the library writes no log line. Its root denies the print and debug macros, and it depends on no logging
-/// crate of its own: its direct normal dependencies are these six, none of which re-exports one, so no print or
-/// debug macro and no logging crate compiles in it.
+/// I5: the library writes no log line. Its root denies the print and debug macros, and its direct normal
+/// dependencies are the reviewed set below, none a logging crate: a change to that set fails here, so each new
+/// dependency of the gateway is read once for what it writes.
 #[test]
 fn the_gateway_depends_on_no_logging_crate() {
     let expected: BTreeSet<String> = [
