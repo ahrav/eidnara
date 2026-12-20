@@ -397,7 +397,7 @@ export async function runSetup(options: RunSetupOptions = {}): Promise<number> {
     const eidnara = readEidnaraModes(configPath, { summarizerModel: history_summarizerModel });
     if (!eidnara.enabled) {
         prompts.log.warn(
-            `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting and leaves ${host.displayName}'s native context managers on.`,
+            `Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting and leaves ${host.displayName}'s native context-manager settings as they are.`,
         );
     }
     const projectConfigPath = resolveEidnaraProjectConfigPath(process.cwd());
