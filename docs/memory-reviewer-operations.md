@@ -310,7 +310,8 @@ Rollback rule: rolling back to an earlier release means the retained old binary 
 
 Appending `claims TEXT NOT NULL DEFAULT '[]'` to `history_segments` changed the Memory Store baseline digest in place. A `store.db` created under the previous baseline refuses to open under this binary, and nothing migrates it: there is no migration, no version ledger, no silent reset, and no change to the Kernel baseline. The reset is one operator step:
 
-1. Stop the daemon.
+1. Close every harness session that uses this data home, then stop the daemon with `eidnara daemon stop`. An open
+   harness starts the daemon again on its next demand, so keep every harness closed until step 2 is done.
 2. Move the closed Memory Store family aside: `store.db`, `store.db-wal` and `store.db-shm` when present, and the store's `<16 hex digits>.lease` sidecar, all under `<data home>/eidnara/context/`. Leave the `kernel/` root in place.
 3. Start the daemon. It creates an empty `store.db` under the new baseline.
 

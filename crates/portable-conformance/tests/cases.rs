@@ -809,12 +809,18 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
     let unresolved = r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true, "unresolved": true}}"#;
     let unreachable = bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#)
         .replace(r#""workspace": "a""#, r#""workspace": "m""#);
+    let both = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
     #[rustfmt::skip]
     let refused = [
         (format!("{far}{}", find(r#"{"includes": ["far"]}"#)), "another workspace than the binding's"),
         (format!("{far}{}", read(r#"{"outcome": "content", "memory": "far"}"#).replace(r#""latest": "kept""#, r#""latest": "far""#)), "another workspace than the binding's"),
         (format!("{lost}{}", find(r#"{"includes": ["kept"]}"#)), "unavailable store finds no memory"),
         (format!("{lost}{}", read(r#"{"outcome": "content", "memory": "kept"}"#)), "neither content nor changed"),
+        // A lost store gives the memory source no result, and a Read of a key of memory answers `unavailable`.
+        (format!("{lost}{}", find(r#"{"count": 1}"#)), "unavailable store finds no memory"),
+        (format!("{lost}{}", read(r#"{"outcome": "missing"}"#)), "unavailable store is not missing"),
+        (format!("{lost}{}", read(r#"{"outcome": "missing"}"#).replace(r#"{"latest": "kept"}"#, r#""unwritten""#)), "unavailable store is not missing"),
         (format!("{unresolved}{unreachable}"), "comes before daemon_unreachable"),
     ];
     for (steps, reason) in refused {
@@ -825,6 +831,24 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
         refusal(&format!("{far}{}", find(r#"{"excludes": ["far"]}"#))),
         None
     );
+    // Another source the Find asks, or a candidate, may hold the result, and a Read of another source may not
+    // read the store, so these stand.
+    let on_both = |call: String| {
+        let call = call.replace(r#""gateway": "g""#, r#""gateway": "h""#);
+        format!("{both}{lost}{call}")
+    };
+    let of_both = find(r#"{"count": 1}"#).replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let candidate = r#""candidates": [{"source": "memory", "key": "k", "revision": 0, "fields": ["s"]}], "expect""#;
+    let with_candidate = find(r#"{"count": 1}"#).replace(r#""expect""#, candidate);
+    let elsewhere = read(r#"{"outcome": "missing"}"#)
+        .replace(r#""source": "memory""#, r#""source": "derived""#);
+    for accepted in [
+        on_both(of_both),
+        on_both(with_candidate),
+        on_both(elsewhere),
+    ] {
+        assert_eq!(refusal(&accepted), None, "{accepted}");
+    }
     let gated = |expect: &str| {
         format!(
             r#"{{"name": "t", "capability": {{"source": "memory", "operation": "read"}}, "steps": [

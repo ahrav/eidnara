@@ -771,9 +771,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   the results' keys and checked their visibility for the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
-- a Find that its deadline ends, in the scan or in the lookup of keys behind the last page, answers `partial`
-  with no results, since the build names no key before that lookup; its gap is `deadline` unless an earlier
-  cause set it. Such an answer is no answer of no match;
+- a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind
+  the last page, returns no results and reports `partial` for `memory`, since the build names no key before that
+  lookup; its gap is `deadline` unless an earlier cause set it, and such an answer is no answer of no match. A
+  deadline that ends before a page was read reports `unavailable` for `memory`, and a source denied at the
+  binding check keeps `denied`;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
   the provider read for the record, and the class adds none. A record of the class `secret` and a record the store

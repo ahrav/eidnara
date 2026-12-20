@@ -64,10 +64,11 @@ const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
     onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onStorageUnavailable: () => startRefusals.storageUnavailable(),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok) managedStartsOk += 1;
+    if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
     return result;
 };
 
