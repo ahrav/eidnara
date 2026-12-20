@@ -195,7 +195,8 @@ operations `find` and `read`.
   lookup that can change the project root Bind selects: each component of the directory's path and its ancestors up
   to the root, the target of each link on that path, and each `.git` entry the search examines, with its link's
   target where the entry is a link. The provider and the daemon each resolve the path, and the binding names the
-  project that the path names while it stands still.
+  project that the path names while it stands still and where the gateway and the daemon see one file system; a
+  host that cannot ensure that maps no directory.
 
 A workspace that no statement maps gets an identity of its own, a function of its workspace id alone that no
 directory produces. A workspace's identity is opaque to a host. Its memory is apart from every project and from
@@ -381,11 +382,12 @@ The gaps:
 Where two causes apply, the gap names the first cause the provider met.
 
 `freshness` is `current` when the state searched is not behind the source's records that are visible to the
-binding at the instant the provider makes the answer: the records themselves, the supplied candidates, or derived
-state that has caught up. It is `stale` when the derived state searched is behind them. The word is defined against
-the records visible to the binding alone:
+binding. A search of the records themselves, at the one state of the rule of one state, and a search of the
+supplied candidates are `current` for the state they searched. Derived state is `current` when it is not behind the
+records visible to the binding at the instant the provider makes the answer, that is when it has caught up, and
+`stale` when it is behind them. The word is defined against the records visible to the binding alone:
 a change confined to records that are hidden from the binding in both states changes no word, and a record that
-becomes visible to the binding or stops being visible counts as lag. Release 1 defines
+becomes visible to the binding or stops being visible counts as lag of derived state. Release 1 defines
 `stale` and no build of it reaches it.
 
 `label` is one of `inferred`, `outdated` and `disputed`: the mark of a record the store serves with a caution.
@@ -591,7 +593,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
 | `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
-| `current` | freshness | Rely on the results as of the state the provider searched: that state was not behind the source's records that the binding may see. |
+| `current` | freshness | Rely on the results as of the state the provider searched: a search of the records themselves or of the candidates holds of that state, and derived state was not behind the source's records that the binding may see when the answer was made. |
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
 | an unknown freshness | freshness | Read it as not current, as `stale`. |
 | `content` | Read | Use the content; it is current at the revision asked for. |
@@ -616,9 +618,11 @@ the record no further than the binding it came through. Where a row says to rese
 names a retryable refusal, the caller sends again a bounded number of times, and the bound and any wait between
 attempts are its own, to fit its own time.
 
-A refusal is retryable where the word alone says that the same request may succeed when it is sent again later,
-unchanged: `daemon_unreachable` and `daemon_busy`, and no other word of version 1. A word that says so in some of
-the cases its row in Bind's refusal table names, and not in others, is not retryable, since it does not tell those
+A refusal is retryable where its word names a state of the daemon, so that a Bind with the same members and a new
+`request_id`, sent later, may succeed: `daemon_unreachable` and `daemon_busy`, and no other word of version 1. A word
+whose cause lies in the request, in the gateway or in the machine it runs on is not retryable, also where an act of
+the host may clear that cause, as mounting `/proc` clears `reserved_path_present`. A word whose request may succeed
+later in some of the cases its row in Bind's refusal table names, and not in others, is not retryable either, since it does not tell those
 cases apart: a Bind refused with `directory_unresolved` because its directory did not stand still may bind once
 the directory stands still, and the same word refuses a directory that never resolves.
 
@@ -750,9 +754,9 @@ memory answers `unavailable` whatever the state of its head, since the provider 
 memory the binding does not reach and a key never written still answer `missing`. The fourth is a Read whose
 record moves at each of its lookups: it may answer `unavailable` whatever the record's visibility, since a
 provider reads visibility at a head, and the head moved. The fifth is freshness: a record whose visibility to the
-binding differs between the two states that the freshness word compares, the state searched and the records at the
-instant the answer is made, may change that word and nothing else; it is never returned, counted or hinted at in
-the results.
+binding differs between the two states that the freshness word compares for derived state, the state searched and
+the records at the instant the answer is made, may change that word and nothing else; it is never returned, counted
+or hinted at in the results.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -828,7 +832,9 @@ Release 1 pins one build of this product. That build's gateway serves:
 - five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
   and a seeding run holds one while it runs. The host's own `stop` and `restart` and an integration's `start` each
   connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and
-  binds at most four gateways at a time;
+  binds at most four gateways at a time. `restart` of a running daemon connects twice in a row, the second time
+  right behind the close of the first, which the daemon may not have released by then, so a host that restarts its
+  daemon by command keeps two connections free for that, or ends a gateway first;
 - a Bind whose connect a running daemon answers with no connection, in release 1 as a rule because every
   connection is in use or the rings of one just closed are not yet released, which the gateway tries again inside
   a window of 60 ms from its first attempt, with a pause of 5 ms between attempts, and answers `daemon_busy` once
@@ -852,14 +858,18 @@ Release 1 pins one build of this product. That build's gateway serves:
   it binds the daemon's routes as a command-line client that takes no part in background work.
 - The daemon admits a bounded number of connections for all of its clients: the integrations, each bound gateway
   and seeding run, and the host's own commands that reach it. A gateway holds one connection while it is bound, so
-  a host that runs gateways beside the integrations ends each gateway it no longer needs, and keeps one connection
-  free where it stops or restarts the daemon by command.
-- A daemon whose store did not open when it started answers each Find and Read `unavailable` until it is started
-  again. An operator sees this today as a line of the daemon's log that says the store's open failed.
+  a host that runs gateways beside the integrations ends each gateway it no longer needs, keeps one connection
+  free where it stops the daemon by command, and two where it restarts it by command.
+- A daemon whose store did not open when it started answers `unavailable` to each Find and Read that reads the store,
+  until it is started again; while it waits on a lease of the store that another process holds, it answers the same
+  and may still open the store. Bind still binds such a daemon, and a request that reads no record, such as a Find
+  with no term, does not show the failure. An operator sees a store that did not open today as a line of the
+  daemon's log that says the store's open failed.
 - Its memory is the daemon's: a workspace mapped to an existing project reaches the memory of the project that
   Bind selects, under that project's identity: the memory that the product's explicit memory tools use for a
   session started in that directory. Memory that an integration captured under another root is not reached, as
-  the section on Bind states.
+  the section on Bind states. A mapped workspace names that project only where the gateway and the daemon see one
+  file system, and a host that cannot ensure that maps no directory.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
 - A data root is accepted only when every directory on the way to it is owned by the running user or by root and

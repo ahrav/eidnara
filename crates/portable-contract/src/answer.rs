@@ -17,8 +17,10 @@ use crate::{MAX_LINE_BYTES, Operation};
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
-/// and object, and a number no JSON value holds read as `null`. A string where a number or a boolean is defined is
-/// kept as it is and fails the typed decode, as `null` there does, so no answer differs between the two.
+/// and object, and a number outside the representable JSON range read as `null`. At a member defined as a number or a
+/// boolean, the decoder preserves a valid Unicode string, and typed decoding fails if the answer reads that member; a
+/// quoted value with a lone surrogate escape reads as `null`. Where the answer reads that member, `null` there fails
+/// the typed decode too.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -227,11 +229,9 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// Whether the word alone says that the same request may succeed when it is sent again later, unchanged:
-    /// `daemon_unreachable` and `daemon_busy`. A word that says so in some of the cases its row in the document's
-    /// refusal table names, and not in others, is not retryable, since the word does not tell those cases apart;
-    /// `directory_unresolved`, whose request may bind once the directory stands still, also refuses a directory
-    /// that never resolves.
+    /// Whether the word names a state of the daemon, so that a Bind with the same members and a new `request_id`,
+    /// sent later, may succeed: `daemon_unreachable` and `daemon_busy`. The retry flag stays false for request,
+    /// gateway, and host causes, even when a host change can clear the cause, and for `directory_unresolved`.
     pub fn retryable(self) -> bool {
         matches!(self, Self::DaemonUnreachable | Self::DaemonBusy)
     }
