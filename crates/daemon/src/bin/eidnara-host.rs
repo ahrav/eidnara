@@ -313,6 +313,16 @@ enum Command {
     },
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
+    /// Serves the portable contract on standard input and output, or writes one seeding statement.
+    Gateway(GatewayMode),
+}
+
+/// The two modes of `gateway`.
+enum GatewayMode {
+    /// Serves requests until the input ends, with a Find's scan bound in rows.
+    Serve { scan_bound: usize },
+    /// Writes the one statement of the process arguments; never reads standard input.
+    Seed(portable_gateway::SeedLine),
 }
 
 /// The operator's search lifecycle operations and the fields each carries.
@@ -472,7 +482,88 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | --version (probe is an alias of status)";
+/// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
+/// the input, 1 once it answered a request during which the daemon was lost. It reaches the daemon whose connection
+/// file the default data root names, and never starts one.
+fn gateway_serve(scan_bound: usize) -> i32 {
+    let served = (|| -> Result<portable_gateway::Served, String> {
+        let connection_file = publication_path().map_err(|_| "no data directory".to_owned())?;
+        let runtime = Runtime::new()?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+        runtime.inner.block_on(async move {
+            let streams = (std::io::stdin().lock(), std::io::stdout().lock());
+            let served =
+                portable_gateway::serve(&mut gateway, streams.0, streams.1, std::io::stderr())
+                    .await;
+            gateway.close().await;
+            served.map_err(|error| error.kind().to_string())
+        })
+    })();
+    match served {
+        Ok(portable_gateway::Served::Ended) => 0,
+        Ok(portable_gateway::Served::Lost) => 1,
+        Err(reason) => {
+            eprintln!("eidnara-host gateway: {reason}");
+            1
+        }
+    }
+}
+
+/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Without
+/// the marker file in the data root's managed directory it refuses with status 1 and writes nothing.
+fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
+    let written = (|| -> Result<portable_gateway::Written, String> {
+        let managed =
+            host_runtime::managed_dir_path(None).map_err(|_| "no data directory".to_owned())?;
+        if !portable_gateway::seeding_allowed(&managed) {
+            return Err(format!(
+                "seeding needs the file {} in the data root's managed directory",
+                portable_gateway::SEEDING_MARKER
+            ));
+        }
+        let connection_file = publication_path().map_err(|_| "no data directory".to_owned())?;
+        let runtime = Runtime::new()?;
+        let config = portable_gateway::GatewayConfig::new(connection_file);
+        runtime
+            .inner
+            .block_on(statement.seed(&config))
+            .map_err(|error| format!("seeding failed: {error:?}"))
+    })();
+    match written {
+        Ok(written) => {
+            println!("{}", serde_json::json!(written));
+            0
+        }
+        Err(reason) => {
+            eprintln!("eidnara-host gateway: {reason}");
+            1
+        }
+    }
+}
+
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> | --version (probe is an alias of status)";
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
+fn parse_gateway(args: &[&std::ffi::OsString]) -> Result<GatewayMode, String> {
+    let args: Vec<&str> = args
+        .iter()
+        .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
+        .collect::<Result<_, _>>()?;
+    match args[..] {
+        [] => Ok(GatewayMode::Serve {
+            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
+        }),
+        ["--scan-bound", rows] => match rows.parse::<usize>() {
+            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            _ => Err("--scan-bound requires a positive number of rows".to_owned()),
+        },
+        ["--seed", statement] => portable_gateway::SeedLine::parse(statement)
+            .map(GatewayMode::Seed)
+            .ok_or_else(|| "--seed requires one seeding statement".to_owned()),
+        _ => Err("gateway takes --scan-bound <rows> or --seed <statement-json>".to_owned()),
+    }
+}
 
 fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let mut iter = args.iter();
@@ -487,6 +578,9 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
         return parse_search(&rest).map(Command::Search);
+    }
+    if first == "gateway" {
+        return parse_gateway(&iter.collect::<Vec<_>>()).map(Command::Gateway);
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
@@ -2098,6 +2192,8 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
                 "{}",
