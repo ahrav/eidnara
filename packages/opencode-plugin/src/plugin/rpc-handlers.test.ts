@@ -17,6 +17,7 @@ import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
+import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import { formatMemoryCount, type SidebarSnapshot, type StatusDetail } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
@@ -213,6 +214,20 @@ describe("registerRpcHandlers", () => {
                 searchAdmission: line,
             });
             expect(JSON.stringify(detail)).not.toContain("token=abc");
+        }
+    });
+
+    test("status-detail carries the memory notice with no summarizer chain, and none under a chain", async () => {
+        for (const [chain, notice] of [
+            [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            [{ history_summarizer: { model: "provider/summarizer" } }, undefined],
+        ] as const) {
+            const { handlers } = register(chain, DAEMON_STATUS);
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-memory-notice",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toBe(notice);
+            expect(detail.awsCredentials).toBeDefined();
         }
     });
 
