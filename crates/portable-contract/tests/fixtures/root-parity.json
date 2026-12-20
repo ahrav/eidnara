@@ -1,5 +1,5 @@
 {
-  "about": "One reading, two languages: the project root of a directory. The plugins find it in TypeScript (`resolveProjectRootDirectory` and the home rule of `resolveProjectIdentityForSession`, in packages/opencode-plugin/src/features/context/project-identity.ts); the gateway restates it in Rust for a Bind that maps a workspace to an existing project. Each side builds `tree` under a fresh directory and runs every case: project-root-parity.test.ts beside the plugin's function, and the gateway's own test of `mapped_root`. Paths are relative to that directory; `root: null` means that neither side binds a project. A case with `plugin` and `crate` holds a difference in place, with the rule that makes it one in `why`.",
+  "about": "One reading, two languages: the project root of a directory. The plugins find it in TypeScript (`resolveProjectRootDirectory` and the home rule of `resolveProjectIdentityForSession`, in packages/opencode-plugin/src/features/context/project-identity.ts); the gateway restates it in Rust for a Bind that maps a workspace to an existing project. Each side builds `tree` under a fresh directory and runs every case: project-root-parity.test.ts beside the plugin's function, and the gateway's own test of `mapped_root`. Paths are relative to that directory; `root: null` means that neither side binds a project. A case with `plugin` and `crate` holds a difference in place, with the rule that makes it one in `why`. The expected roots are those of #1332's branch at d67b96bc3, which folds a parent component out of the spelling as the plugin does.",
   "tree": [
     {"dir": "repo/.git"},
     {"dir": "repo/pkg/src"},
@@ -14,7 +14,8 @@
     {"dir": "store/gitdir"},
     {"dir": "repo2/sub"},
     {"link": "repo2/.git", "to": "../store/gitdir"},
-    {"dir": "plain/dir"}
+    {"dir": "plain/dir"},
+    {"link": "repo/pkg/note", "to": "f.txt"}
   ],
   "cases": [
     {"name": "a directory inside a checkout", "directory": "repo/pkg/src", "home": null, "root": "repo"},
@@ -31,13 +32,14 @@
     {"name": "the home directory named through a link", "directory": "other/sub", "home": "repo/pkg/out", "root": null},
     {"name": "a home directory elsewhere", "directory": "repo/pkg/src", "home": "other", "root": "repo"},
     {"name": "a directory under a home directory that holds no .git", "directory": "plain/dir", "home": "plain", "root": "plain/dir"},
-    {"name": "a parent component after a link", "directory": "repo/pkg/out/..", "home": null, "plugin": "repo", "crate": "other",
-     "why": "the contract resolves the directory's real path, which follows the link before it takes the parent; the plugin folds the parent component out of the spelling first. No plugin is started with such a spelling, since a working directory holds no parent component"},
-    {"name": "a parent component after a missing component", "directory": "repo/pkg/missing/..", "home": null, "plugin": "repo", "crate": null,
-     "why": "the contract refuses a directory that does not resolve with directory_unresolved; the plugin folds the spelling to a directory that exists"},
+    {"name": "a parent component after a link is folded out of the spelling before the link is followed", "directory": "repo/pkg/out/..", "home": null, "root": "repo"},
+    {"name": "a parent component after a missing component is folded out too", "directory": "repo/pkg/missing/..", "home": null, "root": "repo"},
+    {"name": "a parent component after a link to a file", "directory": "repo/pkg/note/..", "home": null, "root": "repo"},
     {"name": "a directory that does not exist", "directory": "repo/pkg/missing", "home": null, "plugin": "repo", "crate": null,
      "why": "the contract refuses a directory that does not resolve with directory_unresolved; the plugin binds the nearest checkout above the spelling"},
     {"name": "a file", "directory": "repo/pkg/f.txt", "home": null, "plugin": "repo", "crate": null,
-     "why": "the gateway binds a directory alone; the plugin binds the checkout that holds the file"}
+     "why": "the gateway binds a directory alone; the plugin binds the checkout that holds the file"},
+    {"name": "a link to a file, with a trailing slash", "directory": "repo/pkg/note/", "home": null, "plugin": "repo", "crate": null,
+     "why": "the gateway binds a directory alone; the plugin drops the slash and binds the checkout that holds the file"}
   ]
 }
