@@ -472,31 +472,81 @@ fn store_serving(root: &Path, count: usize) -> (KernelStore, Vec<String>) {
     (store, ids)
 }
 
-/// Raises `budget`'s interrupt from every pooled reader's authorizer when that reader prepares a statement that
-/// reads `table`, which is before the statement takes its first step, so a read under `budget` is stopped inside
-/// that statement and not at its wait. `None` removes the authorizers.
-fn raise_inside_statements_reading(
+/// How long a read runs on after one of its statements that reads `column` of `table` (any column for `None`) is
+/// prepared, which is before that statement takes its first step, with the read's result. With `raise` the
+/// authorizer that sees the preparation raises the read's budget, so the read is stopped inside that statement
+/// and not at its wait. Every reader's prepared statements are flushed first, so the statement is prepared anew.
+fn timed_past_statement<T>(
     store: &KernelStore,
-    raise: Option<(&'static str, &EvalBudget)>,
-) {
+    (table, column): (&'static str, Option<&'static str>),
+    raise: bool,
+    read: impl FnOnce(&EvalBudget) -> Result<T, KernelError>,
+) -> (std::time::Duration, Result<T, KernelError>) {
     use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    let budget = EvalBudget::unbounded();
+    let prepared = Arc::new(std::sync::Mutex::new(None));
     for reader in &store.readers {
         let reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
-        match raise {
-            Some((table, budget)) => {
-                let budget = budget.clone();
-                reader.authorizer(Some(move |context: AuthContext<'_>| {
-                    if matches!(context.action, AuthAction::Read { table_name, .. } if table_name == table)
-                    {
+        reader.flush_prepared_statement_cache();
+        let (budget, prepared) = (budget.clone(), Arc::clone(&prepared));
+        reader
+            .authorizer(Some(move |context: AuthContext<'_>| {
+                if matches!(context.action, AuthAction::Read { table_name, column_name }
+                    if table_name == table && column.is_none_or(|column| column == column_name))
+                {
+                    prepared.lock().unwrap().get_or_insert_with(Instant::now);
+                    if raise {
                         budget.cancel();
                     }
-                    Authorization::Allow
-                }))
-            }
-            None => reader.authorizer(None::<fn(AuthContext<'_>) -> Authorization>),
-        }
-        .unwrap();
+                }
+                Authorization::Allow
+            }))
+            .unwrap();
     }
+    let result = read(&budget);
+    let ended = Instant::now();
+    for reader in &store.readers {
+        let reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
+        reader
+            .authorizer(None::<fn(AuthContext<'_>) -> Authorization>)
+            .unwrap();
+    }
+    assert_eq!(
+        budget.is_exhausted(),
+        raise,
+        "the authorizer raises the budget"
+    );
+    let prepared = prepared
+        .lock()
+        .unwrap()
+        .expect("the read prepares the statement");
+    (ended - prepared, result)
+}
+
+/// R2's witness for `read`: raised as the statement that reads `statement` is prepared, the read answers
+/// `Deadline` and runs on for under a quarter of the time the same read runs on past that preparation in full
+/// (the least of three stopped samples, so noise can only lengthen the side the assertion favors). A reader
+/// that checked its budget only behind its statements would run the statement to its end first. Answers the
+/// full read.
+fn assert_stops_inside_statement<T>(
+    store: &KernelStore,
+    statement: (&'static str, Option<&'static str>),
+    read: impl Fn(&EvalBudget) -> Result<T, KernelError>,
+) -> T {
+    let stopped = (0..3)
+        .map(|_| {
+            let (ran_on, result) = timed_past_statement(store, statement, true, &read);
+            assert_eq!(result.err(), Some(KernelError::Deadline));
+            ran_on
+        })
+        .min()
+        .unwrap();
+    let (whole, full) = timed_past_statement(store, statement, false, &read);
+    assert!(
+        stopped * 4 < whole,
+        "past its statement's preparation the stopped read ran on {stopped:?}, the whole read {whole:?}"
+    );
+    full.unwrap()
 }
 
 /// Every pooled reader is free, out of any transaction and back at its own busy timeout, and a read on each in turn
@@ -549,21 +599,8 @@ fn a_chunk_read_raised_inside_its_statement_ends_as_deadline_and_keeps_the_reade
             budget,
         )
     };
-    let raised = EvalBudget::unbounded();
-    raise_inside_statements_reading(&store, Some(("object_registry", &raised)));
-    let started = Instant::now();
-    assert_eq!(chunk(&raised).err(), Some(KernelError::Deadline));
-    let stopped = started.elapsed();
-    raise_inside_statements_reading(&store, None);
-    assert!(raised.is_exhausted(), "the authorizer raised the budget");
-    let started = Instant::now();
-    let full = chunk(&EvalBudget::unbounded()).unwrap();
-    let whole = started.elapsed();
+    let full = assert_stops_inside_statement(&store, ("object_registry", None), chunk);
     assert_eq!(full.rows.len(), SERVED);
-    assert!(
-        stopped * 4 < whole,
-        "the stopped read took {stopped:?}, the whole read {whole:?}"
-    );
     let rows = |chunk: crate::VisibleChunk| {
         chunk
             .rows
@@ -610,21 +647,8 @@ fn a_read_by_ids_raised_inside_its_statement_ends_as_deadline_and_keeps_the_read
             budget,
         )
     };
-    let raised = EvalBudget::unbounded();
-    raise_inside_statements_reading(&store, Some(("object_registry", &raised)));
-    let started = Instant::now();
-    assert_eq!(read(&raised).err(), Some(KernelError::Deadline));
-    let stopped = started.elapsed();
-    raise_inside_statements_reading(&store, None);
-    assert!(raised.is_exhausted(), "the authorizer raised the budget");
-    let started = Instant::now();
-    let full = read(&EvalBudget::unbounded()).unwrap();
-    let whole = started.elapsed();
+    let full = assert_stops_inside_statement(&store, ("object_registry", None), read);
     assert_eq!(full.rows.len(), SERVED);
-    assert!(
-        stopped * 4 < whole,
-        "the stopped read took {stopped:?}, the whole read {whole:?}"
-    );
     let rows = |visible: crate::VisibleAsOf| {
         visible
             .rows
@@ -676,27 +700,31 @@ fn a_budgeted_preview_stops_its_statements_and_keeps_the_readers() {
     );
 }
 
-/// If the closure cancels its budget and returns an error, `preview_within_budget` returns `KernelError::Deadline`.
-/// Under a live budget the closure's own error stands.
+/// A budgeted preview whose budget is raised inside its closure answers `Deadline` whatever error the closure
+/// returns, and under a live budget each closure error stands.
 #[test]
 fn a_budgeted_preview_raised_inside_its_closure_answers_deadline_whatever_the_closure_returns() {
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
-    let budget = EvalBudget::unbounded();
-    let stopped = store.preview_within_budget(&budget, |_| -> Result<(), KernelError> {
-        budget.cancel();
-        Err(KernelError::Io)
-    });
-    assert_eq!(stopped.err(), Some(KernelError::Deadline));
-    let live = store
-        .preview_within_budget(&EvalBudget::unbounded(), |_| -> Result<(), KernelError> {
-            Err(KernelError::CorruptCanonicalRow)
+    for error in [KernelError::Io, KernelError::CorruptCanonicalRow] {
+        let budget = EvalBudget::unbounded();
+        let stopped = store.preview_within_budget(&budget, |_| -> Result<(), KernelError> {
+            budget.cancel();
+            Err(error)
         });
-    assert_eq!(live.err(), Some(KernelError::CorruptCanonicalRow));
+        assert_eq!(stopped.err(), Some(KernelError::Deadline), "{error:?}");
+        let live = store
+            .preview_within_budget(&EvalBudget::unbounded(), |_| -> Result<(), KernelError> {
+                Err(error)
+            });
+        assert_eq!(live.err(), Some(error));
+    }
 }
 
-/// If the authorizer exhausts the budget during statement preparation for an `outbox` backlog read,
-/// `outbox_lag_excluding_within_budget` returns `Deadline`, and both readers come back usable.
+/// The budgeted outbox lag stops inside its backlog scans: raised as its second scan over `outbox` is prepared,
+/// behind the first scan's run over the backlog, the read answers `Deadline` well before the same scan's end,
+/// and both readers come back usable. A lag read that bounded only its wait answers the lag, and one that
+/// checked its budget only behind its scans runs the second to its end.
 #[test]
 fn a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_keeps_the_readers() {
     let root = tempfile::tempdir().unwrap();
@@ -714,15 +742,10 @@ fn a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_kee
             Ok(String::new())
         })
         .unwrap();
-    let raised = EvalBudget::unbounded();
-    raise_inside_statements_reading(&store, Some(("outbox", &raised)));
-    assert_eq!(
-        store.outbox_lag_excluding_within_budget(1, &[], &raised),
-        Err(KernelError::Deadline)
-    );
-    raise_inside_statements_reading(&store, None);
-    assert!(raised.is_exhausted(), "the authorizer raised the budget");
-    let lag = store.outbox_lag_excluding(1, &[]).unwrap();
+    // The lag's second scan reads `created_at`, so the budget is raised once the first has run over the backlog.
+    let read = |budget: &EvalBudget| store.outbox_lag_excluding_within_budget(1, &[], budget);
+    let lag = assert_stops_inside_statement(&store, ("outbox", Some("created_at")), read);
+    assert_eq!(lag, store.outbox_lag_excluding(1, &[]).unwrap());
     assert_eq!(lag.consumer_count, 1);
     assert!(lag.oldest_unconsumed_age_ms.is_some(), "{lag:?}");
     assert_readers_usable(&store, || store.outbox_lag_excluding(1, &[]).unwrap(), &lag);

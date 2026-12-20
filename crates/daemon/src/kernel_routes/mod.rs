@@ -792,8 +792,9 @@ mod tests {
         assert_eq!(runner.units.load(Ordering::SeqCst), 0);
     }
 
-    /// Request cancellation between submission and startup short-circuits the unit before `work` and yields
-    /// `store_busy` because the unit checks the cancel signal at startup.
+    /// A unit that starts behind its request's cancel reads the request's cancel signal at its start and runs no
+    /// work, answering `store_busy`. The handler is left unpolled from the cancel until the unit has ended, so the
+    /// handler's bridge has not raised the kernel's flag by then: a unit that asked that flag alone runs its work.
     #[tokio::test]
     async fn a_unit_started_after_its_request_is_cancelled_runs_no_work() {
         let gate = Arc::new(tokio::sync::Semaphore::new(0));
@@ -815,6 +816,14 @@ mod tests {
         assert_eq!(runner.units.load(Ordering::SeqCst), 1);
         runner.cancel.cancel();
         gate.add_permits(1);
+        // The unit owns the other handle to `ran` until it has run, with or without its work.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while Arc::strong_count(&ran) > 1 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the unit runs once its gate opens");
         assert_eq!(
             state_of(handler.await),
             json!({"kind": "unavailable", "reason": "store_busy"})
