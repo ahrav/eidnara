@@ -385,8 +385,9 @@ source.
   and that is visible to the binding in that state would give at the request's limit, with the expiry rule applied
   before the cut. A Find over several sources is ranked and cut once over the whole answer, and `complete` for
   each of them says that no record of the source that the one ranking places within the request's limit is left
-  out. A provider that cannot vouch for this answers `partial` with the one gap of the first cause it met, and may
-  do so even where the results happen to be equal. How a provider comes to vouch is its own; reading every visible
+  out, each source judged with the other sources' records as the provider ranked them, whatever their own reports.
+  A provider that cannot vouch for this answers `partial` with the one gap of the first cause it met, and may do
+  so even where the results happen to be equal. How a provider comes to vouch is its own; reading every visible
   record is one way. The query with no term and the host-supplied candidates are cases of this rule and no
   exceptions: nothing unread could change either answer. `complete` beside `stale` means complete over the derived
   state the provider serves, which is behind its records. A source whose first page fails, or whose deadline ends
