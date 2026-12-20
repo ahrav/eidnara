@@ -157,7 +157,9 @@ pub struct FindCall {
     pub deadline_ms: u32,
     /// Records the host owns. After the case's first accepted Bind, the Find must be answered where the case's
     /// Bind answers list `candidates` for a source it asks and for each entry's source, and refused elsewhere.
-    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails.
+    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails. A
+    /// candidate decodes as the contract crate's `Candidate`, so a case file whose candidate holds more fields than
+    /// the contract's bound does not load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<Candidate>>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.

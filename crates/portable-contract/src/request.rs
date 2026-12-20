@@ -17,7 +17,8 @@ use crate::{
 /// One request line: a JSON object with one member, named for the operation, whose value is its request.
 ///
 /// [`decode_request`] is the one entry point that checks a line's shape and ranges. The derived `Deserialize` of
-/// these types checks field names and JSON types but no range, and it also reads a struct from a JSON array, so a
+/// these types checks field names, JSON types and the number of entries of each list the contract bounds, but no
+/// other range, and it also reads a struct from a JSON array, so a
 /// provider decodes request lines through `decode_request`. The derived `Debug` of a request and of a candidate
 /// prints the handle, the query, the workspace id and the fields it holds, so a provider keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,7 +145,7 @@ pub struct Malformed {
 /// that is not UTF-8, is refused unread, so its refusal carries no request id. Every other line is refused when it
 /// does not parse as exactly one request object, when a field is unknown, repeated, missing or of another JSON
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
-/// refused at its first entry past the bound, so the decode builds no more of it than the bound. The provider then
+/// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
 /// refuses `candidates` for a source it does not list with `candidates: true`, before it weighs the handle.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
@@ -260,8 +261,9 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
-/// Decodes a list of at most `MOST` entries, and ends the decode at the first entry past them, so a line of many
-/// entries builds no more than `MOST`. The refusal is the one the range check gives such a list.
+/// Decodes a list of at most `MOST` entries, and ends the decode at the first entry past them: that entry is
+/// decoded and dropped, so a line of many entries keeps no more than `MOST`. The refusal is the one the range check
+/// gives such a list.
 fn bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Vec<T>, D::Error> {
