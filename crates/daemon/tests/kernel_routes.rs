@@ -7478,6 +7478,9 @@ fn commit_range_scope(store: &kernel::KernelStore, value: &str) {
         .unwrap();
 }
 
+/// A project read by its commits whose first chunk its payload budget ends, beside another writer's undecodable
+/// scope in a commit that holds no project row: its continuation is read by the commits too, so the page is
+/// served whole; the same defect in the project's own scope fails the page.
 #[tokio::test]
 async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
     const NEWER: i64 = 4093;
@@ -7544,8 +7547,18 @@ async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
     assert_state(&read, "available", None);
     assert_eq!(read["truncated"], false);
     let served = served_order(&read);
-    assert_eq!(served.len(), NEWER as usize + 1);
-    assert_eq!(served[NEWER as usize], "decision-object-1");
+    // The newer rows in serving order, newest commit first and each commit's rows by object id, then the oldest.
+    let mut expected: Vec<String> = Vec::new();
+    for batch in newer.chunks(256).rev() {
+        let mut ids: Vec<String> = batch
+            .iter()
+            .map(|index| format!("decision-object-{index}"))
+            .collect();
+        ids.sort();
+        expected.extend(ids);
+    }
+    expected.push("decision-object-1".to_string());
+    assert_eq!(served, expected);
 
     core_connection(&daemon)
         .execute(

@@ -247,10 +247,10 @@ pub struct VisibleChunk {
     /// follows from the row after that position.
     pub rows: Vec<ChunkRow>,
     /// `true` marks the end of the snapshot's visible rows or, for a scope-specific commit read, the end of the
-    /// selected commits' visible rows.
+    /// matching scopes' rows in the selected commits.
     pub exhausted: bool,
-    /// `true` marks a scope-specific commit read; `exhausted` then marks the end of the selected commits' visible
-    /// rows.
+    /// `true` marks a scope-specific commit read; `exhausted` then marks the end of the matching scopes' rows in
+    /// the selected commits.
     pub scope_commits: bool,
 }
 
@@ -3254,10 +3254,12 @@ impl KernelStore {
     /// a walk of the commits from the newest.
     ///
     /// With a `scope` term, the chunks hold, in the same order, every row whose own scope can match the term; a
-    /// row with no scope, or whose scope has no term on the dimension, may be left out. Where the rows that name
-    /// a matching scope are at most `min_rows` and no more than the store's other rows, the read takes the
-    /// scope-specific commit read (`scope_commits`); otherwise it walks every commit. A continuation passes the
-    /// `scope_commits` of the chunk it continues, so every chunk of a read takes its first chunk's form.
+    /// row with no scope, or whose scope has no term on the dimension, may be left out. A scope whose term on the
+    /// dimension the statement cannot judge (a range, a redacted value, another operator) counts as one that can
+    /// match. Where the rows that name a matching scope are at most `min_rows` and no more than the store's other
+    /// rows, the read takes the scope-specific commit read (`scope_commits`); otherwise it walks every commit. A
+    /// continuation passes the `scope_commits` of the chunk it continues, so every chunk of a read takes its first
+    /// chunk's form; a first chunk, with no `after`, decides by the rule alone.
     #[allow(clippy::too_many_arguments)] // A continuation's form travels with its position and bounds.
     pub fn visible_chunk_as_of_in_scope(
         &self,
@@ -3270,6 +3272,7 @@ impl KernelStore {
         scope_commits: Option<bool>,
     ) -> Result<VisibleChunk, KernelError> {
         let min_rows = min_rows.max(1);
+        let scope_commits = scope_commits.filter(|_| after.is_some());
         let (tip, (scope_commits, (rows, exhausted))) =
             self.read_snapshot(requested, |tx, _| {
                 let scope = match (scope, scope_commits) {

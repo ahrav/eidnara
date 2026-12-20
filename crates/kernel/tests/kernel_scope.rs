@@ -834,7 +834,33 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     let filler = ids(&read(tip, "filler", 100));
     assert_eq!(filler.len(), 45);
     assert!(filler.contains(&"d-none-1".to_string()));
-    assert_eq!(sorted(filler), full_read("filler"));
+    assert_eq!(sorted(filler.clone()), full_read("filler"));
+    // A first chunk decides by the rule alone: a hint to read by the commits, which only a continuation
+    // inherits, leaves `filler`'s first chunk to the walk and its rows as above.
+    let hinted = store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            tip,
+            None,
+            100,
+            u64::MAX,
+            Some(ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: "filler",
+            }),
+            Some(true),
+        )
+        .unwrap();
+    assert!(!hinted.scope_commits);
+    assert!(hinted.exhausted);
+    assert_eq!(
+        hinted
+            .rows
+            .into_iter()
+            .map(|entry| entry.row.object.object_id)
+            .collect::<Vec<_>>(),
+        filler
+    );
 
     // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
     // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
