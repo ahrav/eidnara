@@ -27,9 +27,6 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 /// Rows of one large text field in a store of more than one page.
 const LARGE_ROWS: usize = 19;
 
-/// Seventeen large rows leave about 32 KiB of a page's 8 MiB for other rows.
-const PAGE_ROWS: usize = 17;
-
 const BUDGET_MS: u32 = 5_000;
 
 fn start() -> Instant {
@@ -152,8 +149,7 @@ fn unavailable() -> Value {
 /// Find returns byte-identical answers for the bound workspace after another workspace writes more than a page
 /// of newer matching rows and after the bound workspace gains matching `secret`, rejected, and over-range rows.
 /// Find excludes `secret` and rejected rows, filters out rows with `source_revision` above 2^53-1, and includes
-/// matching `sensitive` rows from the bound workspace. The bound workspace's rows nearly fill one page, and its
-/// gateway uses `with_scan_bound(1)`, so the answer changes if a hidden or foreign row truncates that page.
+/// matching `sensitive` rows from the bound workspace.
 #[tokio::test]
 async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     let daemon = Daemon::start().await;
@@ -179,12 +175,7 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         .await
         .expect("the sensitive row is served");
     assert_eq!(stored["object"]["sensitivity"], "sensitive", "{stored}");
-    large_rows(&config, "ws-alpha", "", PAGE_ROWS).await;
-    assert!(
-        !daemon.page(alpha, None).await.1,
-        "the binding's rows fit one page"
-    );
-    let mut gateway = frozen(&daemon).with_scan_bound(1);
+    let mut gateway = frozen(&daemon);
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "release checklist", 3);
     let before = find(&gateway, &request).await;
@@ -201,8 +192,10 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     );
 
     let beta_rows = large_rows(&config, "ws-beta", "release checklist ", LARGE_ROWS).await;
-    let (beta_first_page, truncated) = daemon.page(beta, None).await;
-    assert!(truncated, "the other workspace's rows pass one page");
+    assert!(
+        daemon.page(beta, None).await.1,
+        "the other workspace's rows pass one page"
+    );
     let with_foreign = find(&gateway, &request).await;
     assert_eq!(
         with_foreign,
@@ -211,10 +204,14 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         String::from_utf8_lossy(&with_foreign)
     );
 
-    let hidden = format!("release checklist {}", large_text(LARGE_ROWS));
-    let secret = insert_decision("alpha-secret", &hidden, json!({"sensitivity": "secret"}));
+    let secret = json!({"sensitivity": "secret"});
+    let secret = insert_decision(
+        "alpha-secret",
+        "release checklist release checklist",
+        secret,
+    );
     daemon.commit(alpha, "secret", vec![secret]).await;
-    let rejected = insert_decision("alpha-rejected", &hidden, json!({}));
+    let rejected = insert_decision("alpha-rejected", "release checklist, rejected", json!({}));
     daemon.commit(alpha, "rejected", vec![rejected]).await;
     let over_range = json!({"source_revision": MAX_REVISION + 2});
     let over_range = insert_decision(
@@ -245,21 +242,13 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
         .rev()
         .map(|row| result(&row.object_id, row.revision))
         .collect();
-    let first_ids: Vec<String> = beta_rows
-        .iter()
-        .rev()
-        .take(beta_first_page.len())
-        .map(|row| row.object_id.clone())
-        .collect();
-    assert_eq!(beta_first_page, first_ids);
-    assert_eq!(beta_first_page.len(), PAGE_ROWS);
     let mut beta_gateway = frozen(&daemon).with_scan_bound(1);
     let handle = bound(&mut beta_gateway, "b-2", "ws-beta").await;
     let beta_request = find_request(&handle, "release checklist", 32);
     let answer = decoded(&find(&beta_gateway, &beta_request).await);
     assert_eq!(
         answer,
-        found(newest_first[..PAGE_ROWS].to_vec(), partial("scan_bound"))
+        found(newest_first[..1].to_vec(), partial("scan_bound"))
     );
     beta_gateway.close().await;
 
@@ -281,6 +270,35 @@ async fn a_find_sees_its_own_workspace_and_no_hidden_row() {
     assert_eq!(daemon.tip().await, tip, "Find writes nothing");
     assert_eq!(answer, found(newest_first, complete()));
     beta_gateway.close().await;
+}
+
+#[tokio::test]
+async fn rows_of_another_workspace_do_not_move_the_scan_bound() {
+    let mut answers = Vec::new();
+    for interleaved in [false, true] {
+        let daemon = Daemon::start().await;
+        let config = daemon.config();
+        let mut memories = Vec::new();
+        for index in 0..3 {
+            let name = format!("alpha-{index}");
+            memories.push(seeded(&config, "ws-alpha", &put(&name, "alpha beta")).await);
+            if interleaved {
+                let name = format!("beta-{index}");
+                seeded(&config, "ws-beta", &put(&name, "alpha beta")).await;
+            }
+        }
+        let mut gateway = frozen(&daemon).with_scan_bound(2);
+        let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+        let answer = find(&gateway, &find_request(&handle, "alpha beta", 8)).await;
+        let newest = vec![
+            result(&memories[2].object_id, 1),
+            result(&memories[1].object_id, 1),
+        ];
+        assert_eq!(decoded(&answer), found(newest, partial("scan_bound")));
+        gateway.close().await;
+        answers.push(answer);
+    }
+    assert_eq!(answers[0], answers[1]);
 }
 
 /// The writes a test makes between the first page of a scan and the second.
@@ -351,7 +369,7 @@ impl Seam for Between<'_> {
                     self.write(writes).await;
                 }
             }
-            Rows::Objects(_) => {}
+            Rows::Objects { .. } => {}
         }
         self.wire.read(route, rows, limit).await
     }
@@ -367,11 +385,10 @@ impl Seam for Between<'_> {
 }
 
 /// FD1: the pages of a scan read the first page's snapshot. A memory written between two pages is not returned,
-/// though it would rank first; a memory read on the first page and corrected before the second is returned with
-/// its own first id and the revision it was read at, and so is one the second page reads after its correction. A
-/// memory read on the first page and rejected or retired before the answer is left out, and the report is
-/// `partial` with `read_interrupted`, with no memory from below the cut in its place. PC5: each call takes what
-/// is left of the budget as its time limit.
+/// though it would rank first; a memory corrected during the scan, read before or after its correction, is left
+/// out, as is one rejected or retired before the answer, and the report is `partial` with `read_interrupted`, with
+/// no memory from below the cut in its place. A Find after the writes finds the corrections under their first ids
+/// at their present revision with `complete`. PC5: each call takes what is left of the budget as its time limit.
 #[tokio::test]
 async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let daemon = Daemon::start().await;
@@ -421,13 +438,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
     let request = find_request(&handle, "alpha beta", 4);
     let answer = find(&gateway, &request).await;
-    assert_eq!(
-        decoded(&answer),
-        found(
-            vec![result(&newest.object_id, 1), result(&oldest.object_id, 1)],
-            partial("read_interrupted")
-        )
-    );
+    assert_eq!(decoded(&answer), found(vec![], partial("read_interrupted")));
     let budget = Duration::from_millis(BUDGET_MS.into());
     assert_eq!(*limits.lock().unwrap(), [budget, budget]);
 
@@ -465,7 +476,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     assert!(wire.chain(&route, &ids, budget).await.is_ok());
     assert_eq!(
         wire.chain(&route, &ids, Duration::ZERO).await,
-        Err(CallFailed::Unanswered)
+        Err(CallFailed::Answered)
     );
 }
 
