@@ -132,17 +132,22 @@ is unset.
 ### Q: Does any existing host test reach a lexical contribution?
 
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
-  `:50`, `:51`, `:169-180`;
+  `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:44-47`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:258`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
   and `lanes=exact` alone for a bare identifier (`:51`); for an identifier
   beside prose its `lanes` field starts with `exact` and admits `lexical` or
-  `dense` after it (`:50`, `:169-180`); no assertion requires `lexical`. The Pi unit test
+  `dense` after it (`:50`, `:169-180`); no assertion requires `lexical`. The
+  gateway payload suite searches with a word its memories hold
+  (`payload-gateway-memory.test.ts:44-47`) through both plugins, with no
+  search admission installed, so its results come from the legacy snapshot
+  scan (`payload-fused-search.test.ts:16`, `:135`) and from no fused lane. The Pi unit test
   scripts a dense-only entry; the wire test parses lexical status only; the
   daemon handler test returns an empty entry list.
-- Missing evidence: a host test whose query shares a word with a memory.
+- Missing evidence: a host test of an admitted fused search whose header
+  names `lexical` among its lanes.
 - Conclusion: resolved with answer - no; every lexical check stops at the
   daemon or at status parsing, which is why the record is `not yet`.
 
