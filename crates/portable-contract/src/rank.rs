@@ -51,29 +51,58 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// A provider leaves an expired memory out of `entries` (see [`expired`](crate::expired)), so that the cut at
 /// `limit` never gives its place away; the positions then index the entries it ranked. The work grows with the
 /// count of terms times the lowered bytes of every entry, and a query of 4,096 bytes holds over a thousand terms,
-/// so a provider sizes its scan bound for that case.
+/// so a provider sizes its scan bound for that case; one that ranks page by page counts each entry once with
+/// [`matched_terms`].
 #[must_use]
 pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> {
     let terms = query_terms(query);
     if terms.is_empty() {
         return Vec::new();
     }
-    let mut matched: Vec<(usize, usize)> = entries
+    let counted: Vec<Counted<'_>> = entries
         .iter()
-        .enumerate()
-        .filter_map(|(position, entry)| {
-            let text = entry.text.to_lowercase();
-            let count = terms
-                .iter()
-                .filter(|term| text.contains(term.as_str()))
-                .count();
-            (count > 0).then_some((position, count))
+        .map(|entry| Counted {
+            matched: matched_terms(&terms, entry.text),
+            recency: entry.recency,
+            id: entry.id,
         })
         .collect();
-    matched.sort_by_key(|&(position, count)| {
+    rank_counted(limit, &counted)
+}
+
+/// An entry of [`rank_counted`]: the count [`matched_terms`] gave for its text, its recency and its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counted<'a> {
+    pub matched: usize,
+    pub recency: u64,
+    pub id: &'a [u8],
+}
+
+/// How many of `terms`, the [`query_terms`] of a query, the lowered `text` contains: the first key of [`rank`]'s
+/// order, and zero for an entry that is no result.
+///
+/// A provider that ranks page by page counts each entry once, here, and orders the entries it keeps with
+/// [`rank_counted`], so it reads an entry's text once and can check its deadline between entries.
+#[must_use]
+pub fn matched_terms(terms: &[String], text: &str) -> usize {
+    let text = text.to_lowercase();
+    terms
+        .iter()
+        .filter(|term| text.contains(term.as_str()))
+        .count()
+}
+
+/// [`rank`] over entries whose term counts are taken: the positions of at most `limit` entries with a count
+/// above zero, in [`rank`]'s order.
+#[must_use]
+pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
+    let mut matched: Vec<usize> = (0..entries.len())
+        .filter(|&position| entries[position].matched > 0)
+        .collect();
+    matched.sort_by_key(|&position| {
         let entry = &entries[position];
-        (Reverse(count), Reverse(entry.recency), entry.id)
+        (Reverse(entry.matched), Reverse(entry.recency), entry.id)
     });
     matched.truncate(limit);
-    matched.into_iter().map(|(position, _)| position).collect()
+    matched
 }
