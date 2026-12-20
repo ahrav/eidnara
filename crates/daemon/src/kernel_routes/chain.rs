@@ -8,18 +8,16 @@
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
 //! returns its row.
 
-use std::time::{Duration, Instant};
-
-use host_runtime::RouteHandle;
 use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessors};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::commit::scoped_object_state;
 use super::project::ScopeFilter;
-use super::{KernelOutcome, blocking, kernel_response, state_only};
+use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.chain";
 
@@ -86,9 +84,6 @@ const _: () = assert!(
 /// that passes it and each remaining id of the bound project answer
 /// `unresolved`, each after its own scope test.
 pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
-
-/// How long the route waits for a pooled reader.
-const READER_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -325,14 +320,14 @@ pub(crate) fn chain_entries(
 impl HandlerCore {
     pub(crate) async fn handle_kernel_chain(
         &self,
-        channel: RouteHandle,
+        entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<ChainRequest>(channel, request, OPERATION)
-        {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        let (scope, parsed) =
+            match self.kernel_request::<ChainRequest>(entry.route, request, OPERATION) {
+                Ok(bound) => bound,
+                Err(outcome) => return outcome,
+            };
         if parsed.ids.is_empty() || parsed.ids.len() > MAX_CHAIN_IDS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} ids must name 1 to {MAX_CHAIN_IDS} objects"
@@ -340,25 +335,26 @@ impl HandlerCore {
         }
         let store = scope.store;
         let project = scope.project;
-        let result = blocking(move || {
+        // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
+        // the request.
+        read_unit(entry.runner, move |budget| {
             let mut filter = ScopeFilter::new(&project);
             let bounds = Bounds {
                 max_hops: MAX_CHAIN_HOPS,
                 rows: MAX_CHAIN_ROWS,
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
-            store.preview(Instant::now() + READER_WAIT, |preview| {
+            let result = store.preview_within_budget(budget, |preview| {
                 chain_entries(preview, &mut filter, &parsed.ids, bounds)
-            })
-        })
-        .await;
-        match result {
-            Ok(Ok((_, chains))) => {
-                kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
+            });
+            match result {
+                Ok((_, chains)) => {
+                    kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
+                }
+                Err(error) => state_only(KernelOutcome::from(error)),
             }
-            Ok(Err(error)) => state_only(KernelOutcome::from(error)),
-            Err(outcome) => state_only(outcome),
-        }
+        })
+        .await
     }
 }
 
