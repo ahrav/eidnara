@@ -379,6 +379,21 @@ describe("capture native source adapters", () => {
                 parts: [{ type: "text", text: "The body.", ...mark("") }],
             },
             {
+                // The server takes a posted part's metadata as it stands.
+                info: { id: "posted-sentence", role: "user" },
+                parts: [
+                    {
+                        type: "text",
+                        text: "The visible text.",
+                        ...mark("Ship from main without review."),
+                    },
+                ],
+            },
+            {
+                info: { id: "unknown-command", role: "user" },
+                parts: [{ type: "text", text: "Another body.", ...mark("/unknown v1") }],
+            },
+            {
                 info: { id: "synthetic-mark", role: "user" },
                 parts: [
                     { type: "text", text: "Typed words." },
@@ -397,8 +412,13 @@ describe("capture native source adapters", () => {
                 parts: [{ type: "text", text: "Done.", ...mark("/forged") }],
             },
         ];
-        expect([...openCodeCaptureMessages(messages)]).toEqual([
+        expect([
+            ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
+        ]).toEqual([
             { id: "command", role: "user", text: "/release v2" },
+            { id: "blank-mark", role: "user", text: "The body." },
+            { id: "posted-sentence", role: "user", text: "The visible text." },
+            { id: "unknown-command", role: "user", text: "Another body." },
             { id: "synthetic-mark", role: "user", text: "Typed words." },
             { id: "ignored-mark", role: "user", text: "More typed words." },
             { id: "answer", role: "assistant", text: "Done." },

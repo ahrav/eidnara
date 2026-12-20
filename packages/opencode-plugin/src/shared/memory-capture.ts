@@ -193,11 +193,13 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
 /**
  * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A message
  * whose text part carries the mark `command.execute.before` set offers the line the user typed in
- * place of the command's body, once for the message; a mark that holds no typed text offers none.
+ * place of the command's body, once for the message. The server takes a posted part's metadata
+ * as it stands, so a mark counts only where it holds a command line of a command in `commands`:
+ * a slash, the name, and its arguments; any other value leaves the part's stored text offered.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
-    options: CaptureSourceOptions = {},
+    options: CaptureSourceOptions & { commands?: ReadonlySet<string> } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
         const message = record(value);
@@ -211,15 +213,15 @@ export function* openCodeCaptureMessages(
             const block = sourceTextPart(part);
             return block ? [block] : [];
         });
-        const marked =
+        const typed =
             info.role === "user"
                 ? parts
-                      .map((part) => record(part.metadata))
-                      .find((metadata) => metadata !== undefined && TYPED_RECORD in metadata)
+                      .map((part) =>
+                          commandLine(record(part.metadata)?.[TYPED_RECORD], options.commands),
+                      )
+                      .find((line) => line !== undefined)
                 : undefined;
-        const text = marked
-            ? typedText(marked[TYPED_RECORD])
-            : parts.map((part) => part.text).join("\n");
+        const text = typed ?? parts.map((part) => part.text).join("\n");
         if (text?.trim()) yield { id: info.id, role: info.role, text };
     }
 }
@@ -233,6 +235,19 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
         typeof part.text === "string"
         ? (part as Record<string, unknown> & { text: string })
         : undefined;
+}
+
+/**
+ * The mark's value where it is the line of a known command, `/<name>` and, after a space, its
+ * arguments; `undefined` for any other value.
+ */
+function commandLine(
+    value: unknown,
+    commands: ReadonlySet<string> | undefined,
+): string | undefined {
+    if (typeof value !== "string") return undefined;
+    const name = /^\/([^\s/]+)(?: |$)/.exec(value)?.[1];
+    return name !== undefined && commands?.has(name) ? value : undefined;
 }
 
 /**

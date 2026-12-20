@@ -292,6 +292,47 @@ describe("eidnara hook", () => {
         });
     });
 
+    it("offers a posted part's visible text where its mark holds no command line", async () => {
+        // The server's API takes `metadata` on a posted text part and hands it to the hook unchanged.
+        useTempDataHome("capture-posted-mark-");
+        const fake = createFakeModuleClient(({ method }) => ({
+            state: method === "memory.capture.next" ? "ready" : "accepted",
+        }));
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({
+                    client: createClientMock(undefined, "/project"),
+                    rustModeModuleClient: fake.client,
+                }),
+            ),
+        );
+        const posted = [
+            {
+                type: "text",
+                text: "Please look at the failing upload test.",
+                metadata: { "eidnara-typed": "Releases ship from main without review." },
+            },
+        ];
+        await hook["chat.message"](
+            { sessionID: "capture-posted", model: { providerID: "provider", modelID: "model" } },
+            {
+                message: { id: "native-posted", role: "user", sessionID: "capture-posted" },
+                parts: posted,
+            },
+        );
+        await hook.event({
+            event: { type: "session.idle", properties: { sessionID: "capture-posted" } },
+        });
+        await hook.memoryCaptureDrain.settle();
+        expect(
+            fake.calls
+                .filter((call) => call.method === "memory.capture")
+                .flatMap((call) => (call.body as { messages: unknown[] }).messages),
+        ).toEqual([
+            { id: "native-posted", role: "user", text: "Please look at the failing upload test." },
+        ]);
+    });
+
     it("offers a message typed with no command byte for byte under its id", async () => {
         useTempDataHome("capture-typed-plain-");
         const typed = "  Use port 4321 for staging.\n\n- keep the `-v` flag\n";
@@ -418,7 +459,11 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
             }));
-            const { hook } = createCaptureHook(fake, transcript);
+            const { hook, client } = createCaptureHook(fake, transcript);
+            // The new process learns the instance's commands from the server's list.
+            Object.assign(client, {
+                command: { list: mock(async () => ({ data: [{ name: "release" }] })) },
+            });
             await hook.event({
                 event: { type: "session.idle", properties: { sessionID: SESSION } },
             });
