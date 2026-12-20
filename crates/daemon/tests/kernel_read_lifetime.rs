@@ -304,14 +304,22 @@ async fn a_live_read_waits_past_a_second_for_a_held_reader_and_answers_as_alone(
                 assert_eq!(entry["head_id"], id, "{route}: {answered}");
             }
         }
-        // The chain lookup must wait more than 5 s when readers remain held for 5.5 s.
+        // The lookup's former bound on its reader wait was 5 s: held for 7 s from the start of its work, a lookup
+        // that kept that bound gives up inside the hold unless it reaches its wait over 2 s late.
         let held = if route == "chain" {
-            Duration::from_millis(5_500)
+            Duration::from_secs(7)
         } else {
             HELD
         };
         let (release, holder) = hold_readers(daemon.store());
+        // The hold's clock starts once the read's work owns the store, so a wait that ended at a bound of its own
+        // inside the hold would end before the release however late the read reached that wait.
+        let store = Arc::downgrade(&daemon.store());
+        let idle = store.strong_count();
         let released = std::thread::spawn(move || {
+            while store.strong_count() == idle {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             std::thread::sleep(held);
             release.send(()).unwrap();
         });
@@ -324,7 +332,7 @@ async fn a_live_read_waits_past_a_second_for_a_held_reader_and_answers_as_alone(
         .unwrap()
         .body;
         assert!(
-            started.elapsed() > held - Duration::from_millis(500),
+            started.elapsed() >= held,
             "{route}: the read answered after {:?}, inside the hold",
             started.elapsed()
         );
