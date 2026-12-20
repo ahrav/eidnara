@@ -20,7 +20,9 @@ use crate::{MAX_LINE_BYTES, Operation};
 /// and object, and a number outside the representable JSON range read as `null`. At a member defined as a number or a
 /// boolean, the decoder preserves a valid Unicode string, and typed decoding fails if the answer reads that member; a
 /// quoted value with a lone surrogate escape reads as `null`. Where the answer reads that member, `null` there fails
-/// the typed decode too.
+/// the typed decode too. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
+/// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
+/// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
