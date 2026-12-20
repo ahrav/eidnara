@@ -170,11 +170,19 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
             .filter(|word| !LEFT_OUT.contains(&word.as_str()))
             .collect()
     };
-    let expected = expected(&fixtures());
+    // Every word but `stale` is reached by a case that a build without the derived source serves.
+    let (derived, served): (Vec<Case>, Vec<Case>) =
+        (fixtures().into_iter()).partition(|case| case.capability == Some(derived_find()));
+    let stale = Coverage::Complete {
+        freshness: Freshness::Stale,
+    };
+    assert!(expected(&derived).coverages.contains(&stale), "stale");
+    let expected = expected(&served);
     let reached = |coverage: Coverage| expected.coverages.contains(&coverage);
-    for freshness in [Freshness::Current, Freshness::Stale] {
-        assert!(reached(Coverage::Complete { freshness }), "{freshness:?}");
-    }
+    let current = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    assert!(reached(current), "current");
     assert!(reached(Coverage::Denied) && reached(Coverage::Unavailable));
     let gaps = (expected.coverages.iter()).filter_map(|coverage| match coverage {
         Coverage::Partial { gap, .. } => Some(format!("{gap:?}")),
@@ -515,6 +523,15 @@ fn a_read_at_a_revision_the_provider_never_gave_answers_changed() {
     let changed = ReadOutcome::Changed {
         key: stored.key.clone(),
         revision: stored.revision,
+    };
+    let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
+    assert_eq!(answer.body, ReadBody::Answered(changed));
+    // The provider's revisions start above 1 and skip numbers, where a real build's may count from 1 by 1.
+    let corrected = seed(&mut provider, correct(&stored, OWN_CORRECTION));
+    assert!(stored.revision > 1 && corrected.revision > stored.revision + 1);
+    let changed = ReadOutcome::Changed {
+        key: stored.key.clone(),
+        revision: corrected.revision,
     };
     let answer = read(&mut provider, &handle, &stored.key, stored.revision + 1);
     assert_eq!(answer.body, ReadBody::Answered(changed));
