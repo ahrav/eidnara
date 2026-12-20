@@ -1,7 +1,7 @@
 //! The gateway as a process: [`serve`] reads request lines from a reader, writes one answer line for each to a
 //! writer and one diagnostic line for each answer to another.
 
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use portable_contract::{
     BindBody, FindBody, MAX_LINE_BYTES, Malformed, ReadBody, ReadOutcome, Refusal, Request,
@@ -91,35 +91,26 @@ enum Line {
     Over,
 }
 
-/// Reads the next line of `input` into `line`, without its line feed, or `None` at the end of the input.
+/// `Some(Line::Within)` leaves the line in `line` with its line feed removed, and `None` marks the end of the input
+/// before a new line's first byte.
 fn next_line(input: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<Option<Line>> {
     line.clear();
-    let (mut read, mut over) = (false, false);
-    let kind = |over: bool| if over { Line::Over } else { Line::Within };
-    loop {
-        let available = match input.fill_buf() {
-            Ok(available) => available,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if available.is_empty() {
-            return Ok(read.then_some(kind(over)));
-        }
-        read = true;
-        let end = available.iter().position(|&byte| byte == b'\n');
-        let chunk = &available[..end.unwrap_or(available.len())];
-        if !over && line.len() + chunk.len() < MAX_LINE_BYTES {
-            line.extend_from_slice(chunk);
-        } else {
-            over = true;
-            line.clear();
-        }
-        let used = chunk.len() + usize::from(end.is_some());
-        input.consume(used);
-        if end.is_some() {
-            return Ok(Some(kind(over)));
-        }
+    line.reserve_exact(MAX_LINE_BYTES);
+    let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
+    let read = Read::take(&mut *input, bound).read_until(b'\n', line)?;
+    if read == 0 {
+        return Ok(None);
     }
+    if line.last() == Some(&b'\n') {
+        line.pop();
+        return Ok(Some(Line::Within));
+    }
+    if read < MAX_LINE_BYTES {
+        return Ok(Some(Line::Within));
+    }
+    line.clear();
+    input.skip_until(b'\n')?;
+    Ok(Some(Line::Over))
 }
 
 /// One answer as it goes out: its line, without the line feed, and what its diagnostic names.
@@ -275,9 +266,11 @@ mod tests {
     /// 16,777,216 bytes; a reader that read the whole line into it before it refused the line would hold 2^26.
     #[test]
     fn a_line_over_the_bound_is_discarded_in_bounded_memory() {
+        let mut start = b"a\n".to_vec();
+        start.resize(4096, b'x');
         let over = std::io::repeat(b'x').take(3 * 16_777_216);
-        let (read, held) = lines(over.chain(b"\nnext\n".as_slice()));
-        assert_eq!(read, [(0, false), (4, true)]);
+        let (read, held) = lines(start.as_slice().chain(over).chain(b"\nnext\n".as_slice()));
+        assert_eq!(read, [(1, true), (0, false), (4, true)]);
         assert!(held <= 16_777_216, "the buffer held {held} bytes");
     }
 
