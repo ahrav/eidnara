@@ -64,8 +64,9 @@
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
 //! drop. Closing a bound gateway, dropping one, the return of a Bind refused behind its connect, and the return of
 //! a seed start the connection's end, which the daemon completes on its own side
-//! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
-//! can then leave the daemon's connection taken. The daemon
+//! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
+//! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
+//! releases the connection. The daemon
 //! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
 //! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
 //! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
