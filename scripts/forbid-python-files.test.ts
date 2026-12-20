@@ -120,6 +120,27 @@ test("accepts the repository's own tree, where many files mention Python", () =>
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
 });
 
+// CI scans a checkout whose index equals HEAD: nothing is staged there, so a
+// guard that reads the staged diff alone passes it.
+test("refuses a path that is committed and not staged", () => {
+    track("tools/gen.py");
+    const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"];
+    git([...identity, "commit", "-q", "--no-verify", "-m", "fixture"]);
+    git(["diff", "--cached", "--quiet"]);
+    expectRefused("tools/gen.py\n", { script: ENTRY });
+});
+
+test("names every offender of every pass", () => {
+    track("tools/gen.py");
+    track("stubs/api.pyi");
+    track("bin/tool", `#!/usr/bin/env ${PY}3\n`);
+    track("ci/run.sh", `first line\nexec ${PY}3 tool\n${PY}3 again\n`);
+    const { status, stderr } = run();
+    expect(status).toBe(1);
+    const named = ["tools/gen.py", "stubs/api.pyi", "bin/tool", `ci/run.sh:2:exec ${PY}3 tool`, `ci/run.sh:3:${PY}3 again`];
+    for (const line of named) expect(stderr.split("\n")).toContain(line);
+});
+
 // Each tool fails alone, with a status no caller reads as a match, while a
 // candidate waits for its first-line read.
 test.each(["grep", "sed", "tr"])("exits 2 where %s fails, alone and through the entry", (tool) => {
