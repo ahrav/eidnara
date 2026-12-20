@@ -198,7 +198,7 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
         (
             Fault::ResultOutOfBounds,
             PASSES,
-            "a result names the revision",
+            "a result names the revision 9007199254740992, over MAX_REVISION",
         ),
         (
             Fault::EmptyHandle,
@@ -478,6 +478,17 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
         "{report:?}"
     );
     assert_eq!(stub.calls, 0);
+    let no_source_name = TWO_BINDS.replace(
+        r#""source": "derived", "operation""#,
+        r#""source": "Derived", "operation""#,
+    );
+    let case: portable_conformance::Case = serde_json::from_str(&no_source_name).unwrap();
+    let report = run(&mut stub, &[case], HOST_REVISION);
+    assert!(
+        matches!(&report.cases[0].result, CaseResult::Fail { step: None, reason } if reason.contains("no source name")),
+        "{report:?}"
+    );
+    assert_eq!(stub.calls, 0);
 }
 
 #[test]
@@ -509,7 +520,19 @@ fn a_refused_case_file_fails_the_suite_before_any_call() {
     .into();
     let valid = std::fs::read_to_string(cases("unknown-field").join("a-valid.json")).unwrap();
     let capability = r#""capability": {"source": "Memory", "operation": "find"}, "steps""#;
+    let twice = r#"{"name": "t", "steps": [{"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+          "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+        {"find": {"gateway": "g", "query": "q", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+          "expect": {"sources": [{"source": "memory", "outcome": "bogus", "outcome": "complete",
+            "freshness": "current"}]}}}]}"#;
     let refused = [
+        (
+            "no-steps",
+            r#"{"name": "t", "steps": []}"#.to_owned(),
+            "makes no call",
+        ),
+        ("word-twice", twice.to_owned(), "twice"),
         (
             "no-call",
             r#"{"name": "t", "steps": [{"workspace": {"name": "a"}}]}"#.to_owned(),
@@ -531,7 +554,8 @@ fn a_refused_case_file_fails_the_suite_before_any_call() {
         ),
     ];
     for (name, text, reason) in refused {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("suite-{name}"));
+        let process = std::process::id();
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("suite-{name}-{process}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a-valid.json"), &valid).unwrap();
@@ -548,6 +572,9 @@ fn a_refused_case_file_fails_the_suite_before_any_call() {
             stub.calls, 0,
             "{error}: no provider call precedes the refusal"
         );
+        if dir.starts_with(env!("CARGO_TARGET_TMPDIR")) {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
     }
 }
 
