@@ -5,7 +5,8 @@ import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV, PayloadHost } from "../src/rust-runner/payload-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { runScriptedPiToolCall, runScriptedToolCall } from "../src/scripted-tool-call";
+import { runScriptedPiToolCall } from "../src/scripted-pi-tool-call";
+import { runScriptedToolCall } from "../src/scripted-tool-call";
 
 const PAYLOAD_DIR = process.env[PAYLOAD_DIR_ENV];
 const SUITE_TIMEOUT_MS = 900_000;

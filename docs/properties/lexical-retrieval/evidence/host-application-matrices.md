@@ -60,15 +60,15 @@ Host wire and application:
 
 End-to-end host matrix that exists:
 
-- `packages/e2e-tests/tests/payload-fused-search.test.ts:80`
+- `packages/e2e-tests/tests/payload-fused-search.test.ts:81`
   `fused search through a built payload` starts a built payload host
   (`PayloadHost`, `src/rust-runner/payload-host.ts:180`) under the OpenCode
   harness (`RustTestHarness`, `src/rust-harness.ts:229`) and a Pi harness,
   creates one memory before and one after admission in each host, and
   asserts each ranks through `expectDenseOnly`
-  (`payload-fused-search.test.ts:42`), whose header regex requires
-  `lanes=dense` (`:48`). The query and memory word sets are disjoint by
-  construction (`:16`), so the lexical lane contributes nothing. These
+  (`payload-fused-search.test.ts:43`), whose header regex requires
+  `lanes=dense` (`:49`). The query and memory word sets are disjoint by
+  construction (`:17`), so the lexical lane contributes nothing. These
   lines were corrected to HEAD; the earlier ones had drifted.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
@@ -128,7 +128,7 @@ is unset.
 
 ### Q: Does any existing host test reach a lexical contribution?
 
-- Sources examined: `payload-fused-search.test.ts:16`, `:42`, `:48`;
+- Sources examined: `payload-fused-search.test.ts:17`, `:43`, `:49`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:259`.
 - Findings: the payload suite asserts `lanes=dense` exclusively and builds
