@@ -957,14 +957,15 @@ mod request_loop {
     }
 }
 
-/// Each round of the cancel-race tests below makes a parked firing's cancel and its blocked step
-/// ready before the firing task's next poll on the runtime's one thread. A select that picked
-/// between them at random would take the blocked step in about half the rounds, so twelve rounds
-/// show such a select in all but 1 of 4,096 runs.
+/// Each round of the cancel-race tests below makes a parked history_summarizer task's cancel and
+/// its blocked step ready before the task's next poll on the runtime's one thread; the task is a
+/// firing or a reattach. A select that picked between them at random would take the blocked step
+/// in about half the rounds, so twelve rounds show such a select in all but 1 of 4,096 runs.
 const CANCEL_RACE_ROUNDS: usize = 12;
 
-/// Cancels the session's firing and releases `gate` in one turn of the runtime: this function
-/// has no await, so the firing task cannot be polled between the two.
+/// Cancels the session's history_summarizer firing or reattach and releases `gate` in one turn of
+/// the current-thread runtime: this function has no await, so the task cannot be polled between
+/// the two.
 fn cancel_and_release(handler: &Handler, producer: &ProducerState, gate: &AtomicBool) {
     handler.cancel_history_summarizer_work("ses");
     gate.store(false, Ordering::SeqCst);
@@ -1081,6 +1082,11 @@ async fn a_reattach_polled_with_its_cancel_and_its_output_ready_writes_no_row_of
 {
     for round in 0..CANCEL_RACE_ROUNDS {
         let producer = Arc::new(ProducerState::default());
+        producer
+            .outputs
+            .lock()
+            .unwrap()
+            .push_back(history_summarizer_output(1, 3, "cancelled reattach"));
         producer.block_output.store(true, Ordering::SeqCst);
         let (handler, store, _dir, project) =
             handler_with_store(Arc::clone(&producer), default_test_config());
@@ -1102,19 +1108,25 @@ async fn a_reattach_polled_with_its_cancel_and_its_output_ready_writes_no_row_of
         cancel_and_release(&handler, &producer, &producer.block_output);
 
         wait_for_reattach_to_finish(&handler).await;
+        assert_eq!(
+            producer.outputs.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled reattach took the producer's output"
+        );
         let after = store.load("ses").unwrap();
         assert_eq!(
             after.row_version, None,
             "round {round}: a cancelled reattach wrote a row of the deleted session: {:?}",
             after.meta.history_summarizer
         );
-        assert_eq!(after.meta, ModuleMeta::default(), "round {round}");
     }
 }
 
 /// The reattach's connect is parked, with a failure queued, when its work is cancelled and the
 /// connect is released. The connect never returns its failure, and the stored session is the one
-/// the cancel found.
+/// the cancel found. Today's callers archive or delete the row before they cancel, and the failure
+/// recorder would then count nothing; the test holds the cancel's own contract, that a cancelled
+/// reattach takes no result of its connect.
 #[tokio::test(flavor = "current_thread")]
 async fn a_reattach_polled_with_its_cancel_and_its_connect_ready_records_no_connect_failure() {
     for round in 0..CANCEL_RACE_ROUNDS {
@@ -1149,5 +1161,52 @@ async fn a_reattach_polled_with_its_cancel_and_its_connect_ready_records_no_conn
         );
         assert_eq!(after.row_version, connecting.row_version, "round {round}");
         assert_eq!(after.meta, connecting.meta, "round {round}");
+    }
+}
+
+/// A reattach is spawned and not yet polled when its session is deleted, recreated with a firing
+/// of its own in flight, and the old reattach's work is cancelled, with no await between them on
+/// the current-thread runtime. The old reattach ends at its first poll: the replacement row and
+/// its version are the ones the cancel found, and no producer is connected. Each phase takes one
+/// of the two spawned arms of `maybe_spawn_reattach`.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattach_cancelled_before_its_first_poll_leaves_a_replacement_firing_untouched() {
+    for phase in [
+        HistorySummarizerPhase::AwaitingProducer,
+        HistorySummarizerPhase::Firing,
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_history_summarizer_phase(&store, phase.clone());
+        let parsed = transform_request(big_messages(), 1, 200_000);
+        let projection = wire::project_messages(&parsed.messages).unwrap();
+        let binding = handler.resolve_binding(test_route(7), "ses").unwrap();
+        let generation = handler.transform_snapshots.lock().unwrap().begin("ses");
+        let spawned = handler.maybe_spawn_reattach(
+            Arc::clone(&store),
+            &parsed,
+            generation,
+            &binding,
+            &projection,
+            now_ms(),
+        );
+        assert!(
+            matches!(spawned, Some("reattaching" | "recovering")),
+            "{phase:?}: {spawned:?}"
+        );
+
+        store
+            .delete_session("ses", project.to_str().unwrap())
+            .unwrap();
+        seed_history_summarizer_phase(&store, HistorySummarizerPhase::Firing);
+        let replacement = store.load("ses").unwrap();
+        handler.cancel_history_summarizer_work("ses");
+
+        wait_for_reattach_to_finish(&handler).await;
+        let after = store.load("ses").unwrap();
+        assert_eq!(after.row_version, replacement.row_version, "{phase:?}");
+        assert_eq!(after.meta, replacement.meta, "{phase:?}");
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{phase:?}");
     }
 }

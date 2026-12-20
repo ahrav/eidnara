@@ -5620,7 +5620,7 @@ impl HandlerCore {
                 let observed = history_summarizer::compute_chunk_fingerprint(&fingerprint_items);
                 let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
-                    let _guard = guard;
+                    let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = async {
                         let action = history_summarizer::handle_restart_load(
                             &store,
@@ -5743,7 +5743,7 @@ impl HandlerCore {
                 });
                 let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
-                    let _guard = guard;
+                    let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = match history_summarizer::handle_restart_load(
                         &store,
                         &session_id,
