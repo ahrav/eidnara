@@ -152,6 +152,14 @@ impl Daemon {
             .collect()
     }
 
+    /// The daemon's count of the connections it has activated, as `host.status` reports it.
+    async fn activated_connections(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        status.shared_memory["activation"]["completed"]
+            .as_u64()
+            .expect("host.status counts activated connections")
+    }
+
     /// The daemon's count of the connections that have ended, as `host.status` reports it.
     async fn ended_connections(&self) -> u64 {
         let status = self.client.host_status().await.expect("host.status");
@@ -638,8 +646,9 @@ async fn a_change_between_the_two_resolutions_closes_the_route_and_refuses() {
     }
 }
 
-/// A bound gateway keeps one of the daemon's connections until it closes: once they are all taken, a further Bind
-/// and a seed are refused with `daemon_unreachable`, and a closed binding's connection admits a Bind again.
+/// A Bind takes one of the daemon's connections, and a bound gateway keeps it until it closes: once they are all
+/// taken, a further Bind and a seed are refused with `daemon_unreachable`, and a closed binding's connection admits
+/// a Bind again.
 #[tokio::test]
 async fn bindings_hold_daemon_connections_until_they_close() {
     let daemon = Daemon::start().await;
@@ -647,9 +656,17 @@ async fn bindings_hold_daemon_connections_until_they_close() {
     let mut bound = Vec::new();
     let refusal = loop {
         assert!(bound.len() < 64, "the daemon admitted 64 bindings");
+        let activated = daemon.activated_connections().await;
         let mut gateway = daemon.gateway();
         match gateway.bind(&request).await.body {
-            BindBody::Bound { .. } => bound.push(gateway),
+            BindBody::Bound { .. } => {
+                assert_eq!(
+                    daemon.activated_connections().await,
+                    activated + 1,
+                    "a Bind takes one connection"
+                );
+                bound.push(gateway);
+            }
             BindBody::Refused { refusal, .. } => break refusal,
         }
     };
