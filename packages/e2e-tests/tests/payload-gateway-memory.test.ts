@@ -106,6 +106,8 @@ class GatewaySession {
 
     /** Ends a gateway the test left running, as after a failed step, and kills it once the bound passes. */
     async dispose(): Promise<void> {
+        // A child that never spawned has no process to end, and Bun emits no exit for it.
+        if (this.child.pid === undefined) return;
         this.child.stdin.end();
         if (await waitForChildExit(this.child, ANSWER_TIMEOUT_MS)) return;
         this.child.kill("SIGKILL");
@@ -204,18 +206,21 @@ describe.skipIf(!PAYLOAD_DIR)(
                     rowFor(await runScriptedPiToolCall(pi, "eidnara_search", search), objectId) !==
                     null;
 
-                const ocId = createdId(
-                    (
-                        await runScriptedToolCall(oc, ocSession, {
-                            tool: "eidnara_memory",
-                            input: memory(OC_MEMORY),
-                            prompt: "Record this project rule.",
-                        })
-                    ).resultText,
-                );
-                const piId = createdId(
-                    await runScriptedPiToolCall(pi, "eidnara_memory", memory(PI_MEMORY)),
-                );
+                const ocWrites = async (content: string) =>
+                    createdId(
+                        (
+                            await runScriptedToolCall(oc, ocSession, {
+                                tool: "eidnara_memory",
+                                input: memory(content),
+                                prompt: "Record this project rule.",
+                            })
+                        ).resultText,
+                    );
+                const piWrites = async (content: string) =>
+                    createdId(await runScriptedPiToolCall(pi, "eidnara_memory", memory(content)));
+
+                const ocId = await ocWrites(OC_MEMORY);
+                const piId = await piWrites(PI_MEMORY);
                 expect(await ocFinds(ocId)).toBe(true);
                 expect(await piFinds(piId)).toBe(true);
 
@@ -289,6 +294,13 @@ describe.skipIf(!PAYLOAD_DIR)(
                 ]);
                 expect(await ocFinds(ocId)).toBe(true);
                 expect(await piFinds(piId)).toBe(true);
+                // Each plugin still writes and finds a memory on the daemon the gateway used.
+                const ocLater = await ocWrites(
+                    "The lighthouse runbook names the on-call rotation.",
+                );
+                const piLater = await piWrites("The lighthouse alerts page the release channel.");
+                expect(await ocFinds(ocLater)).toBe(true);
+                expect(await piFinds(piLater)).toBe(true);
             },
             SUITE_TIMEOUT_MS,
         );
