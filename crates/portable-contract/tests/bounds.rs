@@ -26,6 +26,7 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
     assert_eq!(c::MAX_CHANGED_FOLLOWS, 3);
+    assert_eq!(c::RELEASE_1_CORRECTIONS_BOUND, 65_000);
 }
 
 #[test]
@@ -99,6 +100,7 @@ fn the_resolved_graph_of_the_crate_reaches_no_package_of_a_path() {
             "{p}",
             "--target",
             "all",
+            "--all-features",
             "--manifest-path",
         ])
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))

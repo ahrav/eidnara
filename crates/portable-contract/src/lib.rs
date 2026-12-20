@@ -87,11 +87,16 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
 /// The client answers a pending Find or Read `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
-/// milliseconds from when it wrote the line, and drops a later answer.
+/// milliseconds of an elapsed clock that setting the date does not move, from when it wrote the line, and drops a
+/// later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
+
+/// The corrections the build that release 1 pins follows for one record. It is that build's figure, not a bound
+/// every provider keeps: each provider chooses its own.
+pub const RELEASE_1_CORRECTIONS_BOUND: u32 = 65_000;
 
 /// The highest version both lists hold, or `None` when they share none.
 ///

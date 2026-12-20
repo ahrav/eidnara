@@ -966,6 +966,12 @@ fn a_request_id_that_is_not_a_string_makes_the_line_undecodable() {
         let read = format!(r#"{{"request_id":{id},{missing}}}"#);
         assert_eq!(decode_answer::<ReadAnswer>(read.as_bytes()), None, "{read}");
     }
+    let bind = format!("{{{bound}}}");
+    assert_eq!(decode_answer::<BindAnswer>(bind.as_bytes()), None, "{bind}");
+    let find = format!("{{{found}}}");
+    assert_eq!(decode_answer::<FindAnswer>(find.as_bytes()), None, "{find}");
+    let read = format!("{{{missing}}}");
+    assert_eq!(decode_answer::<ReadAnswer>(read.as_bytes()), None, "{read}");
     let anonymous = r#"{"refusal":"malformed_request"}"#;
     assert_eq!(decoded::<BindAnswer>(anonymous).request_id, None);
     assert_eq!(decoded::<FindAnswer>(anonymous).request_id, None);
@@ -987,6 +993,15 @@ fn an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_
         r#" { "sources" : [ { "freshness" : "current" , "outcome" : "complete" , "source" : "memory" } ] , "results" : [ ] , "request_id" : "r-1" } "#,
     );
     assert_eq!(spaced, compact);
+    let escaped: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"changed","key":"first\nsecond","revision":2}"#);
+    assert_eq!(
+        escaped.body,
+        ReadBody::Answered(ReadOutcome::Changed {
+            key: "first\u{a}second".to_owned(),
+            revision: 2,
+        })
+    );
     let line = r#"{"request_id":"r-1","outcome":"missing"}"#;
     for bad in [
         format!("{line}{line}"),
@@ -1075,10 +1090,24 @@ fn every_member_a_provider_encodes_decodes_back() {
             revision: 5,
         }),
     };
-    for answer in [content, changed] {
+    let read_refused = ReadAnswer {
+        request_id: Some("r-4".to_owned()),
+        body: ReadBody::Refused {
+            refusal: Refusal::MalformedRequest,
+        },
+    };
+    for answer in [content, changed, read_refused] {
         let line = serde_json::to_string(&answer).unwrap();
         assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
     }
+    let find_refused = FindAnswer {
+        request_id: Some("r-5".to_owned()),
+        body: FindBody::Refused {
+            refusal: Refusal::MalformedRequest,
+        },
+    };
+    let line = serde_json::to_string(&find_refused).unwrap();
+    assert_eq!(decode_answer(line.as_bytes()), Some(find_refused), "{line}");
 }
 
 #[test]

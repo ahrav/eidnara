@@ -16,7 +16,8 @@ use crate::{MAX_LINE_BYTES, Operation};
 /// Unknown members are passed over unread at every depth. An object or a list where a scalar is defined, a
 /// scalar where an object or a list is defined, and a number no JSON value holds read as `null`. A defined string
 /// that is no Unicode text, a defined member that appears twice, and a present `request_id` or `refusal` that is
-/// not a string make the line undecodable. A line that holds a string `refusal` is read from `request_id`,
+/// not a string make the line undecodable, and so does a line with no `request_id` that holds no `refusal`. A line
+/// that holds a string `refusal` is read from `request_id`,
 /// `refusal` and `versions` alone, and `versions` that do not decode read as absent.
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
@@ -41,6 +42,8 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
         {
             members.remove("versions");
         }
+    } else if !members.contains_key("request_id") {
+        return None;
     }
     serde_json::from_value(known).ok()
 }
@@ -350,8 +353,9 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// The source's entries, in their order, are those a ranking of all its served visible records, beside
-    /// the other sources' records as the provider ranked those, gives within the request's limit.
+    /// The source's entries, in their order, are those a ranking of all its served records visible to the
+    /// binding in the state searched, beside the other sources' records as the provider ranked those, gives
+    /// within the request's limit, with the expiry rule applied before the cut.
     Complete {
         #[serde(deserialize_with = "word")]
         freshness: Freshness,
