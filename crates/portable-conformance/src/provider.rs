@@ -11,11 +11,16 @@
 use std::fmt;
 
 use portable_contract::{
-    BindAnswer, BindRequest, FindAnswer, FindRequest, MemoryContent, ReadAnswer, ReadRequest,
-    Request,
+    BindAnswer, BindRequest, FindAnswer, FindRequest, MAX_DIRECTORY_BYTES, MemoryContent,
+    ReadAnswer, ReadRequest, Request,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::case::MAX_DIRECTORY_NAME_BYTES;
+
+/// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
+pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
 
 /// A provider of the contract, as the suite drives it.
 ///
@@ -117,7 +122,7 @@ pub struct Stored {
 }
 
 /// A state a case puts the store into. The derived-state lag needs the capability it names.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
     /// The store cannot be reached: every Find and Read that would read it answers `unavailable`.
@@ -131,40 +136,83 @@ pub enum StoreState {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sent<T> {
     pub request: T,
-    /// Members the line's request object holds besides the request's own fields. The case format refuses one
+    /// Members the line's request object holds besides the request's own fields. [`Sent::line`] panics on one
     /// that shares a name with a field of the request, so the typed request and the line agree on every field.
     pub extra: Map<String, Value>,
 }
 
+pub(crate) const BIND_FIELDS: [&str; 9] = [
+    "request_id",
+    "versions",
+    "workspace",
+    "principal",
+    "host_session",
+    "sources",
+    "operations",
+    "directory",
+    "existing_project",
+];
+pub(crate) const FIND_FIELDS: [&str; 7] = [
+    "request_id",
+    "handle",
+    "query",
+    "sources",
+    "limit",
+    "deadline_ms",
+    "candidates",
+];
+pub(crate) const READ_FIELDS: [&str; 6] = [
+    "request_id",
+    "handle",
+    "source",
+    "key",
+    "revision",
+    "deadline_ms",
+];
+
 impl Sent<BindRequest> {
     /// The request line, with its newline, as a gateway reads it.
     pub fn line(&self) -> Vec<u8> {
-        line(&Request::Bind(self.request.clone()), &self.extra)
+        line(
+            &Request::Bind(self.request.clone()),
+            &self.extra,
+            &BIND_FIELDS,
+        )
     }
 }
 
 impl Sent<FindRequest> {
     /// The request line, with its newline, as a gateway reads it.
     pub fn line(&self) -> Vec<u8> {
-        line(&Request::Find(self.request.clone()), &self.extra)
+        line(
+            &Request::Find(self.request.clone()),
+            &self.extra,
+            &FIND_FIELDS,
+        )
     }
 }
 
 impl Sent<ReadRequest> {
     /// The request line, with its newline, as a gateway reads it.
     pub fn line(&self) -> Vec<u8> {
-        line(&Request::Read(self.request.clone()), &self.extra)
+        line(
+            &Request::Read(self.request.clone()),
+            &self.extra,
+            &READ_FIELDS,
+        )
     }
 }
 
-fn line(request: &Request, extra: &Map<String, Value>) -> Vec<u8> {
-    let mut value = serde_json::to_value(request).expect("a request encodes");
-    if let Some(Value::Object(fields)) = value
-        .as_object_mut()
-        .and_then(|operation| operation.values_mut().next())
-    {
-        fields.extend(extra.clone());
+fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8> {
+    if let Some(member) = extra.keys().find(|member| names.contains(&member.as_str())) {
+        panic!("the extra member {member:?} names a field of the request");
     }
+    let mut value = serde_json::to_value(request).expect("a request encodes");
+    let fields = (value.as_object_mut())
+        .and_then(|operation| operation.values_mut().next())
+        .and_then(Value::as_object_mut)
+        .expect("a request encodes as one operation member whose value is an object");
+    fields.extend(extra.clone());
     let mut line = serde_json::to_vec(&value).expect("a JSON value encodes");
     line.push(b'\n');
     line

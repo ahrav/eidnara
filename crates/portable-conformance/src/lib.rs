@@ -22,7 +22,9 @@ pub use case::{
     KeyRef, Needed, PutStatement, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
     WorkspaceStatement, load_cases,
 };
-pub use provider::{Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
+pub use provider::{
+    MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };

@@ -62,6 +62,7 @@ retrieval = { path = "crates/retrieval" }
 tokenizer = { path = "crates/tokenizer" }
 host-runtime = { path = "crates/host-runtime" }
 lease = { path = "crates/lease" }
+portable-contract = { path = "crates/portable-contract" }
 shm-transport = { path = "crates/shm-transport", default-features = false }
 rusqlite = { version = "0.39", features = ["bundled", "hooks", "functions", "backup"] }
 serde = { version = "1", features = ["derive", "rc"] }
