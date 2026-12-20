@@ -101,7 +101,7 @@ pub const MAX_LINEAGE_BYTES: usize = 4096;
 
 /// The client answers a pending Find or Read `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
 /// milliseconds on a monotonic clock, measured from the client's handoff of the line for writing, whether or not the
-/// write has ended.
+/// write has ended, and drops a later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.

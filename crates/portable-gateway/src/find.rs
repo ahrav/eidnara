@@ -1,6 +1,7 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, one chain lookup that maps each result to its key, and a read of
-//! the results' heads at the tip that leaves out a record hidden since the scan read it.
+//! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key, with a further
+//! lookup for ids the first left `unresolved`, and a read of the results' heads at the tip that leaves out a record
+//! hidden since the scan read it.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -20,6 +21,9 @@ use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 /// most, and stops with `scan_bound` at the next one.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
+/// The most rows one page of the daemon's read holds.
+const PAGE_ROWS: usize = 8_192;
+
 const DECISION: &str = "decision";
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
@@ -32,8 +36,9 @@ pub struct Received {
 }
 
 impl Received {
-    /// The gateway starts the deadline budget before sampling wall time for expiry. The gateway clamps wall time to
-    /// `0..=u64::MAX` milliseconds since `UNIX_EPOCH`.
+    /// The instant a request is received, read now. The deadline's clock is read first, so the budget starts before
+    /// wall time is sampled for expiry. Wall time is the milliseconds since `UNIX_EPOCH`: 0 for a clock set before
+    /// it, and `u64::MAX` for a count that does not fit.
     pub fn now() -> Self {
         let at = Instant::now();
         let unix_ms = SystemTime::now()
@@ -82,6 +87,8 @@ pub(crate) struct Row {
     pub(crate) decision: Option<Decision>,
     pub(crate) labeled: bool,
     pub(crate) object: Object,
+    /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
+    pub(crate) visibility: String,
 }
 
 #[derive(Deserialize)]
@@ -102,14 +109,19 @@ pub(crate) struct Object {
     pub(crate) domain_id: String,
     pub(crate) object_id: String,
     pub(crate) object_kind: String,
+    pub(crate) sensitivity: String,
     pub(crate) source_id: String,
     pub(crate) source_kind: String,
     pub(crate) source_revision: i64,
 }
 
 impl Page {
+    /// The shape every page has, a scan's and a read by id alike: the state is `available`, the page holds no more
+    /// rows than the read route serves in one, `known_as_of` fits the daemon's signed sequence, a row carries a
+    /// decision exactly when its object is one, and no row was created after the state the page was read at.
     fn well_formed(&self) -> bool {
         self.state.kind == AVAILABLE
+            && self.rows.len() <= PAGE_ROWS
             && i64::try_from(self.known_as_of).is_ok()
             && self.rows.iter().all(|row| {
                 (row.object.object_kind == DECISION) == row.decision.is_some()
@@ -136,13 +148,18 @@ impl Page {
 }
 
 impl Row {
-    /// Whether the contract serves the row: a memory-domain decision with a revision in `0..=MAX_REVISION`, a source
-    /// kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most `MAX_LINEAGE_BYTES`, and decision
-    /// text fields of at most `MAX_TEXT_FIELD_BYTES` each.
-    pub(crate) fn in_contract(&self) -> bool {
+    /// Whether the scan ranks the row: a memory-domain decision that the surface marks `visible` with its `labeled`
+    /// flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, with a revision in
+    /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
+    /// `MAX_LINEAGE_BYTES`, and decision text fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is
+    /// not tested: the contract bounds the key, a chain's first id, and a corrected record's head has another id.
+    fn ranks(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
+            && matches!(self.visibility.as_str(), "visible" | "labeled")
+            && self.labeled == (self.visibility == "labeled")
+            && matches!(object.sensitivity.as_str(), "normal" | "sensitive")
             && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
@@ -152,6 +169,19 @@ impl Row {
                     && text(&decision.payload.rationale)
             })
     }
+
+    /// Whether the contract serves the row and the gateway names it to the daemon: a row the scan ranks
+    /// ([`Row::ranks`]) whose object id [`named`] admits.
+    pub(crate) fn in_contract(&self) -> bool {
+        self.ranks() && named(&self.object.object_id)
+    }
+}
+
+/// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
+/// length. A record never corrected has its object id as its key, so the bound leaves out no such record that the
+/// contract serves, and it bounds the bytes of the two requests, which name at most 32 ids.
+fn named(id: &str) -> bool {
+    (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -198,7 +228,7 @@ struct Memory {
 
 impl Memory {
     fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
-        if !row.in_contract() {
+        if !row.ranks() {
             return None;
         }
         let revision = u64::try_from(row.object.source_revision).ok()?;
@@ -214,10 +244,14 @@ impl Memory {
         text.push('\n');
         text.push_str(&rationale);
         let matched = matched_terms(terms, &text);
+        let mut object_id = row.object.object_id;
+        // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
+        // key's length decide against every id that is named.
+        object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
         (matched > 0).then_some(Self {
             matched,
             recency: row.object.created_commit_seq,
-            object_id: row.object.object_id,
+            object_id,
             revision,
         })
     }
@@ -252,8 +286,7 @@ impl Budget<'_> {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
-    /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else
-    /// `read_interrupted`.
+    /// The gap of a call that failed or was not sent: `deadline` when the budget has ended, else `read_interrupted`.
     fn gap(&self) -> Gap {
         if self.left().is_zero() {
             Gap::Deadline
@@ -268,9 +301,12 @@ impl Budget<'_> {
 /// `scan_bound` such rows.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at any call, answer `unavailable`. `search` checks the
-/// budget before matching each row and after `keys` returns. On expiry, `search` returns empty results. The rows
-/// [`keys`] leaves out are not replaced from below the limit.
+/// otherwise; a first page that is not read, and a daemon lost at a call while the budget lasts, answer `unavailable`.
+/// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
+/// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
+/// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
+/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
+/// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -280,9 +316,6 @@ pub(crate) async fn search<D: Daemon>(
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
     let terms = query_terms(&request.query);
-    if terms.is_empty() {
-        return (Vec::new(), COMPLETE);
-    }
     let Some(deadline) = received
         .at
         .checked_add(Duration::from_millis(request.deadline_ms.into()))
@@ -290,6 +323,14 @@ pub(crate) async fn search<D: Daemon>(
         return (Vec::new(), Coverage::Unavailable);
     };
     let budget = Budget { deadline, clock };
+    if terms.is_empty() {
+        let decided = if budget.left().is_zero() {
+            Coverage::Unavailable
+        } else {
+            COMPLETE
+        };
+        return (Vec::new(), decided);
+    }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
@@ -302,11 +343,14 @@ pub(crate) async fn search<D: Daemon>(
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
+            let mut on_page = HashSet::new();
             page.follows(cursor.as_ref())
-                && page
-                    .rows
-                    .iter()
-                    .all(|row| read_ids.insert(row.object.object_id.clone()))
+                && page.rows.iter().all(|row| {
+                    // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
+                    // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
+                    let id = &row.object.object_id;
+                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
+                })
         });
         let Some(page) = page else {
             if cursor.is_none() {
@@ -325,7 +369,7 @@ pub(crate) async fn search<D: Daemon>(
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
-            if row.in_contract() {
+            if row.ranks() {
                 if memories_read >= scan_bound {
                     bound_met = true;
                     break;
@@ -346,7 +390,14 @@ pub(crate) async fn search<D: Daemon>(
         }
         cursor = last;
     };
-    let snapshot = snapshot.unwrap_or(0);
+    let Some(snapshot) = snapshot else {
+        return (Vec::new(), Coverage::Unavailable);
+    };
+    // A kept row whose id the gateway does not name has no lookup to give its key: the row may be the head of a
+    // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
+    let ranked = kept.len();
+    kept.retain(|memory| named(&memory.object_id));
+    let gap = gap.or((kept.len() < ranked).then_some(Gap::ReadInterrupted));
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };
@@ -357,9 +408,9 @@ pub(crate) async fn search<D: Daemon>(
     (results, gap.map_or(COMPLETE, partial))
 }
 
-/// The daemon was lost during a Find: a call's connection ended while the budget lasted, or the daemon no longer
-/// accepts the route's root. The whole Find then answers
-/// `unavailable`, on a later call as on the first.
+/// The daemon was lost during a Find: a call's connection ended while the budget lasted, or an answer read while the
+/// budget lasted says the daemon no longer accepts the route's root. The whole Find then answers `unavailable`, on a
+/// later call as on the first. Once the budget has ended neither is looked at: the Find answers by the deadline's rule.
 struct Lost;
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
@@ -379,7 +430,7 @@ async fn page<D: Daemon>(
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose connection
-/// ended with time left.
+/// ended with time left. A body that arrives after the budget ended is no answer, whatever it holds.
 fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
@@ -400,15 +451,21 @@ fn decoded<T: DeserializeOwned>(
 /// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
 /// label, as long as its record is still served.
 ///
-/// One chain lookup gives each memory's first id and its chain's head, and the ids it answers `unresolved` are
-/// asked again in one request of their own, since the lookup's row total counts the ids asked beside them; a read
-/// at the tip of the heads by id, on the surface the scan read, tells which heads are served. That read is one call
-/// unless the heads pass the byte budget of one answer: a truncated answer is followed by a read of the heads it
-/// left out, while it served one, at the first answer's `known_as_of`. A memory the lookups leave no key for, whose
-/// first id is no key of the contract's length, whose head is another object or is not live or whose head no read
-/// serves is left out with the gap `read_interrupted`; a first lookup or a read of the heads that the daemon fails or
-/// that outlasts the budget leaves out all of them, with
-/// that gap or `deadline`, after the first cause met, and a call whose connection ends with time left is [`Lost`].
+/// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
+/// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
+/// so on while one of them stands behind another; the first id of a request had the whole total, and its `unresolved`
+/// is final, so a Find sends at most one lookup for each kept row. A further lookup is sent only while the time left is
+/// at least twice the longest lookup's time so far, so it does not take the time the read of the heads needs, and none
+/// is sent once the budget is spent. A read at the tip of the heads by id, on the surface the scan read, tells which
+/// heads are served. That read is one call unless the heads pass the byte budget of one answer: a truncated answer is
+/// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
+///
+/// A memory the lookups leave no key for, whose first id is no key of the contract's length, whose head is another
+/// object or is not live, or whose head no read serves as the row the scan ranked, is left out with the gap
+/// `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that outlasts the budget leaves
+/// out all of them, and a further lookup that does, or that a spent budget keeps unsent, leaves out the ids it would
+/// ask for, with `read_interrupted` or, where the budget ended, `deadline`; the first cause met stays. A call whose
+/// connection ends with time left is [`Lost`].
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -423,27 +480,38 @@ async fn keys<D: Daemon>(
         .iter()
         .map(|memory| memory.object_id.as_str())
         .collect();
+    let mut left = budget.left();
     let Some(mut chains) = lookup(daemon, route, budget, &ids).await? else {
         return Ok((Vec::new(), Some(budget.gap())));
     };
-    let unresolved: Vec<usize> = (0..chains.len())
-        .filter(|&position| matches!(chains[position], Chain::Unresolved))
+    let mut took = left.saturating_sub(budget.left());
+    let unresolved =
+        |chains: &[Chain], position: &usize| matches!(chains[*position], Chain::Unresolved);
+    let mut again: Vec<usize> = (1..ids.len())
+        .filter(|position| unresolved(&chains, position))
         .collect();
     let mut retry_gap = None;
-    if !unresolved.is_empty() {
-        let again: Vec<&str> = unresolved.iter().map(|&position| ids[position]).collect();
-        match lookup(daemon, route, budget, &again).await? {
-            Some(answers) => {
-                for (position, chain) in unresolved.into_iter().zip(answers) {
-                    chains[position] = chain;
-                }
-            }
-            None => retry_gap = Some(budget.gap()),
+    while !again.is_empty() {
+        left = budget.left();
+        if left.is_zero() || left < took.saturating_mul(2) {
+            retry_gap = left.is_zero().then_some(Gap::Deadline);
+            break;
         }
+        let asked: Vec<&str> = again.iter().map(|&position| ids[position]).collect();
+        let Some(answers) = lookup(daemon, route, budget, &asked).await? else {
+            retry_gap = Some(budget.gap());
+            break;
+        };
+        took = took.max(left.saturating_sub(budget.left()));
+        for (&position, chain) in again.iter().zip(answers) {
+            chains[position] = chain;
+        }
+        again.remove(0);
+        again.retain(|position| unresolved(&chains, position));
     }
     let mut gap = None;
     let mut keyed = Vec::with_capacity(kept.len());
-    for (memory, chain) in kept.into_iter().zip(chains) {
+    for (position, (memory, chain)) in kept.into_iter().zip(chains).enumerate() {
         match chain {
             Chain::Resolved {
                 first_id,
@@ -458,7 +526,8 @@ async fn keys<D: Daemon>(
                     served: None,
                 });
             }
-            Chain::Unresolved if retry_gap.is_some() => {}
+            // The lookup that would have settled the id got no answer: its gap is that lookup's.
+            Chain::Unresolved if retry_gap.is_some() && again.contains(&position) => {}
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
@@ -510,6 +579,11 @@ struct Keyed {
     served: Option<Option<bool>>,
 }
 
+/// Reads the heads of `keyed` by id at the tip and marks each one the daemon serves, with its label, or as left
+/// out; `false` when a read fails. An answer of the heads counts only where it stands at a state no older than the
+/// scan's `snapshot`, or at the first answer's state for a later read, and serves each id at most once and no id it
+/// was not asked for. A head confirms its result only as the row the scan ranked: within the contract, at the
+/// ranked revision and created by the same commit, since an object's creating commit and revision never change.
 async fn served<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -551,7 +625,9 @@ async fn served<D: Daemon>(
                 continue;
             };
             let revision = u64::try_from(head.object.source_revision);
-            let same = head.in_contract() && revision == Ok(keyed.memory.revision);
+            let same = head.in_contract()
+                && revision == Ok(keyed.memory.revision)
+                && head.object.created_commit_seq == keyed.memory.recency;
             keyed.served = Some(same.then_some(head.labeled));
             progressed = true;
         }

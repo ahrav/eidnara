@@ -2231,6 +2231,10 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     }
 }
 
+/// `INVENTORY_PAGE_ROWS`, for tests that span an inventory page.
+#[cfg(feature = "test-support")]
+pub const INVENTORY_PAGE_ROWS_FOR_TEST: usize = INVENTORY_PAGE_ROWS;
+
 #[cfg(test)]
 mod pins {
     /// `eval-core` has a closed dependency set and cannot name this crate.

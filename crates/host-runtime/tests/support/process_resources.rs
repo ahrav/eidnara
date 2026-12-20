@@ -73,8 +73,16 @@ pub fn observe(pid: u32) -> Result<ResourceCounts, ObserveError> {
 
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(25);
 
+/// As many short-lived threads as one cycle of a test on this runtime can hold at once. For the
+/// crash cycle: the victim's and the probe's host endpoints, the probe's client bridge, and one
+/// spare for a thread a failed connect attempt leaves exiting. A later test whose cycle holds more
+/// finds out when its envelope fails once, with mapped regions above the baseline and threads equal.
+const CYCLE_THREADS: usize = 4;
+
 /// Task completion can wake a serial caller before its blocking worker becomes idle.
 /// A single blocking worker queues the next operation instead of expanding the resource baseline.
+/// Tokio's default retires an idle blocking worker after 10 s, the callers' wait budget, which
+/// would lower the thread count against the baseline; this runtime keeps its worker.
 pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -83,6 +91,7 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(1)
+        .thread_keep_alive(std::time::Duration::MAX)
         .thread_name_fn(move || {
             created.fetch_add(1, Ordering::SeqCst);
             "tokio-rt-worker".to_owned()
@@ -96,6 +105,8 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
         started.send(()).unwrap();
         let _ = held.recv();
     });
+    // The pool starts its tasks in order and the two worker loops are queued ahead of this task,
+    // so it starts only once all three runtime threads run; the warm-up below never precedes them.
     running
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("blocking worker starts");
@@ -108,7 +119,36 @@ pub fn serial_blocking_runtime() -> tokio::runtime::Runtime {
         3,
         "resource tests require two async workers and one blocking worker"
     );
+    // glibc reuses the stacks (within its stack-cache size) and the malloc arenas of exited threads
+    // for later threads instead of unmapping them, so a cycle holding more threads at once than any
+    // before the baseline can add mappings that no wait removes. Holding that many first puts the
+    // peak into the baseline.
+    hold_threads_at_once(CYCLE_THREADS);
     runtime
+}
+
+/// Keeps `count` allocating threads alive at once; each spawns and joins the next, so a failed
+/// spawn panics through every join instead of leaving a thread waiting.
+fn hold_threads_at_once(count: usize) {
+    if count > 0 {
+        std::thread::spawn(move || {
+            std::hint::black_box(vec![0u8; 64]);
+            hold_threads_at_once(count - 1);
+        })
+        .join()
+        .expect("held thread joins");
+    }
+}
+
+/// Waits for `future` on the calling thread, with no runtime thread behind the wait. A test that
+/// shares its process with other resource tests takes their common permit this way before it
+/// builds `serial_blocking_runtime`, so that runtime's threads and warm-up never start inside
+/// another test's measured window.
+pub fn wait_on_calling_thread<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("current-thread runtime")
+        .block_on(future)
 }
 
 /// Returns a baseline for `pid` once three consecutive samples are identical.
