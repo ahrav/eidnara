@@ -551,7 +551,8 @@ fn read_lines<R: BufRead>(mut reader: R, events: &EndOnExit) {
     }
 }
 
-/// Discards `reader` through its next newline; `false` at the end of the output, a read error, or the client's end.
+/// Discards `reader` through its next newline; `false` at the end of the output, a read error, or the client's end,
+/// which it reads before each read and behind the read that ends the line.
 fn discard_line<R: BufRead>(reader: &mut R, closed: &AtomicBool) -> bool {
     loop {
         if closed.load(Ordering::SeqCst) {
@@ -567,7 +568,7 @@ fn discard_line<R: BufRead>(reader: &mut R, closed: &AtomicBool) -> bool {
         };
         reader.consume(seen);
         if found {
-            return true;
+            return !closed.load(Ordering::SeqCst);
         }
     }
 }
@@ -634,6 +635,69 @@ mod tests {
             })
             .collect();
         assert_eq!(lines, [b"short\n".to_vec()]);
+    }
+
+    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, which ends
+    /// the long first line; it counts the reads that start once the latch is set.
+    struct LatchOnLineEnd {
+        chunks: std::collections::VecDeque<Vec<u8>>,
+        served: usize,
+        closed: Arc<AtomicBool>,
+        behind_latch: usize,
+    }
+
+    impl Read for LatchOnLineEnd {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let bytes = self.fill_buf()?;
+            let count = bytes.len().min(buffer.len());
+            buffer[..count].copy_from_slice(&bytes[..count]);
+            self.consume(count);
+            Ok(count)
+        }
+    }
+
+    impl BufRead for LatchOnLineEnd {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            if self.closed.load(Ordering::SeqCst) {
+                self.behind_latch += 1;
+            }
+            if self.chunks.front().is_some_and(Vec::is_empty) {
+                self.chunks.pop_front();
+                self.served += 1;
+            }
+            if self.served == 1 {
+                self.closed.store(true, Ordering::SeqCst);
+            }
+            Ok(self.chunks.front().map_or(&[], Vec::as_slice))
+        }
+
+        fn consume(&mut self, count: usize) {
+            if let Some(chunk) = self.chunks.front_mut() {
+                chunk.drain(..count);
+            }
+        }
+    }
+
+    /// The discard of a long line reads the latch behind the read that brings the line's end, so a client that
+    /// ended during that read leaves the reader no further read.
+    #[test]
+    fn the_discard_reads_no_more_behind_a_latch_set_while_it_reads_the_line_s_end() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let mut source = LatchOnLineEnd {
+            chunks: [
+                vec![b'x'; MAX_LINE_BYTES],
+                b"x\n".to_vec(),
+                b"next\n".to_vec(),
+            ]
+            .into(),
+            served: 0,
+            closed: Arc::clone(&closed),
+            behind_latch: 0,
+        };
+        let (sender, events) = mpsc::sync_channel(4);
+        read_lines(&mut source, &EndOnExit(sender, closed));
+        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
     }
 
     /// A client over channels the test holds, with no request taken up yet and the writer busy or not.
