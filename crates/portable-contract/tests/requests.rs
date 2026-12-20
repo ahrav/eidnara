@@ -1,0 +1,659 @@
+//! Request decoding with JSON written by hand: what the contract defines decodes and encodes back to an equal
+//! JSON value, and every other line is refused with `malformed_request`, nothing clamped.
+
+use portable_contract::{
+    BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
+};
+use serde_json::Value;
+
+fn decoded(line: &str) -> Request {
+    let request = decode_request(line.as_bytes())
+        .unwrap_or_else(|refusal| panic!("{line} is refused: {refusal:?}"));
+    let encoded = serde_json::to_string(&request).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&encoded).unwrap(),
+        serde_json::from_str::<Value>(line).unwrap(),
+        "encoding the decoded request gives the line's JSON value"
+    );
+    request
+}
+
+fn refused(line: &str) -> Malformed {
+    match decode_request(line.as_bytes()) {
+        Ok(request) => panic!("{line} decodes: {request:?}"),
+        Err(refusal) => refusal,
+    }
+}
+
+/// Asserts the line is refused with the request id `id`.
+fn refused_echoing(line: &str, id: &str) {
+    assert_eq!(
+        refused(line),
+        Malformed {
+            request_id: Some(id.to_owned())
+        },
+        "{line}"
+    );
+}
+
+fn refused_with_id(line: &str) {
+    refused_echoing(line, "r-1");
+}
+
+fn refused_without_id(line: &str) {
+    assert_eq!(refused(line), Malformed { request_id: None }, "{line}");
+}
+
+/// A Find with `{fields}` spliced in after its handle.
+fn find(fields: &str) -> String {
+    format!(r#"{{"find":{{"request_id":"r-1","handle":"h",{fields}}}}}"#)
+}
+
+/// A Find whose limit, deadline and query are given.
+fn find_with(limit: &str, deadline: &str, query: &str) -> String {
+    find(&format!(
+        r#""query":"{query}","sources":["memory"],"limit":{limit},"deadline_ms":{deadline}"#
+    ))
+}
+
+/// A Read whose key, revision and deadline are given.
+fn read_with(key: &str, revision: &str, deadline: &str) -> String {
+    format!(
+        r#"{{"read":{{"request_id":"r-1","handle":"h","source":"memory","key":"{key}","revision":{revision},"deadline_ms":{deadline}}}}}"#
+    )
+}
+
+const BIND: &str = r#"{"bind":{"request_id":"b-1","versions":[1,2],"workspace":"ws-7","principal":"p-1","host_session":"s-3","sources":["memory"],"operations":["find","read"]}}"#;
+
+const READ: &str = r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10}}"#;
+
+#[test]
+fn each_request_decodes_to_its_fields_and_encodes_back() {
+    assert_eq!(
+        decoded(BIND),
+        Request::Bind(BindRequest {
+            request_id: "b-1".to_owned(),
+            versions: vec![1, 2],
+            workspace: "ws-7".to_owned(),
+            principal: "p-1".to_owned(),
+            host_session: "s-3".to_owned(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned(), "read".to_owned()],
+            directory: None,
+            existing_project: false,
+        })
+    );
+    let mapped = r#"{"bind":{"request_id":"b-2","versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["read"],"directory":"/work/app","existing_project":true}}"#;
+    let Request::Bind(bind) = decoded(mapped) else {
+        panic!("a Bind line decodes as Bind")
+    };
+    assert_eq!(bind.directory.as_deref(), Some("/work/app"));
+    assert!(bind.existing_project);
+    assert!(bind.allows(Operation::Read) && !bind.allows(Operation::Find));
+    let directory_only = r#"{"bind":{"request_id":"b-3","versions":[1],"workspace":"ws","principal":"p","host_session":"s","sources":["memory"],"operations":["find"],"directory":"/work/app"}}"#;
+    decoded(directory_only);
+
+    assert_eq!(
+        decoded(&find_with("5", "1000", "lease fencing")),
+        Request::Find(FindRequest {
+            request_id: "r-1".to_owned(),
+            handle: "h".to_owned(),
+            query: "lease fencing".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit: 5,
+            deadline_ms: 1000,
+            candidates: None,
+        })
+    );
+    let with_candidates = find(
+        r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{"source":"notes","key":"n-1","revision":4,"fields":["title","body"]}]"#,
+    );
+    let Request::Find(find) = decoded(&with_candidates) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(
+        find.candidates,
+        Some(vec![Candidate {
+            source: "notes".to_owned(),
+            key: "n-1".to_owned(),
+            revision: 4,
+            fields: vec!["title".to_owned(), "body".to_owned()],
+        }])
+    );
+
+    assert_eq!(
+        decoded(&read_with("k-9", "12", "250")),
+        Request::Read(ReadRequest {
+            request_id: "r-1".to_owned(),
+            handle: "h".to_owned(),
+            source: "memory".to_owned(),
+            key: "k-9".to_owned(),
+            revision: 12,
+            deadline_ms: 250,
+        })
+    );
+}
+
+#[test]
+fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
+    for field in ["project", "user", "harness"] {
+        refused_with_id(&find(&format!(
+            r#""query":"q","sources":["memory"],"limit":1,"deadline_ms":10,"{field}":"x""#
+        )));
+        refused_with_id(&READ.replace(
+            r#""deadline_ms":10"#,
+            &format!(r#""deadline_ms":10,"{field}":"x""#),
+        ));
+        let candidate = format!(
+            r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"n","revision":0,"fields":["f"],"{field}":"x"}}]"#
+        );
+        refused_with_id(&find(&candidate));
+    }
+}
+
+#[test]
+fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
+    for limit in ["0", "33", "1.0", "1e1", "-1", "-0", r#""10""#, "null"] {
+        refused_with_id(&find_with(limit, "10", "q"));
+    }
+    refused_with_id(&find(
+        r#""query":"q","sources":["memory"],"deadline_ms":10"#,
+    ));
+    for limit in ["1", "32"] {
+        decoded(&find_with(limit, "10", "q"));
+    }
+
+    for deadline in ["0", "5001", "1.0", "1e1", "-0", r#""10""#, "null"] {
+        refused_with_id(&find_with("1", deadline, "q"));
+        refused_with_id(&read_with("k", "0", deadline));
+    }
+    for deadline in ["1", "5000"] {
+        decoded(&find_with("1", deadline, "q"));
+        decoded(&read_with("k", "0", deadline));
+    }
+
+    for revision in ["9007199254740992", "-0", "1.0", "1e1", r#""0""#, "null"] {
+        refused_with_id(&read_with("k", revision, "10"));
+    }
+    for revision in ["0", "9007199254740991"] {
+        decoded(&read_with("k", revision, "10"));
+    }
+
+    refused_with_id(&read_with(&"k".repeat(513), "0", "10"));
+    refused_with_id(&read_with("", "0", "10"));
+    for key in ["k".to_owned(), "k".repeat(512)] {
+        decoded(&read_with(&key, "0", "10"));
+    }
+
+    refused_with_id(&find_with("1", "10", &"q".repeat(4097)));
+    for query in [String::new(), "q".repeat(4096)] {
+        decoded(&find_with("1", "10", &query));
+    }
+}
+
+#[test]
+fn handles_and_source_names_are_bounded_in_find_and_in_read() {
+    let handle = |handle: &str| {
+        [
+            find_with("1", "10", "q")
+                .replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
+            READ.replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
+        ]
+    };
+    for line in handle("").into_iter().chain(handle(&"h".repeat(129))) {
+        refused_with_id(&line);
+    }
+    for line in handle(&"h".repeat(128)) {
+        decoded(&line);
+    }
+
+    let sixteen: Vec<String> = (0..16).map(|n| format!(r#""s{n}""#)).collect();
+    let seventeen: Vec<String> = (0..17).map(|n| format!(r#""s{n}""#)).collect();
+    let sources = |sources: &str| {
+        find(&format!(
+            r#""query":"q","sources":{sources},"limit":1,"deadline_ms":10"#
+        ))
+    };
+    for list in [
+        "[]".to_owned(),
+        r#"["memory","memory"]"#.to_owned(),
+        r#"["Memory"]"#.to_owned(),
+        r#"["m\u00e9moire"]"#.to_owned(),
+        format!(r#"["{}"]"#, "s".repeat(65)),
+        format!("[{}]", seventeen.join(",")),
+    ] {
+        refused_with_id(&sources(&list));
+    }
+    for list in [
+        format!(r#"["{}"]"#, "s".repeat(64)),
+        format!("[{}]", sixteen.join(",")),
+        r#"["notes_2","memory"]"#.to_owned(),
+    ] {
+        decoded(&sources(&list));
+    }
+    // Each place that takes a word of the name form refuses every word outside it.
+    let long = "s".repeat(65);
+    for word in [
+        "",
+        "Memory",
+        "mem-ory",
+        "mem ory",
+        "mem.ory",
+        "m\u{e9}moire",
+        "memory\u{663}",
+        long.as_str(),
+    ] {
+        let list = format!(r#"["{word}"]"#);
+        refused_with_id(&sources(&list));
+        refused_echoing(&BIND.replace(r#"["memory"]"#, &list), "b-1");
+        refused_echoing(&BIND.replace(r#"["find","read"]"#, &list), "b-1");
+        refused_with_id(&READ.replace(r#""source":"memory""#, &format!(r#""source":"{word}""#)));
+    }
+    decoded(&READ.replace(
+        r#""source":"memory""#,
+        &format!(r#""source":"{}""#, "s".repeat(64)),
+    ));
+}
+
+#[test]
+fn a_request_id_out_of_bounds_is_refused_and_not_echoed() {
+    for request_id in [String::new(), "r".repeat(129)] {
+        refused_without_id(&READ.replace("r-1", &request_id));
+        // The line fails its shape as well, so the id is weighed by the refusal's own reading of the line.
+        refused_without_id(
+            &READ
+                .replace("r-1", &request_id)
+                .replace(r#""key":"k""#, r#""key":"k","x":1"#),
+        );
+    }
+    for request_id in ["r".to_owned(), "r".repeat(128)] {
+        assert_eq!(
+            decoded(&READ.replace("r-1", &request_id)).request_id(),
+            request_id
+        );
+    }
+    let multibyte = "\u{e9}".repeat(64);
+    assert_eq!(multibyte.len(), 128);
+    decoded(&READ.replace("r-1", &multibyte));
+    refused_without_id(&READ.replace("r-1", &format!("{multibyte}r")));
+}
+
+#[test]
+fn byte_bounds_count_the_decoded_text_and_escapes_decode() {
+    let accented = "\u{e9}".repeat(2048);
+    decoded(&find_with("1", "10", &accented));
+    refused_with_id(&find_with("1", "10", &format!("{accented}q")));
+    let escaped = "\\u0041".repeat(4096);
+    let Request::Find(find) = decoded(&find_with("1", "10", &escaped)) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.query, "A".repeat(4096));
+    refused_with_id(&find_with("1", "10", &format!("{escaped}A")));
+    let Request::Read(read) = decoded(&read_with(r#"a\"b\nc"#, "0", "10")) else {
+        panic!("a Read line decodes as Read")
+    };
+    assert_eq!(read.key, "a\"b\nc");
+    // A directory and a candidate's fields are bounded by checks of their own, and those count bytes as well.
+    let directory =
+        |directory: &str| BIND.replace(r#""s-3""#, &format!(r#""s-3","directory":"{directory}""#));
+    decoded(&directory(&format!("/{}d", "\u{e9}".repeat(2047))));
+    refused_echoing(&directory(&format!("/{}", "\u{e9}".repeat(2048))), "b-1");
+    let fields = |fields: &str| {
+        self::find(&format!(
+            r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"n","revision":0,"fields":{fields}}}]"#
+        ))
+    };
+    decoded(&fields(&format!(r#"["{}"]"#, "\u{e9}".repeat(2048))));
+    refused_with_id(&fields(&format!(r#"["{}","f"]"#, "\u{e9}".repeat(2048))));
+}
+
+#[test]
+fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
+    refused_with_id(&find(
+        r#""query":"q","sources":["memory"],"limit":1,"deadline_ms":10,"score":1"#,
+    ));
+    refused_with_id(&find(
+        r#""query":"q","sources":["memory"],"limit":1,"limit":2,"deadline_ms":10"#,
+    ));
+    refused_with_id(
+        r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","deadline_ms":10}}"#,
+    );
+    refused_without_id(
+        r#"{"read":{"request_id":"r-1","handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10},"find":{}}"#,
+    );
+    refused_without_id(&READ.replace(
+        r#""request_id":"r-1","#,
+        r#""request_id":"r-1","request_id":"r-2","#,
+    ));
+    refused_with_id(r#"{"write":{"request_id":"r-1"}}"#);
+    refused_with_id(r#"{"later_operation":{"x":[1],"request_id":"r-1"}}"#);
+    refused_without_id(r#"{"later":{"request_id":"r-1"},"later":{"request_id":"r-2"}}"#);
+    refused_without_id(r#"{"read":{"request_id":"r-1"},"read":{"request_id":"r-1"}}"#);
+    for line in ["[]", "", "not json", "{}"] {
+        refused_without_id(line);
+    }
+    // A request object is a JSON object; the same values in an array are refused and yield no request id.
+    for line in [
+        r#"{"read":["r-1","h","memory","k",0,10]}"#,
+        r#"{"find":["r-1","h","q",["memory"],1,10]}"#,
+        r#"{"bind":["b-1",[1],"ws","p","s",["memory"],["find"]]}"#,
+        r#"{"read":["r-1"]}"#,
+    ] {
+        refused_without_id(line);
+    }
+    refused_with_id(&find(
+        r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[["notes","n-1",4,["f"]]]"#,
+    ));
+    // An optional member is left out, never null.
+    refused_with_id(&find(
+        r#""query":"q","sources":["memory"],"limit":1,"deadline_ms":10,"candidates":null"#,
+    ));
+}
+
+#[test]
+fn a_line_that_is_not_utf8_is_refused_unread() {
+    let mut line = READ
+        .replace(r#""key":"k""#, r#""key":"k","zz":"?""#)
+        .into_bytes();
+    let mark = line.iter().position(|byte| *byte == b'?').unwrap();
+    line[mark] = 0xff;
+    assert_eq!(decode_request(&line), Err(Malformed { request_id: None }));
+}
+
+#[test]
+fn bind_refuses_what_its_fields_do_not_allow() {
+    let bind_with = |from: &str, to: &str| {
+        assert!(BIND.contains(from), "{from}");
+        BIND.replace(from, to)
+    };
+    let seventeen: Vec<String> = (1..=17).map(|n| n.to_string()).collect();
+    let refusals = [
+        bind_with("[1,2]", "[]"),
+        bind_with("[1,2]", "[0,1]"),
+        bind_with("[1,2]", "[1,1]"),
+        bind_with("[1,2]", "[1.5]"),
+        bind_with("[1,2]", "[4294967296]"),
+        bind_with("[1,2]", &format!("[{}]", seventeen.join(","))),
+        bind_with(r#""ws-7""#, r#""""#),
+        bind_with(r#""ws-7""#, &format!(r#""{}""#, "w".repeat(257))),
+        bind_with(r#""p-1""#, r#""""#),
+        bind_with(r#""p-1""#, &format!(r#""{}""#, "a".repeat(257))),
+        bind_with(r#""s-3""#, r#""""#),
+        bind_with(r#""s-3""#, &format!(r#""{}""#, "s".repeat(257))),
+        bind_with(r#"["memory"]"#, "[]"),
+        bind_with(r#"["memory"]"#, r#"["Memory"]"#),
+        bind_with(r#"["memory"]"#, r#"["memory","memory"]"#),
+        bind_with(r#"["find","read"]"#, "[]"),
+        bind_with(r#"["find","read"]"#, r#"["find","find"]"#),
+        bind_with(r#"["find","read"]"#, r#"["Find"]"#),
+        bind_with(r#"["find","read"]"#, r#"["f\u00efnd"]"#),
+        bind_with(r#"["memory"]"#, r#"["m\u00e9moire"]"#),
+        bind_with(r#"["find","read"]"#, r#"["find",""]"#),
+        bind_with(r#""s-3""#, r#""s-3","existing_project":true"#),
+        bind_with(r#""s-3""#, r#""s-3","directory":"work/app""#),
+        bind_with(r#""s-3""#, r#""s-3","directory":"/a\u0000b""#),
+        bind_with(
+            r#""s-3""#,
+            &format!(r#""s-3","directory":"/{}""#, "d".repeat(4096)),
+        ),
+        bind_with(r#""s-3""#, r#""s-3","directory":null"#),
+        bind_with(
+            r#""s-3""#,
+            r#""s-3","directory":"/w","existing_project":null"#,
+        ),
+        bind_with(r#""s-3""#, r#""s-3","project":"/w""#),
+    ];
+    for line in refusals {
+        refused_echoing(&line, "b-1");
+    }
+    decoded(&bind_with(r#""p-1""#, &format!(r#""{}""#, "a".repeat(256))));
+    decoded(&bind_with(r#""s-3""#, &format!(r#""{}""#, "s".repeat(256))));
+    decoded(&bind_with(
+        r#""ws-7""#,
+        &format!(r#""{}""#, "w".repeat(256)),
+    ));
+    decoded(&bind_with("[1,2]", "[4294967295]"));
+    let sixteen: Vec<String> = (1..=16).map(|n| n.to_string()).collect();
+    decoded(&bind_with("[1,2]", &format!("[{}]", sixteen.join(","))));
+    decoded(&bind_with(
+        r#""s-3""#,
+        &format!(r#""s-3","directory":"/{}""#, "d".repeat(4095)),
+    ));
+}
+
+#[test]
+fn bind_takes_operation_words_a_later_version_defines_and_allows_only_the_words_it_names() {
+    let line = BIND.replace(r#"["find","read"]"#, r#"["find","write"]"#);
+    let Request::Bind(bind) = decoded(&line) else {
+        panic!("a Bind line decodes as Bind")
+    };
+    assert!(bind.allows(Operation::Find));
+    assert!(!bind.allows(Operation::Read));
+    // A word that only begins or ends like an operation's word allows neither operation.
+    let near = BIND.replace(
+        r#"["find","read"]"#,
+        r#"["finder","find2","rea","read_all","unread"]"#,
+    );
+    let Request::Bind(bind) = decoded(&near) else {
+        panic!("a Bind line decodes as Bind")
+    };
+    assert!(!bind.allows(Operation::Find) && !bind.allows(Operation::Read));
+    let words = |count: usize| {
+        (0..count)
+            .map(|n| format!(r#""w{n}""#))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    for list in [
+        format!("[{}]", words(16)),
+        format!(r#"["{}"]"#, "w".repeat(64)),
+    ] {
+        decoded(&BIND.replace(r#"["find","read"]"#, &list));
+        decoded(&BIND.replace(r#"["memory"]"#, &list));
+    }
+    for list in [
+        format!("[{}]", words(17)),
+        format!(r#"["{}"]"#, "w".repeat(65)),
+    ] {
+        refused_echoing(&BIND.replace(r#"["find","read"]"#, &list), "b-1");
+        refused_echoing(&BIND.replace(r#"["memory"]"#, &list), "b-1");
+    }
+}
+
+#[test]
+fn the_request_id_is_read_past_an_unknown_deep_value_and_only_as_a_string() {
+    let deep = format!("{}0{}", "[".repeat(200), "]".repeat(200));
+    refused_with_id(&READ.replace(r#""key":"k""#, &format!(r#""key":"k","x":{deep}"#)));
+    refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":7"#));
+    refused_without_id(&READ.replace(r#""request_id":"r-1""#, r#""request_id":null"#));
+}
+
+#[test]
+fn candidates_are_bounded_and_belong_to_a_requested_source() {
+    let with = |candidates: &str| {
+        find(&format!(
+            r#""query":"q","sources":["notes"],"limit":1,"deadline_ms":10,"candidates":[{candidates}]"#
+        ))
+    };
+    let entry = |key: &str, revision: &str, fields: &str| {
+        format!(r#"{{"source":"notes","key":"{key}","revision":{revision},"fields":{fields}}}"#)
+    };
+    let many = |count: usize| {
+        (0..count)
+            .map(|key| entry(&format!("n-{key}"), "0", r#"["f"]"#))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    decoded(&with(&many(1024)));
+    refused_with_id(&with(&many(1025)));
+    decoded(&with(""));
+    refused_with_id(&with(&format!(
+        "{},{}",
+        entry("n-1", "0", r#"["f"]"#),
+        entry("n-1", "1", r#"["g"]"#)
+    )));
+    decoded(&with(&entry("n-1", "0", "[]")));
+    refused_with_id(&with(
+        &entry("n-1", "0", r#"["f"]"#).replace(r#""source":"notes""#, r#""source":"memory""#),
+    ));
+    refused_with_id(&with(
+        &entry("n-1", "0", r#"["f"]"#).replace(r#""revision":0"#, r#""revision":0,"revision":1"#),
+    ));
+    refused_with_id(&with(&entry("", "0", r#"["f"]"#)));
+    refused_with_id(&with(&entry(&"k".repeat(513), "0", r#"["f"]"#)));
+    refused_with_id(&with(&entry("n-1", "9007199254740992", r#"["f"]"#)));
+    for revision in ["-0", "1.0", "1e1"] {
+        refused_with_id(&with(&entry("n-1", revision, r#"["f"]"#)));
+    }
+    decoded(&with(&entry(
+        &"k".repeat(512),
+        "9007199254740991",
+        r#"["f"]"#,
+    )));
+    let split = format!(r#"["{}","{}"]"#, "a".repeat(2048), "b".repeat(2048));
+    decoded(&with(&entry("n-1", "0", &split)));
+    let over = format!(r#"["{}","{}"]"#, "a".repeat(2048), "b".repeat(2049));
+    refused_with_id(&with(&entry("n-1", "0", &over)));
+    let sixteen = format!("[{}]", vec![r#""f""#; 16].join(","));
+    decoded(&with(&entry("n-1", "0", &sixteen)));
+    let seventeen = format!("[{}]", vec![r#""f""#; 17].join(","));
+    refused_with_id(&with(&entry("n-1", "0", &seventeen)));
+}
+
+#[test]
+fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unread() {
+    // The padding stands before the request, so the line's last byte at the bound is the request's own.
+    let padded = |total: usize| format!("{}{READ}", " ".repeat(total - READ.len()));
+    let bound = portable_contract::MAX_LINE_BYTES;
+    assert_eq!(bound, 16_777_216);
+    let read = decoded(READ);
+    assert_eq!(
+        decode_request(padded(bound - 1).as_bytes()),
+        Ok(read.clone()),
+        "with its newline, the line holds the bound"
+    );
+    assert_eq!(
+        decode_request(format!("{}\n", padded(bound - 1)).as_bytes()),
+        Ok(read),
+        "the line may be given with its newline"
+    );
+    assert_eq!(
+        decode_request(padded(bound).as_bytes()),
+        Err(Malformed { request_id: None })
+    );
+    assert_eq!(
+        decode_request(format!("{}\n", padded(bound)).as_bytes()),
+        Err(Malformed { request_id: None })
+    );
+}
+
+#[test]
+fn the_request_id_of_each_operation_is_bounded_and_read_back() {
+    let find = find_with("1", "10", "q");
+    for line in [BIND.replace("b-1", "r-1"), find] {
+        for request_id in [String::new(), "r".repeat(129)] {
+            refused_without_id(&line.replace("r-1", &request_id));
+        }
+        for request_id in ["r".to_owned(), "r".repeat(128)] {
+            assert_eq!(
+                decoded(&line.replace("r-1", &request_id)).request_id(),
+                request_id
+            );
+        }
+    }
+}
+
+#[test]
+fn key_order_whitespace_and_escapes_carry_no_meaning_and_the_id_is_read_wherever_it_stands() {
+    let reordered = "{ \"read\" : { \"deadline_ms\" : 10 ,\t \"revision\" : 0 , \"key\" : \"k\" , \"source\" : \"memory\" , \"handle\" : \"h\" , \"request_id\" : \"r-1\" } }";
+    assert_eq!(decode_request(reordered.as_bytes()), Ok(decoded(READ)));
+    let unknown_first = r#"{"read":{"x":1,"handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10,"request_id":"r\u002d1"}}"#;
+    refused_echoing(unknown_first, "r-1");
+    let escaped_bound = format!(
+        r#"{{"read":{{"x":1,"handle":"h","source":"memory","key":"k","revision":0,"deadline_ms":10,"request_id":"{}"}}}}"#,
+        "\\u0072".repeat(128)
+    );
+    refused_echoing(&escaped_bound, &"r".repeat(128));
+    refused_without_id(&format!("{READ} {READ}"));
+    refused_without_id(&format!("{READ}x"));
+    let split = READ.replace(r#""key":"k","#, "\"key\":\"k\",\n");
+    refused_without_id(&split);
+    refused_without_id(&format!("{split}\n"));
+    refused_without_id(&format!("{READ}\n{READ}"));
+    let escaped_line_feed = READ.replace(r#""key":"k""#, r#""key":"k\nl""#);
+    let Ok(Request::Read(read)) = decode_request(escaped_line_feed.as_bytes()) else {
+        panic!("{escaped_line_feed} is refused")
+    };
+    assert_eq!(read.key, "k\nl");
+}
+
+#[test]
+fn candidates_of_two_sources_may_share_a_key_and_each_holds_its_own_field_bytes() {
+    let fields = format!(r#"["{}"]"#, "f".repeat(4096));
+    let line = find(&format!(
+        r#""query":"q","sources":["notes","tickets"],"limit":1,"deadline_ms":10,"candidates":[{{"source":"notes","key":"k","revision":0,"fields":{fields}}},{{"source":"tickets","key":"k","revision":0,"fields":{fields}}}]"#
+    ));
+    let Request::Find(find) = decoded(&line) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.candidates.map(|candidates| candidates.len()), Some(2));
+}
+
+#[test]
+fn a_false_statement_reads_as_absent_and_maps_nothing() {
+    let unmapped = decode_request(BIND.as_bytes()).unwrap();
+    let with_false = BIND.replace(r#""s-3""#, r#""s-3","existing_project":false"#);
+    assert_eq!(decode_request(with_false.as_bytes()), Ok(unmapped));
+    let directory = BIND.replace(r#""s-3""#, r#""s-3","directory":"/w""#);
+    let directory_and_false = BIND.replace(
+        r#""s-3""#,
+        r#""s-3","directory":"/w","existing_project":false"#,
+    );
+    let Ok(Request::Bind(bind)) = decode_request(directory_and_false.as_bytes()) else {
+        panic!("{directory_and_false} is refused")
+    };
+    assert!(!bind.existing_project);
+    assert_eq!(Request::Bind(bind), decoded(&directory));
+    refused_echoing(
+        &BIND.replace(
+            r#""s-3""#,
+            r#""s-3","existing_project":false,"existing_project":false"#,
+        ),
+        "b-1",
+    );
+}
+
+#[test]
+fn an_escape_of_a_surrogate_outside_a_pair_is_no_text() {
+    let Request::Find(find) = decoded(&find_with("1", "10", r"\ud83d\ude00")) else {
+        panic!("a Find line decodes as Find")
+    };
+    assert_eq!(find.query, "\u{1f600}");
+    assert_eq!(find.query.len(), 4);
+    let pairs = r"\ud83d\ude00".repeat(1024);
+    decoded(&find_with("1", "10", &pairs));
+    refused_with_id(&find_with("1", "10", &format!("{pairs}q")));
+    // In a value the id is still read; in the id or in a member name of either object it is not.
+    refused_with_id(&find_with("1", "10", r"q\ud800"));
+    refused_with_id(&find_with("1", "10", r"\ude00q"));
+    refused_without_id(&READ.replace("r-1", r"r-1\ud800"));
+    refused_without_id(&READ.replace(r#""key":"k""#, r#""key":"k","x\ud800":1"#));
+    refused_without_id(&READ.replace(r#"{"read":"#, r#"{"re\ud800ad":"#));
+}
+
+#[test]
+fn white_space_and_a_carriage_return_before_the_line_feed_are_allowed() {
+    // Each variant decodes to the plain line's request: a decoder that refuses them all fails here.
+    let read = decoded(READ);
+    for line in [
+        format!("{READ}\r\n"),
+        format!("{READ} \t\n"),
+        format!("{READ}\r"),
+    ] {
+        assert_eq!(
+            decode_request(line.as_bytes()),
+            Ok(read.clone()),
+            "{line:?}"
+        );
+    }
+}

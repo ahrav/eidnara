@@ -1,0 +1,729 @@
+//! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
+//! the contract's rules, closely enough for the sample cases. The keys, handles and revisions it issues are
+//! recorded, so a test can show that no case file holds one.
+
+use std::collections::HashMap;
+
+use portable_conformance::{
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored, UNWRITTEN_KEY,
+};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, Operation, Provenance,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
+    choose_version, decode_request,
+};
+
+pub const BUILD: &str = "stub-build-1";
+
+/// The capabilities the stub lists on an accepted Bind, given the Bind's zero-based index among the run's
+/// accepted Binds.
+pub type Listing = fn(usize) -> Vec<Capability>;
+
+/// Find and Read on `memory`, and nothing on the derived source.
+pub fn memory_only(_bind: usize) -> Vec<Capability> {
+    vec![capability("memory")]
+}
+
+pub fn capability(source: &str) -> Capability {
+    Capability {
+        source: source.into(),
+        operations: vec![Operation::Find, Operation::Read],
+        candidates: false,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Leaky,
+    LeakyReads,
+    Unbounded,
+    WrongId,
+    WrongFindId,
+    WrongReadId,
+    Reversed,
+    OverLimit,
+    ResultsAhead,
+    ResultOutOfBounds,
+    ForeignResult,
+    DropsReports,
+    FindsRetired,
+    ResultsWhenLost,
+    CompleteWhenLost,
+    CurrentWhenBehind,
+    ServesMalformedFind,
+    RefusesFind,
+    MisjudgesCandidates,
+    OtherFindRefusal,
+    SwapsReports,
+    PartialWhenCut,
+    AnyRevision,
+    ContentAtOtherRevision,
+    WrongSummary,
+    WrongLineage,
+    WrongSourceKind,
+    ForeignScope,
+    ChangedAhead,
+    ChangedOtherKey,
+    ChangedSentPair,
+    LongChangedKey,
+    LongLineage,
+    LongSourceKind,
+    DeniesMissing,
+    MissingWhenLost,
+    ServesMalformedRead,
+    RefusesRead,
+    ForgetsOnClose,
+    UnofferedVersion,
+    BindsLowest,
+    WrongPrincipal,
+    WrongWorkspace,
+    ServesClosed,
+    /// No fault: a handle, each key and the served versions of a refusal at the most the contract allows.
+    AtBounds,
+    EmptyKey,
+    EmptyHandle,
+    LongHandle,
+    UnlistedVersions,
+    OverlappingVersions,
+    ZeroVersion,
+    EmptyVersions,
+    VersionsOnRefusal,
+    BindsTwice,
+    OtherRefusal,
+    RefusesBinds,
+    Rekeys,
+    KeepsRevision,
+    SharedKey,
+    StoresNoPair,
+    RevisionOutOfBounds,
+    LongKey,
+    LongScope,
+    StopsAtLimit,
+    ContentAhead,
+    ReusesRevision,
+    RevisionAtMax,
+    MiscasedSource,
+    RepeatsResult,
+    UnknownGap,
+    IgnoresGrant,
+    DeniesGranted,
+    DropsRefusalIds,
+}
+
+pub struct Stub {
+    listing: Listing,
+    binds: usize,
+    pub calls: usize,
+    /// The call of the interface that fails, by its name.
+    pub fails: Option<&'static str>,
+    pub fault: Option<Fault>,
+    pub root: String,
+    /// The versions the stub serves.
+    pub served: Vec<u32>,
+    pub unwritten_keys: bool,
+    pub issued_keys: Vec<String>,
+    pub issued_handles: Vec<String>,
+    pub issued_revisions: Vec<u64>,
+    pub received_ids: Vec<String>,
+    pub received_handles: Vec<String>,
+    scan_bound: Option<u32>,
+    scopes: HashMap<String, String>,
+    rows: Vec<Row>,
+    gateways: HashMap<String, Binding>,
+    unavailable: bool,
+    behind: Option<String>,
+    unresolved: Vec<String>,
+}
+
+struct Row {
+    scope: String,
+    key: String,
+    revision: u64,
+    put_revision: u64,
+    memory: Memory,
+    live: bool,
+}
+
+struct Binding {
+    handle: String,
+    scope: String,
+    request: BindRequest,
+    listed: Vec<Capability>,
+}
+
+impl Stub {
+    pub fn new(listing: Listing) -> Self {
+        Self {
+            listing,
+            binds: 0,
+            calls: 0,
+            fails: None,
+            fault: None,
+            root: "/stub/root".into(),
+            served: SERVED_VERSIONS.to_vec(),
+            unwritten_keys: false,
+            issued_keys: Vec::new(),
+            issued_handles: Vec::new(),
+            issued_revisions: Vec::new(),
+            received_ids: Vec::new(),
+            received_handles: Vec::new(),
+            scan_bound: None,
+            scopes: HashMap::new(),
+            rows: Vec::new(),
+            gateways: HashMap::new(),
+            unavailable: false,
+            behind: None,
+            unresolved: Vec::new(),
+        }
+    }
+
+    fn is(&self, fault: Fault) -> bool {
+        self.fault == Some(fault)
+    }
+
+    fn called(&mut self, call: &'static str) -> Result<(), ProviderError> {
+        self.calls += 1;
+        if self.fails == Some(call) {
+            return Err(ProviderError(format!("the stub's {call} broke")));
+        }
+        Ok(())
+    }
+
+    fn revision(&mut self) -> u64 {
+        let revision = if self.is(Fault::RevisionOutOfBounds) {
+            MAX_REVISION + 1
+        } else if self.is(Fault::RevisionAtMax) {
+            MAX_REVISION - self.issued_revisions.len() as u64
+        } else {
+            7001 + 13 * self.issued_revisions.len() as u64
+        };
+        self.issued_revisions.push(revision);
+        revision
+    }
+
+    fn key(&mut self) -> String {
+        let key = match self.issued_keys.len() {
+            _ if self.is(Fault::LongKey) => "k".repeat(513),
+            _ if self.is(Fault::EmptyKey) => String::new(),
+            n if self.is(Fault::AtBounds) => format!("{n:k>512}"),
+            0 if self.unwritten_keys => UNWRITTEN_KEY.to_owned(),
+            n if self.unwritten_keys => format!("{UNWRITTEN_KEY}-{n}"),
+            n => format!("stub-key-{n}"),
+        };
+        self.issued_keys.push(key.clone());
+        key
+    }
+
+    fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
+        self.rows
+            .iter_mut()
+            .find(|row| row.key == key && row.revision == revision)
+            .ok_or_else(|| ProviderError(format!("no row holds {key:?} at revision {revision}")))
+    }
+
+    fn receive(&mut self, sent_id: &str, line: &[u8], wrong: bool) -> (Option<String>, bool) {
+        self.received_ids.push(sent_id.to_owned());
+        let (id, malformed) = match decode_request(line) {
+            Ok(request) => (Some(request.request_id().to_owned()), false),
+            Err(Malformed { request_id }) => (request_id, true),
+        };
+        if wrong || self.is(Fault::WrongId) {
+            (id.map(|id| format!("{id}-other")), malformed)
+        } else {
+            (id, malformed)
+        }
+    }
+
+    fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
+        self.gateways.get(gateway).filter(|binding| {
+            (binding.handle == handle || self.is(Fault::ServesClosed))
+                && (binding.request.allows(operation) || self.is(Fault::IgnoresGrant))
+                && !self.is(Fault::DeniesGranted)
+        })
+    }
+}
+
+impl Binding {
+    fn serves(&self, source: &str, operation: Operation) -> bool {
+        self.request.sources.iter().any(|allowed| allowed == source)
+            && self.listed.iter().any(|capability| {
+                capability.source == source && capability.operations.contains(&operation)
+            })
+    }
+}
+
+fn pick(wrong_one: bool, wrong: &str, right: &str) -> String {
+    if wrong_one { wrong } else { right }.to_owned()
+}
+
+fn scope_of(workspace: &str, directory: Option<&String>, existing_project: bool) -> String {
+    match directory {
+        Some(directory) if existing_project => format!("project {directory}"),
+        _ => format!("workspace {workspace}"),
+    }
+}
+
+impl Provider for Stub {
+    fn build_identity(&self) -> String {
+        BUILD.into()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.called("open")?;
+        self.scan_bound = scan_bound;
+        self.scopes.clear();
+        self.rows.clear();
+        self.gateways.clear();
+        self.unresolved.clear();
+        self.unavailable = false;
+        self.behind = None;
+        Ok(Opened {
+            root: self.root.clone(),
+        })
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        match statement {
+            Statement::Workspace {
+                workspace,
+                directory,
+                existing_project,
+                resolves,
+            } => {
+                self.called("workspace")?;
+                if !resolves {
+                    self.unresolved.extend(directory.clone());
+                }
+                let scope = scope_of(workspace, directory.as_ref(), *existing_project);
+                self.scopes.insert(workspace.clone(), scope);
+                Ok(None)
+            }
+            Statement::Put { workspace, memory } => {
+                self.called("put")?;
+                let key = match self.rows.first() {
+                    Some(first) if self.is(Fault::SharedKey) => first.key.clone(),
+                    _ => self.key(),
+                };
+                let revision = self.revision();
+                self.rows.push(Row {
+                    scope: self.scopes[workspace].clone(),
+                    key: key.clone(),
+                    revision,
+                    put_revision: revision,
+                    memory: memory.clone(),
+                    live: true,
+                });
+                Ok((!self.is(Fault::StoresNoPair)).then_some(Stored { key, revision }))
+            }
+            Statement::Correct {
+                key,
+                revision: held,
+                summary,
+                rationale,
+            } => {
+                self.called("correct")?;
+                self.row(key, *held)?;
+                let rekeys = self.is(Fault::Rekeys);
+                let put_revision = self.row(key, *held)?.put_revision;
+                let revision = match self.fault {
+                    Some(Fault::KeepsRevision) => *held,
+                    Some(Fault::ReusesRevision) if put_revision != *held => put_revision,
+                    _ => self.revision(),
+                };
+                let row = self.row(key, *held)?;
+                row.revision = revision;
+                row.memory.content.summary.clone_from(summary);
+                row.memory.content.rationale.clone_from(rationale);
+                if rekeys {
+                    row.key = format!("{key}-rekeyed");
+                }
+                Ok(Some(Stored {
+                    key: row.key.clone(),
+                    revision,
+                }))
+            }
+            Statement::Retire { key, revision } => {
+                self.called("retire")?;
+                self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+        }
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.called("set_store")?;
+        match state {
+            StoreState::Unavailable => self.unavailable = true,
+            StoreState::Behind { source } => self.behind = Some(source.clone()),
+        }
+        Ok(())
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        self.called("bind")?;
+        let request = &sent.request;
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), false);
+        let answer = |body| BindAnswer {
+            request_id: request_id.clone(),
+            body,
+        };
+        let refused = |refusal, versions| answer(BindBody::Refused { refusal, versions });
+        if malformed {
+            return Ok(refused(Refusal::MalformedRequest, None));
+        }
+        if self.gateways.contains_key(gateway) && !self.is(Fault::BindsTwice) {
+            if self.is(Fault::OtherRefusal) {
+                return Ok(refused(Refusal::DaemonUnreachable, None));
+            }
+            let versions = self.is(Fault::VersionsOnRefusal).then(|| vec![999_999]);
+            return Ok(refused(Refusal::AlreadyBound, versions));
+        }
+        if self.is(Fault::RefusesBinds) {
+            return Ok(refused(Refusal::DaemonUnreachable, None));
+        }
+        let shared = (request.versions.iter()).filter(|version| self.served.contains(version));
+        let chosen = match self.fault {
+            Some(Fault::BindsLowest) => shared.min().copied(),
+            _ => choose_version(&request.versions, &self.served),
+        };
+        let Some(version) = chosen else {
+            let served = match self.fault {
+                Some(Fault::UnlistedVersions) => None,
+                Some(Fault::OverlappingVersions) => Some(request.versions.clone()),
+                Some(Fault::ZeroVersion) => Some(vec![0]),
+                Some(Fault::EmptyVersions) => Some(vec![]),
+                Some(Fault::AtBounds) => Some(std::iter::once(1).chain(101..=115).collect()),
+                _ => Some(self.served.clone()),
+            };
+            return Ok(refused(Refusal::UnsupportedVersion, served));
+        };
+        let mapped = request.existing_project;
+        if mapped
+            && request
+                .directory
+                .as_ref()
+                .is_some_and(|d| self.unresolved.contains(d))
+        {
+            return Ok(refused(Refusal::DirectoryUnresolved, None));
+        }
+        let handle = match self.fault {
+            Some(Fault::EmptyHandle) => String::new(),
+            Some(Fault::LongHandle) => "h".repeat(129),
+            Some(Fault::AtBounds) => format!("{:h>128}", self.issued_handles.len()),
+            _ => format!("stub-handle-{}", self.issued_handles.len()),
+        };
+        self.issued_handles.push(handle.clone());
+        let mut listed = (self.listing)(self.binds);
+        if self.is(Fault::MiscasedSource) {
+            listed.push(capability("Memory"));
+        }
+        self.binds += 1;
+        let binding = Binding {
+            handle: handle.clone(),
+            scope: scope_of(&request.workspace, request.directory.as_ref(), mapped),
+            request: request.clone(),
+            listed: listed.clone(),
+        };
+        self.gateways.insert(gateway.into(), binding);
+        let principal = match self.fault {
+            Some(Fault::WrongPrincipal) => "another".into(),
+            Some(Fault::LongScope) => "p".repeat(257),
+            _ => request.principal.clone(),
+        };
+        Ok(answer(BindBody::Bound {
+            version: version + u32::from(self.is(Fault::UnofferedVersion)),
+            handle,
+            capabilities: listed,
+            scope: BindingScope {
+                workspace: pick(
+                    self.is(Fault::WrongWorkspace),
+                    "another",
+                    &request.workspace,
+                ),
+                principal,
+            },
+        }))
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        self.called("find")?;
+        let request = &sent.request;
+        self.received_handles.push(request.handle.clone());
+        let wrong = self.is(Fault::WrongFindId);
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
+        let answer = |body| FindAnswer {
+            request_id: request_id.clone(),
+            body,
+        };
+        let listed = (self.listing)(0);
+        let takes = |source: &String| (listed.iter()).any(|c| c.source == *source && c.candidates);
+        let passes = request.candidates.as_ref().is_none_or(|candidates| {
+            request.sources.iter().any(takes) && candidates.iter().all(|entry| takes(&entry.source))
+        });
+        let misjudged = request.candidates.is_some() && self.is(Fault::MisjudgesCandidates);
+        if (malformed && !self.is(Fault::ServesMalformedFind))
+            || passes == misjudged
+            || self.is(Fault::RefusesFind)
+        {
+            let refusal = if self.is(Fault::OtherFindRefusal) {
+                Refusal::AlreadyBound
+            } else {
+                Refusal::MalformedRequest
+            };
+            let request_id = request_id.filter(|_| !self.is(Fault::DropsRefusalIds));
+            let body = FindBody::Refused { refusal };
+            return Ok(FindAnswer { request_id, body });
+        }
+        let binding = self.binding(gateway, &request.handle, Operation::Find);
+        let terms: Vec<&str> = request.query.split_whitespace().collect();
+        let mut ranked = Vec::new();
+        let mut sources = Vec::new();
+        for source in &request.sources {
+            let coverage = match (binding, &request.candidates) {
+                (Some(binding), Some(candidates))
+                    if takes(source) && binding.serves(source, Operation::Find) =>
+                {
+                    let own = candidates.iter().filter(|entry| entry.source == *source);
+                    for (number, entry) in own.enumerate() {
+                        let matches =
+                            |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
+                        let (key, revision) = (entry.key.clone(), entry.revision);
+                        let (source, label) = (source.clone(), None);
+                        let result = FindResult {
+                            source,
+                            key,
+                            revision,
+                            label,
+                        };
+                        ranked.push((terms.iter().filter(matches).count(), number, result));
+                    }
+                    ranked.retain(|(matched, _, _)| *matched > 0);
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
+                (Some(binding), _) if binding.serves(source, Operation::Find) => {
+                    self.scan(binding, source, &terms, request.limit as usize, &mut ranked)
+                }
+                _ => Coverage::Denied,
+            };
+            let source = source.clone();
+            sources.push(SourceReport { source, coverage });
+        }
+        ranked
+            .sort_by_key(|&(matched, row, _)| (std::cmp::Reverse(matched), std::cmp::Reverse(row)));
+        if self.is(Fault::Reversed) {
+            ranked.reverse();
+        }
+        if self.is(Fault::SwapsReports) {
+            sources.reverse();
+        }
+        if self.is(Fault::PartialWhenCut) && ranked.len() > request.limit as usize {
+            let (gap, freshness) = (Gap::ScanBound, Freshness::Current);
+            sources[0].coverage = Coverage::Partial { gap, freshness };
+        }
+        let limit = if self.is(Fault::OverLimit) {
+            usize::MAX
+        } else {
+            request.limit as usize
+        };
+        let mut results: Vec<FindResult> = ranked
+            .into_iter()
+            .map(|(_, _, result)| result)
+            .take(limit)
+            .collect();
+        if let ([first, .., last], Some(Fault::RepeatsResult)) = (&mut results[..], self.fault) {
+            last.clone_from(first);
+        }
+        if let Some(first) = results.first_mut() {
+            match self.fault {
+                Some(Fault::ForeignResult) => first.source = "elsewhere".into(),
+                Some(Fault::ResultOutOfBounds) => first.revision = MAX_REVISION + 1,
+                _ => {}
+            }
+        }
+        if self.is(Fault::DropsReports) {
+            sources.clear();
+        }
+        Ok(answer(FindBody::Found { results, sources }))
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        self.called("read")?;
+        let request = &sent.request;
+        self.received_handles.push(request.handle.clone());
+        let wrong = self.is(Fault::WrongReadId);
+        let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
+        let answer = |body| ReadAnswer {
+            request_id: request_id.clone(),
+            body,
+        };
+        if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
+            let refusal = Refusal::MalformedRequest;
+            return Ok(answer(ReadBody::Refused { refusal }));
+        }
+        let binding = self
+            .binding(gateway, &request.handle, Operation::Read)
+            .filter(|binding| binding.serves(&request.source, Operation::Read));
+        let outcome = match binding {
+            None => ReadOutcome::Denied,
+            Some(_) if self.unavailable && self.is(Fault::MissingWhenLost) => ReadOutcome::Missing,
+            Some(_) if self.unavailable => ReadOutcome::Unavailable,
+            Some(binding) => {
+                let row = self.rows.iter().find(|row| {
+                    row.key == request.key
+                        && (self.is(Fault::LeakyReads) || row.scope == binding.scope)
+                        && row.live
+                });
+                match row {
+                    None if self.is(Fault::DeniesMissing) => ReadOutcome::Denied,
+                    None => ReadOutcome::Missing,
+                    Some(row)
+                        if row.revision != request.revision
+                            && !self.is(Fault::AnyRevision)
+                            && !(self.is(Fault::ContentAhead)
+                                && request.revision > row.revision) =>
+                    {
+                        self.changed(row)
+                    }
+                    Some(_) if self.is(Fault::ChangedSentPair) => ReadOutcome::Changed {
+                        key: request.key.clone(),
+                        revision: request.revision,
+                    },
+                    Some(row) => self.content(request.revision, row),
+                }
+            }
+        };
+        Ok(answer(ReadBody::Answered(outcome)))
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.called("close")?;
+        if !self.is(Fault::ServesClosed) {
+            self.gateways.remove(gateway);
+        }
+        if self.is(Fault::ForgetsOnClose) {
+            self.rows.clear();
+        }
+        Ok(())
+    }
+}
+
+impl Stub {
+    fn changed(&self, row: &Row) -> ReadOutcome {
+        let key = if self.is(Fault::ChangedOtherKey) {
+            format!("{}-other", row.key)
+        } else if self.is(Fault::LongChangedKey) {
+            "k".repeat(513)
+        } else {
+            row.key.clone()
+        };
+        let revision = row.revision + u64::from(self.is(Fault::ChangedAhead));
+        ReadOutcome::Changed { key, revision }
+    }
+
+    fn content(&self, revision: u64, row: &Row) -> ReadOutcome {
+        let mut content = row.memory.content.clone();
+        if self.is(Fault::WrongSummary) {
+            content.summary = "another".into();
+        }
+        let long = "l".repeat(4097);
+        let pick = |fault, wrong: &str, right: &str| pick(self.is(fault), wrong, right);
+        let lineage = pick(Fault::WrongLineage, "another", &row.memory.lineage);
+        let source_kind = pick(Fault::WrongSourceKind, "another", &row.memory.writer);
+        ReadOutcome::Content {
+            revision: revision + u64::from(self.is(Fault::ContentAtOtherRevision)),
+            content,
+            provenance: Provenance {
+                source_kind: pick(Fault::LongSourceKind, &long, &source_kind),
+                lineage: pick(Fault::LongLineage, &long, &lineage),
+                label: None,
+                scope: if self.is(Fault::ForeignScope) {
+                    Scope::Unrecognized
+                } else {
+                    Scope::Workspace
+                },
+            },
+        }
+    }
+
+    fn scan(
+        &self,
+        binding: &Binding,
+        source: &str,
+        terms: &[&str],
+        limit: usize,
+        ranked: &mut Vec<(usize, usize, FindResult)>,
+    ) -> Coverage {
+        let freshness =
+            if self.behind.as_deref() == Some(source) && !self.is(Fault::CurrentWhenBehind) {
+                Freshness::Stale
+            } else {
+                Freshness::Current
+            };
+        if terms.is_empty() {
+            return Coverage::Complete { freshness };
+        }
+        if self.unavailable && self.is(Fault::CompleteWhenLost) {
+            return Coverage::Complete { freshness };
+        }
+        if self.unavailable && !self.is(Fault::ResultsWhenLost) {
+            return Coverage::Unavailable;
+        }
+        let visible: Vec<(usize, &Row)> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                (self.is(Fault::Leaky) || row.scope == binding.scope)
+                    && (row.live || self.is(Fault::FindsRetired))
+            })
+            .collect();
+        let bound = match self.scan_bound {
+            Some(bound) if !self.is(Fault::Unbounded) => (bound as usize).min(visible.len()),
+            _ => visible.len(),
+        };
+        for &(number, row) in &visible[..bound] {
+            if self.is(Fault::StopsAtLimit) && ranked.len() >= limit {
+                break;
+            }
+            let matched = terms
+                .iter()
+                .filter(|term| row.memory.content.summary.contains(*term))
+                .count();
+            if matched > 0 {
+                let result = FindResult {
+                    source: source.into(),
+                    key: row.key.clone(),
+                    revision: row.revision + u64::from(self.is(Fault::ResultsAhead)),
+                    label: None,
+                };
+                ranked.push((matched, number, result));
+            }
+        }
+        if self.unavailable {
+            Coverage::Unavailable
+        } else if bound < visible.len() {
+            let gap = if self.is(Fault::UnknownGap) {
+                Gap::Unrecognized
+            } else {
+                Gap::ScanBound
+            };
+            Coverage::Partial { gap, freshness }
+        } else {
+            Coverage::Complete { freshness }
+        }
+    }
+}

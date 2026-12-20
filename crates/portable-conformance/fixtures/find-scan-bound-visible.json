@@ -1,0 +1,18 @@
+{
+  "name": "the scan bound counts only the records the binding may see",
+  "capability": {"source": "memory", "operation": "find"},
+  "scan_bound": 2,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "theirs-one", "workspace": "b", "category": "DECISION", "summary": "tango", "rationale": "another workspace's memory that holds the term", "writer": "agent:pi", "lineage": "theirs-one"}},
+    {"put": {"memory": "theirs-two", "workspace": "b", "category": "DECISION", "summary": "tango", "rationale": "another workspace's memory that holds the term", "writer": "agent:pi", "lineage": "theirs-two"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory of the binding that is retired", "writer": "agent:pi", "lineage": "gone"}},
+    {"put": {"memory": "gone-two", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a second memory of the binding that is retired", "writer": "agent:pi", "lineage": "gone-two"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "the one memory the binding may see", "writer": "agent:opencode", "lineage": "kept"}},
+    {"retire": {"memory": "gone"}},
+    {"retire": {"memory": "gone-two"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "tango", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["gone", "gone-two"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}
