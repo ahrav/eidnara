@@ -8,9 +8,13 @@
 //! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
 //! [`fixtures_dir`], the cases of the release, from statements it holds in memory.
 //!
-//! A case that names a capability is classed by the first accepted Bind answer of that case: it is not served
-//! exactly when that answer's capabilities do not list the capability. A run in which another Bind answer lists
-//! the capability of a case that was not served fails.
+//! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
+//! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
+//! refused or that source `denied`. The first accepted Bind answer of the case classes it: the case is not
+//! served exactly when that answer's capabilities lack one it needs. A run fails when one of its Bind answers
+//! lists a capability that a case not served lacked.
+
+#![forbid(unsafe_code)]
 
 mod case;
 mod provider;
@@ -34,6 +38,9 @@ pub use suite::{
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].
+///
+/// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built; the directory may be
+/// absent (`the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads`).
 #[must_use]
 pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")

@@ -18,8 +18,9 @@ use portable_contract::{
     choose_version, decode_request, expired, query_terms, rank,
 };
 
+use crate::case::MEMORY_SOURCE;
 use crate::provider::{
-    MEMORY_SOURCE, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the workspace's memory that Find searches. While a case holds the
