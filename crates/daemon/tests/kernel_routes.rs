@@ -7418,11 +7418,24 @@ async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
 
 /// The project's own scope with a term whose stored dimension is not UTF-8 fails the project's page closed. The
 /// read by the scope's commits cannot find the scope's rows by that term, so without the route's check of the
-/// project's own scope the page would answer `available` with no rows.
+/// project's own scope the page would answer `available` with the row of the alternate scope that also names the
+/// project; a check that ran only for an empty page would serve that row as well.
 #[tokio::test]
 async fn an_undecodable_dimension_of_the_projects_own_scope_fails_its_page() {
     let daemon = project_beside_a_branch_scoped_decision().await;
     let scope_id = daemon.project_scope_id().await;
+    commit_alias_scoped_decision(&daemon, 20);
+    let healthy = daemon.read("explicit_search", None).await;
+    assert_state(&healthy, "available", None);
+    assert_eq!(
+        served_order(&healthy),
+        [
+            "store-decision-object-20",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
     let changed = core_connection(&daemon)
         .execute(
             "UPDATE scope_term SET dimension=CAST(x'70726f6a656374ff' AS TEXT)
