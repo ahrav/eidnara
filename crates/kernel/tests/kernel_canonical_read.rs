@@ -1051,11 +1051,11 @@ use wal_recovery_lock::WalRecoveryLock;
 /// R4: a live read on the limited reader is not refused at a transient SQLite lock. The limited reader's busy
 /// timeout is zero, so its snapshot's first statement, the one that takes the read lock, is tried again under the
 /// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot, the budgeted
-/// outbox lag and the snapshot's tip each answer what they answer alone once the lock goes; each, with its budget
-/// raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy timeout of five
-/// seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first statement once
-/// answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its raised budget when
-/// the busy timeout ends.
+/// outbox lag, the snapshot's tip and a scope's terms each answer what they answer alone once the lock goes; each,
+/// with its budget raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy
+/// timeout of five seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first
+/// statement once answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its
+/// raised budget when the busy timeout ends.
 #[cfg(unix)]
 #[test]
 fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budget() {
@@ -1073,6 +1073,21 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
     store
         .commit(intent("projector"), |envelope| {
             envelope.register_outbox_consumer("projector", 1)?;
+            envelope.insert_scope(kernel::ScopeSpec {
+                scope_id: "scope".to_string(),
+                object_id: "scope-object".to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![kernel::ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some("eidnara".to_string()),
+                    ..Default::default()
+                }],
+            })?;
             Ok(String::new())
         })
         .unwrap();
@@ -1123,6 +1138,11 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             .snapshot_tip_within_budget(budget)
             .map(|tip| vec![tip.to_string()])
     };
+    let scope_terms = |budget: &EvalBudget| {
+        store
+            .scope_terms_within_budget("scope", budget)
+            .map(|terms| vec![format!("{terms:?}")])
+    };
     let plain_chunk = store
         .visible_chunk_as_of_in_scope(surface, tip, None, ROWS, u64::MAX, None, None, None)
         .unwrap();
@@ -1135,13 +1155,19 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
         .1;
     let plain_lag = store.outbox_lag_excluding(1, &[]).unwrap();
     assert_eq!(plain_lag.consumer_count, 1);
+    let plain_scope_terms = Some(store.scope_terms("scope").unwrap());
     type Read<'a> = &'a dyn Fn(&EvalBudget) -> Result<Vec<String>, KernelError>;
-    let reads: [(&str, Read<'_>, Vec<String>); 5] = [
+    let reads: [(&str, Read<'_>, Vec<String>); 6] = [
         ("chunk", &chunk, object_ids(visible_rows(&plain_chunk.rows))),
         ("by ids", &by_ids, object_ids(plain_by_ids.rows)),
         ("lookup", &lookup, plain_lookup),
         ("lag", &lag, vec![format!("{plain_lag:?}")]),
         ("tip", &newest, vec![tip.to_string()]),
+        (
+            "scope terms",
+            &scope_terms,
+            vec![format!("{plain_scope_terms:?}")],
+        ),
     ];
     for (name, _, alone) in &reads[..3] {
         assert_eq!(alone.len(), ROWS, "{name}");
