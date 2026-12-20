@@ -265,9 +265,8 @@ fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     T::deserialize(deserializer).map(Some)
 }
 
-/// Decodes a list of at most `MOST` entries, and ends the decode at the first entry past them: that entry is
-/// decoded and dropped, so a line of many entries keeps no more than `MOST`. The refusal is the one the range check
-/// gives such a list.
+/// The decoder consumes the first excess entry as [`IgnoredAny`] and rejects the list, limiting `T` deserialization
+/// to `MOST` entries.
 fn bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Vec<T>, D::Error> {
@@ -282,13 +281,16 @@ fn bounded<'de, const MOST: usize, D: Deserializer<'de>, T: Deserialize<'de>>(
 
         fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<T>, A::Error> {
             let mut entries = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(MOST));
-            while let Some(entry) = seq.next_element()? {
-                if entries.len() == MOST {
-                    return Err(A::Error::custom("a list past its bound"));
+            while entries.len() < MOST {
+                match seq.next_element()? {
+                    Some(entry) => entries.push(entry),
+                    None => return Ok(entries),
                 }
-                entries.push(entry);
             }
-            Ok(entries)
+            match seq.next_element::<IgnoredAny>()? {
+                Some(_) => Err(A::Error::custom("a list past its bound")),
+                None => Ok(entries),
+            }
         }
     }
 

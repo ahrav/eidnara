@@ -763,6 +763,13 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
         let entries = |count: usize| (0..count).map(entry).collect::<Vec<_>>().join(",");
         decoded(&line(&entries(limit)));
         refused_with_id(&line(&entries(limit + 1)));
+        // Derived deserialization enforces each list's bound.
+        assert!(serde_json::from_str::<Request>(&line(&entries(limit))).is_ok());
+        assert!(
+            serde_json::from_str::<Request>(&line(&entries(limit + 1))).is_err(),
+            "the derive refuses {} entries",
+            limit + 1
+        );
         // The first entry again and again: the line stays some megabytes, below the line bound.
         let first = entry(0);
         let many = line(&vec![first.as_str(); 4_000_000 / (first.len() + 1)].join(","));
@@ -776,15 +783,28 @@ fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
             "a refused decode of {} bytes allocated {bytes}",
             many.len()
         );
-        // A line of two entries past the bound ends its decode where the long line does: at the first entry past
-        // the bound, with an entry behind it. So the two allocate the same. A cap above the bound ends the shorter
-        // line's decode at its last entry, with no entry behind it, or decodes its list whole, and fails here, as
-        // does a larger bound of another list; a smaller bound fails the decode at the limit above.
+        // Both inputs have a trailing entry after the first excess entry, where `decode_request` stops.
         let past = line(&vec![first.as_str(); limit + 2].join(","));
         let (one_past, _) = allocated(|| decode_request(past.as_bytes()));
         assert_eq!(
             bytes, one_past,
             "the decode stopped at the first entry past {limit}"
         );
+        // `decode_request` allocates the same number of bytes whether the first excess entry is a 1-byte or 1-MiB
+        // string.
+        let held = |text: &str| {
+            let prefix = vec![first.as_str(); limit].join(",");
+            line(&format!("{prefix},\"{text}\",{first}"))
+        };
+        let (small, large) = (held("x"), held(&"x".repeat(1 << 20)));
+        let (small_bytes, small_answer) = allocated(|| decode_request(small.as_bytes()));
+        let (large_bytes, large_answer) = allocated(|| decode_request(large.as_bytes()));
+        for answer in [small_answer, large_answer] {
+            assert_eq!(
+                answer.map_err(|refusal| refusal.request_id),
+                Err(Some("r-1".to_owned()))
+            );
+        }
+        assert_eq!(small_bytes, large_bytes, "the entry past {limit} was built");
     }
 }
