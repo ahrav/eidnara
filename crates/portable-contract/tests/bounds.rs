@@ -42,8 +42,9 @@ fn grouped(number: u64) -> String {
     text
 }
 
-/// How many rows of the document's tables give `field` a bounds cell that states `bound`: the row's first cell names
-/// the field, and its third, the bounds, is `bound` or begins with it and goes on past a space or a `:`, `;` or `,`.
+/// `stated` counts rows whose first cell names `field` and whose third cell starts with `bound`. The match ends at the
+/// cell boundary or before a space, `:`, `;`, or `, `, so a comma-grouped number such as `1 to 32,000` does not match
+/// `1 to 32`.
 fn stated(document: &str, field: &str, bound: &str) -> usize {
     let name = format!("`{field}`");
     document
@@ -55,8 +56,9 @@ fn stated(document: &str, field: &str, bound: &str) -> usize {
             };
             let rest = third.strip_prefix(bound);
             first == name
-                && rest
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', ':', ';', ',']))
+                && rest.is_some_and(|rest| {
+                    rest.is_empty() || rest.starts_with([' ', ':', ';']) || rest.starts_with(", ")
+                })
         })
         .count()
 }
@@ -139,11 +141,18 @@ fn the_document_states_each_bound_with_the_constants_value() {
     for other in [
         "| `limit` | integer | 1 to 33 | yes |",
         "| `limit` | integer | 1 to 320 | yes |",
+        "| `limit` | integer | 1 to 32,000 | yes |",
         "| `limit` | 1 to 32 | 1 to 33 | yes |",
         "| `limit` | integer | 0 to 32, as 1 to 32 | yes |",
     ] {
         assert_eq!(stated(other, "limit", "1 to 32"), 0, "{other}");
     }
+    let deadline = "| `deadline_ms` | integer | 1 to 5,000,000 | yes |";
+    assert_eq!(
+        stated(deadline, "deadline_ms", "1 to 5,000"),
+        0,
+        "{deadline}"
+    );
     let narrowed = document.replace("below 2^32", "below 2^31");
     assert_eq!(
         stated(&narrowed, "versions", &ceiling),
