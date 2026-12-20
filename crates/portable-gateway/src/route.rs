@@ -47,17 +47,18 @@ pub enum CallFailed {
     Unanswered,
 }
 
-/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a
-/// route it closes, the internal client's for a connection it retired or a route no longer live, and every code the
-/// client settles a connection's pending calls with when it retires or closes the connection (the codes its
-/// `retire` and `settle_all` are called with). The client's `writer_queue_full` stands among them: the client
-/// reports a writer channel that has closed under that code too, and the gateway works one request at a time, so
-/// the writer's queue is full only where the writer has ended or the daemon reads nothing, and neither serves a
-/// further call. A code this list lacks reads as a standing connection, so a test holds the list to the client's
-/// source.
-const ROUTE_ENDED: [&str; 23] = [
+/// The codes of a call whose route or connection has ended: the host's for a channel it no longer knows and for a route
+/// it closes, a daemon handler's for a call it ends on its route's cancellation, the internal client's for a connection
+/// it retired or a route no longer live, and every code the client settles a connection's pending calls with when it
+/// retires or closes the connection (the codes its `retire` and `settle_all` are called with). The client's
+/// `writer_queue_full` stands among them: the client reports a writer channel that has closed under that code too, and
+/// the gateway works one request at a time, so the writer's queue is full only where the writer has ended or the daemon
+/// reads nothing, and neither serves a further call. A code this list lacks reads as a standing connection, so a test
+/// holds the list to the client's source.
+const ROUTE_ENDED: [&str; 24] = [
     "host.unknown_channel",
     "host.cancelled",
+    "host.request_cancelled",
     "connection_retired",
     "client_closed",
     "generation_retired",
