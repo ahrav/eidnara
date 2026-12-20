@@ -4148,7 +4148,7 @@ impl HandlerCore {
             || self
                 .store_open
                 .phase
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |phase| {
+                .try_update(Ordering::AcqRel, Ordering::Acquire, |phase| {
                     (phase == STORE_OPEN_PENDING || phase == STORE_OPEN_IDLE)
                         .then_some(STORE_OPENING)
                 })
