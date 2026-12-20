@@ -73,6 +73,71 @@ afterEach(() => {
 });
 
 describe("OMP doctor", () => {
+    it("prints a running daemon's storage check and exits 1 when it fails", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
+        roots.push(root);
+        const agentDir = join(root, ".omp", "agent");
+        const pluginDir = join(root, "plugin");
+        mkdirSync(agentDir, { recursive: true });
+        mkdirSync(pluginDir, { recursive: true });
+        mkdirSync(join(root, ".config", "eidnara"), { recursive: true });
+        writeFileSync(
+            join(pluginDir, "package.json"),
+            JSON.stringify({ omp: { extensions: ["./dist/index.js"] } }),
+        );
+        writeFileSync(join(root, ".config", "eidnara", "eidnara.jsonc"), FOLDING_USER_TIER);
+        process.env.HOME = root;
+        process.env.PI_CODING_AGENT_DIR = agentDir;
+        process.env.XDG_CONFIG_HOME = join(root, ".config");
+        process.env.XDG_DATA_HOME = join(root, ".local", "share");
+        const run = async (daemon: unknown) => {
+            const prompts = new MockPrompts();
+            const code = await runDoctor({
+                cwd: root,
+                prompts,
+                deps: {
+                    detectOmpBinary: () => ({ path: "/fake/omp", source: "path" }),
+                    getOmpVersion: () => "17.1.7",
+                    listOmpPlugins: () => [
+                        { name: "@eidnara/pi", version: "0.33.0", enabled: true, path: pluginDir },
+                    ],
+                    getOmpSetting: ((_path: string, key: string) =>
+                        key === "compaction.enabled" ? false : "off") as never,
+                    runOmpCommand: () => ({ ok: true, stdout: `${agentDir}/./`, stderr: "" }),
+                    daemonDoctor: async () => daemon as never,
+                },
+            });
+            const output = prompts.messages.join("\n");
+            return {
+                code,
+                output,
+                summary: output.match(/Summary: PASS \d+ \/ WARN \d+ \/ FAIL \d+/)?.[0],
+            };
+        };
+        const storage = (status: string, reason: string, remediation: string | null) => ({
+            state: "running",
+            checks: [{ id: "readiness.storage", status, reason, remediation }],
+        });
+
+        const stopped = await run({ state: "stopped", checks: [] });
+        const healthy = await run(storage("pass", "healthy", null));
+        const failing = await run(storage("fail", "storage_unavailable", "inspect_storage"));
+
+        expect(stopped.code).toBe(0);
+        expect(stopped.output).not.toContain("Daemon check");
+        expect(healthy.code).toBe(0);
+        expect(healthy.output).toContain(
+            "success:PASS Daemon check readiness.storage: pass (healthy)",
+        );
+        const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
+        expect(passes(healthy.summary)).toBe(passes(stopped.summary) + 1);
+        expect(failing.code).toBe(1);
+        expect(failing.output).toContain(
+            "error:FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
+        );
+        expect(failing.summary).toEndWith("FAIL 1");
+    });
+
     it("accepts a healthy OMP installation", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-omp-doctor-"));
         roots.push(root);

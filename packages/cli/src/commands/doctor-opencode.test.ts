@@ -527,6 +527,49 @@ describe("doctor OpenCode conflict repair", () => {
 });
 
 describe("doctor OpenCode read-only checks", () => {
+    it("prints a running daemon's storage check and exits 1 when it fails", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { errors, successes, restore } = captureDoctorLog();
+        const storage = (status: string, reason: string, remediation: string | null) => ({
+            state: "running",
+            checks: [{ id: "readiness.storage", status, reason, remediation }],
+        });
+        const daemonLines = () =>
+            [...errors, ...successes].filter((line) => line.startsWith("Daemon check"));
+
+        try {
+            const stoppedCode = await runDoctor({
+                cwd,
+                daemonDoctor: async () => ({ state: "stopped", checks: [] }) as never,
+            });
+            expect(stoppedCode).toBe(0);
+            expect(daemonLines()).toEqual([]);
+
+            const healthyCode = await runDoctor({
+                cwd,
+                daemonDoctor: async () => storage("pass", "healthy", null) as never,
+            });
+            expect(healthyCode).toBe(0);
+            expect(successes).toContain("Daemon check readiness.storage: pass (healthy)");
+            expect(errors).toEqual([]);
+
+            const failingCode = await runDoctor({
+                cwd,
+                daemonDoctor: async () =>
+                    storage("fail", "storage_unavailable", "inspect_storage") as never,
+            });
+            expect(failingCode).toBe(1);
+            expect(errors).toEqual([
+                "Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
+            ]);
+        } finally {
+            restore();
+        }
+    });
+
     it("reports a missing TUI entry without creating tui.json, and leaves a bare entry unchanged", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);

@@ -118,6 +118,37 @@ function redactResult(
     };
 }
 
+function renderDaemonCheck(check: DaemonResultV1["checks"][number]): string {
+    const remediation = check.remediation === null ? "" : ` remediation=${check.remediation}`;
+    return `${check.id}: ${check.status} (${check.reason})${remediation}`;
+}
+
+export interface DaemonStorageCheck {
+    status: "pass" | "warn" | "fail" | "info";
+    message: string;
+}
+
+export function runDaemonDoctor(): Promise<DaemonResultV1> {
+    return defaultDependencies.createPolicy(defaultDependencies.env, "doctor").doctor();
+}
+
+export async function daemonStorageCheck(
+    doctor: () => Promise<DaemonResultV1> = runDaemonDoctor,
+): Promise<DaemonStorageCheck | undefined> {
+    let result: DaemonResultV1;
+    try {
+        result = await doctor();
+    } catch {
+        return undefined;
+    }
+    const check = result.checks.find((entry) => entry.id === "readiness.storage");
+    if (check === undefined) return undefined;
+    return {
+        status: check.status === "skip" ? "info" : check.status,
+        message: `Daemon check ${renderDaemonCheck(check)}`,
+    };
+}
+
 export function renderDaemonHuman(result: DaemonResultV1): string {
     const lines = [`Daemon ${result.command}: ${result.state} (${result.reason})`];
     if (result.remediation !== null) {
@@ -147,8 +178,7 @@ export function renderDaemonHuman(result: DaemonResultV1): string {
         );
     }
     for (const check of result.checks) {
-        const remediation = check.remediation === null ? "" : ` remediation=${check.remediation}`;
-        lines.push(`Check ${check.id}: ${check.status} (${check.reason})${remediation}`);
+        lines.push(`Check ${renderDaemonCheck(check)}`);
     }
     const versions = Object.entries(result.versions)
         .filter((entry): entry is [string, string] => entry[1] !== null)

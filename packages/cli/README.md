@@ -55,9 +55,10 @@ for the other harnesses only.
 ## Doctor
 
 `doctor` reports the harness installation, the plugin entry, the user and
-project configuration, configuration conflicts, the log file, and history_summarizer
-dumps. It writes nothing. `doctor --force` repairs configuration only, and what
-it repairs depends on the harness:
+project configuration, configuration conflicts, the log file, history_summarizer
+dumps, and the `readiness.storage` check of a running daemon, which fails doctor
+when storage is not ready. It writes nothing. `doctor --force` repairs
+configuration only, and what it repairs depends on the harness:
 
 - OpenCode: applies the conflict fixes it reports (native compaction, DCP,
   OMO hooks). A missing plugin entry in `opencode.jsonc` or `tui.jsonc`, a

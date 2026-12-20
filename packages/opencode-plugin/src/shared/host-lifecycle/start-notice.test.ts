@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import { _resetProcessAwsSourceForTesting } from "../host-client/aws-source";
+import * as hostLifecycle from "./index";
 import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
     isPersistentStartRefusal,
     managedStartNotice,
+    STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
 
 const roots: string[] = [];
@@ -258,6 +260,53 @@ describe("managed start notice", () => {
         expect(seen).toHaveLength(2);
         expect(seen[0]).toContain("unsupported_install_layout");
         expect(seen[1]).toContain("harness_unavailable");
+    });
+
+    it("announces the storage notice once, queued until a listener exists", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        announcer.storageUnavailable();
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        announcer.storageUnavailable();
+        expect(seen).toEqual([STORAGE_UNAVAILABLE_NOTICE]);
+        expect(seen[0]).toContain("its daemon is running, but its memory store is unavailable");
+        expect(seen[0]).toContain("`eidnara daemon doctor`");
+        expect(seen[0]).toContain("docs/memory-reviewer-operations.md");
+    });
+
+    it("reports only a running start with unavailable storage through onStorageUnavailable", async () => {
+        const dir = root();
+        const started = { ok: true, reason: "started", remediation: null };
+        const outcomes = [
+            { result: started, storage: "ready" },
+            { result: started, storage: "starting" },
+            {
+                result: { ok: false, reason: "harness_unavailable", remediation: null },
+                storage: null,
+            },
+            { result: started, storage: "unavailable" },
+        ];
+        const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => outcomes.shift(),
+        } as never);
+        const events: string[] = [];
+        try {
+            await withProcessEnv({ HOME: dir, XDG_DATA_HOME: join(dir, "data") }, async () => {
+                const start = createLazyManagedDemandStart({
+                    declaringModuleUrl: pathToFileURL(join(dir, "dist", "index.js")).href,
+                    parentPackageName: "@eidnara/opencode",
+                    onRefusal: (reason) => events.push(`refused:${reason}`),
+                    onStorageUnavailable: () => events.push("storage_unavailable"),
+                });
+                for (let demand = 0; demand < 4; demand += 1) {
+                    await start({ origin: "managed-default", capability: "context" });
+                }
+            });
+        } finally {
+            policy.mockRestore();
+        }
+        expect(outcomes).toEqual([]);
+        expect(events).toEqual(["refused:harness_unavailable", "storage_unavailable"]);
     });
 
     it("reports a refused managed start through onRefusal", async () => {

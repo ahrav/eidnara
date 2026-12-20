@@ -8,6 +8,7 @@ import {
 import hostRelease from "../../../../release/host-release.json";
 import {
     type DaemonCommandDependencies,
+    daemonStorageCheck,
     PARENT_PACKAGE_NAME,
     renderDaemonHuman,
     runDaemonCommand,
@@ -286,6 +287,13 @@ describe("daemon command contract", () => {
 
         // No readiness block at all (start/stop results) renders no readiness lines.
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
+    });
+
+    test("a daemon doctor that throws adds no harness storage line", async () => {
+        const thrown = await daemonStorageCheck(async () => {
+            throw new Error("no lifecycle result");
+        });
+        expect(thrown).toBeUndefined();
     });
 
     test("human restart output reports both committed effects", () => {

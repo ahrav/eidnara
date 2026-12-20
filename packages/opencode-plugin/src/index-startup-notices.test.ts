@@ -12,6 +12,8 @@ import {
     sendIgnoredMessage,
 } from "./hooks/context/send-session-notification";
 import { getEidnaraStorageDir } from "./shared/data-path";
+import * as hostLifecycle from "./shared/host-lifecycle";
+import { STORAGE_UNAVAILABLE_NOTICE } from "./shared/host-lifecycle/start-notice";
 import * as logger from "./shared/logger";
 import {
     __resetNotificationStateForTests,
@@ -399,6 +401,93 @@ describe("automatic startup notices", () => {
             expect(sends).toEqual([]);
         } finally {
             handoffSpy.mockRestore();
+        }
+    });
+
+    function realLazyStartOver(outcome: () => unknown): ReturnType<typeof spyOn> {
+        lazyStartSpy.mockRestore();
+        return spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => outcome(),
+        } as never);
+    }
+
+    function configuredDemandStart(): moduleTransport.ManagedDemandStart {
+        const demandStart = configureStartSpy.mock.calls.at(-1)?.[0] as
+            | moduleTransport.ManagedDemandStart
+            | undefined;
+        if (demandStart === undefined) throw new Error("the plugin configured no demand start");
+        return demandStart;
+    }
+
+    const STARTED = { ok: true, reason: "started", remediation: null };
+    const STORAGE_TOAST = {
+        sessionId: undefined,
+        title: REFUSAL_TITLE,
+        variant: "warning",
+        message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
+    };
+
+    test("a live TUI gets no toast for a healthy start and one storage toast per process", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        let outcome: unknown = { result: STARTED, storage: "ready" };
+        const policySpy = realLazyStartOver(() => outcome);
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const demandStart = configuredDemandStart();
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            await demandStart(demand);
+            expect(toasts(sent)).toEqual([]);
+
+            outcome = {
+                result: { ok: false, reason: "harness_unavailable", remediation: null },
+                storage: null,
+            };
+            await demandStart(demand);
+            expect(toasts(sent).map((toast) => toast.message)).toEqual([
+                expect.stringContaining("did not start (harness_unavailable)"),
+            ]);
+
+            outcome = { result: STARTED, storage: "unavailable" };
+            await demandStart(demand);
+            await demandStart(demand);
+            expect(toasts(sent).slice(1)).toEqual([STORAGE_TOAST]);
+            expect(logLines(logErrorSpy, "storage_unavailable")).toHaveLength(1);
+        } finally {
+            policySpy.mockRestore();
+            await disposeInstance(hooks, directory);
+        }
+    });
+
+    test("a storage notice raised before any TUI connects reaches the first TUI hello once", async () => {
+        realRpcServer = true;
+        const policySpy = realLazyStartOver(() => ({ result: STARTED, storage: "unavailable" }));
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        try {
+            const demandStart = configuredDemandStart();
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+            expect((await demandStart(demand)).storage).toBe("unavailable");
+            await demandStart(demand);
+
+            const first = await tui(directory, "ses_A");
+            expect(toasts(first.notifications)).toEqual([STORAGE_TOAST]);
+
+            await hello(first);
+            const second = await tui(directory, "ses_C");
+            await demandStart(demand);
+            await receivedEverySentFrame(second);
+            expect(toasts(first.notifications)).toHaveLength(1);
+            expect(toasts(second.notifications)).toEqual([]);
+        } finally {
+            policySpy.mockRestore();
+            await disposeInstance(hooks, directory);
         }
     });
 

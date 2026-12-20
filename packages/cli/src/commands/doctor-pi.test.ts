@@ -142,6 +142,54 @@ afterEach(() => {
 });
 
 describe("Pi doctor", () => {
+    it("prints a running daemon's storage check and exits 1 when it fails", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        const run = async (daemon: unknown) => {
+            const prompts = new MockPrompts();
+            const options = baseOptions(root, cwd, prompts);
+            const stderr: string[] = [];
+            const originalConsoleError = console.error;
+            console.error = (...args: unknown[]) => {
+                stderr.push(args.map(String).join(" "));
+            };
+            try {
+                const code = await runDoctor({
+                    ...options,
+                    deps: { ...options.deps, daemonDoctor: async () => daemon as never },
+                });
+                const output = [...prompts.messages, ...stderr].join("\n");
+                return {
+                    code,
+                    output,
+                    summary: output.match(/Summary: PASS \d+ \/ WARN \d+ \/ FAIL \d+/)?.[0],
+                };
+            } finally {
+                console.error = originalConsoleError;
+            }
+        };
+        const storage = (status: string, reason: string, remediation: string | null) => ({
+            state: "running",
+            checks: [{ id: "readiness.storage", status, reason, remediation }],
+        });
+
+        const stopped = await run({ state: "stopped", checks: [] });
+        const healthy = await run(storage("pass", "healthy", null));
+        const failing = await run(storage("fail", "storage_unavailable", "inspect_storage"));
+
+        expect(stopped.code).toBe(0);
+        expect(stopped.output).not.toContain("Daemon check");
+        expect(healthy.code).toBe(0);
+        expect(healthy.output).toContain("PASS Daemon check readiness.storage: pass (healthy)");
+        const passes = (summary: string | undefined) => Number(summary?.match(/PASS (\d+)/)?.[1]);
+        expect(passes(healthy.summary)).toBe(passes(stopped.summary) + 1);
+        expect(failing.code).toBe(1);
+        expect(failing.output).toContain(
+            "FAIL Daemon check readiness.storage: fail (storage_unavailable) remediation=inspect_storage",
+        );
+        expect(failing.summary).toEndWith("FAIL 1");
+    });
     it("passes Phase 1 with a healthy mocked environment", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");

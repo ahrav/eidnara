@@ -45,6 +45,7 @@ import {
 import { type PromptIO, promptIO } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { daemonStorageCheck, runDaemonDoctor } from "./daemon";
 
 const MIN_OMP_VERSION = "17.1.7";
 const LOADER_WARNING_MAX_LENGTH = 600;
@@ -81,6 +82,7 @@ interface DoctorDeps {
     now: () => Date;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
+    daemonDoctor: typeof runDaemonDoctor;
 }
 
 export interface RunOmpDoctorOptions {
@@ -102,6 +104,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     now: () => new Date(),
     execFileSync,
     spawnSync,
+    daemonDoctor: runDaemonDoctor,
 };
 
 function add(results: CheckResult[], status: Status, message: string): void {
@@ -388,6 +391,9 @@ async function runHealthChecks(options: {
             add(results, line.status, line.message);
         }
     }
+
+    const storage = await daemonStorageCheck(options.deps.daemonDoctor);
+    if (storage !== undefined) add(results, storage.status, storage.message);
 
     if (!options.quiet) for (const result of results) printResult(options.prompts, result);
     return {

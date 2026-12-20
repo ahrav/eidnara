@@ -129,6 +129,11 @@ function harnessHint(env: Readonly<Record<string, string | undefined>>): string 
 
 export const START_NOTICE_REMEDY = "Run `eidnara doctor` for details.";
 
+export const STORAGE_UNAVAILABLE_NOTICE =
+    "Eidnara is off in this process: its daemon is running, but its memory store is unavailable (storage_unavailable). " +
+    "Run `eidnara daemon doctor` to see the storage check; section 5 of docs/memory-reviewer-operations.md " +
+    "describes the Memory Store reset.";
+
 export function managedStartNotice(
     reason: string,
     remediation: string | null,
@@ -162,6 +167,11 @@ export function createStartRefusalAnnouncer(
     const countedAttempts = new WeakSet<object>();
     const pending: string[] = [];
     let deliver: ((notice: string) => void) | undefined;
+    let storageAnnounced = false;
+    const emit = (notice: string): void => {
+        if (deliver) deliver(notice);
+        else pending.push(notice);
+    };
     return {
         /** Refusals that share an `attempt` came from one native start or probe and count once. */
         refused(reason: string, remediation: string | null, attempt?: object): void {
@@ -179,9 +189,12 @@ export function createStartRefusalAnnouncer(
                 return;
             }
             announced.add(reason);
-            const notice = managedStartNotice(reason, remediation, env(), attempts);
-            if (deliver) deliver(notice);
-            else pending.push(notice);
+            emit(managedStartNotice(reason, remediation, env(), attempts));
+        },
+        storageUnavailable(): void {
+            if (storageAnnounced) return;
+            storageAnnounced = true;
+            emit(STORAGE_UNAVAILABLE_NOTICE);
         },
         listen(listener: (notice: string) => void): void {
             deliver = listener;

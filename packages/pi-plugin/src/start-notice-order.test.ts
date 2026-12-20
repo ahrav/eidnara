@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
+import * as moduleTransport from "@eidnara/opencode/hooks/context/module-transport";
+import * as hostLifecycle from "@eidnara/opencode/shared/host-lifecycle";
+import { STORAGE_UNAVAILABLE_NOTICE } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
 import type { default as IndexExtension, __test as IndexTest } from "./index";
 import { resetPiKernelClientsForTest } from "./kernel-client-pi";
 import { EIDNARA_PI_SUBAGENT_ENV } from "./subagent-runner";
@@ -111,5 +114,54 @@ describe("Pi start notice delivery order", () => {
         expect(notify).toHaveBeenCalledTimes(1);
         expect(notify.mock.calls[0]?.[0]).toContain("unsupported_install_layout");
         expect(notify.mock.calls[0]?.[1]).toBe("warning");
+    });
+
+    it("shows one storage notice per process and none for a healthy or refused start", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-storage-notice-"));
+        tempRoots.push(root);
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        process.env.XDG_DATA_HOME = join(root, "data");
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        const started = { ok: true, reason: "started", remediation: null };
+        let outcome: unknown = { result: started, storage: "ready" };
+        const policySpy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            demandStart: async () => outcome,
+        } as never);
+        const configureSpy = spyOn(moduleTransport, "configureManagedDemandStart");
+        try {
+            const module = (await import("./index.ts?storage-notice")) as {
+                default: typeof IndexExtension;
+                __test: typeof IndexTest;
+                showPendingStartNotices: (ctx: { hasUI: boolean; ui: unknown }) => void;
+            };
+            activeTest = module.__test;
+            module.__test.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            const demandStart = configureSpy.mock.calls.at(-1)?.[0];
+            if (demandStart === undefined)
+                throw new Error("the extension configured no demand start");
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = { hasUI: true, ui: { notify } };
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            await demandStart(demand);
+            outcome = {
+                result: { ok: false, reason: "lifecycle_busy", remediation: "wait_and_retry" },
+                storage: null,
+            };
+            await demandStart(demand);
+            module.showPendingStartNotices(ctx);
+            expect(notify).not.toHaveBeenCalled();
+
+            outcome = { result: started, storage: "unavailable" };
+            await demandStart(demand);
+            await demandStart(demand);
+            module.showPendingStartNotices(ctx);
+            module.showPendingStartNotices(ctx);
+            expect(notify.mock.calls).toEqual([[STORAGE_UNAVAILABLE_NOTICE, "warning"]]);
+        } finally {
+            configureSpy.mockRestore();
+            policySpy.mockRestore();
+        }
     });
 });

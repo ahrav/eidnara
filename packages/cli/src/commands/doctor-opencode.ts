@@ -56,6 +56,7 @@ import {
 } from "../lib/prompts";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { daemonStorageCheck, type runDaemonDoctor } from "./daemon";
 import {
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
@@ -282,7 +283,12 @@ function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
 }
 
 export async function runDoctor(
-    options: { force?: boolean; issue?: boolean; cwd?: string } = {},
+    options: {
+        force?: boolean;
+        issue?: boolean;
+        cwd?: string;
+        daemonDoctor?: typeof runDaemonDoctor;
+    } = {},
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
     if (options.issue) {
@@ -687,6 +693,12 @@ export async function runDoctor(
     if (paths.omoConfig) {
         log.info(`OMO config found: ${paths.omoConfig}`);
     }
+
+    const storage = await daemonStorageCheck(options.daemonDoctor);
+    if (storage?.status === "pass") pass(storage.message);
+    else if (storage?.status === "warn") warn(storage.message);
+    else if (storage?.status === "fail") fail(storage.message);
+    else if (storage !== undefined) log.info(storage.message);
 
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);

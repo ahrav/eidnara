@@ -37,6 +37,7 @@ import { isPromptCancelledError, type PromptIO, promptIO } from "../lib/prompts"
 import { standaloneVersion } from "../lib/semver";
 import { printableBlock, printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
+import { daemonStorageCheck, runDaemonDoctor } from "./daemon";
 import { writePiSettingsPackage } from "./setup-pi";
 
 type CheckStatus = "pass" | "warn" | "fail" | "info";
@@ -70,6 +71,7 @@ interface DoctorDeps {
     now: () => Date;
     execFileSync: typeof execFileSync;
     spawnSync: typeof spawnSync;
+    daemonDoctor: typeof runDaemonDoctor;
 }
 
 export interface RunDoctorOptions {
@@ -89,6 +91,7 @@ const DEFAULT_DEPS: DoctorDeps = {
     now: () => new Date(),
     execFileSync,
     spawnSync,
+    daemonDoctor: runDaemonDoctor,
 };
 
 function depsFrom(options: RunDoctorOptions): DoctorDeps {
@@ -105,7 +108,9 @@ function selfVersion(): string {
         try {
             const pkg = req(relPath) as { version?: unknown };
             if (typeof pkg.version === "string") return pkg.version;
-        } catch {}
+        } catch {
+            // `req` throws for a candidate path with no readable package.json.
+        }
     }
     return "unknown";
 }
@@ -376,6 +381,9 @@ async function runHealthChecks(options: {
     )) {
         add(results, line.status, line.message);
     }
+
+    const storage = await daemonStorageCheck(options.deps.daemonDoctor);
+    if (storage !== undefined) add(results, storage.status, storage.message);
 
     if (!options.quiet) {
         for (const result of results) printResult(options.prompts, result);

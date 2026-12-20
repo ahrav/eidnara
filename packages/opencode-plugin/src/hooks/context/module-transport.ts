@@ -93,6 +93,7 @@ export interface LazyManagedDemandStartOptions {
     parentPackageName: string;
     /** Receives the reason, remediation, and shared attempt of every refused start. */
     onRefusal?: (reason: string, remediation: string | null, attempt?: object) => void;
+    onStorageUnavailable?: () => void;
 }
 
 let configuredManagedDemandStart: ManagedDemandStart | undefined;
@@ -305,6 +306,8 @@ export function createLazyManagedDemandStart(
                 outcome.result.remediation ?? null,
                 outcome.attempt,
             );
+        } else if (outcome.storage === "unavailable") {
+            options.onStorageUnavailable?.();
         }
         return {
             ok: outcome.result.ok,
