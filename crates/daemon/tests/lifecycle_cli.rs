@@ -1829,10 +1829,23 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
     )
 }
 
+/// The connections the daemon has activated since it started, as `host.status` counts them. Every client that
+/// authenticates adds one: a gateway's Bind, and the probe of a `start` or a `status` command.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+async fn activated_connections(observer: &host_runtime::Client) -> u64 {
+    let status = observer.host_status().await.expect("host.status");
+    status.shared_memory["activation"]["completed"]
+        .as_u64()
+        .expect("host.status counts activated connections")
+}
+
 /// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
 /// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
 /// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
-/// memory, so the comparison covers both gateway processes. Once the daemon is stopped, a gateway under the same data root, where the staged payload a start
+/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
+/// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
+/// the daemon is stopped, a gateway under the same data root, where the staged payload a start
 /// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable` and starts nothing.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1877,6 +1890,14 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
         .to_owned();
     let revision = written["revision"].as_u64().expect("a revision");
 
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let observer = host_runtime::Client::connect(&publication)
+        .await
+        .expect("the observer connects");
+    let activated_before = activated_connections(&observer).await;
+
     let mut session = GatewayProcess::start(&data, &[]);
     let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
     assert_eq!(
@@ -1890,6 +1911,11 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(content["content"]["summary"], summary);
     let (status, left, stderr) = session.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    assert_eq!(
+        activated_connections(&observer).await,
+        activated_before + 1,
+        "the daemon activated more than the gateway's one connection: a start request's probe connects too"
+    );
 
     assert_eq!(
         file_snapshot(&selection),
@@ -1908,6 +1934,18 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
         "running",
         "healthy",
     );
+
+    // The control of the count above: a start request at the running daemon changes nothing and is counted.
+    let activated_before = activated_connections(&observer).await;
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "already_running");
+    assert!(
+        activated_connections(&observer).await > activated_before,
+        "a start request at a running daemon activated no connection"
+    );
+    assert_eq!(file_snapshot(&selection), selection_before);
+    observer.close().await.expect("the observer closes");
 
     let out = run(&data, &["stop"]);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
