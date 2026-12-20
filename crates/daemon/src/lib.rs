@@ -15019,7 +15019,10 @@ impl HandlerCore {
                         .await
                 }
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
-                "kernel.read" => self.handle_kernel_read(channel, request).await,
+                "kernel.read" => {
+                    self.handle_kernel_read(channel, request, entry.runner.cancel_signal())
+                        .await
+                }
                 "kernel.chain" => self.handle_kernel_chain(channel, request).await,
                 "kernel.commit" => self.handle_kernel_commit(channel, request).await,
                 "kernel.eligibility.batch" => {

@@ -675,6 +675,7 @@ impl HandlerCore {
         &self,
         channel: RouteHandle,
         request: Value,
+        cancelled: host_runtime::CancelSignal,
     ) -> PreparedOutcome {
         let (scope, parsed) = match self.kernel_request::<ReadRequest>(channel, request, OPERATION)
         {
@@ -724,6 +725,11 @@ impl HandlerCore {
         let before = parsed.before;
         let gated = parsed.gated;
         let result = blocking(move || {
+            // A read whose request was cancelled while it waited for a blocking thread or for a pooled reader has no caller left, so it reads no page. The tip is one cheap statement that waits its turn on a reader as the page read would.
+            store.tip()?;
+            if cancelled.is_cancelled() {
+                return Err(KernelError::Deadline);
+            }
             // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
             let page = match object_ids.as_deref() {
                 Some(ids) => {
