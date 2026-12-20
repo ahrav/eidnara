@@ -86,6 +86,22 @@ describe("the contract crate's vectors", () => {
         });
     }
 
+    // The documented class, code point by code point: the plugin's pattern splits a word at each of them, where
+    // the crate's side of the file shows the crate keeping the word whole.
+    test("terms: every code point of the documented class splits a word", () => {
+        let count = 0;
+        for (const range of fixture.term_class.ranges) {
+            const [from, to = from] = range
+                .split("..")
+                .map((point) => Number.parseInt(point.slice(2), 16));
+            for (let point = from as number; point <= (to as number); point += 1) {
+                expect(splitQueryOperands(`a${String.fromCodePoint(point)}b`)).toEqual(["a", "b"]);
+                count += 1;
+            }
+        }
+        expect(count).toBe(fixture.term_class.count);
+    });
+
     for (const vector of fixture.search as Array<
         {
             name: string;

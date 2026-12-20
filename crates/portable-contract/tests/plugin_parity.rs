@@ -112,3 +112,34 @@ fn the_search_vectors() {
         );
     }
 }
+
+/// The code points of a range written `U+XXXX` or `U+XXXX..U+YYYY`.
+fn code_points(range: &Value) -> std::ops::RangeInclusive<u32> {
+    let text = range.as_str().expect("a range is a string");
+    let (from, to) = text.split_once("..").unwrap_or((text, text));
+    let point = |word: &str| {
+        let digits = word.strip_prefix("U+").expect("a code point begins U+");
+        u32::from_str_radix(digits, 16).expect("a code point is hexadecimal")
+    };
+    point(from)..=point(to)
+}
+
+/// The documented class, code point by code point: between two letters the crate keeps the word whole, where
+/// the plugin's side of this file shows its pattern splitting at the same code point.
+#[test]
+fn the_term_class() {
+    let fixture = fixture();
+    let class = &fixture["term_class"];
+    assert!(class["why"].is_string());
+    let mut count = 0;
+    for range in class["ranges"].as_array().expect("ranges is a list") {
+        for point in code_points(range) {
+            let character = char::from_u32(point).expect("a listed code point is a character");
+            let terms = query_terms(&format!("a{character}b"));
+            let whole = terms.len() == 1 && terms[0].starts_with('a') && terms[0].ends_with('b');
+            assert!(whole, "U+{point:04X} splits the word: {terms:?}");
+            count += 1;
+        }
+    }
+    assert_eq!(count, number(class, "count"));
+}
