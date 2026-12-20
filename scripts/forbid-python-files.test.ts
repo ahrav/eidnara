@@ -120,6 +120,23 @@ test("accepts the repository's own tree, where many files mention Python", () =>
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
 });
 
+// A `-diff` attribute or a NUL byte makes a source file binary to `git grep`.
+test("reads a source file that Git takes for binary", () => {
+    track(".gitattributes", "*.rs -diff\n");
+    track("src/holder.rs", `fn f() {\n    Command::new("${PY}3");\n}\n`);
+    track("src/run.ts", `const nul = "\0";\nspawnSync("${PY}3", []);\n`);
+    expectRefused(`src/holder.rs:2:    Command::new("${PY}3");\n`);
+    expectRefused(`src/run.ts:2:spawnSync("${PY}3", []);\n`);
+});
+
+test.each(["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS"])(
+    "reads nested files under a caller's %s",
+    (variable) => {
+        track("src/deep/holder.rs", `fn f() {\n    Command::new("${PY}3");\n}\n`);
+        expectRefused("src/deep/holder.rs:2:", { env: { [variable]: "1" } });
+    },
+);
+
 // CI scans a checkout whose index equals HEAD: nothing is staged there, so a
 // guard that reads the staged diff alone passes it.
 test("refuses a path that is committed and not staged", () => {

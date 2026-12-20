@@ -19,6 +19,9 @@ set -euo pipefail
 # Bytes, not characters: a name or a line with a byte outside UTF-8 is matched as
 # it stands, and `-i` folds ASCII letters alone.
 export LC_ALL=C
+# A caller such as an editor exports these to change what a pathspec means; with
+# them the pathspecs below would match no nested file, or none at all.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
 ENV_WORD='(-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
@@ -49,10 +52,10 @@ offenders=$(
       count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
       [ "$count" -eq 0 ] || printf '%s\n' "$file"
     done &&
-    search -n -I -e "Command::new\\([[:space:]]*\"$PROGRAM\"" -- '*.rs' &&
-    search -n -I -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
+    search -n -a -e "Command::new\\([[:space:]]*\"$PROGRAM\"" -- '*.rs' &&
+    search -n -a -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
       -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
-    search -n -I -e "(^|[;&|(]|run:|:[[:space:]]*\")[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM([[:space:]]|\\\\?\"|\$)" \
+    search -n -a -e "(^|[;&|(]|run:|:[[:space:]]*\")[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM([[:space:]]|\\\\?\"|\$)" \
       -- '*.sh' .githooks .github/workflows '*package.json'
 )
 if [ -n "$offenders" ]; then
