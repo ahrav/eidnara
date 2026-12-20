@@ -34,9 +34,27 @@ const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unreachable;
 
-/// A call gave no answer within its time limit, or the daemon could not be reached.
+/// A call that gave no page or chain answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CallFailed;
+pub enum CallFailed {
+    /// The daemon answered the call with an error, and the connection to it stands.
+    Answered,
+    /// The call got no answer: its time limit passed, or the connection to the daemon ended.
+    Unanswered,
+}
+
+impl From<Failure> for CallFailed {
+    /// A terminal error of the host is the daemon's answer, but for the channel it no longer knows, which is a
+    /// route the daemon has lost; every other failure is the client's own and got no answer.
+    fn from(failure: Failure) -> Self {
+        let (Failure::NoEffect(code) | Failure::Unknown(code)) = failure;
+        if code.starts_with("host.") && code != "host.unknown_channel" {
+            Self::Answered
+        } else {
+            Self::Unanswered
+        }
+    }
+}
 
 /// Where a later page of a scan continues: the first page's snapshot, and the last row read so far in serving
 /// order, by its `created_commit_seq` and `object_id`.
@@ -165,7 +183,7 @@ impl Daemon for Wire {
             }
             Rows::Objects(ids) => body["object_ids"] = json!(ids),
         }
-        route.send(&body, limit).await.map_err(|_| CallFailed)
+        route.send(&body, limit).await.map_err(CallFailed::from)
     }
 
     async fn chain(
@@ -176,7 +194,7 @@ impl Daemon for Wire {
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
-        route.send(&body, limit).await.map_err(|_| CallFailed)
+        route.send(&body, limit).await.map_err(CallFailed::from)
     }
 }
 

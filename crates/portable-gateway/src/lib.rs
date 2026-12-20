@@ -336,8 +336,9 @@ impl<D: Daemon> Gateway<D> {
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
     /// key from one chain lookup, and leaves out a result whose head no read at the tip serves, so no record hidden
     /// before the read of its head is returned. The whole Find has one budget, `deadline_ms` from `received`, and
-    /// each call to the daemon gets what is left of it as its time limit. Find writes nothing and keeps no row
-    /// beyond its answer, which holds no store position, score or count of rows read.
+    /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
+    /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
+    /// score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
