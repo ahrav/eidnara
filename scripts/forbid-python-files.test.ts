@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,8 +12,14 @@ const PY = ["pyth", "on"].join("");
 
 let repo: string;
 
-function git(args: string[], input?: string): string {
-    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", input });
+// A hook or `git rebase --exec` exports GIT_DIR and GIT_INDEX_FILE; with them a
+// fixture's `git` would write its planted entries into the caller's index.
+function isolated(extra: Record<string, string> = {}): Record<string, string | undefined> {
+    return { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), ...extra };
+}
+
+function git(args: string[], input?: string | Buffer): string {
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", input, env: isolated() });
     if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
     return result.stdout.trim();
 }
@@ -26,13 +32,20 @@ function track(name: string, content = "plain text\n"): void {
     git(["update-index", "--add", "--cacheinfo", `100644,${blob},${name}`]);
 }
 
-function run(script = GUARD, args: string[] = [], cwd = repo): { status: number | null; stderr: string } {
-    const result = spawnSync("bash", [script, ...args], { cwd, encoding: "utf8" });
+interface Run {
+    script?: string;
+    args?: string[];
+    cwd?: string;
+    env?: Record<string, string>;
+}
+
+function run({ script = GUARD, args = [], cwd = repo, env }: Run = {}): { status: number | null; stderr: string } {
+    const result = spawnSync("bash", [script, ...args], { cwd, encoding: "utf8", env: isolated(env) });
     return { status: result.status, stderr: result.stderr };
 }
 
-function expectRefused(named: string): void {
-    const { status, stderr } = run();
+function expectRefused(named: string, options: Run = {}): void {
+    const { status, stderr } = run(options);
     expect(status).toBe(1);
     expect(stderr).toContain(`\n${named}`);
     expect(stderr).not.toContain("kept.ts");
@@ -95,7 +108,23 @@ test("accepts files that only look close or only mention Python", () => {
 });
 
 test("accepts the repository's own tree, where many files mention Python", () => {
-    expect(run(GUARD, [], join(import.meta.dir, ".."))).toEqual({ status: 0, stderr: "" });
+    expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
+});
+
+test("a caller's GIT_INDEX_FILE reaches neither the fixture nor the guard", () => {
+    const sentinel = join(repo, "sentinel-index");
+    copyFileSync(join(repo, ".git", "index"), sentinel);
+    const before = readFileSync(sentinel);
+    const inherited = process.env.GIT_INDEX_FILE;
+    process.env.GIT_INDEX_FILE = sentinel;
+    try {
+        track("tools/gen.py");
+        expectRefused("tools/gen.py\n");
+    } finally {
+        if (inherited === undefined) delete process.env.GIT_INDEX_FILE;
+        else process.env.GIT_INDEX_FILE = inherited;
+    }
+    expect(readFileSync(sentinel).equals(before)).toBe(true);
 });
 
 for (const args of [[], ["--staged"]]) {
@@ -103,6 +132,6 @@ for (const args of [[], ["--staged"]]) {
         track("tools/gen.py");
         const direct = run();
         expect(direct.status).toBe(1);
-        expect(run(ENTRY, args)).toEqual(direct);
+        expect(run({ script: ENTRY, args })).toEqual(direct);
     });
 }
