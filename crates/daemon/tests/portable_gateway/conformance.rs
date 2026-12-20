@@ -14,16 +14,15 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, Operation,
     ReadAnswer, ReadBody, ReadRequest, Refusal, Request, decode_request,
 };
-use portable_gateway::{Gateway, MEMORY_SOURCE, Received, SeedMemory, SeedStatement, Written};
+use portable_gateway::{Gateway, Received, SeedMemory, SeedStatement, Written};
 
-use super::{Daemon, admitted};
+use super::{Daemon, admitted, bind_request};
 
 /// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
 /// workspace's whole memory, so the cases' principals read what these write.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
 
 /// What the provider remembers of a workspace a case states.
-#[derive(Clone)]
 struct Workspace {
     directory: Option<String>,
     existing_project: bool,
@@ -108,15 +107,10 @@ impl Store {
             ProviderError("a memory of a workspace no statement named".to_owned())
         })?;
         Ok(BindRequest {
-            request_id: "seed".to_owned(),
-            versions: vec![1],
-            workspace: workspace.to_owned(),
-            principal: SEEDER.0.to_owned(),
             host_session: SEEDER.1.to_owned(),
-            sources: vec![MEMORY_SOURCE.to_owned()],
-            operations: vec!["find".to_owned(), "read".to_owned()],
             directory: stated.directory.clone(),
             existing_project: stated.existing_project,
+            ..bind_request("seed", &[1], workspace, SEEDER.0)
         })
     }
 
