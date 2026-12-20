@@ -403,3 +403,275 @@ fn interrupted_capture_pin_release_reports_deadline_and_keeps_writer_usable() {
         0
     );
 }
+
+/// A store whose `ExplicitSearch` surface serves `count` decisions, committed 256 to a commit, and their ids.
+fn store_serving(root: &Path, count: usize) -> (KernelStore, Vec<String>) {
+    let store = KernelStore::open(root).unwrap();
+    let intent = |key: &str| crate::CommitIntent {
+        producer: "budget-test".to_string(),
+        operation_key: key.to_string(),
+        request_digest: "a".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    };
+    store
+        .commit(intent("domain"), |envelope| {
+            envelope.insert_domain(crate::DomainSpec {
+                domain_id: "memory".to_string(),
+                object_id: "memory-object".to_string(),
+                name: "memory".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "memory".to_string(),
+                source_revision: 1,
+                sensitivity: crate::Sensitivity::Normal,
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let ids: Vec<String> = (0..count).map(|n| format!("memory-{n}")).collect();
+    for chunk in ids.chunks(256) {
+        store
+            .commit(intent(&chunk[0]), |envelope| {
+                for object in chunk {
+                    envelope.insert_decision(crate::DecisionSpec {
+                        decision_id: format!("decision-{object}"),
+                        object_id: object.clone(),
+                        domain_id: "memory".to_string(),
+                        proposition_id: None,
+                        scope_id: None,
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "preference".to_string(),
+                        payload: crate::DecisionPayload {
+                            summary: format!("summary {object}"),
+                            rationale: format!("rationale {object}"),
+                        },
+                        source_kind: "repo".to_string(),
+                        source_id: format!("src/{object}"),
+                        source_revision: 1,
+                        sensitivity: crate::Sensitivity::Normal,
+                    })?;
+                    envelope.record_admission(crate::AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some(object.clone()),
+                        source_class: Some(crate::SourceClass::ExplicitUser),
+                        taint_class: Some(crate::TaintClass::UserExplicit),
+                        event: crate::AdmissionEvent {
+                            kind: crate::EventKind::Other,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "fixture".to_string(),
+                        },
+                    })?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    (store, ids)
+}
+
+/// Raises `budget`'s interrupt from every pooled reader's authorizer when that reader prepares a statement that
+/// reads `table`, which is before the statement takes its first step, so a read under `budget` is stopped inside
+/// that statement and not at its wait. `None` removes the authorizers.
+fn raise_inside_statements_reading(
+    store: &KernelStore,
+    raise: Option<(&'static str, &EvalBudget)>,
+) {
+    use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+    for reader in &store.readers {
+        let reader = reader.lock().unwrap_or_else(PoisonError::into_inner);
+        match raise {
+            Some((table, budget)) => {
+                let budget = budget.clone();
+                reader.authorizer(Some(move |context: AuthContext<'_>| {
+                    if matches!(context.action, AuthAction::Read { table_name, .. } if table_name == table)
+                    {
+                        budget.cancel();
+                    }
+                    Authorization::Allow
+                }))
+            }
+            None => reader.authorizer(None::<fn(AuthContext<'_>) -> Authorization>),
+        }
+        .unwrap();
+    }
+}
+
+/// Every pooled reader is free, out of any transaction and back at its own busy timeout, and a read on each in turn
+/// (the pool hands its readers out in turn) answers `expected`.
+fn assert_readers_usable<T: PartialEq + std::fmt::Debug>(
+    store: &KernelStore,
+    read: impl Fn() -> T,
+    expected: &T,
+) {
+    for reader in &store.readers {
+        let reader = reader
+            .try_lock()
+            .expect("a stopped read gives its reader back");
+        assert!(
+            reader.is_autocommit(),
+            "a stopped read rolls its transaction back"
+        );
+        assert_eq!(
+            reader
+                .query_row("PRAGMA busy_timeout", [], |row| row.get::<_, i64>(0))
+                .unwrap(),
+            BUSY_TIMEOUT_MS
+        );
+    }
+    for _ in &store.readers {
+        assert_eq!(&read(), expected);
+    }
+}
+
+const SERVED: usize = 6_000;
+
+/// R2: a chunk read whose budget is raised once its statement is prepared stops inside that statement with
+/// `Deadline`, well before the same chunk read in full, and leaves both readers usable. A reader that checked the
+/// budget only around the statement would run it to its end first, which the timing comparison rejects.
+#[test]
+fn a_chunk_read_raised_inside_its_statement_ends_as_deadline_and_keeps_the_readers() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _) = store_serving(root.path(), SERVED);
+    let tip = store.tip().unwrap();
+    let chunk = |budget: &EvalBudget| {
+        store.visible_chunk_as_of_in_scope_within_budget(
+            crate::Surface::ExplicitSearch,
+            tip,
+            None,
+            SERVED,
+            u64::MAX,
+            None,
+            None,
+            None,
+            budget,
+        )
+    };
+    let raised = EvalBudget::unbounded();
+    raise_inside_statements_reading(&store, Some(("object_registry", &raised)));
+    let started = Instant::now();
+    assert_eq!(chunk(&raised).err(), Some(KernelError::Deadline));
+    let stopped = started.elapsed();
+    raise_inside_statements_reading(&store, None);
+    assert!(raised.is_exhausted(), "the authorizer raised the budget");
+    let started = Instant::now();
+    let full = chunk(&EvalBudget::unbounded()).unwrap();
+    let whole = started.elapsed();
+    assert_eq!(full.rows.len(), SERVED);
+    assert!(
+        stopped * 4 < whole,
+        "the stopped read took {stopped:?}, the whole read {whole:?}"
+    );
+    let rows = |chunk: crate::VisibleChunk| {
+        chunk
+            .rows
+            .into_iter()
+            .map(|entry| entry.row.object.object_id)
+            .collect::<Vec<_>>()
+    };
+    let expected = rows(full);
+    assert_readers_usable(
+        &store,
+        || {
+            rows(
+                store
+                    .visible_chunk_as_of_in_scope(
+                        crate::Surface::ExplicitSearch,
+                        tip,
+                        None,
+                        SERVED,
+                        u64::MAX,
+                        None,
+                        None,
+                        None,
+                    )
+                    .unwrap(),
+            )
+        },
+        &expected,
+    );
+}
+
+/// R2: a read by ids whose budget is raised once its statement is prepared stops inside that statement with
+/// `Deadline`, well before the same read in full, and leaves both readers usable.
+#[test]
+fn a_read_by_ids_raised_inside_its_statement_ends_as_deadline_and_keeps_the_readers() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, ids) = store_serving(root.path(), SERVED);
+    let tip = store.tip().unwrap();
+    let read = |budget: &EvalBudget| {
+        store.visible_as_of_in_scope_within_budget(
+            crate::Surface::ExplicitSearch,
+            tip,
+            Some(&ids),
+            None,
+            budget,
+        )
+    };
+    let raised = EvalBudget::unbounded();
+    raise_inside_statements_reading(&store, Some(("object_registry", &raised)));
+    let started = Instant::now();
+    assert_eq!(read(&raised).err(), Some(KernelError::Deadline));
+    let stopped = started.elapsed();
+    raise_inside_statements_reading(&store, None);
+    assert!(raised.is_exhausted(), "the authorizer raised the budget");
+    let started = Instant::now();
+    let full = read(&EvalBudget::unbounded()).unwrap();
+    let whole = started.elapsed();
+    assert_eq!(full.rows.len(), SERVED);
+    assert!(
+        stopped * 4 < whole,
+        "the stopped read took {stopped:?}, the whole read {whole:?}"
+    );
+    let rows = |visible: crate::VisibleAsOf| {
+        visible
+            .rows
+            .into_iter()
+            .map(|row| row.object.object_id)
+            .collect::<Vec<_>>()
+    };
+    let expected = rows(full);
+    assert_readers_usable(
+        &store,
+        || {
+            rows(
+                store
+                    .visible_as_of_in_scope(crate::Surface::ExplicitSearch, tip, Some(&ids), None)
+                    .unwrap(),
+            )
+        },
+        &expected,
+    );
+}
+
+/// The lookup's snapshot: a statement a budgeted preview runs stops inside itself once the budget is raised (the
+/// statement's own result is `Deadline`, not only the preview's at its commit), and its reader returns to the pool
+/// usable; the preview of a deadline alone runs the same statement to its end.
+#[test]
+fn a_budgeted_preview_stops_its_statements_and_keeps_the_readers() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    let scan = |preview: &mut crate::Preview<'_>| {
+        preview
+            .tx
+            .query_row(LONG_SCAN, [], |row| row.get::<_, i64>(0))
+            .map_err(crate::map_sqlite)
+    };
+    let budget = EvalBudget::unbounded();
+    let mut statement = None;
+    let stopped = store.preview_within_budget(&budget, |preview| {
+        budget.cancel();
+        statement = Some(scan(preview));
+        Ok(())
+    });
+    assert_eq!(statement, Some(Err(KernelError::Deadline)));
+    assert_eq!(stopped.err(), Some(KernelError::Deadline));
+    let deadline = Instant::now() + std::time::Duration::from_secs(60);
+    assert_readers_usable(
+        &store,
+        || store.preview(deadline, scan).unwrap().1,
+        &50_005_000,
+    );
+}

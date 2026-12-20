@@ -146,10 +146,40 @@ impl KernelStore {
         now_ms: i64,
         excluded: &[&str],
     ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(None, now_ms, excluded)
+    }
+
+    /// [`outbox_lag_excluding`](Self::outbox_lag_excluding) whose wait for a pooled reader ends at `budget`'s
+    /// deadline or interrupt with [`KernelError::Deadline`].
+    ///
+    /// # Errors
+    ///
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding), and [`KernelError::Deadline`] for a budget that
+    /// runs out before a reader frees.
+    pub fn outbox_lag_excluding_within_budget(
+        &self,
+        now_ms: i64,
+        excluded: &[&str],
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(Some(budget), now_ms, excluded)
+    }
+
+    /// The outbox lag over the consumers other than `excluded`, read on a reader taken under `budget` when one
+    /// is given and on the plain reader lock when not.
+    fn outbox_lag_with(
+        &self,
+        budget: Option<&crate::applicability::EvalBudget>,
+        now_ms: i64,
+        excluded: &[&str],
+    ) -> Result<OutboxLag, KernelError> {
         if now_ms < 0 {
             return Err(KernelError::InvalidInput);
         }
-        let mut reader = self.lock_reader()?;
+        let mut reader = match budget {
+            Some(budget) => self.lock_reader_within(&budget.acquire_limit())?,
+            None => self.lock_reader()?,
+        };
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(|_| KernelError::Io)?;

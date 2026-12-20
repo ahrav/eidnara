@@ -1107,21 +1107,7 @@ impl KernelStore {
     ) -> Result<(i64, T), KernelError> {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            read(&mut Preview {
-                envelope: Envelope {
-                    tx,
-                    commit_seq: tip + 1,
-                    changes: Vec::new(),
-                    admission_ordinal: 0,
-                    admission_latest: HashMap::new(),
-                    descriptor_objects: HashMap::new(),
-                    causality_objects: HashMap::new(),
-                    local_file_objects: HashMap::new(),
-                    accepted_decisions: HashMap::new(),
-                    receipt_redaction: None,
-                    poisoned: None,
-                },
-            })
+            read(&mut Preview::at_tip(tx, tip))
         })
     }
 
@@ -2219,6 +2205,80 @@ fn domain_name_is_redacted(tx: &Transaction<'_>, object_id: &str) -> Result<bool
     .optional()
     .map(|name| name.is_some_and(|name| name == OPERATOR_REDACTION_PLACEHOLDER))
     .map_err(map_sqlite)
+}
+
+/// How a snapshot read takes its pooled reader and whether a budget bounds it.
+#[derive(Clone, Copy)]
+pub(super) enum SnapshotReader<'b> {
+    /// The plain reader lock; nothing bounds the wait or the statements.
+    Pooled,
+    /// The wait for a free reader ends at the budget's deadline or interrupt.
+    Waited(&'b crate::applicability::EvalBudget),
+    /// The wait and every statement end there: the reader's progress handler asks the budget as the
+    /// statements run.
+    Limited(&'b crate::applicability::EvalBudget),
+}
+
+impl KernelStore {
+    /// [`Self::read_snapshot`] on the reader `reader` names. A wait or statement the budget stops answers
+    /// [`KernelError::Deadline`]; a stopped statement rolls its transaction back, and the reader returns to the
+    /// pool with its settings restored.
+    pub(super) fn read_snapshot_with<T>(
+        &self,
+        requested: i64,
+        reader: SnapshotReader<'_>,
+        read: impl FnOnce(&Transaction<'_>, i64) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        let budget = match reader {
+            SnapshotReader::Pooled => return self.read_snapshot(requested, read),
+            SnapshotReader::Waited(budget) => {
+                return self.read_snapshot_within_budget(requested, budget, read);
+            }
+            SnapshotReader::Limited(budget) => budget,
+        };
+        if requested < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let mut reader = self.reader_with_limit(&budget.acquire_limit())?;
+        let tx = reader.transaction(TransactionBehavior::Deferred)?;
+        let tip = crate::slice::snapshot_tip(&tx, requested)?;
+        let result = read(&tx, tip)?;
+        tx.commit()?;
+        Ok((tip, result))
+    }
+
+    /// [`Self::preview`] under `budget` in place of a deadline for the reader: the wait for a pooled reader and
+    /// each statement `read` runs end at the budget's deadline or interrupt with [`KernelError::Deadline`].
+    pub fn preview_within_budget<T>(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
+            read(&mut Preview::at_tip(tx, tip))
+        })
+    }
+}
+
+impl<'tx> Preview<'tx> {
+    /// An empty envelope over `tx`, numbered as the commit after `tip`.
+    fn at_tip(tx: &'tx Transaction<'tx>, tip: i64) -> Self {
+        Self {
+            envelope: Envelope {
+                tx,
+                commit_seq: tip + 1,
+                changes: Vec::new(),
+                admission_ordinal: 0,
+                admission_latest: HashMap::new(),
+                descriptor_objects: HashMap::new(),
+                causality_objects: HashMap::new(),
+                local_file_objects: HashMap::new(),
+                accepted_decisions: HashMap::new(),
+                receipt_redaction: None,
+                poisoned: None,
+            },
+        }
+    }
 }
 
 /// A staging request after identity checks, redaction, and provenance encoding.
