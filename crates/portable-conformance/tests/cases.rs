@@ -651,6 +651,45 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
     }
 }
 
+#[test]
+fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
+    let find = |name: &str, expect: &str| {
+        format!(r#", {{"find": {{{FIND}, "name": "{name}", "expect": {expect}}}}}"#)
+    };
+    let read = |name: &str, key: &str, expect: &str| {
+        format!(r#", {{"read": {{{READ}, "key": {key}, "name": "{name}", "expect": {expect}}}}}"#)
+    };
+    let other = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let (latest, unwritten) = (r#"{"latest": "kept"}"#, r#""unwritten""#);
+    let content = r#"{"outcome": "content", "memory": "kept"}"#;
+    let open = find("x", "{}");
+    #[rustfmt::skip]
+    let refused = [
+        (format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 0, "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 0, "equal_to": "y"}"#)), "another answer than the earlier one it equals"),
+        (format!("{}{}", find("x", r#"{"includes": ["kept"]}"#), find("y", r#"{"excludes": ["kept"], "equal_to": "x"}"#)), "both expected and excluded"),
+        (format!("{other}{}{}", find("x", r#"{"before": [["kept", "other"]]}"#), find("y", r#"{"before": [["other", "kept"]], "equal_to": "x"}"#)), "holds a cycle"),
+        (format!("{other}{}{}", open.replace(r#""limit": 5"#, r#""limit": 1"#), find("y", r#"{"includes": ["kept", "other"], "equal_to": "x"}"#)), "cannot fit the count and the limit"),
+        (format!("{}{}{}", read("x", unwritten, "{}"), read("y", unwritten, r#"{"outcome": "missing", "equal_to": "x"}"#), read("z", unwritten, r#"{"outcome": "unavailable", "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{other}{}{}", read("x", latest, content), read("y", r#"{"latest": "other"}"#, r#"{"outcome": "content", "memory": "other", "equal_to": "x"}"#)), "another answer than the earlier one it equals"),
+        (format!("{}{correct}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)), "at another revision"),
+        (format!("{}{}", read("x", latest, content), read("y", unwritten, r#"{"equal_to": "x"}"#)), "content names the memory read at its latest pair"),
+    ];
+    for (steps, reason) in refused {
+        let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
+        assert!(got.contains(reason), "{steps}: {got}");
+    }
+    #[rustfmt::skip]
+    let accepted = [
+        format!("{open}{}{}", find("y", r#"{"count": 1, "equal_to": "x"}"#), find("z", r#"{"count": 1, "equal_to": "y"}"#)),
+        format!("{}{}", read("x", latest, content), read("y", latest, r#"{"equal_to": "x"}"#)),
+    ];
+    for steps in accepted {
+        assert_eq!(refusal(&steps), None, "{steps}");
+    }
+}
+
 fn case_refusal(text: &str) -> Option<String> {
     match serde_json::from_str::<Case>(text) {
         Ok(case) => case.check().err(),
