@@ -159,8 +159,8 @@ operations `find` and `read`.
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
 - `existing_project: true` states that the workspace is the existing project at `directory`. This statement alone
   maps a workspace to an existing project, and with it the directory names which one: the project that the Bind
-  algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the real path itself
-  where none does, which is the project
+  algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the directory's real
+  path itself where none does, which is the project
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory. Memory that an integration captured under another root, as one integration's capture does for a
   session in a subdirectory of a checkout, is not reached by it. A host that maps a session it
@@ -430,8 +430,9 @@ source.
   source that the provider serves and that is visible to the binding in that state, beside the other sources' records
   as the provider ranked them, gives within the request's limit, with the expiry rule applied before the cut,
   whatever the other sources' own reports. So `complete` for a source of such a Find says that no record of that
-  source which ranks above the answer's last result is left out, and, where the whole answer holds fewer results
-  than the limit, that no matching record of that source is left out at all; it does not say that the source's
+  source which ranks above the answer's last result is left out, and, where every requested source reports
+  `complete` and the whole answer holds fewer results than the limit, that no matching record of that source is left
+  out at all; it does not say that the source's
   entries are its own ranking at the limit. A provider that cannot vouch for this answers `partial` with the one gap
   of the first cause it met, and may do so even where the results happen to be equal. How a provider comes to vouch
   is its own; reading every visible record is one way. The query with no term and the host-supplied candidates are
@@ -836,7 +837,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   13.9 ms after the close began, and the window is four times that, rounded up. The window bounds when an attempt
   starts, and an attempt that starts inside it runs to its own answer, which the internal client bounds at 2 s for
   a connect: `daemon_busy` comes later than the window by at most that attempt and one pause, and a bound answer by
-  at most that attempt and the route's open. A host bounds its own wait for Bind above the window by more than that.
+  at most that attempt, the opening of the route, which the internal client bounds at 30 s, and the directory's
+  second resolution. A host bounds its own wait for Bind above the window by more than that.
 
 ## Deployment
 
