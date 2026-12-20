@@ -377,12 +377,13 @@ fn a_bind_with_no_bound_on_its_wait_is_delivered() {
 
 #[test]
 fn a_bind_line_that_holds_a_refusal_is_a_refusal() {
-    // Versions that do not decode read as absent, and the members of a binding beside the refusal are no answer.
+    // Versions that do not decode read as absent, and the members of a binding beside the refusal are no answer,
+    // its version among them, which the Bind did not offer.
     const REFUSED: &str = concat!(
-        r#"{"request_id":"ID","refusal":"unsupported_version","versions":["1"],"version":1,"handle":"h-x","#,
+        r#"{"request_id":"ID","refusal":"unsupported_version","versions":["1"],"version":2,"handle":"h-x","#,
         r#""capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#
     );
-    let (reply, _client, _peer) = bind_with(&[REFUSED, BOUND_ANSWER], Duration::from_secs(5));
+    let (reply, mut client, _peer) = bind_with(&[REFUSED, BOUND_ANSWER], Duration::from_secs(5));
     assert!(matches!(
         reply,
         BindReply::Answer(BindAnswer {
@@ -393,6 +394,7 @@ fn a_bind_line_that_holds_a_refusal_is_a_refusal() {
             ..
         })
     ));
+    assert!(!client.take_end(), "a refusal leaves the gateway serving");
 }
 
 #[test]
