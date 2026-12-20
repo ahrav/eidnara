@@ -655,9 +655,11 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     assert_eq!(fixture.calls().len(), 1);
 }
 
-/// K10, FD3: a row whose chain lookup is `unresolved` or `absent` is left out, and its place is not filled from
-/// below the limit; coverage is `partial` with `read_interrupted`. A lookup that fails, or answers another count
-/// of entries, leaves out every row. A scan's own gap is the first cause met and stays.
+/// K10, FD3: the ids a chain lookup answers `unresolved` are asked again in one request of their own, since the
+/// lookup's row total counts the ids beside them; a row still `unresolved` then, or `absent`, is left out, and its
+/// place is not filled from below the limit; coverage is `partial` with `read_interrupted`. A first lookup that
+/// fails, or answers another count of entries, leaves out every row, and a second one that fails leaves out the
+/// rows it asked for. A scan's own gap is the first cause met and stays.
 #[tokio::test]
 async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -673,9 +675,44 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(rows(), false)),
         chain(0, chains(&["unresolved", "m-3", "absent"])),
+        chain(0, chains(&["unresolved"])),
         heads(0, &["unresolved", "m-3", "absent"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-3")], partial("read_interrupted"))
+    );
+    let calls = fixture.calls();
+    assert_eq!(
+        calls[2],
+        Call::Chain(vec!["unresolved".to_owned()], limit_ms(1000)),
+        "asked again alone"
+    );
+
+    // An id the row total left unresolved resolves when asked again: nothing is left out.
+    let busy = || vec![memory(4, "busy", "alpha"), memory(3, "m-3", "alpha")];
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, chains(&["unresolved", "m-3"])),
+        chain(0, chains(&["busy"])),
+        heads(0, &["busy", "m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("busy"), result("m-3")], complete())
+    );
+    fixture.calls();
+
+    // A second lookup the daemon fails leaves out the rows it asked for alone.
+    fixture.script(vec![
+        read(0, page(busy(), false)),
+        chain(0, chains(&["unresolved", "m-3"])),
+        chain(0, None),
+        heads(0, &["m-3"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(
         found,
         answer(vec![result("m-3")], partial("read_interrupted"))
@@ -1030,6 +1067,12 @@ async fn a_daemon_lost_at_any_call_is_unavailable() {
         vec![lost(Kind::Read)],
         vec![first(), lost(Kind::Read)],
         vec![first(), last(), lost(Kind::Chain)],
+        vec![
+            first(),
+            last(),
+            chain(0, chains(&["unresolved", "m-8"])),
+            lost(Kind::Chain),
+        ],
         vec![
             first(),
             last(),
