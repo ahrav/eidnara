@@ -1761,7 +1761,9 @@ fn concurrent_starts_admit_exactly_one_daemon() {
 }
 
 /// Waits until the daemon published under `data` reports its stores open, the Kernel's among them, so a gateway's
-/// seed and Find reach open stores. `root` is a directory the readiness route binds.
+/// seed and Find reach open stores; the context store can report ready while the Kernel store still opens. `root`
+/// holds `project`, the directory the readiness route binds; the route's harness label leaves the selection as the
+/// start wrote it, since the daemon writes that file at start and at stop alone.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn wait_for_storage(data: &Path, root: &Path) {
     let publication = host_runtime::runtime_dir_path(Some(data))
@@ -1781,7 +1783,33 @@ async fn wait_for_storage(data: &Path, root: &Path) {
         )
         .await
         .expect("context route opens");
-    support::direct_host::wait_for_store(&client, route, "readiness").await;
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    loop {
+        let body = serde_json::json!({"kind": "status", "session_id": "readiness"});
+        let answer = client
+            .request(
+                route,
+                body.to_string().into_bytes(),
+                host_runtime::RequestOptions {
+                    timeout: BUDGET,
+                    ..host_runtime::RequestOptions::default()
+                },
+            )
+            .await;
+        let status = match answer {
+            Ok(response) => serde_json::from_slice(&response.body).expect("status JSON"),
+            Err(error) if error.code() == "host.store_unavailable" => Value::Null,
+            Err(error) => panic!("store readiness request failed: {error}"),
+        };
+        if status["store_open"] == true && status["kernel"]["kernel_state"] == "ready" {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the stores did not open; last status: {status}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     client.close_route(route).await.expect("route closes");
     client.close().await.expect("client closes");
 }

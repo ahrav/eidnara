@@ -53,7 +53,7 @@ class GatewaySession {
         child.stderr.on("data", (chunk: Buffer) => {
             this.stderr += chunk.toString();
         });
-        child.once("error", (error) => {
+        child.on("error", (error) => {
             this.stderr += `spawn failed: ${error.message}`;
             this.end();
         });

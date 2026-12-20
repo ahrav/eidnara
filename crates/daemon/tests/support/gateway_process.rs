@@ -58,16 +58,25 @@ impl GatewayProcess {
 
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
-        input.write_all(line).expect("a request line is written");
-        input.write_all(b"\n").expect("a line feed is written");
-        input.flush().expect("the input is flushed");
+        let written = input
+            .write_all(line)
+            .and_then(|()| input.write_all(b"\n"))
+            .and_then(|()| input.flush());
+        if let Err(error) = written {
+            panic!(
+                "a request line was not written ({error}); standard error: {}",
+                self.stderr_text()
+            );
+        }
     }
 
     /// The next answer line; a missing one panics with what standard error holds.
     pub fn answer(&self) -> Value {
         let line = self.answers.recv_timeout(WAIT).unwrap_or_else(|_| {
-            let stderr = std::fs::read_to_string(self.stderr.path()).unwrap_or_default();
-            panic!("no answer line arrived; standard error: {stderr}")
+            panic!(
+                "no answer line arrived; standard error: {}",
+                self.stderr_text()
+            )
         });
         serde_json::from_str(&line).expect("an answer line is JSON")
     }
@@ -84,7 +93,11 @@ impl GatewayProcess {
             if let Some(status) = self.child.try_wait().expect("the process's status") {
                 return status;
             }
-            assert!(Instant::now() < deadline, "{why}");
+            assert!(
+                Instant::now() < deadline,
+                "{why}; standard error: {}",
+                self.stderr_text()
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -94,8 +107,15 @@ impl GatewayProcess {
         drop(self.input.take());
         let status = self.wait_for_exit("the process never exited");
         let left: Vec<String> = self.answers.iter().collect();
-        let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
-        (status.code().expect("an exit code"), left, stderr)
+        let stderr = self.stderr_text();
+        let code = status
+            .code()
+            .unwrap_or_else(|| panic!("the process ended by {status}; standard error: {stderr}"));
+        (code, left, stderr)
+    }
+
+    fn stderr_text(&self) -> String {
+        std::fs::read_to_string(self.stderr.path()).expect("standard error reads")
     }
 }
 

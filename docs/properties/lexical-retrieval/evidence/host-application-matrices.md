@@ -71,15 +71,15 @@ End-to-end host matrix that exists:
   construction (`:18`), so the lexical lane contributes nothing. The later
   memory is also ranked through `expectExactRow` (`:44`), for its bare
   identifier and for that identifier beside prose. These
-  lines were corrected to HEAD; the earlier ones had drifted.
+  citations were checked against the tree of #1353, whose change moved them.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
   (`.github/workflows/ci.yml:1153`); `mode-manifest.json:114` registers it
-  in the `pi-rust` tier with the dense-lane rationale. Both lines were
-  corrected to HEAD.
+  in the `pi-rust` tier with a rationale that names the dense and the exact
+  lane. Both citations were checked against the tree of #1353.
 
 ## Failure scenario
 
@@ -135,8 +135,9 @@ is unset.
   `query_route_handler.rs:258`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
-  and `lanes=exact` for a bare identifier and for an identifier beside prose
-  (`:44`, `:169-180`); no assertion requires `lexical`. The Pi unit test
+  and `lanes=exact` alone for a bare identifier (`:51`); for an identifier
+  beside prose its `lanes` field starts with `exact` and admits `lexical` or
+  `dense` after it (`:50`, `:169-180`); no assertion requires `lexical`. The Pi unit test
   scripts a dense-only entry; the wire test parses lexical status only; the
   daemon handler test returns an empty entry list.
 - Missing evidence: a host test whose query shares a word with a memory.
