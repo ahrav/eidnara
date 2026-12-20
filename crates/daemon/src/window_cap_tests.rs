@@ -957,12 +957,21 @@ mod request_loop {
     }
 }
 
+/// Each round of the cancel-race tests below makes a parked firing's cancel and its blocked step
+/// ready before the firing task's next poll on the runtime's one thread. A select that picked
+/// between them at random would take the blocked step in about half the rounds, so twelve rounds
+/// show such a select in all but 1 of 4,096 runs.
 const CANCEL_RACE_ROUNDS: usize = 12;
 
-/// Each round of the cancel-race tests below cancels a parked firing and releases what it waits
-/// on with no await between them, so the firing task's next poll finds both ready on the
-/// runtime's one thread. A select that picked between them at random would take the released
-/// step in about half the rounds.
+/// Cancels the session's firing and releases `gate` in one turn of the runtime: this function
+/// has no await, so the firing task cannot be polled between the two.
+fn cancel_and_release(handler: &Handler, producer: &ProducerState, gate: &AtomicBool) {
+    handler.cancel_history_summarizer_work("ses");
+    gate.store(false, Ordering::SeqCst);
+    producer.notify.notify_waiters();
+}
+
+/// Waits until the session's live firing entry is gone, and fails after the wait budget.
 async fn wait_for_the_cancelled_firing_to_end(handler: &Handler, round: usize) {
     let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
     while handler
@@ -979,9 +988,9 @@ async fn wait_for_the_cancelled_firing_to_end(handler: &Handler, round: usize) {
     }
 }
 
-/// A firing whose cancel lands while its fallback chain, parked on the first attempt's close, can
-/// go on ends on that cancel: the fallback model never starts and the stored state stays as the
-/// rejected attempt left it.
+/// The fallback chain is parked on the first attempt's close when the firing is cancelled and
+/// the close is released. The fallback model never starts, and the stored summarizer state is
+/// the one the rejected attempt left.
 #[tokio::test(flavor = "current_thread")]
 async fn a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_further_run() {
     for round in 0..CANCEL_RACE_ROUNDS {
@@ -1006,10 +1015,9 @@ async fn a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_furt
         wait_for_count(&producer.close_attempts, 1).await;
         assert_eq!(producer.starts.load(Ordering::SeqCst), 1);
         let rejected = store.load("ses").unwrap().meta.history_summarizer;
+        assert_eq!(rejected.state, HistorySummarizerPhase::Idle);
 
-        handler.cancel_history_summarizer_work("ses");
-        producer.block_close_attempt.store(false, Ordering::SeqCst);
-        producer.notify.notify_waiters();
+        cancel_and_release(&handler, &producer, &producer.block_close_attempt);
 
         wait_for_the_cancelled_firing_to_end(&handler, round).await;
         assert_eq!(
@@ -1017,14 +1025,17 @@ async fn a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_furt
             1,
             "round {round}: a cancelled firing started the fallback model"
         );
-        let after = store.load("ses").unwrap().meta.history_summarizer;
-        assert_eq!(after.state, HistorySummarizerPhase::Idle, "round {round}");
-        assert_eq!(after.firing_seq, rejected.firing_seq, "round {round}");
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_summarizer,
+            rejected,
+            "round {round}"
+        );
     }
 }
 
-/// A firing whose cancel lands while its producer's connect, about to fail, is released ends on
-/// that cancel and records no connect failure.
+/// The producer's connect is parked, with a failure queued, when the firing is cancelled and the
+/// connect is released. The connect never returns its failure, and the stored summarizer state is
+/// the one the firing found.
 #[tokio::test(flavor = "current_thread")]
 async fn a_firing_polled_with_its_cancel_and_its_connect_ready_records_no_connect_failure() {
     for round in 0..CANCEL_RACE_ROUNDS {
@@ -1041,19 +1052,22 @@ async fn a_firing_polled_with_its_cancel_and_its_connect_ready_records_no_connec
             "{first}"
         );
         wait_for_count(&producer.connects, 1).await;
+        let connecting = store.load("ses").unwrap();
+        assert!(connecting.row_version.is_some());
 
-        handler.cancel_history_summarizer_work("ses");
-        producer.block_connect.store(false, Ordering::SeqCst);
-        producer.notify.notify_waiters();
+        cancel_and_release(&handler, &producer, &producer.block_connect);
 
         wait_for_the_cancelled_firing_to_end(&handler, round).await;
+        assert_eq!(
+            producer.connect_errors.lock().unwrap().len(),
+            1,
+            "round {round}: a cancelled firing took its connect's result"
+        );
         let after = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(
             after.counters.connect_failed, 0,
             "round {round}: a cancelled firing recorded its connect failure"
         );
-        assert_eq!(after.failure_backoff_at_ms, None, "round {round}");
-        assert_eq!(after.last_failure, None, "round {round}");
-        assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "round {round}");
+        assert_eq!(after, connecting.meta.history_summarizer, "round {round}");
     }
 }
