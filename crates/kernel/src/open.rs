@@ -133,7 +133,7 @@ impl fmt::Debug for KernelError {
 /// Exclusive writer lease plus pooled SQLite connections for one kernel family.
 ///
 /// One process owns the writer lease.
-/// Mutations serialize through `writer`, while reads rotate across a fixed query-only pool.
+/// Mutations serialize through `writer`, while reads take the next free reader of a fixed query-only pool.
 /// A restore that cannot recover the original family poisons both paths until the store is reopened.
 /// A restore rejected before displacement, or one whose original family is recovered, leaves both paths usable.
 pub struct KernelStore {
@@ -592,14 +592,27 @@ impl KernelStore {
         }
     }
 
+    /// The pool's next reader in turn where it is free, else the first free reader after it, so a read waits only
+    /// while every reader is busy; it then waits for the reader in turn. A poisoned reader guard is recovered,
+    /// which keeps its pool slot usable.
+    fn next_free_reader(&self) -> std::sync::MutexGuard<'_, Connection> {
+        let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
+        let in_turn = |offset: usize| &self.readers[(start + offset) % self.readers.len()];
+        for offset in 0..self.readers.len() {
+            match in_turn(offset).try_lock() {
+                Ok(reader) => return reader,
+                Err(TryLockError::Poisoned(poisoned)) => return poisoned.into_inner(),
+                Err(TryLockError::WouldBlock) => {}
+            }
+        }
+        in_turn(0).lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(super) fn lock_reader(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
-        let index = self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len();
-        let reader = self.readers[index]
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let reader = self.next_free_reader();
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
@@ -694,12 +707,8 @@ impl KernelStore {
         &self,
         operation: impl FnOnce(&Connection) -> rusqlite::Result<T>,
     ) -> Result<T, KernelError> {
-        let index = self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len();
-        // Recovering a poisoned reader guard keeps its pool slot usable.
         // `Transaction::Drop` rolls back after a closure panic.
-        let mut reader = self.readers[index]
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut reader = self.next_free_reader();
         // After its first read, the transaction keeps one snapshot for the
         // closure. Several reads therefore observe one consistent state.
         let tx = reader.transaction().map_err(|_| KernelError::Io)?;
@@ -1335,6 +1344,39 @@ mod tests {
                 })
                 .unwrap();
         }
+    }
+
+    /// A read takes a free reader while another reader is busy. One reader of the pool is held, as a long page
+    /// read holds it, and a second thread makes two reads for each reader of the pool; all of them end while the
+    /// reader is still held. A pool that hands its readers out in turn alone sends one of those reads to the held
+    /// reader, where it waits for the holder, and this test then fails at its two seconds.
+    #[test]
+    fn a_read_takes_a_free_reader_while_another_is_held() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let held = store.readers[0].lock().unwrap();
+        let (done, reads_done) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let store = &store;
+            scope.spawn(move || {
+                for _ in 0..READ_POOL_SIZE {
+                    drop(store.lock_reader().unwrap());
+                    store
+                        .with_reader(|connection| {
+                            connection.query_row("SELECT 1", [], |row| row.get::<_, i64>(0))
+                        })
+                        .unwrap();
+                }
+                done.send(()).unwrap();
+            });
+            let finished = reads_done.recv_timeout(std::time::Duration::from_secs(2));
+            // The reader is let go before the verdict, so that a read waiting for it ends and the scope closes.
+            drop(held);
+            assert!(
+                finished.is_ok(),
+                "a read waited for the held reader while another reader of the pool was free"
+            );
+        });
     }
 
     #[test]
