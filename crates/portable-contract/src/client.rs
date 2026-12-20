@@ -132,6 +132,8 @@ pub struct Client {
     /// How long past its deadline a Find or a Read still takes an answer: [`CLIENT_GRACE_MS`], which a test of
     /// this module may widen.
     grace: Duration,
+    /// The clock the client reads: [`Instant::now`], which a test of this module may replace to hold the time.
+    now: fn() -> Instant,
     child: Option<Child>,
     end_reported: bool,
 }
@@ -184,6 +186,7 @@ impl Client {
             closed,
             writing: false,
             grace: Duration::from_millis(u64::from(CLIENT_GRACE_MS)),
+            now: Instant::now,
             child: None,
             end_reported: false,
         })
@@ -273,7 +276,7 @@ impl Client {
 
     /// Refuses a request the contract refuses, else sends it and waits for its answer.
     fn exchange<T: Paired>(&mut self, request: &Request, wait: Duration) -> Outcome<T> {
-        let called_at = Instant::now();
+        let called_at = (self.now)();
         self.see_end();
         self.taken += 1;
         let taken = self.taken;
@@ -325,7 +328,7 @@ impl Client {
                 if self.is_cancelled(taken) {
                     return Outcome::Cancelled;
                 }
-                let handed_at = Instant::now();
+                let handed_at = (self.now)();
                 if behind && until.is_some_and(|until| handed_at >= until) {
                     return Outcome::Late;
                 }
@@ -341,7 +344,7 @@ impl Client {
                 // The client's clock starts when it hands the line to its writer, ahead of the write.
                 until = handed_at.checked_add(wait);
             }
-            let event = match until.map(|until| until.checked_duration_since(Instant::now())) {
+            let event = match until.map(|until| until.checked_duration_since((self.now)())) {
                 None => self
                     .events
                     .recv()
@@ -351,7 +354,7 @@ impl Client {
             };
             let answer = match event {
                 // A line read once `until` has passed came late, however promptly the read returned it.
-                Ok(Event::Line(_)) if until.is_some_and(|until| Instant::now() >= until) => {
+                Ok(Event::Line(_)) if until.is_some_and(|until| (self.now)() >= until) => {
                     return Outcome::Late;
                 }
                 Ok(Event::Line(answer)) => Some(answer),
@@ -613,6 +616,7 @@ mod tests {
             closed: Arc::new(AtomicBool::new(false)),
             writing,
             grace: Duration::from_millis(u64::from(CLIENT_GRACE_MS)),
+            now: Instant::now,
             child: None,
             end_reported: false,
         };
@@ -742,7 +746,16 @@ mod tests {
         let (mut client, wake, queue) = bare_client(true);
         wake.send(line(r#"{"request_id":"c9","outcome":"missing"}"#))
             .unwrap();
-        client.canceller().cancel();
+        // The cancel runs on a thread of its own, so one that waited on the full slot fails the test, not hangs it.
+        let canceller = client.canceller();
+        let (done, cancelled) = mpsc::channel();
+        thread::spawn(move || {
+            canceller.cancel();
+            let _ = done.send(());
+        });
+        cancelled
+            .recv_timeout(Duration::from_secs(5))
+            .expect("a cancel returns while the slot is full");
         let outcome = client.answer::<ReadAnswer>(
             1,
             "c7",
@@ -817,13 +830,113 @@ mod tests {
     fn the_end_releases_a_thread_blocked_on_the_full_slot() {
         let (mut client, wake, _queue) = bare_client(false);
         wake.send(Event::Wake).unwrap();
-        let blocked = thread::spawn(move || wake.send(Event::Wake).is_err());
+        // The blocked thread reports through a channel, so a send that stays blocked fails the test, not hangs it.
+        let (done, released) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = done.send(wake.send(Event::Wake).is_err());
+        });
         thread::sleep(Duration::from_millis(50));
         client.end();
-        assert!(
-            blocked.join().unwrap(),
+        assert_eq!(
+            released.recv_timeout(Duration::from_secs(5)),
+            Ok(true),
             "the blocked send failed once the client ended"
         );
+    }
+
+    /// A thread that ends sets the latch before it sends its end, so the latch shows while the end still waits
+    /// behind the full slot.
+    #[test]
+    fn a_thread_s_end_sets_the_latch_before_it_waits_on_the_full_slot() {
+        let (sender, events) = mpsc::sync_channel(1);
+        sender.send(Event::Wake).unwrap();
+        let closed = Arc::new(AtomicBool::new(false));
+        let guard = EndOnExit(sender, Arc::clone(&closed));
+        let ending = thread::spawn(move || drop(guard));
+        let waited = Instant::now();
+        while !closed.load(Ordering::SeqCst) {
+            assert!(
+                waited.elapsed() < Duration::from_secs(5),
+                "the latch is set while the end waits"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        // The slot was full all along, so the end comes behind the event that filled it.
+        assert!(matches!(events.recv(), Ok(Event::Wake)));
+        assert!(matches!(events.recv(), Ok(Event::End)));
+        ending.join().unwrap();
+    }
+
+    thread_local! {
+        /// The held clock: an instant, and how many more readings give it before the clock jumps.
+        static HELD: std::cell::Cell<Option<(Instant, u32)>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// A clock that stands still for the readings its test allows and then stands ten seconds on, as the real one
+    /// does for a thread that loses the processor between two readings.
+    fn held_clock() -> Instant {
+        HELD.with(|held| {
+            let (at, readings) = held.get().expect("the test holds the clock");
+            match readings.checked_sub(1) {
+                Some(left) => {
+                    held.set(Some((at, left)));
+                    at
+                }
+                None => at + Duration::from_secs(10),
+            }
+        })
+    }
+
+    /// Holds the client's clock at an instant for `readings` readings, and returns the instant.
+    fn hold_clock(client: &mut Client, readings: u32) -> Instant {
+        let at = Instant::now();
+        HELD.with(|held| held.set(Some((at, readings))));
+        client.now = held_clock;
+        at
+    }
+
+    /// A line read once the wait has passed is late, however promptly the read returned it. The clock stands still
+    /// for the hand-off and the time left; with a third reading at the same instant the line is in time and is
+    /// the answer, and with the jump before that reading it is late.
+    #[test]
+    fn a_line_read_once_its_wait_has_passed_is_late() {
+        for (readings, late) in [(3, false), (2, true)] {
+            let (mut client, wake, queue) = bare_client(false);
+            wake.send(line(r#"{"request_id":"c7","outcome":"missing"}"#))
+                .unwrap();
+            let called_at = hold_clock(&mut client, readings);
+            let outcome = client.answer::<ReadAnswer>(
+                1,
+                "c7",
+                Duration::from_secs(5),
+                b"x\n".to_vec(),
+                called_at,
+            );
+            assert_eq!(matches!(outcome, Outcome::Late), late);
+            assert_eq!(matches!(outcome, Outcome::Answer(_)), !late);
+            assert_eq!(queue.try_recv().unwrap(), b"x\n");
+        }
+    }
+
+    /// A held line that the writer frees once the line's time from the call has passed is not handed over. The
+    /// clock stands still for the time left; with the hand-off at the same instant the line is handed over, and
+    /// with the jump before the hand-off it is not.
+    #[test]
+    fn a_line_freed_once_its_time_has_passed_is_not_handed_over() {
+        for (readings, handed) in [(2, true), (1, false)] {
+            let (mut client, wake, queue) = bare_client(true);
+            wake.send(Event::Written).unwrap();
+            let called_at = hold_clock(&mut client, readings);
+            let outcome = client.answer::<ReadAnswer>(
+                1,
+                "c7",
+                Duration::from_millis(200),
+                b"x\n".to_vec(),
+                called_at,
+            );
+            assert!(matches!(outcome, Outcome::Late));
+            assert_eq!(queue.try_recv().is_ok(), handed);
+        }
     }
 
     /// A thread's end that waits behind the full slot is seen through the latch: the request answers that the

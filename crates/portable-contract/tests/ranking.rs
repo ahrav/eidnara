@@ -28,9 +28,39 @@ fn equal_counts_order_by_recency_then_by_id_bytes() {
         entry("alpha", 7, "y"),
         entry("alpha", 3, "a"),
         entry("alpha", 3, "Z"),
+        entry("alpha", 3, "b"),
+        entry("alpha", 3, "ab"),
     ];
-    // "Z" is 0x5A and "a" is 0x61, so byte order puts "Z" first, where a locale order would not.
-    assert_eq!(rank("alpha", 5, &entries), [1, 0, 3, 2]);
+    // "Z" is 0x5A and "a" is 0x61, so byte order puts "Z" first, where a locale order would not. "ab" comes
+    // behind "a", which it begins with, and ahead of "b", though it is the longer.
+    assert_eq!(rank("alpha", 6, &entries), [1, 0, 3, 2, 5, 4]);
+}
+
+#[test]
+fn the_recency_ordinal_orders_in_all_its_64_bits() {
+    let entries = [
+        entry("alpha", 1 << 32, "a"),
+        entry("alpha", 1, "b"),
+        entry("alpha", u64::MAX - 1, "c"),
+        entry("alpha", u64::MAX, "d"),
+        entry("alpha", 1 << 53, "e"),
+        entry("alpha", (1 << 53) + 1, "f"),
+    ];
+    // In 32 bits 2^32 reads as 0, behind 1. As a double, 2^64-1 and 2^64-2 are one number, and so are 2^53+1 and
+    // 2^53; the ids would then put "c" ahead of "d" and "e" ahead of "f".
+    assert_eq!(rank("alpha", 6, &entries), [3, 2, 5, 4, 0, 1]);
+}
+
+#[test]
+fn entries_equal_in_all_three_keys_keep_their_input_order() {
+    // Sixty entries of one text and one id, whose recency runs 0, 1, 2, 0, 1, 2 and so on. The result is every
+    // third position from 2, then from 1, then from 0, each run ascending: written out from the rule, not ranked.
+    let entries: Vec<RankEntry<'_>> = (0..60).map(|n| entry("alpha", n % 3, "k")).collect();
+    let expected: Vec<usize> = [2, 1, 0]
+        .into_iter()
+        .flat_map(|first| (first..60).step_by(3))
+        .collect();
+    assert_eq!(rank("alpha", 60, &entries), expected);
 }
 
 #[test]

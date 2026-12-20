@@ -151,6 +151,8 @@ fn an_answer_with_another_request_id_is_discarded_and_the_pending_request_runs_o
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
         peer.send(&read_answer(&format!("{id}x"), "denied"));
+        // An id that the pending one begins with, as an earlier request's `c1` is to a pending `c12`.
+        peer.send(&read_answer(&id[..id.len() - 1], "denied"));
         peer.send(r#"{"outcome":"denied"}"#);
         peer.send(&read_answer(&id, "missing"));
         peer.remaining()
@@ -251,7 +253,10 @@ fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
     let (mut client, peer) = connect(|mut peer, _| {
         let id = peer.request_id();
         peer.send(&read_answer(&id, "missing"));
-        peer.remaining()
+        // The output stays open while the peer counts the request lines that follow, so no end of the gateway
+        // stands in for a cancel.
+        let Peer { requests, answers } = peer;
+        (requests.split(b'\n').count(), answers)
     });
     let first = client.canceller();
     first.cancel();
@@ -263,12 +268,14 @@ fn a_cancel_before_its_request_starts_holds_and_reaches_that_request_alone() {
         outcome(client.read(read_request(5000))),
         ReadOutcome::Missing
     );
+    // A newer request's cancel holds against the ended request's canceller, fired behind it.
+    client.canceller().cancel();
+    first.cancel();
+    assert_eq!(client.read(read_request(200)), Reply::Unavailable);
+    assert!(!client.take_end(), "the cancels left the gateway serving");
     drop(client);
-    assert_eq!(
-        peer.join().unwrap(),
-        0,
-        "the cancelled request was not written"
-    );
+    let (lines, _answers) = peer.join().unwrap();
+    assert_eq!(lines, 0, "the cancelled requests were not written");
 }
 
 #[test]
@@ -467,6 +474,26 @@ fn a_bind_with_no_answer_within_its_wait_ends_the_gateway_and_its_late_answer_is
     assert_eq!(lines, 0, "no request followed the Bind");
     drop(client);
 }
+
+#[test]
+fn a_bind_answered_behind_its_wait_has_no_grace() {
+    // The answer comes 100 ms behind the wait of 150 ms, where the grace of a Find or a Read would still take it.
+    // The peer counts its 250 ms from when it read the line, which is behind the client's hand-off, so the answer
+    // is behind the wait however the threads are scheduled.
+    let (mut client, peer) = connect(|mut peer, _| {
+        let id = peer.request_id();
+        thread::sleep(Duration::from_millis(250));
+        peer.send(&BOUND_ANSWER.replace("ID", &id));
+        peer
+    });
+    assert_eq!(
+        client.bind(bind_request(), Duration::from_millis(150)),
+        BindReply::NoAnswer
+    );
+    assert!(client.take_end());
+    drop(peer.join().unwrap());
+}
+
 #[test]
 fn a_bind_pending_when_the_output_ends_answers_that_the_gateway_gave_no_answer() {
     let (mut client, peer) = connect(|mut peer, _| {

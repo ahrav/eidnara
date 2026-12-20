@@ -84,6 +84,9 @@ fn an_unparsable_text_never_expires() {
         "Trigger: deploy\nRejection reason: loses history\nExpires at: 1000\n".to_owned(),
         // A case-blind match of labels would read this line as `Expires at`.
         format!("{REQUIRED}expires at: 1000\n"),
+        // A label that begins with a known one, or that a known one begins with, is unknown.
+        format!("{REQUIRED}Expires at ms: 1000\n"),
+        format!("{REQUIRED}Expires: 1000\n"),
         "Trigger: deploy\nRejected strategy: force push\nRejection reason:   \nExpires at: 1000\n"
             .to_owned(),
         format!("{REQUIRED}just words\nExpires at: 1000\n"),
