@@ -24,7 +24,7 @@ QUOTE="[\"'\`]"
 PROGRAM="([^[:space:]\"'\`]*/)?python3?"
 
 # `grep` and `git grep` exit 1 on no match.
-lines() { git grep --cached -n -I -E "$@" || [ $? -eq 1 ]; }
+lines() { git grep --cached --no-color -n -I -E "$@" || [ $? -eq 1 ]; }
 
 # Every path below is relative to the repository root.
 cd "$(git rev-parse --show-toplevel)"
@@ -34,7 +34,7 @@ cd "$(git rev-parse --show-toplevel)"
 # the pipe and fails the pipeline of a large file.
 offenders=$(
   { git ls-files -z | { grep -z -i -E -e '\.(py|pyi|pyw|ipynb)$' || [ $? -eq 1 ]; } | tr '\0' '\n'; } &&
-    { git grep --cached -a -l -z -i -E -e "$SHEBANG" || [ $? -eq 1 ]; } |
+    { git grep --cached --no-color -a -l -z -i -E -e "$SHEBANG" || [ $? -eq 1 ]; } |
     while IFS= read -r -d '' file; do
       if git cat-file blob ":0:$file" | sed -n 1p | grep -q -i -E -e "$SHEBANG"; then
         printf '%s\n' "$file"

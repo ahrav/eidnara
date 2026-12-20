@@ -119,6 +119,16 @@ test("accepts the repository's own tree, where many files mention Python", () =>
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
 });
 
+// A colored file name is no path: the first-line read of it fails.
+test("refuses in plain words under forced Git colors", () => {
+    git(["config", "color.ui", "always"]);
+    git(["config", "color.grep.filename", "magenta"]);
+    track("bin/tool", `#!/usr/bin/env ${PY}3\n`);
+    track("src/holder.rs", `fn f() {\n    Command::new("${PY}3");\n}\n`);
+    expectRefused("bin/tool\n");
+    expectRefused(`src/holder.rs:2:    Command::new("${PY}3");\n`);
+});
+
 test("a caller's GIT_INDEX_FILE reaches neither the fixture nor the guard", () => {
     const sentinel = join(repo, "sentinel-index");
     copyFileSync(join(repo, ".git", "index"), sentinel);
