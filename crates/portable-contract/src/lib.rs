@@ -8,15 +8,18 @@
 //! fallback.
 //!
 //! The word enums of answers, [`Operation`] among them, are `#[non_exhaustive]`, since a later build adds words
-//! within one version. A release of this crate that adds a public field raises its minor version.
+//! within one version. An answer field added within version 1 decodes when it is absent, since an earlier build
+//! of the version never sends it. A release of this crate that adds a public field raises the minor version.
+
+#![forbid(unsafe_code)]
 
 mod answer;
 mod request;
 
 pub use answer::{
-    BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody, FindResult,
-    Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Scope, SourceReport, decode_answer,
+    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReadAnswer, ReadBody,
+    ReadOutcome, Refusal, Scope, SourceReport, decode_answer,
 };
 pub use request::{
     BindRequest, Candidate, FindRequest, Malformed, Operation, ReadRequest, Request, decode_request,
@@ -83,10 +86,9 @@ pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// How long behind its deadline a client still accepts an answer, in milliseconds.
+/// The client accepts an answer for up to `CLIENT_GRACE_MS` milliseconds after the request deadline.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
-/// How many times in a row a client follows `changed` for one key.
 pub const MAX_CHANGED_FOLLOWS: u32 = 3;
 
 /// The highest version both lists hold, or `None` when they share none.

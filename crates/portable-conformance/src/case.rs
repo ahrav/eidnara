@@ -483,7 +483,7 @@ impl BindCall {
             sources: self.sources.clone(),
             operations: self.operations.clone(),
             directory: None,
-            existing_project: None,
+            existing_project: false,
         };
         let line = Sent {
             request,

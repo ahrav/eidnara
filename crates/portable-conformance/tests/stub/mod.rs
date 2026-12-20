@@ -306,7 +306,7 @@ impl Provider for Stub {
         self.issued_handles.push(handle.clone());
         let listed = (self.listing)(self.binds);
         self.binds += 1;
-        let mapped = request.existing_project == Some(true);
+        let mapped = request.existing_project;
         if mapped
             && request
                 .directory

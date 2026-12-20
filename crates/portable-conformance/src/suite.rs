@@ -325,7 +325,7 @@ impl Run<'_> {
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             directory: target.directory.clone(),
-            existing_project: target.existing_project.then_some(true),
+            existing_project: target.existing_project,
         };
         let sent = Sent {
             request,

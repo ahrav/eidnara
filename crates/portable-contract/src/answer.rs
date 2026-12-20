@@ -1,20 +1,180 @@
 //! Answers are open: decoding ignores unknown fields and capabilities, and each unknown word decodes to the
 //! fallback the contract states for it.
 
-use serde::de::{DeserializeOwned, Error as _};
+use serde::de::{DeserializeOwned, Error as _, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::{MAX_LINE_BYTES, Operation};
 
 /// Decodes one answer line, given with or without its newline; `None` when the line is over [`MAX_LINE_BYTES`]
 /// with its newline or is not an answer of this type. A client discards such a line.
-pub fn decode_answer<T: DeserializeOwned>(line: &[u8]) -> Option<T> {
+///
+/// The decoder treats unknown members as opaque at every depth and substitutes `null` for an object or list
+/// whose JSON type differs from the field's shape. An object that repeats a defined member makes the line
+/// undecodable.
+pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES {
         return None;
     }
-    serde_json::from_slice(line).ok()
+    let known = known_members(std::str::from_utf8(line).ok()?, T::SHAPE)?;
+    if known
+        .get("refusal")
+        .is_some_and(|refusal| !refusal.is_string())
+    {
+        return None;
+    }
+    serde_json::from_value(known).ok()
+}
+
+pub trait Answer: DeserializeOwned + Sealed {}
+
+impl Answer for BindAnswer {}
+impl Answer for FindAnswer {}
+impl Answer for ReadAnswer {}
+
+pub trait Sealed {
+    const SHAPE: &'static Shape;
+}
+
+/// `Scalar` covers JSON strings, numbers, booleans, and `null`.
+pub enum Shape {
+    Scalar,
+    List(&'static Shape),
+    Object(&'static [(&'static str, Shape)]),
+}
+
+const SCALARS: Shape = Shape::List(&Shape::Scalar);
+
+const CAPABILITY: Shape = Shape::Object(&[
+    ("source", Shape::Scalar),
+    ("operations", SCALARS),
+    ("candidates", Shape::Scalar),
+]);
+
+const BINDING_SCOPE: Shape =
+    Shape::Object(&[("workspace", Shape::Scalar), ("principal", Shape::Scalar)]);
+
+const FIND_RESULT: Shape = Shape::Object(&[
+    ("source", Shape::Scalar),
+    ("key", Shape::Scalar),
+    ("revision", Shape::Scalar),
+    ("label", Shape::Scalar),
+]);
+
+const SOURCE_REPORT: Shape = Shape::Object(&[
+    ("source", Shape::Scalar),
+    ("outcome", Shape::Scalar),
+    ("gap", Shape::Scalar),
+    ("freshness", Shape::Scalar),
+]);
+
+const CONTENT: Shape = Shape::Object(&[
+    ("category", Shape::Scalar),
+    ("summary", Shape::Scalar),
+    ("rationale", Shape::Scalar),
+]);
+
+const PROVENANCE: Shape = Shape::Object(&[
+    ("source_kind", Shape::Scalar),
+    ("lineage", Shape::Scalar),
+    ("label", Shape::Scalar),
+    ("scope", Shape::Scalar),
+]);
+
+impl Sealed for BindAnswer {
+    const SHAPE: &'static Shape = &Shape::Object(&[
+        ("request_id", Shape::Scalar),
+        ("refusal", Shape::Scalar),
+        ("versions", SCALARS),
+        ("version", Shape::Scalar),
+        ("handle", Shape::Scalar),
+        ("capabilities", Shape::List(&CAPABILITY)),
+        ("scope", BINDING_SCOPE),
+    ]);
+}
+
+impl Sealed for FindAnswer {
+    const SHAPE: &'static Shape = &Shape::Object(&[
+        ("request_id", Shape::Scalar),
+        ("refusal", Shape::Scalar),
+        ("results", Shape::List(&FIND_RESULT)),
+        ("sources", Shape::List(&SOURCE_REPORT)),
+    ]);
+}
+
+impl Sealed for ReadAnswer {
+    const SHAPE: &'static Shape = &Shape::Object(&[
+        ("request_id", Shape::Scalar),
+        ("refusal", Shape::Scalar),
+        ("outcome", Shape::Scalar),
+        ("revision", Shape::Scalar),
+        ("key", Shape::Scalar),
+        ("content", CONTENT),
+        ("provenance", PROVENANCE),
+    ]);
+}
+
+/// `known_members` retains only the members that `shape` names.
+fn known_members(text: &str, shape: &Shape) -> Option<Value> {
+    let first = text.trim_start().bytes().next();
+    match (shape, first) {
+        (Shape::Object(members), Some(b'{')) => {
+            let Members(entries) = serde_json::from_str(text).ok()?;
+            let mut object = Map::new();
+            for (name, value) in entries {
+                let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
+                    continue;
+                };
+                if object
+                    .insert(name, known_members(value.get(), member)?)
+                    .is_some()
+                {
+                    return None;
+                }
+            }
+            Some(Value::Object(object))
+        }
+        (Shape::List(entry), Some(b'[')) => {
+            let entries: Vec<&RawValue> = serde_json::from_str(text).ok()?;
+            entries
+                .iter()
+                .map(|value| known_members(value.get(), entry))
+                .collect::<Option<Vec<_>>>()
+                .map(Value::Array)
+        }
+        (Shape::Scalar, Some(b'{' | b'[')) | (Shape::Object(_) | Shape::List(_), _) => {
+            Some(Value::Null)
+        }
+        (Shape::Scalar, Some(b'"')) => serde_json::from_str(text).ok(),
+        (Shape::Scalar, _) => Some(serde_json::from_str(text).unwrap_or(Value::Null)),
+    }
+}
+
+struct Members<'a>(Vec<(String, &'a RawValue)>);
+
+impl<'de> Deserialize<'de> for Members<'de> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct MembersVisitor;
+        impl<'de> Visitor<'de> for MembersVisitor {
+            type Value = Members<'de>;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("an answer object")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Members<'de>, A::Error> {
+                let mut entries = Vec::new();
+                while let Some(entry) = map.next_entry::<String, &'de RawValue>()? {
+                    entries.push(entry);
+                }
+                Ok(Members(entries))
+            }
+        }
+        deserializer.deserialize_map(MembersVisitor)
+    }
 }
 
 /// A refusal word. A provider sends the defined words alone.
@@ -52,6 +212,8 @@ pub struct BindAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BindBody {
+    /// A refused Bind. `refusal`, its word `unsupported_version` and `versions` keep their names, types and
+    /// meanings in every version, so a host of any version learns from them which versions a build serves.
     Refused {
         #[serde(deserialize_with = "word")]
         refusal: Refusal,
@@ -68,7 +230,7 @@ pub enum BindBody {
     },
 }
 
-/// A source the build serves to this binding and the operations it serves there.
+/// A source the build serves and the operations it serves there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Capability {
     pub source: String,
@@ -98,7 +260,7 @@ pub struct FindAnswer {
 #[serde(untagged)]
 pub enum FindBody {
     Refused {
-        #[serde(deserialize_with = "word")]
+        #[serde(deserialize_with = "request_refusal")]
         refusal: Refusal,
     },
     /// Results in rank order, and one report for each requested source.
@@ -134,19 +296,22 @@ pub struct SourceReport {
 #[serde(tag = "outcome", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Coverage {
-    /// Every record of the source visible to the binding was read.
+    /// The results are those that the provider's own ranking of every source record visible to the binding
+    /// gives at the request's limit.
     Complete {
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// Some visible records were not read, for the reason `gap` names.
+    /// The provider does not vouch that its results equal a full read's, for the one reason `gap` names, so
+    /// more records may match.
     Partial {
-        #[serde(default = "unrecognized_gap", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         gap: Gap,
-        #[serde(default = "not_current", deserialize_with = "word")]
+        #[serde(deserialize_with = "word")]
         freshness: Freshness,
     },
-    /// The binding does not allow the source, or the build does not serve it.
+    /// Bind's `sources` does not list the source, the build does not serve it, or the build serves it for
+    /// another operation than Find.
     Denied,
     /// Decoded also from an outcome word this crate does not know.
     #[serde(other)]
@@ -160,8 +325,7 @@ pub enum Gap {
     ScanBound,
     Deadline,
     ReadInterrupted,
-    /// Decoded from a gap word this crate does not know, or from a partial report with no gap; the coverage
-    /// stays partial. It is never encoded.
+    /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]
     Unrecognized,
 }
@@ -171,17 +335,9 @@ pub enum Gap {
 #[non_exhaustive]
 pub enum Freshness {
     Current,
-    /// Decoded also from a freshness word this crate does not know, or from a report with none: not current.
+    /// Decoded also from a freshness word this crate does not know, which reads as not current.
     #[serde(other)]
     Stale,
-}
-
-fn unrecognized_gap() -> Gap {
-    Gap::Unrecognized
-}
-
-fn not_current() -> Freshness {
-    Freshness::Stale
 }
 
 /// The caution the store serves a record with; a record with no caution carries no label.
@@ -208,7 +364,7 @@ pub struct ReadAnswer {
 #[serde(untagged)]
 pub enum ReadBody {
     Refused {
-        #[serde(deserialize_with = "word")]
+        #[serde(deserialize_with = "request_refusal")]
         refusal: Refusal,
     },
     Answered(ReadOutcome),
@@ -290,6 +446,13 @@ fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(
 fn word<'de, D: Deserializer<'de>, T: DeserializeOwned>(deserializer: D) -> Result<T, D::Error> {
     let word = String::deserialize(deserializer)?;
     serde_json::from_value(Value::String(word)).map_err(D::Error::custom)
+}
+
+fn request_refusal<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Refusal, D::Error> {
+    word(deserializer).map(|refusal| match refusal {
+        Refusal::MalformedRequest => refusal,
+        _ => Refusal::Unrecognized,
+    })
 }
 
 /// Keeps each string of a list that is a known word and drops every other entry.
