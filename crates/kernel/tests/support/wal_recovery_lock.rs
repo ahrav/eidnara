@@ -3,7 +3,9 @@ use rusqlite::Connection;
 /// What a connection outside the pool holds while it recovers the WAL index: the index's write, checkpoint and
 /// recovery locks, taken through the file's own lock method as SQLite's recovery takes them, over an index whose
 /// header needs recovery. While it is held a reader's first statement answers `SQLITE_BUSY`; once it goes, the
-/// next reader recovers the header itself and reads on.
+/// next reader recovers the header itself and reads on. The lock stands for the connections of this process alone:
+/// closing the descriptor the header is damaged through drops the process's file locks on the index, and SQLite's
+/// own table of the index's locks, which the process's connections share, goes on refusing them.
 pub struct WalRecoveryLock {
     holder: Connection,
 }
