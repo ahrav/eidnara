@@ -1,0 +1,7 @@
+{
+  "name": "a case with a field the format does not define",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "alpha", "rationale": "a memory", "writer": "agent:pi", "lineage": "kept", "label": "disputed"}}
+  ]
+}

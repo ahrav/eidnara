@@ -1,0 +1,8 @@
+{
+  "name": "a case that names a capability and expects its one Bind refused",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [7], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "unsupported_version"}}}
+  ]
+}

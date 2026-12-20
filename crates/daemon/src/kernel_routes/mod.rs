@@ -5,6 +5,7 @@
 //! route can never observe a `Ready` phase with an empty slot, and `health()`
 //! can read the phase from one atomic without touching the store.
 
+pub mod chain;
 pub mod commit;
 pub mod dispute;
 pub mod egress;

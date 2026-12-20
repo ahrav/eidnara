@@ -3221,6 +3221,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "portable-conformance"
+version = "0.1.0"
+dependencies = [
+ "portable-contract",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "portable-contract"
 version = "0.1.0"
 dependencies = [
