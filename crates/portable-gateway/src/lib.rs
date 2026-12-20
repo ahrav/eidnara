@@ -52,7 +52,7 @@ mod seed;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -65,7 +65,7 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedStatement, Written, seed};
 
-use find::Clock;
+use find::{Clock, Costs};
 use identity::Identity;
 
 /// The one source a build of release 1 serves: the workspace's memory.
@@ -192,6 +192,8 @@ pub struct Gateway<D: Daemon = Wire> {
     daemon: D,
     clock: Clock,
     scan_bound: usize,
+    /// What the parts of this gateway's Finds took, which sizes the next Find's scan.
+    costs: Mutex<Costs>,
     binding: Option<Binding<D>>,
 }
 
@@ -226,6 +228,7 @@ impl<D: Daemon> Gateway<D> {
             daemon,
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
+            costs: Mutex::default(),
             binding: None,
         }
     }
@@ -338,10 +341,12 @@ impl<D: Daemon> Gateway<D> {
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
     /// key from one chain lookup, and leaves out a result whose chain names another object as its head, or whose row no read by id serves, so no record hidden
-    /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`, and
-    /// each call to the daemon gets what is left of it as its time limit; a daemon lost at any call answers the
-    /// Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store position,
-    /// score or count of rows read.
+    /// before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`: the
+    /// first page and the answer's calls get what is left of it as their time limit, and a later page is sent only
+    /// while the time left holds a page and the answer's calls as this gateway's earlier Finds measured them, so a
+    /// scan the deadline ends answers `partial` with `deadline` over the rows it read; a daemon lost at any call
+    /// answers the Find `unavailable`. Find writes nothing and keeps no row beyond its answer, which holds no store
+    /// position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
@@ -363,6 +368,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.daemon,
                     &binding.route,
                     &self.clock,
+                    &self.costs,
                     request,
                     received,
                     self.scan_bound,

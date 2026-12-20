@@ -1,7 +1,13 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
 //! the reference ranking, the cut at the limit, one chain lookup that maps each result to its key, and a read of
 //! the results' heads at the tip that leaves out a record hidden since the scan read it.
+//!
+//! A Find has one budget and two parts. The first page, the chain lookups and the reads of the heads are the part
+//! every answer needs; each later page only widens what the answer ranks. The scan therefore ends while the
+//! budget still holds what the answer's own calls took before ([`Costs`]), and a deadline that ends a scan
+//! answers the ranked, checked top of the rows read so far.
 
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -45,6 +51,60 @@ impl Received {
 
 /// The clock the gateway measures its deadlines on.
 pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
+
+/// The least a part's bound stands over its smoothed time, beside a quarter of that time: what a process may
+/// lose between two readings of its clock, as the timer's sum has the clock's granularity as its floor.
+const GRANULARITY: Duration = Duration::from_millis(2);
+
+/// What one part of a Find has taken, kept as TCP keeps its retransmission timer (RFC 6298, section 2): a
+/// smoothed time and a smoothed deviation from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Taken(Option<(Duration, Duration)>);
+
+impl Taken {
+    /// Takes one measured time in: the first sets the time and half of it as the deviation; each later one moves
+    /// the deviation a quarter of the way to its distance from the time, then the time an eighth of the way to it.
+    fn observe(&mut self, took: Duration) {
+        self.0 = Some(match self.0 {
+            None => (took, took / 2),
+            Some((time, deviation)) => (
+                (time * 7 + took) / 8,
+                (deviation * 3 + time.abs_diff(took)) / 4,
+            ),
+        });
+    }
+
+    /// The smoothed time, or `None` before a first measurement.
+    fn time(self) -> Option<Duration> {
+        self.0.map(|(time, _)| time)
+    }
+
+    /// The time the part is given: the smoothed time and, over it, four deviations, a quarter of the time or
+    /// [`GRANULARITY`], whichever is most; `None` before a first measurement.
+    fn bound(self) -> Option<Duration> {
+        self.0
+            .map(|(time, deviation)| time + (deviation * 4).max(time / 4).max(GRANULARITY))
+    }
+}
+
+/// What the parts of this gateway's Finds have taken: one page of a scan, and the answer's own calls behind the
+/// scan, the chain lookups and the reads of the heads together.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Costs {
+    page: Taken,
+    answer: Taken,
+}
+
+impl Costs {
+    /// The time a Find of the budget `whole` holds back for the answer's calls: their bound and half the budget
+    /// at most; until a Find has measured them, what a page took and a quarter of the budget at most.
+    fn reserve(self, whole: Duration) -> Duration {
+        match self.answer.bound() {
+            Some(answer) => answer.min(whole / 2),
+            None => self.page.time().unwrap_or(whole).min(whole / 4),
+        }
+    }
+}
 
 /// A page of `kernel.read`, with the members the scan uses; the others are ignored. An answer that holds no page,
 /// as one whose state is not available, does not decode.
@@ -262,15 +322,23 @@ impl Budget<'_> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past `scan_bound` such rows.
+/// coverage. The scan stops at the first page that is not truncated, at the first row of the binding's memory
+/// past `scan_bound` such rows, or where its time ends.
+///
+/// The first page has the whole budget, since no answer stands without one. Behind it the scan's time ends
+/// before the budget does, by what [`Costs::reserve`] holds back for the answer's calls, and a later page is sent
+/// only where the scan's time left holds the bound `costs` has for a page: a page that its limit cuts runs on in
+/// the daemon, and the answer's calls would wait behind it. Matching stops at the row where the scan's time ends.
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at any call, answer `unavailable`. `search` checks the
-/// budget before matching each row and after `keys` returns. On expiry, `search` returns empty results. The rows [`keys`] leaves out are not replaced from below the limit.
+/// otherwise; a scan its time ends is `partial` with `deadline` over the rows it matched. A first page that is
+/// not read, and a daemon lost at any call, answer `unavailable`. An answer that is not made before the budget
+/// ends holds no results. The rows [`keys`] leaves out are not replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     clock: &Clock,
+    costs: &Mutex<Costs>,
     request: &FindRequest,
     received: Received,
     scan_bound: usize,
@@ -279,41 +347,55 @@ pub(crate) async fn search<D: Daemon>(
     if terms.is_empty() {
         return (Vec::new(), COMPLETE);
     }
-    let Some(deadline) = received
-        .at
-        .checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let whole = Duration::from_millis(request.deadline_ms.into());
+    let Some(deadline) = received.at.checked_add(whole) else {
         return (Vec::new(), Coverage::Unavailable);
     };
     let budget = Budget { deadline, clock };
+    let mut scan = Budget { deadline, clock };
+    let mut taken = *costs.lock().unwrap_or_else(PoisonError::into_inner);
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
     let mut memories_read = 0usize;
     let mut cursor: Option<NextPage> = None;
     let gap = loop {
-        let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+        let rows = match &cursor {
+            None => Rows::Tip,
+            Some(_) if taken.page.bound().is_none_or(|page| scan.left() < page) => {
+                break Some(Gap::Deadline);
+            }
+            Some(next) => Rows::Next(next),
+        };
+        let sent = clock();
+        let Ok(page) = page(daemon, route, &budget, scan.left(), rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let Some(page) = page.filter(|page| page.follows(cursor.as_ref())) else {
             if cursor.is_none() {
                 return (Vec::new(), Coverage::Unavailable);
             }
-            break Some(budget.gap());
+            break Some(scan.gap());
         };
+        taken.page.observe(clock().saturating_duration_since(sent));
+        if cursor.is_none() {
+            scan.deadline = deadline
+                .checked_sub(taken.reserve(whole))
+                .unwrap_or(received.at);
+        }
         let last = page.rows.last().map(|row| NextPage {
             as_of: page.known_as_of,
             created_commit_seq: row.object.created_commit_seq,
             object_id: row.object.object_id.clone(),
         });
-        let mut bound_met = false;
+        let mut stopped = None;
         for row in page.rows {
-            if budget.left().is_zero() {
-                return (Vec::new(), partial(Gap::Deadline));
+            if scan.left().is_zero() {
+                stopped = Some(Gap::Deadline);
+                break;
             }
             if row.in_contract() {
                 if memories_read >= scan_bound {
-                    bound_met = true;
+                    stopped = Some(Gap::ScanBound);
                     break;
                 }
                 memories_read += 1;
@@ -321,8 +403,8 @@ pub(crate) async fn search<D: Daemon>(
             kept.extend(Memory::of(row, &terms, received.unix_ms));
         }
         kept = best(limit, kept);
-        if bound_met {
-            break Some(Gap::ScanBound);
+        if stopped.is_some() {
+            break stopped;
         }
         if !page.truncated {
             break None;
@@ -332,9 +414,18 @@ pub(crate) async fn search<D: Daemon>(
         }
         cursor = last;
     };
+    let asked = (!kept.is_empty() && !budget.left().is_zero()).then(|| clock());
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept).await else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    // The calls' time counts where they made the answer, and where they outlasted the budget; calls that the
+    // daemon failed with time left say nothing of what an answer takes.
+    if let Some(asked) = asked.filter(|_| !results.is_empty() || budget.left().is_zero()) {
+        taken
+            .answer
+            .observe(clock().saturating_duration_since(asked));
+    }
+    *costs.lock().unwrap_or_else(PoisonError::into_inner) = taken;
     let gap = gap.or(unkeyed);
     if budget.left().is_zero() {
         return (Vec::new(), partial(gap.unwrap_or(Gap::Deadline)));
@@ -346,19 +437,19 @@ pub(crate) async fn search<D: Daemon>(
 /// `unavailable`, on a later call as on the first.
 struct Lost;
 
-/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page.
+/// The answer of a `kernel.read` for `rows` within `limit`: `None` when `limit` is no time, the call outlasts it,
+/// the daemon answers it with an error, or the answer holds no page.
 async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
+    limit: Duration,
     rows: Rows<'_>,
 ) -> Result<Option<Page>, Lost> {
-    let left = budget.left();
-    if left.is_zero() {
+    if limit.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, left).await;
+    let answer = daemon.read(route, rows, limit).await;
     decoded(budget, answer, Page::well_formed)
 }
 
@@ -505,7 +596,7 @@ async fn served<D: Daemon>(
             ids: &unread,
             as_of,
         };
-        let Some(heads) = page(daemon, route, budget, rows)
+        let Some(heads) = page(daemon, route, budget, budget.left(), rows)
             .await?
             .filter(|heads| as_of.is_none_or(|as_of| as_of == heads.known_as_of))
         else {

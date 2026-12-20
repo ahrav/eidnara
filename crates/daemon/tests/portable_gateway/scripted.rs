@@ -457,8 +457,10 @@ fn rejected(seq: i64, id: &str, trigger: &str, expires_ms: u64) -> Value {
 /// row read; Find keeps the memory decisions, leaves out an expired rejected approach, a row of another domain,
 /// a row that is no decision and a row whose revision passes 2^53-1, ranks the rest over each summary, a line
 /// feed and its rationale, cuts at the limit and maps each result to its own first id through one chain lookup in
-/// rank order, with the revision it was read at. Every call gets what is left of the one budget, and the answer
-/// holds the results and one report alone, with no snapshot, score or count.
+/// rank order, with the revision it was read at. The first page and the answer's calls get what is left of the
+/// one budget, and a later page what is left of the scan's time: the first page took 100 ms, so the answer's
+/// calls, which no Find has measured, are held those 100 ms, the lesser beside a quarter of the budget, and the
+/// second page has 800 ms. The answer holds the results and one report alone, with no snapshot, score or count.
 #[tokio::test]
 async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -528,7 +530,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
         [
             Call::Open,
             Call::Read(None, limit_ms(1000)),
-            Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(900)),
+            Call::Read(Some((90, 76, "m-76".to_owned())), limit_ms(800)),
             Call::Chain(head_ids(&ranked), limit_ms(800)),
             Call::Heads(head_ids(&ranked), None, limit_ms(700)),
         ]
@@ -710,27 +712,37 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
     );
 }
 
-/// PC5, FD3: one budget runs from the receive instant. A later page that outlasts what is left, and a chain
-/// lookup that does, answer `partial` with `deadline` and no result, since no key could be read; nothing is sent
-/// once the budget has ended, and work stops there with this one answer. A first page that outlasts the budget
-/// answers `unavailable`.
+/// PC5, FD3: one budget runs from the receive instant. A scan that the deadline ends answers `partial` with
+/// `deadline` over the rows it read; a chain lookup that outlasts the budget answers `partial` with `deadline`
+/// and no result, since no key could be read; nothing is sent once the budget has ended, and work stops there
+/// with this one answer. A first page that outlasts the budget answers `unavailable`.
+///
+/// In the first Find the first page takes 300 ms of 500. No Find has measured the answer's calls, so they are
+/// held a quarter of the budget, 125 ms, the lesser beside what the page took, and the scan's time ends at
+/// 375 ms. One measured page is given its time and four deviations of half of it, 900 ms, and the 75 ms the scan
+/// has left hold no such page: the second page is not sent, and the chain lookup has the 200 ms of the budget. A
+/// gateway that sends a page while the budget has time left asks for the second page here, and one that drops
+/// what a scan read at its deadline answers no result.
 #[tokio::test]
 async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
     fixture.script(vec![
         read(300, page(vec![memory(9, "m-9", "alpha")], true)),
-        read(300, page(vec![memory(8, "m-8", "alpha beta")], false)),
+        lookup(50, &["m-9"]),
+        heads(50, &["m-9"]),
     ]);
     let found = fixture
         .find(&find_request(&handle, "alpha beta", 2, 500))
         .await;
-    assert_eq!(found, answer(vec![], partial("deadline")));
-    let calls = fixture.calls();
-    assert_eq!(calls.len(), 2, "no chain lookup is sent at the deadline");
+    assert_eq!(found, answer(vec![result("m-9")], partial("deadline")));
     assert_eq!(
-        calls[1],
-        Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(200))
+        fixture.calls(),
+        [
+            Call::Read(None, limit_ms(500)),
+            Call::Chain(head_ids(&["m-9"]), limit_ms(200)),
+            Call::Heads(head_ids(&["m-9"]), None, limit_ms(150)),
+        ]
     );
 
     fixture.script(vec![
@@ -764,6 +776,86 @@ async fn a_budget_that_ends_after_a_page_is_partial_with_deadline() {
         .await;
     assert_eq!(found, answer(vec![], outcome("unavailable")));
     assert_eq!(fixture.calls(), []);
+}
+
+/// PC5: a gateway sizes a scan by what its own Finds took, as TCP sizes its retransmission timer. Each part is
+/// given its smoothed time and four smoothed deviations, a quarter of the time and 2 ms at least; a first
+/// measurement sets the time and half of it as the deviation, and each later one moves the deviation a quarter of
+/// the way to its distance from the time.
+///
+/// The first Find measures: its page takes 40 ms and its two answer calls 8 ms together, so the answer's calls
+/// are given 8 + 4 x 4 = 24 ms from then on.
+///
+/// The second Find has 200 ms, so its scan's time ends at 176 ms. Its pages take 40 ms each, and a page is given
+/// 40 + 4 x 15 = 100 ms after the first of them, 40 + 4 x 11.25 = 85 ms after the second and 40 + 4 x 8.4375 =
+/// 73.75 ms after the third. The second page is sent with the 136 ms the scan has left and the third with 96 ms;
+/// behind the third the scan has 56 ms, which hold no page, so the fourth is not sent, though it holds `m-6`,
+/// which a whole read would rank second. The answer is the checked top of the three pages read, `partial` with
+/// `deadline`, made with the 80 ms the budget has left.
+///
+/// The third Find's second page takes longer than the 140 ms the scan has left: its limit cuts it there, and the
+/// Find answers the first page's row with `deadline` inside the 20 ms it held back, the answer's calls being
+/// given 8 + 4 x 3 = 20 ms after two equal measurements.
+///
+/// A gateway that sends each page with what is left of the budget gives the pages 160 ms and 120 ms and asks for
+/// the fourth, and one that holds back a fixed share of the budget stops at another page.
+#[tokio::test]
+async fn a_scan_ends_while_the_budget_holds_the_answers_calls_as_measured() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![
+        read(40, page(vec![memory(9, "m-9", "alpha")], false)),
+        lookup(4, &["m-9"]),
+        heads(4, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![result("m-9")], complete()));
+    fixture.calls();
+
+    fixture.script(vec![
+        read(40, page(vec![memory(9, "m-9", "alpha")], true)),
+        read(40, page(vec![memory(8, "m-8", "alpha beta")], true)),
+        read(40, page(vec![memory(7, "m-7", "alpha")], true)),
+        lookup(4, &["m-8", "m-9"]),
+        heads(4, &["m-8", "m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "alpha beta", 2, 200))
+        .await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-8"), result("m-9")], partial("deadline"))
+    );
+    assert_eq!(
+        fixture.calls(),
+        [
+            Call::Read(None, limit_ms(200)),
+            Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(136)),
+            Call::Read(Some((90, 8, "m-8".to_owned())), limit_ms(96)),
+            Call::Chain(head_ids(&["m-8", "m-9"]), limit_ms(80)),
+            Call::Heads(head_ids(&["m-8", "m-9"]), None, limit_ms(76)),
+        ]
+    );
+
+    fixture.script(vec![
+        read(40, page(vec![memory(9, "m-9", "alpha")], true)),
+        read(150, page(vec![memory(8, "m-8", "alpha beta")], false)),
+        lookup(4, &["m-9"]),
+        heads(4, &["m-9"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, "alpha beta", 2, 200))
+        .await;
+    assert_eq!(found, answer(vec![result("m-9")], partial("deadline")));
+    assert_eq!(
+        fixture.calls(),
+        [
+            Call::Read(None, limit_ms(200)),
+            Call::Read(Some((90, 9, "m-9".to_owned())), limit_ms(140)),
+            Call::Chain(head_ids(&["m-9"]), limit_ms(20)),
+            Call::Heads(head_ids(&["m-9"]), None, limit_ms(16)),
+        ]
+    );
 }
 
 /// FD3: a later page that fails, and a page that comes back truncated with no row, answer `partial` with
@@ -1083,9 +1175,57 @@ async fn a_find_with_candidates_is_malformed() {
     }
 }
 
-/// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
-/// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
-/// scan that read the clock only between calls would answer this page `complete`.
+/// PC5: the scan's time is read before each row is matched, so a page whose matching outlasts it stops there
+/// with `deadline`, and the rows matched before are answered. The clock here moves one millisecond at each
+/// reading, as matching takes time.
+///
+/// The first Find has 1,000 ms, matches the page whole and measures its answer's calls: three readings pass
+/// between the asking and the answer, so the calls are given 3 + 4 x 1.5 = 9 ms from then on. The second Find has
+/// 60 ms for the same page, so its scan's time ends at 51 ms: the page is asked for at the second reading, with
+/// 58 ms, the 48th row is the first read at 51 ms, and the 47 rows matched before it hold the page's top. The
+/// asking reads the clock at 52 and 53 ms, so the chain lookup has 6 ms and the read of the heads 5 ms.
+///
+/// A scan that drops what it matched when its time ends inside a page answers no result here.
+#[tokio::test]
+async fn matching_that_the_scans_time_ends_answers_the_rows_it_matched() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let rows: Vec<Value> = (1..=90)
+        .rev()
+        .map(|seq| memory(seq, &format!("m-{seq}"), "alpha"))
+        .collect();
+    let top = ["m-90", "m-89"];
+    fixture
+        .double
+        .clock
+        .tick_ns
+        .store(1_000_000, Ordering::SeqCst);
+    for (deadline_ms, report) in [(1000, complete()), (60, partial("deadline"))] {
+        fixture.script(vec![
+            read(0, page(rows.clone(), false)),
+            lookup(0, &top),
+            heads(0, &top),
+        ]);
+        let found = fixture
+            .find(&find_request(&handle, "alpha", 2, deadline_ms))
+            .await;
+        assert_eq!(found, answer(vec![result("m-90"), result("m-89")], report));
+    }
+    let calls = fixture.calls();
+    assert_eq!(
+        calls[3..],
+        [
+            Call::Read(None, limit_ms(58)),
+            Call::Chain(head_ids(&top), limit_ms(6)),
+            Call::Heads(head_ids(&top), None, limit_ms(5)),
+        ]
+    );
+}
+
+/// PC5: an answer that is not made before the budget ends holds no result. The clock here moves one millisecond
+/// at each reading, as matching takes time, and no Find has measured the answer's calls, so they are held what
+/// the page took, two readings; the asking alone reads the clock more often than that. A scan that read the clock
+/// only between calls would answer this page `complete`.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
