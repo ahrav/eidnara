@@ -39,6 +39,7 @@ const MANAGED_DIR: &str = "eidnara";
 const SEEDING_MARKER: &str = "portable-seeding.marker";
 const MAX_ARGUMENT_BYTES: usize = 131_071;
 const MAX_MANIFEST_BYTES: u64 = 1 << 20;
+const MAX_OUTPUT_BYTES: u64 = 1 << 20;
 const SEED_REFUSED: &str = "seeding refused with ";
 const SEED_UNKNOWN: &str = "seeding outcome unknown (";
 /// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
@@ -851,18 +852,23 @@ fn wait_for(child: &mut Child, wait: Duration) -> Result<ExitStatus, ProviderErr
 }
 
 /// `finish` waits up to [`COMMAND_WAIT`] for the child, then up to [`CLOSE_WAIT`] for both streams on detached
-/// threads; a stream a grandchild keeps open past that comes back empty.
+/// threads, which keep [`MAX_OUTPUT_BYTES`] of each and drain the rest. A standard output past that bound or still
+/// open at that wait, held by a grandchild, fails; a standard error then comes back empty.
 fn finish(command: &mut Command) -> Result<Output, ProviderError> {
     fn collect(
         pipe: Option<impl Read + Send + 'static>,
-    ) -> Result<Receiver<Vec<u8>>, ProviderError> {
+    ) -> Result<Receiver<Option<Vec<u8>>>, ProviderError> {
         let (sender, collected) = mpsc::channel();
         spawn(move || {
             let mut bytes = Vec::new();
             if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut bytes);
+                let _ = pipe
+                    .by_ref()
+                    .take(MAX_OUTPUT_BYTES + 1)
+                    .read_to_end(&mut bytes);
+                let _ = std::io::copy(&mut pipe, &mut std::io::sink());
             }
-            let _ = sender.send(bytes);
+            let _ = sender.send((bytes.len() as u64 <= MAX_OUTPUT_BYTES).then_some(bytes));
         })?;
         Ok(collected)
     }
@@ -874,14 +880,20 @@ fn finish(command: &mut Command) -> Result<Output, ProviderError> {
     let (stdout, stderr) = (collect(child.stdout.take()), collect(child.stderr.take()));
     let status = wait_for(&mut child, COMMAND_WAIT)?;
     let deadline = Instant::now() + CLOSE_WAIT;
-    let read = |collected: Receiver<Vec<u8>>| {
+    let read = |collected: Receiver<Option<Vec<u8>>>| {
         let left = deadline.saturating_duration_since(Instant::now());
-        collected.recv_timeout(left).unwrap_or_default()
+        match collected.recv_timeout(left) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => Err(error(format!(
+                "a child's output passes {MAX_OUTPUT_BYTES} bytes"
+            ))),
+            Err(_) => Err(error("a child's output stayed open behind its exit")),
+        }
     };
     Ok(Output {
         status,
-        stdout: read(stdout?),
-        stderr: read(stderr?),
+        stdout: read(stdout?)?,
+        stderr: read(stderr?).unwrap_or_default(),
     })
 }
 

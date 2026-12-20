@@ -655,7 +655,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
 /// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
 /// (`rebind`), binds and ends with status 0 (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
-/// reads (`deaf`).
+/// reads (`deaf`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), or leave a
+/// grandchild that holds its standard output (`held`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
 # The next word of the list in the variable $1, counted in the file $2 under the data root.
@@ -680,7 +681,10 @@ case "$1" in
       fail) echo '{"ok":false,"state":"running","reason":"shutdown_timeout"}'; exit 1 ;;
       *) echo '{"ok":true,"state":"stopped"}' ;;
     esac ;;
-  search) echo '{"kind":"status"}' ;;
+  search)
+    [ "$SEARCH" = flood ] && head -c 2000000 /dev/zero | tr '\0' x
+    [ "$SEARCH" = held ] && { sleep 30 & }
+    echo '{"kind":"status"}' ;;
   gateway)
     if [ "$2" != --seed ]; then
       [ "$GATEWAY" = deaf ] && sleep 30
@@ -802,6 +806,22 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
         "{refused:?}"
     );
     assert_eq!(recorded.calls(), Vec::<String>::new());
+}
+
+/// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output
+/// a grandchild holds open past the wait, fails the start, which is then stopped, where it came back empty before.
+#[test]
+fn a_child_output_past_its_bound_or_held_open_fails_the_start() {
+    for (search, text) in [("flood", "passes 1048576 bytes"), ("held", "stayed open")] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("SEARCH", search)]);
+        let refused = provider.open(None).err();
+        assert!(
+            refused.as_ref().is_some_and(|error| error.0.contains(text)),
+            "{search}: {refused:?}"
+        );
+        assert_eq!(recorded.calls().last().map(String::as_str), Some("stop"));
+    }
 }
 
 /// The seeding mode's answers as its standard error carries them, from the portable gateway's own `SeedError`.
