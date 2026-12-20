@@ -1,8 +1,8 @@
-//! A gateway whose binding holds its last whole scan (`Gateway::with_held_scan`), against the fixture daemon: a
-//! Find behind a held scan reads no page and answers what a scan answers; a commit in the store ends the held
-//! scan; a held row expires at each Find's own instant; the second answer keeps the gap a scan of its state
-//! answers; a binding's held rows answer no other binding; and a scan past the byte bound, or one a failed page
-//! ended, is not held.
+//! A gateway whose binding holds its last scan (`Gateway::with_held_scan`), against the fixture daemon: a Find
+//! behind a held scan reads no page and answers what a scan answers; a commit in the store ends the held scan; a
+//! held row expires at each Find's own instant; the second answer keeps the gap a scan of its state answers; a
+//! binding's held rows answer no other binding; a scan past the byte bound is not held; and a scan that a failed
+//! call or its deadline cut goes on behind its last row.
 //!
 //! An outside seat's prototype (h22, lens explore, word fields). Each expected list is worked by hand from the
 //! reference ranking: more of the query's terms first, then the newer commit.
@@ -37,6 +37,12 @@ struct Recording {
     reads: Arc<Mutex<Vec<String>>>,
     /// Set to fail the next later page of a scan, once, while the connection stands.
     fail_next: Arc<AtomicBool>,
+    /// Set to answer the next later page of a scan, once, with the store's first page, which follows no row.
+    repeat_next: Arc<AtomicBool>,
+    /// Set to answer the next later page of a scan, once, with its first row under [`Recording::first_id`].
+    duplicate_next: Arc<AtomicBool>,
+    /// The id of the first row of the last first page the seam served.
+    first_id: Arc<Mutex<Option<String>>>,
 }
 
 impl Seam for Recording {
@@ -61,7 +67,24 @@ impl Seam for Recording {
         if matches!(rows, Rows::Next(_)) && self.fail_next.swap(false, Ordering::SeqCst) {
             return Err(CallFailed::Answered);
         }
-        self.wire.read(route, rows, limit).await
+        if matches!(rows, Rows::Next(_)) && self.repeat_next.swap(false, Ordering::SeqCst) {
+            return self.wire.read(route, Rows::Tip, limit).await;
+        }
+        let duplicate =
+            matches!(rows, Rows::Next(_)) && self.duplicate_next.swap(false, Ordering::SeqCst);
+        let body = self.wire.read(route, rows, limit).await?;
+        if matches!(rows, Rows::Tip) {
+            let page: Value = serde_json::from_slice(&body).unwrap();
+            let first = page["rows"][0]["object"]["object_id"].as_str();
+            *self.first_id.lock().unwrap() = first.map(str::to_owned);
+        }
+        if duplicate {
+            let mut page: Value = serde_json::from_slice(&body).unwrap();
+            let first = self.first_id.lock().unwrap().clone();
+            page["rows"][0]["object"]["object_id"] = json!(first.expect("a first page was read"));
+            return Ok(serde_json::to_vec(&page).unwrap());
+        }
+        Ok(body)
     }
 
     async fn chain(
@@ -84,6 +107,8 @@ struct Bound {
     elapsed_ms: Arc<AtomicU64>,
     step_ms: Arc<AtomicU64>,
     fail_next: Arc<AtomicBool>,
+    repeat_next: Arc<AtomicBool>,
+    duplicate_next: Arc<AtomicBool>,
 }
 
 impl Bound {
@@ -103,10 +128,15 @@ impl Bound {
         let elapsed_ms = Arc::new(AtomicU64::new(0));
         let step_ms = Arc::new(AtomicU64::new(0));
         let fail_next = Arc::new(AtomicBool::new(false));
+        let repeat_next = Arc::new(AtomicBool::new(false));
+        let duplicate_next = Arc::new(AtomicBool::new(false));
         let seam = Recording {
             wire: Wire::at(&daemon.fixture.connection_file()),
             reads: Arc::clone(&reads),
             fail_next: Arc::clone(&fail_next),
+            repeat_next: Arc::clone(&repeat_next),
+            duplicate_next: Arc::clone(&duplicate_next),
+            first_id: Arc::new(Mutex::new(None)),
         };
         let (elapsed, step) = (Arc::clone(&elapsed_ms), Arc::clone(&step_ms));
         let now = move || {
@@ -130,6 +160,8 @@ impl Bound {
             elapsed_ms,
             step_ms,
             fail_next,
+            repeat_next,
+            duplicate_next,
         }
     }
 
@@ -568,37 +600,170 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 /// Rows of one large text field in a store of more than one page.
 const LARGE_ROWS: usize = 19;
 
-/// A scan that a failed later page ended read a part of its snapshot, and nothing of it is held: the Find behind
-/// it scans both pages and answers every memory. A wrong cache that holds the rows such a scan read answers the
-/// first page's memories as `complete` and reads no page.
-#[tokio::test]
-async fn a_scan_that_a_failed_page_ended_is_not_held() {
-    let daemon = Daemon::start().await;
+/// A store of [`LARGE_ROWS`] memories that hold `omega`, more than one page of them: their results, newest first,
+/// and the count of rows on the store's first page.
+async fn two_pages(daemon: &Daemon) -> (Vec<Value>, usize) {
     let mut newest_first = Vec::new();
     for index in 0..LARGE_ROWS {
         let name = format!("large-{index}");
         let text = format!("omega {index:04} {}", "z".repeat(LARGE_TEXT_BYTES));
-        let written = put(&daemon, "ws-alpha", &name, "DECISION", &text).await;
+        let written = put(daemon, "ws-alpha", &name, "DECISION", &text).await;
         newest_first.insert(0, result(&written, 1));
     }
     let first_page = daemon.read(Path::new(ALPHA_ROOT), None).await;
     assert_eq!(first_page["truncated"], true, "the rows pass one page");
     let on_first_page = first_page["rows"].as_array().unwrap().len();
     assert!((1..LARGE_ROWS).contains(&on_first_page));
+    (newest_first, on_first_page)
+}
+
+/// A scan that a later page's failed call cut is held with its rows and its place, and is no whole scan: the Find
+/// behind it reads the tip and the page that failed, no page twice, and answers every memory; the Find behind
+/// that one reads no page. A wrong cache that holds a cut scan as a whole one answers the first page's memories as
+/// `complete`; one that starts again at the tip sends a first page; one that ranks its new rows alone answers the
+/// second page's memories. A scan that ends at a page the gateway refuses, here the first page served again for
+/// the second, holds nothing, and the Find behind it scans from the tip.
+#[tokio::test]
+async fn a_scan_that_a_failed_page_cut_goes_on_behind_its_last_row() {
+    let daemon = Daemon::start().await;
+    let (newest_first, on_first_page) = two_pages(&daemon).await;
     let heads = format!("objects:{on_first_page}");
+    let interrupted = found(
+        newest_first[..on_first_page].to_vec(),
+        partial("read_interrupted"),
+    );
 
     let holding = Bound::to(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES)).await;
     holding.fail_next.store(true, Ordering::SeqCst);
     let (answer, sent) = holding.find("omega", 32).await;
-    let interrupted = newest_first[..on_first_page].to_vec();
-    assert_eq!(answer, found(interrupted, partial("read_interrupted")));
+    assert_eq!(answer, interrupted);
     assert_eq!(sent, reads(&["tip", "next", &heads]));
 
     let (answer, sent) = holding.find("omega", 32).await;
     assert_eq!(answer, found(newest_first.clone(), complete()));
+    assert_eq!(sent[..2], reads(&["objects:0", "next"]), "the scan goes on");
+    let pages = |sent: &[String]| {
+        sent.iter()
+            .filter(|read| !read.starts_with("objects"))
+            .count()
+    };
+    assert_eq!(pages(&sent), 1, "no page is read twice: {sent:?}");
+    let (answer, sent) = holding.find("omega", 32).await;
+    assert_eq!(answer, found(newest_first.clone(), complete()));
+    assert_eq!(sent[0], "objects:0");
+    assert_eq!(pages(&sent), 0, "the whole scan is held: {sent:?}");
+    drop(holding);
+
+    let refusing = Bound::to(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES)).await;
+    refusing.repeat_next.store(true, Ordering::SeqCst);
+    let (answer, sent) = refusing.find("omega", 32).await;
+    assert_eq!(answer, interrupted);
+    assert_eq!(sent, reads(&["tip", "next", &heads]));
+    let (answer, sent) = refusing.find("omega", 32).await;
+    assert_eq!(answer, found(newest_first, complete()));
     assert_eq!(sent[..2], reads(&["tip", "next"]), "nothing was held");
+}
+
+/// A scan that goes on keeps the ids its held rows took, so a later page that serves one of them again is refused
+/// as it is inside one scan: the Find answers the held rows with `read_interrupted`, and the scan is held no
+/// longer. A wrong cache that forgets the ids takes the page and ranks the id twice.
+#[tokio::test]
+async fn a_scan_that_goes_on_keeps_the_ids_it_took() {
+    let daemon = Daemon::start().await;
+    let (newest_first, on_first_page) = two_pages(&daemon).await;
+    let heads = format!("objects:{on_first_page}");
+    let interrupted = found(
+        newest_first[..on_first_page].to_vec(),
+        partial("read_interrupted"),
+    );
+    let holding = Bound::to(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES)).await;
+    holding.fail_next.store(true, Ordering::SeqCst);
+    assert_eq!(holding.find("omega", 32).await.0, interrupted);
+
+    holding.duplicate_next.store(true, Ordering::SeqCst);
+    let (answer, sent) = holding.find("omega", 32).await;
+    assert_eq!(answer, interrupted);
+    assert_eq!(sent, reads(&["objects:0", "next", &heads]));
     let (answer, sent) = holding.find("omega", 32).await;
     assert_eq!(answer, found(newest_first, complete()));
-    assert_eq!(sent[0], "objects:0", "the whole scan is held");
-    assert!(!sent.contains(&"tip".to_owned()), "{sent:?}");
+    assert_eq!(sent[..2], reads(&["tip", "next"]), "nothing was held");
+}
+
+/// A scan that its deadline cut inside a page goes on at the row it stopped at. Each reading of the clock moves it
+/// 500 ms, so a first Find's budget of 5,000 ms ends at its tenth reading, some rows into the first page: the Find
+/// answers `partial` with `deadline` and no result, as a gateway that holds nothing answers it each time it is
+/// sent. The holding gateway's next Find reads the tip and the rows behind the last one taken in, and answers every
+/// memory. A wrong cache that counts the row the deadline stopped at as taken in answers one memory too few. The
+/// rows a cut scan took in count against the scan bound when it goes on. A commit behind a cut scan ends it as it
+/// ends a whole one: the next Find scans from the tip and finds the new memory, where a cache that goes on
+/// unchecked misses it.
+#[tokio::test]
+async fn a_scan_its_deadline_cut_goes_on_at_the_row_it_stopped_at() {
+    let daemon = Daemon::start().await;
+    let (newest_first, _) = two_pages(&daemon).await;
+    let cut = found(vec![], partial("deadline"));
+    let pages = |sent: &[String]| {
+        sent.iter()
+            .filter(|read| !read.starts_with("objects"))
+            .count()
+    };
+
+    let scanning = Bound::to(&daemon, "ws-alpha", None).await;
+    scanning.step_ms.store(500, Ordering::SeqCst);
+    for _ in 0..2 {
+        assert_eq!(
+            scanning.find("omega", 32).await,
+            (cut.clone(), reads(&["tip"]))
+        );
+    }
+    drop(scanning);
+
+    let holding = Bound::to(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES)).await;
+    holding.step_ms.store(500, Ordering::SeqCst);
+    assert_eq!(
+        holding.find("omega", 32).await,
+        (cut.clone(), reads(&["tip"]))
+    );
+    holding.step_ms.store(0, Ordering::SeqCst);
+    let (answer, sent) = holding.find("omega", 32).await;
+    assert_eq!(answer, found(newest_first.clone(), complete()));
+    assert_eq!(sent[..2], reads(&["objects:0", "next"]), "the scan goes on");
+    assert_eq!(pages(&sent), 1, "{sent:?}");
+    drop(holding);
+
+    // The rows a cut scan took in count against the scan bound of the scan that goes on: ten rows in all.
+    let bounded = Bound::within(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES), Some(10)).await;
+    bounded.step_ms.store(500, Ordering::SeqCst);
+    assert_eq!(
+        bounded.find("omega", 32).await,
+        (cut.clone(), reads(&["tip"]))
+    );
+    bounded.step_ms.store(0, Ordering::SeqCst);
+    let (answer, sent) = bounded.find("omega", 32).await;
+    let ten = found(newest_first[..10].to_vec(), partial("scan_bound"));
+    assert_eq!(answer, ten);
+    assert_eq!(sent, reads(&["objects:0", "next", "objects:10"]));
+    drop(bounded);
+
+    let moved = Bound::to(&daemon, "ws-alpha", Some(DEFAULT_HELD_BYTES)).await;
+    moved.step_ms.store(500, Ordering::SeqCst);
+    assert_eq!(moved.find("omega", 32).await, (cut, reads(&["tip"])));
+    moved.step_ms.store(0, Ordering::SeqCst);
+    let newest = put(
+        &daemon,
+        "ws-alpha",
+        "newest",
+        "DECISION",
+        "omega, the newest",
+    )
+    .await;
+    let mut with_newest = vec![result(&newest, 1)];
+    with_newest.extend(newest_first);
+    let (answer, sent) = moved.find("omega", 32).await;
+    assert_eq!(answer, found(with_newest, complete()));
+    assert_eq!(
+        sent[..2],
+        reads(&["objects:0", "tip"]),
+        "the scan starts again"
+    );
 }

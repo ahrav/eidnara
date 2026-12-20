@@ -271,7 +271,7 @@ pub struct Binding<D: Daemon = Wire> {
     served: Vec<Operation>,
     project_root: PathBuf,
     route: D::Route,
-    /// The rows of the binding's last whole scan, where its gateway holds scans ([`Gateway::with_held_scan`]).
+    /// The rows of the binding's last scan, where its gateway holds scans ([`Gateway::with_held_scan`]).
     /// The cell is the binding's own, so no Find of another binding reads it.
     held: Option<find::HeldScan>,
 }
@@ -337,7 +337,7 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
-    /// The most bytes a binding of this gateway holds of its last whole scan between Finds; `None` holds nothing.
+    /// The most bytes a binding of this gateway holds of its last scan between Finds; `None` holds nothing.
     held_bytes: Option<usize>,
 }
 
@@ -411,13 +411,16 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway, whose binding holds the rows of its last whole scan between Finds while they take at
-    /// most `bytes` bytes ([`DEFAULT_HELD_BYTES`] is a setting for a store at the default scan bound); a scan that
+    /// The same gateway, whose binding holds the rows of its last scan between Finds while they take at most
+    /// `bytes` bytes ([`DEFAULT_HELD_BYTES`] is a setting for a store at the default scan bound); a scan that
     /// ranks more holds nothing. A Find then asks the daemon for the store's tip first, with one read that names no
     /// row: where no commit has landed in the store since the held scan's snapshot, it ranks the held rows and
-    /// reads no page; where one has, in any project, it scans and holds the new scan. The answer's keys, heads and
-    /// labels are read at each Find as before. The held rows live in the binding and end with it. An outside
-    /// seat's prototype (h22): a gateway holds nothing unless it is built with this.
+    /// reads no page they came from; where one has, in any project, it scans from the tip and holds the new scan.
+    /// A scan that its deadline or a call with no answer cut is held with the row it stopped at: its Find answers
+    /// as a cut scan answers, and the Find behind it reads on from that row, so a scan longer than one deadline
+    /// ends over several Finds. The answer's keys, heads and labels are read at each Find as before. The held rows
+    /// live in the binding and end with it. An outside seat's prototype (h22): a gateway holds nothing unless it
+    /// is built with this.
     pub fn with_held_scan(self, bytes: usize) -> Self {
         Self {
             held_bytes: Some(bytes),
