@@ -7955,10 +7955,11 @@ async fn a_walk_onto_another_projects_object_answers_absent() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A chain of 1,024 links resolves from either end; one link more leaves both
-/// ends `unresolved` on its own route and `absent` on another project's.
+/// A chain of 1,025 links, one past what a hop bound of 1,024 holds, resolves
+/// from its head, from its first id and from one link below its head, and
+/// another project's route answers `absent` for each.
 #[tokio::test]
-async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() {
+async fn a_chain_of_1025_links_resolves_from_its_head_its_first_id_and_below_it() {
     let daemon = Daemon::start().await;
     let store = daemon.store();
     seed_domain(&store);
@@ -7967,79 +7968,91 @@ async fn a_chain_at_the_hop_bound_resolves_and_one_link_past_it_is_unresolved() 
         .await;
     let scope_a = daemon.project_scope_id().await;
     let (route_b, project_b) = daemon.bind_project("project-b").await;
-    extend_chain(&store, "a", &scope_a, 0..=1024);
-    let at_bound = daemon.chain(&["chain-a-0", "chain-a-1024"]).await;
-    let entry = resolved("chain-a-0", "chain-a-1024", "chain-a-0", 1025, true);
-    assert_eq!(at_bound["chains"], json!([entry, entry]));
-    // 64 ids one link below the head read 4,095 rows each, 262,080 in all,
-    // which the request's row total holds.
-    let full = daemon.chain(&["chain-a-1023"; 64]).await;
-    assert_eq!(full["chains"], json!(vec![entry; 64]));
+    extend_chain(&store, "a", &scope_a, 0..=1025);
+    let ids = ["chain-a-1025", "chain-a-0", "chain-a-1024"];
+    let entry = resolved("chain-a-0", "chain-a-1025", "chain-a-0", 1026, true);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([entry, entry, entry])
+    );
+    let foreign = daemon.chain_on(route_b, &project_b, &ids).await;
+    assert_eq!(foreign["chains"], json!([absent(), absent(), absent()]));
+    daemon.handler.shutdown().await.unwrap();
+}
 
-    extend_chain(&store, "a", &scope_a, 1025..=1025);
+/// A chain of 1,025 links whose first id, `chain-l-0`, was made by merging
+/// 130,047 rows into it. The head's backward walk reads a link row and a load
+/// for each link, 2,050 rows, and at `chain-l-0` the merged rows' links and
+/// their loads, 260,094: 262,144 in all, the request's whole row total. Asked
+/// first in its request the head resolves; the same id behind it runs out of
+/// rows and answers `unresolved`, as does a one-object id behind both, which
+/// resolves when it is asked alone.
+#[tokio::test]
+async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let merged = 130_047;
+    let source = |index: i64| {
+        let mut spec = chain_spec("l", index, &scope_a);
+        spec.decision_id = format!("chain-l-merged-decision-{index}");
+        spec.object_id = format!("chain-l-merged-{index}");
+        spec.source_revision = 1;
+        spec
+    };
+    store
+        .commit(intent("chain-l-merged"), |envelope| {
+            for index in 0..merged {
+                envelope.insert_decision(source(index))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("chain-l-merge"), |envelope| {
+            for index in 0..merged {
+                let mut first = chain_spec("l", 0, &scope_a);
+                first.source_revision = 2;
+                envelope.correct_decision(&format!("chain-l-merged-{index}"), first)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    for index in 1..=1025 {
+        store
+            .commit(intent(&format!("chain-l-{index}")), |envelope| {
+                let mut spec = chain_spec("l", index, &scope_a);
+                spec.source_revision = index + 2;
+                envelope.correct_decision(&format!("chain-l-{}", index - 1), spec)?;
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1027, true);
+    let head = "chain-l-1025";
     let past = daemon
-        .chain(&[
-            "chain-a-0",
-            "chain-a-1025",
-            "never-written",
-            "decision-object-1",
-        ])
+        .chain(&[head, head, "never-written", "decision-object-1"])
         .await;
     let unresolved = json!({"state": "unresolved"});
     assert_eq!(
         past["chains"],
-        json!([
-            unresolved,
-            unresolved,
-            absent(),
-            resolved(
-                "decision-object-1",
-                "decision-object-1",
-                "decision-object-1",
-                1,
-                true
-            ),
-        ])
+        json!([entry, unresolved, absent(), unresolved])
     );
     assert_matches_route_fixture(&past, "chain-available-three-states.json");
-    let foreign = daemon
-        .chain_on(
-            route_b,
-            &project_b,
-            &["chain-a-0", "chain-a-1025", "never-written"],
-        )
-        .await;
-    assert_eq!(foreign["chains"], json!([absent(), absent(), absent()]));
-
-    // `chain-a-1` is 1,024 hops from its head and one from its first id, but
-    // its head is 1,025 from its own: the head's backward walk alone passes.
-    assert_eq!(
-        daemon.chain(&["chain-a-1"]).await["chains"],
-        json!([unresolved])
+    let single = resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
     );
-    // Folded into a survivor written on its own, the chain's end leaves
-    // `chain-a-1` 1,025 hops forward and `chain-a-2` 1,024, with no backward
-    // walk from the survivor: the forward walk alone meets the bound.
-    let survivor = chain_spec("a", 2000, &scope_a);
-    store
-        .commit(intent("survivor"), |envelope| {
-            envelope.insert_decision(survivor.clone())?;
-            Ok(String::new())
-        })
-        .unwrap();
-    store
-        .commit(intent("fold-into-survivor"), |envelope| {
-            envelope.correct_decision("chain-a-1025", survivor)?;
-            Ok(String::new())
-        })
-        .unwrap();
-    let folded = daemon.chain(&["chain-a-1", "chain-a-2"]).await;
     assert_eq!(
-        folded["chains"],
-        json!([
-            unresolved,
-            resolved("chain-a-0", "chain-a-2000", "chain-a-2000", 2001, true),
-        ])
+        daemon.chain(&["decision-object-1"]).await["chains"],
+        json!([single])
     );
     daemon.handler.shutdown().await.unwrap();
 }

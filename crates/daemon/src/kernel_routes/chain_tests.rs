@@ -1,5 +1,6 @@
 //! `chain_entries` with short bounds: each walk's hop bound, the scope test of
-//! the head's walk, and the request's row total.
+//! the head's walk, the request's row total, and that total as the one bound
+//! of a walk.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -339,4 +340,177 @@ fn past_the_reply_byte_cap_each_remaining_id_of_the_project_is_unresolved() {
         fixture.lookup_within(&[long.as_str(), "s"], bounds(S_ENTRY.len() + 10)),
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
     );
+}
+
+/// The row total as a walk's one bound: `usize::MAX` hops stand for a walk
+/// with no hop bound.
+///
+/// A history of the shapes the product's writers leave: `m1` and `m2` merged
+/// into `c0`, `c0` corrected 1,030 times up to the head, and five rows folded
+/// into the head by later commits. Every registry row a walk reads is charged,
+/// so each id resolves at its hand count of rows and answers `unresolved` with
+/// one row less. With `L` links
+/// and `F` folds, the head's backward walk reads `F + 1` link rows and a load
+/// at the head, a link row and a load at each of the `L - 1` members below
+/// it, and two link rows and two loads at `c0`, whose two predecessors end
+/// it: `2L + F + 4`. The head reads that alone; `c0` reads `L` loads forward
+/// and four rows back before it; `m1` reads `L + 1` loads forward and no row
+/// back; a folded row reads one load forward and no row back.
+#[test]
+fn under_the_row_total_alone_each_id_of_a_long_chain_spends_its_hand_count_of_rows() {
+    const LINKS: usize = 1_030;
+    const FOLDS: usize = 5;
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("m1", 1, scope);
+    fixture.insert("m2", 2, scope);
+    fixture.write("merge", |envelope| {
+        envelope.correct_decision("m1", spec("c0", 3, scope))?;
+        envelope.correct_decision("m2", spec("c0", 3, scope))?;
+        Ok(())
+    });
+    for link in 1..=LINKS {
+        let (replaced, successor) = (format!("c{}", link - 1), format!("c{link}"));
+        fixture.correct(&replaced, &successor, 3 + link as i64, scope);
+    }
+    let head = format!("c{LINKS}");
+    let revision = 3 + LINKS as i64;
+    for fold in 0..FOLDS {
+        let folded = format!("f{fold}");
+        fixture.insert(&folded, 1, scope);
+        fixture.correct(&folded, &head, revision, scope);
+    }
+    let back_from_head = 2 * LINKS + FOLDS + 4;
+    for (id, first_id, rows) in [
+        (head.as_str(), "c0", back_from_head),
+        ("c0", "c0", LINKS + 4 + back_from_head),
+        ("m1", "m1", LINKS + 1 + back_from_head),
+        ("f0", "f0", 1 + back_from_head),
+    ] {
+        assert_eq!(
+            fixture.lookup(&[id], usize::MAX, rows),
+            [resolved(first_id, &head, "c0", revision)],
+            "{id} at {rows} rows"
+        );
+        assert_eq!(
+            fixture.lookup(&[id], usize::MAX, rows - 1),
+            [ChainEntry::Unresolved],
+            "{id} at {} rows",
+            rows - 1
+        );
+    }
+}
+
+/// The row total as the one bound of a walk.
+///
+/// No writer of the Kernel links two rows in a ring: a link is written once,
+/// when its row is invalidated, to a row that is live then, so no row is
+/// linked to after it has a link of its own. The backward walk cannot meet a
+/// ring on any store the schema admits, since it steps to a row invalidated at
+/// the current row's creating commit and the registry holds each row's
+/// creating commit below its invalidating one. A ring of two live rows
+/// written past the Kernel's writers still ends the forward walk: each hop
+/// spends a row, so the walk stops at the total, here and with no hop bound.
+#[test]
+fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("a", 1, scope);
+    fixture.insert("b", 2, scope);
+    fixture.insert("s", 3, scope);
+    let registry =
+        rusqlite::Connection::open(fixture._dir.path().join("kernel").join("kernel.sqlite"))
+            .unwrap();
+    for (row, link) in [("a", "b"), ("b", "a")] {
+        let changed = registry
+            .execute(
+                "UPDATE object_registry SET superseded_by=?1 WHERE object_id=?2",
+                [link, row],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+    }
+    drop(registry);
+    assert_eq!(
+        fixture.lookup(&["a", "s"], usize::MAX, 10_000),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    assert_eq!(
+        fixture.lookup(&["s", "b"], usize::MAX, 10_000),
+        [resolved("s", "s", "s", 3), ChainEntry::Unresolved]
+    );
+}
+
+/// Writes `<label>0` and `links` corrections of it up to `<label><links>`;
+/// with `merged` above zero, `<label>0` is made by merging `<label>m0` and
+/// the others into it in one commit. Returns the head's revision.
+fn corrected_chain(fixture: &Fixture, label: &str, merged: usize, links: usize) -> i64 {
+    let scope = &fixture.scope_a;
+    let first = format!("{label}0");
+    if merged == 0 {
+        fixture.insert(&first, 2, scope);
+    } else {
+        for source in 0..merged {
+            fixture.insert(&format!("{label}m{source}"), 1, scope);
+        }
+        fixture.write(&format!("{label}-merge"), |envelope| {
+            for source in 0..merged {
+                envelope.correct_decision(&format!("{label}m{source}"), spec(&first, 2, scope))?;
+            }
+            Ok(())
+        });
+    }
+    for link in 1..=links {
+        let revision = 2 + link as i64;
+        let (replaced, successor) = (format!("{label}{}", link - 1), format!("{label}{link}"));
+        fixture.correct(&replaced, &successor, revision, scope);
+    }
+    2 + links as i64
+}
+
+/// What the method promises inside its bounds, at bounds scaled down by 64
+/// from the route's: 1,024 hops and 4,096 rows stand for 65,536 and 262,144,
+/// and 1,015 links for the promise's 65,000. The member `k` links above the
+/// first id of a chain of `L` plain links reads `3L + k` rows and the head
+/// `2L`; a first id made by merging `p` records adds `2p` to each backward
+/// walk that reaches it, and a merged id walks `L + 1` hops forward. At the
+/// scaled quarter, `L = 1,024`, a plain chain resolves from every member, the
+/// costliest one below the head with one row to spare; begun at a merge of
+/// two it loses the seven members below its head (`3,072 + k + 8` passes
+/// 4,096 from `k = 1,017`), and a merged id stops at the hop bound. At the
+/// scaled promise, `L = 1,015`, every member and each merged id resolves.
+#[test]
+fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
+    let fixture = Fixture::new();
+    let lookup = |id: &str| fixture.lookup(&[id], 1_024, 4_096);
+    let members = |label: &str, ks: &[usize]| -> Vec<String> {
+        ks.iter().map(|k| format!("{label}{k}")).collect()
+    };
+
+    let revision = corrected_chain(&fixture, "p", 0, 1_024);
+    let entry = resolved("p0", "p1024", "p0", revision);
+    for id in members("p", &[0, 1, 512, 1_016, 1_017, 1_023, 1_024]) {
+        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+    }
+
+    let revision = corrected_chain(&fixture, "m", 2, 1_024);
+    let entry = resolved("m0", "m1024", "m0", revision);
+    for id in members("m", &[0, 1, 512, 1_016, 1_024]) {
+        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+    }
+    for id in members("m", &[1_017, 1_018, 1_019, 1_020, 1_021, 1_022, 1_023]) {
+        assert_eq!(lookup(&id), [ChainEntry::Unresolved], "{id}");
+    }
+    for id in ["mm0", "mm1"] {
+        assert_eq!(lookup(id), [ChainEntry::Unresolved], "{id}");
+    }
+
+    let revision = corrected_chain(&fixture, "q", 2, 1_015);
+    let entry = resolved("q0", "q1015", "q0", revision);
+    for id in members("q", &[0, 1, 507, 1_014, 1_015]) {
+        assert_eq!(lookup(&id), [entry.clone()], "{id}");
+    }
+    for id in ["qm0", "qm1"] {
+        assert_eq!(lookup(id), [resolved(id, "q1015", "q0", revision)], "{id}");
+    }
 }

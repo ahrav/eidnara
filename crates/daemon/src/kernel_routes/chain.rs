@@ -29,8 +29,13 @@ const OPERATION: &str = "kernel.chain";
 pub const MAX_CHAIN_IDS: usize = 64;
 
 /// Hops one walk takes, for each id and each direction, before the id answers
-/// `unresolved`.
-pub const MAX_CHAIN_HOPS: usize = 1024;
+/// `unresolved`. A product writer grows a chain by ordinary work (the
+/// failed-command recorder supersedes a command's record at each later failed
+/// run), and what the method promises inside its bounds is narrower than the
+/// bounds: every id of a chain of at most 65,000 corrections resolves when it
+/// is asked first in a request, also where the chain begins at a merge of up
+/// to 20 records.
+pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
 /// walked and each remaining id of the bound project answer `unresolved`. A
@@ -39,9 +44,14 @@ pub const MAX_CHAIN_HOPS: usize = 1024;
 /// unbounded. A load of an object a walk steps onto is one row, and so is each
 /// row a backward step reads. An id of a chain of `L` links with no fold or
 /// merge rows, named `k < L` links from its first id, reads `3L + k` rows, and
-/// its head `2L`: at most 4,095 within [`MAX_CHAIN_HOPS`], so 64 such ids fit
-/// the total.
-pub const MAX_CHAIN_ROWS: usize = MAX_CHAIN_IDS * 4 * MAX_CHAIN_HOPS;
+/// its head `2L`; a first id made by merging `p` records adds `2p` to each
+/// backward walk that reaches it. So every id of a chain of at most 65,000
+/// corrections resolves when it is asked first in a request, also where the
+/// chain begins at a merge of up to 20 records: it reads at most 260,079
+/// rows, and a merged id walks 65,001 hops forward.
+pub const MAX_CHAIN_ROWS: usize = 262_144;
+
+const _: () = assert!(4 * MAX_CHAIN_HOPS <= MAX_CHAIN_ROWS);
 
 /// `MAX_CHAIN_REPLY_BYTES` caps the bytes per reply for JSON-encoded entries
 /// from `Ok` results of `resolve`.
@@ -65,9 +75,9 @@ pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total; the entry carries no chain fact. The hop bound's cause stands
-    /// until the chain changes. The row total's depends on the ids before it
-    /// in the request, and stands for an id asked alone once the rows its own
-    /// walks read pass the total.
+    /// for good, since a chain only grows. The row total's depends on the ids
+    /// before it in the request, and stands for an id asked alone once the
+    /// rows its own walks read pass the total.
     Unresolved,
     Resolved {
         /// The first id of the named id's own chain.
