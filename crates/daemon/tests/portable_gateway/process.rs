@@ -783,7 +783,8 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
-/// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start. It reserves
+/// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
+/// writer thread, which no test here makes fail). It reserves
 /// status 1 for daemon loss during a request.
 #[test]
 fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
@@ -997,7 +998,14 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     let managed = marked.fixture.root().join("eidnara");
     let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
     let written = statement.seed(&config, &managed).await;
+    // The positive control: the swap behind the judgment ran, so the file names the other daemon.
+    let swapped = std::fs::read(&publication).expect("the publication after the statement");
+    let theirs = std::fs::read(other.fixture.connection_file()).expect("the other publication");
     std::fs::write(&publication, own).expect("the marked root's publication again");
+    assert!(
+        swapped == theirs,
+        "the publication was not swapped behind the judgment"
+    );
     assert_eq!(written.map(|written| written.revision), Ok(1));
     assert!(
         marked.tip().await > tip,
