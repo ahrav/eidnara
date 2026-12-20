@@ -299,6 +299,14 @@
             ]
         },
         {
+            "path": "tests/untyped-prompt-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "capture offers only what a person typed (#1379): an `opencode run` of the installed OpenCode with the built plugin yields no user capture source for a file piped on standard input beside the prompt, which OpenCode joins to the prompt in one text part that is neither synthetic nor ignored",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/untyped-prompt-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "capture offers only what a person typed (#1379): a print-mode run of the Pi process with the built extension yields no user capture source for its prompt, the brief a subagent runner passes on the command line, nor for a file piped on standard input beside the prompt; Pi hands both to its input handlers with the source interactive",
