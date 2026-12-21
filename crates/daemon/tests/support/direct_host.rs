@@ -236,6 +236,9 @@ impl FixtureProcess {
         });
         let line = ready_rx.recv_timeout(BUDGET).unwrap_or_else(|error| {
             let status = child.try_wait().expect("fixture status");
+            // A fixture that is not ready is ended and reaped here: nothing else holds it once this panics.
+            let _ = child.kill();
+            let _ = child.wait();
             let diagnostics = stderr.lock().expect("fixture stderr mutex").join("\n");
             panic!("fixture readiness failed ({error}; status={status:?}): {diagnostics}")
         });

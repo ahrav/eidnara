@@ -1,0 +1,15 @@
+{
+  "name": "a key and revision stored before the binding closed still read after it is bound again",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "zulu", "rationale": "a memory read across a restart of the gateway", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "before", "query": "zulu", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"]}}},
+    {"read": {"gateway": "g", "name": "read-before", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "read-before"}}},
+    {"find": {"gateway": "g", "query": "zulu", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}}
+  ]
+}

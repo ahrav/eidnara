@@ -1,6 +1,6 @@
 //! The reference ranking, by cases worked by hand: each expected order is read off the entries, not computed.
 
-use portable_contract::{RankEntry, query_terms, rank};
+use portable_contract::{Counted, RankEntry, query_terms, rank, rank_counted};
 
 fn entry<'a>(text: &'a str, recency: u64, id: &'a str) -> RankEntry<'a> {
     RankEntry {
@@ -187,4 +187,22 @@ fn an_entry_s_place_depends_on_that_entry_alone() {
     assert_eq!(rank("alpha beta gamma", 5, &entries), [0, 1, 2, 3]);
     let reversed = [entries[3], entries[2], entries[1], entries[0]];
     assert_eq!(rank("alpha beta gamma", 5, &reversed), [3, 2, 1, 0]);
+}
+
+#[test]
+fn counted_entries_rank_alike_and_a_count_of_zero_is_no_result() {
+    let counted = |matched, recency, id: &'static str| Counted {
+        matched,
+        recency,
+        id: id.as_bytes(),
+    };
+    // Two terms first, then the newer of the two entries with one term; "none" holds no term and is no result.
+    let entries = [
+        counted(1, 5, "old"),
+        counted(0, 9, "none"),
+        counted(2, 1, "both"),
+        counted(1, 7, "new"),
+    ];
+    assert_eq!(rank_counted(5, &entries), [2, 3, 0]);
+    assert_eq!(rank_counted(1, &entries), [2]);
 }

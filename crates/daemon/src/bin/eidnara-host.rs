@@ -6,6 +6,9 @@
 //! Each lifecycle command emits exactly one `eidnara.daemon/v1` JSON object on stdout.
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
+//! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
+//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
+//! read input, or write output.
 
 #![deny(unsafe_code)]
 
@@ -20,7 +23,7 @@ mod serve;
 mod spawn;
 
 use std::collections::BTreeSet;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -313,6 +316,16 @@ enum Command {
     },
     /// Sends one search lifecycle operation to the running daemon.
     Search(SearchOperation),
+    /// Serves the portable contract on standard input and output, or writes one seeding statement.
+    Gateway(GatewayMode),
+}
+
+/// The two modes of `gateway`.
+enum GatewayMode {
+    /// Serves requests until the input ends, with a Find's scan bound in rows.
+    Serve { scan_bound: usize },
+    /// Writes the one statement of the process arguments; never reads standard input.
+    Seed(portable_gateway::SeedLine),
 }
 
 /// The operator's search lifecycle operations and the fields each carries.
@@ -472,7 +485,179 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     }
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | --version (probe is an alias of status)";
+/// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
+/// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
+/// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
+/// connection file the default data root names, and never starts one; with no data root, Bind answers
+/// `daemon_unreachable`.
+fn gateway_serve(scan_bound: usize) -> i32 {
+    let connection_file = publication_path().unwrap_or_else(|_| {
+        gateway_error("no data directory, so Bind answers daemon_unreachable");
+        PathBuf::new()
+    });
+    let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
+    let (runtime, mut log) = match up {
+        Ok(up) => up,
+        Err(reason) => {
+            gateway_error(reason);
+            return 3;
+        }
+    };
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let served = runtime.block_on(async {
+        let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
+        let served = portable_gateway::serve(&mut gateway, input, output, &mut log).await;
+        gateway.close().await;
+        served
+    });
+    runtime.shutdown_background();
+    let status = match served {
+        Ok(portable_gateway::Served::Ended) => 0,
+        Ok(portable_gateway::Served::Lost) => 1,
+        Err(error) => {
+            let _ = log.write_all(format!("eidnara-host gateway: {}\n", error.kind()).as_bytes());
+            3
+        }
+    };
+    log.finish();
+    status
+}
+
+/// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
+/// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
+/// dropped lines is queued as one line ahead of the next line that fits.
+struct QueuedLog {
+    queue: std::sync::mpsc::SyncSender<Vec<u8>>,
+    dropped: u64,
+    written: std::sync::mpsc::Receiver<()>,
+}
+
+impl QueuedLog {
+    fn start() -> Result<Self, &'static str> {
+        let (queue, lines) = std::sync::mpsc::sync_channel::<Vec<u8>>(1024);
+        let (done, written) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .spawn(move || {
+                for line in lines {
+                    let _ = std::io::stderr().write_all(&line);
+                }
+                let _ = done.send(());
+            })
+            .map_err(|_| "the log's writer thread did not start")?;
+        Ok(Self {
+            queue,
+            dropped: 0,
+            written,
+        })
+    }
+
+    /// Whether no count of dropped lines waits, once this call has queued the count where it fits.
+    fn counted(&mut self) -> bool {
+        let dropped = self.dropped;
+        let count = format!("{{\"event\":\"log_lines_dropped\",\"count\":{dropped}}}\n");
+        if self.dropped > 0 && self.queue.try_send(count.into_bytes()).is_ok() {
+            self.dropped = 0;
+        }
+        self.dropped == 0
+    }
+
+    /// Gives the count and the queued lines 100 ms to be written; what is left then ends with the process.
+    fn finish(mut self) {
+        let deadline = Instant::now() + Duration::from_millis(100);
+        while !self.counted() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        drop(self.queue);
+        let left = deadline.saturating_duration_since(Instant::now());
+        let _ = self.written.recv_timeout(left);
+    }
+}
+
+impl Write for QueuedLog {
+    /// Queues `bytes` as one line, since `serve` writes each of its lines whole; nothing here waits.
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if !(self.counted() && self.queue.try_send(bytes.to_vec()).is_ok()) {
+            self.dropped += 1;
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Writes the seeding statement and prints the written memory's object id and revision as one JSON line. Every
+/// failure exits 1, and stderr says which; without the marker file in the data root's managed directory the mode
+/// writes nothing.
+fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
+    let (Ok(managed), Ok(connection_file)) =
+        (host_runtime::managed_dir_path(None), publication_path())
+    else {
+        gateway_error("no data directory");
+        return 1;
+    };
+    let runtime = match Runtime::for_gateway() {
+        Ok(Runtime { inner }) => inner,
+        Err(reason) => {
+            gateway_error(reason);
+            return 1;
+        }
+    };
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let written = runtime.block_on(statement.seed(&config, &managed));
+    runtime.shutdown_background();
+    let written = match written {
+        Ok(written) => written,
+        Err(error) => {
+            gateway_error(&format!("seeding {error}"));
+            return 1;
+        }
+    };
+    let mut stdout = std::io::stdout().lock();
+    match writeln!(stdout, "{}", serde_json::json!(written)).and_then(|()| stdout.flush()) {
+        Ok(()) => 0,
+        Err(error) => {
+            let kind = error.kind();
+            gateway_error(&format!(
+                "the statement was written, and its line was not printed: {kind}"
+            ));
+            1
+        }
+    }
+}
+
+fn gateway_error(reason: &str) {
+    let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
+}
+
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is an alias of status)";
+
+/// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
+fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
+    match args {
+        [] => Ok(GatewayMode::Serve {
+            scan_bound: portable_gateway::DEFAULT_SCAN_BOUND,
+        }),
+        ["--scan-bound", rows] => match rows.parse::<usize>() {
+            Ok(rows) if rows > 0 => Ok(GatewayMode::Serve { scan_bound: rows }),
+            _ => Err("--scan-bound requires a positive number of rows".to_owned()),
+        },
+        ["--seed", ..]
+            if args.len().is_multiple_of(2) && args.chunks(2).all(|pair| pair[0] == "--seed") =>
+        {
+            let statement: String = args.chunks(2).map(|pair| pair[1]).collect();
+            portable_gateway::SeedLine::parse(&statement)
+                .map(GatewayMode::Seed)
+                .map_err(|reason| format!("--seed: {reason}"))
+        }
+        _ => Err(
+            "gateway takes --scan-bound <rows> or --seed <statement-json> [--seed <rest of it>]..., the parts joined as given, with nothing between them"
+                .to_owned(),
+        ),
+    }
+}
 
 fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let mut iter = args.iter();
@@ -482,11 +667,15 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
     let Some(first) = first.to_str() else {
         return Err("command is not valid UTF-8".to_owned());
     };
-    if first == "search" {
+    if first == "search" || first == "gateway" {
         let rest = iter
             .map(|arg| arg.to_str().ok_or("argument is not valid UTF-8".to_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        return parse_search(&rest).map(Command::Search);
+        return if first == "search" {
+            parse_search(&rest).map(Command::Search)
+        } else {
+            parse_gateway(&rest).map(Command::Gateway)
+        };
     }
     if first == "install-search-admission" {
         let paths: Vec<PathBuf> = iter.map(PathBuf::from).collect();
@@ -644,6 +833,28 @@ impl Runtime {
             .build()
             .map(|inner| Runtime { inner })
             .map_err(|_| "tokio runtime construction failed")
+    }
+
+    /// The runtime of the `gateway` subcommand's two modes: [`Runtime::new`]'s, with a panic of its builder read as
+    /// a build that failed. The other commands build theirs with [`Runtime::new`], whose panic ends the process.
+    fn for_gateway() -> Result<Self, &'static str> {
+        Self::built(|| {
+            Self::new()
+                .map(|runtime| runtime.inner)
+                .map_err(std::io::Error::other)
+        })
+    }
+
+    /// The runtime `build` makes. The runtime library panics inside its builder where the operating system gives it
+    /// no thread or too few descriptors, so a panic of `build` reads as a build that failed. `build` owns what it
+    /// captures, and nothing of a build that panicked is used.
+    fn built(
+        build: impl FnOnce() -> std::io::Result<tokio::runtime::Runtime> + std::panic::UnwindSafe,
+    ) -> Result<Self, &'static str> {
+        match std::panic::catch_unwind(build) {
+            Ok(Ok(inner)) => Ok(Runtime { inner }),
+            Ok(Err(_)) | Err(_) => Err("tokio runtime construction failed"),
+        }
     }
 
     fn authenticate(&self, publication: &Path, deadline: Instant) -> Option<String> {
@@ -2098,6 +2309,8 @@ fn real_main() -> i32 {
             install_search_admission(&manifest, &campaign)
         }
         Command::Search(operation) => search_lifecycle(&operation),
+        Command::Gateway(GatewayMode::Serve { scan_bound }) => gateway_serve(scan_bound),
+        Command::Gateway(GatewayMode::Seed(statement)) => gateway_seed(&statement),
         Command::BuildProfile => {
             println!(
                 "{}",
@@ -2409,6 +2622,18 @@ mod tests {
             modules["model_execution"]["version"].as_str()
         );
         assert_eq!(versions.release, Some(release_contract::RELEASE_VERSION));
+    }
+
+    /// A runtime whose builder panics, as the runtime library's does where no thread can start, is the same error as
+    /// one whose builder fails. The process test of status 3 runs the real builder under a descriptor limit.
+    #[test]
+    fn a_runtime_builder_that_panics_reads_as_a_failed_build() {
+        let failed = Err("tokio runtime construction failed");
+        let panicked = Runtime::built(|| panic!("OS can't spawn worker thread"));
+        assert_eq!(panicked.map(|_| ()), failed);
+        let refused = Runtime::built(|| Err(std::io::ErrorKind::WouldBlock.into()));
+        assert_eq!(refused.map(|_| ()), failed);
+        assert!(Runtime::new().is_ok());
     }
 
     #[test]

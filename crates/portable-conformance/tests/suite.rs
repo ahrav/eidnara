@@ -1013,7 +1013,7 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
     let stale = run(&mut current, &passing_cases(), HOST_REVISION);
     assert!(matches!(
         result(&stale, NOT_SERVED),
-        CaseResult::Fail { step: Some(4), .. }
+        CaseResult::Fail { step: Some(5), .. }
     ));
     let mut ids = serving.received_ids.clone();
     ids.sort();

@@ -1,13 +1,50 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
-//! of one workspace or with one refusal word, and seeds test memory through the daemon's commit.
+//! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
+//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
-//! no value this crate returns carries that key, and the crate writes no log. It never starts a daemon and sends
-//! no start request: it connects to the connection file its caller names, and every route it opens is on the
-//! module `context` with harness `cli`, which takes no part in the daemon's background work.
+//! no value this crate returns carries that key, and the crate writes no log of its own.
+//! [`serve`] sends diagnostics to the caller's writer.
+//! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
+//! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
+//! background work.
 //!
-//! Bind and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in code that it
-//! would accept; a request built in code outside those rules is refused with `malformed_request`.
+//! Bind, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one built in
+//! code that it would accept; Bind and [`seed`] refuse a request built in code outside those rules with
+//! `malformed_request`.
+//!
+//! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
+//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! the reads of the results' heads; for Read a
+//! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
+//! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
+//! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
+//! from an unwritten one. [`Wire`] is the seam over the internal client.
+//!
+//! # What Read serves
+//!
+//! Read reads the head of the key's chain before it compares keys or revisions, so a key whose head the binding
+//! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
+//! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
+//! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
+//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
+//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
+//! stand:
+//!
+//! - A head the lookup reports as not live, or at a revision outside the contract's range, is answered `missing`
+//!   from the lookup alone, with no read of the head; only a head the lookup reports as live at a revision of the
+//!   contract is read.
+//! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
+//!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
+//!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
+//!   during the Read. Timing below the deadline is outside the contract's promise, and the difference concerns
+//!   records of the binding's own workspace alone.
+//! - A key that the lookup answers `unresolved` in the binding's own workspace (its hop bound, its row total or
+//!   its reply's byte cap) answers `unavailable` whether its head is hidden or not, since the lookup's answer is
+//!   decided ahead of the head's read. The backward step counts rows the binding may not see, so a visible record
+//!   with enough hidden predecessors could answer `unavailable`; it takes tens of thousands of such rows and stays
+//!   inside the binding's own workspace.
 //!
 //! # Runtime and connections
 //!
@@ -20,6 +57,8 @@
 //! is served, while the client's bridge thread, which holds the connection's rings, can park again with nothing to
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
+//!
+//! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
 //!
 //! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
 //! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
@@ -73,29 +112,42 @@
     clippy::disallowed_methods
 )]
 
+mod find;
 mod identity;
+mod read;
 mod route;
 mod seed;
+mod serve;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Operation, Refusal,
-    SERVED_VERSIONS, choose_version,
+    BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
+    FindRequest, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    SERVED_VERSIONS, SourceReport, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
+pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use seed::{SeedError, SeedStatement, Written, seed};
+pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
+pub use serve::{Served, serve};
 
+use find::Clock;
 use identity::Identity;
-use route::Route;
 
 /// The one source a build of release 1 serves: the workspace's memory.
 pub const MEMORY_SOURCE: &str = "memory";
+
+const MEMORY_DOMAIN: &str = "memory";
+
+const AVAILABLE: &str = "available";
 
 /// The operations the build serves on [`MEMORY_SOURCE`].
 const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
@@ -108,6 +160,8 @@ pub struct GatewayConfig {
     home: Option<PathBuf>,
     #[cfg(feature = "test-support")]
     between_resolutions: Option<Hook>,
+    #[cfg(feature = "test-support")]
+    behind_the_latch: Option<Hook>,
 }
 
 /// A test's step between the gateway's two resolutions of a workspace's identity.
@@ -132,6 +186,8 @@ impl GatewayConfig {
             home: std::env::home_dir(),
             #[cfg(feature = "test-support")]
             between_resolutions: None,
+            #[cfg(feature = "test-support")]
+            behind_the_latch: None,
         }
     }
 
@@ -149,6 +205,25 @@ impl GatewayConfig {
     fn between_resolutions(&self) {
         #[cfg(feature = "test-support")]
         if let Some(Hook(hook)) = &self.between_resolutions {
+            hook();
+        }
+    }
+
+    /// The same configuration running `hook` once the seeding mode has found its marker, before it connects, and
+    /// once more behind the judgment of the publication its connect read, before the dial, so a test can change the
+    /// marked root's publication ahead of that one read and behind it.
+    #[cfg(feature = "test-support")]
+    pub fn with_behind_the_latch(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            behind_the_latch: Some(Hook(std::sync::Arc::new(hook))),
+            ..self
+        }
+    }
+
+    /// Runs the test's step of the seeding mode's latch, where one is set.
+    fn behind_the_latch(&self) {
+        #[cfg(feature = "test-support")]
+        if let Some(Hook(hook)) = &self.behind_the_latch {
             hook();
         }
     }
@@ -191,16 +266,17 @@ impl GatewayConfig {
 pub struct Denied;
 
 /// The binding a Bind grants: one workspace, as one principal, served what both the host and the build allow.
-pub struct Binding {
+pub struct Binding<D: Daemon = Wire> {
     handle: String,
     version: u32,
     scope: BindingScope,
     /// The operations of [`MEMORY_SOURCE`] the host allowed and the build serves.
     served: Vec<Operation>,
-    route: Route,
+    project_root: PathBuf,
+    route: D::Route,
 }
 
-impl fmt::Debug for Binding {
+impl<D: Daemon> fmt::Debug for Binding<D> {
     /// Leaves out the handle, which names the binding to anyone who holds it, the scope and the workspace's root.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Binding")
@@ -209,7 +285,7 @@ impl fmt::Debug for Binding {
     }
 }
 
-impl Binding {
+impl<D: Daemon> Binding<D> {
     /// The contract version of the binding.
     pub fn version(&self) -> u32 {
         self.version
@@ -225,12 +301,21 @@ impl Binding {
     /// path's bytes while the daemon sees the file system as the gateway does; the crate's section on the resolution
     /// window names where the two can differ.
     pub fn project_root(&self) -> &Path {
-        self.route.project_root()
+        &self.project_root
     }
 
     /// Whether the binding serves `operation` on `source`: the host allowed both, and the build serves them.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
         source == MEMORY_SOURCE && self.served.contains(&operation)
+    }
+}
+
+/// The word a refusal, a coverage or a Read's outcome other than its content carries on the line.
+pub(crate) fn word(value: &impl serde::Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(word)) => word,
+        Ok(value) => value["outcome"].as_str().unwrap_or("unknown").to_owned(),
+        Err(_) => "unknown".to_owned(),
     }
 }
 
@@ -243,13 +328,18 @@ pub fn capabilities() -> Vec<Capability> {
     }]
 }
 
-/// A gateway: one daemon connection file, and at most one binding.
-pub struct Gateway {
+/// A gateway: one daemon, reached through the seam `D`, and at most one binding.
+pub struct Gateway<D: Daemon = Wire> {
     config: GatewayConfig,
-    binding: Option<Binding>,
+    daemon: D,
+    clock: Clock,
+    scan_bound: usize,
+    binding: Option<Binding<D>>,
+    /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
+    lost: AtomicBool,
 }
 
-impl fmt::Debug for Gateway {
+impl<D: Daemon> fmt::Debug for Gateway<D> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Gateway")
             .field("binding", &self.binding)
@@ -258,11 +348,63 @@ impl fmt::Debug for Gateway {
 }
 
 impl Gateway {
-    /// An unbound gateway. Nothing reaches the daemon before a Bind.
+    /// An unbound gateway on the daemon at the configured connection file, with the scan bound
+    /// [`DEFAULT_SCAN_BOUND`]. Nothing reaches the daemon before a Bind.
     pub fn new(config: GatewayConfig) -> Self {
+        let daemon = Wire::new(config.connection_file());
+        Self::on(config, daemon)
+    }
+
+    /// Ends the binding's route and its daemon client.
+    ///
+    /// # Panics
+    ///
+    /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
+    pub async fn close(self) {
+        if let Some(binding) = self.binding {
+            binding.route.close().await;
+        }
+    }
+}
+
+impl<D: Daemon> Gateway<D> {
+    fn on(config: GatewayConfig, daemon: D) -> Self {
         Self {
             config,
+            daemon,
+            clock: Arc::new(std::time::Instant::now),
+            scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
+            lost: AtomicBool::new(false),
+        }
+    }
+
+    /// An unbound gateway that reaches the daemon through `daemon`, so a test can script the daemon's answers.
+    #[cfg(feature = "test-support")]
+    pub fn with_daemon(config: GatewayConfig, daemon: D) -> Self {
+        Self::on(config, daemon)
+    }
+
+    /// The same gateway measuring its deadlines on `clock`, so a test can make time pass as a call takes it. The
+    /// instants a caller passes in [`Received`] and to [`Gateway::read`] are then instants of `clock`.
+    #[cfg(feature = "test-support")]
+    pub fn with_clock(
+        self,
+        clock: impl Fn() -> std::time::Instant + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            clock: Arc::new(clock),
+            ..self
+        }
+    }
+
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
+    /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
+    /// contract's bounds do not count. The bound is no promise about time.
+    pub fn with_scan_bound(self, rows: usize) -> Self {
+        Self {
+            scan_bound: rows,
+            ..self
         }
     }
 
@@ -302,8 +444,8 @@ impl Gateway {
         let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
-        let route = match Route::open(&self.config, &identity).await {
-            Ok(route) => route,
+        let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
+            Ok(opened) => opened,
             Err(refusal) => return refused(refusal, None),
         };
         let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
@@ -324,6 +466,7 @@ impl Gateway {
             version,
             scope: scope.clone(),
             served,
+            project_root,
             route,
         });
         BindAnswer {
@@ -339,21 +482,132 @@ impl Gateway {
 
     /// The binding `handle` names. An unknown handle, and any handle before a Bind, answers [`Denied`]. The lookup
     /// is a synchronous read of the gateway's own state, so it never reaches the daemon.
-    pub fn binding(&self, handle: &str) -> Result<&Binding, Denied> {
+    pub fn binding(&self, handle: &str) -> Result<&Binding<D>, Denied> {
         self.binding
             .as_ref()
             .filter(|binding| bool::from(binding.handle.as_bytes().ct_eq(handle.as_bytes())))
             .ok_or(Denied)
     }
 
-    /// Ends the binding's route and its daemon client.
+    /// A Find or Read marks the daemon lost when it detects a closed connection.
+    pub(crate) fn lost(&self) -> bool {
+        self.lost.load(Ordering::Relaxed)
+    }
+
+    /// Answers a Find received at `received`, checked in the contract's order: a request that carries
+    /// `candidates` is refused with `malformed_request`, since no source of this build takes them; an unknown
+    /// handle, a Find before Bind and a binding that does not allow Find answer `denied` for every requested
+    /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
+    /// searched. Nothing is sent to the daemon before the search.
+    ///
+    /// The search reads the explicit-search surface of the binding's project page by page at the first page's
+    /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
+    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
+    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
+    /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
+    /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
+    /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
+    /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
+    /// no row beyond its answer, which holds no store position, score or count of rows read.
+    #[must_use = "the answer is Find's only output"]
+    pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        let request_id = Some(request.request_id.clone());
+        if request.candidates.is_some() {
+            return FindAnswer {
+                request_id,
+                body: FindBody::Refused {
+                    refusal: Refusal::MalformedRequest,
+                },
+            };
+        }
+        let binding = self
+            .binding(&request.handle)
+            .ok()
+            .filter(|binding| binding.allows(MEMORY_SOURCE, Operation::Find));
+        let (results, coverage) = match binding {
+            Some(binding) if request.sources.iter().any(|source| source == MEMORY_SOURCE) => {
+                find::search(
+                    &self.daemon,
+                    &binding.route,
+                    &self.clock,
+                    &self.lost,
+                    request,
+                    received,
+                    self.scan_bound,
+                )
+                .await
+            }
+            _ => (Vec::new(), Coverage::Denied),
+        };
+        let sources = request
+            .sources
+            .iter()
+            .map(|source| SourceReport {
+                source: source.clone(),
+                coverage: if source == MEMORY_SOURCE {
+                    coverage
+                } else {
+                    Coverage::Denied
+                },
+            })
+            .collect();
+        FindAnswer {
+            request_id,
+            body: FindBody::Found { results, sources },
+        }
+    }
+
+    /// Answers a Read received at `received`, an instant of the gateway's clock. An unknown handle, a Read before
+    /// Bind, a binding that does not allow Read and a source the binding does not serve Read on answer `denied`,
+    /// decided from the gateway's own state with no daemon call.
+    ///
+    /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
+    /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, to a head
+    /// that is not live or whose revision lies outside the contract's range, or to a head that no read serves or
+    /// that is no memory the contract serves answers `missing`, whatever revision the request holds. Where the
+    /// read returns a complete page with no row, the key is looked up once
+    /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
+    /// that read returns no row either, the same rule decides once more, and a head that moved again to another
+    /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
+    /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
+    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head. The Read has one budget, `deadline_ms` from
+    /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
+    /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
+    /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the
+    /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
+    /// nothing beyond its answer.
     ///
     /// # Panics
     ///
-    /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
-    pub async fn close(self) {
-        if let Some(binding) = self.binding {
-            binding.route.close().await;
+    /// A call that a Read sends through [`Wire`] builds a timer of the Tokio runtime for its time limit, so it
+    /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says for Find.
+    #[must_use = "the answer is Read's only output"]
+    pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
+        let binding = self
+            .binding(&request.handle)
+            .ok()
+            .filter(|binding| binding.allows(&request.source, Operation::Read));
+        let outcome = match binding {
+            Some(binding) => {
+                read::read(
+                    &self.daemon,
+                    &binding.route,
+                    &self.clock,
+                    &self.lost,
+                    request,
+                    received,
+                )
+                .await
+            }
+            None => ReadOutcome::Denied,
+        };
+        ReadAnswer {
+            request_id: Some(request.request_id.clone()),
+            body: ReadBody::Answered(outcome),
         }
     }
 }

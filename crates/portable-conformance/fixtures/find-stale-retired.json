@@ -1,0 +1,38 @@
+{
+  "name": "a source served from derived state answers stale once one of the binding's own records it copied is retired, and never returns that record",
+  "capability": {"source": "derived", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "an older memory the derived state copies", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "romeo", "rationale": "a newer memory the derived state copies", "writer": "assistant", "lineage": "two"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"store": {"behind": {"source": "derived"}}},
+    {"retire": {"memory": "one"}},
+    {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "newer", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "romeo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["two"],
+      "excludes": ["one"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

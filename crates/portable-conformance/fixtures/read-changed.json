@@ -1,0 +1,25 @@
+{
+  "name": "a corrected memory reads changed at its earlier pair, naming the current one, and content at the pair it names",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "whiskey kilo", "rationale": "the first text", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"correct": {"memory": "kept", "summary": "whiskey xray", "rationale": "the corrected text"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"find": {"gateway": "g", "query": "whiskey", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"]}}},
+    {"find": {"gateway": "g", "query": "kilo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "xray", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

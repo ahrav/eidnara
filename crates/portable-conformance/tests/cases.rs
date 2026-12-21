@@ -177,10 +177,7 @@ fn an_extra_member_that_names_any_field_of_its_request_is_refused() {
 fn the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads() {
     let dir = fixtures_dir();
     assert_eq!(dir, Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures"));
-    // The release's case files come with a later change; until then the directory may be absent.
-    if dir.exists() {
-        load_cases(&dir).expect("every case file under fixtures/ loads");
-    }
+    load_cases(&dir).expect("every case file under fixtures/ loads");
 }
 
 /// The packages a package depends on, as the workspace's lock file lists them, development ones among them.
@@ -199,12 +196,17 @@ fn locked_dependencies(lock: &str, package: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_suite_links_the_contract_crate_and_serde_alone() {
+fn the_suite_links_the_contract_crate_serde_and_getrandom_alone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
     assert_eq!(
         locked_dependencies(&lock, "portable-conformance"),
-        ["portable-contract", "serde", "serde_json"]
+        [
+            "getrandom 0.2.17",
+            "portable-contract",
+            "serde",
+            "serde_json"
+        ]
     );
 }
 

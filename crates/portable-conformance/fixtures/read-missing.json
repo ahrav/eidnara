@@ -1,0 +1,30 @@
+{
+  "name": "an unwritten key and a retired memory read missing, and find no longer returns the retired memory",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that stays", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that is retired", "writer": "assistant", "lineage": "gone"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "gone"]}}},
+    {"correct": {"memory": "gone", "summary": "yankee", "rationale": "a memory corrected before it is retired"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},
+    {"retire": {"memory": "gone"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["gone"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["gone"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

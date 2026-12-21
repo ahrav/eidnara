@@ -897,6 +897,7 @@ dependencies = [
  "memmap2",
  "memory-store",
  "mimalloc",
+ "portable-conformance",
  "portable-contract",
  "portable-gateway",
  "proptest",
@@ -3224,6 +3225,7 @@ dependencies = [
 name = "portable-conformance"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.2.17",
  "portable-contract",
  "serde",
  "serde_json",
@@ -3244,6 +3246,7 @@ dependencies = [
  "getrandom 0.2.17",
  "host-runtime",
  "portable-contract",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "subtle",

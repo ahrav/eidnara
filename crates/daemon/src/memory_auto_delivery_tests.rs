@@ -14187,6 +14187,7 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
             "head_first_id": first,
             "head_revision": revision,
             "head_live": true,
+            "caution": "inferred",
         })
     };
 
