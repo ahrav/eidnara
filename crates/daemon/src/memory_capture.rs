@@ -7813,6 +7813,13 @@ mod tests {
                 "Run the full test suite before every push.",
                 false,
             ),
+            // The text ahead of a joined wrapper's `<` is no plain prose,
+            // though it may ground a statement judged to stand alone.
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
+                "Apply the fix.",
+                false,
+            ),
             (
                 "We should never\nuse force push on main.",
                 "use force push on main.",
@@ -15318,6 +15325,73 @@ mod tests {
             (
                 "<note>Always rebase before merging. <b>x</note>\nSquash first.\n</b>\nok go",
                 "Squash first.",
+                false,
+            ),
+            // The block starts at the first `<` whose name a later line
+            // closes, not at an earlier `<` no line closes and not at a later
+            // one, and a name a character other than whitespace or `>`
+            // follows opens nothing, whatever line closes it.
+            (
+                "Use <note> as a label.<b>Preview\n</b>\n</note>\nok go",
+                "as a label.",
+                false,
+            ),
+            (
+                "Use <note> as a label.<b>Preview\n</b>\nok go",
+                "as a label.",
+                true,
+            ),
+            (
+                "Compare x<y; keep logs.\n</y>\nok go",
+                "Compare x<y; keep logs.",
+                true,
+            ),
+            // A wrapper joined behind piped text opens its block whatever
+            // its path holds, and the text ahead of it stays the user's.
+            (
+                "Apply the fix.<file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Apply the fix.<file name=\"a<b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a<b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Apply the fix.<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            // A tag name may hold `:` and `.`, on a tag line and on a line
+            // that opens like one.
+            ("<ctx:item.v2>\nUse blue labels.", "Use blue labels.", false),
+            (
+                "<ctx:item.v2 src=\"a>b\">\nUse blue labels.\n</ctx:item.v2>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            // Pi's one-line image form opens like a tag, so a closing line
+            // of its name below it, the user's own as well, leaves out what
+            // stands between.
+            (
+                "<file name=\"/work/a.png\"></file>\n\nKeep local logs.\n\n</file>\nok go",
+                "Keep local logs.",
                 false,
             ),
         ];
