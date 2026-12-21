@@ -767,7 +767,7 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// reads (`deaf`); or it binds and then answers one Find as cut short at its deadline and ends with status 1 at
 /// the next line (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and ends with status 1 or 3 at the next line (`lost1`,
 /// `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`, status 1 behind a second answer; `alien`, status 1
-/// behind an answer to another request id),
+/// behind an answer to another request id; `shut`, status 1 past 1.5 s with its input closed at once),
 /// writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`). `SEARCH`
 /// has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds its
 /// standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -818,6 +818,7 @@ case "$1" in
         cut) echo "$bound"; read -r line; found '"outcome":"partial","gap":"read_interrupted","freshness":"current"'; exit 1 ;;
         lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
         gone1|gone0) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
+        shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 1.5; exit 1 ;;
         spill) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; exit 1 ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
@@ -1387,17 +1388,18 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// where it comes at the end of the gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
-    let find = || {
+    let find_by = |query: &str, deadline_ms| {
         sent(FindRequest {
             request_id: "f".to_owned(),
             handle: "h-1".to_owned(),
-            query: "kilo".to_owned(),
+            query: query.to_owned(),
             sources: vec!["memory".to_owned()],
             limit: 1,
-            deadline_ms: 1000,
+            deadline_ms,
             candidates: None,
         })
     };
+    let find = || find_by("kilo", 1000);
     let bound = |gateway: &str| {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
@@ -1439,6 +1441,19 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             ),
         }
     }
+    // One that ends with status 1 behind its loss answer past half the call's wait, its input closed so that it
+    // takes no byte of the next line, ended for its lost daemon: the next Find reads as `unavailable`.
+    let (_recorded, mut provider) = bound("shut");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    provider.find("g", &find()).expect("the gateway answers");
+    let next = provider.find("g", &find_by("kilo", 2000));
+    assert!(
+        matches!(&next, Ok(FindAnswer { body: FindBody::Found { sources, .. }, .. })
+            if sources[0].coverage == Coverage::Unavailable),
+        "{next:?}"
+    );
     // A gateway that ended with status 0 behind its loss answer fails the Bind that would replace it.
     let (recorded, mut provider) = bound("gone0");
     provider

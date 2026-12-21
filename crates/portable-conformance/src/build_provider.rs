@@ -768,6 +768,9 @@ struct Gateway {
     lines: Option<SyncSender<Vec<u8>>>,
     /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
     answers: Receiver<Option<Vec<u8>>>,
+    /// The bytes of each queued line's first write, one report a line, and the count of reports not yet read.
+    reports: Receiver<usize>,
+    unreported: usize,
     /// `may_end` that the last answer found the daemon lost, an unavailable source or Read while the provider holds
     /// its daemon down, behind which the gateway may end with status 1; `bound` that its Bind was accepted.
     may_end: bool,
@@ -786,16 +789,22 @@ impl Gateway {
         let output = child.stdout.take().expect("standard output is piped");
         let (lines, queue) = mpsc::sync_channel::<Vec<u8>>(1);
         let (sender, answers) = mpsc::sync_channel(1);
+        let (report, reports) = mpsc::channel();
         let gateway = Self {
             child,
             lines: Some(lines),
             answers,
+            reports,
+            unreported: 0,
             may_end: false,
             bound: false,
         };
         spawn(move || {
+            // A first write that takes no byte reports 0: the line never reached the gateway.
             for line in queue {
-                if input.write_all(&line).and_then(|()| input.flush()).is_err() {
+                let first = input.write(&line).unwrap_or(0);
+                let whole = first > 0 && input.write_all(&line[first..]).is_ok();
+                if report.send(first).is_err() || !whole {
                     return;
                 }
             }
@@ -818,62 +827,97 @@ impl Gateway {
         Ok(gateway)
     }
 
-    /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended first.
-    /// A line queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway.
-    fn exchange(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
+    /// Hands `line` to the writer and waits at most `wait` from that handoff for the answer line, or else for the
+    /// end of the output: `Err` with the bytes of the writer's first write of the line, 0 for an output closed before
+    /// the line was queued, and taken as written past `wait`. A line queued before the send, a full writer queue, an
+    /// oversized answer or a timeout ends the gateway.
+    fn exchange(
+        &mut self,
+        line: &[u8],
+        wait: Duration,
+    ) -> Result<Result<Vec<u8>, usize>, ProviderError> {
         let Some(lines) = &self.lines else {
-            return Ok(None);
+            return Ok(Err(0));
         };
         // Only a gateway that answered each line before gets another, so a full slot is a writer still blocked.
-        let failure = if self.answers.try_recv().is_ok() {
-            "the gateway wrote a line no request asked for".to_owned()
-        } else if let Err(mpsc::TrySendError::Full(_)) = lines.try_send(line.to_vec()) {
-            "the gateway does not read its input".to_owned()
-        } else {
-            match self.answers.recv_timeout(wait) {
-                Ok(Some(answer)) => return Ok(Some(answer)),
-                Ok(None) => "the gateway's answer line passes MAX_LINE_BYTES".to_owned(),
-                Err(RecvTimeoutError::Disconnected) => {
-                    self.lines = None;
-                    return Ok(None);
+        let failure = match self.answers.try_recv() {
+            Ok(_) => "the gateway wrote a line no request asked for".to_owned(),
+            Err(mpsc::TryRecvError::Disconnected) => return Ok(Err(0)),
+            Err(mpsc::TryRecvError::Empty) => match lines.try_send(line.to_vec()) {
+                Err(mpsc::TrySendError::Full(_)) => {
+                    "the gateway does not read its input".to_owned()
                 }
-                Err(RecvTimeoutError::Timeout) => {
-                    format!("no answer within {} ms", wait.as_millis())
+                queued => {
+                    let (queued, handed) = (queued.is_ok(), Instant::now());
+                    self.unreported += usize::from(queued);
+                    match self.answers.recv_timeout(wait) {
+                        Ok(Some(answer)) => return Ok(Ok(answer)),
+                        Ok(None) => "the gateway's answer line passes MAX_LINE_BYTES".to_owned(),
+                        Err(RecvTimeoutError::Disconnected) => {
+                            self.lines = None;
+                            let left = wait.saturating_sub(handed.elapsed());
+                            let wrote = if queued { self.written(left) } else { 0 };
+                            return Ok(Err(wrote));
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            format!("no answer within {} ms", wait.as_millis())
+                        }
+                    }
                 }
-            }
+            },
         };
         self.lines = None;
         let _ = self.child.kill();
         Err(error(failure))
     }
 
+    /// The bytes of its first write that the writer reports for the last queued line within `wait`, or 1 past it.
+    fn written(&mut self, wait: Duration) -> usize {
+        let (deadline, mut wrote) = (Instant::now() + wait, 1);
+        for _ in 0..std::mem::take(&mut self.unreported) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            wrote = self.reports.recv_timeout(left).unwrap_or(1);
+        }
+        wrote
+    }
+
     /// Answers `line` within `wait`: `None` where the gateway ended with a lost daemon's status 1 behind an answer it
-    /// may end behind ([`Gateway::may_end`]) before it was sent the line. One still running at half the wait is sent
-    /// the line and must answer it.
+    /// may end behind ([`Gateway::may_end`]) before the line reached it, so seen ended at half the wait, or with its
+    /// output closed before the line was queued or its input taking no byte of the line; one that took the line must
+    /// answer it.
     fn answer(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
-        let mut left = wait;
-        if std::mem::take(&mut self.may_end) {
+        let (mut left, may_end) = (wait, std::mem::take(&mut self.may_end));
+        if may_end {
             let began = Instant::now();
-            if let Some(status) = exited(&mut self.child, wait / 2)? {
-                self.may_end = status.code() == Some(1);
-                if !self.may_end {
-                    return Err(error(format!("the gateway ended with {status}")));
-                }
-                // Its output must end behind the loss answer, with no line written after it.
-                return match (self.answers).recv_timeout(wait.saturating_sub(began.elapsed())) {
-                    Err(RecvTimeoutError::Disconnected) => Ok(None),
-                    Ok(_) => Err(error("the gateway wrote a line no request asked for")),
-                    Err(RecvTimeoutError::Timeout) => {
-                        Err(error("the gateway's output stayed open"))
-                    }
-                };
+            if exited(&mut self.child, wait / 2)?.is_some() {
+                return self.ended(wait.saturating_sub(began.elapsed()));
             }
             left = left.saturating_sub(began.elapsed());
         }
-        let answer = self.exchange(line, left)?;
-        answer
-            .map(Some)
-            .ok_or_else(|| error("the gateway's output ended before it answered"))
+        let began = Instant::now();
+        match self.exchange(line, left)? {
+            Ok(answer) => Ok(Some(answer)),
+            Err(0) if may_end => self.ended(left.saturating_sub(began.elapsed())),
+            Err(_) => Err(error("the gateway's output ended before it answered")),
+        }
+    }
+
+    /// `None` once the gateway exits with a lost daemon's status 1 within `wait` and its output ends behind its last
+    /// answer within the rest, with no line behind it; any other end fails.
+    fn ended(&mut self, wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
+        let began = Instant::now();
+        let status = exited(&mut self.child, wait)?;
+        self.may_end = status.is_some_and(|status| status.code() == Some(1));
+        match status {
+            _ if self.may_end => {}
+            Some(status) => return Err(error(format!("the gateway ended with {status}"))),
+            None => return Err(error("the gateway took no line and did not end")),
+        }
+        match (self.answers).recv_timeout(wait.saturating_sub(began.elapsed())) {
+            Err(RecvTimeoutError::Disconnected) => Ok(None),
+            Ok(_) => Err(error("the gateway wrote a line no request asked for")),
+            Err(RecvTimeoutError::Timeout) => Err(error("the gateway's output stayed open")),
+        }
     }
 
     /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `may_end` is set, and
