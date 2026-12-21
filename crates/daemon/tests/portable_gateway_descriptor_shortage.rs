@@ -164,6 +164,13 @@ impl Build {
     }
 }
 
+impl Drop for Build {
+    /// Stops the daemon where a failed assertion left it running, ahead of the removal of its data root.
+    fn drop(&mut self) {
+        let _ = self.command(&["stop"]).stdin(Stdio::null()).output();
+    }
+}
+
 /// A memory's summary: one word that no other memory's text holds, so a Find of the word names the memory alone.
 fn summary(name: &str) -> String {
     format!("{name}zq stands as the seat wrote it")
@@ -187,20 +194,39 @@ fn within(bound: Duration, mut condition: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// Lowers the soft `RLIMIT_NOFILE` of `pid` to the lowest descriptor number the process does not hold, so that
-/// every call of its that needs a new descriptor fails with `EMFILE`, and returns the limit as it stood.
-fn no_free_descriptor(pid: u32) -> Rlimit {
-    let pid = Pid::from_raw(i32::try_from(pid).expect("a process id")).expect("a process id");
-    let floor = (0..)
-        .find(|number| {
-            !std::path::Path::new(&format!("/proc/{}/fd/{number}", pid.as_raw_nonzero())).exists()
-        })
-        .expect("a process holds finitely many descriptors");
-    let short = Rlimit {
-        current: Some(floor),
-        maximum: hard_limit(pid.as_raw_nonzero().get()),
-    };
-    prlimit(Some(pid), Resource::Nofile, short).expect("the soft limit lowers")
+/// A process that the operating system gives no new descriptor: its soft `RLIMIT_NOFILE` stands at the lowest
+/// descriptor number it does not hold, so every call of its that needs a new descriptor fails with `EMFILE`. Dropping
+/// the value raises the limit back, also while a failed assertion unwinds, so that the daemon can be stopped.
+struct Shortage {
+    pid: Pid,
+    whole: Rlimit,
+}
+
+impl Shortage {
+    fn of(pid: u32) -> Self {
+        let pid = Pid::from_raw(i32::try_from(pid).expect("a process id")).expect("a process id");
+        let held = |number: &u64| {
+            std::path::Path::new(&format!("/proc/{}/fd/{number}", pid.as_raw_nonzero())).exists()
+        };
+        let floor = (0..).find(|number| !held(number));
+        let short = Rlimit {
+            current: Some(floor.expect("a process holds finitely many descriptors")),
+            maximum: hard_limit(pid.as_raw_nonzero().get()),
+        };
+        let whole = prlimit(Some(pid), Resource::Nofile, short).expect("the soft limit lowers");
+        Self { pid, whole }
+    }
+}
+
+impl Drop for Shortage {
+    fn drop(&mut self) {
+        // A process that has ended meanwhile has no limit to raise.
+        let whole = Rlimit {
+            current: self.whole.current,
+            maximum: self.whole.maximum,
+        };
+        let _ = prlimit(Some(self.pid), Resource::Nofile, whole);
+    }
 }
 
 /// The hard `RLIMIT_NOFILE` of `pid`, which the shortage leaves as it stands; `None` where it is unlimited.
@@ -213,11 +239,6 @@ fn hard_limit(pid: i32) -> Option<u64> {
     line.split_whitespace()
         .nth(4)
         .and_then(|hard| hard.parse().ok())
-}
-
-fn descriptors_back(pid: u32, whole: Rlimit) {
-    let pid = Pid::from_raw(i32::try_from(pid).expect("a process id")).expect("a process id");
-    prlimit(Some(pid), Resource::Nofile, whole).expect("the soft limit rises back");
 }
 
 /// A gateway process, its answers read by a thread so that every wait has a bound.
@@ -369,14 +390,14 @@ fn the_daemon_serves_as_before_once_descriptors_are_back() {
     served(&mut reader, "first", &first, "at rest");
 
     // The control: the bound gateway gets no new descriptor.
-    let whole = no_free_descriptor(reader.child.id());
+    let short = Shortage::of(reader.child.id());
     served(
         &mut reader,
         "first",
         &first,
         "inside the gateway's own shortage",
     );
-    descriptors_back(reader.child.id(), whole);
+    drop(short);
     served(
         &mut reader,
         "first",
@@ -388,7 +409,7 @@ fn the_daemon_serves_as_before_once_descriptors_are_back() {
     let second = build
         .seed("second")
         .expect("a memory right ahead of the shortage is written");
-    let whole = no_free_descriptor(daemon);
+    let short = Shortage::of(daemon);
     let began = Instant::now();
     assert!(
         !build.published(&summary("second")),
@@ -407,7 +428,7 @@ fn the_daemon_serves_as_before_once_descriptors_are_back() {
     let stop_inside = build.lifecycle(&["stop"]);
     thread::sleep(SHORTAGE.saturating_sub(began.elapsed()));
     let runs_inside = build.daemon_runs(daemon);
-    descriptors_back(daemon, whole);
+    drop(short);
 
     assert!(
         ["daemon_busy", "daemon_unreachable"].contains(&bind_inside.as_str()),
