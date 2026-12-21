@@ -1030,7 +1030,7 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
 // status
 // -------------------------------------------------------------------------
 
-/// The latched artifact store's reason, failing: the store refuses every ingest until a restart.
+/// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
 const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
 /// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
 const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";

@@ -641,8 +641,8 @@ impl KernelStore {
         let _ = self.cas_latch.set(None);
     }
 
-    /// Whether the artifact store has latched: from the first failed storage call that latched it until the store is
-    /// opened again, every artifact ingestion is refused with `IngestionFailClosed`.
+    /// Whether the artifact store has latched: from the latch (a failed storage call, or a usage count that disagrees
+    /// with a walk) until the store is opened again, each new artifact ingest is refused; a stored batch receipt replays.
     pub fn artifact_ingestion_fail_closed(&self) -> bool {
         self.cas_is_failed()
     }

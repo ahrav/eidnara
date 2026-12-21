@@ -152,7 +152,7 @@ export function kernelReadiness(metrics: Record<string, unknown>): KernelReadine
     if (state === "starting") return { state: "starting", reason: "kernel_starting" };
     // An absent block is an unknown state and never reads as healthy.
     if (state !== "ready") return { state: "unavailable", reason: "kernel_unavailable" };
-    // A latched artifact store refuses every ingest until a restart, which is work not done; it is answered ahead of
+    // A latched artifact store refuses each new ingest until a restart, which is work not done; it is answered ahead of
     // the lag it causes, while the block's own `kernel_state` stays `ready`.
     if (kernel?.artifact_ingestion_fail_closed === true) {
         return { state: "unavailable", reason: "kernel_ingestion_fail_closed" };

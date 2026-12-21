@@ -51,15 +51,15 @@ Each lifecycle slice:
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
-A storage failure other than a full device that the store's own mapping meets
+A storage failure other than a full device or an exhausted quota that the store's own mapping meets
 latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
-names the other latch sites), and every artifact ingest is refused until the
+names the other latch sites), and each new artifact ingest is refused until the
 store is opened again, which today is a restart of the daemon. A claim-source
-slice that reaches a memory to publish while the store is latched ends blocked
+slice that reaches a memory whose publication needs a new ingest while the store is latched ends blocked
 at that memory and stays blocked until then, and the fused search ranks without
 that memory and every later one. Until a slice reaches such a memory,
 `progress.blocked` carries no claim-source reason, while `host.status` carries
-the latch from its next kernel sample, within 30 s. About a minute behind the
+the latch once the kernel's next sample (taken every 30 s) has succeeded and the host's next health poll (every 30 s by default) has read it; a status request forces neither. About a minute behind the
 first memory left unpublished, once the claim consumer's oldest unconsumed row
 passes the lag threshold, a gated `kernel.read` answers `stale` for an explicit
 search and `abstained` for automatic injection. The status's `progress.blocked`
@@ -433,7 +433,7 @@ the loop of this process did not record or renew.
 
 A disable wakes the slice loop once its record is persisted. The loop runs
 its claim-source slice and then the lifecycle slice that clears `checkpoint`
-and `blocked`; a status answered before that slice ends still carries the
+and the lifecycle's own reason in `blocked` (a claim-source reason stands until a claim-source slice ends other than blocked); a status answered before that slice ends still carries the
 earlier values beside the `disabled` record
 (`a_disable_wakes_an_idle_slice_loop`).
 
