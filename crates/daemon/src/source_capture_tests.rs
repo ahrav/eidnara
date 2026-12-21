@@ -1352,7 +1352,7 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
 
 /// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false`, or first with it and then without it, is served both times; the unit is skipped or replays with no identity conflict, and the Kernel's row keeps the class of its first admission. A first pass with the record admits the unit as untrusted repository text and answers as a first pass without it, and a kept row comes back as submitted. A member of another value is one adapter refusal and no unit.
 #[tokio::test]
-async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
+async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_response() {
     let rows = |member: Option<Value>| {
         let mut row = pi_row(
             "pi-tpl",
@@ -1441,7 +1441,10 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
         "a kept row is the submitted row"
     );
     applied(&mut responses[0]);
-    assert_eq!(responses[0], responses[2], "the record changes no response");
+    assert_eq!(
+        responses[0], responses[2],
+        "the record changes nothing outside the kept rows"
+    );
 }
 
 /// C2: the memo keys and digests a job builds are copies the budget charges. A window whose adapter copies fit the remaining budget but whose keys do not ends resident short and publishes nothing.

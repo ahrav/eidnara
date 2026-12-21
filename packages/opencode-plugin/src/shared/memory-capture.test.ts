@@ -366,6 +366,29 @@ describe("capture native source adapters", () => {
         ]);
     });
 
+    it("offers the latest of a Pi entry's records that is not its stored text", () => {
+        const stored = "Cut release branches from main every Tuesday.";
+        const user = (id: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content: stored },
+        });
+        const record = (entry: string, text?: string) => ({
+            type: "custom",
+            customType: "eidnara-typed",
+            data: text === undefined ? { entry } : { entry, text },
+        });
+        const entries = [
+            ...[user("later"), record("later", "/a"), record("later", "/b")],
+            ...[user("none"), record("none", "/a"), record("none")],
+            ...[user("kept"), record("kept", "/a"), record("kept", stored)],
+        ];
+        expect([...piCaptureMessages(entries)]).toEqual([
+            { id: "later", role: "user", text: "/b" },
+            { id: "kept", role: "user", text: "/a" },
+        ]);
+    });
+
     it("offers an OpenCode message's mark once, read from its own text parts alone", () => {
         const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
         const messages = [
