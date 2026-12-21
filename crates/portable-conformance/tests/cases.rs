@@ -2044,6 +2044,28 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         let short = r#"{"prefix_of": "all", "count": 1}"#;
         base("", &format!("{all}{}", of("g", one, 2, short)))
     };
+    // `kept`, `other`, the steps `ahead`, a longer Find stated `word` on `memory`, the steps `between` and a prefix
+    // of it. Where `ahead` puts `memory` behind and then puts `lag`, both Finds read one stale copy of `memory`.
+    let copied = |ahead: &str, between: &str, word: &str, ranked: bool| {
+        let (limit, longer, short) = match ranked {
+            true => (3, r#""before": [["kept", "other"]]"#, "includes"),
+            false => (2, r#""includes": ["kept", "other"]"#, "excludes"),
+        };
+        let report = format!(r#""outcome": "complete", "freshness": "{word}""#);
+        let longer = format!(r#"{{{longer}, "sources": [{{"source": "memory", {report}}}]}}"#);
+        let short = format!(r#"{{"prefix_of": "all", "{short}": ["other"]}}"#);
+        let calls = format!(
+            "{OTHER}{ahead}{}{between}{}",
+            named("g", one, limit, "all", &longer),
+            of("g", one, limit - 1, &short)
+        );
+        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+    };
+    let (lag, behind) = (
+        third.replace("third", "lag"),
+        r#", {"store": {"behind": {"source": "memory"}}}"#,
+    );
+    let copy = format!("{behind}{lag}");
     rows(&[
         (disjoint("d"), Some(NONE)),
         (disjoint("h"), None),
@@ -2193,6 +2215,32 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (twins("kept"), None),
         (hollow(""), Some(EMPTY)),
         (hollow("s"), None),
+        // A correction between a prefix and its longer Find, both read from one copy of `memory` that predates it.
+        (copied(&copy, CORRECT, "stale", false), None),
+        (copied(&lag, CORRECT, "stale", false), Some(CLASH)),
+        (copied(&copy, CORRECT, "stale", true), None),
+        (copied(&lag, CORRECT, "stale", true), Some(REVISION)),
+        // The first Find is current where nothing is written behind the copy, or where its report is stated so.
+        (
+            copied(behind, &format!("{lag}{CORRECT}"), "stale", false),
+            Some(CLASH),
+        ),
+        (copied(&copy, CORRECT, "current", false), Some(CLASH)),
+        (
+            copied(
+                &format!("{}{behind}{far}", mapped("n", "p")),
+                CORRECT,
+                "stale",
+                false,
+            ),
+            Some(CLASH),
+        ),
+        // A retirement hides the memory from the copy, and a copy taken again behind the correction holds it.
+        (copied(&copy, RETIRE, "stale", false), Some(CLASH)),
+        (
+            copied(&copy, &format!("{CORRECT}{behind}"), "stale", false),
+            Some(CLASH),
+        ),
     ]);
 }
 

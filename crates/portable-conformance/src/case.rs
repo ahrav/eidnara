@@ -457,8 +457,10 @@ struct Declared {
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     step: usize,
-    /// The step of each correction and retirement, with its memory.
-    writes: Vec<(usize, String)>,
+    /// The step of each correction and retirement, with its memory and whether it retired it.
+    writes: Vec<(usize, String, bool)>,
+    /// The steps that put the store behind on `memory`, each taking a copy of the records as they stand.
+    behind: Vec<usize>,
     puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
@@ -772,6 +774,14 @@ impl Declared {
         }
         // The prefix and longer answer must agree on the revision of each shared memory.
         // A memory of the longer answer that the prefix cannot hold ranks past the prefix's cut.
+        let current = |r: &SourceReport| {
+            let (Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) =
+                &r.coverage
+            else {
+                return false;
+            };
+            r.source == MEMORY_SOURCE && *freshness == portable_contract::Freshness::Current
+        };
         for &(prefix, of, limit) in &edges {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
@@ -779,8 +789,27 @@ impl Declared {
                 at.into_iter().flatten().max(),
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
+            // Both Finds read one copy of `memory` that predates each correction between them where no report is stated
+            // current and the copy was taken ahead of the span and is stale by a write that each call's binding
+            // reaches. A retirement hides its memory from the copy.
+            let both = || {
+                [prefix, of]
+                    .into_iter()
+                    .flat_map(|class| finds.held[class].calls.iter())
+            };
+            let taken = self.behind.iter().filter(|&&at| at < span.start).max();
+            let lags = |(at, memory): (usize, &String)| {
+                taken.is_some_and(|&taken| (taken..span.start).contains(&at))
+                    && both().all(|m| self.reaches(m.grant.as_ref(), memory).is_ok())
+            };
+            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
+            let copied = !reports.iter().any(current)
+                && !self.behind.iter().any(|at| span.contains(at))
+                && (puts.chain(self.writes.iter().map(|(at, memory, _)| (*at, memory)))).any(lags);
             let written = |memory: &&String| {
-                (self.writes.iter()).any(|(at, w)| w == *memory && span.contains(at))
+                (self.writes.iter()).any(|(at, w, retired)| {
+                    w == *memory && span.contains(at) && (*retired || !copied)
+                })
             };
             let (short, long) = (&facts[&prefix], &facts[&of]);
             if short.must.intersection(&long.must).any(&written) {
@@ -942,18 +971,21 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone()));
+                (declared.writes).push((declared.step, correct.memory.clone(), false));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
                 declared.text(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone()));
+                (declared.writes).push((declared.step, retire.memory.clone(), true));
                 declared.retired.insert(retire.memory.clone());
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
             Step::Store(StoreState::Behind { source }) => {
+                if source == MEMORY_SOURCE {
+                    declared.behind.push(declared.step);
+                }
                 let needed = Needed {
                     source: source.clone(),
                     operation: Operation::Find,
