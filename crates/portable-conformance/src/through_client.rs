@@ -79,6 +79,7 @@ use serde_json::{Map, Value};
 
 use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
 use crate::suite::{CaseReport, Report};
+use crate::varied::varied;
 
 /// The reader a client under the suite reads its answer lines from.
 pub type Answers = Box<dyn BufRead + Send>;
@@ -289,13 +290,15 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// on `gateway` and writes the answer's line. A line the contract refuses is answered as a provider answers it.
 /// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
 /// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
-/// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes.
+/// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes. Where `vary`, each
+/// answer line goes out as [`varied`] gives it.
 pub(crate) fn serve<P: Provider>(
     inner: &Mutex<P>,
     gateway: &str,
     requests: impl std::io::Read,
     mut answers: impl Write,
     seen: &Seen,
+    vary: bool,
 ) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     let mut requests = BufReader::new(requests);
@@ -334,6 +337,7 @@ pub(crate) fn serve<P: Provider>(
                 encoded(Ok(refusal))
             }
         };
+        let answer = answer.map(|line| if vary { varied(&line) } else { line });
         match answer {
             Ok(line) if answers.write_all(&line).is_ok() => {}
             Ok(_) => return,
@@ -479,6 +483,7 @@ pub struct ThroughClient<P, C = Client> {
     raw: HashSet<String>,
     routes: Routes,
     opens: u64,
+    vary: bool,
     make: Box<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
 }
 
@@ -495,8 +500,18 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             raw: HashSet::new(),
             routes: Routes::default(),
             opens: 0,
+            vary: false,
             make: Box::new(make),
         }
+    }
+
+    /// The same provider with a far end that sends each answer line as a later build of version 1 may send it,
+    /// behind lines a client discards. A client that keeps the contract's rules gives every case the result of a
+    /// run with the lines as they stand.
+    #[must_use]
+    pub fn varied(mut self) -> Self {
+        self.vary = true;
+        self
     }
 
     /// The steps of the run by route, for a run that has ended: it first retires every client still open, as the
@@ -532,14 +547,15 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             let (requests, written) = std::io::pipe().map_err(failed)?;
             let (answers, answered) = std::io::pipe().map_err(failed)?;
             let seen = Retired(Arc::new(Seen::default()));
-            let (inner, name, far) = (
+            let (inner, name, far, vary) = (
                 Arc::clone(&self.inner),
                 gateway.to_owned(),
                 Arc::clone(&seen.0),
+                self.vary,
             );
             let end = thread::Builder::new()
                 .name("through-client".to_owned())
-                .spawn(move || serve(&inner, &name, requests, answered, &far))
+                .spawn(move || serve(&inner, &name, requests, answered, &far, vary))
                 .map_err(failed)?;
             self.ends.threads.retain(|end| !end.is_finished());
             self.ends.threads.push(end);

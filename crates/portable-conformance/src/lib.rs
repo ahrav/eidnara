@@ -33,6 +33,7 @@ mod provider;
 mod scripted;
 mod suite;
 mod through_client;
+mod varied;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
