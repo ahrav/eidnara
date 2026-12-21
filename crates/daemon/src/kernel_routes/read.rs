@@ -54,6 +54,10 @@ pub(crate) struct ReadRequest {
     /// query, and no other row; a read by `object_ids` takes none.
     #[serde(default)]
     matching: Option<String>,
+    /// The most rows a page read with `matching` serves, from 1 to [`MAX_READ_ROWS`], which it is without the
+    /// member. A scan that may stop early asks for a short first page and longer ones behind it.
+    #[serde(default)]
+    matching_rows: Option<usize>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -434,9 +438,8 @@ pub(crate) fn read_visible(
 /// The most bytes of a query a matching page read takes: the contract's bound on a Find's query.
 const MAX_MATCHING_BYTES: usize = 4_096;
 
-/// The most rows the first matching page of a scan holds. A scan that settles needs at most 32 rows that hold
-/// every term, so its first page stays small; a page behind it holds up to [`MAX_READ_ROWS`].
-const FIRST_MATCHING_ROWS: usize = 512;
+/// The candidates a page of [`MAX_READ_ROWS`] walks to before it chooses how to read its rows.
+const DENSITY_PROBE_ROWS: usize = 256;
 
 /// The two text fields of a stored decision payload, borrowed where the stored text holds no escape.
 #[derive(Deserialize)]
@@ -447,32 +450,77 @@ struct StoredText<'a> {
     rationale: std::borrow::Cow<'a, str>,
 }
 
-/// Whether the decision of the stored `payload` holds a term of `terms` in its summary, a line feed and its
-/// rationale, the text the portable gateway counts a row's terms in. A payload that is not the kernel's text for
-/// a decision is kept, so the read by id and the caller decide it.
-fn holds_term(terms: &portable_contract::TermMatcher, joined: &mut String, payload: &[u8]) -> bool {
-    let Ok(text) = serde_json::from_slice::<StoredText<'_>>(payload) else {
-        return true;
-    };
-    joined.clear();
-    joined.push_str(&text.summary);
-    joined.push('\n');
-    joined.push_str(&text.rationale);
-    terms.matched(joined) > 0
+/// The terms of a matching page's query, and the text of the decision being tested.
+struct Terms {
+    matcher: portable_contract::TermMatcher,
+    joined: String,
 }
 
-/// Prototype of an outside seat (h47): the first rows after `before`, in serving order, of the decisions the
-/// project's surface serves whose text holds a term of `query`.
+impl Terms {
+    fn of(query: &str) -> Self {
+        Self {
+            matcher: portable_contract::TermMatcher::new(query),
+            joined: String::new(),
+        }
+    }
+
+    /// Whether `summary`, a line feed and `rationale` hold a term: the text the portable gateway counts a row's
+    /// terms in, counted by the matcher it counts with.
+    fn hold(&mut self, summary: &str, rationale: &str) -> bool {
+        self.joined.clear();
+        self.joined.push_str(summary);
+        self.joined.push('\n');
+        self.joined.push_str(rationale);
+        self.matcher.matched(&self.joined) > 0
+    }
+
+    /// [`Terms::hold`] for a stored decision payload. A payload that is not the kernel's text for a decision is
+    /// kept, so the read by id and the caller decide it.
+    fn hold_stored(&mut self, payload: &[u8]) -> bool {
+        match serde_json::from_slice::<StoredText<'_>>(payload) {
+            Ok(text) => self.hold(&text.summary, &text.rationale),
+            Err(_) => true,
+        }
+    }
+
+    /// [`Terms::hold`] for a decision as a page serves it. A token that does not decode is kept.
+    fn hold_served(&mut self, decision: &PageDecision) -> bool {
+        fn text(token: &[u8]) -> Option<std::borrow::Cow<'_, str>> {
+            serde_json::from_slice::<&str>(token)
+                .map(std::borrow::Cow::Borrowed)
+                .or_else(|_| serde_json::from_slice::<String>(token).map(std::borrow::Cow::Owned))
+                .ok()
+        }
+        match (
+            text(decision.summary_json()),
+            text(decision.rationale_json()),
+        ) {
+            (Some(summary), Some(rationale)) => self.hold(&summary, &rationale),
+            _ => true,
+        }
+    }
+}
+
+/// Prototype of an outside seat (h47): the first rows after `before`, at most `most` of them and in serving
+/// order, of the decisions the project's surface serves whose text holds a term of `query`.
 ///
-/// The page is read in two steps. The kernel first lists candidates: it walks the decisions' own commit index
-/// under the project's scopes and tests each stored payload against the query's terms, with no join of the served
-/// read. The rows of those candidates are then read by id through [`read_visible_page`], the read that every row
-/// by id takes, so the scope filter, the surface's visibility, the byte budget and the decision read are those of
-/// any other page. A row is served only where that read serves it; the first step decides which rows are asked
-/// for and nothing about what a row holds.
+/// The page is read in two steps, as a database's executor pushes a predicate under its joins and reads the
+/// wide rows late. The kernel first lists candidates: it walks the project's decisions newest first and tests
+/// each stored payload against the query's terms, with no join of the served read. The rows of those candidates
+/// are then read by id through [`read_visible_page`], the read that every row by id takes, so the scope filter,
+/// the surface's visibility, the byte budget and the decision read are those of any other page. A row is served
+/// only where that read serves it; the first step decides which rows are asked for and nothing about what a row
+/// holds or whether the binding may see it.
+///
+/// A row read by id costs more than a row of a plain page. So a page of [`MAX_READ_ROWS`], which a scan asks for
+/// once its shorter pages did not settle it, first walks the candidates of a commit or two, until more than
+/// [`DENSITY_PROBE_ROWS`] hold a term, and where more than half of the decisions that walk tested hold a term the
+/// page is read as [`filtered_page`] reads it: the plain page's own rows, with the rows that hold no term left
+/// out.
 ///
 /// `truncated` is set where the read by id cut the candidates at the page's caps, or where the candidate walk
 /// ended behind a commit with the page at its row cap.
+#[allow(clippy::too_many_arguments)] // The page's position, its cap and its query travel with the read's budget.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -480,31 +528,40 @@ fn matching_page(
     as_of: Option<i64>,
     before: Option<ReadCursor>,
     query: &str,
+    most: usize,
     budget: &EvalBudget,
 ) -> Result<Page, KernelError> {
-    let terms = portable_contract::TermMatcher::new(query);
+    let mut terms = Terms::of(query);
     let requested = match as_of {
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
-    let cap = if before.is_none() {
-        FIRST_MATCHING_ROWS
-    } else {
-        MAX_READ_ROWS
-    };
-    let mut joined = String::new();
-    let mut keeps = |payload: &[u8]| holds_term(&terms, &mut joined, payload);
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     let mut served_bytes: usize = 0;
     let mut position = before;
+    if most == MAX_READ_ROWS {
+        let probe = store.matching_decisions_within_budget(
+            requested,
+            position.as_ref().map(ReadCursor::position),
+            DENSITY_PROBE_ROWS,
+            Some(project.scope_term()),
+            &mut |payload| terms.hold_stored(payload),
+            budget,
+        )?;
+        if (probe.ids.len() as u64).saturating_mul(2) > probe.scanned {
+            return filtered_page(
+                store, project, surface, requested, position, &mut terms, budget,
+            );
+        }
+    }
     let (tip, truncated) = loop {
-        let room = cap - rows.len();
+        let room = most - rows.len();
         let found = store.matching_decisions_within_budget(
             requested,
             position.as_ref().map(ReadCursor::position),
             room,
             Some(project.scope_term()),
-            &mut keeps,
+            &mut |payload| terms.hold_stored(payload),
             budget,
         )?;
         let tip = found.tip;
@@ -537,7 +594,7 @@ fn matching_page(
         if found.exhausted {
             break (tip, false);
         }
-        if rows.len() >= cap {
+        if rows.len() >= most {
             break (tip, true);
         }
         position = last;
@@ -548,6 +605,37 @@ fn matching_page(
         rows,
         truncated,
     })
+}
+
+/// The decisions of the plain page after `before` that hold a term of `terms`, with that page's `truncated`. A
+/// plain page that holds no such row and is truncated is followed by the plain page behind it, so a truncated
+/// answer holds a row to continue from.
+fn filtered_page(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    surface: Surface,
+    requested: i64,
+    before: Option<ReadCursor>,
+    terms: &mut Terms,
+    budget: &EvalBudget,
+) -> Result<Page, KernelError> {
+    let mut position = before;
+    loop {
+        let mut page = newest_page(store, project, surface, Some(requested), position, budget)?;
+        let last = page.rows.last().map(|(row, _)| ReadCursor {
+            created_commit_seq: row.object.created_commit_seq,
+            object_id: row.object.object_id.clone(),
+        });
+        page.rows.retain(|(_, decision)| {
+            decision
+                .as_ref()
+                .is_some_and(|decision| terms.hold_served(decision))
+        });
+        if !page.rows.is_empty() || !page.truncated || last.is_none() {
+            return Ok(page);
+        }
+        position = last;
+    }
 }
 
 /// The project's visible decisions of one domain at `as_of` in serving order,
@@ -888,9 +976,12 @@ impl HandlerCore {
         let before = parsed.before;
         let gated = parsed.gated;
         let matching = parsed.matching;
+        let most = parsed.matching_rows.unwrap_or(MAX_READ_ROWS);
         if matching
             .as_ref()
             .is_some_and(|query| query.len() > MAX_MATCHING_BYTES || object_ids.is_some())
+            || !(1..=MAX_READ_ROWS).contains(&most)
+            || (parsed.matching_rows.is_some() && matching.is_none())
         {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         }
@@ -931,9 +1022,9 @@ impl HandlerCore {
                     .map(Page::from)
                 }
                 None => match matching.as_deref() {
-                    Some(query) => {
-                        matching_page(&store, &project, surface, as_of, before, query, budget)
-                    }
+                    Some(query) => matching_page(
+                        &store, &project, surface, as_of, before, query, most, budget,
+                    ),
                     None => newest_page(&store, &project, surface, as_of, before, budget),
                 },
             };

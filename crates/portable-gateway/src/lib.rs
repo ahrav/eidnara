@@ -145,7 +145,9 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{
+    BUSY_WINDOW, CallFailed, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
+};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 

@@ -17,7 +17,7 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::route::{CallFailed, Daemon, NextPage, Rows};
+use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
@@ -26,6 +26,11 @@ pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
 const PAGE_ROWS: usize = 8_192;
+
+/// Prototype of an outside seat (h47): the most rows the first page of a scan asks a matching read for; each page
+/// behind it asks for twice the rows of the page before it, up to [`PAGE_ROWS`]. A scan that settles needs at most
+/// 32 rows that hold every term, so the pages it reads before it stops stay short.
+const FIRST_PAGE_ROWS: usize = 512;
 
 const DECISION: &str = "decision";
 
@@ -404,9 +409,15 @@ pub(crate) async fn search<D: Daemon>(
     let mut cursor: Option<NextPage> = None;
     let mut read_ids: HashSet<String> = HashSet::new();
     let mut snapshot = None;
+    let mut most = FIRST_PAGE_ROWS;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = scan_page(daemon, route, &budget, rows, &request.query).await else {
+        let matching = Matching {
+            query: &request.query,
+            most,
+        };
+        most = most.saturating_mul(2).min(PAGE_ROWS);
+        let Ok(page) = scan_page(daemon, route, &budget, rows, matching).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
@@ -501,7 +512,7 @@ pub(crate) async fn page<D: Daemon>(
     decoded(budget, answer, Page::well_formed)
 }
 
-/// Prototype of an outside seat (h47): [`page`] for a page of the scan for `query`, asked through
+/// Prototype of an outside seat (h47): [`page`] for a page of the scan for a query, asked through
 /// [`Daemon::read_matching`], so a daemon may leave out the rows that hold no term of the query. The scan ranks a
 /// page the same either way: it keeps a row only where the row holds a term.
 async fn scan_page<D: Daemon>(
@@ -509,13 +520,13 @@ async fn scan_page<D: Daemon>(
     route: &D::Route,
     budget: &Budget<'_>,
     rows: Rows<'_>,
-    query: &str,
+    matching: Matching<'_>,
 ) -> Result<Option<Page>, Lost> {
     let left = budget.left();
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read_matching(route, rows, query, left).await;
+    let answer = daemon.read_matching(route, rows, matching, left).await;
     decoded(budget, answer, Page::well_formed)
 }
 

@@ -151,6 +151,14 @@ pub enum Rows<'a> {
     },
 }
 
+/// Prototype of an outside seat (h47): what a page of a scan asks of [`Daemon::read_matching`]: the Find's query,
+/// and the most rows the page holds, from 1 to the read route's rows of one page.
+#[derive(Clone, Copy)]
+pub struct Matching<'a> {
+    pub query: &'a str,
+    pub most: usize,
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {
@@ -172,19 +180,20 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
-    /// Prototype of an outside seat (h47): [`Daemon::read`] of a page of a scan for `query`, which a daemon may
-    /// answer with the page's memory rows that hold a term of `query` alone. The page is then a page of the same
-    /// scan with the rows that hold no term left out: a row that holds a term is in it exactly where the plain
-    /// read's pages hold it, in the same order, and `truncated` says whether such a row may follow. A seam that
-    /// does not override this reads every row, which the scan ranks the same.
+    /// Prototype of an outside seat (h47): [`Daemon::read`] of a page of a scan for the query of `matching`, which
+    /// a daemon may answer with the page's memory rows that hold a term of that query alone, at most
+    /// [`Matching::most`] of them. The page is then a page of the same scan with the rows that hold no term left
+    /// out: a row that holds a term is in it exactly where the plain read's pages hold it, in the same order, and
+    /// `truncated` says whether such a row may follow. A seam that does not override this reads every row, which
+    /// the scan ranks the same.
     fn read_matching(
         &self,
         route: &Self::Route,
         rows: Rows<'_>,
-        query: &str,
+        matching: Matching<'_>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
-        let _ = query;
+        let _ = matching;
         self.read(route, rows, limit)
     }
 
@@ -270,12 +279,13 @@ impl Daemon for Wire {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        query: &str,
+        matching: Matching<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = Self::read_body(route, rows);
         if !matches!(rows, Rows::Objects { .. }) {
-            body["matching"] = json!(query);
+            body["matching"] = json!(matching.query);
+            body["matching_rows"] = json!(matching.most);
         }
         route.send(&body, limit).await.map_err(CallFailed::from)
     }

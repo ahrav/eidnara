@@ -2,15 +2,17 @@
 //! and the daemon tests the stored decision payloads before it runs the served read for the rows that pass
 //! (predicate pushdown with late materialization, as a database's executor does it).
 //!
-//! The first test holds the answers of that scan to the answers of the scan that reads every row, on one store
-//! through one fixture daemon, for queries that few, no, some and most rows hold, and to keys worked by hand. It
-//! prints each arm's wall time and page count, so a run with `H47_ROWS=131072 H47_RUNS=12` on a release build is
-//! the measurement of the idea. Two gateways of the every-row arm run beside the matching arm: the difference
-//! between the two is the spread of one build against itself.
+//! The test holds the matching pages of `kernel.read` to the plain pages' rows that hold a term, row for row and
+//! flag for flag, asked three ways; holds a Find through the matching pages to the Find through the plain pages,
+//! on one store through one fixture daemon, for queries that few, no, some and most rows hold; and holds six
+//! answers to keys worked by hand. It prints each arm's wall time and page count, so a run with
+//! `H47_ROWS=131072 H47_RUNS=12` on a release build is the measurement of the idea. Two gateways of the every-row
+//! arm run beside the matching arm: the difference between the two is the spread of one build against itself.
 //!
 //! `H47_ROWS` (default 2,048) is the bound workspace's row count, `H47_OTHER_ROWS` (default 512) another
-//! workspace's, whose rows hold every term of every query, and `H47_RUNS` (default 2) the timed runs of a cell.
-//! `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the prototype.
+//! workspace's, whose rows are written last and hold every term of every query, and `H47_RUNS` (default 2) the
+//! timed runs of a cell. `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the
+//! prototype, whose `kernel.read` refuses the member the matching pages carry.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, Unreachable, Wire,
+    CallFailed, Daemon as Seam, Gateway, Matching, Received, Route, Rows, Unreachable, Wire,
 };
 use serde_json::{Value, json};
 
@@ -74,12 +76,12 @@ impl Seam for Counting {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        query: &str,
+        matching: Matching<'_>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         if self.pushed {
             self.count(rows);
-            self.wire.read_matching(route, rows, query, limit).await
+            self.wire.read_matching(route, rows, matching, limit).await
         } else {
             self.read(route, rows, limit).await
         }
@@ -226,16 +228,30 @@ fn alpha(indexes: impl IntoIterator<Item = usize>) -> Vec<String> {
         .collect()
 }
 
+/// How the matching pages of one read are asked for: the query, the first page's most rows, and whether each page
+/// behind it asks for twice the rows of the page before it, up to a plain page's 8,192, as the gateway's scan asks.
+#[derive(Clone, Copy)]
+struct Asking<'a> {
+    query: &'a str,
+    first: usize,
+    doubling: bool,
+}
+
 /// Every page of the explicit-search surface at `root`, read through `kernel.read` as the gateway's scan reads
 /// it: the first at the tip, each later one at the first page's snapshot behind the last row of the page before
-/// it. With `matching`, each page asks for the rows that hold a term of that query.
-async fn pages(daemon: &Daemon, root: &Path, matching: Option<&str>) -> Vec<Value> {
+/// it. With `matching`, each page asks for the rows that hold a term of its query.
+async fn pages(daemon: &Daemon, root: &Path, matching: Option<Asking<'_>>) -> Vec<Value> {
     let route = daemon.route(root, "cli", "page-reader").await;
     let mut pages: Vec<Value> = Vec::new();
+    let mut most = matching.map_or(0, |asking| asking.first);
     loop {
         let mut request = read_request(root, "page-reader", "explicit_search", None);
-        if let Some(query) = matching {
-            request["matching"] = json!(query);
+        if let Some(asking) = matching {
+            request["matching"] = json!(asking.query);
+            request["matching_rows"] = json!(most);
+            if asking.doubling {
+                most = (most * 2).min(8_192);
+            }
         }
         if let Some(last) = pages.last() {
             let row = last["rows"].as_array().unwrap().last().expect("a row");
@@ -363,25 +379,41 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
                 .copied()
                 .filter(|row| holds(row, &terms))
                 .collect();
-            let matching = pages(&daemon, alpha_root, Some(query)).await;
-            assert_eq!(
-                matching[0]["known_as_of"], plain[0]["known_as_of"],
-                "{name}"
-            );
-            assert_eq!(matching[0]["tip"], plain[0]["tip"], "{name}");
-            let served = served_rows(&matching);
-            assert_eq!(served.len(), expected.len(), "{name}");
-            for (position, (served, expected)) in served.iter().zip(&expected).enumerate() {
-                assert_eq!(served, expected, "{name}, row {position}");
+            let mut counts = Vec::new();
+            for (first, doubling) in [(512, true), (8_192, false), (300, false)] {
+                let asking = Asking {
+                    query,
+                    first,
+                    doubling,
+                };
+                let matching = pages(&daemon, alpha_root, Some(asking)).await;
+                assert_eq!(
+                    matching[0]["known_as_of"], plain[0]["known_as_of"],
+                    "{name}"
+                );
+                assert_eq!(matching[0]["tip"], plain[0]["tip"], "{name}");
+                let served = served_rows(&matching);
+                assert_eq!(served.len(), expected.len(), "{name} from {first}");
+                for (position, (served, expected)) in served.iter().zip(&expected).enumerate() {
+                    assert_eq!(served, expected, "{name} from {first}, row {position}");
+                }
+                let most = matching
+                    .iter()
+                    .map(|page| page["rows"].as_array().unwrap().len())
+                    .max();
+                assert!(most <= Some(8_192), "{name} from {first}");
+                assert!(doubling || most <= Some(first), "{name} from {first}");
+                counts.push(matching.len());
             }
             println!(
-                "pages of {name}: {} plain pages hold {} rows, {} of them with a term; {} matching pages \
-                 hold those {} rows",
+                "pages of {name}: {} plain pages hold {} rows, {} of them with a term; those rows stand in \
+                 {} matching pages asked as the scan asks, in {} asked whole and in {} of 300 rows",
                 plain.len(),
                 plain_rows.len(),
                 expected.len(),
-                matching.len(),
-                served.len()
+                counts[0],
+                counts[1],
+                counts[2]
             );
         }
     }

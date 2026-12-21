@@ -268,6 +268,8 @@ pub struct MatchingDecisions {
     pub scanned: u64,
     /// `true` where the walk reached the oldest decision; `false` where it ended behind a commit.
     pub exhausted: bool,
+    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
+    pub by_scope: bool,
 }
 
 /// One row of a [`VisibleChunk`].
@@ -3440,14 +3442,20 @@ impl KernelStore {
     /// candidates of a read by ids, in serving order behind `after` among the decisions created at or before
     /// `requested`.
     ///
-    /// The statement walks the decisions' own commit index newest first and reads four columns of one table, so a
-    /// row costs its step and the caller's test of the payload, and no join of the served read. It tests no
-    /// visibility and no snapshot bound beyond the creating commit: a candidate is a row to read by id, and that
-    /// read decides what a surface serves. With a `scope` term whose matching scopes the store lists, a decision
-    /// of another scope is passed over before its payload is read; the served read keeps a decision only under a
-    /// scope of that list, so the candidates still hold every decision it would serve whose payload `keeps`
-    /// admits. The walk ends behind the first commit that leaves more than `most` candidates, so each commit it
-    /// reaches is held whole, as a chunk holds it.
+    /// The walk reads four columns of the table `decisions` alone, newest commit first, so a row costs its step
+    /// and the caller's test of the payload, and no join of the served read. It tests no visibility and no
+    /// snapshot bound beyond the creating commit: a candidate is a row to read by id, and that read decides what
+    /// a surface serves. It ends behind the first commit that leaves more than `most` candidates, so each commit
+    /// it reaches is held whole, as a chunk holds it.
+    ///
+    /// With a `scope` term that exactly one scope of the store can match, the walk reads that scope's decisions
+    /// through the scope index, newest row first, and visits no row of another scope: its cost follows the
+    /// scope's own decisions. That form rests on the table's rows standing in the order of their commits, which
+    /// holds while decisions are only ever appended by the one writer; it checks the order of the rows it reads,
+    /// and a walk that meets a row out of order is made again by the commit index. With any other term the walk
+    /// reads the decisions' commit index and passes over a decision of a scope the term cannot match before its
+    /// payload is read. The served read keeps a decision only under a scope that can match the term, so either
+    /// way the candidates hold every decision it would serve whose payload `keeps` admits.
     pub fn matching_decisions_within_budget(
         &self,
         requested: i64,
@@ -3457,11 +3465,23 @@ impl KernelStore {
         keeps: &mut dyn FnMut(&[u8]) -> bool,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
-        const CANDIDATES_SQL: &str =
+        const BY_COMMIT_SQL: &str =
             "SELECT dec.created_commit_seq,dec.object_id,dec.scope_id,dec.decision_payload
              FROM decisions dec INDEXED BY idx_decisions_known_as_of
              WHERE dec.created_commit_seq<=:from
              ORDER BY dec.created_commit_seq DESC";
+        const NEWEST_COMMIT_SQL: &str = "SELECT dec.created_commit_seq
+             FROM decisions dec INDEXED BY idx_decisions_known_as_of
+             WHERE dec.created_commit_seq<=:from
+             ORDER BY dec.created_commit_seq DESC LIMIT 1";
+        const LAST_ROW_SQL: &str = "SELECT MAX(dec.rowid)
+             FROM decisions dec INDEXED BY idx_decisions_known_as_of
+             WHERE dec.created_commit_seq=:commit";
+        const BY_SCOPE_SQL: &str =
+            "SELECT dec.created_commit_seq,dec.object_id,dec.scope_id,dec.decision_payload
+             FROM decisions dec INDEXED BY idx_decisions_scope_fk
+             WHERE dec.scope_id=:scope AND dec.rowid<=:last_row
+             ORDER BY dec.rowid DESC";
         let from = after.map_or(requested, |position| {
             position.created_commit_seq.min(requested)
         });
@@ -3475,60 +3495,111 @@ impl KernelStore {
                 let listed: Option<std::collections::HashSet<String>> = listed
                     .and_then(|scopes| serde_json::from_slice::<Vec<String>>(&scopes.0).ok())
                     .map(|scopes| scopes.into_iter().collect());
-                let mut statement = tx.prepare_cached(CANDIDATES_SQL).map_err(map_sqlite)?;
+                let mut ids: Vec<(i64, String)> = Vec::new();
+                let mut scanned = 0u64;
+                // The rows of `rows`, newest commit first: `Some(exhausted)`, or `None` where a row stands
+                // behind a row of an older commit, which only the walk by a scope's rows can meet.
+                let mut walk = |rows: &mut rusqlite::Rows<'_>,
+                                ids: &mut Vec<(i64, String)>,
+                                scanned: &mut u64|
+                 -> Result<Option<bool>, KernelError> {
+                    let mut commit_start = 0;
+                    let mut commit: Option<i64> = None;
+                    while let Some(row) = rows.next().map_err(map_sqlite)? {
+                        let created: i64 = row.get(0).map_err(map_sqlite)?;
+                        if commit != Some(created) {
+                            if commit.is_some_and(|commit| created > commit) || created > from {
+                                return Ok(None);
+                            }
+                            ids[commit_start..]
+                                .sort_unstable_by(|left, right| left.1.cmp(&right.1));
+                            if ids.len() > most {
+                                return Ok(Some(false));
+                            }
+                            commit_start = ids.len();
+                            commit = Some(created);
+                        }
+                        let Some(object_id) = text_column(row, 1).map_err(map_sqlite)? else {
+                            continue;
+                        };
+                        if after.is_some_and(|position| {
+                            created == position.created_commit_seq
+                                && object_id <= position.object_id
+                        }) {
+                            continue;
+                        }
+                        if let Some(listed) = &listed {
+                            let scope_id = text_column(row, 2).map_err(map_sqlite)?;
+                            if !scope_id.is_some_and(|scope_id| listed.contains(scope_id)) {
+                                continue;
+                            }
+                        }
+                        *scanned += 1;
+                        let payload = bytes_column(row, 3)
+                            .map_err(map_sqlite)?
+                            .unwrap_or_default();
+                        if keeps(payload) {
+                            ids.push((created, object_id.to_owned()));
+                        }
+                    }
+                    ids[commit_start..].sort_unstable_by(|left, right| left.1.cmp(&right.1));
+                    Ok(Some(true))
+                };
+                let one_scope = listed
+                    .as_ref()
+                    .filter(|listed| listed.len() == 1)
+                    .and_then(|listed| listed.iter().next());
+                if let Some(scope_id) = one_scope {
+                    let newest: Option<i64> = tx
+                        .prepare_cached(NEWEST_COMMIT_SQL)
+                        .and_then(|mut statement| {
+                            statement
+                                .query_row(rusqlite::named_params! {":from": from}, |row| {
+                                    row.get(0)
+                                })
+                                .optional()
+                        })
+                        .map_err(map_sqlite)?;
+                    let Some(newest) = newest else {
+                        return Ok((ids, scanned, true, true));
+                    };
+                    let last_row: Option<i64> = tx
+                        .prepare_cached(LAST_ROW_SQL)
+                        .and_then(|mut statement| {
+                            statement
+                                .query_row(rusqlite::named_params! {":commit": newest}, |row| {
+                                    row.get(0)
+                                })
+                        })
+                        .map_err(map_sqlite)?;
+                    let mut statement = tx.prepare_cached(BY_SCOPE_SQL).map_err(map_sqlite)?;
+                    let mut rows = statement
+                        .query(rusqlite::named_params! {
+                            ":scope": scope_id,
+                            ":last_row": last_row.unwrap_or(0),
+                        })
+                        .map_err(map_sqlite)?;
+                    if let Some(exhausted) = walk(&mut rows, &mut ids, &mut scanned)? {
+                        return Ok((ids, scanned, exhausted, true));
+                    }
+                    ids.clear();
+                    scanned = 0;
+                }
+                let mut statement = tx.prepare_cached(BY_COMMIT_SQL).map_err(map_sqlite)?;
                 let mut rows = statement
                     .query(rusqlite::named_params! {":from": from})
                     .map_err(map_sqlite)?;
-                let mut ids: Vec<(i64, String)> = Vec::new();
-                let mut commit_start = 0;
-                let mut commit = None;
-                let mut scanned = 0u64;
-                let mut exhausted = true;
-                while let Some(row) = rows.next().map_err(map_sqlite)? {
-                    let created: i64 = row.get(0).map_err(map_sqlite)?;
-                    if commit != Some(created) {
-                        ids[commit_start..].sort_unstable_by(|left, right| left.1.cmp(&right.1));
-                        if ids.len() > most {
-                            exhausted = false;
-                            break;
-                        }
-                        commit_start = ids.len();
-                        commit = Some(created);
-                    }
-                    let Some(object_id) = text_column(row, 1).map_err(map_sqlite)? else {
-                        continue;
-                    };
-                    if after.is_some_and(|position| {
-                        created == position.created_commit_seq && object_id <= position.object_id
-                    }) {
-                        continue;
-                    }
-                    if let Some(listed) = &listed {
-                        let scope_id = text_column(row, 2).map_err(map_sqlite)?;
-                        if !scope_id.is_some_and(|scope_id| listed.contains(scope_id)) {
-                            continue;
-                        }
-                    }
-                    scanned += 1;
-                    let payload = bytes_column(row, 3)
-                        .map_err(map_sqlite)?
-                        .unwrap_or_default();
-                    if keeps(payload) {
-                        ids.push((created, object_id.to_owned()));
-                    }
-                }
-                if exhausted {
-                    ids[commit_start..].sort_unstable_by(|left, right| left.1.cmp(&right.1));
-                }
-                Ok((ids, scanned, exhausted))
+                let exhausted = walk(&mut rows, &mut ids, &mut scanned)?.unwrap_or(true);
+                Ok((ids, scanned, exhausted, false))
             })?;
-        let (ids, scanned, exhausted) = found;
+        let (ids, scanned, exhausted, by_scope) = found;
         Ok(MatchingDecisions {
             known_as_of: requested,
             tip,
             ids,
             scanned,
             exhausted,
+            by_scope,
         })
     }
 
