@@ -4,8 +4,8 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "old", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as outdated", "writer": "assistant", "lineage": "old"}},
-    {"put": {"memory": "doubted", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as disputed", "writer": "user", "lineage": "doubted"}},
     {"put": {"memory": "plain", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves with no caution", "writer": "assistant", "lineage": "plain"}},
+    {"put": {"memory": "doubted", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as disputed", "writer": "user", "lineage": "doubted"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"caution": {"memory": "old", "label": "outdated"}},
     {"caution": {"memory": "doubted", "label": "disputed"}},
