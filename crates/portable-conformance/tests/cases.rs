@@ -1924,12 +1924,13 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         base("", &calls)
     };
     // A top Find of `count` results that names memories, a prefix of three of it, and a prefix of that one which
-    // leaves the named memories out.
+    // leaves the named memories out. The workspace holds as many memories as the top answer.
     let deep = |count: u32, memories: &str, limit: u32| {
         let top = format!(r#"{{"count": {count}, "includes": {memories}}}"#);
         let low = format!(r#"{{"prefix_of": "mid", "excludes": {memories}}}"#);
+        let more = [third.as_str(), fourth.as_str()][..count as usize - 2].concat();
         let calls = format!(
-            "{OTHER}{third}{fourth}{}{}{}",
+            "{OTHER}{more}{}{}{}",
             named("g", one, 5, "top", &top),
             named("g", one, 3, "mid", r#"{"prefix_of": "top"}"#),
             of("g", one, limit, &low)
