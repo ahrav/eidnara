@@ -8,12 +8,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
-
 use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, Request, decode_answer,
+    REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -315,9 +313,8 @@ impl Client {
             };
             self.answer(taken, request.request_id(), offer, wait, line, called_at)
         } else {
-            let refusal =
-                json!({"request_id": request.request_id(), "refusal": "malformed_request"});
-            Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"))
+            let request_id = Some(request.request_id().to_owned());
+            Outcome::Answer(T::refused(request_id, Refusal::MalformedRequest, None))
         };
         // One place decides a cancel against an answer or an end met while the request was pending: a recorded
         // cancel wins over both, the client's own refusal among the answers. A gateway that had ended before the
@@ -511,14 +508,16 @@ fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
     let read = line.object(&["request_id", "version", "refusal"], |line, member| {
         match member {
             0 => id = line.string()?,
-            1 => version = line.plain::<u64>()?,
+            1 => version = line.raw()?.parse::<u64>().ok(),
             _ => return None,
         }
         Some(())
     });
+    // No request id is longer than the buffer, so one that decodes to more bytes is another one's.
+    let mut spelled = [0; REQUEST_ID_BYTES.1];
     read.is_some()
         && line.ended()
-        && id.is_some_and(|id| id.get() == request_id)
+        && id.is_some_and(|id| id.word(&mut spelled) == request_id)
         && version
             .is_some_and(|version| !offer.iter().any(|&offered| u64::from(offered) == version))
 }
@@ -1308,6 +1307,7 @@ mod tests {
 
     /// A Read answer whose decoding cancels the pending request, as a cancel does that lands while the client
     /// decodes the answer it then returns.
+    #[derive(serde::Deserialize)]
     struct CancelOnDecode(ReadAnswer);
 
     impl CancelOnDecode {
@@ -1318,13 +1318,6 @@ mod tests {
                 }
             });
             Self(answer)
-        }
-    }
-
-    /// The client's own refusal decodes through this.
-    impl<'de> serde::Deserialize<'de> for CancelOnDecode {
-        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            ReadAnswer::deserialize(deserializer).map(Self::decoded)
         }
     }
 
@@ -1341,14 +1334,10 @@ mod tests {
             <ReadAnswer as crate::answer::Sealed>::body(line).map(Self::decoded)
         }
 
-        fn refused(
-            id: Option<String>,
-            refusal: crate::Refusal,
-            versions: Option<Vec<u32>>,
-        ) -> Self {
-            Self(<ReadAnswer as crate::answer::Sealed>::refused(
-                id, refusal, versions,
-            ))
+        /// The client's own refusal is built through this.
+        fn refused(id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
+            let refused = <ReadAnswer as crate::answer::Sealed>::refused(id, refusal, versions);
+            Self::decoded(refused)
         }
     }
 
@@ -1383,6 +1372,40 @@ mod tests {
         let outcome = client.exchange::<CancelOnDecode>(&read_request(0), Duration::from_secs(5));
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(queue.try_recv().is_err());
+    }
+
+    /// A line binds an unoffered version only where it is one whole line under the request's id that holds no
+    /// `refusal` and a whole number `version` outside the offer; each row that reads false lacks one of these.
+    #[test]
+    fn a_line_binds_an_unoffered_version_only_as_the_stable_members_say() {
+        let unoffered = |line: &str| unoffered(line.as_bytes(), "c7", &[1]);
+        for line in [
+            r#"{"request_id":"c7","version":2}"#,
+            "{\"request_id\":\"c7\",\"version\":2}\n",
+            r#" {"later":[1],"version":2,"handle":7,"request_id":"c\u0037"} "#,
+        ] {
+            assert!(unoffered(line), "{line}");
+        }
+        for line in [
+            r#"{"request_id":"c7","version":1}"#,
+            r#"{"request_id":"c7","version":2} x"#,
+            r#"{"request_id":"c7","version":2"#,
+            "{\"request_id\":\"c7\",\n\"version\":2}",
+            r#"{"request_id":"c8","version":2}"#,
+            r#"{"request_id":7,"version":2}"#,
+            r#"{"version":2}"#,
+            r#"{"request_id":"c7","version":2,"version":2}"#,
+            r#"{"request_id":"c7","request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2,"refusal":"already_bound"}"#,
+            r#"{"refusal":7,"request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2.0}"#,
+            r#"{"request_id":"c7","version":-0}"#,
+            r#"{"request_id":"c7","version":"2"}"#,
+            r#"{"request_id":"c7","version":18446744073709551616}"#,
+            r#"{"request_id":"c7","later\ud800":1,"version":2}"#,
+        ] {
+            assert!(!unoffered(line), "{line}");
+        }
     }
 
     /// A host moves its client to the thread that serves the gateway, and a canceller to any thread.

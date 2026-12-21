@@ -1,13 +1,13 @@
 //! Answers are open: decoding ignores unknown fields and capabilities, and each unknown word decodes to the
 //! fallback the contract states for it.
 
-use serde::de::value::{Error as WordError, StrDeserializer};
+use serde::de::value::StrDeserializer;
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::Operation;
 use crate::json::{self, Reader, Text};
+use crate::{Operation, WORD_BYTES};
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
 /// bytes or more before its line feed, holds a line feed within it, or is not an answer of this type. A client
@@ -24,22 +24,18 @@ use crate::json::{self, Reader, Text};
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
 /// its defined members, every other member is unknown there, and `versions` that do not decode read as absent.
 ///
-/// The line is read in place. A string is allocated once, at its own size, when the answer takes it, and a list
-/// grows as its entries arrive; a value that is passed over is allocated for only where more than 64 lists and
-/// objects are open in it, one bit for each. A line that holds `refusal`, and one that does not decode as the
-/// type's body, is read a second time.
+/// The line is read in place. A value that is passed over costs no allocation, whatever its size, but one bit
+/// for each list or object open in it beyond 64; a name and a word are compared where they stand. A string of
+/// the answer is allocated once, at its own size, when the answer is built, so a string the outcome does not
+/// carry costs none, and neither does a line that is no answer and holds no list. A list is the exception: it
+/// grows as its entries arrive, with each entry's strings, so the entries read before a line turns out to hold
+/// `refusal`, to lack a member or to be no JSON are allocated and dropped, a few times the line's own size at
+/// the most. A line that holds `refusal`, and one that does not decode as the type's body, is read a second time.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     let text = json::text(line)?;
-    whole(text, T::body).or_else(|| whole(text, refused))
-}
-
-/// What `read` gives of a line that it reads to its end.
-fn whole<'a, T>(text: &'a str, read: impl FnOnce(&mut Reader<'a>) -> Option<T>) -> Option<T> {
-    let mut line = Reader::new(text);
-    let answer = read(&mut line)?;
-    line.ended().then_some(answer)
+    T::body(&mut Reader::new(text)).or_else(|| refused(&mut Reader::new(text)))
 }
 
 /// One of the three answer types, `BindAnswer`, `FindAnswer` and `ReadAnswer`; no other crate implements it.
@@ -51,37 +47,63 @@ impl Answer for FindAnswer {}
 impl Answer for ReadAnswer {}
 
 pub trait Sealed: Sized {
-    /// Reads a line with no `refusal` as the type's body; it reads the members the type's `Deserialize` reads
-    /// and changes with it. `None` also for a line that holds `refusal`, which [`refused`] reads.
+    /// Reads a whole line with no `refusal` as the type's body; it reads the members the type's `Deserialize`
+    /// reads and changes with it. `None` also for a line that holds `refusal`, which [`refused`] reads.
     fn body(line: &mut Reader) -> Option<Self>;
 
-    /// The refusal of this type that holds `refusal`, as the type reads the word.
-    fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<Vec<u32>>) -> Self;
+    /// The refusal of this type that holds `refusal`, as the type reads the word, and `versions`, the text of
+    /// the line's member of that name, where the type keeps it.
+    fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self;
 }
 
-/// Reads a line that holds `refusal` from the three members a refusal is read from; `None` for a line that
-/// holds none.
+/// Reads a whole line that holds `refusal` from the three members a refusal is read from; `None` for a line
+/// that holds none.
 fn refused<T: Answer>(line: &mut Reader) -> Option<T> {
     let (mut request_id, mut refusal, mut versions) = (None, None, None);
     line.object(&["request_id", "refusal", "versions"], |line, member| {
         match member {
             0 => request_id = Some(line.string()?),
             1 => refusal = line.string()?,
-            _ => versions = entries(line, true, Reader::plain)?,
+            2 => versions = Some(line.raw()?),
+            _ => return None,
         }
         Some(())
     })?;
-    // A refusal may carry no request id; one that is present is a string.
+    let refusal = named(refusal?)?;
+    // A refusal may carry no request id; one that is present is a string. Its text is taken when nothing can
+    // make the line undecodable any more, text behind the object among it.
+    line.ended().then_some(())?;
     let request_id = match request_id {
         Some(request_id) => Some(request_id?.into_string()),
         None => None,
     };
-    Some(T::refused(request_id, named(refusal?)?, versions))
+    Some(T::refused(request_id, refusal, versions))
 }
 
-/// The word of `T` that a string spells, by the type's own `Deserialize`.
+/// What the lookup of a word gives where the word's type holds none of that spelling. It keeps no message, so
+/// that a word this crate does not know costs no allocation.
+#[derive(Debug)]
+struct Unknown;
+
+impl std::fmt::Display for Unknown {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a word this crate does not know")
+    }
+}
+
+impl std::error::Error for Unknown {}
+
+impl serde::de::Error for Unknown {
+    fn custom<T: std::fmt::Display>(_: T) -> Self {
+        Self
+    }
+}
+
+/// The word of `T` that a string spells, by the type's own `Deserialize`. No word of this crate is longer than
+/// the contract's longest word.
 fn named<T: DeserializeOwned>(word: Text) -> Option<T> {
-    T::deserialize(StrDeserializer::<WordError>::new(&word.get())).ok()
+    let mut spelled = [0; WORD_BYTES.1];
+    T::deserialize(StrDeserializer::<Unknown>::new(word.word(&mut spelled))).ok()
 }
 
 /// The word of a member that is absent or holds a string; `None` for a member that holds another value.
@@ -100,11 +122,8 @@ fn entries<'a, T>(
     every: bool,
     mut entry: impl FnMut(&mut Reader<'a>) -> Option<Option<T>>,
 ) -> Option<Option<Vec<T>>> {
-    if !line.opens(b'[')? {
-        return Some(None);
-    }
     let mut entries = Some(Vec::new());
-    line.list(|line| {
+    let list = line.list(|line| {
         match entry(line)? {
             Some(entry) => {
                 if let Some(entries) = &mut entries {
@@ -116,7 +135,7 @@ fn entries<'a, T>(
         }
         Some(())
     })?;
-    Some(entries)
+    Some(entries.filter(|_| list))
 }
 
 /// Reads the value of a member defined as an object whose defined members are strings. For each of `names` it
@@ -127,12 +146,10 @@ fn strings<'a, const N: usize>(
     names: [&str; N],
 ) -> Option<[Option<Option<Text<'a>>>; N]> {
     let mut strings = [None; N];
-    if line.opens(b'{')? {
-        line.object(&names, |line, member| {
-            strings[member] = Some(line.string()?);
-            Some(())
-        })?;
-    }
+    line.object(&names, |line, member| {
+        strings[member] = Some(line.string()?);
+        Some(())
+    })?;
     Some(strings)
 }
 
@@ -151,7 +168,7 @@ impl Sealed for BindAnswer {
         line.object(&members, |line, member| {
             match member {
                 0 => request_id = line.string()?,
-                1 => version = line.plain()?,
+                1 => version = line.raw()?.parse().ok(),
                 2 => handle = line.string()?,
                 3 => capabilities = entries(line, false, capability)?,
                 4 => scope = strings(line, ["workspace", "principal"])?,
@@ -162,12 +179,13 @@ impl Sealed for BindAnswer {
         let [Some(Some(workspace)), Some(Some(principal))] = scope else {
             return None;
         };
-        let (version, capabilities) = (version?, capabilities?);
+        let (request_id, version, handle) = (request_id?, version?, handle?);
+        let capabilities = capabilities.filter(|_| line.ended())?;
         Some(Self {
-            request_id: Some(request_id?.into_string()),
+            request_id: Some(request_id.into_string()),
             body: BindBody::Bound {
                 version,
-                handle: handle?.into_string(),
+                handle: handle.into_string(),
                 capabilities,
                 scope: BindingScope {
                     workspace: workspace.into_string(),
@@ -177,7 +195,10 @@ impl Sealed for BindAnswer {
         })
     }
 
-    fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<Vec<u32>>) -> Self {
+    fn refused(request_id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
+        // Versions that do not decode are no value.
+        let version = |line: &mut Reader| Some(line.raw()?.parse().ok());
+        let versions = versions.and_then(|list| entries(&mut Reader::new(list), true, version)?);
         Self {
             request_id,
             body: BindBody::Refused { refusal, versions },
@@ -188,16 +209,16 @@ impl Sealed for BindAnswer {
 /// Reads one entry of `capabilities`; `None` within stands for an entry that is no capability, which is left out.
 fn capability(line: &mut Reader) -> Option<Option<Capability>> {
     let (mut source, mut operations, mut candidates) = (None, None, Some(false));
-    if line.opens(b'{')? {
-        line.object(&["source", "operations", "candidates"], |line, member| {
-            match member {
-                0 => source = line.string()?,
-                1 => operations = entries(line, false, operation)?,
-                _ => candidates = line.plain()?,
-            }
-            Some(())
-        })?;
-    }
+    line.object(&["source", "operations", "candidates"], |line, member| {
+        match member {
+            0 => source = line.string()?,
+            // An entry that is no string or no word this crate knows is left out.
+            1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
+            2 => candidates = line.raw()?.parse().ok(),
+            _ => return None,
+        }
+        Some(())
+    })?;
     let (Some(source), Some(operations), Some(candidates)) = (source, operations, candidates)
     else {
         return Some(None);
@@ -207,12 +228,6 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
         operations,
         candidates,
     }))
-}
-
-/// Reads one entry of `operations`; `None` within stands for an entry that is no string or no word this crate
-/// knows, which is left out.
-fn operation(line: &mut Reader) -> Option<Option<Operation>> {
-    Some(line.string()?.and_then(named))
 }
 
 impl Sealed for FindAnswer {
@@ -228,14 +243,15 @@ impl Sealed for FindAnswer {
             }
             Some(())
         })?;
-        let (results, sources) = (results?, sources?);
+        let (request_id, results, sources) = (request_id?, results?, sources?);
+        line.ended().then_some(())?;
         Some(Self {
-            request_id: Some(request_id?.into_string()),
+            request_id: Some(request_id.into_string()),
             body: FindBody::Found { results, sources },
         })
     }
 
-    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<Vec<u32>>) -> Self {
+    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
         let refusal = of_request(refusal);
         Self {
             request_id,
@@ -247,17 +263,16 @@ impl Sealed for FindAnswer {
 /// Reads one entry of `results`; `None` within stands for an entry that is no result.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
-    if line.opens(b'{')? {
-        line.object(&["source", "key", "revision", "label"], |line, member| {
-            match member {
-                0 => source = line.string()?,
-                1 => key = line.string()?,
-                2 => revision = line.plain()?,
-                _ => label = Some(line.string()?),
-            }
-            Some(())
-        })?;
-    }
+    line.object(&["source", "key", "revision", "label"], |line, member| {
+        match member {
+            0 => source = line.string()?,
+            1 => key = line.string()?,
+            2 => revision = line.raw()?.parse().ok(),
+            3 => label = Some(line.string()?),
+            _ => return None,
+        }
+        Some(())
+    })?;
     let (Some(source), Some(key), Some(revision), Some(label)) =
         (source, key, revision, optional(label))
     else {
@@ -283,7 +298,8 @@ fn source_report(line: &mut Reader) -> Option<Option<SourceReport>> {
         freshness.flatten().and_then(named),
     );
     // An outcome that is no string reads as a word this crate does not know.
-    let coverage = match outcome.map(Text::get).as_deref() {
+    let mut spelled = [0; WORD_BYTES.1];
+    let coverage = match outcome.map(|outcome| outcome.word(&mut spelled)) {
         Some("complete") => freshness.map(|freshness| Coverage::Complete { freshness }),
         Some("partial") => gap
             .zip(freshness)
@@ -314,7 +330,7 @@ impl Sealed for ReadAnswer {
             match member {
                 0 => request_id = line.string()?,
                 1 => outcome = Some(line.string()?),
-                2 => revision = line.plain()?,
+                2 => revision = line.raw()?.parse().ok(),
                 3 => key = line.string()?,
                 4 => content = strings(line, ["category", "summary", "rationale"])?,
                 5 => provenance = strings(line, ["source_kind", "lineage", "label", "scope"])?,
@@ -322,10 +338,12 @@ impl Sealed for ReadAnswer {
             }
             Some(())
         })?;
-        let request_id = Some(request_id?.into_string());
+        let request_id = request_id?;
+        line.ended().then_some(())?;
         // An outcome that is no string reads as a word this crate does not know, and a member is weighed only
         // under the outcome that carries it.
-        let outcome = match outcome?.map(Text::get).as_deref() {
+        let mut spelled = [0; WORD_BYTES.1];
+        let outcome = match outcome?.map(|outcome| outcome.word(&mut spelled)) {
             Some("content") => {
                 let [
                     Some(Some(category)),
@@ -364,12 +382,12 @@ impl Sealed for ReadAnswer {
             _ => ReadOutcome::Unavailable,
         };
         Some(Self {
-            request_id,
+            request_id: Some(request_id.into_string()),
             body: ReadBody::Answered(outcome),
         })
     }
 
-    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<Vec<u32>>) -> Self {
+    fn refused(request_id: Option<String>, refusal: Refusal, _: Option<&str>) -> Self {
         let refusal = of_request(refusal);
         Self {
             request_id,
@@ -734,4 +752,86 @@ fn outcome_word<'de, D: Deserializer<'de>, T: DeserializeOwned>(
         *outcome = Value::from("unavailable");
     }
     serde_json::from_value(Value::Object(object)).map_err(D::Error::custom)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The body readers spell the outcome words of `Coverage` and `ReadOutcome` a second time, beside the derives
+    /// that encode them. A variant added to either enum does not build here until it has a sample, and its sample
+    /// fails until the reader spells its word as the derive does.
+    #[test]
+    fn every_outcome_a_provider_encodes_decodes_back() {
+        let coverages = [
+            Coverage::Complete {
+                freshness: Freshness::Current,
+            },
+            Coverage::Partial {
+                gap: Gap::Deadline,
+                freshness: Freshness::Stale,
+            },
+            Coverage::Denied,
+            Coverage::Unavailable,
+        ];
+        for coverage in coverages {
+            match coverage {
+                Coverage::Complete { .. }
+                | Coverage::Partial { .. }
+                | Coverage::Denied
+                | Coverage::Unavailable => {}
+            }
+            let answer = FindAnswer {
+                request_id: Some("r-1".to_owned()),
+                body: FindBody::Found {
+                    results: vec![],
+                    sources: vec![SourceReport {
+                        source: "memory".to_owned(),
+                        coverage,
+                    }],
+                },
+            };
+            let line = serde_json::to_string(&answer).unwrap();
+            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+        }
+        let text = || "t".to_owned();
+        let outcomes = [
+            ReadOutcome::Content {
+                revision: 1,
+                content: MemoryContent {
+                    category: text(),
+                    summary: text(),
+                    rationale: text(),
+                },
+                provenance: Provenance {
+                    source_kind: text(),
+                    lineage: text(),
+                    label: None,
+                    scope: Scope::Workspace,
+                },
+            },
+            ReadOutcome::Changed {
+                key: text(),
+                revision: 2,
+            },
+            ReadOutcome::Missing,
+            ReadOutcome::Denied,
+            ReadOutcome::Unavailable,
+        ];
+        for outcome in outcomes {
+            match outcome {
+                ReadOutcome::Content { .. }
+                | ReadOutcome::Changed { .. }
+                | ReadOutcome::Missing
+                | ReadOutcome::Denied
+                | ReadOutcome::Unavailable => {}
+            }
+            let answer = ReadAnswer {
+                request_id: Some("r-1".to_owned()),
+                body: ReadBody::Answered(outcome),
+            };
+            let line = serde_json::to_string(&answer).unwrap();
+            assert_eq!(decode_answer(line.as_bytes()), Some(answer), "{line}");
+        }
+    }
 }

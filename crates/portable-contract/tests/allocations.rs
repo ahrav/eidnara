@@ -1,12 +1,13 @@
-//! What decoding an answer asks of the allocator: the bytes the answer keeps, and nothing for a member it passes
-//! over or does not take.
+//! What decoding an answer asks of the allocator: the bytes the answer keeps, the growth of its lists, and
+//! nothing for what it passes over, compares or reads on a line that is no answer. The fixtures are the cases
+//! named in each test; a figure here is a count of bytes asked, not of bytes live at one time.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use portable_contract::{
-    FindAnswer, FindBody, FindResult, MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
-    ReadAnswer, ReadBody, ReadOutcome, SourceReport, decode_answer,
+    BindAnswer, BindBody, FindAnswer, FindBody, FindResult, MAX_LINE_BYTES, MAX_TEXT_FIELD_BYTES,
+    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, Refusal, SourceReport, decode_answer,
 };
 
 /// Counts the bytes each thread asks for; a `realloc` counts its new size, since it may be a new block.
@@ -17,8 +18,8 @@ thread_local! {
 }
 
 fn count(bytes: usize) {
-    // A thread that is ending holds no cell, and its bytes are no test's.
-    let _ = ASKED.try_with(|asked| asked.set(asked.get() + bytes));
+    // A thread that is ending holds no cell, and its bytes are no test's. The count wraps and never panics.
+    let _ = ASKED.try_with(|asked| asked.set(asked.get().wrapping_add(bytes)));
 }
 
 // SAFETY: every call goes to `System` with the arguments it came with, so `System` keeps the contract of
@@ -46,11 +47,22 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// What `decode` gives, and the bytes it asked of the allocator.
-fn asked<T>(decode: impl FnOnce() -> T) -> (T, usize) {
+/// What `work` gives, and the bytes it asked of the allocator, exact while it asks for fewer than `usize::MAX`.
+fn asked<T>(work: impl FnOnce() -> T) -> (T, usize) {
     let before = ASKED.get();
-    let decoded = decode();
-    (decoded, ASKED.get() - before)
+    let done = work();
+    (done, ASKED.get().wrapping_sub(before))
+}
+
+/// The bytes a list asks for as `entries` arrive one by one, as a decoder's list does.
+fn grown<T>(entries: Vec<T>) -> usize {
+    asked(|| {
+        entries.into_iter().fold(Vec::new(), |mut list, entry| {
+            list.push(entry);
+            list
+        })
+    })
+    .1
 }
 
 fn missing() -> Option<ReadAnswer> {
@@ -60,13 +72,14 @@ fn missing() -> Option<ReadAnswer> {
     })
 }
 
-/// A `missing` answer whose line is filled to the line bound with `member`, repeated, which the outcome does
-/// not carry.
-fn filled(member: &str) -> Vec<u8> {
-    let head = r#"{"request_id":"r-1","outcome":"missing""#;
-    let count = (MAX_LINE_BYTES - 2 - head.len()) / member.len();
-    let padding = MAX_LINE_BYTES - 2 - head.len() - count * member.len();
-    let line = format!("{head}{}{}}}", member.repeat(count), " ".repeat(padding));
+/// A line of `head`, then `member` as often as fits under the line bound, then `tail`, at the bound exactly.
+fn filled(head: &str, member: &str, tail: &str) -> Vec<u8> {
+    let room = MAX_LINE_BYTES - 1 - head.len() - tail.len();
+    let padding = " ".repeat(room % member.len());
+    let line = format!(
+        "{head}{}{padding}{tail}",
+        member.repeat(room / member.len())
+    );
     assert_eq!(
         line.len(),
         MAX_LINE_BYTES - 1,
@@ -76,28 +89,102 @@ fn filled(member: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_line_at_the_bound_costs_its_answer_alone_whatever_else_it_holds() {
-    // The answer keeps its request id, three bytes. A decoder that collects the members of the line, or their
-    // names, before it reads them asks for more than the line's own size here.
-    let unknown = [
+fn a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold() {
+    // The answer keeps its request id, three bytes. A decoder that collects the members of the line, their
+    // names or a decoded copy of a name before it weighs them asks for more than the line's own size here.
+    // 64 lists open in one value are the most that cost nothing.
+    let deep = format!(r#","u":{}0{}"#, "[".repeat(64), "]".repeat(64));
+    let passed_over = [
         r#","u":0"#,
         r#","u":[{"a":"b"},[1.5e3,true,null]]"#,
         r#","later\u0031":"a text with an \"escape\" \ud83d\ude00""#,
+        // An escaped name as long as `outcome`, `content` and `refusal`, which is compared and is none of them.
+        r#","outcom\u0066":0"#,
+        deep.as_str(),
     ];
-    for member in unknown {
-        let line = filled(member);
+    for member in passed_over {
+        let line = filled(r#"{"request_id":"r-1","outcome":"missing""#, member, "}");
         let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(&line));
         assert_eq!(answer, missing(), "{member}");
         assert_eq!(bytes, 3, "{member}");
     }
-    // One member that the outcome does not carry, at its full size: nothing is taken of it.
+    // Beyond 64, one bit for each list or object open in the value: 200 of them take three words of a list.
+    let deeper = format!(r#","u":{}0{}"#, r#"{"a":["#.repeat(100), "]}".repeat(100));
+    let line = format!(r#"{{"request_id":"r-1","outcome":"missing"{deeper}}}"#);
+    let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+    assert_eq!(answer, missing());
+    assert_eq!(bytes, 3 + grown(vec![0u64; 3]));
+    // A member the outcome does not carry, at its full size and with escapes, and a word spelled with escapes:
+    // nothing is taken of the one, and the other is compared where it stands.
     let text = "x".repeat(MAX_TEXT_FIELD_BYTES);
     let line = format!(
-        r#"{{"request_id":"r-1","outcome":"missing","key":"{text}\n","content":{{"summary":"{text}\n"}}}}"#
+        r#"{{"request_id":"r-1","outcome":"m\u0069ssing","key":"{text}\n","content":{{"summary":"{text}\n"}}}}"#
     );
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());
     assert_eq!(bytes, 3);
+    // An outcome word longer than any word, with an escape, is a word this crate does not know.
+    let line = format!(
+        r#"{{"request_id":"r-1","outcome":"{}\n"}}"#,
+        "x".repeat(4096)
+    );
+    let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+    let unavailable = ReadBody::Answered(ReadOutcome::Unavailable);
+    assert_eq!(answer.map(|answer| answer.body), Some(unavailable));
+    assert_eq!(bytes, 3);
+}
+
+#[test]
+fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
+    let id = "r".repeat(128);
+    let no_answers = [
+        format!(r#"{{"request_id":"{id}"}}"#),
+        format!(r#"{{"request_id":"{id}","outcome":"missing"}} x"#),
+        format!(r#"{{"request_id":"{id}","outcome":"changed","key":"k"}}"#),
+        format!(r#"{{"request_id":"{id}","refusal":"malformed_request"}} x"#),
+        format!(r#"{{"request_id":"{id}","refusal":7}}"#),
+    ];
+    for line in no_answers {
+        let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+        assert_eq!((answer, bytes), (None, 0), "{line}");
+    }
+    let unbound = format!(
+        r#"{{"request_id":"{id}","version":1,"scope":{{"workspace":"ws","principal":"p"}}}}"#
+    );
+    let (answer, bytes) = asked(|| decode_answer::<BindAnswer>(unbound.as_bytes()));
+    assert_eq!((answer, bytes), (None, 0), "{unbound}");
+}
+
+#[test]
+fn a_refusal_costs_its_request_id_and_bind_alone_keeps_its_versions() {
+    // A list of versions as long as the line allows, ahead of the refusal and behind it.
+    let versions = "1,".repeat(100_000) + "1";
+    let lines = [
+        format!(r#"{{"request_id":"r-1","refusal":"malformed_request","versions":[{versions}]}}"#),
+        format!(r#"{{"versions":[{versions}],"request_id":"r-1","refusal":"malformed_request"}}"#),
+    ];
+    for line in lines {
+        let (find, bytes) = asked(|| decode_answer::<FindAnswer>(line.as_bytes()));
+        let refused = FindBody::Refused {
+            refusal: Refusal::MalformedRequest,
+        };
+        assert_eq!(find.map(|find| find.body), Some(refused));
+        assert_eq!(bytes, 3, "a Find refusal keeps no versions");
+        let (read, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
+        let refused = ReadBody::Refused {
+            refusal: Refusal::MalformedRequest,
+        };
+        assert_eq!(read.map(|read| read.body), Some(refused));
+        assert_eq!(bytes, 3, "a Read refusal keeps no versions");
+        let (bind, bytes) = asked(|| decode_answer::<BindAnswer>(line.as_bytes()));
+        let kept = vec![1u32; 100_001];
+        let refused = BindBody::Refused {
+            refusal: Refusal::MalformedRequest,
+            versions: Some(kept.clone()),
+        };
+        assert_eq!(bind.map(|bind| bind.body), Some(refused));
+        assert_eq!(bytes, 3 + grown(kept), "a Bind refusal keeps its versions");
+    }
 }
 
 #[test]
@@ -136,27 +223,42 @@ fn the_largest_read_answer_costs_each_of_its_strings_once_at_its_own_size() {
 }
 
 #[test]
-fn a_find_answer_costs_less_than_twice_what_it_keeps() {
-    let results: Vec<String> = (0..32)
-        .map(|n| format!(r#"{{"source":"memory","key":"decision/one-writer-lease-{n:04}","revision":{n},"rank_hint":[{n}]}}"#))
-        .collect();
-    let line = format!(
-        r#"{{"request_id":"r-1","results":[{}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#,
-        results.join(",")
-    );
-    let (answer, bytes) = asked(|| decode_answer::<FindAnswer>(line.as_bytes()));
-    let Some(FindBody::Found { results, sources }) = answer.map(|answer| answer.body) else {
-        panic!("the answer decodes as found")
+fn a_find_answer_costs_its_strings_once_and_the_growth_of_its_two_lists() {
+    // A count that is a power of two, where a list's last growth fills it, and one that is none.
+    for count in [32, 17] {
+        let results: Vec<String> = (0..count)
+            .map(|n| format!(r#"{{"source":"memory","key":"decision/one-writer-lease-{n:04}","revision":{n},"rank_hint":[{n}]}}"#))
+            .collect();
+        let line = format!(
+            r#"{{"request_id":"r-1","results":[{}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#,
+            results.join(",")
+        );
+        let (answer, bytes) = asked(|| decode_answer::<FindAnswer>(line.as_bytes()));
+        let Some(FindBody::Found { results, sources }) = answer.map(|answer| answer.body) else {
+            panic!("the answer decodes as found")
+        };
+        assert_eq!((results.len(), sources.len()), (count, 1));
+        // One copy of each string, and the two lists grown entry by entry: a second copy of the keys alone
+        // would add thirty bytes a result.
+        let strings = "r-1".len()
+            + count * ("memory".len() + "decision/one-writer-lease-0000".len())
+            + "memory".len();
+        let lists = grown::<FindResult>(results) + grown::<SourceReport>(sources);
+        assert_eq!(bytes, strings + lists, "{count} results");
+    }
+}
+
+#[test]
+fn an_operation_word_this_crate_does_not_know_costs_nothing() {
+    let bound = |operations: &str| {
+        format!(
+            r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{{"source":"memory","operations":["find"{operations},"read"]}}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        )
     };
-    assert_eq!((results.len(), sources.len()), (32, 1));
-    // The two lists at their lengths and the strings in them. A list grows as its entries arrive, which asks
-    // for less than twice its last size; a decoder that builds every value of the line first asks for more.
-    let kept = "r-1".len()
-        + 32 * (size_of::<FindResult>() + "memory".len() + "decision/one-writer-lease-0000".len())
-        + size_of::<SourceReport>()
-        + "memory".len();
-    assert!(
-        (kept..2 * kept).contains(&bytes),
-        "{bytes} bytes for {kept} kept"
-    );
+    let (known, later) = (bound(""), bound(&r#","write","summarize""#.repeat(1000)));
+    let (plain, plain_bytes) = asked(|| decode_answer::<BindAnswer>(known.as_bytes()));
+    let (longer, longer_bytes) = asked(|| decode_answer::<BindAnswer>(later.as_bytes()));
+    assert!(plain.is_some());
+    assert_eq!(longer, plain);
+    assert_eq!(longer_bytes, plain_bytes);
 }

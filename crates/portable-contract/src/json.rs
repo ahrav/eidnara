@@ -2,9 +2,7 @@
 //! string where a number is defined among them, and every value of a member no shape defines are passed over
 //! with their form checked and nothing kept.
 
-use std::borrow::Cow;
-
-use crate::MAX_LINE_BYTES;
+use crate::{MAX_LINE_BYTES, WORD_BYTES};
 
 /// The text of a line given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`] bytes or
 /// more before its line feed or is no UTF-8. A line feed within the line is found by the [`Reader`], which takes
@@ -26,26 +24,56 @@ pub struct Text<'a> {
 }
 
 impl<'a> Text<'a> {
-    /// The string, in one allocation of its own size where an escape makes it differ from the line's text.
-    pub(crate) fn get(self) -> Cow<'a, str> {
-        if self.decoded == self.raw.len() {
-            return Cow::Borrowed(self.raw);
-        }
-        let mut text = String::with_capacity(self.decoded);
+    /// Gives `write` the decoded text in order: each run of plain text, with the escaped character behind it.
+    fn decode(self, mut write: impl FnMut(&str, Option<char>)) {
         let mut rest = self.raw;
         // The escapes were read once when the string was; one that does not read stands as it is.
         while let Some((plain, escaped)) = rest.split_once('\\') {
             let (taken, character) = escape(escaped.as_bytes(), true).unwrap_or((1, '\\'));
-            text.push_str(plain);
-            text.push(character);
+            write(plain, Some(character));
             rest = escaped.get(taken - 1..).unwrap_or_default();
         }
-        text.push_str(rest);
-        Cow::Owned(text)
+        write(rest, None);
     }
 
+    /// The string, in one allocation of its own size.
     pub(crate) fn into_string(self) -> String {
-        self.get().into_owned()
+        if self.decoded == self.raw.len() {
+            return self.raw.to_owned();
+        }
+        let mut text = String::with_capacity(self.decoded);
+        self.decode(|plain, escaped| {
+            text.push_str(plain);
+            text.extend(escaped);
+        });
+        text
+    }
+
+    /// The string as it is compared with a word or a name, with no allocation: its own text where no escape
+    /// changes it, and its decoded text, in `spelled`, where that holds at most `N` bytes. A longer string with
+    /// an escape is given as it stands on the line, which is no word or name of at most `N` bytes, since it
+    /// holds a backslash.
+    pub(crate) fn word<'b, const N: usize>(self, spelled: &'b mut [u8; N]) -> &'b str
+    where
+        'a: 'b,
+    {
+        if self.decoded == self.raw.len() || self.decoded > N {
+            return self.raw;
+        }
+        let mut filled = 0;
+        self.decode(|plain, escaped| {
+            let mut utf8 = [0; 4];
+            let escaped = escaped.map_or("", |escaped| &*escaped.encode_utf8(&mut utf8));
+            for piece in [plain, escaped] {
+                if let Some(room) = spelled.get_mut(filled..filled + piece.len()) {
+                    room.copy_from_slice(piece.as_bytes());
+                }
+                filled += piece.len();
+            }
+        });
+        let word = spelled.get(..filled);
+        word.and_then(|word| std::str::from_utf8(word).ok())
+            .unwrap_or(self.raw)
     }
 }
 
@@ -65,9 +93,7 @@ fn escape(bytes: &[u8], strict: bool) -> Option<(usize, char)> {
         (unit < 1 << 16).then_some(unit)
     };
     Some(match *bytes.first()? {
-        b'"' => (2, '"'),
-        b'\\' => (2, '\\'),
-        b'/' => (2, '/'),
+        plain @ (b'"' | b'\\' | b'/') => (2, char::from(plain)),
         b'b' => (2, '\u{8}'),
         b'f' => (2, '\u{c}'),
         b'n' => (2, '\n'),
@@ -96,8 +122,7 @@ fn escape(bytes: &[u8], strict: bool) -> Option<(usize, char)> {
     })
 }
 
-/// The count of bytes at the start of `bytes` that stand for themselves in a string: every byte ahead of the
-/// first quote, backslash or control character.
+/// The count of bytes of `bytes` ahead of its first quote, backslash or control character.
 #[inline]
 fn plain_run(bytes: &[u8]) -> usize {
     let ends = |byte: u8| byte == b'"' || byte == b'\\' || byte < 0x20;
@@ -132,8 +157,7 @@ fn plain_run(bytes: &[u8]) -> usize {
         .unwrap_or(bytes.len() - run)
 }
 
-/// The place of the first byte at or behind `at` that is no white space. A line feed is no white space: a line
-/// holds none.
+/// The place of the first byte at or behind `at` that is no white space; a line feed is none, as a line has none.
 #[inline]
 fn blank(bytes: &[u8], mut at: usize) -> usize {
     while let Some(b' ' | b'\t' | b'\r') = bytes.get(at) {
@@ -201,8 +225,7 @@ fn scalar(bytes: &[u8], at: usize) -> Option<usize> {
     bytes[at..].starts_with(name).then_some(at + name.len())
 }
 
-/// Passes over a member's name and the colon behind it, from `at` or the white space there: the place behind
-/// the colon. The name is not read as text.
+/// Passes over a member's name, which is not read as text, and its colon: the place behind the colon.
 #[inline]
 fn name(bytes: &[u8], at: usize) -> Option<usize> {
     let at = blank(bytes, at);
@@ -216,10 +239,11 @@ fn name(bytes: &[u8], at: usize) -> Option<usize> {
 /// Passes over one value of any kind and depth, from `at` or the white space there, and checks its form alone:
 /// the place behind it. A member's name and a string are not read as text, so an escape of an unpaired surrogate
 /// passes, and a number may be one no type holds. It keeps one bit for each list or object open around the place
-/// it reads, and allocates for them behind the first 64.
+/// it reads, and allocates for them beyond the first 64.
 fn pass(bytes: &[u8], mut at: usize) -> Option<usize> {
-    // The innermost open list or object in the lowest bit of `inner`, set for an object, the 63 around it above
-    // it, and each 64 further out in a word of `outer`.
+    // The lowest bit of `inner` stands for the innermost open list or object and is set for an object; the bits
+    // above it stand for those around it, back to the last whole 64, and each whole 64 is a word of `outer`,
+    // put there when the next one opens and taken back when it has closed.
     let (mut inner, mut depth, mut outer) = (0u64, 0usize, Vec::new());
     loop {
         at = blank(bytes, at);
@@ -310,78 +334,18 @@ impl<'a> Reader<'a> {
         self.peek().is_none()
     }
 
-    /// Reads an object and calls `member` to read the value of each member whose name `names` holds, with the
-    /// name's place there; every other member's value is passed over. Each name is read as text, so an escaped
-    /// spelling of a name is that name. `None` also where a name is no Unicode text or a name of `names` stands
-    /// twice.
-    pub(crate) fn object(
-        &mut self,
-        names: &[&str],
-        mut member: impl FnMut(&mut Self, usize) -> Option<()>,
-    ) -> Option<()> {
-        let bytes = self.text.as_bytes();
-        let mut seen = 0u32;
-        let mut at = blank(bytes, self.at);
-        if bytes.get(at) != Some(&b'{') {
-            return None;
-        }
-        at = blank(bytes, at + 1);
-        while bytes.get(at) != Some(&b'}') {
-            if bytes.get(at) != Some(&b'"') {
-                return None;
-            }
-            let (end, beyond) = quoted(bytes, at + 1, true)?;
-            let name = self.text.get(at + 1..end)?;
-            at = blank(bytes, end + 1);
-            if bytes.get(at) != Some(&b':') {
-                return None;
-            }
-            // A name that decodes to another length than a defined one's is not decoded, since it is not that one.
-            let name = Text {
-                raw: name,
-                decoded: name.len() - beyond,
-            };
-            let defined = names.iter().position(|defined| match beyond {
-                0 => *defined == name.raw,
-                _ => defined.len() == name.decoded && **defined == *name.get(),
-            });
-            match defined {
-                Some(place) if seen & 1 << place != 0 => return None,
-                Some(place) => {
-                    seen |= 1 << place;
-                    self.at = at + 1;
-                    member(self, place)?;
-                    at = self.at;
-                }
-                None => at = pass(bytes, at + 1)?,
-            }
-            at = blank(bytes, at);
-            match bytes.get(at)? {
-                b',' => at = blank(bytes, at + 1),
-                b'}' => continue,
-                _ => return None,
-            }
-            // A comma is followed by a member.
-            if bytes.get(at) == Some(&b'}') {
-                return None;
-            }
-        }
-        self.at = at + 1;
-        Some(())
-    }
-
-    /// Reads a list and calls `entry` to read each of its entries.
-    pub(crate) fn list(&mut self, mut entry: impl FnMut(&mut Self) -> Option<()>) -> Option<()> {
+    /// Reads a list and calls `entry` for each entry; `false` for a value that is no list, which is passed over.
+    pub(crate) fn list(&mut self, mut entry: impl FnMut(&mut Self) -> Option<()>) -> Option<bool> {
         if !self.take(b'[') {
-            return None;
+            return self.pass().map(|()| false);
         }
         if self.take(b']') {
-            return Some(());
+            return Some(true);
         }
         loop {
             entry(self)?;
             if self.take(b']') {
-                return Some(());
+                return Some(true);
             }
             if !self.take(b',') {
                 return None;
@@ -395,36 +359,76 @@ impl<'a> Reader<'a> {
         Some(())
     }
 
-    /// Whether the next value opens with `open`, a list's or an object's first byte; a value of another kind is
-    /// passed over.
-    pub(crate) fn opens(&mut self, open: u8) -> Option<bool> {
-        if self.peek()? == open {
-            return Some(true);
+    /// Reads an object and calls `member` to read the value of each member whose name `names` holds, with the
+    /// name's place there; every other member's value is passed over, and so is a value that is no object, which
+    /// reads as an object with no member. Each name is read as text, so an escaped spelling of a name is that
+    /// name. `None` also where a name is no Unicode text or a name of `names` stands twice.
+    pub(crate) fn object<const N: usize>(
+        &mut self,
+        names: &[&str; N],
+        mut member: impl FnMut(&mut Self, usize) -> Option<()>,
+    ) -> Option<()> {
+        // One bit of `seen` for each name.
+        const { assert!(N <= u32::BITS as usize) };
+        let mut seen = 0u32;
+        if !self.take(b'{') {
+            return self.pass();
         }
-        self.pass().map(|()| false)
+        if self.take(b'}') {
+            return Some(());
+        }
+        loop {
+            let name = self.take(b'"').then(|| self.quoted())??;
+            if !self.take(b':') {
+                return None;
+            }
+            // An escaped spelling is decoded only where it has a defined name's length.
+            let defined = |defined: &&str| {
+                let escaped = name.raw.len() > name.decoded && name.decoded == defined.len();
+                name.raw == *defined || (escaped && name.word(&mut [0; WORD_BYTES.1]) == *defined)
+            };
+            match names.iter().position(defined) {
+                Some(place) if seen & 1 << place != 0 => return None,
+                Some(place) => {
+                    seen |= 1 << place;
+                    member(self, place)?;
+                }
+                None => self.pass()?,
+            }
+            if self.take(b'}') {
+                return Some(());
+            }
+            if !self.take(b',') {
+                return None;
+            }
+        }
     }
 
-    /// Reads the value of a member defined as a string; `None` within stands for a value of another kind, which
-    /// is passed over. A string that is no Unicode text fails the read.
-    pub(crate) fn string(&mut self) -> Option<Option<Text<'a>>> {
-        if !self.take(b'"') {
-            return self.pass().map(|()| None);
-        }
+    /// Reads a string from behind its opening quote; one that is no Unicode text fails the read.
+    fn quoted(&mut self) -> Option<Text<'a>> {
         let (end, beyond) = quoted(self.text.as_bytes(), self.at, true)?;
         let raw = self.text.get(self.at..end)?;
         self.at = end + 1;
         let decoded = raw.len() - beyond;
-        Some(Some(Text { raw, decoded }))
+        Some(Text { raw, decoded })
     }
 
-    /// Reads the value of a member defined as a number or a boolean; `None` within stands for every value that
-    /// does not parse as `T`. Of the values that pass, an unsigned integer type parses only a whole number that
-    /// it holds, written with its digits alone, and `bool` only `true` and `false`: a string is passed over
-    /// whatever it holds, since its quotes parse as neither.
-    pub(crate) fn plain<T: std::str::FromStr>(&mut self) -> Option<Option<T>> {
+    /// Reads a member's string; `None` within stands for a value of another kind, which is passed over.
+    pub(crate) fn string(&mut self) -> Option<Option<Text<'a>>> {
+        if self.take(b'"') {
+            return self.quoted().map(Some);
+        }
+        self.pass().map(|()| None)
+    }
+
+    /// Passes over the next value and gives its text as it stands on the line. A member defined as a number or a
+    /// boolean is parsed from this text: of the texts that pass, `u32` and `u64` parse only a whole number that
+    /// they hold, written with its digits alone, and `bool` only `true` and `false`. A string parses as neither
+    /// whatever it holds, since its quotes are of its text.
+    pub(crate) fn raw(&mut self) -> Option<&'a str> {
         self.peek()?;
         let from = self.at;
         self.pass()?;
-        Some(self.text.get(from..self.at)?.parse().ok())
+        self.text.get(from..self.at)
     }
 }

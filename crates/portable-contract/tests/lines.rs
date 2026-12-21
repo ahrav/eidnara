@@ -2,7 +2,7 @@
 //! JSON defines it, and reads a text of any length alike. serde_json gives the expected reading of each text.
 
 use portable_contract::{
-    Answer, BindAnswer, FindAnswer, ReadAnswer, ReadBody, ReadOutcome, decode_answer,
+    Answer, BindAnswer, BindBody, FindAnswer, ReadAnswer, ReadBody, ReadOutcome, decode_answer,
 };
 use serde::de::IgnoredAny;
 use serde_json::Value;
@@ -17,20 +17,40 @@ fn decoded<T: Answer>(line: &[u8]) -> Option<T> {
     decode_answer(line)
 }
 
-/// Whether `line`, given with or without its line feed, is one JSON value with no line feed in it.
+/// Whether `line`, given with or without its line feed, is one JSON value in UTF-8 with no line feed in it.
 fn json_on_one_line(line: &[u8]) -> bool {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    !line.contains(&b'\n') && serde_json::from_slice::<IgnoredAny>(line).is_ok()
+    let json = std::str::from_utf8(line)
+        .is_ok_and(|line| serde_json::from_str::<IgnoredAny>(line).is_ok());
+    json && !line.contains(&b'\n')
 }
 
-/// Checks `line`, an edit of `original`, as `T`: it decodes only where it is JSON on one line, and where it is
-/// and still holds the JSON value of `original` it decodes to the same answer.
+/// The JSON value of `line` without the members of the seed lines that no answer shape defines, at any depth.
+fn defined(line: &[u8]) -> Option<Value> {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::Object(members) => {
+                members.retain(|name, _| name != "later" && name != "took");
+                members.values_mut().for_each(strip);
+            }
+            Value::Array(entries) => entries.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut value = serde_json::from_slice(line).ok()?;
+    strip(&mut value);
+    Some(value)
+}
+
+/// Checks `line`, an edit of `original`, as `T`: it decodes only where it is JSON on one line, and it decodes to
+/// the answer of `original` where it is and its JSON value differs from that of `original` at most in members no
+/// shape defines.
 fn check_edit<T: Answer + PartialEq + std::fmt::Debug>(original: &str, line: &[u8]) {
     let answer = decoded::<T>(line);
     let shown = String::from_utf8_lossy(line);
     if !json_on_one_line(line) {
         assert_eq!(answer, None, "{shown:?} is no JSON on one line");
-    } else if serde_json::from_slice::<Value>(line).ok() == serde_json::from_str(original).ok() {
+    } else if defined(line) == defined(original.as_bytes()) {
         assert_eq!(answer, decoded::<T>(original.as_bytes()), "{shown:?}");
     }
 }
@@ -115,10 +135,12 @@ fn a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alon
 }
 
 #[test]
-fn a_number_is_a_revision_where_json_reads_it_as_a_whole_number_of_64_bits() {
+fn a_number_is_a_revision_or_a_version_where_json_reads_it_as_a_whole_number_of_their_bits() {
     let numbers = [
         "0",
         "7",
+        "4294967295",
+        "4294967296",
         "18446744073709551615",
         "18446744073709551616",
         "99999999999999999999999999",
@@ -138,6 +160,14 @@ fn a_number_is_a_revision_where_json_reads_it_as_a_whole_number_of_64_bits() {
             body => panic!("{line} decodes as {body:?}"),
         });
         assert_eq!(revision, serde_json::from_str::<u64>(number).ok(), "{line}");
+        let line = format!(
+            r#"{{"request_id":"b-1","version":{number},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        );
+        let version = decoded::<BindAnswer>(line.as_bytes()).map(|answer| match answer.body {
+            BindBody::Bound { version, .. } => version,
+            body => panic!("{line} decodes as {body:?}"),
+        });
+        assert_eq!(version, serde_json::from_str::<u32>(number).ok(), "{line}");
     }
 }
 
@@ -188,7 +218,38 @@ fn a_text_reads_alike_at_every_length() {
             Some(format!("{plain}\"{tail}"))
         );
         assert_eq!(key(&format!("{plain}\u{1}{tail}")), None, "{length}");
+        assert_eq!(key(&format!("{plain}\u{1f}{tail}")), None, "{length}");
         assert_eq!(key(&format!("{plain}\"{tail}")), None, "{length}");
+        // The byte above the control characters is a text's own.
+        assert_eq!(
+            key(&format!("{plain} {tail}")),
+            Some(format!("{plain} {tail}"))
+        );
+        // The same where the string ends the line, so that its last bytes are the line's last but two.
+        let last = |text: &str| {
+            let line = format!(
+                r#"{{"request_id":"r-1","outcome":"changed","revision":1,"key":"{text}"}}"#
+            );
+            decoded::<ReadAnswer>(line.as_bytes()).map(|answer| answer.body)
+        };
+        let changed = |key: String| {
+            Some(ReadBody::Answered(ReadOutcome::Changed {
+                key,
+                revision: 1,
+            }))
+        };
+        assert_eq!(last(&format!("{plain}\u{1f}")), None, "{length}");
+        assert_eq!(last(&format!("{plain}x\u{1}x")), None, "{length}");
+        assert_eq!(
+            last(&format!(r#"{plain}x\""#)),
+            changed(format!("{plain}x\"")),
+            "{length}"
+        );
+        assert_eq!(
+            last(&format!("{plain}x ")),
+            changed(format!("{plain}x ")),
+            "{length}"
+        );
         let unread = format!(
             r#"{{"request_id":"r-1","outcome":"changed","later":"{plain}\"{tail}","key":"k","revision":1}}"#
         );
@@ -198,5 +259,72 @@ fn a_text_reads_alike_at_every_length() {
             revision: 1,
         };
         assert_eq!(answer, Some(ReadBody::Answered(changed)), "{length}");
+    }
+}
+
+#[test]
+fn a_value_passed_over_closes_each_list_and_object_it_opens_at_any_depth() {
+    // 150 lists and objects open in one value, their kinds in a pattern of period 21, so that the record of
+    // each 64 of them differs from the next one's and holds both kinds.
+    let kinds: Vec<bool> = (0..150)
+        .map(|level| level % 3 == 0 || level % 7 == 0)
+        .collect();
+    let open = |object: &bool| if *object { r#"{"a":"# } else { "[" };
+    let close = |object: &bool| if *object { "}" } else { "]" };
+    let (open, close): (String, String) = (
+        kinds.iter().map(open).collect(),
+        kinds.iter().rev().map(close).collect(),
+    );
+    let line = |close: &str| {
+        format!(
+            r#"{{"request_id":"r-1","outcome":"changed","later":{open}0{close},"key":"k","revision":1}}"#
+        )
+    };
+    let changed = decoded::<ReadAnswer>(
+        br#"{"request_id":"r-1","outcome":"changed","key":"k","revision":1}"#,
+    );
+    assert!(changed.is_some());
+    assert_eq!(decoded::<ReadAnswer>(line(&close).as_bytes()), changed);
+    // Any one closing byte swapped for the other kind's makes the line no JSON.
+    for at in 0..close.len() {
+        let other = if &close[at..=at] == "}" { "]" } else { "}" };
+        let swapped = format!("{}{other}{}", &close[..at], &close[at + 1..]);
+        assert_eq!(
+            decoded::<ReadAnswer>(line(&swapped).as_bytes()),
+            None,
+            "{at}"
+        );
+    }
+}
+
+/// Checks that `line` decodes as `T` with plain text in the place of `TEXT` and not with an escape of an unpaired
+/// surrogate there.
+fn fails_on_a_text_that_is_no_unicode<T: Answer>(line: &str) {
+    let (plain, unpaired) = (
+        line.replace("TEXT", "text"),
+        line.replace("TEXT", r"\ud800"),
+    );
+    assert!(decoded::<T>(plain.as_bytes()).is_some(), "{plain}");
+    assert!(decoded::<T>(unpaired.as_bytes()).is_none(), "{unpaired}");
+}
+
+#[test]
+fn a_defined_string_that_is_no_unicode_text_fails_the_line_also_where_the_answer_takes_nothing_of_it()
+ {
+    // A member the outcome does not carry, and an entry that is left out for another reason.
+    for line in [
+        r#"{"request_id":"r-1","outcome":"missing","key":"TEXT"}"#,
+        r#"{"request_id":"r-1","outcome":"missing","content":{"summary":"TEXT"}}"#,
+        r#"{"request_id":"r-1","outcome":"missing","provenance":{"label":"TEXT"}}"#,
+    ] {
+        fails_on_a_text_that_is_no_unicode::<ReadAnswer>(line);
+    }
+    fails_on_a_text_that_is_no_unicode::<FindAnswer>(
+        r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"denied","gap":"TEXT"}]}"#,
+    );
+    for capability in [r#"{"source":"TEXT"}"#, r#"{"operations":["TEXT"]}"#] {
+        fails_on_a_text_that_is_no_unicode::<BindAnswer>(&format!(
+            r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":[{capability}],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        ));
     }
 }
