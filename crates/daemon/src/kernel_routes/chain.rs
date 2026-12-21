@@ -206,10 +206,18 @@ fn walk_to_head(
     Ok(current)
 }
 
+/// Where the backward walk from an object ends, in how many hops, and the
+/// rows it charges after the rows that link to the object itself.
+struct Back {
+    first_id: String,
+    hops: usize,
+    rows: usize,
+}
+
 /// Walks back from `object_id`, created at `created_commit_seq`, while exactly
 /// one object was superseded into the current one by the commit that created
-/// it, and returns the id the walk ends at, the first id. That count is fixed
-/// once the creating commit closes, so a first id never changes. Each step
+/// it, to the id the walk ends at, the first id. That count is fixed once the
+/// creating commit closes, so a first id never changes. Each step
 /// examines, and the row total counts, each row whose link names the current
 /// object, whatever its scope, until the total runs out: on a store the daemon
 /// wrote these are the bound project's rows, because the commit route admits a
@@ -220,21 +228,41 @@ fn walk_to_head(
 /// and is scope-tested, since the first id rests on each of them; the kernel's
 /// read of the linked rows returns their scopes, so the walk loads none of
 /// them again.
+///
+/// `walked` names an object this request has walked back from and what that
+/// walk found. A walk that steps onto it reads the rows that link to it, as
+/// it would anyway, and then takes the earlier walk's end and charges its
+/// rows in place of walking the same links again, where its own hops and the
+/// earlier walk's fit the hop bound together; it answers and spends what the
+/// walk on would.
 fn walk_to_first_id(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
     object_id: &str,
     created_commit_seq: i64,
-) -> Result<String, Stop> {
+    walked: Option<(&str, &Back)>,
+) -> Result<Back, Stop> {
     let mut current = (object_id.to_string(), created_commit_seq);
     let mut hops = 0;
+    let mut rows_after_own_links = None;
     loop {
         let SupersessionPredecessors::Read(mut predecessors) =
             envelope.supersession_predecessors(&current.0, current.1, &mut bounds.rows)?
         else {
             return Err(Stop::Spent);
         };
+        let after = *rows_after_own_links.get_or_insert(bounds.rows);
+        if let Some((_, back)) =
+            walked.filter(|(id, back)| *id == current.0 && hops + back.hops <= bounds.max_hops)
+        {
+            bounds.rows = bounds.rows.checked_sub(back.rows).ok_or(Stop::Spent)?;
+            return Ok(Back {
+                first_id: back.first_id.clone(),
+                hops: hops + back.hops,
+                rows: after - bounds.rows,
+            });
+        }
         let sole = predecessors.len() == 1;
         if sole && hops == bounds.max_hops {
             return Err(Stop::HopBound);
@@ -246,7 +274,11 @@ fn walk_to_first_id(
             }
         }
         let Some(predecessor) = predecessors.pop().filter(|_| sole) else {
-            return Ok(current.0);
+            return Ok(Back {
+                first_id: current.0,
+                hops,
+                rows: after - bounds.rows,
+            });
         };
         hops += 1;
         current = (predecessor.object_id, predecessor.created_commit_seq);
@@ -264,14 +296,23 @@ fn resolve(
 ) -> Result<ChainEntry, Stop> {
     let created = named.created_commit_seq;
     let (head_id, head) = walk_to_head(envelope, filter, bounds, named_id, named)?;
-    let first_id = walk_to_first_id(envelope, filter, bounds, named_id, created)?;
+    let own = walk_to_first_id(envelope, filter, bounds, named_id, created, None)?;
     let head_first_id = if head_id == named_id {
-        first_id.clone()
+        own.first_id.clone()
     } else {
-        walk_to_first_id(envelope, filter, bounds, &head_id, head.created_commit_seq)?
+        let walked = Some((named_id, &own));
+        walk_to_first_id(
+            envelope,
+            filter,
+            bounds,
+            &head_id,
+            head.created_commit_seq,
+            walked,
+        )?
+        .first_id
     };
     Ok(ChainEntry::Resolved {
-        first_id,
+        first_id: own.first_id,
         head_id,
         head_first_id,
         head_revision: head.source_revision,
