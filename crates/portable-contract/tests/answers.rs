@@ -112,6 +112,7 @@ fn bind_answers_decode_and_encode_back() {
         ("reserved_path_present", Refusal::ReservedPathPresent, false),
         ("daemon_unreachable", Refusal::DaemonUnreachable, true),
         ("already_bound", Refusal::AlreadyBound, false),
+        ("daemon_busy", Refusal::DaemonBusy, true),
     ];
     for (word, refusal, retryable) in words {
         let answer: BindAnswer =
@@ -752,6 +753,7 @@ fn a_refusal_word_of_bind_alone_reads_as_unknown_on_find_and_read() {
         "directory_unresolved",
         "reserved_path_present",
         "daemon_unreachable",
+        "daemon_busy",
     ] {
         let line = format!(r#"{{"request_id":"r-1","refusal":"{word}"}}"#);
         let find: FindAnswer = decoded(&line);
@@ -1337,15 +1339,37 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
             }
         }
     }
-    // The three members a refusal is read from keep the rules of defined members, and so does every member name.
+    // The three members a refusal is read from keep the rules of defined members, and so does every member name, on
+    // a refusal of every operation: each line is undecodable as Bind's, Find's and Read's answer alike.
     for line in [
         r#"{"request_id":"b-1","refusal":"already_bound","refusal":"already_bound"}"#,
         r#"{"request_id":"b-1","request_id":"b-1","refusal":"already_bound"}"#,
         r#"{"request_id":"b-1","refusal":"unsupported_version","versions":[1],"versions":[1]}"#,
+        r#"{"request_id":"r-1","refusal":"malformed_request","refusal":"malformed_request"}"#,
+        r#"{"request_id":"r-1","request_id":"r-1","refusal":"malformed_request"}"#,
+        r#"{"request_id":"r-1","refusal":"malformed_request","versions":[1],"versions":[1]}"#,
         r#"{"request_id":"b-1","refusal":"already_bound","later\ud800":1}"#,
         r#"{"request_id":"b-1","refusal":"already_bound\ud800"}"#,
     ] {
         assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
+    // Each of those lines, its member given once, is a refusal of every operation: the control.
+    for line in [
+        r#"{"request_id":"r-1","refusal":"malformed_request","versions":[1]}"#,
+        r#"{"request_id":"r-1","refusal":"malformed_request","later":1}"#,
+    ] {
+        let word = Refusal::MalformedRequest;
+        let find: FindAnswer = decoded(line);
+        assert_eq!(find.body, FindBody::Refused { refusal: word }, "{line}");
+        let read: ReadAnswer = decoded(line);
+        assert_eq!(read.body, ReadBody::Refused { refusal: word }, "{line}");
+        let bind: BindAnswer = decoded(line);
+        assert!(
+            matches!(bind.body, BindBody::Refused { refusal, .. } if refusal == word),
+            "{line}"
+        );
     }
     // A line with no `refusal` that holds a defined member twice stays undecodable.
     let twice = r#"{"request_id":"b-1","version":1,"handle":"h","handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
@@ -1425,6 +1449,26 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
             decode_answer::<BindAnswer>(version.as_bytes()),
             None,
             "{version}"
+        );
+    }
+}
+
+#[test]
+fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
+    // Each holds a surrogate outside a pair in a member name, which makes a line undecodable wherever the value is
+    // read; at a plain member, and as an entry of a list of plain members, it reads as `null` and its interior is
+    // passed over unread.
+    for value in [r#"{"a\ud800":1}"#, r#"[{"a\udc00":1}]"#] {
+        let missing: ReadAnswer = decoded(&format!(
+            r#"{{"request_id":"r-1","outcome":"missing","revision":{value}}}"#
+        ));
+        assert_eq!(read_outcome(missing), ReadOutcome::Missing, "{value}");
+        let refused: BindAnswer = decoded(&format!(
+            r#"{{"request_id":"b-1","refusal":"unsupported_version","versions":[1,{value}]}}"#
+        ));
+        assert!(
+            matches!(refused.body, BindBody::Refused { versions: None, .. }),
+            "{value}"
         );
     }
 }

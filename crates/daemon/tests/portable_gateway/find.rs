@@ -10,17 +10,19 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
     CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written,
+    Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
+use super::{
+    ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
+};
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
 const LARGE_TEXT_BYTES: usize = 480 * 1024;
@@ -29,11 +31,6 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 const LARGE_ROWS: usize = 19;
 
 const BUDGET_MS: u32 = 5_000;
-
-fn start() -> Instant {
-    static START: OnceLock<Instant> = OnceLock::new();
-    *START.get_or_init(Instant::now)
-}
 
 /// The fixture's own work spends none of the budget of a Find received at [`start`].
 fn frozen(daemon: &Daemon) -> Gateway {
@@ -61,12 +58,12 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     }
 }
 
-/// Seeds `statement` in the unmapped workspace `workspace` through the test binary's resend helper, since a seed
-/// sent right after another's end can find the daemon still ending that connection.
+/// Seeds `statement` in the unmapped workspace `workspace`. A seed sent right after another's end can find the daemon
+/// still ending that connection; the route's open behind `seed` sends its connect again within its window, so one call
+/// stands for the seed.
 async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
     let request = bind_request("s", &[1], workspace, "p-1");
-    daemon
-        .admitted(&daemon.config(), &request, statement)
+    seed(&daemon.config(), &request, statement)
         .await
         .expect("seeded")
 }
@@ -98,19 +95,6 @@ fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
         deadline_ms: BUDGET_MS,
         candidates: None,
     }
-}
-
-async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let received = Received {
-        at: start(),
-        ..Received::now()
-    };
-    let answer: FindAnswer = gateway.find(request, received).await;
-    serde_json::to_vec(&answer).unwrap()
-}
-
-fn decoded(answer: &[u8]) -> Value {
-    serde_json::from_slice(answer).unwrap()
 }
 
 fn result(key: &str, revision: u64) -> Value {
@@ -522,8 +506,6 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     gateway.close().await;
 }
 
-/// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
-/// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
 enum Shape {
     /// Leave the daemon's answers as they are.
     Plain,
@@ -531,8 +513,6 @@ enum Shape {
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
     RowWithoutDecision,
-    /// Serve the heads marked `visible` with the `labeled` flag unset, as the tip would after the record was verified.
-    HeadsUnlabeled,
 }
 
 /// The fixture daemon's seam with one [`Shape`] laid on its answers, and the clock of the gateway it serves.
@@ -540,16 +520,6 @@ struct Shaped {
     wire: Wire,
     shape: Shape,
     elapsed_ms: Arc<AtomicU64>,
-}
-
-impl Shaped {
-    fn reshaped(&self, body: Vec<u8>, edit: impl Fn(&mut Value)) -> Vec<u8> {
-        let mut page: Value = serde_json::from_slice(&body).unwrap();
-        for row in page["rows"].as_array_mut().unwrap() {
-            edit(row);
-        }
-        serde_json::to_vec(&page).unwrap()
-    }
 }
 
 impl Seam for Shaped {
@@ -574,15 +544,15 @@ impl Seam for Shaped {
                     .fetch_add(u64::from(BUDGET_MS), Ordering::SeqCst);
                 body
             }
-            Shape::RowWithoutDecision if first => self.reshaped(body, |row| {
-                if row["object"]["object_kind"] == "decision" {
-                    row.as_object_mut().unwrap().remove("decision");
+            Shape::RowWithoutDecision if first => {
+                let mut page: Value = serde_json::from_slice(&body).unwrap();
+                for row in page["rows"].as_array_mut().unwrap() {
+                    if row["object"]["object_kind"] == "decision" {
+                        row.as_object_mut().unwrap().remove("decision");
+                    }
                 }
-            }),
-            Shape::HeadsUnlabeled if heads => self.reshaped(body, |row| {
-                row["labeled"] = json!(false);
-                row["visibility"] = json!("visible");
-            }),
+                serde_json::to_vec(&page).unwrap()
+            }
             _ => body,
         })
     }
@@ -612,13 +582,8 @@ async fn shaped_find(daemon: &Daemon, shape: Shape) -> Value {
     decoded(&find(&gateway, &find_request(&handle, "alpha", 1)).await)
 }
 
-/// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
-/// budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
-/// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
-/// serves with no labeled mark gives a result with no label. The plain wire answers the seeded memory, labeled
-/// `inferred`, with `complete`.
 #[tokio::test]
-async fn the_answer_follows_the_budget_the_page_and_the_tip() {
+async fn the_answer_follows_the_budget_the_page_and_the_lookup() {
     let daemon = Daemon::start().await;
     let memory = seeded(&daemon, "ws-alpha", &put("alpha", "alpha, the one memory")).await;
     let plain = shaped_find(&daemon, Shape::Plain).await;
@@ -629,11 +594,6 @@ async fn the_answer_follows_the_budget_the_page_and_the_tip() {
 
     let broken = shaped_find(&daemon, Shape::RowWithoutDecision).await;
     assert_eq!(broken, found(vec![], unavailable()));
-
-    let unlabeled = shaped_find(&daemon, Shape::HeadsUnlabeled).await;
-    let mut bare = result(&memory.object_id, 1);
-    bare.as_object_mut().unwrap().remove("label");
-    assert_eq!(unlabeled, found(vec![bare], complete()));
 }
 
 /// What a test does once, ahead of one call of a Find.
@@ -788,9 +748,11 @@ impl Stage {
 /// FD1, FD3, PC4: what is written while a Find runs does not reach its answer. A memory written between two pages,
 /// which would rank first, is not returned, and the answer is `complete`, since the later page reads the first
 /// page's state; a memory written between two reads of the heads leaves every result in its place, since the later
-/// read is pinned to the first one's state. A later page that the internal client fails while the connection
-/// stands answers the first page's results with `read_interrupted`, and a daemon that ends between two pages
-/// answers `unavailable`.
+/// read is pinned to the first one's state. By the stop rule that the follow of #1344 gives the scan, a Find whose
+/// first page settles its rows, `limit` rows that each hold every term with the page ended in an older commit,
+/// sends no second page and is `complete`. A later page that the
+/// internal client fails while the connection stands answers the first page's results with `read_interrupted`, and
+/// a daemon that ends between two pages answers `unavailable`.
 #[tokio::test]
 async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable() {
     let daemon = Daemon::start().await;
@@ -828,19 +790,32 @@ async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unav
     let between_heads = stage.find(32, Some((Moment::SecondHeads, Act::Put))).await;
     assert_eq!(decoded(&between_heads), found(all, complete()));
 
-    let failed = stage.find(2, Some((Moment::SecondPage, Act::Starve))).await;
     let written: Vec<Value> = {
         let put = stage.put.lock().unwrap();
         let newest_first = put.iter().rev();
         newest_first.map(|row| result(&row.object_id, 1)).collect()
     };
     assert_eq!(written.len(), 2);
+    // The two memories the acts wrote hold every term and stand in commits newer than the first page's last row.
+    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Starve));
+    let request = find_request(&stage.handle, "alpha beta", 2);
+    let settled = find(&stage.gateway, &request).await;
+    assert_eq!(decoded(&settled), found(written.clone(), complete()));
+    let unsent = stage.next.lock().unwrap().take();
+    assert!(unsent.is_some(), "a settled scan sends no second page");
+
+    // At limit 4 the first page holds three memories of every term, so the scan reads on.
+    let mut first_page = written;
+    first_page.push(result(&newest.object_id, 1));
+    let newest_large = &large[LARGE_ROWS - 1];
+    first_page.push(result(&newest_large.object_id, newest_large.revision));
+    let failed = stage.find(4, Some((Moment::SecondPage, Act::Starve))).await;
     assert_eq!(
         decoded(&failed),
-        found(written, partial("read_interrupted"))
+        found(first_page, partial("read_interrupted"))
     );
 
-    let ended = stage.find(2, Some((Moment::SecondPage, Act::Kill))).await;
+    let ended = stage.find(4, Some((Moment::SecondPage, Act::Kill))).await;
     assert_eq!(decoded(&ended), found(vec![], unavailable()));
 }
 

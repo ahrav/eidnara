@@ -6,7 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
-use host_runtime::RouteHandle;
+use kernel::applicability::EvalBudget;
 use kernel::{
     ChunkRow, DecisionContent, DecisionRow, KernelError, KernelStore, ServingPosition, Surface,
     VisibleRow,
@@ -16,10 +16,11 @@ use serde_json::Value;
 
 use super::project::{ProjectBinding, ScopeFilter, stored_terms};
 use super::serving;
-use super::{InvalidReason, KernelOutcome, blocking, state_only};
+use super::{InvalidReason, KernelOutcome, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::{PreparedOutcome, PreparedOutput, PreparedOutputError};
 use crate::json_string::{canonical_string_end, json_string_len, push_json_string};
+use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.read";
 
@@ -282,20 +283,22 @@ const MIN_CHUNK_ROWS: usize = 1024;
 /// most this much past the page.
 const MIN_CHUNK_PAYLOAD_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 
-/// The first rows of the project's surface after `before` in serving order, within [`MAX_READ_ROWS`] and with
-/// decision payloads within [`MAX_READ_ROW_BYTES`]. The kernel serves the surface in chunks of whole commits,
-/// newest first, each decision object with its decision, so the read stops once the page and one further row are
-/// in hand; a chunk the scope filter thins is followed by the next.
+/// The first rows of the project's surface after `before` in serving order, within [`MAX_READ_ROWS`] and with decision payloads
+/// within [`MAX_READ_ROW_BYTES`]. The kernel serves the surface in chunks of whole commits, newest first, each decision object with
+/// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
+/// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
+/// further. The decision read behind the chunks bounds its wait alone: it runs on the plain connection and ends within its busy timeout.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
     surface: Surface,
     as_of: Option<i64>,
     before: Option<ReadCursor>,
+    budget: &EvalBudget,
 ) -> Result<Page, KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
-        None => store.tip()?,
+        None => store.snapshot_tip_within_budget(budget)?,
     };
     // The kernel keeps rows whose scope names another project for certain out of each chunk. A chunk read by the
     // project's commits holds the rows of the scopes that can match alone; a walk under the term also holds the
@@ -303,7 +306,7 @@ fn newest_page(
     let scope = project.scope_term();
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut filter = ScopeFilter::new(project);
-    let mut terms = stored_terms(store);
+    let mut terms = |scope_id: &str| store.scope_terms_within_budget(scope_id, budget);
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     // Positions in `rows` of the decision objects whose chunk carried no payload the page can serve as stored.
     let mut unread: Vec<usize> = Vec::new();
@@ -314,7 +317,7 @@ fn newest_page(
                       payload_bytes: u64,
                       scope_commits: Option<bool>,
                       own_scope: Option<&str>| {
-        store.visible_chunk_as_of_in_scope(
+        store.visible_chunk_as_of_in_scope_within_budget(
             surface,
             requested,
             position.map(ReadCursor::position),
@@ -323,6 +326,7 @@ fn newest_page(
             Some(scope),
             scope_commits,
             own_scope,
+            budget,
         )
     };
     // A stored term of the project's own scope that does not decode fails the page whichever form the kernel
@@ -386,7 +390,7 @@ fn newest_page(
             .map(|&index| rows[index].0.object.object_id.clone())
             .collect();
         let mut decisions: HashMap<String, DecisionRow> = store
-            .decisions_for_objects_as_of(&ids, requested)?
+            .decisions_for_objects_as_of_within_budget(&ids, requested, budget)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
@@ -465,11 +469,13 @@ pub(crate) fn read_visible_within(
     selection: RowSelection<'_>,
     caps: (usize, usize),
 ) -> Result<ReadResponse, KernelError> {
-    read_visible_page(store, project, surface, as_of, selection, None, caps)
+    read_visible_page(store, project, surface, as_of, selection, None, caps, None)
 }
 
-/// The selected rows of the project's surface under the given row and payload-byte caps. When `before` is set,
-/// `read_visible_page` applies the caps to rows after `before` in serving order.
+/// The selected rows of the project's surface under the given row and payload-byte caps, applied to rows after `before` in serving
+/// order when `before` is set. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
+/// there inside its statement; the decision payload-size and decision reads run on the plain connection and end within its busy timeout.
+#[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -478,10 +484,12 @@ pub(crate) fn read_visible_page(
     selection: RowSelection<'_>,
     before: Option<&ReadCursor>,
     (max_rows, max_row_bytes): (usize, usize),
+    budget: Option<&EvalBudget>,
 ) -> Result<ReadResponse, KernelError> {
-    let requested = match as_of {
-        Some(as_of) => as_of,
-        None => store.tip()?,
+    let requested = match (as_of, budget) {
+        (Some(as_of), _) => as_of,
+        (None, Some(budget)) => store.snapshot_tip_within_budget(budget)?,
+        (None, None) => store.tip()?,
     };
     // The kernel keeps rows whose scope names another project out of the
     // snapshot, so the read costs the project's rows and not the store's. A
@@ -489,17 +497,32 @@ pub(crate) fn read_visible_page(
     // domains are never decoded or judged.
     let scope = project.scope_term();
     let mut filter = ScopeFilter::new(project);
-    let mut terms = stored_terms(store);
-    let visible = match selection {
-        RowSelection::Objects(ids) => {
-            store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
-        }
-        RowSelection::DomainDecisions(domain_id) => store.visible_domain_decisions_as_of_in_scope(
+    let mut stored = stored_terms(store);
+    let mut terms = |scope_id: &str| match budget {
+        Some(budget) => store.scope_terms_within_budget(scope_id, budget),
+        None => stored(scope_id),
+    };
+    let visible = match (selection, budget) {
+        (RowSelection::Objects(ids), Some(budget)) => store.visible_as_of_in_scope_within_budget(
             surface,
             requested,
-            domain_id,
+            Some(ids),
             Some(scope),
+            budget,
         )?,
+        (RowSelection::Objects(ids), None) => {
+            store.visible_as_of_in_scope(surface, requested, Some(ids), Some(scope))?
+        }
+        (RowSelection::DomainDecisions(domain_id), Some(budget)) => store
+            .visible_domain_decisions_as_of_in_scope_within_budget(
+                surface,
+                requested,
+                domain_id,
+                Some(scope),
+                budget,
+            )?,
+        (RowSelection::DomainDecisions(domain_id), None) => store
+            .visible_domain_decisions_as_of_in_scope(surface, requested, domain_id, Some(scope))?,
     };
     // `ScopeFilter` judges scope-term operators the kernel query keeps for the caller, so the row bound cannot be a SQL `LIMIT`; it applies here, after the filter.
     let mut newest = NewestRows::new(max_rows);
@@ -518,10 +541,16 @@ pub(crate) fn read_visible_page(
         .filter(|row| row.object.object_kind == "decision")
         .map(|row| row.object.object_id.clone())
         .collect();
-    let payload_sizes: HashMap<String, u64> = store
-        .decision_payload_sizes_as_of(&decision_ids, visible.known_as_of)?
-        .into_iter()
-        .collect();
+    let payload_sizes: HashMap<String, u64> = match budget {
+        Some(budget) => store.decision_payload_sizes_as_of_within_budget(
+            &decision_ids,
+            visible.known_as_of,
+            budget,
+        )?,
+        None => store.decision_payload_sizes_as_of(&decision_ids, visible.known_as_of)?,
+    }
+    .into_iter()
+    .collect();
     // A visible decision-kind row without its typed decision row at the same snapshot is a
     // canonical-integrity break. Serving it with `decision: null` would be indistinguishable
     // from a non-decision row and silently drop it from memory surfaces, so the read fails
@@ -554,11 +583,17 @@ pub(crate) fn read_visible_page(
         .filter(|row| row.object.object_kind == "decision")
         .map(|row| row.object.object_id.clone())
         .collect();
-    let decisions: HashMap<String, DecisionRow> = store
-        .decisions_for_objects_as_of(&retained_decision_ids, visible.known_as_of)?
-        .into_iter()
-        .map(|decision| (decision.object_id.clone(), decision))
-        .collect();
+    let decisions: HashMap<String, DecisionRow> = match budget {
+        Some(budget) => store.decisions_for_objects_as_of_within_budget(
+            &retained_decision_ids,
+            visible.known_as_of,
+            budget,
+        )?,
+        None => store.decisions_for_objects_as_of(&retained_decision_ids, visible.known_as_of)?,
+    }
+    .into_iter()
+    .map(|decision| (decision.object_id.clone(), decision))
+    .collect();
     if retained_decision_ids
         .iter()
         .any(|id| !decisions.contains_key(id))
@@ -698,14 +733,14 @@ fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, serde_json::Error> {
 impl HandlerCore {
     pub(crate) async fn handle_kernel_read(
         &self,
-        channel: RouteHandle,
+        entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<ReadRequest>(channel, request, OPERATION)
-        {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        let (scope, parsed) =
+            match self.kernel_request::<ReadRequest>(entry.route, request, OPERATION) {
+                Ok(bound) => bound,
+                Err(outcome) => return outcome,
+            };
         if parsed
             .object_ids
             .as_ref()
@@ -719,36 +754,34 @@ impl HandlerCore {
             return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
         };
         let mut as_of = parsed.as_of;
-        if parsed.gated {
-            let store = scope.store.clone();
-            let now_ms = parsed.clock_ms();
-            // The read is judged by the consumers whose output a search serves.
-            let unserved = self.kernel.unserved_consumers();
-            let gate = blocking(move || {
-                let tip = store.tip()?;
-                store
-                    .outbox_lag_excluding(now_ms, unserved)
-                    .map(|lag| (tip, lag))
-            })
-            .await;
-            let outcome = match gate {
-                Ok(Ok((tip, lag))) => {
-                    as_of.get_or_insert(tip);
-                    serving::project(serving::decide(&lag), surface)
-                }
-                Ok(Err(error)) => KernelOutcome::from(error),
-                Err(outcome) => outcome,
-            };
-            if !outcome.is_available() {
-                return state_only(outcome);
-            }
-        }
-        let store = scope.store.clone();
-        let project = scope.project.clone();
+        // The read is judged by the consumers whose output a search serves.
+        let gate = parsed
+            .gated
+            .then(|| (parsed.clock_ms(), self.kernel.unserved_consumers()));
+        let store = scope.store;
+        let project = scope.project;
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
-        let result = blocking(move || {
+        // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
+        read_unit(entry.runner, move |budget| {
+            if let Some((now_ms, unserved)) = gate {
+                let lag = store.snapshot_tip_within_budget(budget).and_then(|tip| {
+                    store
+                        .outbox_lag_excluding_within_budget(now_ms, unserved, budget)
+                        .map(|lag| (tip, lag))
+                });
+                let outcome = match lag {
+                    Ok((tip, lag)) => {
+                        as_of.get_or_insert(tip);
+                        serving::project(serving::decide(&lag), surface)
+                    }
+                    Err(error) => KernelOutcome::from(error),
+                };
+                if !outcome.is_available() {
+                    return state_only(outcome);
+                }
+            }
             // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
             let page = match object_ids.as_deref() {
                 Some(ids) => {
@@ -762,24 +795,23 @@ impl HandlerCore {
                         selection,
                         before.as_ref(),
                         caps,
-                    )?
-                    .into()
+                        Some(budget),
+                    )
+                    .map(Page::from)
                 }
-                None => newest_page(&store, &project, surface, as_of, before)?,
+                None => newest_page(&store, &project, surface, as_of, before, budget),
             };
-            Ok::<_, KernelError>(encode_page(&page, gated))
+            match page.map(|page| encode_page(&page, gated)) {
+                // The body's bytes are fixed here, so the transport writes them into the frame at publication.
+                Ok(Ok(body)) => PreparedOutcome::Response(PreparedOutput::cached_bytes(body)),
+                Ok(Err(error)) => PreparedOutcome::Error {
+                    code: "encode_failed".to_owned(),
+                    message: PreparedOutputError::Serialize(error).to_string(),
+                },
+                Err(error) => state_only(KernelOutcome::from(error)),
+            }
         })
-        .await;
-        match result {
-            // The body's bytes are fixed here, so the transport writes them into the frame at publication.
-            Ok(Ok(Ok(body))) => PreparedOutcome::Response(PreparedOutput::cached_bytes(body)),
-            Ok(Ok(Err(error))) => PreparedOutcome::Error {
-                code: "encode_failed".to_owned(),
-                message: PreparedOutputError::Serialize(error).to_string(),
-            },
-            Ok(Err(error)) => state_only(KernelOutcome::from(error)),
-            Err(outcome) => state_only(outcome),
-        }
+        .await
     }
 }
 

@@ -136,7 +136,11 @@ describe("createEidnaraCommandHandler", () => {
 
             expect(sendNotification).not.toHaveBeenCalled();
             expect(calls).toHaveLength(0);
-            expect(output).toEqual({ parts: [{ type: "text", text: "" }] });
+            expect(output).toEqual({
+                parts: [
+                    { type: "text", text: "", metadata: { "eidnara-typed": `/${command} start` } },
+                ],
+            });
         });
     }
 

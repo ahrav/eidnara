@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -117,6 +117,16 @@
             "contract_refs": [
                 "SB-P33",
                 "SB-P35"
+            ]
+        },
+        {
+            "path": "tests/payload-gateway-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names, first started with no harness, serves an OpenCode session at a Git repository's root and a Pi RPC session in a directory under it through an explicit connection file; each writes one memory with its eidnara_memory tool and finds it with eidnara_search; then a gateway process of the payload's launcher binds a workspace mapped from Pi's directory, Find returns exactly the two memories, beside a memory of another workspace that holds the query's word and was seeded through the launcher, and Read serves each one's text, the active selection file and the connection file keep their bytes, inode and modification time, and each plugin's search still finds its memory and each plugin writes and finds one more afterwards; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
+            "contract_refs": [
+                "ID5",
+                "C4",
+                "C8"
             ]
         },
         {
@@ -296,6 +306,22 @@
             "contract_refs": [
                 "sc-corpus-reconciliation-partitions-every-expected-unit",
                 "sc-corpus-population-covers-declared-cells"
+            ]
+        },
+        {
+            "path": "tests/typed-capture-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/untyped-prompt-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "capture offers only what a person typed (#1379): a print-mode run of the Pi process with the built extension yields no user capture source for its prompt, the brief a subagent runner passes on the command line, nor for a file piped on standard input beside the prompt; Pi hands both to its input handlers with the source interactive",
+            "contract_refs": [
+                "U5-PORT"
             ]
         },
         {

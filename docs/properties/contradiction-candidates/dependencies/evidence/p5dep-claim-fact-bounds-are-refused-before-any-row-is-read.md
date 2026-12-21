@@ -21,7 +21,7 @@ Lenses: resource boundaries; protocol contracts.
   NotADecision, MalformedRequiredField, IncarnationMismatch, Kernel}`.
 - `claim_facts.rs:240-257` `claim_facts_at_within_budget`: `let limit =
   budget.acquire_limit(); limit.run(|| self.claim_facts_inner(..))`.
-  `AcquireLimit::run` (`open.rs:1543-1549`) calls `check()` first, so an
+  `AcquireLimit::run` (`open.rs:1551-1557`) calls `check()` first, so an
   exhausted budget returns `Deadline` before `claim_facts_inner`.
 - `claim_facts.rs:301-333` `claim_facts_inner`: `check_claim_bounds` at
   `:309`, `requested < 0` at `:310`, `reader_with_limit` at `:313` (first
@@ -44,7 +44,7 @@ Lenses: resource boundaries; protocol contracts.
   `NotADecision`, `FutureSnapshot`, oversized causal payload);
   `crates/retrieval/tests/claims.rs:993-1014` exhausted budget before read.
 - `test-support` counter: `controlled_acquisitions_for_test`
-  (`open.rs:1650-1652`) increments per limited acquisition, so "zero
+  (`open.rs:1658-1660`) increments per limited acquisition, so "zero
   acquisitions before refusal" is observable.
 
 ## Failure scenario
@@ -73,7 +73,7 @@ Reader acquisition is the only wait; the bound check precedes it.
 ### Q: D1. Which API supplies decision summary text for P5?
 
 - Sources examined: `claim_facts.rs:85-156`, `slice/mod.rs:25-28`,
-  `slice/read.rs:126-243`, `kernel_routes/read.rs:527-542`.
+  `slice/read.rs:126-243`, `kernel_routes/read.rs:556-571`.
 - Findings: `ClaimFacts` has no text. `DecisionRow.payload.summary` is
   returned by `decisions_for_objects_as_of` (unbudgeted),
   `decisions_for_objects_as_of_within_budget` (reader-wait budget), and

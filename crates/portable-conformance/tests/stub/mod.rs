@@ -9,9 +9,9 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, Operation, Provenance,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
-    choose_version, decode_request,
+    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, MemoryContent, Operation,
+    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope,
+    SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -36,7 +36,10 @@ pub fn capability(source: &str) -> Capability {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
     Leaky,
+    /// The rows of every workspace, each a revision ahead of its row.
+    LeakyAhead,
     LeakyReads,
+    UnavailableForeign,
     Unbounded,
     WrongId,
     WrongFindId,
@@ -60,6 +63,8 @@ pub enum Fault {
     AnyRevision,
     ContentAtOtherRevision,
     WrongSummary,
+    WrongRationale,
+    WrongCategory,
     WrongLineage,
     WrongSourceKind,
     ForeignScope,
@@ -70,7 +75,15 @@ pub enum Fault {
     LongLineage,
     LongSourceKind,
     DeniesMissing,
+    /// Content for a key no row holds.
+    InventsContent,
+    /// A changed answer, under an invented pair, for a key no row holds.
+    InventsChange,
+    /// The request id it was sent, on the answer to a line it could not read.
+    EchoesUnread,
     MissingWhenLost,
+    /// A Read answered from the rows while the store is unavailable.
+    ReadsWhenLost,
     ServesMalformedRead,
     RefusesRead,
     ForgetsOnClose,
@@ -81,6 +94,8 @@ pub enum Fault {
     ServesClosed,
     /// No fault: a handle, each key and the served versions of a refusal at the most the contract allows.
     AtBounds,
+    /// No fault: a bound of no correction, so the key of a corrected memory of the binding reads `unavailable`.
+    FollowsNoCorrection,
     EmptyKey,
     EmptyHandle,
     LongHandle,
@@ -96,6 +111,7 @@ pub enum Fault {
     KeepsRevision,
     SharedKey,
     StoresNoPair,
+    CorrectsToNoPair,
     RevisionOutOfBounds,
     LongKey,
     LongScope,
@@ -226,6 +242,9 @@ impl Stub {
         self.received_ids.push(sent_id.to_owned());
         let (id, malformed) = match decode_request(line) {
             Ok(request) => (Some(request.request_id().to_owned()), false),
+            Err(Malformed { request_id: None }) if self.is(Fault::EchoesUnread) => {
+                (Some(sent_id.to_owned()), true)
+            }
             Err(Malformed { request_id }) => (request_id, true),
         };
         if wrong || self.is(Fault::WrongId) {
@@ -237,7 +256,7 @@ impl Stub {
 
     fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
         self.gateways.get(gateway).filter(|binding| {
-            (binding.handle == handle || self.is(Fault::ServesClosed))
+            (binding.handle == handle)
                 && (binding.request.allows(operation) || self.is(Fault::IgnoresGrant))
                 && !self.is(Fault::DeniesGranted)
         })
@@ -338,10 +357,11 @@ impl Provider for Stub {
                 if rekeys {
                     row.key = format!("{key}-rekeyed");
                 }
-                Ok(Some(Stored {
+                let stored = Stored {
                     key: row.key.clone(),
                     revision,
-                }))
+                };
+                Ok((!self.is(Fault::CorrectsToNoPair)).then_some(stored))
             }
             Statement::Retire { key, revision } => {
                 self.called("retire")?;
@@ -580,7 +600,27 @@ impl Provider for Stub {
         let outcome = match binding {
             None => ReadOutcome::Denied,
             Some(_) if self.unavailable && self.is(Fault::MissingWhenLost) => ReadOutcome::Missing,
-            Some(_) if self.unavailable => ReadOutcome::Unavailable,
+            Some(_) if self.unavailable && !self.is(Fault::ReadsWhenLost) => {
+                ReadOutcome::Unavailable
+            }
+            Some(binding)
+                if self.is(Fault::UnavailableForeign)
+                    && (self.rows.iter()).any(|row| {
+                        row.key == request.key && row.live && row.scope != binding.scope
+                    }) =>
+            {
+                ReadOutcome::Unavailable
+            }
+            Some(binding)
+                if self.is(Fault::FollowsNoCorrection)
+                    && (self.rows.iter()).any(|row| {
+                        row.key == request.key
+                            && row.scope == binding.scope
+                            && row.revision != row.put_revision
+                    }) =>
+            {
+                ReadOutcome::Unavailable
+            }
             Some(binding) => {
                 let row = self.rows.iter().find(|row| {
                     row.key == request.key
@@ -589,6 +629,24 @@ impl Provider for Stub {
                 });
                 match row {
                     None if self.is(Fault::DeniesMissing) => ReadOutcome::Denied,
+                    None if self.is(Fault::InventsContent) => ReadOutcome::Content {
+                        revision: request.revision,
+                        content: MemoryContent {
+                            category: "c".into(),
+                            summary: "invented".into(),
+                            rationale: "r".into(),
+                        },
+                        provenance: Provenance {
+                            source_kind: "w".into(),
+                            lineage: "l".into(),
+                            label: None,
+                            scope: Scope::Workspace,
+                        },
+                    },
+                    None if self.is(Fault::InventsChange) => ReadOutcome::Changed {
+                        key: format!("{}-moved", request.key),
+                        revision: request.revision + 1,
+                    },
                     None => ReadOutcome::Missing,
                     Some(row)
                         if row.revision != request.revision
@@ -639,6 +697,12 @@ impl Stub {
         if self.is(Fault::WrongSummary) {
             content.summary = "another".into();
         }
+        if self.is(Fault::WrongRationale) {
+            content.rationale = "another".into();
+        }
+        if self.is(Fault::WrongCategory) {
+            content.category = "another".into();
+        }
         let long = "l".repeat(4097);
         let pick = |fault, wrong: &str, right: &str| pick(self.is(fault), wrong, right);
         let lineage = pick(Fault::WrongLineage, "another", &row.memory.lineage);
@@ -682,13 +746,14 @@ impl Stub {
         if self.unavailable && !self.is(Fault::ResultsWhenLost) {
             return Coverage::Unavailable;
         }
+        let leaky = self.is(Fault::Leaky) || self.is(Fault::LeakyAhead);
+        let ahead = self.is(Fault::ResultsAhead) || self.is(Fault::LeakyAhead);
         let visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, row)| {
-                (self.is(Fault::Leaky) || row.scope == binding.scope)
-                    && (row.live || self.is(Fault::FindsRetired))
+                (leaky || row.scope == binding.scope) && (row.live || self.is(Fault::FindsRetired))
             })
             .collect();
         let bound = match self.scan_bound {
@@ -707,7 +772,7 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: row.revision + u64::from(self.is(Fault::ResultsAhead)),
+                    revision: row.revision + u64::from(ahead),
                     label: None,
                 };
                 ranked.push((matched, number, result));

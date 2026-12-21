@@ -3366,8 +3366,8 @@ evaluation of this area and its disposition are recorded in
 [cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L24
 [cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L318-L325
 [latch]: ../../../../crates/kernel/src/cas/mod.rs#L631
-[recover]: ../../../../crates/kernel/src/open.rs#L462-L467
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L479-L488
+[recover]: ../../../../crates/kernel/src/open.rs#L467-L472
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L484-L493
 [facts]: ../../../../crates/kernel/src/facts.rs#L145
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
@@ -3382,8 +3382,8 @@ evaluation of this area and its disposition are recorded in
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L435
-[open-census]: ../../../../crates/kernel/src/open.rs#L320
+[open-seed]: ../../../../crates/kernel/src/open.rs#L440
+[open-census]: ../../../../crates/kernel/src/open.rs#L323
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608

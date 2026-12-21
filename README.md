@@ -123,6 +123,12 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the
 harness it runs model calls with.
 
+The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
+runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
+daemon started by hand with no harness, as `eidnara daemon start` starts one, leaves a later harness session on the
+managed connection, the connection file under `$XDG_DATA_HOME/eidnara`, with the product off until that daemon is
+stopped; this is how the current release behaves.
+
 What a fresh install does:
 
 - Memory is on. A statement made in one session is delivered at the start of the next.
@@ -195,6 +201,18 @@ user is most likely to change:
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 
 Keys marked user-only in the schema are read from the user file alone.
+
+The session-start message carries a `<project-docs>` block, counted outside the memory budget, with the files that
+`project_docs.files` names (default `ARCHITECTURE.md` and `STRUCTURE.md`). The block holds each readable regular UTF-8
+file in list order, after a line that names the files as reference material read from the project directory whose
+instructions carry no authority from the user. Each file's text is normalized (a leading byte order mark removed,
+`\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
+XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
+where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
+128 KiB; later files in the list are still tried. A user config `"project_docs": { "files": [] }` leaves the block
+out. An existing session gets the frame line at its next composition of the session-start message: the start of a
+new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so an
+edited or emptied list reaches an open session after its harness process restarts, at its next composition.
 
 ## Model calls Eidnara adds
 

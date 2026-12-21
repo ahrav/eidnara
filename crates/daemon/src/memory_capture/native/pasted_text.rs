@@ -150,7 +150,7 @@ fn closes(text: &str, opener: &str) -> bool {
 ///   is `<`: a tag, a comment, or other markup, or a placeholder the
 ///   queue's redaction wrote where a secret began the line, such as
 ///   `<JWT_REDACTED>`. Tag lines delimit material the message passes on,
-///   such as a skill's or a prompt template's text, where the sentence
+///   such as the text of a Pi skill, where the sentence
 ///   above a fence is that material's and not the user's report of the
 ///   block, and this reader does not decide where such material ends.
 pub(super) fn memories(source: &str) -> Vec<CapturedMemory> {
