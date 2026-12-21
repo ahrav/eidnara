@@ -11,7 +11,8 @@
 //!
 //! `H47_ROWS` (default 2,048) is the bound workspace's row count, `H47_OTHER_ROWS` (default 512) another
 //! workspace's, whose rows are written last and hold every term of every query, and `H47_RUNS` (default 2) the
-//! timed runs of a cell. `H47_SHORT_DEADLINE_MS` adds one Find of a query no row holds at that deadline, printed
+//! timed runs of a cell, and `H47_ROW_BYTES` the bytes of a row's text where that is more than its 125 or so.
+//! `H47_SHORT_DEADLINE_MS` adds one Find of a query no row holds at that deadline, printed
 //! for each arm. `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the prototype,
 //! whose `kernel.read` refuses the members the matching pages carry.
 
@@ -98,15 +99,21 @@ impl Seam for Counting {
     }
 }
 
-/// The summary of the bound workspace's row `index`, the oldest at 0: about 150 bytes, with the terms of the
-/// queries below. Half of the rows hold `manyterm`; one row in 1,000 holds the three terms of `mid` and one in
-/// five holds one of them; the three oldest rows hold `fewterm`; three rows in four hold one term of `three` and
-/// none holds two; no row holds `noneterm`.
+/// The summary of the bound workspace's row `index`, the oldest at 0: about 125 bytes, or about `H47_ROW_BYTES` where
+/// that is more, filled with words that hold no term, with the terms of the queries below at its end. Half of the
+/// rows hold `manyterm`; one row in 1,000 holds the three terms of `mid` and one in five holds one of them; the
+/// three oldest rows hold `fewterm`; three rows in four hold one term of `three` and none holds two; no row holds
+/// `noneterm`.
 fn summary(index: usize) -> String {
     let mut text = format!(
         "note {index:06}: the release checklist of the storage engine, its page cache under load and the \
          order of its writes"
     );
+    static ROW_BYTES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let row_bytes = *ROW_BYTES.get_or_init(|| setting("H47_ROW_BYTES", 0));
+    while text.len() < row_bytes {
+        text.push_str(", and the reader takes its turn at the store's own pace");
+    }
     if index.is_multiple_of(2) {
         text.push_str(" manyterm");
     }
