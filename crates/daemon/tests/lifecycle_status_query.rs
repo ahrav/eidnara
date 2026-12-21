@@ -23,7 +23,18 @@ const QUERY_BOUND: Duration = Duration::from_secs(2);
 /// How long the parent waits for the test host to publish and report its first health sample.
 const HOST_READY: Duration = Duration::from_secs(30);
 
+/// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the latch's member removed, as
+/// a daemon of an earlier version reports it.
 fn fixture_block(key: &str) -> Value {
+    if key == "healthy-before-the-member" {
+        let mut block = fixture_block("healthy");
+        block
+            .as_object_mut()
+            .expect("an object")
+            .remove("artifact_ingestion_fail_closed")
+            .expect("the healthy block carries the member");
+        return block;
+    }
     let fixture: Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/kernel-health-blocks.json"
@@ -256,7 +267,9 @@ async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart()
 }
 
 /// I1: an answer with no latch adds no check, so `status` prints what `probe` prints, byte for byte, for a healthy
-/// daemon and for each recorded block whose readiness reason is a warning of another kind.
+/// daemon, for each recorded block whose readiness reason is a warning of another kind, for a block that lacks the
+/// member, as a daemon of an earlier version sends it, and for an unavailable kernel, whose block carries no facts. A
+/// query that reads a missing member as latched, or as no usable reply, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
     for key in [
@@ -264,6 +277,8 @@ async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
         "kernel_lagging",
         "kernel_capacity_warn_artifact",
         "no_required_consumer",
+        "healthy-before-the-member",
+        "kernel_unavailable",
     ] {
         let host = TestHost::start(key).await;
         let (status_code, status, _) = host.run("status");

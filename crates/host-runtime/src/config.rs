@@ -21,7 +21,9 @@ pub(crate) const EGRESS_RESERVED_BYTES: u64 = MAX_BODY_LEN as u64 + HEADER_LEN a
 /// the block physically returns, so a connection can never owe more terminals than its reserved
 /// terminal inventory can carry while one block stays free for a pre-admission rejection. The
 /// value is the terminal class count of `ring_transport::ring_profile()` less one;
-/// `aggregate_overflow_is_rejected_before_activation` pins it against the geometry.
+/// `aggregate_overflow_is_rejected_before_activation` pins it against the geometry. A `host.status`
+/// answer takes one credit too and holds it until its block returns, so its encoding fits the
+/// terminal reserve beside the admitted terminals'.
 pub const TERMINAL_CREDITS_PER_CONNECTION: usize = 63;
 
 /// Largest terminal frame the error serializer can produce: a 128-byte code and a 4,096-byte

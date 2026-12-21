@@ -862,10 +862,12 @@ describe("kernel readiness from host.status metrics", () => {
     });
 
     test("the recorded latched block reads unavailable with the latch's reason, ahead of the lag it causes", () => {
-        const blocks: Record<string, Record<string, unknown>> = kernelHealthBlocks;
-        const latched = blocks.kernel_ingestion_fail_closed;
-        expect(latched?.kernel_state).toBe("ready");
-        const failClosed = { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
+        const latched: Record<string, unknown> = kernelHealthBlocks.kernel_ingestion_fail_closed;
+        expect(latched.kernel_state).toBe("ready");
+        const failClosed = {
+            state: "unavailable",
+            reason: "kernel_ingestion_fail_closed",
+        } as const;
         expect(kernelReadiness(metricsWith(latched))).toEqual(failClosed);
         expect(
             kernelReadiness(

@@ -55,6 +55,7 @@ const REPROBE_INTERVAL: Duration = Duration::from_millis(100);
 /// The handshake settles the authentication verdict before close grace begins.
 const CLOSE_GRACE: Duration = Duration::from_millis(500);
 /// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
+/// The close after a reply takes up to [`CLOSE_GRACE`] more.
 const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
@@ -637,7 +638,7 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is an alias of status)";
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -915,9 +916,10 @@ impl Runtime {
         })
     }
 
-    /// Asks `host.status` once, connecting and authenticating as [`Self::shutdown`] does, and reads whether the
-    /// kernel's artifact store has latched; `None` where no usable reply came before `deadline`. A reply that lacks
-    /// the member reads as no latch. The query writes nothing.
+    /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
+    /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
+    /// no usable reply before `deadline`. A reply that lacks the member reads as no latch. After a reply the client
+    /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
     fn kernel_latched(&self, publication: &Path, deadline: Instant) -> Option<bool> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {

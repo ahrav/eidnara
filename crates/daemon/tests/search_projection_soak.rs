@@ -940,6 +940,7 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         "the status then: {}",
         json!({"admission": late_status["admission"], "progress": late_status["progress"]})
     );
+    let mut gated = Vec::new();
     for surface in ["explicit_search", "auto_inject"] {
         let read = daemon
             .call(json!({
@@ -956,6 +957,7 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
             "a gated kernel.read of {surface} then: state {}, rows {rows:?}",
             read["state"]
         );
+        gated.push(read["state"]["kind"].clone());
     }
     let cause = kernel
         .artifact_latch_cause()
@@ -978,7 +980,13 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         .as_str()
         .unwrap_or_default();
     assert!(
-        late_blocked.starts_with(blocked),
+        late_blocked.starts_with("claim sources blocked: ") && late_blocked.contains(&cause),
         "the next lifecycle slices keep the claim-source reason: {late_blocked}"
+    );
+    // The claim consumer trails the tip by more than a minute, so the gated reads say so in the open.
+    assert_eq!(
+        gated,
+        [json!("stale"), json!("abstained")],
+        "the gated reads 75 s behind the commit"
     );
 }

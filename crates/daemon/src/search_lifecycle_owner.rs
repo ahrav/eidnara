@@ -220,7 +220,7 @@ pub struct ProjectionProgress {
     pub rebuilds_completed: u64,
     /// Renewals of a rebuild whose deadline lapsed.
     pub rebuilds_renewed: u64,
-    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not.
+    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not. The status reports it behind the claim-source slice's reason, through [`Self::blocked_text`].
     pub blocked: Option<String>,
     /// Why the last observation of the selected family failed; `None` after an observation that succeeded or expected no selected family, and after a slice that found the record disabled. Any other slice that ends before its observation keeps the value, as it keeps `checkpoint`.
     unobserved: Option<String>,
@@ -2516,13 +2516,10 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             Ok(Ok(Some(report))) => {
                 // A blocked end names the first storage failure behind a latched artifact store.
                 let blocked = match &report.end {
-                    MaterializationEnd::Blocked(blocked) => {
-                        Some(match owner.kernel.artifact_latch_cause() {
-                            Some(cause) => format!(
-                                "blocked: {blocked:?}; the artifact store latched at {cause}"
-                            ),
-                            None => format!("blocked: {blocked:?}"),
-                        })
+                    MaterializationEnd::Blocked(end) => {
+                        let latch = (owner.kernel.artifact_latch_cause())
+                            .map(|cause| format!("; the artifact store latched at {cause}"));
+                        Some(format!("blocked: {end:?}{}", latch.unwrap_or_default()))
                     }
                     _ => None,
                 };

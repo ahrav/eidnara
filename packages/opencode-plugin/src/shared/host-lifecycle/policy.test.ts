@@ -665,7 +665,11 @@ describe("native invocation mapping", () => {
                     readiness: {
                         transport: { state: "ready", reason: "healthy" },
                         storage: { state: "ready", reason: "healthy" },
-                        local_embeddings: { state: "ready", reason: "healthy" },
+                        // A failing reason that ranks behind the latch leaves the latch the result's reason.
+                        local_embeddings: {
+                            state: "degraded",
+                            reason: "local_embeddings_degraded",
+                        },
                         kernel: kernelReadiness(latchedMetrics),
                     },
                 }),
@@ -1418,11 +1422,16 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
                     return "ready";
                 },
             });
+            let readinessProbes = 0;
             const policy = policyFor({
                 env: { XDG_DATA_HOME: root },
                 launchTarget: { kind: "test-binary", path: binary },
                 compatibilityProbe: probes.compatibilityProbe,
                 storageProbe: probes.storageProbe,
+                readinessProbe: async () => {
+                    readinessProbes += 1;
+                    throw new Error("a demand start reads no kernel readiness");
+                },
             });
             const outcomes = await Promise.all(
                 (["context", "local_embeddings"] as const).map((capability) =>
@@ -1437,6 +1446,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
                 "start",
             ]);
             expect(storagePolls).toBe(0);
+            expect(readinessProbes).toBe(0);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
