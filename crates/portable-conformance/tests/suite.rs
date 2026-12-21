@@ -1462,8 +1462,8 @@ fn a_line_is_judged_with_the_shortest_request_id_a_run_sends() {
         "{:?}",
         report.cases[0].result
     );
-    // The run's first request id is the shortest it sends, the one the loader judges a line with.
-    assert_eq!(stub.received_ids[0], "conformance-1");
+    // The Finds carry ids as long as the run's first, the shortest it sends and the one the loader judges a line with.
+    assert_eq!(stub.received_ids[1..], ["conformance-2", "conformance-3"]);
 }
 
 #[test]
