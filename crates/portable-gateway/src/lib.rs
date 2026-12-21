@@ -59,7 +59,7 @@
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
 //!
-//! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
+//! Find and Read calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
 //!
 //! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
