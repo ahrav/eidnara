@@ -362,7 +362,7 @@ export class CaseDriver {
 
     async baseline(): Promise<void> {
         await this.h.host.scriptCases(Array(QUEUE_DEPTH).fill("filler"));
-        seedSource(
+        await seedSource(
             this.h,
             this.sessionId,
             syntheticSource(
@@ -390,7 +390,7 @@ export class CaseDriver {
      */
     async seed(): Promise<ScriptSource> {
         const source = await this.h.host.scriptSource(this.scenario.id);
-        seedSource(this.h, this.sessionId, source);
+        await seedSource(this.h, this.sessionId, source);
         for (let i = 1; i <= TRAILING_TURNS; i += 1) {
             await this.send(`trailing turn ${i}: ${this.h.ballast(2_000)}`, QUIET_USAGE);
         }
@@ -524,7 +524,7 @@ export class CaseDriver {
     private async age(rows: number): Promise<number> {
         this.step += 1;
         const step = this.step;
-        seedSource(
+        await seedSource(
             this.h,
             this.sessionId,
             syntheticSource(
@@ -533,7 +533,7 @@ export class CaseDriver {
                 (k) => `aging ${step}.${k}`,
             ),
         );
-        seedSource(this.h, this.sessionId, ballastTurn(this.h, `aging ballast ${step}`));
+        await seedSource(this.h, this.sessionId, ballastTurn(this.h, `aging ballast ${step}`));
         if (this.config !== AGING_SERVING) await this.restart(AGING_SERVING);
         const { added } = await this.publishStep(
             `filler:${rows}`,
@@ -592,16 +592,16 @@ export class CaseDriver {
             // ballast turns put that boundary inside the second one and the observation's turns
             // fall inside the firing's range.
             for (const name of [`${label} cover ${step}`, `${label} cover tail ${step}`]) {
-                seedSource(this.h, this.sessionId, ballastTurn(this.h, name));
+                await seedSource(this.h, this.sessionId, ballastTurn(this.h, name));
             }
             await this.publishStep("filler:1", `${label} cover ${step}`, this.fillerImportance);
         }
-        seedSource(
+        await seedSource(
             this.h,
             this.sessionId,
             syntheticSource(pairs, `${label}-${step}`, (k) => text(step, k)),
         );
-        seedSource(this.h, this.sessionId, ballastTurn(this.h, `${label} ballast ${step}`));
+        await seedSource(this.h, this.sessionId, ballastTurn(this.h, `${label} ballast ${step}`));
         if (options.restart) await this.restart(options.restart);
         const echoImportance = (await this.h.host.scriptStatus()).echoImportance;
         const entry = options.rows === undefined ? "echo" : `echo:${options.rows}`;

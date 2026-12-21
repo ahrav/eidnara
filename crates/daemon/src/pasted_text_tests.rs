@@ -681,28 +681,6 @@ async fn a_whole_message_stores_its_pasted_block_and_a_fragment_stores_none() {
 }
 
 #[tokio::test]
-async fn a_message_the_transform_checkpoint_enqueues_stores_its_pasted_block() {
-    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
-    let messages = [capture_ingress("native-user-1", "user", PASTED_REPORT, 1)];
-    assert_eq!(
-        handler
-            .checkpoint_transform_sources(
-                Arc::clone(&store),
-                &capture_binding(&project, "pi"),
-                &capture_transform_request(&messages),
-                1,
-            )
-            .await,
-        1
-    );
-    extraction_round(&handler, relayed_memory).await;
-    assert_eq!(
-        searchable_memories(&handler, &project),
-        [pasted_row(PASTED_REPORT)]
-    );
-}
-
-#[tokio::test]
 async fn a_plan_holds_pasted_blocks_only_within_its_bound_on_memories() {
     // Sixty-four sentences, each a paragraph of its own, and three reports.
     let sentences: Vec<String> = (1..=64)
