@@ -567,6 +567,18 @@ fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unre
         decode_request(format!("{READ}\n\n").as_bytes()),
         Err(Malformed { request_id: None })
     );
+    // The bound counts bytes: a line that holds one character of two bytes is refused at the bound's bytes, where it
+    // holds one character fewer, and decodes one byte shorter.
+    let wide = READ.replace(r#""key":"k""#, r#""key":"é""#);
+    let padded = |total: usize| format!("{}{wide}", " ".repeat(total - wide.len()));
+    assert_eq!(
+        decode_request(padded(bound - 1).as_bytes()),
+        Ok(decoded(&wide))
+    );
+    assert_eq!(
+        decode_request(padded(bound).as_bytes()),
+        Err(Malformed { request_id: None })
+    );
 }
 
 #[test]

@@ -405,6 +405,12 @@ fn an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded() {
     assert!(decode_answer::<ReadAnswer>(format!("{}\r\n", padded(bound - 1)).as_bytes()).is_none());
     // One line feed ends the line, and a second is a line feed within it.
     assert!(decode_answer::<ReadAnswer>(format!("{line}\n\n").as_bytes()).is_none());
+    // The bound counts bytes: a line that holds one character of two bytes is refused at the bound's bytes, where it
+    // holds one character fewer, and decodes one byte shorter.
+    let wide = r#"{"request_id":"é","outcome":"missing"}"#;
+    let padded = |total: usize| format!("{}{wide}", " ".repeat(total - wide.len()));
+    assert!(decode_answer::<ReadAnswer>(padded(bound - 1).as_bytes()).is_some());
+    assert!(decode_answer::<ReadAnswer>(padded(bound).as_bytes()).is_none());
     assert!(decode_answer::<ReadAnswer>(br#"{"request_id":"r-1"}"#).is_none());
     assert!(decode_answer::<FindAnswer>(br#"{"request_id":"r-1","results":[]}"#).is_none());
 }
