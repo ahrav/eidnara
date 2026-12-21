@@ -1,6 +1,9 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { type SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
+import { buildPagedModuleTransformPayloads } from "@eidnara/opencode/hooks/context/module-wire";
 import {
+    captureHistory,
+    inspectReferenceableMessages,
     ReferenceableAllowance,
     TransformCaptureAdmission,
 } from "@eidnara/opencode/hooks/context/transform-capture";
@@ -1473,6 +1476,30 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect(marked).toEqual([extension, typed]);
         expect(offered).toEqual(marked);
         expect((await marks(manager)).offered).toEqual([expanded, extension]);
+    });
+
+    it("puts the member into the client's whole-row history digest and page digest, as it does type and parentId", () => {
+        const row: PiRow = { id: "e1", type: "message", parentId: null, message: user(BODY) };
+        const marked: PiRow = { ...row, userTyped: false };
+        const admitted = new TransformCaptureAdmission().admit("ses");
+        if (!("lease" in admitted)) throw new Error("no lease");
+        const history = (rows: PiRow[]) => {
+            const inspection = inspectReferenceableMessages(rows, admitted.lease.remainingBytes);
+            if (!inspection.ok || !admitted.lease.reserve(inspection.estimatedBytes))
+                throw new Error("no reservation");
+            return captureHistory(rows, admitted.lease).history.digest;
+        };
+        const tail: PiRow = { id: "e2", type: "message", parentId: "e1", message: user("next") };
+        const page = (rows: PiRow[]) =>
+            buildPagedModuleTransformPayloads(
+                { method: "transform", session_id: "ses", native_messages: rows },
+                1,
+            )[0]?.page.transform_page_digest;
+        // Both digests hash whole rows; the history holds every row before the window's last.
+        expect(history([marked, tail])).not.toBe(history([row, tail]));
+        expect(history([row, tail])).toBe(history([structuredClone(row), tail]));
+        expect(page([marked])).not.toBe(page([row]));
+        expect(page([row])).toBe(page([structuredClone(row)]));
     });
 
     it("leaves the pass's lease free when the session's pairing lookup throws", async () => {
