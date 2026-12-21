@@ -1138,6 +1138,27 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
+    // At limit 1 the first page holds the limit, but its last row is of the result's own commit, so the scan reads
+    // on; a second page truncated with no row ends the scan with `read_interrupted`, which a scan that settles
+    // `complete` with no row to compare fails.
+    fixture.script(vec![
+        read(
+            0,
+            page(
+                vec![memory(9, "m-9", "alpha"), memory(9, "m-9b", "beta")],
+                true,
+            ),
+        ),
+        read(0, page(vec![], true)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-9")], partial("read_interrupted"))
+    );
+    assert_eq!(fixture.calls().len(), 4);
 }
 
 /// K10, FD3: a lookup's row total counts the ids asked beside an id, so the ids it answers `unresolved` behind its
@@ -1550,8 +1571,10 @@ async fn a_find_with_candidates_is_malformed() {
 
 /// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
 /// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
-/// scan that read the clock only between calls would answer this page `complete`. The budget is read again behind
-/// the keys, and for the gap of a kept row whose id the gateway does not name.
+/// scan that read the clock only between calls would answer this page `complete`. The budget is read ahead of the
+/// query's terms too, which the page's time limit shows, and a query with no term answers on that reading and on
+/// its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
+/// name.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1569,8 +1592,8 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 50)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(
-        fixture.calls().len(),
-        1,
+        fixture.calls(),
+        [Call::Read(None, limit_ms(48))],
         "no chain lookup past the deadline"
     );
     // If the budget expires during the final row's match check, `find` returns `partial("deadline")` even on the
@@ -1579,7 +1602,7 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 4)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
-    assert_eq!(fixture.calls().len(), 1);
+    assert_eq!(fixture.calls(), [Call::Read(None, limit_ms(2))]);
     // The check behind the keys is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
     // no term, and the check behind the keys finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
     // `complete` with no result.
@@ -1620,6 +1643,17 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
             1,
             "{case}: no row is named in a call"
         );
+    }
+    // A query with no term reads the clock at the receipt, at the check ahead of the terms and at its own check:
+    // at a deadline of 2 ms the first check leaves 1 ms and its own none, so it is `unavailable`, which a search
+    // with no check ahead of the terms, or a branch that answers `complete` on a spent budget, fails; at 3 ms it is
+    // `complete`.
+    for (deadline_ms, report) in [(2, outcome("unavailable")), (3, complete())] {
+        let found = fixture
+            .find(&find_request(&handle, "", 2, deadline_ms))
+            .await;
+        assert_eq!(found, answer(vec![], report), "deadline {deadline_ms} ms");
+        assert_eq!(fixture.calls(), [], "deadline {deadline_ms} ms");
     }
 }
 
@@ -2084,6 +2118,40 @@ impl<F: FnOnce(), R: std::io::Read> std::io::Read for Before<F, R> {
 fn wall_ms() -> u64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     u64::try_from(now.as_millis()).unwrap()
+}
+
+/// A line's duration starts at its receipt: the scripted clock passes five seconds while `serve` waits for the
+/// second of two Read lines, and that line's `duration_us` is the 250 ms of its own lookup, as the first line's is
+/// the 100 ms of its own. A `serve` that started the duration ahead of its wait for the line would log 5,250,000.
+#[tokio::test]
+async fn serve_times_each_line_from_its_receipt() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![chain(100, None), chain(250, None)]);
+    let line = |request_id: &str| {
+        let mut read = read_request(&handle, "m-1", 1, 1000);
+        read.request_id = request_id.to_owned();
+        serde_json::to_string(&Request::Read(read)).unwrap() + "\n"
+    };
+    let (first, second) = (line("r-1"), line("r-2"));
+    let clock = fixture.double.clock.clone();
+    let waited = Before(
+        Some(move || clock.pass(Duration::from_secs(5))),
+        second.as_bytes(),
+    );
+    let input = std::io::BufReader::new(std::io::Read::chain(first.as_bytes(), waited));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let durations: Vec<Value> = String::from_utf8(log)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["duration_us"].clone())
+        .collect();
+    assert_eq!(durations, [json!(100_000), json!(250_000), Value::Null]);
+    assert_eq!(fixture.calls().len(), 2);
 }
 
 /// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
@@ -2564,6 +2632,18 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
             "missing",
             "the record moved twice and is retired",
         ),
+        // The third lookup holds the head it names to the first's checks: a live head with no key or no revision of
+        // the contract is `missing`, which a third lookup that asks for a live head alone answers `unavailable`.
+        (
+            chain_to("h-3", &"k".repeat(513), 1, true),
+            "missing",
+            "the record moved twice, to a head whose key is past a key's bytes",
+        ),
+        (
+            chain_to("h-3", "k", -1, true),
+            "missing",
+            "the record moved twice, to a head at no revision of the contract",
+        ),
         (
             chain_to("h-3", "k", 1, true),
             "unavailable",
@@ -2861,7 +2941,8 @@ async fn a_read_that_cannot_answer_is_unavailable() {
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
 /// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
 /// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
-/// `unavailable`, whatever revision the request names, and sends no further call. A
+/// `unavailable`, whatever key of the head or revision the request names, also for a head that moved behind the first
+/// lookup, and sends no further call; a head with that mark that the contract does not serve is `missing`. A
 /// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
 /// head it leaves its result out.
 #[tokio::test]
@@ -2921,16 +3002,38 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
             "{caution:?}"
         );
     }
-    for revision in [7, 6] {
+    for (key, revision) in [("k", 7), ("k", 6), ("alias", 7), ("alias", 6)] {
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
             head_rows(vec![head("h-1", 7)]),
         ]);
         let read = fixture
-            .read(&read_request(&handle, "k", revision, 1000))
+            .read(&read_request(&handle, key, revision, 1000))
             .await;
-        assert_eq!(read["outcome"], "unavailable", "{read}");
+        assert_eq!(read, word("unavailable"), "{key} at {revision}");
     }
+    // A head that moved behind the first lookup is held to the same check under the lookup that resolved it.
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", 7, true)),
+        head_rows(vec![]),
+        with_caution(chain(0, chain_to("h-2", "k", 7, true)), 0, None),
+        head_rows(vec![head("h-2", 7)]),
+    ]);
+    let moved = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(moved, word("unavailable"), "a moved head");
+    // A head with the labeled mark that the contract does not serve, its source kind past its bound, is `missing`.
+    let mut unserved = head("h-1", 7);
+    unserved["object"]["source_kind"] = json!("x".repeat(MAX_SOURCE_KIND_BYTES + 1));
+    fixture.script(vec![
+        with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+        head_rows(vec![unserved]),
+    ]);
+    let not_served = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(
+        not_served,
+        word("missing"),
+        "a labeled row the contract does not serve"
+    );
     fixture.calls();
 
     // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head

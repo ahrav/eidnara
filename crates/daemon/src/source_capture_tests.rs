@@ -2206,6 +2206,7 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
         representation: crate::harness_sources::Representation::Text,
         text: "# Foreign\n".to_owned(),
         role: "document".to_owned(),
+        not_typed: false,
         outcome: None,
     };
     crate::harness_sources::SourcePublisher {
@@ -3034,6 +3035,7 @@ async fn every_stale_lineage_of_a_path_retires_before_the_current_one_publishes(
         representation: crate::harness_sources::Representation::Text,
         text: "# Architecture\n".to_owned(),
         role: "document".to_owned(),
+        not_typed: false,
         outcome: None,
     };
     let published =
@@ -3242,6 +3244,7 @@ async fn a_project_keyed_row_beside_the_derived_row_retires_at_the_next_incarnat
         representation: crate::harness_sources::Representation::Text,
         text: edited.to_owned(),
         role: "document".to_owned(),
+        not_typed: false,
         outcome: None,
     };
     let published =

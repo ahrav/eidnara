@@ -355,7 +355,9 @@ impl Client {
 
     /// Connects as [`Client::connect`] does where `accept` takes the publication that discovery read, and dials
     /// nothing, failing with `discovery_rejected`, where it does not. `accept` judges the one snapshot the dial then
-    /// uses, and it runs only behind a discovery that succeeded within the handshake deadline.
+    /// uses, and it runs only behind a discovery that succeeded within the handshake deadline. It runs on the
+    /// calling task, between the discovery and the dial, and the time it takes is spent from that same deadline,
+    /// under which the dial and the handshake then wait.
     pub async fn connect_accepting(
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,

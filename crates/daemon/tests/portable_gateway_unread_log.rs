@@ -8,15 +8,16 @@
 //! reads no further line. Each later request then gets no answer, and the process does not exit at the end of its
 //! input, until somebody reads the log.
 //!
-//! The lines here are Reads before any Bind, which the gateway answers `denied` from its own state, so the test
-//! needs no daemon. Found by the outside seat `outside-attack-faults` (h21) of the portable memory interface
-//! campaign; its probes and figures stand in its finding.
+//! The lines here are Reads before any Bind, which the gateway answers `denied` from its own state, and a Bind of a
+//! gateway with no data directory, which it answers `daemon_unreachable`, so the tests need no daemon. Found by the
+//! outside seat `outside-attack-faults` (h21) of the portable memory interface campaign; its probes and figures
+//! stand in its finding.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,21 @@ impl Drop for Gateway {
 /// The request id of line `number`: 107 bytes, so that each log line holds about 185.
 fn request_id(number: usize) -> String {
     format!("r-{number:04}-{}", "x".repeat(100))
+}
+
+/// The answer lines of `output`, read by a thread of their own, so that a test waits for each with a bound: a
+/// gateway that stops answering leaves a read of its output blocked.
+fn answers(output: ChildStdout) -> mpsc::Receiver<String> {
+    let (sender, answers) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            let Ok(line) = line else { break };
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    answers
 }
 
 /// Every line gets its answer, and the process exits 0 at the end of its input, while standard error is a pipe
@@ -79,15 +95,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
             }
         }
     });
-    let (sender, answers) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(output).lines() {
-            let Ok(line) = line else { break };
-            if sender.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let answers = answers(output);
 
     for number in 0..LINES {
         let line = answers.recv_timeout(WAIT).unwrap_or_else(|_| {
@@ -171,9 +179,12 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
 }
 
 /// A reader that stops and comes back loses lines, never their count: while nobody reads standard error the
-/// gateway answers on and drops the log lines that find its queue full, and once the reader reads again the next
-/// line that fits is preceded by one `log_lines_dropped` line with their count. Read in order, each `answered`
-/// line names the next request id once the counts before it are added, and `input_ended` ends the log.
+/// gateway answers on and drops the log lines that find its queue full, and once the reader reads again a
+/// `log_lines_dropped` line with their count is queued ahead of the next line. Where the count takes the last free
+/// slot, that line is dropped too and counted in turn, and a second count stands ahead of a later line. Read in order,
+/// each `answered` line names the next request id once the counts before it are added, and `input_ended` ends the
+/// log. Each answer is awaited with a bound, so a gateway whose log write waits for the reader fails the test and
+/// does not hold it.
 #[test]
 fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let (unread, read) = (LINES, 2_048);
@@ -188,15 +199,16 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         .spawn()
         .expect("eidnara-host gateway starts");
     let mut input = child.stdin.take().expect("standard input");
-    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
+    let answers = answers(child.stdout.take().expect("standard output"));
     let log = child.stderr.take().expect("standard error");
     let mut gateway = Gateway(child);
     let mut exchange = |number: usize| {
         let line = json!({"read": {"request_id": request_id(number), "handle": "h",
             "source": "memory", "key": "k", "revision": 1, "deadline_ms": 1000}});
         writeln!(input, "{line}").expect("a request line");
-        let mut answer = String::new();
-        output.read_line(&mut answer).expect("an answer line");
+        let answer = answers.recv_timeout(WAIT).unwrap_or_else(|_| {
+            panic!("line {number} had no answer within {WAIT:?}; the log has no reader before line {unread}")
+        });
         let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
         assert_eq!(answer["request_id"], request_id(number));
     };
@@ -215,7 +227,7 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let lines = reader.join().expect("the log's reader");
     let (last, notes) = lines.split_last().expect("a log");
     assert_eq!(last, r#"{"event":"input_ended"}"#);
-    let (mut next, mut counts) = (0, 0);
+    let (mut next, mut counts, mut answered_behind_a_count) = (0, 0, false);
     for line in notes {
         let note: Value = serde_json::from_str(line).expect("a log line is JSON");
         if note["event"] == "log_lines_dropped" {
@@ -227,6 +239,7 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
             assert_eq!(note["event"], "answered", "{line}");
             assert_eq!(note["request_id"], request_id(next), "{line}");
             next += 1;
+            answered_behind_a_count |= counts > 0;
         }
     }
     assert_eq!(
@@ -235,4 +248,55 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         "the lines and the counts cover every answer"
     );
     assert!(counts >= 1, "no line was dropped while nobody read the log");
+    // An `answered` line behind a count shows that the log went on recording answers after its overflow.
+    assert!(
+        answered_behind_a_count,
+        "the counts of dropped lines are followed by no answered line"
+    );
+}
+
+/// When the data directory is missing and standard error is a full pipe that nobody reads, the gateway answers Bind
+/// with `daemon_unreachable`.
+#[test]
+fn a_gateway_with_no_data_directory_answers_its_bind_behind_a_full_log() {
+    let (_unread_log, mut log) = std::io::pipe().expect("a pipe for standard error");
+    let flags = rustix::fs::fcntl_getfl(&log).expect("the pipe's flags");
+    rustix::fs::fcntl_setfl(&log, flags | rustix::fs::OFlags::NONBLOCK)
+        .expect("a writer that fails at once");
+    loop {
+        match log.write(&[0]) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+            Err(error) => panic!("the pipe does not fill: {error}"),
+        }
+    }
+    rustix::fs::fcntl_setfl(&log, flags).expect("a writer that waits");
+    let mut child = Command::new(BIN)
+        .arg("gateway")
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(log)
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut input = child.stdin.take().expect("standard input");
+    let output = child.stdout.take().expect("standard output");
+    let _gateway = Gateway(child);
+    let bind = json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": "ws-rootless",
+        "principal": "p-1", "host_session": "s-1", "sources": ["memory"], "operations": ["find"]}});
+    writeln!(input, "{bind}").expect("the Bind line");
+    let (sender, answers) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut answer = String::new();
+        let _ = BufReader::new(output).read_line(&mut answer);
+        let _ = sender.send(answer);
+    });
+    let answer = answers
+        .recv_timeout(WAIT)
+        .unwrap_or_else(|_| panic!("the Bind had no answer within {WAIT:?} behind a full log"));
+    let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
+    assert_eq!(
+        answer,
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
 }

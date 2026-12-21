@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4113-4120`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs:4203-4210`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:432`
 compare the domain selection to the filtered full read and show another
@@ -261,7 +261,7 @@ Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain
 Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:7368-7384`. Status unaudited.
+in-module `admission.rs:8240-8256`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -321,7 +321,7 @@ request with `object_ids` through `read_visible_page` (`read.rs:448`) and a
 request with none through `newest_page` (`read.rs:289`); `read_visible`
 (`read.rs:383`) and `read_visible_within` (`read.rs:435`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15249`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:1958`, `:7225`, and `:7414` construct
@@ -330,7 +330,7 @@ over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1149` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:39341` puts over-budget payloads through
+`crates/daemon/src/lib.rs:39342` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:329`, `:482-484`),
@@ -517,13 +517,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1614-1623`).
+(`checkout.rs:162-168`, `open.rs:1808-1817`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:622`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:795`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:570-598`, `:1669-1679`,
-`:1708-1737`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:241`, `open.rs:742-771`, `:1876-1886`,
+`:1915-1942`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -546,7 +546,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
-bootstrap page (`crates/daemon/src/claim_sources.rs:802`), run from the
+bootstrap page (`crates/daemon/src/claim_sources.rs:803`), run from the
 search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:596`).
 Tests call it at `crates/kernel/tests/kernel_slice.rs:1637-1775`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the
@@ -623,7 +623,7 @@ Reachability: explicit-config-only - as above.
 Status: active
 Exercised: yes - `shutdown_drains_an_in_flight_batch_and_a_panicking_job_releases_its_slot`
 (`source_capture_tests.rs:675`), `a_settled_report_counts_the_job_that_released_the_slot`
-(`source_capture.rs:1798`).
+(`source_capture.rs:1799`).
 Guarantee: the daemon holds one publication slot (`Semaphore::new(1)`,
 `source_capture.rs:269`); `into_job` takes it with `try_acquire_owned` or
 refuses as `RefusedQueueFull` without waiting (`:616-619`); the permit lives
@@ -804,7 +804,7 @@ Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
 `slice/write.rs:569-577`, `:627-666`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3369`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs:3572`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -864,7 +864,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3513`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs:3716`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 
@@ -895,7 +895,7 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:441-481`.
+Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:451-491`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:448-463+`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -913,7 +913,7 @@ joined the family after `3a3b916b7`: it reads the Kernel alone and has no
 `disabled` terminal (`host-wire-protocol.md:855`); this record does not
 cover it.
 Open questions:
-- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:487`, `:493-496`) but the doc at
+- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:497`, `:503-506`) but the doc at
   `host-wire-protocol.md:829` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 

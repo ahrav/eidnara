@@ -110,15 +110,18 @@ pub struct Written {
     pub revision: u64,
 }
 
-/// Why a statement may not have been written.
+/// Why a statement may not have been written. `Refused` and `Rejected` speak of the call that answers them: that
+/// call wrote nothing. Where an earlier call of the same statement answered [`SeedError::Unknown`], that call's
+/// commit may still have taken effect, and a later `Refused` or `Rejected` does not settle it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
     /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
-    /// identity or the daemon connection refused; no commit was sent, so nothing was written.
+    /// identity or the daemon connection refused; this call sent no commit, so it wrote nothing.
     Refused(Refusal),
-    /// No commit was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes: nothing
-    /// was written. The variant also holds a request the host refused before dispatching it (`host.server_busy`,
-    /// `host.unknown_channel`): nothing was written, and a later call can pass. The words name the daemon's answer,
+    /// This call sent no commit, or the daemon answered `invalid` or `conflict`, which it decides before it writes:
+    /// the call wrote nothing. The variant also holds a request the host refused before dispatching it
+    /// (`host.server_busy`, `host.unknown_channel`): the call wrote nothing, and a later call can pass. The words
+    /// name the daemon's answer,
     /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent`. An
     /// `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
     /// served after its next start.
@@ -130,7 +133,7 @@ pub enum SeedError {
 
 impl fmt::Display for SeedError {
     /// The refusal word as the contract spells it, the daemon's words, or the client's code, with what each
-    /// tells the caller.
+    /// tells the caller. "nothing was written" is said of the call the error answers, as the variants say.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => {
@@ -348,7 +351,8 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
-/// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
+/// answers a commit and its replay, and each token's `object_id` a non-blank string, as every token the daemon makes
+/// holds one. It holds at least one token: every result the daemon can read names what it
 /// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
 /// `object_id`, the statement's memory, whether the receipt is a fresh commit's or a replay's: the daemon lists it
 /// for every write it makes and again in the replay of that write, so a receipt whose tokens name another memory,
@@ -357,14 +361,15 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
 /// `invalid` state is a rejection only where its reason is a non-empty string other than `internal` and the answer
-/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's word,
+/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's,
 /// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
-/// and then fail to read it, and so does every other answer.
+/// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
+/// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
 fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
-        Failure::NoEffect(code) => SeedError::Rejected(code),
-        Failure::Unknown(code) => SeedError::Unknown(code),
+        Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
+        Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
     let sequence = answer["receipt"]["commit_seq"].as_u64();
@@ -373,10 +378,12 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         && replayed.is_some()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
-            tokens
-                .iter()
-                .all(|token| token["known_as_of"].as_u64() == sequence)
-                && tokens.iter().any(|token| token["object_id"] == object_id)
+            tokens.iter().all(|token| {
+                token["known_as_of"].as_u64() == sequence
+                    && token["object_id"]
+                        .as_str()
+                        .is_some_and(|id| !id.trim().is_empty())
+            }) && tokens.iter().any(|token| token["object_id"] == object_id)
         });
     let folded = match &answer["merged"] {
         Value::Null => None,
@@ -395,13 +402,24 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>
         {
-            Err(SeedError::Rejected(format!("{kind}: {reason}")))
+            Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))))
         }
-        (Some("unavailable"), Some(reason)) => {
-            Err(SeedError::Unknown(format!("unavailable: {reason}")))
-        }
+        (Some("unavailable"), Some(reason)) => Err(SeedError::Unknown(format!(
+            "unavailable: {}",
+            worded(reason)
+        ))),
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
+}
+
+/// `text` where it is a word: at most 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
+/// which the daemon may have written free-form, is `reason_withheld`, so a seeding outcome prints none of it.
+fn worded(text: &str) -> String {
+    let word = text.len() <= 64
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
+    if word { text } else { "reason_withheld" }.to_owned()
 }
 
 #[cfg(test)]
@@ -519,6 +537,49 @@ mod tests {
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
             );
         }
+        // A reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word, for an
+        // `invalid` state as for a `conflict`.
+        for kind in ["conflict", "invalid"] {
+            for reason in [
+                "the store said no, try later".to_owned(),
+                "a".repeat(10_000),
+            ] {
+                let answer = json!({"state": {"kind": kind, "reason": reason}});
+                assert_eq!(
+                    outcome_of(Ok(answer)),
+                    Err(SeedError::Rejected(format!("{kind}: reason_withheld")))
+                );
+            }
+        }
+        // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of ASCII lower-case
+        // letters, digits, `_`, `.` and `-`.
+        let sentence = json!({"state": {"kind": "unavailable", "reason": "the store said no"}});
+        let unavailable = Err(SeedError::Unknown(
+            "unavailable: reason_withheld".to_owned(),
+        ));
+        assert_eq!(outcome_of(Ok(sentence)), unavailable);
+        for code in [
+            "é".to_owned(),
+            "٣".to_owned(),
+            "a b".to_owned(),
+            "Busy".to_owned(),
+            "a:b".to_owned(),
+            "a".repeat(65),
+        ] {
+            assert_eq!(
+                outcome_of(Err(Failure::Unknown(code.clone()))),
+                Err(SeedError::Unknown("reason_withheld".to_owned())),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            outcome_of(Err(Failure::NoEffect("a b".to_owned()))),
+            Err(SeedError::Rejected("reason_withheld".to_owned()))
+        );
+        for code in ["b".repeat(64), "e2-big".to_owned()] {
+            let kept = Err(SeedError::Rejected(code.clone()));
+            assert_eq!(outcome_of(Err(Failure::NoEffect(code))), kept);
+        }
         // A member that is null carries nothing.
         let nulls = json!({
             "state": {"kind": "conflict", "reason": "superseded"},
@@ -561,6 +622,34 @@ mod tests {
                 json!([{"object_id": "mem_b", "known_as_of": 7}]),
             ),
             committed(json!(true), json!([{"known_as_of": 7}])),
+            // Every token names a memory: one with no `object_id`, or with one that is no string, beside the token
+            // of the statement's memory is no answer the daemon makes, which a check of that one token alone takes.
+            committed(
+                json!(false),
+                json!([{"object_id": "mem_a", "known_as_of": 7}, {"known_as_of": 7}]),
+            ),
+            committed(
+                json!(true),
+                json!([
+                    {"object_id": 7, "known_as_of": 7},
+                    {"object_id": "mem_a", "known_as_of": 7},
+                ]),
+            ),
+            // An id that is empty or of white space alone names no memory, and the kernel refuses such an id.
+            committed(
+                json!(false),
+                json!([
+                    {"object_id": "mem_a", "known_as_of": 7},
+                    {"object_id": "", "known_as_of": 7},
+                ]),
+            ),
+            committed(
+                json!(true),
+                json!([
+                    {"object_id": "  ", "known_as_of": 7},
+                    {"object_id": "mem_a", "known_as_of": 7},
+                ]),
+            ),
             // A receipt with no sequence shows no commit, also where no `known_as_of` stands beside it.
             json!({
                 "state": {"kind": "available"},

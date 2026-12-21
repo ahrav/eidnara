@@ -4,7 +4,7 @@
 //! and the crates that depend on the internal client.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
@@ -37,10 +37,11 @@ fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
         .expect("eidnara-host gateway exits")
 }
 
-/// The marker file that lets the seeding mode act, in the fixture's managed directory.
-fn place_marker(daemon: &Daemon) {
+/// `place_marker` enables seeding in the fixture's managed directory and returns its path.
+pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
     let managed = daemon.fixture.root().join("eidnara");
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
+    managed
 }
 
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
@@ -332,7 +333,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unflagged = run(root, &[&statement], b"");
     assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
     assert!(unflagged.stdout.is_empty());
-    assert!(!String::from_utf8_lossy(&unflagged.stderr).contains("amber"));
+    quiet(&unflagged);
     let rootless = Command::new(BIN)
         .args(["gateway", "--seed", &statement])
         .env_clear()
@@ -351,6 +352,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let absent =
         |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
     assert!(absent(&unmarked), "{unmarked:?}");
+    quiet(&unmarked);
     assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let marker = root.join("eidnara").join("portable-seeding.marker");
     let target = root.join("a-regular-file");
@@ -359,6 +361,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
     assert!(absent(&linked), "{linked:?}");
+    quiet(&linked);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
 
@@ -460,7 +463,10 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
     let stderr = String::from_utf8_lossy(&unprinted.stderr);
     assert!(stderr.contains("the statement was written"), "{stderr}");
-    assert!(!stderr.contains("kestrel"), "{stderr}");
+    assert!(
+        !stderr.contains("kestrel") && !stderr.contains(workspace),
+        "{stderr}"
+    );
     assert!(daemon.tip().await > before, "the statement wrote");
 
     let second = seeded(&daemon, &put(workspace, "second", "amber lamp notes")).await;
@@ -678,7 +684,8 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
 }
 
 /// K9: with no data root, and with a data root that no daemon runs under, the process starts no daemon: Bind
-/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty.
+/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty. With
+/// no data root, the first line of its log is the notice that says so.
 #[test]
 fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let root = tempfile::tempdir().expect("a data root");
@@ -701,7 +708,9 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
         assert_eq!(answer, unreachable);
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let notice = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
         assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
+        assert_eq!(stderr.lines().next() == Some(notice), rootless, "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
         .expect("the data root")
@@ -745,23 +754,45 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     assert_eq!(output.status.code(), Some(3), "{output:?}");
 
     // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
-    // start, and the seeding mode's status for it is 1.
-    for (args, status) in [(&[][..], 3), (&["--seed", &put("ws-starved", "n", "s")], 1)] {
+    // start, and the seeding mode's status for it is 1. Each mode prints that reason as its one line, also the
+    // serving mode with no data root: the notice of a missing data directory is a line of the log, which did not
+    // start. The runtime library's panic text stands beside it. The shell unsets `HOME`, so a shell that exports one
+    // into the cleared environment gives the row with no data root none.
+    for (args, data_root, status) in [
+        (&[][..], Some(root.path()), 3),
+        (&[], None, 3),
+        (
+            &["--seed", &put("ws-starved", "n", "s")],
+            Some(root.path()),
+            1,
+        ),
+    ] {
         let output = Command::new("/bin/sh")
-            .args(["-c", "ulimit -n 6; exec \"$0\" gateway \"$@\"", BIN])
+            .args([
+                "-c",
+                "unset HOME; ulimit -n 6; exec \"$0\" gateway \"$@\"",
+                BIN,
+            ])
             .args(args)
             .env_clear()
-            .env("XDG_DATA_HOME", root.path())
+            .envs(data_root.map(|root| ("XDG_DATA_HOME", root)))
             .stdin(Stdio::null())
             .output()
             .expect("a shell runs eidnara-host gateway");
         assert_eq!(output.status.code(), Some(status), "{output:?}");
         assert!(output.stdout.is_empty(), "{output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("runtime construction failed"), "{stderr}");
+        let own: Vec<&str> = stderr
+            .lines()
+            .filter(|line| line.starts_with("eidnara-host"))
+            .collect();
+        let reason = "eidnara-host gateway: tokio runtime construction failed";
+        assert_eq!(own, [reason], "{stderr}");
+        assert!(!stderr.contains("ws-starved"), "{stderr}");
+        assert!(!stderr.contains("no data directory"), "{stderr}");
     }
     // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
-    // with the panic's status and answers no state of its own.
+    // with the panic's status and its text on standard error, and answers no state of its own.
     let output = Command::new("/bin/sh")
         .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
         .env_clear()
@@ -771,6 +802,9 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         .expect("a shell runs eidnara-host stop");
     assert_eq!(output.status.code(), Some(101), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let in_the_runtime = stderr.contains("tokio-") && stderr.contains("Too many open files");
+    assert!(stderr.contains("panicked") && in_the_runtime, "{stderr}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
@@ -820,6 +854,17 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     };
     let naming = |setup_socket: &Path| naming_at(&connection_file, setup_socket);
     assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
+    // A refusal met ahead of the dial other than a failed connect keeps its own word: a directory that does not
+    // resolve, with the marker in place and no publication, is `directory_unresolved`.
+    let unresolved = json!({"workspace": "ws-gate", "directory": root.path().join("absent"),
+        "existing_project": true, "write": {"put": {"name": "n", "memory": text("s")}}});
+    let unresolved = portable_gateway::SeedLine::parse(&unresolved.to_string()).unwrap();
+    assert_eq!(
+        unresolved.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DirectoryUnresolved
+        ))
+    );
     publish(&connection_file, b"{");
     assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
     naming(&other.path().join("setup.sock"));
@@ -870,7 +915,7 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
 #[tokio::test]
 async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon() {
     let (marked, other) = (Daemon::start().await, Daemon::start().await);
-    place_marker(&marked);
+    let managed = place_marker(&marked);
     let (tip, other_tip) = (marked.tip().await, other.tip().await);
     let publication = marked.fixture.connection_file();
     let own = std::fs::read(&publication).expect("the marked root's publication");
@@ -879,7 +924,6 @@ async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neith
         portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
             std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
         });
-    let managed = marked.fixture.root().join("eidnara");
     let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "swapped")).unwrap();
     assert_eq!(
         statement.seed(&config, &managed).await,
@@ -908,7 +952,7 @@ async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neith
 #[tokio::test]
 async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     let (marked, other) = (Daemon::start().await, Daemon::start().await);
-    place_marker(&marked);
+    let managed = place_marker(&marked);
     let (tip, other_tip) = (marked.tip().await, other.tip().await);
     let publication = marked.fixture.connection_file();
     let own = std::fs::read(&publication).expect("the marked root's publication");
@@ -921,7 +965,6 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
                 std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
             }
         });
-    let managed = marked.fixture.root().join("eidnara");
     let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
     let written = statement.seed(&config, &managed).await;
     // The positive control: the swap behind the judgment ran, so the file names the other daemon.

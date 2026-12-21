@@ -2750,7 +2750,11 @@ struct ProseLayout {
     /// The inline code spans that lie in `paragraphs`.
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
-    /// their fence and tag lines, and the lines that are one tag element.
+    /// their fence and tag lines (a fence or a tag line no line closes runs
+    /// to the message's end), the runs from the first `<` at which a line
+    /// opens like a tag ([`opening_like`]) for a name a later line closes
+    /// through the last line closing a name the line opens so, each closing
+    /// tag line outside every block, and the lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
     /// ending, or the message's length when every line is readable.
@@ -2918,9 +2922,8 @@ pub(super) fn states_whole_statements(
 
 /// Whether every occurrence of `quote` in the message is text the user
 /// wrote into it as prose: the quotation holds a letter or digit, and each
-/// occurrence lies outside the blocks a program or a paste fills (a fenced
-/// block, a block between a tag line and its closing tag line, a line
-/// that is one tag element), on lines the parser can read. This is the
+/// occurrence lies outside the blocks a program or a paste fills (the runs
+/// `ProseLayout::filled` lists), on lines the parser can read. This is the
 /// grounding of a statement a statement reading judged to stand alone
 /// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
 /// and whether they need more of the message is the reading's judgement,
@@ -3750,16 +3753,55 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
     }
     let mut excluded = vec![false; lines.len()];
+    // A line outside every fence and tag pair that opens like a tag for a
+    // name ([`opening_like`]) a later line closes, and is no tag line, opens
+    // a block from its first such `<` through the last line closing a name
+    // the line opens like that; text ahead of the `<` on a line that no
+    // earlier block covers and that is no tag element is not filled
+    // (`opened_at`). The reading goes on inside such a block line by
+    // line, so a fence or a block that starts inside it runs to its own end.
+    // `opened_to` is one past the last line these blocks left out: they fill
+    // only lines past it, each at most once, and one that ends inside an
+    // earlier one fills nothing. A wrapper joined behind a fence's opening
+    // run, or inside the fence behind a run that would close it standing
+    // alone, opens its block the same way, and the fence runs to its own
+    // closing line all the same.
+    let wrapper = |index: usize| {
+        let mut opens = opening_like(lines[index].1).filter_map(|(at, name)| {
+            Some((
+                at,
+                last_closer
+                    .get(name)
+                    .copied()
+                    .filter(|&closer| closer > index)?,
+            ))
+        });
+        let (at, closer) = opens.next()?;
+        Some((at, opens.fold(closer, |end, (_, closer)| end.max(closer))))
+    };
+    let mut opened_to = 0;
+    let mut opened_at = vec![0; lines.len()];
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].1.trim();
         let block_end = if let Some(fence) = fence_opener(line) {
-            (index + 1..lines.len())
-                .find(|&next| {
-                    let next = lines[next].1.trim();
-                    next.len() >= fence.len() && next.chars().all(|ch| fence.starts_with(ch))
-                })
-                .unwrap_or(lines.len() - 1)
+            let closes = |run: &str| {
+                let run = run.trim();
+                run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
+            };
+            let end = (index + 1..lines.len())
+                .find(|&next| closes(lines[next].1))
+                .unwrap_or(lines.len() - 1);
+            for at in index..=end {
+                if let Some((ahead, closer)) = wrapper(at)
+                    && (at == index || closes(&lines[at].1[..ahead]))
+                    && closer >= opened_to
+                {
+                    excluded[at.max(opened_to)..=closer].fill(true);
+                    opened_to = closer + 1;
+                }
+            }
+            end
         } else if let Some((name, false)) = tag_name(line) {
             last_closer
                 .get(name)
@@ -3768,6 +3810,16 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
                 .unwrap_or(lines.len() - 1)
         } else if tag_name(line).is_some() {
             index
+        } else if let Some((at, closer)) = wrapper(index) {
+            if opened_to <= index && !is_tag_element(lines[index].1) {
+                opened_at[index] = at;
+            }
+            if closer >= opened_to {
+                excluded[index.max(opened_to)..=closer].fill(true);
+                opened_to = closer + 1;
+            }
+            index += 1;
+            continue;
         } else {
             index += 1;
             continue;
@@ -3782,9 +3834,10 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
         let end = lines.get(index + 1).map_or(text.len(), |next| next.0);
         debug_assert!(at + line.len() <= end);
+        let start = at + opened_at[index];
         match filled.last_mut() {
-            Some(last) if last.1 == at => last.1 = end,
-            _ => filled.push((at, end)),
+            Some(last) if last.1 == start => last.1 = end,
+            _ => filled.push((start, end)),
         }
     }
     let mut blocks = Vec::new();
@@ -3820,7 +3873,22 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
-        let unclosed = inline_code_spans(text, range, &mut code_spans);
+        let mut unclosed = inline_code_spans(text, range, &mut code_spans);
+        // A joined line directly below keeps the text ahead of its `<` the
+        // user's. That text is read only for a run of backticks that closes
+        // the span this block left open; a backtick there opens no span.
+        if unclosed
+            && let Some(&ahead) = opened_at.get(index).filter(|&&ahead| ahead > 0)
+            && let Some(&(open, _)) = code_spans.last()
+        {
+            let run = text[open..]
+                .bytes()
+                .take_while(|&byte| byte == b'`')
+                .count();
+            unclosed = !lines[index].1[..ahead]
+                .split(|ch| ch != '`')
+                .any(|ticks| ticks.len() == run);
+        }
         let structured = bordered
             || block.iter().any(|(_, line)| {
                 let start = line.trim_start();
@@ -3985,6 +4053,10 @@ fn is_tag_element(line: &str) -> bool {
         )
 }
 
+/// A tag line: after its edge whitespace, `<` or `</`, a tag name, then
+/// nothing or whitespace and text up to its last `>`, which hold no other
+/// `<` or `>`, also inside quotes, and end in no `/`. Returns its name and
+/// whether it closes.
 fn tag_name(line: &str) -> Option<(&str, bool)> {
     let inner = line.trim().strip_prefix('<')?.strip_suffix('>')?;
     let (inner, closing) = match inner.strip_prefix('/') {
@@ -3992,13 +4064,31 @@ fn tag_name(line: &str) -> Option<(&str, bool)> {
         None => (inner, false),
     };
     let name = inner.split(char::is_whitespace).next()?;
-    let valid = name.starts_with(|ch: char| ch.is_ascii_alphabetic())
-        && name
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "-_:.".contains(ch))
-        && !inner.ends_with('/')
-        && !inner.contains(['<', '>']);
+    let valid = is_tag_name(name) && !inner.ends_with('/') && !inner.contains(['<', '>']);
     valid.then_some((name, closing))
+}
+
+/// Where a line opens like a tag, and the name it opens: at each `<` that a
+/// tag name and whitespace or `>` follow, in order. The name alone decides,
+/// whatever attribute or quoting follows it, so a wrapper's line opens its
+/// block whatever a path in it holds, also where the wrapper stands at the
+/// end of a line of other text.
+fn opening_like(line: &str) -> impl Iterator<Item = (usize, &str)> {
+    line.match_indices('<').filter_map(|(at, _)| {
+        let rest = &line[at + 1..];
+        let end = rest.find(|ch| !in_tag_name(ch)).unwrap_or(rest.len());
+        let next = rest[end..].starts_with(|ch: char| ch.is_whitespace() || ch == '>');
+        (next && is_tag_name(&rest[..end])).then_some((at, &rest[..end]))
+    })
+}
+
+/// An ASCII letter, then ASCII letters, digits, `-`, `_`, `:` or `.`.
+fn is_tag_name(name: &str) -> bool {
+    name.starts_with(|ch: char| ch.is_ascii_alphabetic()) && name.chars().all(in_tag_name)
+}
+
+fn in_tag_name(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || "-_:.".contains(ch)
 }
 
 /// Whether a sentence starts where `quote` does, given the paragraph's text
@@ -7733,6 +7823,97 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
+            // A line in a wrapped file's text that ends in a colon or holds
+            // an unclosed code span leads in
+            // no paragraph behind the block, whatever the file's path holds.
+            (
+                "<file name=\"/work/notes.md\">\nThe steps are:\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            (
+                "<file name=\"/work/notes>old.md\">\nThe steps are:\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            (
+                "<file name=\"/work/notes>old.md\">\nRun `cargo\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            // A `<` in the user's sentence that no later line closes leaves
+            // the sentence whole.
+            (
+                "Keep a Vec<String> of the rows.\n\nShip on Tuesdays.",
+                "Keep a Vec<String> of the rows.",
+                true,
+            ),
+            // A backtick ahead of a joined wrapper's `<` closes the span the
+            // line above opens, and with none there the span stays unclosed.
+            (
+                "Run `cargo\ntest`<file name=\"/work/a.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            (
+                "Run `cargo\ntest<file name=\"/work/a.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                false,
+            ),
+            // The text ahead of a joined wrapper's `<` is no plain prose,
+            // though it may ground a statement judged to stand alone.
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
+                "Apply the fix.",
+                false,
+            ),
+            // A backtick behind a joined wrapper's `<`, in its path, closes
+            // no span of the paragraph above, and the joined line borders
+            // the paragraph directly above it.
+            (
+                "Run `cargo\ntest<file name=\"/work/a`b.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                false,
+            ),
+            (
+                "Keep logs for 30 days.\nApply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
+                "Keep logs for 30 days.",
+                false,
+            ),
+            // A backtick ahead of a joined wrapper's `<` opens no span: the
+            // paragraph behind the block is plain prose where the paragraph
+            // above the joined line leaves no span open, and where a backtick
+            // follows the one closing the span it left open.
+            (
+                "Note.\n`word<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "Run `cargo\ntest` and `x<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            // A run of another length ahead of the `<` closes no span.
+            (
+                "Run `cargo\ntest`` now<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A wrapper joined behind a fence's opening run, or inside the
+            // fence behind a run that would close it standing alone, opens
+            // its block: a sentence of the file behind a fence line of the
+            // file is no plain prose.
+            (
+                "```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
             (
                 "We should never\nuse force push on main.",
                 "use force push on main.",
@@ -15350,6 +15531,339 @@ mod tests {
                 "Squash first.",
                 true,
             ),
+            // A line that opens like a tag, whatever its path holds, opens
+            // a block through the last line closing a name it opens: a valid
+            // opening line of that name inside the block moves the block's
+            // start to no later line, and a second such line starts none.
+            (
+                "<file name=\"a>b.md\">\nAlways rebase before merging.\n<file name=\"c.md\">\nSquash first.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<file name=\"a>b.md\">\nAlways rebase before merging.\n<file name=\"c<d.md\">\nSquash first.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A closing line outside every block leaves out itself alone,
+            // and an opening-like line no later line closes is prose.
+            (
+                "Always rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<T extends Base> is the bound of every repository type.\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            // The block ends at its last closing line, and a fence that
+            // opens inside it runs to its own end.
+            (
+                "<file name=\"a>b.md\">\nSquash first.\n</file>\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<file name=\"a>b.md\">\n```\nSquash first.\n</file>\nAlways rebase before merging.\n```\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The block runs through the last line closing a name its line
+            // opens, of any tag name, in a line feed's path as well; it starts
+            // at its own line, and a block of another name that opens inside
+            // it runs to its own end.
+            (
+                "<file name=\"a>b.md\">\n</file>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<paste src=\"a>b\">\nAlways rebase before merging.\n</paste>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Always rebase before merging.\n<file name=\"a>b.md\">\nSquash first.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<file name=\"a>b.md\">\n<note x=\"1>2\">\n</file>\nAlways rebase before merging.\n</note>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A closing line of another name, or of the name in another
+            // letter case, ends no block, a valid tag
+            // pair is passed over whole, and a line inside a fence opens
+            // nothing.
+            (
+                "<T extends Base> is the bound.\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<T extends Base> is the bound.\nAlways rebase before merging.\n</t>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<note>\n```\n</note>\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "```\n<file name=\"a>b.md\">\n```\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            // Pi joins a file's block to piped input with nothing between,
+            // so the opening tag ends a line of the user's: the block starts
+            // at the line's first `<` that opens like a tag for a name a later
+            // line closes, and the text ahead of it stays outside the block.
+            // Such a `<` that no later line closes opens nothing, and one that
+            // a later line of the user's closes opens a block through that
+            // line.
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Keep a Vec<String> of the rows.\nAlways rebase before merging.",
+                "Keep a Vec<String> of the rows.",
+                true,
+            ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "Wrap the notes in",
+                true,
+            ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "tags.",
+                false,
+            ),
+            // The first `<` whose name a later line closes opens the block,
+            // through the last line closing a name the line opens, and only
+            // a line no earlier block covers keeps the text ahead of it.
+            (
+                "Keep a Vec<String> of the rows.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Loop while i<n; then stop.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Wrap <note> and <b>x.\nAlways rebase before merging.\n</b>\nSquash first.\n</note>\nok go",
+                "Squash first.",
+                false,
+            ),
+            (
+                "Why Vec<String>?<file name=\"/work/a.md\">\nSquash first.\n</String>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "  Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "<file name=\"a>b.md\">\nSquash first.<note>\n</file>\nok go\n</note>\nok go",
+                "Squash first.",
+                false,
+            ),
+            // A line that is one tag element is filled from its first byte,
+            // whichever `<` on it opens a block.
+            (
+                "<note>Always rebase before merging. <b>x</note>\nok\n</b>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>Always rebase before merging. <b>x</note>\nSquash first.\n</b>\nok go",
+                "Squash first.",
+                false,
+            ),
+            // The block starts at the first `<` whose name a later line
+            // closes, not at an earlier `<` no line closes and not at a later
+            // one, and a name a character other than whitespace or `>`
+            // follows opens nothing, whatever line closes it.
+            (
+                "Use <note> as a label.<b>Preview\n</b>\n</note>\nok go",
+                "as a label.",
+                false,
+            ),
+            (
+                "Use <note> as a label.<b>Preview\n</b>\nok go",
+                "as a label.",
+                true,
+            ),
+            (
+                "Compare x<y; keep logs.\n</y>\nok go",
+                "Compare x<y; keep logs.",
+                true,
+            ),
+            // A tab behind the name opens like a tag as a space does, also
+            // behind the line's leading whitespace, and the line's end
+            // behind the name does not.
+            (
+                "<file\tname=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "  <file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Loop while i<n\nAlways rebase before merging.\n</n>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            // A wrapper joined behind piped text opens its block whatever
+            // its path holds, and the text ahead of it stays the user's.
+            (
+                "Apply the fix.<file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Apply the fix.<file name=\"a<b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a<b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Apply the fix.<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            // The text ahead of a joined wrapper's `<` stays the user's
+            // directly below a line left out, and it ends at the byte of the
+            // `<` where it holds letters of more than one byte.
+            (
+                "```\nexport failed\n```\nApply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Größe prüfen.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Größe prüfen.",
+                true,
+            ),
+            // A `<` behind an unclosed quotation mark or backtick on its
+            // line opens like a tag all the same, and so does a name that
+            // words follow and no attribute.
+            (
+                "Use the 5\" drive.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Run `cargo test<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<file handling> is slow.\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A tag name may hold `:`, `.` and `_`, on a tag line and on a
+            // line that opens like one, and starts with no digit; a line that
+            // ends in `/>` is no tag line.
+            ("<ctx:item.v2>\nUse blue labels.", "Use blue labels.", false),
+            (
+                "<ctx:item.v2 src=\"a>b\">\nUse blue labels.\n</ctx:item.v2>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            (
+                "<tool_output src=\"a>b\">\nUse blue labels.\n</tool_output>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            ("<3>\nUse blue labels.", "Use blue labels.", true),
+            ("<br />\nUse blue labels.", "Use blue labels.", true),
+            // A tag line's name ends at a tab as at a space, and a closing
+            // line behind leading whitespace closes its name. A closing line
+            // directly below a wrapper's line ends its block, and the
+            // wrapper's `<` is the block's first byte.
+            ("<note\tx>\nUse blue labels.", "Use blue labels.", false),
+            (
+                "<file name=\"a>b.md\">\nUse blue labels.\n  </file>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            ("<file name=\"a>b.md\">\n</file>\nok go", "b.md", false),
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nUse blue labels.\n</file>\nok go",
+                "Apply the fix.<",
+                false,
+            ),
+            // Pi's one-line image form opens like a tag, so a closing line
+            // of its name below it, the user's own as well, leaves out what
+            // stands between.
+            (
+                "<file name=\"/work/a.png\"></file>\n\nKeep local logs.\n\n</file>\nok go",
+                "Keep local logs.",
+                false,
+            ),
+            // A wrapper joined behind a fence's opening run opens its block
+            // beside the fence, and so does one joined inside the fence
+            // behind a run that would close it standing alone: a sentence
+            // of the file behind a fence line of the file is the file's.
+            (
+                "```<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A run longer than the opener's would close the fence as well.
+            (
+                "See the log.\n```\nexport failed\n````<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15370,6 +15884,113 @@ mod tests {
                 expected || sentence,
                 "{text:?} {quote:?}"
             );
+        }
+    }
+
+    /// Every line the gate left out before opening-like lines opened blocks
+    /// it still leaves out, in each message of up to four lines drawn from
+    /// wrapper, tag, tag element, fence, and prose lines and a wrapper behind
+    /// prose or a fence's opening run on its line, and a message that
+    /// holds no opening-like line that is no tag line is read as before. The
+    /// lines left out before are found by the earlier rule, written out
+    /// here: a fence or a tag line opens a block, a closing tag line outside
+    /// a block leaves out itself, the reading goes on behind each block, and
+    /// a line that is one tag element is left out as well. Paragraphs are
+    /// not compared: prose that a line inside a wrapped file left out before
+    /// is read now.
+    #[test]
+    fn an_opening_like_line_leaves_out_no_line_less_than_before() {
+        fn left_out_before(lines: &[&str]) -> Vec<bool> {
+            let mut last_closer = HashMap::new();
+            for (index, line) in lines.iter().enumerate() {
+                if let Some((name, true)) = tag_name(line) {
+                    last_closer.insert(name, index);
+                }
+            }
+            let mut left_out = vec![false; lines.len()];
+            let mut index = 0;
+            while index < lines.len() {
+                let line = lines[index].trim();
+                let end = if let Some(fence) = fence_opener(line) {
+                    (index + 1..lines.len())
+                        .find(|&next| {
+                            let next = lines[next].trim();
+                            next.len() >= fence.len()
+                                && next.chars().all(|ch| fence.starts_with(ch))
+                        })
+                        .unwrap_or(lines.len() - 1)
+                } else if let Some((name, false)) = tag_name(line) {
+                    last_closer
+                        .get(name)
+                        .copied()
+                        .filter(|&closer| closer > index)
+                        .unwrap_or(lines.len() - 1)
+                } else if tag_name(line).is_some() {
+                    index
+                } else {
+                    index += 1;
+                    continue;
+                };
+                left_out[index..=end].fill(true);
+                index = end + 1;
+            }
+            left_out
+        }
+        let alphabet = [
+            "<file name=\"a>b\">",
+            "<file name=\"c\">",
+            "</file>",
+            "<note>",
+            "</note>",
+            "```",
+            "<T extends Base> is the bound.",
+            "<note x=\"a>b\">",
+            "<note>x</note>",
+            "Squash first.<file name=\"a>b\">",
+            "Vec<String> x.<file name=\"a>b\">",
+            "```<file name=\"a>b\">",
+            "<note>x <file name=\"a>b\"></note>",
+            "Squash first.",
+            "",
+        ];
+        let mut messages: Vec<Vec<&str>> = vec![Vec::new()];
+        for _ in 0..4 {
+            let longer: Vec<Vec<&str>> = messages
+                .iter()
+                .filter(|lines| lines.len() == messages.last().unwrap().len())
+                .flat_map(|lines| {
+                    alphabet.iter().map(move |line| {
+                        let mut lines = lines.clone();
+                        lines.push(line);
+                        lines
+                    })
+                })
+                .collect();
+            messages.extend(longer);
+        }
+        for lines in messages.iter().filter(|lines| !lines.is_empty()) {
+            let text = lines.join("\n");
+            let prose = Prose::of(&text);
+            let filled = &prose.layout().filled;
+            let opens = lines
+                .iter()
+                .any(|line| line.contains('<') && tag_name(line).is_none());
+            let mut at = 0;
+            for (line, before) in lines.iter().zip(left_out_before(lines)) {
+                // A message's last line feed ends its last line and opens
+                // none.
+                if at == text.len() {
+                    break;
+                }
+                let before = before || is_tag_element(line);
+                let now = filled.iter().any(|&(first, last)| first <= at && at < last);
+                assert!(!before || now, "{text:?}: the line at {at} is read now");
+                assert!(
+                    opens || before == now,
+                    "{text:?}: the line at {at} is read otherwise than before"
+                );
+                at += line.len() + 1;
+            }
         }
     }
 

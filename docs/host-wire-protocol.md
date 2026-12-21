@@ -1746,7 +1746,7 @@ the daemon retaining the exact bytes of user and completed assistant message
 text, tool outputs, tool errors, and the configured repository documents a
 pass reads for its prompt block, as Kernel source descriptors, published by
 a background supervisor after the transform response settles and reported
-through `metrics.source_capture`. Source capture runs only when
+through `metrics.source_capture`. Of an OpenCode message's text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise: where one of them holds, under the key `eidnara-typed` of its `metadata`, `false` or a string that begins with a slash followed by a character that is not white space as JavaScript's `\s` reads it (any other value is no record), each text block capture retains of that message is admitted as untrusted repository text, which no memory review reads as the user's, and a block published before the daemon read the record keeps the class it was admitted under. Source capture runs only when
 `source_capture.enabled` and `memory.enabled` both permit it, and a session
 marked `is_subagent` never captures. The configured repository documents are
 the user-only `project_docs.files` list (default `["ARCHITECTURE.md",
@@ -1778,12 +1778,27 @@ propose, and each names the user for words several of them quote; and the quotat
 sentences of a plain-prose paragraph, or is a quotation a statement reading
 or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
 digit, and every occurrence of it in the message lies outside every code
-fence, every block from a line holding only a markup tag through the last
-line closing that tag, every closing tag line outside such a block, and
+fence, every block from a line holding only a markup tag (a tag line: after
+its edge whitespace, `<` or `</`, a tag name, then nothing or whitespace and
+text up to its last `>`, which hold no other `<` or `>`, also inside quotes,
+and end in no `/`) through the last
+line closing that tag, every block from any other line outside a fence and
+a tag pair that opens like a markup tag (at its first `<` that a tag name,
+which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or
+`.`, and whitespace or `>` follow on that line and whose name a line below closes,
+whatever follows them; the text ahead of that `<` on its line stays outside
+the block) through the last line below it closing a name the line opens like
+that, whose own lines
+are still read so that a fence or a block opening inside it runs to its own
+end, such a block also from a fence's opening line and from a line inside a
+fence whose text ahead of that `<` is only a run that would close the fence
+on a line of its own (a file's tag joined behind text that ends in a fence;
+the fence still runs to its own closing line), every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message. A line is one markup element when its first tag and its last
+the message; a line that only opens like a tag, with no line closing any name
+it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
 whole sentence is the user's statement whichever request named it. A
@@ -1802,15 +1817,22 @@ number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
 (closed by a run of the opener's character at least as long), each block a
-line holding only a markup tag opens through the last line closing that tag
-(such as `<context_researcher-augmentation>`), every paragraph holding a list
+tag line opens through the last line closing that tag (such as
+`<context_researcher-augmentation>`), each block a line opening like a tag
+opens (above), with that whole line, through the last line below it closing
+a name the line opens like that (such as
+`<file name="PATH">` whatever the path holds), every paragraph holding a list
 item (a line whose first word is a bullet, one character that is no letter
 or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric
 letters of any script closed by `.` or `)` or wrapped in parentheses, or one
 letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three spaces), or a line
 ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph
-after such a line, every paragraph after one that holds an unclosed inline code span, and
-every paragraph that a fence or tag line borders without a blank
+after such a line, every paragraph after one that holds an unclosed inline code span (a line
+these blocks leave out is no such line and holds no such span, though a
+backtick ahead of the `<` of a line opening like a tag closes a span of the
+paragraph above it), and
+every paragraph that a line these blocks leave out or a closing tag line
+outside them borders without a blank
 line. An inline code span runs from a run of backticks through the next run
 of the same length in its paragraph; an odd number of backslashes directly
 before an opening run makes its first backtick literal text, and an opening
@@ -3504,8 +3526,8 @@ request order, so a repeated id is answered at each of its positions. For the
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, and behind `head_live` the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
-| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, with the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No `absent` entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. An id of the bound project whose chain steps outside it answers `absent` only where its walks run, and those walks spend the row total, below, which a foreign or unwritten id leaves whole: where its walks pass the row total, and behind an entry that passes the row total or the byte cap, it answers `unresolved`, as every id of the project does. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
 `head_id` is the object that the supersession links from the named id lead to
@@ -3513,8 +3535,8 @@ and that has no link of its own, `head_revision` its `source_revision`, and
 `head_live` whether no commit has invalidated it: a retired head resolves with
 `head_live: false`. Whether a read surface serves the head is `kernel.read`'s
 to answer: an entry resolves for a hidden head as for a served one, and
-`caution`, below, names a caution only for a head the explicit-search surface
-serves with a label. `first_id` is where the walk back from the named id ends: it steps
+`caution`, below, names a head's caution as stated there. `first_id` is where
+the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
 object into it. So an object and the successor that alone corrected it resolve
 to the same entry, an object made by merging several is a first id of its own,
@@ -3524,16 +3546,20 @@ walk from the head ends, and differs from `first_id` only where the way to the
 head crosses such a merge or fold. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
 
-`caution` is `inferred`, `outdated` or `disputed`: the caution of a live head
-that the explicit-search surface serves with a label, read at the state the
-walks read. It is `disputed` where the head's own latest admission holds the
-head disputed, `outdated` where it holds it stale, and `inferred` otherwise. A
-head the surface serves with no label, a head it hides and a head that is not
-live carry no `caution` member, so its absence does not tell a hidden head
-from one served with no label. `disputed` is also answered where the route
-cannot read the caution: for a head whose id the redactor flags as a secret,
-and for a labeled head whose own admission the build cannot interpret. `caution` is
-a member of the resolved entry and its bytes count toward the reply's byte cap
+`caution` is `inferred`, `outdated` or `disputed`, read at the state the walks
+read, in the order the next sentences give. A head that is not live carries no
+`caution` member. The route reads the explicit-search surface by the head's id,
+and that read names no id the redactor flags as a secret: a live head whose id
+the redactor flags carries `disputed`, whatever `kernel.read` serves for it,
+and any other live head that read gives no row for carries no member. A head
+the surface serves with no label and a head it hides carry no member, so its
+absence does not tell a hidden head from one served with no label. A head it
+serves with a label carries `disputed` where the loader refuses the head's own
+latest admission under another policy revision or a class word this build does
+not know, whatever disposition that admission stores; else `disputed` where
+that admission holds the head disputed, `outdated` where it holds it stale,
+and `inferred` otherwise. `caution` is a
+member of the resolved entry and its bytes count toward the reply's byte cap
 below, so at the cutoff an entry with a caution can answer `unresolved` where
 the same entry without one fits.
 
@@ -3546,9 +3572,15 @@ The entry that passes either bound, and each later id of the bound project,
 answers `unresolved`; a later id that fails its scope test, as `never-written`
 above, still answers `absent`, since each id's scope test comes before its
 walks. A repeated id spends the bounds at each position: above, the second
-`chain-l-1025` meets a spent row total. A Kernel read that fails on any id
-fails the request: the answer is that failure's state alone, with no `chains`
-member.
+`chain-l-1025` meets a spent row total. The caution's reads stand outside the
+row total: at most two reads by the head's id for each entry whose walks reach
+their ends, the entry that passes the byte cap among them, which then answers
+`unresolved`. Where the loader refuses a labeled head's own latest admission
+under another policy revision or a class word this build does not know, the
+entry carries `disputed`, above, and the request goes on. Every other Kernel
+read that fails, on any id, fails the request, a stored value of that
+admission that does not decode among them: the answer is that failure's state
+alone, with no `chains` member.
 
 ## 8. Host and handler lifecycle
 

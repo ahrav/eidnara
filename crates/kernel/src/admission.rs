@@ -7498,24 +7498,20 @@ mod tests {
         assert!(!by_commits("one"));
     }
 
-    /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
-    /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
-    /// decisions of another project, four a commit, and one observation of it each. For the read by commits it also counts the rule's choice
-    /// for the first chunk of a page, and requires that the rule picks the commits; the rule's choice for the other
-    /// project's chunk of four is required to follow that project's decisions and observations, as counted here.
-    fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
-        // The first chunk of a `kernel.read` page asks for 8,193 rows.
-        const MAX_CHUNK_ROWS: usize = 8193;
-        let directory = tempfile::tempdir().unwrap();
-        let store = KernelStore::open(directory.path()).unwrap();
-        let intent = |key: &str| crate::CommitIntent {
+    /// The commit intent of the scoped chunk tests under `key`.
+    fn scoped_chunk_intent(key: &str) -> crate::CommitIntent {
+        crate::CommitIntent {
             producer: "scoped-chunk-test".to_string(),
             operation_key: key.to_string(),
             request_digest: "b".repeat(64),
             actor: "test".to_string(),
             cause: "proof".to_string(),
-        };
-        let scope = |project: &str| crate::ScopeSpec {
+        }
+    }
+
+    /// The scope `scope-<project>` of the memory domain, with the one project term `project`.
+    fn project_scope(project: &str) -> crate::ScopeSpec {
+        crate::ScopeSpec {
             scope_id: format!("scope-{project}"),
             object_id: format!("scope-object-{project}"),
             domain_id: "memory".to_string(),
@@ -7529,88 +7525,125 @@ mod tests {
                 exact_value: Some(project.to_string()),
                 ..crate::ScopeTermSpec::default()
             }],
-        };
-        let insert = |envelope: &mut crate::Envelope<'_>, object: String, project: &str| {
-            envelope.insert_decision(crate::DecisionSpec {
-                decision_id: format!("decision-{object}"),
-                object_id: object.clone(),
-                domain_id: "memory".to_string(),
-                proposition_id: None,
-                scope_id: Some(format!("scope-{project}")),
-                anchor_id: None,
+        }
+    }
+
+    /// The memory domain and the scopes of the projects `one` and `two`.
+    fn insert_project_scopes(envelope: &mut crate::Envelope<'_>) -> Result<(), KernelError> {
+        envelope.insert_domain(crate::DomainSpec {
+            domain_id: "memory".to_string(),
+            object_id: "memory-object".to_string(),
+            name: "memory".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: "memory".to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        envelope.insert_scope(project_scope("one"))?;
+        envelope.insert_scope(project_scope("two"))?;
+        Ok(())
+    }
+
+    /// An admitted decision `object` of the scope of `project`.
+    fn insert_scoped_decision(
+        envelope: &mut crate::Envelope<'_>,
+        object: &str,
+        project: &str,
+    ) -> Result<(), KernelError> {
+        envelope.insert_decision(crate::DecisionSpec {
+            decision_id: format!("decision-{object}"),
+            object_id: object.to_string(),
+            domain_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: Some(format!("scope-{project}")),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "memory".to_string(),
+            payload: crate::DecisionPayload {
+                summary: object.to_string(),
+                rationale: object.to_string(),
+            },
+            source_kind: "fixture".to_string(),
+            source_id: format!("src/{object}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        envelope.record_admission(AdmissionRequest {
+            candidate_id: None,
+            subject_object_id: Some(object.to_string()),
+            source_class: Some(SourceClass::ExplicitUser),
+            taint_class: Some(TaintClass::UserExplicit),
+            event: AdmissionEvent {
+                kind: EventKind::Other,
+                trigger_object_id: None,
+                approval_object_id: None,
                 evidence_id: None,
-                decision_kind: "memory".to_string(),
-                payload: crate::DecisionPayload {
-                    summary: object.clone(),
-                    rationale: object.clone(),
-                },
-                source_kind: "fixture".to_string(),
-                source_id: format!("src/{object}"),
-                source_revision: 1,
-                sensitivity: Sensitivity::Normal,
-            })?;
-            envelope.record_admission(AdmissionRequest {
-                candidate_id: None,
-                subject_object_id: Some(object),
-                source_class: Some(SourceClass::ExplicitUser),
-                taint_class: Some(TaintClass::UserExplicit),
-                event: AdmissionEvent {
-                    kind: EventKind::Other,
-                    trigger_object_id: None,
-                    approval_object_id: None,
-                    evidence_id: None,
-                    reason: "fixture".to_string(),
-                },
-            })?;
-            Ok::<(), KernelError>(())
-        };
+                reason: "fixture".to_string(),
+            },
+        })?;
+        Ok(())
+    }
+
+    /// The observation `observed-<name>` of the scope of `project`.
+    fn insert_scoped_observation(
+        envelope: &mut crate::Envelope<'_>,
+        name: &str,
+        project: &str,
+    ) -> Result<(), KernelError> {
+        envelope.insert_observation(crate::ObservationSpec {
+            observation_id: format!("observation-{name}"),
+            object_id: format!("observed-{name}"),
+            domain_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: Some(format!("scope-{project}")),
+            anchor_id: None,
+            evidence_id: None,
+            observation_kind: "implementation".to_string(),
+            payload: crate::ObservationPayload {
+                summary: "observed".to_string(),
+                classification: "implemented".to_string(),
+                detail: None,
+            },
+            observed_at: 1,
+            dependencies: Vec::new(),
+            source_kind: "fixture".to_string(),
+            source_id: format!("src/observed-{name}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        Ok(())
+    }
+
+    /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
+    /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
+    /// decisions of another project, four a commit, and one observation of it each. For the read by commits it also counts the rule's choice
+    /// for the first chunk of a page, and requires that the rule picks the commits; the rule's choice for the other
+    /// project's chunk of four is required to follow that project's decisions and observations, as counted here.
+    fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
+        // The first chunk of a `kernel.read` page asks for 8,193 rows.
+        const MAX_CHUNK_ROWS: usize = 8193;
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
         store
-            .commit(intent("own"), |envelope| {
-                envelope.insert_domain(crate::DomainSpec {
-                    domain_id: "memory".to_string(),
-                    object_id: "memory-object".to_string(),
-                    name: "memory".to_string(),
-                    source_kind: "fixture".to_string(),
-                    source_id: "memory".to_string(),
-                    source_revision: 1,
-                    sensitivity: Sensitivity::Normal,
-                })?;
-                envelope.insert_scope(scope("one"))?;
-                envelope.insert_scope(scope("two"))?;
-                insert(envelope, "own".to_string(), "one")?;
+            .commit(scoped_chunk_intent("own"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own", "one")?;
                 Ok(String::new())
             })
             .unwrap();
         let mut newest = store.tip().unwrap();
         for (commit, objects) in (0..others).collect::<Vec<_>>().chunks(4).enumerate() {
             newest = store
-                .commit(intent(&format!("others-{commit}")), |envelope| {
-                    for index in objects {
-                        insert(envelope, format!("other-{index}"), "two")?;
-                    }
-                    envelope.insert_observation(crate::ObservationSpec {
-                        observation_id: format!("observation-other-{commit}"),
-                        object_id: format!("observed-other-{commit}"),
-                        domain_id: "memory".to_string(),
-                        proposition_id: None,
-                        scope_id: Some("scope-two".to_string()),
-                        anchor_id: None,
-                        evidence_id: None,
-                        observation_kind: "implementation".to_string(),
-                        payload: crate::ObservationPayload {
-                            summary: "observed".to_string(),
-                            classification: "implemented".to_string(),
-                            detail: None,
-                        },
-                        observed_at: 1,
-                        dependencies: Vec::new(),
-                        source_kind: "fixture".to_string(),
-                        source_id: format!("src/observed-other-{commit}"),
-                        source_revision: 1,
-                        sensitivity: Sensitivity::Normal,
-                    })?;
-                    Ok(String::new())
-                })
+                .commit(
+                    scoped_chunk_intent(&format!("others-{commit}")),
+                    |envelope| {
+                        for index in objects {
+                            insert_scoped_decision(envelope, &format!("other-{index}"), "two")?;
+                        }
+                        insert_scoped_observation(envelope, &format!("other-{commit}"), "two")?;
+                        Ok(String::new())
+                    },
+                )
                 .unwrap()
                 .commit_seq;
         }
@@ -7744,6 +7777,107 @@ mod tests {
             "400 rows of another project added {} VM steps to the walk; the read by commits took {}",
             walked.statement - walked_alone.statement,
             beside.statement
+        );
+    }
+
+    /// VM steps of the page statement for one chunk read by the commits of the project `one`, continued from the
+    /// first row of that project's oldest commit, and the ids of the rows it returned. The oldest commit holds the
+    /// decisions `own-a` and `own-b`, and each of the `newer` commits behind it one decision and one observation of
+    /// the same project.
+    fn continued_chunk_steps(newer: usize) -> (usize, Vec<String>) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let oldest = store
+            .commit(scoped_chunk_intent("own"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own-a", "one")?;
+                insert_scoped_decision(envelope, "own-b", "one")?;
+                Ok(String::new())
+            })
+            .unwrap()
+            .commit_seq;
+        let mut newest = oldest;
+        for commit in 0..newer {
+            let name = format!("newer-{commit}");
+            newest = store
+                .commit(scoped_chunk_intent(&name), |envelope| {
+                    insert_scoped_decision(envelope, &name, "one")?;
+                    insert_scoped_observation(envelope, &name, "one")?;
+                    Ok(String::new())
+                })
+                .unwrap()
+                .commit_seq;
+        }
+        let after = ServingPosition {
+            created_commit_seq: oldest,
+            object_id: "own-a",
+        };
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "one",
+        };
+        let read = |tx: &Transaction<'_>, scopes: Option<&MatchingScopes>| {
+            served_chunk(
+                tx,
+                Surface::ExplicitSearch,
+                newest,
+                Some(after),
+                usize::MAX,
+                u64::MAX,
+                ChunkScope::Commits(term, scopes),
+            )
+        };
+        let (_, measured) = store
+            .read_snapshot(newest, |tx, _| {
+                // The scopes that can match the term, listed once as a chunk lists them, ahead of the count.
+                let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
+                // The first read warms the query path before VM-step counting begins.
+                read(tx, scopes.as_ref())?;
+                let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let counter = std::sync::Arc::clone(&steps);
+                tx.progress_handler(
+                    1,
+                    Some(move || {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                        false
+                    }),
+                )
+                .map_err(map_sqlite)?;
+                let chunk = read(tx, scopes.as_ref());
+                tx.progress_handler(0, None::<fn() -> bool>)
+                    .map_err(map_sqlite)?;
+                let (rows, _) = chunk?;
+                let ids = rows.into_iter().map(|entry| entry.row.object.object_id);
+                Ok((steps.load(Ordering::Relaxed), ids.collect()))
+            })
+            .unwrap();
+        measured
+    }
+
+    /// A chunk read by a scope's commits that continues from a position lists no commit of the scope newer than
+    /// that position's commit: by a count of the statement's steps, each newer commit of the same scope, with a
+    /// decision and an observation of it, adds at most 32 VM steps to the continuation from the scope's oldest commit,
+    /// for the list's seeks of the scope's rows. An arm of the commit list that listed the newer commits too would
+    /// read their rows again at each chunk, some 300 VM steps a commit.
+    ///
+    /// The 32-step limit bounds the average increase in statement cost per added commit over each interval: 0 to 2
+    /// and 2 to 40 newer commits.
+    #[test]
+    fn a_continued_chunk_by_scope_commits_lists_no_commit_newer_than_its_position() {
+        let (behind_none, no_rows) = continued_chunk_steps(0);
+        let (behind_two, rows) = continued_chunk_steps(2);
+        let (behind_forty, more_rows) = continued_chunk_steps(40);
+        let own_b = vec!["own-b".to_string()];
+        assert_eq!(
+            (no_rows, rows, more_rows),
+            (own_b.clone(), own_b.clone(), own_b)
+        );
+        assert!(
+            behind_two <= behind_none + 2 * 32
+                && behind_two < behind_forty
+                && behind_forty <= behind_two + 38 * 32,
+            "the continuation cost {behind_none} VM steps behind no newer commit, {behind_two} behind 2 and \
+             {behind_forty} behind 40"
         );
     }
 
