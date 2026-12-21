@@ -900,7 +900,7 @@ them without creating implementation tickets.
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
 [read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L434
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L4006-L4352
+[admission-reference]: ../../../crates/kernel/src/admission.rs#L4083-L4686
 [outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180

@@ -213,13 +213,13 @@ Legal (PROPOSED) for one dispute row `r` with `event_kind` in
 - L3: `r.source_class`, `r.taint_class` equal the subject's prior row's
   (FACT: refused otherwise, `evaluate_admission` `admission.rs:288-294`).
 - L4: `r.disposition` restrictiveness is at least the prior's
-  (`disposition_restrictiveness`, `admission.rs:4898`), or the row is
+  (`disposition_restrictiveness`, `admission.rs:5232`), or the row is
   recorded `denied` with the prior disposition unchanged
   (`admission.rs:350-354`).
 - L5: `r.effective_maturity == Candidate` when `r.disposition` is not
   `Active` (`admission.rs:365-371`); `r.maturity` (historical) equals the
   prior's.
-- L6: `r.outcome == deny` (`event_effect`, `admission.rs:4891-4892`).
+- L6: `r.outcome == deny` (`event_effect`, `admission.rs:5225-5226`).
 - L7: reporter taint recorded (PR A: in `reason`; U3: typed) is exactly
   `derive_classes(request.source_kind)` lowered by an asserted class at or
   below it (`resolve_classes`, `commit.rs:413-442`).
@@ -466,7 +466,7 @@ Only the disposition and effective maturity move.
 |---|---|---|---|---|
 | `Active` | `mark_disputed` with evidence, any reporter | A1 to A5, subject live and in scope | `Disputed`, effective `Candidate`, `outcome=deny`, `denied=false` | `effective_maturity` stays above `Candidate` |
 | `Active`, `Stale`, `Disputed`, `Superseded`, `Rejected` | `contradict` with evidence | same | `Contradicted`, effective `Candidate` | Moves to `Contradicted` with no evidence on the row |
-| `Stale`, `Superseded` | `mark_disputed` | same | `Disputed` (same restrictiveness 1, not a relaxation, `admission.rs:4372-4379`) | refused as relaxation |
+| `Stale`, `Superseded` | `mark_disputed` | same | `Disputed` (same restrictiveness 1, not a relaxation, `admission.rs:4706-4713`) | refused as relaxation |
 | `Disputed` | `mark_disputed` (second evidence) | same | `Disputed` unchanged; new row with the new evidence; `outcome=deny` | Second row refused `operation_key_reused` (A8) |
 | `Rejected`, `Contradicted`, `Quarantined` | `mark_disputed` without approval | same | unchanged; row recorded with `denied=true`, `outcome=deny`; evidence on the row (A7) | disposition relaxes to `Disputed` |
 | `Quarantined` | `contradict` without approval | same | unchanged; `denied=true` | relaxes to `Contradicted` |
@@ -533,7 +533,7 @@ record itself has no lifecycle: NOT EARNED.
 
 Served visibility and sensitivity are computed from the admission chain
 (`served_rows_for`, `admission.rs:1044`; served sensitivity folding reads
-`decision_events` with `memory_reviewer_support`, `admission.rs:3588-3604`,
+`decision_events` with `memory_reviewer_support`, `admission.rs:3643-3659`,
 not `admission_decisions.evidence_id`). PROPOSED: the dispute's
 `evidence_id` has no effect on served sensitivity or visibility beyond the
 disposition change the event already causes. Falsifier: a served row's

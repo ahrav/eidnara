@@ -68,7 +68,7 @@ shm-transport = { path = "crates/shm-transport", default-features = false }
 portable-gateway = { path = "crates/portable-gateway" }
 rusqlite = { version = "0.39", features = ["bundled", "hooks", "functions", "backup"] }
 serde = { version = "1", features = ["derive", "rc"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = { version = "1.0.79", features = ["raw_value"] }
 tempfile = "3"
 thiserror = "2"
 sha2 = "0.10"

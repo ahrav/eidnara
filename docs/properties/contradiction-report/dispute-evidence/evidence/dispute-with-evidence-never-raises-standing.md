@@ -10,14 +10,14 @@ restrictive disposition.
 
 - `event_effect` maps `MarkDisputed` to `(current, Some(Disputed), Deny)`
   and `Contradict` to `(current, Some(Contradicted), Deny)`
-  (`crates/kernel/src/admission.rs:4891-4892`), so the target maturity is
+  (`crates/kernel/src/admission.rs:5225-5226`), so the target maturity is
   the current one.
 - The only evaluator gate on evidence is `Enforce` without evidence
   (`admission.rs:295-297`); `prepare_with_facts` sets `has_evidence` from
   `evidence_id.is_some()` (`admission.rs:1708`), and the route's
   `evidence_ref` lives in `reason`, which no evaluator branch reads.
 - `disposition_restrictiveness` orders the dispositions
-  (`admission.rs:4372-4379`); a strict decrease without a valid approval
+  (`admission.rs:4706-4713`); a strict decrease without a valid approval
   is recorded denied with the prior kept (rule at `admission.rs:341-354`).
   A valid approval permits the relaxation: `denied` is
   `requires_approval && !approval_valid` (`admission.rs:350`), and
@@ -53,7 +53,7 @@ All constructed:
   historical kept, effective not raised, restrictiveness not lowered, the
   prior kept when the request would relax it
   (`a_dispute_with_evidence_never_raises_standing_across_the_grid`,
-  `admission.rs:5262`; it counts `15 * |Disposition| * 2 * 2` cases).
+  `admission.rs:5596`; it counts `15 * |Disposition| * 2 * 2` cases).
 - A dispute with evidence through the route reads `outcome = deny`,
   `maturity` equal to the prior, `effective_maturity = candidate`
   (`crates/daemon/tests/kernel_routes.rs:5723`).
@@ -67,7 +67,7 @@ All constructed:
   the evidence id on the row
   (`a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval`,
   `kernel_routes.rs:6465`). The grid test fixes `approval_valid: false`
-  (`admission.rs:4784`), so this route test is the only one that
+  (`admission.rs:5118`), so this route test is the only one that
   constructs the approved relaxation.
 - An approval above Candidate disputed through the route: historical
   maturity kept, effective maturity `candidate`
@@ -88,7 +88,7 @@ All constructed:
 
 ### Q: Does the grid test construct effective maturity above Candidate?
 
-- Sources examined: `admission.rs:5262-5347`.
+- Sources examined: `admission.rs:5596-5681`.
 - Findings: yes; it iterates every `Maturity` for both historical and
   effective with `effective.rank() <= historical.rank()`, which includes
   effective above Candidate.

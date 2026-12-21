@@ -27,7 +27,7 @@ all 14 `always` checks hold over per-request state.
 |---|---|---|
 | classes | route-level daemon test | reads the written row; store helpers exist (`kernel_routes.rs:4340`) |
 | maturity | kernel unit (evaluator) plus one route row read | `evaluate_admission` is pure (`admission.rs:284-371`) |
-| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4372-4379` |
+| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4706-4713` |
 | no-evidence | route-level, raw JSON body | parse refusal at `mod.rs:470-478` |
 | evidence-existence | kernel integration (store API) | the route set `None` at `3a3b916b7`; PR A sets a checked id (`commit.rs:738`) |
 | slice-liveness | kernel integration; one route case for the `not_found` mapping | helpers private to `write.rs` |

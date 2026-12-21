@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-Source capture publishes through a `SourcePublisher` with `sensitivity: Sensitivity::Sensitive` (`crates/daemon/src/source_capture.rs:922`). The slice fold raises a citing row to its evidence's class (`a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs:1630`; `a_decision_serves_no_lower_than_its_cited_evidence_reads_today`, `:1703`). `validate_trigger` (`crates/kernel/src/admission.rs:2875`) folds backing evidence into the trigger class, and `surface_visibility` (`:4851`) hides `Sensitive` on the automatic surfaces. The specification cited `source_capture_tests.rs:1962-1979`, lines that now begin at `:1990`.
+Source capture publishes through a `SourcePublisher` with `sensitivity: Sensitivity::Sensitive` (`crates/daemon/src/source_capture.rs:922`). The slice fold raises a citing row to its evidence's class (`a_decision_citing_evidence_is_classified_no_lower_than_that_evidence`, `crates/kernel/tests/kernel_slice.rs:1630`; `a_decision_serves_no_lower_than_its_cited_evidence_reads_today`, `:1703`). `validate_trigger` (`crates/kernel/src/admission.rs:2875`) folds backing evidence into the trigger class, and `surface_visibility` (`:5185`) hides `Sensitive` on the automatic surfaces. The specification cited `source_capture_tests.rs:1962-1979`, lines that now begin at `:1990`.
 
 ## Failure scenario
 

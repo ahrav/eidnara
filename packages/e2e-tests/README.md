@@ -331,7 +331,7 @@ until the runtime can start the shared-memory channel.
 
 ## CI
 
-The `native-addon` job installs OpenCode 1.19.6 and Node 24.18.0; the Pi suites run the
+The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
 closure's Pi 0.80.2 for model execution. It builds the daemon examples, exports their
 paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with

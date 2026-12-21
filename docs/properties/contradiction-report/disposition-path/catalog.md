@@ -181,7 +181,7 @@ refusal (`admission.rs:352-357`), and `write_admission` column binding
 Existing check: `crates/daemon/tests/kernel_routes.rs:4418`
 (`disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`)
 asserts disposition and outcome only; `kernel_routes.rs:5743` and `:6219`
-assert the row's classes for disputes; `admission.rs:5666`
+assert the row's classes for disputes; `admission.rs:6000`
 (`restrictive_disposition_and_origin_classification_are_sticky`) asserts
 the class-mismatch refusal at the evaluator. Status unaudited.
 Impact: if the caller's class were written, a model-filed dispute would
@@ -204,13 +204,13 @@ reaches `evaluate_admission` through `record_admission`
 (`admission.rs:1066-1071`).
 Status: active
 Exercised: partial - evaluator unit tests cover the withdrawal
-(`admission.rs:6486`, `:6067`); kernel integration tests cover
+(`admission.rs:6820`, `:6401`); kernel integration tests cover
 `MarkStale` on a `CodeObserved` subject (`kernel_admission.rs:2735`).
 PR A route tests read `maturity` and `effective_maturity` after a dispute:
 `kernel_routes.rs:5743` (historical kept, effective `candidate`) and
 `:6204` (an approval above Candidate keeps its historical maturity and
 falls to effective `candidate`); the evaluator grid
-`admission.rs:5262` covers both dispute events over every maturity pair.
+`admission.rs:5596` covers both dispute events over every maturity pair.
 No route test reads the maturity columns after `mark_stale`,
 `explicit_reject`, or `quarantine`.
 Guarantee: A disposition event never raises `maturity` or
@@ -220,7 +220,7 @@ Check: `always` - for each disposition row written at `commit_seq = c`
 with prior row `p`: `maturity == p.maturity`, `rank(effective_maturity) <=
 rank(p.effective_maturity)`, and `disposition != 'active' implies
 effective_maturity == 'candidate'`. Derived from `event_effect` returning
-`current` for all five events (`admission.rs:4875-4896`), `historical =
+`current` for all five events (`admission.rs:5209-5230`), `historical =
 current.max(target)` (`:421`), and the Candidate forcing (`:430-434`).
 Holds on every write, so `always`.
 Fault/timing angle: a subject at `Verified`, `Approved`, or `Enforced`
@@ -233,8 +233,8 @@ from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
 Read `evaluate_admission` lines `:348-472` and `event_can_raise_support`
 (`:4919-4930`), which lists no disposition event.
-Existing check: `admission.rs:6486`
-(`non_active_dispositions_withdraw_effective_support`), `:6067`
+Existing check: `admission.rs:6820`
+(`non_active_dispositions_withdraw_effective_support`), `:6401`
 (`an_event_that_names_a_disposition_keeps_its_own_outcome`),
 `kernel_admission.rs:2735` (`dispositions_and_sensitivity_only_reduce_
 visibility`). Status unaudited.
@@ -256,7 +256,7 @@ Exercised: partial - route tests cover Active to each of the five
 (`kernel_routes.rs:4418`), Quarantined to Stale denied and then permitted
 with a scoped approval (`:4478`), Stale to Stale admitted (`:4571-4585`);
 evaluator tests cover Rejected/Contradicted/Quarantined to Stale/Disputed
-(`admission.rs:5962`, `:6161`). PR A drives Stale to Disputed through the
+(`admission.rs:6296`, `:6495`). PR A drives Stale to Disputed through the
 route (`kernel_routes.rs:6166`) and Rejected, Contradicted, and
 Quarantined to Disputed denied without approval (same test). Disputed to
 Stale and Disputed to Contradicted are not driven by any test.
@@ -271,7 +271,7 @@ Check: `always` - for each disposition result `r` with prior `p`: if
 cited or stored approval is invalid then `r.disposition == p.disposition
 && r.outcome == "deny" && r.denied == true` and one new
 `admission_decisions` row exists; else `r.disposition ==
-requested(event)`. Table at `admission.rs:4898-4905`, rule at `:404-413`,
+requested(event)`. Table at `admission.rs:5232-5239`, rule at `:404-413`,
 `denied` derivation at `commit.rs:767-787`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
@@ -284,8 +284,8 @@ Read the restrictiveness table, `relaxes_disposition`, and both route and
 evaluator tests.
 Existing check: `kernel_routes.rs:4478`
 (`a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`),
-`admission.rs:5962` (`leaving_a_restricted_disposition_requires_authority`),
-`admission.rs:6161` (`relaxing_a_restrictive_disposition_requires_approval`).
+`admission.rs:6296` (`leaving_a_restricted_disposition_requires_authority`),
+`admission.rs:6495` (`relaxing_a_restrictive_disposition_requires_approval`).
 Status unaudited.
 Impact: a relaxation that landed without approval would let a plugin undo
 a quarantine; a tightening that required approval would block the P4

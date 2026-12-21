@@ -1,8 +1,9 @@
-//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key and its label, with
-//! further lookups for the ids one left `unresolved` behind its first id, at most one lookup for each result in all,
-//! and a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares
-//! the decoded answers, the rule of the rows the contract serves and the budgeted calls.
+//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which stops once the
+//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
+//! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
+//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
+//! budgeted calls.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +11,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, expired,
-    matched_terms, query_terms, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
+    expired, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -20,7 +21,7 @@ use crate::route::{CallFailed, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
-/// most, and stops with `scan_bound` at the next one.
+/// most, and stops at the next one, with `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -248,10 +249,8 @@ struct Memory {
 }
 
 impl Memory {
-    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
-        if !row.ranks() {
-            return None;
-        }
+    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and holds a term of `terms`.
+    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let decision = row.decision?;
         let Payload {
@@ -264,7 +263,7 @@ impl Memory {
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
-        let matched = matched_terms(terms, &text);
+        let matched = terms.matched(&text);
         let mut object_id = row.object.object_id;
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
@@ -294,6 +293,22 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .into_iter()
         .filter_map(|position| slots[position].take())
         .collect()
+}
+
+/// Whether no row of the commit `unranked_from` or of an older one can change `kept`, the best `limit` in rank order
+/// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
+/// each is of a newer commit than `unranked_from`.
+///
+/// The read serves a surface newest commit first, so every row a scan has not ranked is of the commit of the first
+/// such row or of an older one. Such a row holds at most every term and is older than each kept memory, so the
+/// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
+/// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
+/// the oldest commit among them.
+fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> bool {
+    kept.len() == limit
+        && kept
+            .last()
+            .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
 }
 
 /// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
@@ -342,16 +357,22 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past
-/// `scan_bound` such rows.
+/// coverage. The scan stops at the first page that is not truncated, at the first row of the binding's memory past
+/// `scan_bound` such rows, or behind the first page whose last row leaves the rows it holds [`settled`]: it then
+/// reads no further page. Where the bound stops the scan inside a page, the row that is compared is the first one
+/// the bound leaves unranked, and rows that are settled against it set no `scan_bound` gap.
 ///
-/// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at a call whatever time is left, answer `unavailable`.
-/// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
+/// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
+/// with the first cause met otherwise; a first page that is not read, and a daemon lost at a call whatever time is
+/// left, answer `unavailable`.
+/// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
+/// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
-/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
+/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup, with `deadline` where the
+/// budget is spent at that point and `read_interrupted` otherwise.
 /// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
+/// When `search` omits a row, it preserves any gap cause already set.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -361,10 +382,14 @@ pub(crate) async fn search<D: Daemon>(
     received: Received,
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
-    let terms = query_terms(&request.query);
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    // A query of many terms takes a table to count them: a Find whose budget is spent builds none.
+    if budget.left().is_zero() {
+        return (Vec::new(), Coverage::Unavailable);
+    }
+    let terms = TermMatcher::new(&request.query);
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -406,22 +431,28 @@ pub(crate) async fn search<D: Daemon>(
             created_commit_seq: row.object.created_commit_seq,
             object_id: row.object.object_id.clone(),
         });
-        let mut bound_met = false;
+        // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
+        let mut past_bound = None;
         for row in page.rows {
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
             if row.ranks() {
                 if memories_read >= scan_bound {
-                    bound_met = true;
+                    past_bound = Some(row.object.created_commit_seq);
                     break;
                 }
                 memories_read += 1;
+                kept.extend(Memory::of(row, &terms, received.unix_ms));
             }
-            kept.extend(Memory::of(row, &terms, received.unix_ms));
         }
         kept = best(limit, kept);
-        if bound_met {
+        // Every row the scan has not ranked, on this page or behind it, is of this commit or an older one.
+        let unranked_from = past_bound.or(last.as_ref().map(|next| next.created_commit_seq));
+        if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
+            break None;
+        }
+        if past_bound.is_some() {
             break Some(Gap::ScanBound);
         }
         if !page.truncated {
@@ -435,11 +466,10 @@ pub(crate) async fn search<D: Daemon>(
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
     };
-    // A kept row whose id the gateway does not name has no lookup to give its key: the row may be the head of a
-    // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
+    // When `search` omits a row, it preserves any gap cause already set.
     let ranked = kept.len();
     kept.retain(|memory| named(&memory.object_id));
-    let gap = gap.or((kept.len() < ranked).then_some(Gap::ReadInterrupted));
+    let gap = gap.or_else(|| (kept.len() < ranked).then(|| budget.gap()));
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };

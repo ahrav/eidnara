@@ -11,7 +11,7 @@ confirmation; historical citations and exercise are not carried forward.
 synchronous transform closure. Emergency reruns at [8338-8442][retry] reuse it.
 [The kernel query][sql] has an inner admission join. At the baseline it had no
 memory domain/kind predicate; since #443 its `DomainDecisions` shape carries
-one (`crates/kernel/src/admission.rs:4068-4072`). It materializes a full Vec
+one (`crates/kernel/src/admission.rs:4165-4169`). It materializes a full Vec
 before caller selection. Unadmitted objects therefore are not part of its
 candidate result.
 
@@ -32,7 +32,7 @@ a performance claim. No query-plan experiment runs here.
 
 [pass]: ../../../../crates/daemon/src/lib.rs#L8216-L8296
 [retry]: ../../../../crates/daemon/src/lib.rs#L8363-L8467
-[sql]: ../../../../crates/kernel/src/admission.rs#L4006-L4352
+[sql]: ../../../../crates/kernel/src/admission.rs#L4083-L4686
 [read]: ../../../../crates/daemon/src/kernel_routes/read.rs#L506-L643
 [convert]: ../../../../crates/daemon/src/canonical_memory.rs#L184-L212
 [indexes]: ../../../../crates/kernel/src/schema.rs#L93

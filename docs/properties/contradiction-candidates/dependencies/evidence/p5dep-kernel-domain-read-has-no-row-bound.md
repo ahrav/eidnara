@@ -14,14 +14,14 @@ resource boundaries, vacuity.
 
 ## Evidence trail
 
-- `crates/kernel/src/admission.rs:3407-3413`: signature `(surface,
+- `crates/kernel/src/admission.rs:3442-3448`: signature `(surface,
   requested: i64, domain_id: &str, scope: Option<ScopeTermFilter>) ->
   Result<VisibleAsOf, KernelError>`. No `max_rows`, no `max_bytes`, no
   `EvalBudget`.
-- `admission.rs:3441-3463` `visible_selected_as_of`: `served_rows(..)?
+- `admission.rs:3476-3518` `visible_selected_as_of`: `served_rows(..)?
   .into_iter().filter_map(..).collect()` into `Vec<VisibleRow>`, then
   `sort_unstable_by`. Every matching row is materialized.
-- `admission.rs:3712-3728` `served_rows`: `served_classes_selected(..)?
+- `admission.rs:3767-3783` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
 - `crates/kernel/src/open.rs:600-615` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
@@ -37,7 +37,7 @@ resource boundaries, vacuity.
   `visible_as_of_in_scope_within_budget` (`read.rs:526-532`). A request with none reads
   `visible_chunk_as_of_in_scope_within_budget` (`read.rs:326-338`), which ends a chunk at
   the first commit boundary that holds `min_rows` rows or passes
-  `text_budget` bytes of row text (`admission.rs:3281-3331`).
+  `text_budget` bytes of row text (`admission.rs:3292-3342`).
 - The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
   response. `crates/daemon/src/kernel_routes/read.rs:1196`
@@ -79,15 +79,15 @@ None; the cost is in the read itself.
 
 - Sources examined: `slice/read.rs:126-220` (`decision_page_within_budget`),
   `:236-243` (`decisions_for_objects_as_of_within_budget`),
-  `claim_facts.rs:240-257`, `admission.rs:3231-3247`
-  (`visible_as_of_in_scope` with `ids`), `admission.rs:3281-3331`
+  `claim_facts.rs:240-257`, `admission.rs:3242-3258`
+  (`visible_as_of_in_scope` with `ids`), `admission.rs:3292-3342`
   (`visible_chunk_as_of_in_scope`).
 - Findings: the page API is store-wide (no domain or scope predicate) and its
   budget bounds only the reader wait (D2). The `ids` variant of
   `visible_as_of_in_scope` narrows before SQL but needs the ids first.
   `visible_chunk_as_of_in_scope` takes a row count, a budget of row text, and the
   scope prefilter, but its statement selects every object kind and domain
-  (`admission.rs:3985-3986`). No bounded, domain- and scope-filtered read
+  (`admission.rs:4058-4059`). No bounded, domain- and scope-filtered read
   exists.
 - Missing evidence: the P5 author's choice between adding a bounded variant
   and accepting a page-then-filter design.

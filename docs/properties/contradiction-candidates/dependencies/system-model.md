@@ -45,8 +45,8 @@ folds case and diacritics. The daemon depends on `retrieval` at
 `crates/daemon/Cargo.toml:45` (plan cited `:41`; drifted).
 
 S2 scope-filtered Kernel read. `KernelStore::visible_domain_decisions_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3407-3421`) calls `visible_selected_as_of`
-(`:3441-3463`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
+(`crates/kernel/src/admission.rs:3442-3456`) calls `visible_selected_as_of`
+(`:3476-3518`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
 one snapshot through `served_rows` (`:3589-3605`), which runs
 `served_classes_selected` (`:3979-3998`) over the SQL in `served_classes_sql`
 (`:3818-3955`). The domain/kind predicate is `o.domain_id=:domain_id AND
@@ -67,7 +67,7 @@ for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:3
 with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
 `read_visible_page` (`read.rs:526-532`), and a request with none reads, in
 `newest_page` (`read.rs:297-425`), `visible_chunk_as_of_in_scope_within_budget`
-(`crates/kernel/src/admission.rs:3338-3361`), which takes a row count and a
+(`crates/kernel/src/admission.rs:3349-3372`), which takes a row count and a
 budget of row text and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
@@ -209,9 +209,9 @@ C2 `analysis.rs:6`: "Parts keep their original bytes; the engine folds case
 and diacritics."
 C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
-C4 `admission.rs:3404-3406`: domain and kind matched in SQL before any row is
+C4 `admission.rs:3424-3426`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
-C5 `admission.rs:3224-3229`: the scope restriction is a superset of the
+C5 `admission.rs:3235-3240`: the scope restriction is a superset of the
 algebra's verdict.
 C6 `read.rs:27`, `:308`, `:498-499`: the row bound applies after the filter
 on both read paths; `:510`: `read_visible_page` reads payload sizes before
@@ -299,7 +299,7 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:4105`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4213`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.

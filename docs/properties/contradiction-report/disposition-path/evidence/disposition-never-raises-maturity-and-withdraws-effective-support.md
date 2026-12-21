@@ -15,7 +15,7 @@ claim: "never a maturity promotion".
 ## Evidence trail
 
 - `event_effect` returns `(current, Some(<disposition>), <outcome>)` for
-  all five events (`crates/kernel/src/admission.rs:4364-4367`), so
+  all five events (`crates/kernel/src/admission.rs:4698-4701`), so
   `requested == current`.
 - `event_can_raise_support` lists no disposition event (`:4265-4275`), so
   `raises_support` is false (`:334-335`).

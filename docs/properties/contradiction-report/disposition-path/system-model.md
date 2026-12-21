@@ -136,7 +136,7 @@ the difference noted.
 - Plan P4 R4: "the report never raises maturity or relaxes a disposition;
   Active to Disputed needs no approval and lands regardless of source
   class". Code: `event_effect` returns `(current, Some(Disputed), Deny)`
-  for MarkDisputed (`admission.rs:4365`); `historical = current.max(target)`
+  for MarkDisputed (`admission.rs:4699`); `historical = current.max(target)`
   with `target == current` (`admission.rs:356-357`); approval is required
   only when `relaxes_disposition` (`:341-350`); the class check compares
   the request to the prior (`:284-289`) and the route sends the prior's
@@ -153,7 +153,7 @@ the difference noted.
   evidence field and `deny_unknown_fields` refused one. Claim under test.
   PR A: the request carries the dispute's `evidence_id` (`commit.rs:738`).
 - Index D3: "Authority never derives from model confidence". Code: no
-  disposition event is in `event_can_raise_support` (`admission.rs:4919`).
+  disposition event is in `event_can_raise_support` (`admission.rs:5253`).
   The complement is implemented: a disposition can withdraw
   authority from an approval bearer and cascade demotion
   (`with_authority_cascade`, `admission.rs:1114-1136`). Claim under test.
@@ -206,7 +206,7 @@ disposition row.
 ## Lens: wildcard
 
 - `disposition_restrictiveness` ranks Stale, Disputed, and Superseded
-  equal (`admission.rs:4372-4379`): Stale to Disputed and Disputed to
+  equal (`admission.rs:4706-4713`): Stale to Disputed and Disputed to
   Stale are neither tightening nor relaxing, so both land without
   approval. R4's "tightening only" wording does not describe this lateral
   move.

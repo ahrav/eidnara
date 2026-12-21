@@ -82,7 +82,7 @@ suppression remains unapproved before M1. Performance workloads, measurement
 policy, M5 allocation acceptance, and final external scope remain owner gates.
 
 [caps]: ../../../crates/daemon/src/kernel_routes/read.rs#L27-L31
-[fold]: ../../../crates/kernel/src/admission.rs#L3562-L3625
+[fold]: ../../../crates/kernel/src/admission.rs#L3617-L3680
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
 [scopes]: ../../../crates/storage/src/lib.rs#L1210-L1292

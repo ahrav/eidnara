@@ -42,6 +42,36 @@ function record(value: unknown): Record<string, unknown> | undefined {
 /** Source messages older than this are not offered for capture. */
 export const CAPTURE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
+/**
+ * The name of the record an adapter writes into its harness's store for a message whose stored
+ * text is not what the user typed: a Pi custom entry's type, an OpenCode text part's metadata key.
+ */
+export const TYPED_RECORD = "eidnara-typed";
+
+/** A record's typed text: a nonempty string, else `null`, which offers nothing for its message. */
+function typedText(value: unknown): string | null {
+    return typeof value === "string" && value.trim() ? value : null;
+}
+
+/** The data of a Pi record: the user entry it belongs to and its typed text, none for nothing. */
+export type PiTypedRecordData = { entry: string; text?: string };
+
+export function piTypedRecordData(entry: string, text: string | null): PiTypedRecordData {
+    return text === null ? { entry } : { entry, text };
+}
+
+/** The typed text each Pi record names, by the id of the user entry it belongs to. */
+function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> {
+    const records = new Map<string, string | null>();
+    for (const value of entries) {
+        const entry = record(value);
+        if (entry?.type !== "custom" || entry.customType !== TYPED_RECORD) continue;
+        const data = record(entry.data);
+        if (typeof data?.entry === "string") records.set(data.entry, typedText(data.text));
+    }
+    return records;
+}
+
 /** Absent flags enable capture; only an explicit `false` disables it. */
 export function memoryAutoCaptureEnabled(config: {
     memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
@@ -73,6 +103,14 @@ export interface CaptureSourceOptions {
     notBefore?: number;
 }
 
+export interface PiCaptureSourceOptions extends CaptureSourceOptions {
+    /**
+     * The text this process paired with a user entry: a string to offer, `null` to offer nothing,
+     * `undefined` where it paired none. It outranks a record among the entries read.
+     */
+    typed?: (entryId: string) => string | null | undefined;
+}
+
 /** `undefined` means the age is unknown, which never excludes a message. */
 function createdAtMs(value: unknown): number | undefined {
     if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
@@ -87,12 +125,34 @@ function tooOld(createdAt: number | undefined, notBefore: number | undefined): b
     return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
 }
 
-/** Native text only: no tool results, reasoning, synthetic summaries, or failed responses. */
+/** The text of a Pi message's text blocks, joined by newlines as the daemon's capture joins them. */
+export function piMessageText(message: { content?: unknown }): string {
+    return typeof message.content === "string"
+        ? message.content
+        : Array.isArray(message.content)
+          ? message.content
+                .flatMap((part: unknown) => {
+                    const block = record(part);
+                    return block?.type === "text" && typeof block.text === "string"
+                        ? [block.text]
+                        : [];
+                })
+                .join("\n")
+          : "";
+}
+
+/**
+ * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
+ * entry offers what the user typed, as Pi's `input` event gave it: the pairing `typed` kept in
+ * this process, else a record among `entries` that names the entry, else the stored text.
+ */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
-    options: CaptureSourceOptions = {},
+    options: PiCaptureSourceOptions = {},
 ): Generator<CaptureMessage> {
-    for (const value of entries) {
+    const read = [...entries];
+    const records = piTypedRecords(read);
+    for (const value of read) {
         const entry = record(value);
         const message = record(entry?.message);
         if (entry?.type !== "message" || typeof entry.id !== "string" || !message) continue;
@@ -109,20 +169,15 @@ export function* piCaptureMessages(
             )
         )
             continue;
-        const text =
-            typeof message.content === "string"
-                ? message.content
-                : Array.isArray(message.content)
-                  ? message.content
-                        .flatMap((part: unknown) => {
-                            const block = record(part);
-                            return block?.type === "text" && typeof block.text === "string"
-                                ? [block.text]
-                                : [];
-                        })
-                        .join("\n")
-                  : "";
-        if (text.trim()) yield { id: entry.id, role: message.role, text };
+        const stored = piMessageText(message);
+        const text = message.role === "user" ? userOffer(entry.id, stored) : stored;
+        if (text?.trim()) yield { id: entry.id, role: message.role, text };
+    }
+    /** The pairing kept in this process outranks a record, which outranks the stored text. */
+    function userOffer(id: string, stored: string): string | null | undefined {
+        const paired = options.typed?.(id);
+        if (paired !== undefined) return paired;
+        return records.has(id) ? records.get(id) : stored;
     }
 }
 
@@ -135,10 +190,17 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
     );
 }
 
-/** Complete OpenCode conversation records; ignored/synthetic text is not source evidence. */
+/**
+ * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A message
+ * whose text part carries the mark `command.execute.before` set offers the line the user typed in
+ * place of the command's body, once for the message. The server takes a posted part's metadata
+ * as it stands, so a mark counts only where it holds a command line of a command in `commands`:
+ * a slash, the name, and its arguments. A mark of that shape that names no such command offers
+ * nothing for its message; any other value leaves the part's stored text offered.
+ */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
-    options: CaptureSourceOptions = {},
+    options: CaptureSourceOptions & { commands?: ReadonlySet<string> } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
         const message = record(value);
@@ -148,18 +210,65 @@ export function* openCodeCaptureMessages(
         if (info.summary === true || info.error !== undefined) continue;
         if (info.role === "assistant" && typeof record(info.time)?.completed !== "number") continue;
         if (tooOld(openCodeCreatedAtMs(info), options.notBefore)) continue;
-        const text = message.parts
-            .flatMap((part: unknown) => {
-                const block = record(part);
-                return block?.type === "text" &&
-                    block.ignored !== true &&
-                    block.synthetic !== true &&
-                    typeof block.text === "string"
-                    ? [block.text]
-                    : [];
-            })
-            .join("\n");
-        if (text.trim()) yield { id: info.id, role: info.role, text };
+        const parts = message.parts.flatMap((part: unknown) => {
+            const block = sourceTextPart(part);
+            return block ? [block] : [];
+        });
+        const marks =
+            info.role === "user"
+                ? parts.map((part) =>
+                      commandLine(record(part.metadata)?.[TYPED_RECORD], options.commands),
+                  )
+                : [];
+        // One part's line of an unknown command offers nothing, whatever the other parts hold.
+        const typed = marks.includes(null) ? null : marks.find((line) => line !== undefined);
+        const text = typed === undefined ? parts.map((part) => part.text).join("\n") : typed;
+        if (text?.trim()) yield { id: info.id, role: info.role, text };
+    }
+}
+
+/** A text part that is the message's own text: neither synthetic nor ignored. */
+function sourceTextPart(value: unknown): (Record<string, unknown> & { text: string }) | undefined {
+    const part = record(value);
+    // A flag that is present and not `false` marks the part, whatever its type.
+    return part?.type === "text" &&
+        (part.ignored === undefined || part.ignored === false) &&
+        (part.synthetic === undefined || part.synthetic === false) &&
+        typeof part.text === "string"
+        ? (part as Record<string, unknown> & { text: string })
+        : undefined;
+}
+
+/**
+ * The mark's value where it is the line of a known command, `/<name>` and, after a space, its
+ * arguments; `null` where it has a command line's shape and names no known command, the shape
+ * the adapter writes, for a command this instance may not know; `undefined` for any other value.
+ */
+function commandLine(
+    value: unknown,
+    commands: ReadonlySet<string> | undefined,
+): string | null | undefined {
+    if (typeof value !== "string") return undefined;
+    // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
+    for (const name of commands ?? [])
+        if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
+    return /^\/\S/.test(value) ? null : undefined;
+}
+
+/**
+ * Marks each text part of a command the user typed with the typed line, `/<name>` and, where they
+ * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. OpenCode
+ * stores a part's metadata with the part and hands it to no model.
+ */
+export function markOpenCodeCommandParts(
+    command: string,
+    args: string | undefined,
+    parts: Iterable<unknown>,
+): void {
+    const typed = `/${command}${args?.trim() ? ` ${args}` : ""}`;
+    for (const value of parts) {
+        const part = sourceTextPart(value);
+        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: typed };
     }
 }
 

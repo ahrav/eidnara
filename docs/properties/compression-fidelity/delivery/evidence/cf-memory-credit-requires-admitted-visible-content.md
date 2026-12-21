@@ -22,7 +22,7 @@ evidence. Inspected 2026-09-19 at
   filters by the bound project and scope before applying row limits.
 - [canonical_memory.rs:882-935](../../../../../crates/daemon/src/canonical_memory.rs#L882-L935)
   keeps visible positive decisions, then trims to the memory budget.
-- [admission.rs:4978-4990](../../../../../crates/kernel/src/admission.rs#L4978-L4990)
+- [admission.rs:5312-5324](../../../../../crates/kernel/src/admission.rs#L5312-L5324)
   distinguishes verified active automatic visibility from candidate/labeled,
   rejected review-only, and quarantined audit-only states.
 - [m0_compose.rs:71-109,234-237](../../../../../crates/daemon/src/m0_compose.rs#L71-L109)

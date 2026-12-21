@@ -15,9 +15,9 @@ The preservation target is the selected result, not a particular SQL shape.
 - [canonical_memory.rs:219-244][entry] captures the tip and passes it to the
   auto-inject read; failures become withheld outcomes, and consumer lag leaves
   the read served.
-- [admission.rs:4006-4352][query] builds the served query over admission
+- [admission.rs:4083-4686][query] builds the served query over admission
   decisions, folds own/lineage authority and sensitivity in Rust, and collects
-  rows. [admission.rs:3454][order] sorts the collected rows by object ID.
+  rows. [admission.rs:3509][order] sorts the collected rows by object ID.
 - [read.rs:498-630][selection] applies domain/kind and scope selection, keeps
   newest rows, checks typed-row completeness, and trims the payload prefix.
 - [canonical_memory.rs:882-935][conversion] applies Visible and positive-category
@@ -73,7 +73,7 @@ baseline commit's rendered bytes does not run yet.
 [pass]: ../../../../crates/daemon/src/lib.rs#L8215-L8295
 [reruns]: ../../../../crates/daemon/src/lib.rs#L8362-L8466
 [entry]: ../../../../crates/daemon/src/canonical_memory.rs#L219-L244
-[query]: ../../../../crates/kernel/src/admission.rs#L4006-L4352
-[order]: ../../../../crates/kernel/src/admission.rs#L3454
+[query]: ../../../../crates/kernel/src/admission.rs#L4083-L4686
+[order]: ../../../../crates/kernel/src/admission.rs#L3509
 [selection]: ../../../../crates/daemon/src/kernel_routes/read.rs#L506-L643
 [conversion]: ../../../../crates/daemon/src/canonical_memory.rs#L882-L935

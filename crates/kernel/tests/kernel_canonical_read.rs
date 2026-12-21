@@ -362,6 +362,76 @@ fn the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact() {
     }
 }
 
+/// Under a scope term both domain reads serve an artifact registered as a decision, a registry object of kind
+/// `decision` with no row of `decisions`, as the full read does, where the rule reads by commits: the memory
+/// domain holds twelve decisions of another project's scope, which the term cannot keep, and the commit list
+/// visits two rows of the store, the approval (a decision with no scope) and the artifact's evidence row. A
+/// commit list drawn from `decisions` alone does not hold the artifact's commit, and the read drops the row.
+#[test]
+fn the_domain_read_by_a_scopes_commits_serves_a_decision_kind_artifact() {
+    use kernel::{Dimension, ScopeSpec, ScopeTermFilter, ScopeTermSpec};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = store_with(directory.path(), 0, 0, 0);
+    ingest_decision_kind_artifact(&store, Sensitivity::Normal);
+    store
+        .commit(intent("other-project"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "other".to_string(),
+                object_id: "other-scope".to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "other-scope".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some("other".to_string()),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            for n in 0..12 {
+                let object = format!("other-{n}");
+                envelope.insert_decision(DecisionSpec {
+                    scope_id: Some("other".to_string()),
+                    ..decision(&object, MEMORY, "constraint")
+                })?;
+                envelope.record_admission(explicit(&object))?;
+            }
+            envelope.record_admission(explicit("decision-kind-artifact"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let tip = store.tip().unwrap();
+    let term = Some(ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: "eidnara",
+    });
+    let mut full = store
+        .visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, term)
+        .unwrap();
+    full.rows
+        .retain(|row| row.object.object_kind == "decision" && row.object.domain_id == MEMORY);
+    assert_eq!(full.rows.len(), 1);
+    assert_eq!(full.rows[0].object.object_id, "decision-kind-artifact");
+    let plain = store
+        .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, MEMORY, term)
+        .unwrap();
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let budgeted = store
+        .visible_domain_decisions_as_of_in_scope_within_budget(
+            Surface::ExplicitSearch,
+            tip,
+            MEMORY,
+            term,
+            &budget,
+        )
+        .unwrap();
+    assert_eq!(plain.rows, full.rows);
+    assert_eq!(budgeted.rows, full.rows);
+}
+
 /// Commits `count` admitted decisions of `domain_id` with summaries of `summary_bytes` bytes, after every row already
 /// in the store, so they lead the newest-first serving order.
 fn commit_decisions(

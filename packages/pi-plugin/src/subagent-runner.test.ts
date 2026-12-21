@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
 import { PassThrough } from "node:stream";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import type { SubagentRunOptions } from "@eidnara/opencode/shared/subagent-runner";
 
-import { __test, PiSubagentRunner } from "./subagent-runner";
+import { __test, isOmpHostProcess, PiSubagentRunner } from "./subagent-runner";
 
 const baseOptions: SubagentRunOptions = {
     agent: "context-researcher",
@@ -269,6 +269,28 @@ describe("subagent-runner pure helpers", () => {
         } finally {
             if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
             else process.env.PI_CODING_AGENT_DIR = previous;
+        }
+    });
+
+    it("reads an OMP manifest only where it is a regular file of bounded size", () => {
+        const root = mkdtempSync(join(homedir(), ".eidnara-omp-manifest-test-"));
+        const previousPackageDir = process.env.PI_PACKAGE_DIR;
+        // An OMP manifest padded past the bound names no OMP host; a directory in its place neither.
+        writeFileSync(
+            join(root, "package.json"),
+            JSON.stringify({ name: "@oh-my-pi/pi-coding-agent", pad: "x".repeat(300 * 1024) }),
+        );
+        const directory = join(root, "nested");
+        mkdirSync(join(directory, "package.json"), { recursive: true });
+        try {
+            for (const packageDir of [root, directory]) {
+                process.env.PI_PACKAGE_DIR = packageDir;
+                expect(isOmpHostProcess()).toBe(false);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
+            else process.env.PI_PACKAGE_DIR = previousPackageDir;
         }
     });
 
