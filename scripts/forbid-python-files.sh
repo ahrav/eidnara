@@ -20,6 +20,8 @@ set -euo pipefail
 # Bytes, not characters: a name or a line with a byte outside UTF-8 is matched as
 # it stands, and `-i` folds ASCII letters alone.
 export LC_ALL=C
+# The index's own objects: a local replace ref stands another blob in for one.
+export GIT_NO_REPLACE_OBJECTS=1
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
 SHEBANG='^#![[:space:]]*/.*(python|pypy)'

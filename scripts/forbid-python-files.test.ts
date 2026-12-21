@@ -170,6 +170,13 @@ test("reads this repository's index alone under a caller's submodule.recurse", (
     expect(run()).toEqual({ status: 0, stderr: "" });
 });
 
+// A replace ref is local: CI reads the blob the index names, and so must the hook.
+test("refuses a first line that a replace ref hides", () => {
+    track("bin/tool", "#!/usr/bin/env python3\n");
+    git(["replace", git(["rev-parse", ":bin/tool"]), git(["rev-parse", ":kept.ts"])]);
+    expectRefused("bin/tool\n");
+});
+
 test("scans the whole index from a subdirectory", () => {
     mkdirSync(join(repo, "sub"));
     track("tools/gen.py");
