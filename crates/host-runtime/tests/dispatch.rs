@@ -1308,6 +1308,9 @@ async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
         config.timing.stall_bound = bound;
     })
     .await;
+    // Writer ids count from zero in a process: an idle client first, so the still client's is not
+    // the id a host that recorded waits under a constant would happen to use.
+    let _idle = host.client().await;
     let mut still = host.client().await;
     owe_answers_unread(&host, &mut still, "still").await;
     tokio::time::sleep(bound * 4).await;
