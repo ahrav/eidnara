@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "b6255da85f955790aad69bb7e07eb21de33ba3c6123509f879ac5656b9a48948";
+    "02f0a95d0c9a256f6a1519dac767aeeb5ff451123541cd95af1701ceb633e029";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3297,7 +3297,7 @@ impl KernelStore {
                 // the term as one list; a continuation of a walk needs none.
                 let scopes = match (scope, scope_commits) {
                     (Some(term), None | Some(true)) => {
-                        Some(matching_scopes(tx, term, false).map_err(map_sqlite)?)
+                        Some(matching_scopes(tx, term).map_err(map_sqlite)?)
                     }
                     _ => None,
                 };
@@ -3330,16 +3330,22 @@ impl KernelStore {
 
     /// [`Self::visible_as_of_in_scope`] restricted to the decision objects of `domain_id`. The domain and kind are
     /// matched in SQL before any row is read, so rows of other domains are neither decoded nor counted against a
-    /// caller's bounds, and a corrupt row outside the domain never fails this read.
+    /// caller's bounds, and a corrupt row outside the domain never fails this read. A stored scope term is no
+    /// such row: with a `scope` term the read evaluates the terms on its dimension of every scope of the store,
+    /// in any domain, so a term that fails that evaluation fails the read where a decision of the domain reaches
+    /// its scope test, and a failure to read the scopes or their terms fails it for any domain.
     ///
-    /// With a `scope` term the rows are the same whichever way the read reaches them, on a store whose decisions
-    /// name scopes the store holds, as the schema's foreign key requires. Where the stored decisions
-    /// the scope prefilter can keep (those of a scope that can match the term, of a scope with no term on the
-    /// dimension, and those with no scope) are at most half the domain's objects, the read visits only the commits
-    /// that created such a decision of the domain, so its cost follows the objects of those commits and not the
-    /// domain's other objects; otherwise it reads the domain through its index. A stored term on the dimension
-    /// that the listing of those scopes cannot evaluate (a set that is no JSON) leaves the read to the domain's
-    /// index, whose statement fails on that term only where a decision of the domain reaches its scope test.
+    /// With a `scope` term the rows are the same whichever way the read reaches them, on a store the kernel
+    /// wrote: its decisions name scopes the store holds, as the schema's foreign key requires, and its registry
+    /// objects of kind `decision` have a row of `decisions` or, as an ingested artifact has, of `evidence_meta`.
+    /// Where the stored decisions the scope prefilter can keep (those of a scope that can match the term, of a
+    /// scope with no term on the dimension, and those with no scope) and the store's evidence rows are together
+    /// at most half the domain's objects, the read visits only the commits that created such a decision of the
+    /// domain or an artifact registered as one, so its cost follows those decisions, the evidence rows and the
+    /// objects of those commits, and not the domain's other objects; otherwise it reads the domain through its
+    /// index. It also reads through the index where the store holds more than 512 such scopes, or where their
+    /// listing fails on a stored term (a set that is no JSON text, or one nested past SQLite's depth limit); the
+    /// index's statement fails on such a term only where a decision of the domain reaches its scope test.
     pub fn visible_domain_decisions_as_of_in_scope(
         &self,
         surface: Surface,
@@ -3384,23 +3390,10 @@ impl KernelStore {
     ) -> Result<VisibleAsOf, KernelError> {
         let read = |tx: &Transaction<'_>, _: i64| {
             // Under a term, a domain read lists the scopes whose decisions the prefilter can keep, for its rule
-            // and for the statement by their commits. A stored term the listing cannot evaluate answers a plain
-            // SQL error, and a list past SQLite's length limit for a value answers that it is too big; the read
-            // then goes through the domain's index, whose statement evaluates the terms only
-            // where a decision of the domain reaches its scope test, as it did before the read had this choice.
+            // and for the statement by their commits; where `kept_scopes` answers none, it reads through the
+            // domain's index, as it did before the read had this choice.
             let scopes = match (selection, scope) {
-                (ServedSelection::DomainDecisions(_), Some(term)) => {
-                    match matching_scopes(tx, term, true) {
-                        Ok(scopes) => Some(scopes),
-                        Err(rusqlite::Error::SqliteFailure(failure, _))
-                            if failure.extended_code == rusqlite::ffi::SQLITE_ERROR
-                                || failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
-                        {
-                            None
-                        }
-                        Err(error) => return Err(map_sqlite(error)),
-                    }
-                }
+                (ServedSelection::DomainDecisions(_), Some(term)) => kept_scopes(tx, term)?,
                 _ => None,
             };
             let (selection, scope) = match (selection, &scopes) {
@@ -3891,11 +3884,13 @@ pub(crate) enum ServedSelection<'a> {
     Named(&'a str),
     /// The decision objects of one domain, bound as `:domain_id`.
     DomainDecisions(&'a str),
-    /// [`Self::DomainDecisions`] over the commits that created a decision of the domain that names one of the
-    /// scopes the second field lists or no scope. The list holds the scopes that can match the read's term and
-    /// those with no term on its dimension, so the statement serves the rows [`Self::DomainDecisions`] serves
-    /// under that term. It seeks those commits in the registry's commit index, so its cost follows the objects
-    /// of those commits and not the other objects of the domain.
+    /// [`Self::DomainDecisions`] over the commits [`scoped_domain_commits_sql`] lists: those that created a
+    /// decision of the domain that names one of the scopes the second field lists or no scope, or an artifact
+    /// registered as a decision of the domain. The list holds the scopes that can match the read's term and
+    /// those with no term on its dimension, so on a store the kernel wrote the statement serves the rows
+    /// [`Self::DomainDecisions`] serves under that term. It seeks those commits in the registry's commit index,
+    /// so its cost follows the rows the commit list visits and the objects of the listed commits, and not the
+    /// other objects of the domain.
     ScopedDomainDecisions(&'a str, &'a MatchingScopes),
 }
 
@@ -3975,26 +3970,26 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     WHERE nb.scope_id IN ({BOUND_SCOPES_SQL})
                       AND n.created_commit_seq<=:created_at_or_before) AND"
     );
-    // A domain read serves decisions, and the scope prefilter keeps a decision of a listed scope (one that can
-    // match, or one with no term on the dimension) or of no scope. So the commits that created such a decision of
-    // the domain hold every row the domain read serves, and the scoped form serves the same rows as the read
-    // through the domain's index. The domain test stands outside the index terms, so the planner seeks the
-    // listed commits.
+    // A domain read serves the registry's objects of kind `decision`, and the scope prefilter keeps one whose
+    // decision names a listed scope (one that can match, or one with no term on the dimension) or no scope, and
+    // one with no row of `decisions`. The listed commits hold each of those, so the scoped form serves the same
+    // rows as the read through the domain's index. The commit list is the outer loop of a join whose order is
+    // fixed, and the registry is read through its commit index by name, so the statement seeks the listed
+    // commits whatever statistics a store holds: it can scan neither the registry nor the domain in their place.
     let scoped_domain = format!(
-        "o.created_commit_seq IN (
-                    SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
-                    CROSS JOIN object_registry n ON n.object_id=nd.object_id
-                    WHERE nd.scope_id IN ({BOUND_SCOPES_SQL})
-                      AND +n.domain_id=:domain_id
-                      AND n.created_commit_seq<=:governing_as_of
-                    UNION ALL
-                    SELECT n.created_commit_seq FROM decisions nu INDEXED BY idx_decisions_scope_fk
-                    CROSS JOIN object_registry n ON n.object_id=nu.object_id
-                    WHERE nu.scope_id IS NULL
-                      AND +n.domain_id=:domain_id
-                      AND n.created_commit_seq<=:governing_as_of) AND
-               +o.domain_id=:domain_id AND o.object_kind='decision' AND"
+        "({}) listed
+             CROSS JOIN object_registry o INDEXED BY idx_objects_known_as_of
+               ON o.created_commit_seq=listed.created_commit_seq",
+        scoped_domain_commits_sql()
     );
+    let registry_source = match selection {
+        ServedSelection::ScopedDomainDecisions(..) => scoped_domain.as_str(),
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_)
+        | ServedSelection::ScopedPage(..) => "object_registry o",
+    };
     // In the scoped forms SQLite's unary `+` keeps the snapshot bounds out of the index terms, so the planner
     // seeks the commit index by the listed commits under statistics that would favor a range of it or a union
     // of seeks on the invalidation column.
@@ -4036,7 +4031,11 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
             page_order,
         ),
         ServedSelection::ScopedPage(..) => (scoped_commits.as_str(), page_columns, page_order),
-        ServedSelection::ScopedDomainDecisions(..) => (scoped_domain.as_str(), String::new(), ""),
+        ServedSelection::ScopedDomainDecisions(..) => (
+            "o.domain_id=:domain_id AND o.object_kind='decision' AND",
+            String::new(),
+            "",
+        ),
     };
     let (object_joins, scope_expr, cited_expr) = match selection {
         ServedSelection::DomainDecisions(_) | ServedSelection::ScopedDomainDecisions(..) => (
@@ -4115,7 +4114,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     {s_trigger_evidence} AS s_trigger_evidence_sensitivity_class,
                     d.admission_decision_id AS d_admission_decision_id,
                     o.rowid AS o_rowid{decision_columns}
-             FROM object_registry o
+             FROM {registry_source}
              LEFT JOIN decisions dec ON dec.object_id=o.object_id
              {object_joins}
              LEFT JOIN evidence_meta sup ON sup.evidence_id={support_evidence}
@@ -4144,6 +4143,9 @@ fn matching_scopes_sql() -> String {
     // set term in the scope algebra, so the prefilter keeps every scope
     // constrained on the dimension for the caller to judge.
     let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
+    // A stored set is JSON text in a BLOB column, and SQLite reads a BLOB argument of a JSON function as its
+    // binary JSON, which it renders with no depth limit. The cast makes it parse the set as JSON text: a set
+    // that is no JSON text, or one nested past SQLite's depth limit for it, answers a plain SQL error.
     format!(
         "SELECT t.scope_id FROM scope_term t
                         WHERE t.dimension=:scope_dimension
@@ -4151,17 +4153,18 @@ fn matching_scopes_sql() -> String {
                                OR {filter_redacted}
                                OR t.exact_value=:scope_value
                                OR {exact_redacted}
-                               OR EXISTS(SELECT 1 FROM json_each(t.set_values)
+                               OR EXISTS(SELECT 1 FROM json_each(CAST(t.set_values AS TEXT))
                                          WHERE value=:scope_value
                                             OR {set_redacted}))"
     )
 }
 
-/// The scopes that can match a read's term, as [`matching_scopes`] lists them: a JSON array of their ids in the
-/// bytes SQLite wrote. The ids are not decoded here, so a stored id that is no UTF-8 reaches the statements as
-/// it is stored, and only a read that serves a row of that scope decodes it. The list is one SQLite value: scopes
-/// whose ids together pass SQLite's length limit for a value fail the page read that lists them, and send a
-/// domain read through the domain's index.
+/// The scopes a read lists with [`matching_scopes`] or [`kept_scopes`]: a JSON array of their ids in the bytes
+/// SQLite wrote. The ids are not decoded here, so a stored id that is no UTF-8 reaches the statements as it is
+/// stored. A read decodes the id of a scope where its statement returns a row of that scope that some outcome
+/// of the approval check could make visible on the read's surface, whether or not the row is served in the end.
+/// The list is one SQLite value: scopes whose ids together pass SQLite's length limit for a value fail the page
+/// read that lists them; a domain read lists at most [`MOST_KEPT_SCOPES`].
 #[derive(Debug)]
 pub(crate) struct MatchingScopes(Vec<u8>);
 
@@ -4173,56 +4176,112 @@ impl rusqlite::ToSql for MatchingScopes {
     }
 }
 
-/// The scopes that can match `scope`, and with `unconstrained` also the scopes that have no term on its
-/// dimension: with the rows that name no scope, the rows of those scopes are the ones the scope prefilter keeps.
-/// The scopes with no term on the dimension are read from the scopes the store holds: the schema's foreign key
-/// gives every decision that names a scope a row there.
-/// A read by a scope's commits lists the scopes once and binds the list as `:matching_scopes` to each statement
-/// that counts their rows or reads by their commits, so those statements scan no scope term. A walk and a read
-/// through a domain's index keep their own scans of the scope terms, also where the rule that sent the read
-/// there listed the scopes first.
+/// The scopes that can match `scope`, as one list. A read by a scope's commits lists them once and binds the
+/// list as `:matching_scopes` to each statement that counts their rows or reads by their commits, so those
+/// statements scan no scope term. A walk keeps its own scan of the scope terms.
 fn matching_scopes(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
-    unconstrained: bool,
 ) -> rusqlite::Result<MatchingScopes> {
     static MATCHING_SQL: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "SELECT json_group_array(scope_id) FROM ({})",
+            "SELECT json_group_array(scope_id),0 FROM ({})",
             matching_scopes_sql()
         )
     });
+    listed_scopes(tx, &MATCHING_SQL, scope).map(|(scopes, _)| scopes)
+}
+
+/// The most scopes a domain read lists. A store that holds more scopes whose decisions the scope prefilter can
+/// keep is read through the domain's index. A read pays for each listed scope in every statement that binds the
+/// list, which expands it and seeks by each id, and no count of the rule holds that cost: the bound does.
+const MOST_KEPT_SCOPES: i64 = 512;
+
+/// The scopes whose decisions the scope prefilter can keep under `scope`, for a domain read: the scopes that
+/// can match the term and the scopes with no term on its dimension, read from the scopes the store holds, where
+/// the schema's foreign key gives every decision that names a scope a row. `None` sends the read through the
+/// domain's index, whose statement keeps its own scans of the scope terms: where the store holds more than
+/// [`MOST_KEPT_SCOPES`] such scopes, which the listing finds at one more than that, where it stops, so the
+/// list it builds holds no more; and where the listing fails with a plain SQL error (a stored set it cannot
+/// evaluate) or with a value past SQLite's length limit. Any other failure fails the read.
+fn kept_scopes(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+) -> Result<Option<MatchingScopes>, KernelError> {
     static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "SELECT json_group_array(scope_id) FROM (
+            "SELECT json_group_array(scope_id),COUNT(*) FROM (
                 {}
                 UNION ALL
                 SELECT s.scope_id FROM scopes s
                 WHERE s.scope_id NOT IN (SELECT t.scope_id FROM scope_term t
-                                         WHERE t.dimension=:scope_dimension))",
-            matching_scopes_sql()
+                                         WHERE t.dimension=:scope_dimension)
+                LIMIT {})",
+            matching_scopes_sql(),
+            MOST_KEPT_SCOPES + 1
         )
     });
+    match listed_scopes(tx, &KEPT_SQL, scope) {
+        Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
+        Err(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_ERROR
+                || failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(map_sqlite(error)),
+    }
+}
+
+/// The list and the count that `sql` answers for `scope`.
+fn listed_scopes(
+    tx: &Transaction<'_>,
+    sql: &str,
+    scope: ScopeTermFilter<'_>,
+) -> rusqlite::Result<(MatchingScopes, i64)> {
     tx.query_row_cached(
-        if unconstrained {
-            &KEPT_SQL
-        } else {
-            &MATCHING_SQL
-        },
+        sql,
         rusqlite::named_params! {
             ":scope_dimension": scope.dimension.as_str(),
             ":scope_value": scope.value,
         },
         |row| {
-            Ok(MatchingScopes(
-                bytes_column(row, 0)?.unwrap_or_default().to_vec(),
-            ))
+            let scopes = bytes_column(row, 0)?.unwrap_or_default().to_vec();
+            Ok((MatchingScopes(scopes), row.get(1)?))
         },
     )
 }
 
 /// The scope ids of the list bound as `:matching_scopes`.
 const BOUND_SCOPES_SQL: &str = "SELECT value FROM json_each(:matching_scopes)";
+
+/// The commits a domain read by a scope's commits seeks, one arm for each kind of row the scope prefilter keeps
+/// among the bound domain's objects of kind `decision`: the decisions of the bound scopes, the decisions of no
+/// scope, and the objects with no row of `decisions`. The kernel writes such an object only as an artifact, with
+/// a row of `evidence_meta`, so the third arm visits the store's evidence rows and looks each up in the domain's
+/// index. Each arm keeps the commits of the bound domain alone, so the statement seeks no commit of another
+/// domain's rows; the arms name their indexes and their join order, and their union lists each commit once.
+fn scoped_domain_commits_sql() -> String {
+    format!(
+        "SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nd.object_id
+                    WHERE nd.scope_id IN ({BOUND_SCOPES_SQL})
+                      AND +n.domain_id=:domain_id
+                      AND n.created_commit_seq<=:governing_as_of
+                    UNION
+                    SELECT n.created_commit_seq FROM decisions nu INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nu.object_id
+                    WHERE nu.scope_id IS NULL
+                      AND +n.domain_id=:domain_id
+                      AND n.created_commit_seq<=:governing_as_of
+                    UNION
+                    SELECT n.created_commit_seq FROM evidence_meta ne
+                    CROSS JOIN object_registry n INDEXED BY idx_objects_domain_fk
+                      ON n.domain_id=:domain_id AND n.object_id=ne.object_id
+                    WHERE n.object_kind='decision'
+                      AND n.created_commit_seq<=:governing_as_of"
+    )
+}
 
 /// The stored rows of `table` under one of the bound scopes, counted up to `limit`, as a scalar of a statement.
 /// The limit stands in the statement's text, as in `slice::read`'s `limited`: SQLite reads a bound `LIMIT` while
@@ -4276,8 +4335,9 @@ fn scope_rows_are_few(
     Ok(named <= stored.saturating_sub(named))
 }
 
-/// The objects of the bound domain counted up to twice `most`, and the stored decisions the scope prefilter can
-/// keep, those of the bound scopes and those of no scope, each kind counted up to one past `most`.
+/// The objects of the bound domain counted up to twice `most`, and the rows the commit list of a domain read
+/// visits, each kind counted up to one past `most`: the stored decisions of the bound scopes, those of no scope,
+/// and the store's evidence rows.
 fn domain_and_scope_rows_sql(most: i64) -> String {
     let limit = most.saturating_add(1);
     format!(
@@ -4285,25 +4345,28 @@ fn domain_and_scope_rows_sql(most: i64) -> String {
                                        WHERE domain_id=:domain_id LIMIT {})),
                 {}
               + (SELECT COUNT(*) FROM (SELECT 1 FROM decisions
-                                       WHERE scope_id IS NULL LIMIT {limit}))",
+                                       WHERE scope_id IS NULL LIMIT {limit}))
+              + (SELECT COUNT(*) FROM (SELECT 1 FROM evidence_meta LIMIT {limit}))",
         most.saturating_mul(2),
         scope_rows_sql("decisions", limit)
     )
 }
 
-/// Whether the decisions of `domain_id` are read by the commits of the decisions the scope prefilter can keep
-/// (those of the scopes `scopes` lists and those of no scope) and not through the domain's index. The read
-/// through the index visits every object of the domain, and the read by commits lists every such stored
-/// decision, in any domain and retired or not, and visits the objects of the commits that created one in the
-/// domain. So the commits are read when those decisions are at most half the domain's objects. The two reads
-/// serve the same rows; the rule chooses between their costs, and the cost of the read by commits follows the
-/// objects of the commits it visits, which a commit shared with other writers widens.
+/// Whether the decisions of `domain_id` are read by the commits [`scoped_domain_commits_sql`] lists and not
+/// through the domain's index. The read through the index visits every object of the domain. The read by commits
+/// visits every stored decision of the scopes `scopes` lists and of no scope, in any domain and retired or not,
+/// every evidence row of the store, and the objects of the commits it lists. So the commits are read when
+/// those decisions and evidence rows are together at most half the domain's objects. The two reads serve the
+/// same rows; the rule chooses between their costs, and it counts neither the objects of the listed commits,
+/// which a commit shared with other writers widens, nor the scopes: the read has listed them once, and each
+/// statement that binds the list, a count here or the read by commits, expands it again, at most
+/// [`MOST_KEPT_SCOPES`] ids each time.
 ///
 /// Neither count is known ahead, and either can be far the larger: a small domain of a large scope, a small
-/// scope in a large domain. So the two are counted together under a bound that grows fourfold, the listed
-/// decisions to one past the bound and the domain's objects to twice it, until one count ends below its limit.
-/// The counts of a read therefore cost a few times the smaller of the two it compares, and the statements they
-/// prepare are one for each bound reached.
+/// scope in a large domain. So the two are counted together under a bound that grows fourfold, the visited
+/// rows to one past the bound for each kind and the domain's objects to twice it, until one count ends below
+/// its limit. The counts of a read therefore visit a few times the smaller of the two numbers it compares,
+/// beside the list's expansion in each round, and the statements they prepare are one for each bound reached.
 fn domain_scope_rows_are_few(
     tx: &Transaction<'_>,
     scopes: &MatchingScopes,
@@ -4322,11 +4385,11 @@ fn domain_scope_rows_are_few(
             )
             .map_err(map_sqlite)?;
         if named <= most {
-            // Every decision of the scopes is counted, and the domain as far as twice as many objects.
+            // Every row the commit list visits is counted, and the domain as far as twice as many objects.
             return Ok(named.saturating_mul(2) <= domain_rows);
         }
         if domain_rows < most.saturating_mul(2) {
-            // Every object of the domain is counted, and more than half as many decisions name the scopes.
+            // Every object of the domain is counted, and the commit list visits more than half as many rows.
             return Ok(false);
         }
         most = most.saturating_mul(4);
@@ -6647,6 +6710,10 @@ mod tests {
             "fn served_classes_selected(",
             "fn matching_scopes_sql(",
             "fn matching_scopes(",
+            "const MOST_KEPT_SCOPES:",
+            "fn kept_scopes(",
+            "fn listed_scopes(",
+            "fn scoped_domain_commits_sql(",
             "const BOUND_SCOPES_SQL:",
             "fn scope_rows_are_few(",
             "fn scope_rows_sql(",
@@ -6813,18 +6880,23 @@ mod tests {
     /// A page read by the commits of a scope lists them through the two scope indexes, seeks each in the
     /// registry's commit index and reads them in that index's order with no sort of its own, so it stops once
     /// the page is gathered as the unscoped page statement does. The read of one domain's decisions by a scope's
-    /// commits lists them through the decisions' scope index and seeks the same commit index. Neither statement
-    /// scans the scope terms: the scopes come from the bound list. The rules' counts scan no stored table
-    /// either: they reach the rows through the scope indexes, the domain's index or the registry's last row.
+    /// commits lists them through the decisions' scope index and the evidence rows and seeks the same commit
+    /// index; no step of it scans the registry or seeks the domain's index for the rows it serves. Neither
+    /// statement names the scope terms, so neither can scan them under any alias: the scopes come from the bound
+    /// list. The rules' counts scan no stored table either: they reach the rows through the scope indexes, the
+    /// domain's index, the evidence rows' index or the registry's last row.
     /// The statements that list the scopes are the scans of the scope terms and are not checked here.
-    /// The plans hold on a fresh store and on one whose statistics describe many rows of few scopes, under which
-    /// the planner would otherwise list the commits by a scan of the commit index.
+    /// The plans hold on a fresh store, on one whose statistics describe many rows of few scopes, under which
+    /// the planner would otherwise list the commits by a scan of the commit index, and on one whose statistics
+    /// describe ten commits of 40,100 objects, under which a statement that left the choice to the planner
+    /// would scan the registry.
     #[test]
     fn a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order() {
         let directory = tempfile::tempdir().unwrap();
         KernelStore::open(directory.path()).unwrap();
         let path = directory.path().join("kernel.sqlite");
         let plan_of = |sql: &str, params: &[(&str, &dyn rusqlite::ToSql)]| -> Vec<(i64, String)> {
+            assert!(!sql.contains("scope_term"), "{sql}");
             rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .unwrap()
                 .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
@@ -6847,7 +6919,8 @@ mod tests {
             )
         };
         // The rules' statements scan no table: the rows of the store are reached through the scope indexes,
-        // the domain's index or the registry's last row, and the scopes come from the bound list.
+        // the domain's index or the registry's last row, the evidence rows through an index of theirs as far as
+        // the count's limit, and the scopes come from the bound list.
         let check_rule = || {
             let rule = [
                 plan_of(
@@ -6870,7 +6943,6 @@ mod tests {
                         "SCAN object_registry",
                         "SCAN decisions",
                         "SCAN observations",
-                        "SCAN t",
                     ]
                     .iter()
                     .any(|scan| step.starts_with(scan))
@@ -6891,8 +6963,15 @@ mod tests {
                 .filter(|(parent, _)| *parent == 0)
                 .map(|(_, step)| step.as_str())
                 .collect();
+            // One step reads the registry for the rows the statement serves, and it seeks the listed commits.
+            let registry: Vec<&str> = plan
+                .iter()
+                .map(|(_, step)| step.as_str())
+                .filter(|step| step.split(' ').nth(1) == Some("o"))
+                .collect();
             assert_eq!(
-                outer[0], "SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)",
+                registry,
+                ["SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)"],
                 "{plan:?}"
             );
             assert!(
@@ -6902,13 +6981,10 @@ mod tests {
             for step in commit_lists {
                 assert!(plan.iter().any(|(_, found)| found == step), "{plan:?}");
             }
-            // The scopes come from the bound list: no step of a scoped statement scans the scope terms.
-            assert!(
-                !plan
-                    .iter()
-                    .any(|(_, step)| step.starts_with("SCAN t") || step.contains("scope_term")),
-                "{plan:?}"
-            );
+            outer
+                .iter()
+                .position(|step| step.starts_with("SEARCH o "))
+                .unwrap()
         };
         // The read of one domain's decisions by a scope's commits seeks the same index by the commits of the
         // scope's decisions, where the read of the domain seeks the domain's index.
@@ -6928,12 +7004,14 @@ mod tests {
         let decisions = "SEARCH nd USING INDEX idx_decisions_scope_fk (scope_id=?)";
         let observations = "SEARCH nb USING INDEX idx_observations_scope_fk (scope_id=?)";
         let check_all = || {
-            check(plan(), &[decisions, observations]);
+            // The page statement reads the registry first, so its rows come in the commit index's order.
+            assert_eq!(check(plan(), &[decisions, observations]), 0);
             check(
                 domain_plan(),
                 &[
                     decisions,
                     "SEARCH nu USING INDEX idx_decisions_scope_fk (scope_id=?)",
+                    "SEARCH n USING INDEX idx_objects_domain_fk (domain_id=? AND object_id=?)",
                 ],
             );
             check_rule();
@@ -6958,15 +7036,160 @@ mod tests {
                    ('scope_term','sqlite_autoindex_scope_term_1','17 1 1');",
             )
             .unwrap();
+        check_all();
+        // The same objects in ten commits.
+        connection
+            .execute_batch(
+                "UPDATE sqlite_stat1 SET stat='401000 40100 40100 1'
+                 WHERE idx='idx_objects_known_as_of'",
+            )
+            .unwrap();
         drop(connection);
         check_all();
+    }
+
+    /// Runs `sql` on a connection of the test's own to the store under `directory`, with foreign keys off, so a
+    /// fixture row needs none of the rows it names.
+    fn fixture_rows(directory: &std::path::Path, sql: &str) -> rusqlite::Connection {
+        let connection = rusqlite::Connection::open(directory.join("kernel.sqlite")).unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "OFF")
+            .unwrap();
+        connection.execute_batch(sql).unwrap();
+        connection
+    }
+
+    /// A registry object `o<commit>` of `kind` in `domain`, created at `commit`.
+    fn object_sql(commit: i64, domain: &str, kind: &str) -> String {
+        format!(
+            "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                 source_revision,created_commit_seq,sensitivity_class)
+             VALUES('o{commit}','{kind}','{domain}','fixture','o{commit}',1,{commit},'normal');"
+        )
+    }
+
+    /// The evidence row of the object `o<commit>`, as an ingested artifact has one.
+    fn evidence_sql(commit: i64) -> String {
+        format!(
+            "INSERT INTO evidence_meta(evidence_id,object_id,artifact_reference,artifact_digest,
+                 byte_length,media_type,retention_class,provider_egress_class,redaction_metadata,
+                 created_commit_seq,sensitivity_class)
+             VALUES('e{commit}','o{commit}','r','d',1,'text/plain','canonical','local_only',x'7b7d',
+                    {commit},'normal');"
+        )
+    }
+
+    /// The commit list of a domain read by a scope's commits holds the commits of the bound domain that created
+    /// a decision of a bound scope (11), a decision of no scope (12) or an artifact registered as a decision
+    /// (13), and no other: not the same three kinds of row of another domain (14 to 16), which an arm without
+    /// its domain test would list, nor a decision of an unlisted scope (17), an artifact of another kind (18)
+    /// or a row newer than the snapshot (19).
+    #[test]
+    fn the_domain_commit_list_holds_the_commits_of_the_rows_the_domain_read_keeps() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let decision = |commit: i64, domain: &str, scope: &str| {
+            format!(
+                "{} INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,
+                        decision_payload,created_commit_seq,sensitivity_class)
+                    VALUES('d{commit}','o{commit}',{scope},'memory',x'7b7d',{commit},'normal');",
+                object_sql(commit, domain, "decision")
+            )
+        };
+        let artifact = |commit: i64, domain: &str, kind: &str| {
+            object_sql(commit, domain, kind) + &evidence_sql(commit)
+        };
+        let rows = [
+            decision(11, "memory", "'scope-one'"),
+            decision(12, "memory", "NULL"),
+            artifact(13, "memory", "decision"),
+            decision(14, "other", "'scope-one'"),
+            decision(15, "other", "NULL"),
+            artifact(16, "other", "decision"),
+            decision(17, "memory", "'scope-two'"),
+            artifact(18, "memory", "evidence"),
+            decision(19, "memory", "NULL"),
+        ];
+        let listed: Vec<i64> = fixture_rows(directory.path(), &rows.concat())
+            .prepare(&format!(
+                "SELECT created_commit_seq FROM ({}) ORDER BY 1",
+                scoped_domain_commits_sql()
+            ))
+            .unwrap()
+            .query_map(
+                rusqlite::named_params! {
+                    ":matching_scopes": r#"["scope-one"]"#,
+                    ":domain_id": "memory",
+                    ":governing_as_of": 18_i64,
+                },
+                |row| row.get(0),
+            )
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(listed, [11, 12, 13]);
+    }
+
+    /// The scopes a domain read lists are bounded and its listing's failures are told apart: 512 scopes the
+    /// prefilter can keep are listed, and one more sends the read through the domain's index, as a stored set
+    /// the listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back
+    /// on every failure would answer it through the index.
+    #[test]
+    fn a_domain_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let connection = fixture_rows(
+            directory.path(),
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             VALUES('match',0,'project','exact','one'),('set',0,'project','exact','two')",
+        );
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "one",
+        };
+        let kept = |interrupted: bool| {
+            store
+                .read_snapshot(store.tip().unwrap(), |tx, _| {
+                    tx.progress_handler(1, interrupted.then_some(|| true))
+                        .map_err(map_sqlite)?;
+                    let kept = kept_scopes(tx, term);
+                    tx.progress_handler(0, None::<fn() -> bool>)
+                        .map_err(map_sqlite)?;
+                    let ids = |scopes: MatchingScopes| {
+                        serde_json::from_slice::<Vec<String>>(&scopes.0).map(|ids| ids.len())
+                    };
+                    Ok(kept?.map(ids).transpose().unwrap())
+                })
+                .map(|(_, kept)| kept)
+        };
+        assert_eq!(kept(false), Ok(Some(1)));
+        assert!(kept(true).is_err());
+        let run = |sql: &str| connection.execute_batch(sql).unwrap();
+        run(
+            "UPDATE scope_term SET operator='set',set_values=CAST('not json' AS BLOB)
+             WHERE scope_id='set'",
+        );
+        assert_eq!(kept(false), Ok(None));
+        run("UPDATE scope_term SET set_values=NULL WHERE scope_id='set'");
+        let bare = |first: i64, last: i64| {
+            run(&format!(
+                "WITH RECURSIVE numbered(n) AS (SELECT {first} UNION ALL
+                                               SELECT n+1 FROM numbered WHERE n<{last})
+                 INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+                 SELECT 'bare-'||n,'bare-object-'||n,'memory',1,'normal' FROM numbered"
+            ));
+        };
+        bare(2, MOST_KEPT_SCOPES);
+        assert_eq!(kept(false), Ok(Some(512)));
+        bare(MOST_KEPT_SCOPES + 1, MOST_KEPT_SCOPES + 1);
+        assert_eq!(kept(false), Ok(None));
     }
 
     /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half
     /// the domain's objects, with both bounds inclusive and no other bound: a project of 8,193 decisions, one more
     /// than a page holds, is read by its commits in a domain of exactly twice as many objects, and through the
     /// index once a decision with no scope, or one more of the project, passes half. The rule counts stored
-    /// decisions: a retirement moves nothing. The domain's objects are counted here by a statement of the test's.
+    /// decisions, so a retirement moves nothing, and every evidence row of the store beside them. The domain's objects are counted here by a statement of the test's.
     #[test]
     fn the_domain_rule_compares_the_stored_decisions_the_prefilter_keeps_with_half_the_domain() {
         const OWN: usize = 8193;
@@ -7070,7 +7293,7 @@ mod tests {
             };
             store
                 .read_snapshot(store.tip().unwrap(), |tx, _| {
-                    let scopes = matching_scopes(tx, term, true).map_err(map_sqlite)?;
+                    let scopes = kept_scopes(tx, term)?.expect("the store holds few scopes");
                     domain_scope_rows_are_few(tx, &scopes, "memory")
                 })
                 .unwrap()
@@ -7088,26 +7311,13 @@ mod tests {
         assert!(!by_commits("one"));
         assert!(by_commits("two"));
         // One more object of the domain that no term keeps makes them half again: 8,194 of 16,388.
-        store
-            .commit(intent("three"), |envelope| {
-                envelope.insert_scope(crate::ScopeSpec {
-                    scope_id: "scope-three".to_string(),
-                    object_id: "scope-object-three".to_string(),
-                    domain_id: "memory".to_string(),
-                    source_kind: "fixture".to_string(),
-                    source_id: "scope-three".to_string(),
-                    source_revision: 1,
-                    sensitivity: Sensitivity::Normal,
-                    terms: vec![crate::ScopeTermSpec {
-                        dimension: "project".to_string(),
-                        operator: "exact".to_string(),
-                        exact_value: Some("three".to_string()),
-                        ..crate::ScopeTermSpec::default()
-                    }],
-                })?;
-                Ok(String::new())
-            })
-            .unwrap();
+        let fixture = |sql: &str| drop(fixture_rows(directory.path(), sql));
+        fixture(&object_sql(1, "memory", "scope"));
+        assert!(by_commits("one"));
+        // An evidence row is one the commit list visits, in any domain: 8,195 rows pass half of 16,388.
+        fixture(&evidence_sql(1));
+        assert!(!by_commits("one"));
+        fixture("DELETE FROM evidence_meta");
         assert!(by_commits("one"));
         // The count is of stored decisions: one more of the project passes half, and stays so once retired.
         store
@@ -7254,7 +7464,7 @@ mod tests {
         let few = |tx: &Transaction<'_>, term: ScopeTermFilter<'_>, min_rows: usize| {
             scope_rows_are_few(
                 tx,
-                &matching_scopes(tx, term, false).map_err(map_sqlite)?,
+                &matching_scopes(tx, term).map_err(map_sqlite)?,
                 min_rows,
             )
         };
@@ -7266,7 +7476,7 @@ mod tests {
             }
         };
         let read = |tx: &Transaction<'_>| {
-            let scopes = matching_scopes(tx, term, false).map_err(map_sqlite)?;
+            let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
             served_chunk(
                 tx,
                 Surface::ExplicitSearch,

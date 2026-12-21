@@ -1453,6 +1453,7 @@ fn domain_reads(
 /// failed the read at once would fail the empty domain too.
 #[test]
 fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reaches_it() {
+    use kernel::{Dimension, ScopeTermFilter, Surface};
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
     seed_domain(&store);
@@ -1482,23 +1483,77 @@ fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reache
         ["d-plain"]
     );
     assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
-    let changed = Connection::open(directory.path().join("kernel.sqlite"))
-        .unwrap()
-        .execute(
-            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='set'",
-            [],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
-    assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
-    assert!(domain_reads(&store, "domain", "eidnara").is_err());
+    // A set that is no JSON text, then one in SQLite's binary JSON nested 200,000 arrays deep, which SQLite
+    // would render with no depth limit, and past the stack, if a statement passed it the stored bytes as they
+    // are. Both answer a plain error wherever a read evaluates the set: the domain read's listing, which leaves
+    // the read to the domain's index, the page read's listing, and the walk's own scan of the terms.
+    for stored in [b"not json".to_vec(), nested_binary_set(200_000)] {
+        let changed = Connection::open(directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .execute(
+                "UPDATE scope_term SET set_values=?1 WHERE scope_id='set'",
+                [&stored],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
+        assert!(domain_reads(&store, "domain", "eidnara").is_err());
+        let tip = store.tip().unwrap();
+        let term = Some(ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "eidnara",
+        });
+        // A first chunk lists the scopes for its rule; a continuation is told its form, the walk or the commits.
+        for scope_commits in [None, Some(false), Some(true)] {
+            let chunk = store.visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                scope_commits.map(|_| kernel::ServingPosition {
+                    created_commit_seq: tip,
+                    object_id: "",
+                }),
+                8193,
+                u64::MAX,
+                term,
+                scope_commits,
+                None,
+            );
+            assert!(chunk.is_err(), "{scope_commits:?}");
+        }
+        let full = store.visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, term);
+        assert!(full.is_err());
+    }
 }
 
-/// A stored scope id that is no UTF-8, of a matching scope that no row names, leaves the reads by a scope's
-/// commits served: the list of the matching scopes carries the ids as SQLite stores them. A list decoded as text
-/// on its way would fail every such read of the project.
+/// A stored set in SQLite's binary JSON: `depth` arrays, each the only element of the one around it. An element
+/// is a header, whose low four bits give its type (11, an array) and whose high four bits give its payload size
+/// or say how many bytes after the header give it, followed by the payload.
+fn nested_binary_set(depth: usize) -> Vec<u8> {
+    // Built from the innermost array outwards, each byte ahead of the bytes before it.
+    let mut reversed = vec![0x0b];
+    for _ in 1..depth {
+        let size = u32::try_from(reversed.len()).unwrap();
+        match size {
+            0..=11 => reversed.push((size as u8) << 4 | 0x0b),
+            12..=0xff => reversed.extend([size as u8, 0xcb]),
+            0x100..=0xffff => reversed.extend([size as u8, (size >> 8) as u8, 0xdb]),
+            _ => {
+                reversed.extend(size.to_le_bytes());
+                reversed.push(0xeb);
+            }
+        }
+    }
+    reversed.reverse();
+    reversed
+}
+
+/// A stored scope id that is no UTF-8, of a matching scope whose one decision no surface serves, leaves the
+/// reads by a scope's commits served, and the list of the matching scopes carries the id in the bytes SQLite
+/// stores: the page rule counts that scope's stored decision. A list decoded as text on its way would fail
+/// every such read of the project, and a list that replaced the bytes it could not decode would lose the
+/// scope: the rule would count one stored row where the store holds two, and read a chunk of one by commits.
 #[test]
-fn a_matching_scope_id_that_is_no_utf8_and_names_no_row_leaves_the_scoped_reads_served() {
+fn a_matching_scope_id_that_is_no_utf8_keeps_its_bytes_and_leaves_the_scoped_reads_served() {
     use kernel::{Dimension, ScopeTermFilter, Surface};
 
     let directory = tempfile::tempdir().unwrap();
@@ -1522,30 +1577,48 @@ fn a_matching_scope_id_that_is_no_utf8_and_names_no_row_leaves_the_scoped_reads_
         )
         .unwrap();
     assert_eq!(changed, 1);
+    // A decision of that scope with no admission: stored, so the rules count it, and served on no surface.
+    connection
+        .execute_batch(
+            "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                 source_revision,created_commit_seq,sensitivity_class)
+             VALUES('d-orphan','decision','domain','fixture','d-orphan',1,1,'normal');
+             INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,decision_payload,
+                 created_commit_seq,sensitivity_class)
+             VALUES('decision-d-orphan','d-orphan',CAST(x'6f727068616eff' AS TEXT),'architecture',
+                    x'7b7d',1,'normal');",
+        )
+        .unwrap();
     drop(connection);
-    // The domain holds three objects and one decision can match: both reads take the scope's commits.
+    // The domain holds four objects and two stored decisions can match: both reads take the scope's commits.
     assert_eq!(
         domain_reads(&store, "domain", "eidnara").unwrap(),
         ["d-plain"]
     );
-    let chunk = store
-        .visible_chunk_as_of_in_scope(
-            Surface::ExplicitSearch,
-            store.tip().unwrap(),
-            None,
-            8193,
-            u64::MAX,
-            Some(ScopeTermFilter {
-                dimension: Dimension::Project,
-                value: "eidnara",
-            }),
-            None,
-            None,
-        )
-        .unwrap();
-    assert!(chunk.scope_commits);
-    assert_eq!(chunk.rows.len(), 1);
-    assert_eq!(chunk.rows[0].row.object.object_id, "d-plain");
+    let chunk = |min_rows: usize| {
+        store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                None,
+                min_rows,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "eidnara",
+                }),
+                None,
+                None,
+            )
+            .unwrap()
+    };
+    // Two stored rows name a matching scope: a chunk of two is read by their commits, a chunk of one by the walk.
+    for (min_rows, scope_commits) in [(2, true), (1, false)] {
+        let chunk = chunk(min_rows);
+        assert_eq!(chunk.scope_commits, scope_commits, "{min_rows}");
+        assert_eq!(chunk.rows.len(), 1);
+        assert_eq!(chunk.rows[0].row.object.object_id, "d-plain");
+    }
 }
 
 /// A project term of the project's own scope that the statements cannot read as one (a dimension that is no
@@ -1809,20 +1882,11 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
             }
         }
     }
+    let differ = differing.len();
     println!(
-        "served rows compared: {} on {:?}, {} on {:?}; comparisons that differ: {}",
-        compared[0],
-        SURFACES[0],
-        compared[1],
-        SURFACES[1],
-        differing.len()
+        "served rows compared on {SURFACES:?}: {compared:?}; comparisons that differ: {differ}"
     );
-    assert!(
-        differing.is_empty(),
-        "{} comparisons differ:\n{}",
-        differing.len(),
-        differing.join("\n")
-    );
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
     assert!(compared.iter().all(|rows| *rows > 0), "{compared:?}");
 }
 
