@@ -125,11 +125,12 @@ test("accepts files that only look close or only mention Python", () => {
     track("bin/wrapped", `#!/opt/${PY}-tools/bin/bash\n`);
     track("bin/node", `#!/usr/bin/env -S node --conditions=${PY}\n`);
     track("bin/assigned", `#!/usr/bin/env -S TOOL=/opt/${PYPY} node\n`);
+    track("bin/unset", `#!/usr/bin/env -S -u ${PY}3 node\n`);
     track("src/data.rs", `let seen = ["${PY}3", "${PY}3 scripts/migrate"];\nCommand::new("pythonic")\nCommand::new("${PY}...")\n`);
     track("src/tool.ts", `spawnSync("node", ["${PY}3"]);\nconst match = /x/.exec("${PY}3 tool");\n`);
     // Full-line comments that spell a start, and an assignment that starts nothing.
     track("src/docs.rs", `/// Was: Command::new("${PY}3")\n`);
-    track("src/docs.ts", `// spawnSync("${PY}3", [])\n/**\n * execSync("${PY}3 tool")\n */\n`);
+    track("src/docs.ts", `// spawnSync("${PY}3", [])\n/**\n * execSync("${PY}3 tool")\n */\n/* was spawnSync("${PY}3", []) */\n`);
     track("ci/notes.sh", `# gone; ${PY}3 tool (${PY} too)\n# run: ${PY}3 tool\nTOOL=/usr/bin/${PY}3\n`);
     const workflow = [`python-version: "3.12"`, `- name: "${PY} tests"`, `- name: "Default shell: ${PY}3"`, `# was; ${PY}3 tool`];
     track(".github/workflows/ci.yml", `${workflow.join("\n")}\n`);

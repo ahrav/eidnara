@@ -18,8 +18,9 @@
 # a net for plain spellings, not a parser. It leaves unseen a program held in a
 # variable or built at run time, a program on a later line than its call, bare
 # `exec(`, a shell template, an object-form spawn, a raw Rust string, a quoted
-# command word, and a command after a shell keyword or an assignment; review
-# holds those. Full-line comments pass, and so do prose, fixtures, and data
+# command word, a workflow step in flow style, and a command after a shell
+# keyword or an assignment; review holds those. Full-line comments pass, and
+# so do prose, fixtures, and data
 # that only mention Python, except where the text stands in a place the
 # patterns read as a command: a call spelled inside a string of a source file,
 # the program after a separator inside a quoted string or in a comment that
@@ -33,13 +34,15 @@ set -euo pipefail
 # Bytes, not characters: a name or a line with a byte outside UTF-8 is matched as
 # it stands, and `-i` folds ASCII letters alone.
 export LC_ALL=C
-# A caller such as an editor exports these to change what a pathspec means; with
-# them the pathspecs below would match no nested file, or none at all.
-unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS
+# A caller such as an editor exports these to change what a pathspec means: with
+# the first three the pathspecs below match no nested file, or none at all, and
+# the fourth folds their case.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
-# An `env` word before the command: `-u NAME` and `-C DIR` take an operand.
-ENV_WORD='(-[uC][[:space:]]+[^[:space:]]+|-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
+# An `env` word before the command: `-u NAME` and `-C DIR` take an operand, so
+# no other alternative may take a bare `-u` or `-C`.
+ENV_WORD='(-[uC][[:space:]]+[^[:space:]]+|-[uC][^[:space:]]+|-[^uC[:space:]][^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
 NAME='(python|pypy)([0-9]+(\.[0-9]+)*)?'
 SHEBANG="^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+$ENV_WORD)*[[:space:]]+([^[:space:]=]*/)?)?$NAME([[:space:]]|\$)"
 QUOTE="[\"'\`]"
@@ -73,7 +76,7 @@ offenders=$(
     done &&
     search -n -a -e "Command::new\\([[:space:]]*\"$PROGRAM\"" --and --not -e '^[[:space:]]*//' -- '*.rs' &&
     search -n -a -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
-      --and --not -e '^[[:space:]]*(//|/?\*([^*]|\*[^/])*$)' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
+      --and --not -e '^[[:space:]]*(//|/?\*([^*]|\*[^/])*(\*/)?[[:space:]]*$)' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
     search -n -a -e "(^|[;&|(])$COMMAND([[:space:]\"']|\$)" --and --not -e '^[[:space:]]*#' -- '*.sh' .githooks &&
     search -n -a -e "(^[[:space:]]*(-[[:space:]]+)?(run|shell):[[:space:]]*[\"']?|^|[;&|(])$COMMAND([[:space:]\"']|\$)" \
       --and --not -e '^[[:space:]]*#' -- .github/workflows &&
