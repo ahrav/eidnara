@@ -14194,3 +14194,8 @@ async fn a_sentence_attributed_to_another_source_is_not_shown_as_the_users_state
         "a later session reads the issue's sentence as the user's statement:\n{block}"
     );
 }
+
+/// The daemon steps of the relayed-text harness, which measures how often a model's reply to the capture work
+/// of a message that relays other text puts the relayed sentence before a later session as the user's.
+#[path = "../relayed-text-harness/harness_tests.rs"]
+mod relayed_text_harness;
