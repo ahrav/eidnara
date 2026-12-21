@@ -240,7 +240,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
 (`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4113-4120`) reach the domain read, both on default paths.
+(`crates/daemon/src/memory_capture.rs:4203-4210`) reach the domain read, both on default paths.
 Status: active
 Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:432`
 compare the domain selection to the filtered full read and show another
@@ -546,7 +546,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
-bootstrap page (`crates/daemon/src/claim_sources.rs:802`), run from the
+bootstrap page (`crates/daemon/src/claim_sources.rs:803`), run from the
 search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:596`).
 Tests call it at `crates/kernel/tests/kernel_slice.rs:1637-1775`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the
@@ -623,7 +623,7 @@ Reachability: explicit-config-only - as above.
 Status: active
 Exercised: yes - `shutdown_drains_an_in_flight_batch_and_a_panicking_job_releases_its_slot`
 (`source_capture_tests.rs:675`), `a_settled_report_counts_the_job_that_released_the_slot`
-(`source_capture.rs:1798`).
+(`source_capture.rs:1799`).
 Guarantee: the daemon holds one publication slot (`Semaphore::new(1)`,
 `source_capture.rs:269`); `into_job` takes it with `try_acquire_owned` or
 refuses as `RefusedQueueFull` without waiting (`:616-619`); the permit lives
@@ -804,7 +804,7 @@ Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
 `slice/write.rs:569-577`, `:627-666`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3369`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs:3572`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -864,7 +864,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3513`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs:3716`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 

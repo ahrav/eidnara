@@ -407,7 +407,7 @@ Guarantee: A `repository_documents` descriptor is identified by `(project_id, re
 Check: `always` - every live document descriptor's digest equals the sha256 of its retained bytes, its revision exceeds every earlier revision of its lineage, and its text is at most `MAX_SOURCE_UNIT_BYTES`; both caps stated by refinement R1
 Fault/timing angle: none
 Required faults and enabling state: a document edited between passes; a document between 64 KiB and 256 KiB
-Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs` (unit cap at `:1297`, digest comparison at `:1325`), `MAX_PROJECT_DOC_BYTES` (`crates/daemon/src/project_docs.rs:24`), and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:642`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
+Confidence: high - [evidence](evidence/p6-document-descriptor-identity-digest-and-revision.md). Read the document step in `crates/daemon/src/source_capture.rs` (unit cap at `:1297`, digest comparison at `:1325`), `MAX_PROJECT_DOC_BYTES` (`crates/daemon/src/project_docs.rs:24`), and `MAX_SOURCE_UNIT_BYTES` (`crates/daemon/src/harness_sources.rs:687`, equal to `MAX_CAPTURE_SOURCE_BYTES` at `crates/memory-store/src/memory_capture.rs:19`)
 Existing check: `crates/daemon/src/project_docs.rs:464`; `crates/kernel/tests/kernel_source_descriptors.rs:1180`, `:2007`, and `:3339` for the evidence-keyed read, which applies the page read's row checks to the descriptor it returns; `crates/daemon/src/source_capture_tests.rs:1992` (unaudited)
 Impact: the verifier's claim is this descriptor's path, digest, and byte length (D2); a wrong digest would make every verdict meaningless
 Open questions: None.
@@ -423,7 +423,7 @@ Check: `always` - a publication either has no live capture-owned predecessor or 
 Fault/timing angle: a document edited or removed between passes
 Required faults and enabling state: an unchanged document; a removed document; a renamed document; an unreadable document
 Confidence: high - [evidence](evidence/p6-document-republishes-only-on-digest-change-and-retires-on-missing.md). Read the cited tests at the branch tip
-Existing check: `crates/daemon/src/source_capture_tests.rs:1992`, `:2172`, `:2237`, `:2350`, `:3009` (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:1992`, `:2172`, `:2238`, `:2351`, `:3010` (unaudited)
 Impact: a retired descriptor makes a decision unverifiable (`descriptor_retired`)
 Open questions: None.
 
@@ -727,7 +727,7 @@ Check: `unreachable` for the pass body, a code location that must not execute wh
 Fault/timing angle: a reload between two passes
 Required faults and enabling state: F12: flag absent, reload true to false, a project-tier flag
 Confidence: high - [evidence](evidence/p6-new-flag-off-nothing-runs.md). Read `Verifier::pass` (`crates/daemon/src/attestation_verifier/bounded_pass.rs:351`), whose flag filter (`:379`) precedes every repository identity derivation, Kernel read, and `verify` call; `ConfigKey::VerifierEnabled`, user-only and privileged, and its default (`crates/daemon/src/config.rs:311`)
-Existing check: `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442`, `:825`, `:1336`; `crates/daemon/src/config.rs:4965`, `:5005`, `:5047` (corrected by symbol from lines 4188, 4228, and 4270, which fell inside other tests); `packages/opencode-plugin/src/config/index.test.ts:1393`; `packages/pi-plugin/src/config/index.test.ts:1060`; `packages/opencode-plugin/src/config/project-security.test.ts:171` (corrected by symbol from line 145) (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442`, `:825`, `:1336`; `crates/daemon/src/config.rs:4966`, `:5006`, `:5048` (corrected by symbol from lines 4188, 4228, and 4270, which fell inside other tests); `packages/opencode-plugin/src/config/index.test.ts:1393`; `packages/pi-plugin/src/config/index.test.ts:1060`; `packages/opencode-plugin/src/config/project-security.test.ts:171` (corrected by symbol from line 145) (unaudited)
 Impact: falsifier: a pass before the flag is read, or a verifier row in a default store
 Open questions: None.
 

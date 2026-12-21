@@ -1637,7 +1637,7 @@ hook with SDK mocks and Bun fake timers; adequacy remains unaudited.
 Impact: P1's fallback clause passes without the window ever opening.
 Open questions: None.
 
-[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L218-L244
+[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L220-L246
 [permission-failure-test]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L167
 
 ## Ring arena and direct frame
@@ -3284,7 +3284,7 @@ evaluation of this area and its disposition are recorded in
 [idx-order]: ../../../../crates/memory-store/baseline.sql#L531-L535
 
 [t244]: ../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L249
-[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L138-L139
+[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L142-L143
 [ismidturn]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L223
 [dbcache]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L32-L215
 [midturndb]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L233
@@ -3492,7 +3492,7 @@ evaluation of this area and its disposition are recorded in
 [memo-bound]: ../../../../crates/daemon/src/config.rs#L478
 [memo-margin]: ../../../../crates/daemon/src/config.rs#L483
 [identity]: ../../../../crates/daemon/src/config.rs#L508-L565
-[t-memo]: ../../../../crates/daemon/src/config.rs#L3979-L4367
+[t-memo]: ../../../../crates/daemon/src/config.rs#L3980-L4368
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7
