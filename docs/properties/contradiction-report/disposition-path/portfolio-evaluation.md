@@ -19,7 +19,7 @@ behavior.
 ## 1. Harness fit
 
 Routing for `/testing:test-strategy`. No record needs a simulator: the
-single `Immediate` writer transaction (`envelope.rs:1459-1469`) turns every
+single `Immediate` writer transaction (`envelope.rs:1445-1455`) turns every
 "retired between read and commit" window into two sequential requests, and
 all 14 `always` checks hold over per-request state.
 
@@ -27,7 +27,7 @@ all 14 `always` checks hold over per-request state.
 |---|---|---|
 | classes | route-level daemon test | reads the written row; store helpers exist (`kernel_routes.rs:4340`) |
 | maturity | kernel unit (evaluator) plus one route row read | `evaluate_admission` is pure (`admission.rs:280-367`) |
-| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4244-4251` |
+| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4324-4331` |
 | no-evidence | route-level, raw JSON body | parse refusal at `mod.rs:470-478` |
 | evidence-existence | kernel integration (store API) | the route set `None` at `3a3b916b7`; PR A sets a checked id (`commit.rs:738`) |
 | slice-liveness | kernel integration; one route case for the `not_found` mapping | helpers private to `write.rs` |
@@ -57,7 +57,7 @@ the subject's classes). Missing: a record that `actor`, `cause`, and
 over-declaration relative to the asserted `source_kind`
 (`commit.rs:413-446`); `RouteScope` holds `harness` and the binding
 (`mod.rs:412-419`) but nothing compares them to the intent; `session_id`
-is stripped (`mod.rs:468`). Gap G1; the proposed set has only question Q4.
+is stripped (`mod.rs:487`). Gap G1; the proposed set has only question Q4.
 
 Replay safely: replay, preview, command; per-identity accounting is the
 primary oracle.
@@ -73,7 +73,7 @@ are an open question. Situation coverage lives in 21 `sometimes` markers in
 Observability: every column check is readable through the test store
 connection at route level. Two checks name kernel-internal functions a
 daemon test cannot call: evidence-scope cites `load_object_state`
-(`pub(super)`, `envelope.rs:1989`) and cascade cites `validate_approval`;
+(`pub(super)`, `envelope.rs:2123`) and cascade cites `validate_approval`;
 the route-visible proxies are `not_found` and a later relaxation denied.
 
 Constructibility: F1 to F11 and F13 to F16 are available as the fault map
@@ -139,7 +139,7 @@ differ, prior above Candidate, retired id cited); none negates a check.
 
 ## Gaps queued
 
-- G1: read `kernel_route_scope` (`mod.rs:422-448`), `IntentRequest`
+- G1: read `kernel_route_scope` (`mod.rs:441-467`), `IntentRequest`
   (`project.rs:138-146`), `resolve_classes`; one record on what the daemon
   verifies about the intent and `source_kind`.
 - G2: read `PreviewRun` (`commit.rs:822-881`); owner decides whether

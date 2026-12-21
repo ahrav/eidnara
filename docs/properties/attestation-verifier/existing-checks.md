@@ -25,9 +25,9 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Guard | Location | Claim it carries | Status |
 | --- | --- | --- | --- |
 | Prior-class refusal | `crates/kernel/src/admission.rs:284` in `evaluate_admission` (`:280`) | an admission's classes equal the subject's prior admission's | unaudited |
-| Automatic ceiling | `crates/kernel/src/admission.rs:4302` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
-| Trigger validation | `crates/kernel/src/admission.rs:2807` (`validate_trigger`), called at `:1662`, degraded to `Other` at `:1699` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
-| Event effects | `crates/kernel/src/admission.rs:4245` (`event_effect`) | `MarkStale` sets `Stale` with `Deny`; witness events promote with no disposition | unaudited |
+| Automatic ceiling | `crates/kernel/src/admission.rs:4884` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
+| Trigger validation | `crates/kernel/src/admission.rs:2871` (`validate_trigger`), called at `:1726`, degraded to `Other` at `:1766` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
+| Event effects | `crates/kernel/src/admission.rs:4827` (`event_effect`) | `MarkStale` sets `Stale` with `Deny`; witness events promote with no disposition | unaudited |
 | Provenance | `crates/kernel/src/admission.rs:2650` (`validate_provenance`), called at `:1622` | trusted classes refused only for `unclassified` provenance | unaudited |
 | Succession events refused | `crates/kernel/src/admission.rs:2640` (`refuse_succession_events`) | `Correct`, `Replace`, `ApprovalRevoked` cannot be submitted as admission events | unaudited |
 | Policy revision | `crates/kernel/src/admission.rs:20` (`POLICY_REVISION`) | admissions and served reads are under one pinned policy | unaudited |
@@ -40,7 +40,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Daemon isolated open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | allocation limit after repository configuration; replacement refs ignored | unaudited |
 | Header pass before decode | `crates/daemon/src/git_sources.rs:603` and `:617` in `read_selection` (`:551`); `exceeds_allocation` at `:515` | headers judged before any decode; allocation refusals named | unaudited |
 | Kernel checkout open | `crates/kernel/src/applicability/checkout.rs:639` (`open_isolated`) | isolated, command configuration stripped; no allocation limit; replacements honored | unaudited |
-| Document caps | `crates/daemon/src/project_docs.rs:23` (`MAX_PROJECT_DOC_BYTES`); `crates/daemon/src/harness_sources.rs:642` (`MAX_SOURCE_UNIT_BYTES`); unit cap applied at `crates/daemon/src/source_capture.rs:1297` | 256 KiB read, 64 KiB published | unaudited |
+| Document caps | `crates/daemon/src/project_docs.rs:24` (`MAX_PROJECT_DOC_BYTES`); `crates/daemon/src/harness_sources.rs:642` (`MAX_SOURCE_UNIT_BYTES`); unit cap applied at `crates/daemon/src/source_capture.rs:1297` | 256 KiB read, 64 KiB published | unaudited |
 | Document publisher class | `crates/daemon/src/source_capture.rs:922` | documents publish at `Sensitive` | unaudited |
 | Causality parents | `crates/kernel/src/claim_causality.rs:218` (`record_claim_causality`), `:38` (`MAX_DERIVATION_PARENTS`) | live exact parents; bounded parent list | unaudited |
 | Verifier header gate | `crates/daemon/src/attestation_verifier.rs:313` (`header_verdict`), used at `:538` (`lookup`) and `:329` (`verdict`) | header over 256 KiB is `over_budget`; a claimed length above twice or below half the header size is `Mismatch`; both before any content read | unaudited |
@@ -94,11 +94,11 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `replacement_preserves_predecessor_history_and_leaves_successor_unadmitted` | `crates/kernel/tests/kernel_admission.rs:393` | replaced decision | unaudited |
 | `same_envelope_subject_decision_after_admission_uses_the_recorded_prior` | `crates/kernel/tests/kernel_admission.rs:1047` | mark stale | unaudited |
 | `dispositions_and_sensitivity_only_reduce_visibility` | `crates/kernel/tests/kernel_admission.rs:2735` | mark stale | unaudited |
-| `inference_ceiling_requires_authority_and_lifts_only_to_event_target` | `crates/kernel/src/admission.rs:4942` | inference class | unaudited |
-| `every_legal_source_taint_pair_enforces_its_automatic_ceiling` | `crates/kernel/src/admission.rs:4720` | inference class | unaudited |
-| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:5437` | mark stale | unaudited |
-| `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:5931` | policy digest | unaudited |
-| `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:5900` | policy digest | unaudited |
+| `inference_ceiling_requires_authority_and_lifts_only_to_event_target` | `crates/kernel/src/admission.rs:5524` | inference class | unaudited |
+| `every_legal_source_taint_pair_enforces_its_automatic_ceiling` | `crates/kernel/src/admission.rs:5302` | inference class | unaudited |
+| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6019` | mark stale | unaudited |
+| `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:6525` | policy digest | unaudited |
+| `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:6482` | policy digest | unaudited |
 | `observe_code` (fixture) | `crates/daemon/src/lib.rs:14420` | positive witness | unaudited |
 | `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1875` | positive witness; object-subject provenance | unaudited |
 | `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5120` | positive witness; object-subject provenance | unaudited |
@@ -117,7 +117,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `an_oversized_payload_is_uncertain_without_being_decoded` | `crates/kernel/tests/kernel_applicability_engine.rs:1832` | payload fails closed | unaudited |
 | `unknown_payload_fields_are_undecodable_at_any_depth_but_an_unknown_kind_is_not` | `crates/kernel/tests/kernel_applicability_engine.rs:2703` | payload fails closed | unaudited |
 | `failed_check_appends_observation_event_and_job_in_one_commit` | `crates/kernel/tests/kernel_read_repair.rs:141` | cheap check | unaudited |
-| `sha256_hex_is_the_kernel_payload_id` | `crates/daemon/src/project_docs.rs:436` | document descriptor | unaudited |
+| `sha256_hex_is_the_kernel_payload_id` | `crates/daemon/src/project_docs.rs:464` | document descriptor | unaudited |
 | `every_request_in_a_batch_proves_its_buffer_against_the_artifact` | `crates/kernel/tests/kernel_source_descriptors.rs:1180` | document descriptor | unaudited |
 | `repository_document_revisions_exceed_the_historical_head_including_retired_rows` | `crates/kernel/tests/kernel_source_descriptors.rs:2007` | document descriptor | unaudited |
 | `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` | `crates/daemon/src/source_capture_tests.rs:1992` | document descriptor; republication; evidence fold | unaudited |

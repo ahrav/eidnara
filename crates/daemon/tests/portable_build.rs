@@ -771,8 +771,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
 /// status 3; `spill`,
-/// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `shut`, status 1 past
-/// 1.5 s with its input closed at once), or stays, with a second answer behind it (`hold`) or answering the next line
+/// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
+/// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
+/// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
 /// (`stray`), writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
@@ -824,7 +825,8 @@ case "$1" in
         cut) echo "$bound"; read -r line; found '"outcome":"partial","gap":"read_interrupted","freshness":"current"'; exit 1 ;;
         lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
         gone1|gone0|gone3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
-        shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 1.5; exit 1 ;;
+        linger) echo "$bound"; read -r line; found '"outcome":"unavailable"'; sleep 5; exit 1 ;;
+        shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 6.5; exit 1 ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
@@ -1135,7 +1137,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     assert_eq!(seeds, 2, "the stale correction sent nothing");
 
     // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
-    // correction's a new object at the next revision, a retirement's the head it retired. `None` holds the put.
+    // correction's a new object at the next revision, a retirement's the head it retired, in its object id and in its
+    // revision. `None` holds the put.
     let retire = Statement::Retire {
         key: "o-1".to_owned(),
         revision: 1,
@@ -1145,7 +1148,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("ok ok", Some(correct(1)), false),
         ("ok o-1/2", Some(correct(1)), false),
         ("ok o-2/3", Some(correct(1)), false),
-        ("ok ok2", Some(retire.clone()), false),
+        ("ok o-1/2", Some(retire.clone()), false),
+        ("ok o-2/1", Some(retire.clone()), false),
         ("ok ok", Some(retire), true),
     ] {
         let recorded = Recorded::new();
@@ -1320,13 +1324,15 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let mut provider = recorded.provider(&[("GATEWAY", "quit")]);
     provider.open(None).expect("the launcher starts");
     provider.bind("g", &request()).expect("the first Bind");
+    // The second Bind meets the gateway's end only once the gateway has exited: sent sooner, it is a line the
+    // gateway never answers, whose failure another branch names.
+    recorded.exited();
     let ended = provider.bind("g", &request()).err();
-    assert!(
-        ended
-            .as_ref()
-            .is_some_and(|error| error.0.contains("ended before")),
-        "{ended:?}"
+    assert_eq!(
+        ended.map(|error| error.0).as_deref(),
+        Some("the gateway ended before its input closed")
     );
+    assert_eq!(gateways(&recorded), 1, "no gateway replaces it");
 }
 
 /// A close fails for a gateway that ends with another status than 0 or 1, also a close of a gateway the case left
@@ -1407,7 +1413,8 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// A gateway may end on its own only behind an answer to the line sent that may have found its daemon lost, which it
 /// finds only while the provider holds the daemon down and for a Find only with a term, and then with status 1, before
 /// the next line reaches it and with no line behind that answer; the next call then reads as `unavailable`, also where
-/// the gateway ends behind the probe for its exit with its input closed, and a gateway that stays serving gets the
+/// the gateway ends inside the probe for its exit with its input open, after the 5 s a real gateway's teardown may
+/// take, or behind the probe with its input closed, and a gateway that stays serving gets the
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
 /// answer, an answer to another request id, a Find with no term, or the daemon up), and that call's failure is not
@@ -1426,7 +1433,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             candidates: None,
         })
     };
-    let find = || find_by("kilo", 1000);
+    let find = move || find_by("kilo", 1000);
     let bound = |gateway: &str| {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway)]);
@@ -1435,7 +1442,9 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
         (recorded, provider)
     };
-    for (gateway, down, failure) in [
+    // Each row runs on a thread of its own beside the checks below, since a gateway that stays past the probe for its
+    // exit (`lost1`, `lost3`, `shut`, `slow`) costs its next call that probe's whole bound of 6 s.
+    let rows = [
         ("partial", false, Some("ended before it answered")),
         ("partial", true, Some("ended before it answered")),
         ("cut", true, Some("ended before it answered")),
@@ -1447,7 +1456,16 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         ("alien", true, Some("ended before it answered")),
         ("gone0", true, Some("status: 0")),
         ("gone3", true, Some("status: 3")),
-    ] {
+        // One that ends with status 1 and its input open 5 s behind its loss answer, which the close of a real
+        // gateway's client may take (the host runtime client's `CLIENT_SHUTDOWN_TIMEOUT`), ended for its lost daemon:
+        // the probe waits past that, where a shorter one sends the next line to a gateway that never reads it.
+        ("linger", true, None),
+        // So did one that ends 6.5 s behind it, past the probe, its input closed so that it takes no byte of the line.
+        ("shut", true, None),
+        // One that stays serving gets the whole deadline and grace from the send, and answers 1.5 s into them.
+        ("slow", true, None),
+    ];
+    let row = move |(gateway, down, failure): (&str, bool, Option<&str>)| {
         let (_recorded, mut provider) = bound(gateway);
         if down {
             provider
@@ -1456,7 +1474,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         }
         let first = provider.find("g", &find()).expect("the gateway answers");
         assert!(matches!(first.body, FindBody::Found { .. }), "{first:?}");
-        let next = provider.find("g", &find());
+        let next = provider.find("g", &find_by("kilo", 2000));
         match failure {
             Some(text) => assert!(
                 next.as_ref().is_err_and(|error| error.0.contains(text)),
@@ -1468,7 +1486,8 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 "{gateway}, down {down}: {next:?}"
             ),
         }
-    }
+    };
+    let rows = rows.map(|each| std::thread::spawn(move || row(each)));
     // A Find with no term answers `unavailable` in the outage with no read of the daemon, so it gives no leave to
     // end: the gateway that then ends with status 1 fails the next call.
     let (_recorded, mut provider) = bound("gone1");
@@ -1504,29 +1523,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
-    // One that ends with status 1 behind its loss answer past half the call's wait, its input closed so that it
-    // takes no byte of the next line, ended for its lost daemon: the next Find reads as `unavailable`.
-    let (_recorded, mut provider) = bound("shut");
-    provider
-        .set_store(&StoreState::Unavailable)
-        .expect("the store goes down");
-    provider.find("g", &find()).expect("the gateway answers");
-    let next = provider.find("g", &find_by("kilo", 2000));
-    assert!(
-        matches!(&next, Ok(FindAnswer { body: FindBody::Found { sources, .. }, .. })
-            if sources[0].coverage == Coverage::Unavailable),
-        "{next:?}"
-    );
-    // One that stays serving behind its loss answer gets the whole deadline and grace from the send for the next line,
-    // which it answers past half the call's wait; and a line written behind its loss answer with no request pending
-    // fails the next call at once, with no wait for an exit.
-    let (_recorded, mut provider) = bound("slow");
-    provider
-        .set_store(&StoreState::Unavailable)
-        .expect("the store goes down");
-    provider.find("g", &find()).expect("the gateway answers");
-    let answered = provider.find("g", &find_by("kilo", 2000));
-    assert!(answered.is_ok(), "{answered:?}");
+    // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
     let (_recorded, mut provider) = bound("hold");
     provider
         .set_store(&StoreState::Unavailable)
@@ -1595,6 +1592,9 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
                 .is_err_and(|error| error.0.contains("no request asked for")),
             "{gateway}, {call}: {failed:?}"
         );
+    }
+    for row in rows {
+        row.join().expect("a row of the table");
     }
 }
 

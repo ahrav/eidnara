@@ -149,16 +149,32 @@ Work entered after that arm has drained remains joined by route close and host
 shutdown. Request tokens are route children, so detached cooperative work
 still observes route cancellation after the pending entry is removed.
 
-The seam covers only work submitted through it. The daemon's
+The seam covers only work submitted through it. `kernel.read` and
+`kernel.chain` submit their store work through it: each runs the work as one
+unit through [`read_unit`][read-unit] on the [unit runner][unit-runner] the
+dispatcher hands it, under a request budget whose cancel and drop raise the
+kernel interrupt. Each of the work's waits for a pooled reader polls that
+interrupt, and so do the statements of the reads on the kernel's limited reader:
+the tip, a page's chunks, a read by ids, scope terms, the gate's outbox lag and
+the lookup. The decision and payload-size reads check the budget only while
+they wait for a pooled reader; once one holds a reader, it runs its statements
+to their end, and both can start a row query
+after their tip check. The daemon's
 [`kernel_routes::blocking`][daemon-blocking] is a bare `spawn_blocking` whose
 `JoinError` maps to an unavailable store; it enters neither ledger and raises
-no redaction guard, and its ten call sites (`read.rs`, `ingest.rs`,
-`eligibility.rs`, `egress.rs`, `commit.rs`, `lib.rs`) are the production
-submitters of request-owned store work. An aborted handler drops such a
-worker's result unread, as [`ingest.rs`][ingest-detached] states, so route-gone
-can run while that worker is live. The catalog records this as an open
-question; the `always` check holds for `run_blocking` work and not yet for
-kernel routes.
+no redaction guard, and on the tree of pull request #1376 its 24 call sites in 11 files
+(`commit.rs`, `egress.rs`, `eligibility.rs` and `ingest.rs` of the kernel
+routes, `lib.rs`, `block_order/judging.rs`,
+`contradiction_candidates/read.rs`, `memory_capture.rs`,
+`memory_capture/native.rs`, `memory_reviewer/wire.rs`,
+`search_lifecycle_wire.rs`) submit blocking work outside both ledgers. Some of
+them run in background tasks no handler awaits (`block_order/judging.rs` and
+the capture checkpoint of `memory_capture.rs`). Where a request handler awaits
+one, an aborted handler drops the worker's result unread, as
+[`ingest.rs`][ingest-detached] states, so route-gone can run while that worker
+is live. The catalog records this as an open question for those call sites;
+the `always` check holds for `run_blocking` work, the two read routes among
+it, and not yet for the other call sites.
 
 The [test handler modes][t-hold] run a closure that waits on a condition
 variable and drops a counted resident charge when released, or panics while
@@ -205,8 +221,9 @@ exclusion.
 [cancel-join]: ../../../../crates/host-runtime/src/dispatch.rs#L1194
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
-[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L469
-[ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L793-L797
+[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L504-L510
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L527-L552
+[ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
 [t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800
 [t-close]: ../../../../crates/host-runtime/tests/dispatch.rs#L804-L836
@@ -278,8 +295,8 @@ commit. [The focused receipt][receipt] records execution with adequacy unaudited
   still bypasses the request ledger and worker redaction. Its migration or
   acceptance remains unresolved; #438 does not establish a global E1 guarantee.
 
-[unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L23-L49
-[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L8491-L8693
-[host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L245-L372
-[unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L374-L439
+[unit-runner]: ../../../../crates/daemon/src/transform_unit.rs#L25-L51
+[unit-lifecycle]: ../../../../crates/daemon/src/lib.rs#L9748-L9895
+[host-unit-tests]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L302-L429
+[unit-panic]: ../../../../crates/daemon/src/transform_unit/host_tests.rs#L464-L529
 [receipt]: ../existing-checks.md#transform-unit-execution-receipt-2026-09-13

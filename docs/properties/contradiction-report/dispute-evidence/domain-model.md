@@ -43,9 +43,9 @@ Corrections to [`../fact-sheet.md`](../fact-sheet.md) found while verifying:
   holds: the admission row's `source_kind`/`source_id` come from the
   subject object's registry row.
 - The "carry a scope and an evidence citation" doc comment is at
-  `crates/kernel/src/envelope.rs:1923-1924`, not "about 1870".
+  `crates/kernel/src/envelope.rs:2121-2122`, not "about 1870".
 - The transport envelope keys are at
-  `crates/daemon/src/kernel_routes/mod.rs:468` and the stripping function
+  `crates/daemon/src/kernel_routes/mod.rs:487` and the stripping function
   `parse_request_body` at `:470-480`, not `:465-478`.
 - The 512 KiB redaction bound is `secret_scanner::MAX_INPUT_BYTES`
   (`crates/secret-scanner/src/api.rs:6`) re-exported as
@@ -93,7 +93,7 @@ Caller-visible crossings: the bearer-authenticated connection
 `session`, `role` are claims). The route binds project and harness
 server-side (`RouteScope`, `crates/daemon/src/kernel_routes/mod.rs:412-418`)
 and strips `session_id` and `project_root` from the body before parsing
-(`mod.rs:468-480`).
+(`mod.rs:487-500`).
 
 Routed elsewhere (not decided here): the JSON field names and shapes of the
 new wire fields (`/software-design:representation-and-model-boundary-design`
@@ -167,8 +167,8 @@ that exist)
 |---|---|---|
 | `admission_decisions` | `event_kind` (`mark_disputed` or `contradict`), `subject_object_id`, `source_kind`/`source_id`/`source_class`/`taint_class` (the subject's, `load_subject_facts` `admission.rs:2207-2248`), `disposition`, `maturity`, `effective_maturity`, `outcome`, `evidence_id`, `reason`, `commit_seq`, `decided_at` | FACT at `3a3b916b7` except `evidence_id` (always `None` then) and `reason` (constant `"kernel.commit"`, `commit.rs:99`). PR A: a dispute row carries the checked `evidence_id` and the `v=1` reason (`commit.rs:738-739`) |
 | `admission_decisions` (U3) | `reporter_source_class`, `reporter_taint_class`, `event_payload`, `use_outcome_id` | PROPOSED, Batch K1 |
-| `commit_log` | `producer`, `operation_key`, `request_digest`, `actor`, `cause` (`crates/kernel/src/schema.rs:26`; insert `envelope.rs:1484-1499`) | FACT; no session or source_kind column |
-| `operation_receipts` | `(producer, operation_key) -> request_digest, result_payload` (`schema.rs:42`; `stored_receipt` `envelope.rs:1426-1456`) | FACT |
+| `commit_log` | `producer`, `operation_key`, `request_digest`, `actor`, `cause` (`crates/kernel/src/schema.rs:26`; insert `envelope.rs:1617-1633`) | FACT; no session or source_kind column |
+| `operation_receipts` | `(producer, operation_key) -> request_digest, result_payload` (`schema.rs:42`; `stored_receipt` `envelope.rs:1558-1590`) | FACT |
 | `durable_text_redactions` | one row per detection in `reason` (`write_admission` `record(...)` call, `admission.rs:1863-1870`) | FACT |
 
 ### 3.2 State read by one dispute
@@ -213,13 +213,13 @@ Legal (PROPOSED) for one dispute row `r` with `event_kind` in
 - L3: `r.source_class`, `r.taint_class` equal the subject's prior row's
   (FACT: refused otherwise, `evaluate_admission` `admission.rs:284-290`).
 - L4: `r.disposition` restrictiveness is at least the prior's
-  (`disposition_restrictiveness`, `admission.rs:4244-4251`), or the row is
+  (`disposition_restrictiveness`, `admission.rs:4850`), or the row is
   recorded `denied` with the prior disposition unchanged
   (`admission.rs:346-350`).
 - L5: `r.effective_maturity == Candidate` when `r.disposition` is not
   `Active` (`admission.rs:361-367`); `r.maturity` (historical) equals the
   prior's.
-- L6: `r.outcome == deny` (`event_effect`, `admission.rs:4237-4238`).
+- L6: `r.outcome == deny` (`event_effect`, `admission.rs:4843-4844`).
 - L7: reporter taint recorded (PR A: in `reason`; U3: typed) is exactly
   `derive_classes(request.source_kind)` lowered by an asserted class at or
   below it (`resolve_classes`, `commit.rs:413-442`).
@@ -256,7 +256,7 @@ derived observation. All rows PROPOSED unless marked FACT.
 | A5 | The reporter's recorded taint class equals `derive_classes(source_kind)` lowered only by an asserted class at or below it; the subject row's `source_class`/`taint_class` are the subject's prior (R3, D3). | TS | INT + CUR | Daemon derives (FACT: `resolve_classes` `commit.rs:413-442`); Kernel refuses a subject class change (FACT: `admission.rs:284-290`) | Commit | Command dispute records `user_inferred`; tool dispute records `assistant_inference`; subject classes unchanged | A row recording reporter `explicit_user`, or a subject row whose classes differ from its prior |
 | A6 | A dispute never raises historical or effective maturity and never relaxes the disposition (R4, KTD4). FACT today for the event table; PROPOSED that adding `evidence_id` does not change it (`has_evidence` gates only `Enforce`, `admission.rs:291-293`). | TS | CUR | Kernel `evaluate_admission` | Commit | After dispute: `outcome=deny`, `effective_maturity=candidate`, historical unchanged | `outcome=promote` or `effective_maturity` above the prior's after a `mark_disputed` carrying evidence |
 | A7 | Filing against a prior whose disposition is more restrictive than the requested one (`Rejected`, `Contradicted`, `Quarantined` for `mark_disputed`; `Quarantined` for `contradict`) is recorded with `denied=true` and the prior disposition kept (FACT for the event table: `admission.rs:337-350`). PROPOSED: the evidence is still written on that row. | TS | CUR | Kernel | Commit | `mark_disputed` on a `Rejected` decision returns `denied: true`, disposition `rejected` | The disposition moves to `disputed` without a valid approval |
-| A8 | A command dispute's logical identity is (reporting session, event, subject, canonical evidence key); a tool dispute's is the executor's (session, tool-call id), so a new tool-call id writes the same evidence again and different evidence under one tool-call id is refused (section 7.3). For the command: byte-identical repeats replay the receipt; a different evidence key in the same session is a distinct dispute and lands; the same identity with different bytes is refused `operation_key_reused` (FACT for the mechanism: `stored_receipt` `envelope.rs:1426-1456`; `run` `commit.rs:1083-1091`). | TS | CUR (receipts) | Daemon receipt namespace + Kernel receipt lookup | Receipt lookup at the start of the writer transaction | Two disputes with different `--evidence` in one session both land; the second `--evidence X` repeat replays | Second dispute with different evidence answers `operation_key_reused`; or two `commit_log` rows for one byte-identical repeat |
+| A8 | A command dispute's logical identity is (reporting session, event, subject, canonical evidence key); a tool dispute's is the executor's (session, tool-call id), so a new tool-call id writes the same evidence again and different evidence under one tool-call id is refused (section 7.3). For the command: byte-identical repeats replay the receipt; a different evidence key in the same session is a distinct dispute and lands; the same identity with different bytes is refused `operation_key_reused` (FACT for the mechanism: `stored_receipt` `envelope.rs:1558-1590`; `run` `commit.rs:1083-1091`). | TS | CUR (receipts) | Daemon receipt namespace + Kernel receipt lookup | Receipt lookup at the start of the writer transaction | Two disputes with different `--evidence` in one session both land; the second `--evidence X` repeat replays | Second dispute with different evidence answers `operation_key_reused`; or two `commit_log` rows for one byte-identical repeat |
 | A9 | Preview with the new fields performs A1 to A5 identically and writes nothing (FACT for today's preview: no commit-log row, receipt, or token check, `commit.rs:122-126`, `:893-916`). | SP | CUR | Daemon route | Return of the preview | Preview of an invalid evidence id answers the same refusal name as commit would; row counts unchanged | A preview that leaves an `admission_decisions` or `commit_log` row, or that accepts an id the commit refuses |
 | A10 | PR A: `reason` is a deterministic rendering of (reporter taint, optional `evidence_ref`) that parses back exactly and contains no redaction placeholder. U3: typed columns are authoritative; `reason` equals their rendering or is retired to a constant. | SP | DER | Daemon route composes; typed columns (U3) win disagreement | Commit (write); read for consumers | `parse(reason) == {taint, ref}` | `parse(reason)` fails, or disagrees with `reporter_taint_class` / `event_payload` |
 | A11 | U3: `use_outcome_id` names the `use_outcome` row for (bound session, subject) with the greatest `served_commit_seq` strictly below the dispute's `commit_seq`; null when none exists or P3 is absent. Chosen inside the committing transaction (R6). | SP at commit | CUR | Daemon route reading Kernel rows in the same transaction | Commit | Dispute from a session served the decision at seq n lands at seq n+k with the link set | Link names another session's row, or a row with `served_commit_seq >= commit_seq` |
@@ -411,8 +411,8 @@ evidence.
 
 - Authority: `operation_receipts` under the project-prefixed key
   (`ProjectBinding::operation_key`, `project.rs:78-83`).
-- Mechanism: `stored_receipt` before the operation (`envelope.rs:1363-
-  1372`); `run` maps a conflict raised before entering the closure to
+- Mechanism: `stored_receipt` before the operation (`envelope.rs:1606-
+  1614`); `run` maps a conflict raised before entering the closure to
   `OperationKeyReused` (`commit.rs:1083-1091`).
 - Ordinary writers: both plugins through `deriveOperationKey(producer,
   actor, operationId)` (`client.ts:284-290`) with `operationId =
@@ -466,7 +466,7 @@ Only the disposition and effective maturity move.
 |---|---|---|---|---|
 | `Active` | `mark_disputed` with evidence, any reporter | A1 to A5, subject live and in scope | `Disputed`, effective `Candidate`, `outcome=deny`, `denied=false` | `effective_maturity` stays above `Candidate` |
 | `Active`, `Stale`, `Disputed`, `Superseded`, `Rejected` | `contradict` with evidence | same | `Contradicted`, effective `Candidate` | Moves to `Contradicted` with no evidence on the row |
-| `Stale`, `Superseded` | `mark_disputed` | same | `Disputed` (same restrictiveness 1, not a relaxation, `admission.rs:4244-4251`) | refused as relaxation |
+| `Stale`, `Superseded` | `mark_disputed` | same | `Disputed` (same restrictiveness 1, not a relaxation, `admission.rs:4324-4331`) | refused as relaxation |
 | `Disputed` | `mark_disputed` (second evidence) | same | `Disputed` unchanged; new row with the new evidence; `outcome=deny` | Second row refused `operation_key_reused` (A8) |
 | `Rejected`, `Contradicted`, `Quarantined` | `mark_disputed` without approval | same | unchanged; row recorded with `denied=true`, `outcome=deny`; evidence on the row (A7) | disposition relaxes to `Disputed` |
 | `Quarantined` | `contradict` without approval | same | unchanged; `denied=true` | relaxes to `Contradicted` |
@@ -533,7 +533,7 @@ record itself has no lifecycle: NOT EARNED.
 
 Served visibility and sensitivity are computed from the admission chain
 (`served_rows_for`, `admission.rs:1040`; served sensitivity folding reads
-`decision_events` with `memory_reviewer_support`, `admission.rs:3510-3526`,
+`decision_events` with `memory_reviewer_support`, `admission.rs:3590-3606`,
 not `admission_decisions.evidence_id`). PROPOSED: the dispute's
 `evidence_id` has no effect on served sensitivity or visibility beyond the
 disposition change the event already causes. Falsifier: a served row's
@@ -592,7 +592,7 @@ open-questions.md)
 
 - C1 (R2 as written): "visible to the caller's project scope" has no
   direct meaning for evidence objects (`ScopeFilter::matches(None)` is
-  false, `project.rs:204-206`; `envelope.rs:1923-1924`). A3 defines it by
+  false, `project.rs:204-206`; `envelope.rs:2121-2122`). A3 defines it by
   citing scoped rows. Needs confirmation.
 - C2 (R3, U1 verification): the commit log carries `actor` and `cause`
   only (`schema.rs:26`); `session_id` and `source_kind` are not persisted,

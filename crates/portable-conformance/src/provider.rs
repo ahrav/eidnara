@@ -31,8 +31,10 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// decoded answer still fails the case.
 ///
 /// A provider over a process bounds every wait: a Find or a Read by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
-/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns `ProviderError`. A call that
-/// returns `ProviderError` fails its case at that step (each call in turn, in
+/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns
+/// `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
+/// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
+/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
 /// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
