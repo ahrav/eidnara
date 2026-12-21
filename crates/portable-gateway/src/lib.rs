@@ -74,8 +74,9 @@
 //! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
 //! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise; an
 //! attempt that started inside the window and is given a connection goes on to the route's open, also where it
-//! ends behind the window. [`SeedLine::seed`] connects once and answers every failed connect with
-//! `daemon_unreachable`.
+//! ends behind the window. [`SeedLine::seed`] connects once: a connect that fails before the publication it read
+//! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
+//! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
 //!
