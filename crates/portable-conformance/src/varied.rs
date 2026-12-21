@@ -77,3 +77,32 @@ pub(crate) fn varied(line: &[u8]) -> Vec<u8> {
     lines.extend(b" \r\n");
     lines
 }
+
+#[cfg(test)]
+mod tests {
+    use portable_contract::{ReadAnswer, decode_answer};
+    use serde_json::json;
+
+    use super::varied;
+
+    /// The varied line reads as the line it varies also where a string holds escapes of its own: a backslash
+    /// ahead of letters and digits, a quote, a control character and characters beyond ASCII. A pass that
+    /// writes the escape of a letter inside an escape, or that loses its count behind an escaped backslash,
+    /// fails it.
+    #[test]
+    fn a_varied_line_reads_as_its_line_where_its_strings_hold_escapes() {
+        let text = "a\\u0041 \\n \"q\" \u{1} \u{7f} \u{e9} \u{1F600} 9\\";
+        let answer = json!({"request_id": text, "outcome": "changed", "key": text, "revision": 7});
+        let line = answer.to_string();
+        let lines = varied(line.as_bytes());
+        let mut ahead = lines.split(|&byte| byte == b'\n').rev();
+        let last = ahead.nth(1).expect("the varied line stands last");
+        let read = |line: &[u8]| decode_answer::<ReadAnswer>(line).expect("an answer of Read");
+        assert_eq!(read(last), read(line.as_bytes()));
+        assert!(last.windows(2).filter(|pair| pair == b"\\u").count() > 20);
+        assert!(ahead.all(|discarded| {
+            decode_answer::<ReadAnswer>(discarded)
+                .is_none_or(|answer| answer.request_id.as_deref() != Some(text))
+        }));
+    }
+}
