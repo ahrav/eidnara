@@ -193,7 +193,7 @@ Guarantee: A `CodeObserved` or `ConfigObserved` event whose trigger id is well-f
 Check: `always` - for every witness event whose well-formed trigger fails `validate_trigger`, the recorded admission has outcome `deny`, the subject's effective maturity is unchanged, and the commit returns `Ok`; scoped to well-formed ids by refinement R3
 Fault/timing angle: none
 Required faults and enabling state: F1: a trigger absent, from another source, of the other kind, invalidated, at another revision, or with retired backing evidence
-Confidence: high - [evidence](evidence/p6-degraded-witness-event-denies-without-error.md). Read `validate_trigger` (`crates/kernel/src/admission.rs:2871`), which returns `Ok(None)` for every failed lookup, and the call at `:1726` whose `None` evaluates `EventKind::Other` at `:1766`; `event_effect` (`:4827`) maps `Other` to `Deny`
+Confidence: high - [evidence](evidence/p6-degraded-witness-event-denies-without-error.md). Read `validate_trigger` (`crates/kernel/src/admission.rs:2875`), which returns `Ok(None)` for every failed lookup, and the call at `:1730` whose `None` evaluates `EventKind::Other` at `:1770`; `event_effect` (`:4875`) maps `Other` to `Deny`
 Existing check: `crates/kernel/tests/kernel_admission.rs:648`, `:677`, `:1323`, `:1339`; `crates/daemon/tests/attestation_verifier_attest.rs:854` (unaudited)
 Impact: a writer that reads success as promotion would count a `Candidate` row as verified; #1172 asserts maturity itself (`p6-new-witness-degradation-never-silent`)
 Open questions: None.
@@ -208,8 +208,8 @@ Guarantee: A subject admitted under `(ModelInference, AssistantInference)` has a
 Check: `always` - for every admission of a subject with a prior admission the classes equal the prior's, and for every subject under an inference taint a witness event that raises effective maturity above `Candidate` carries valid approval
 Fault/timing angle: none
 Required faults and enabling state: a model-class decision followed by a `CodeObserved` event with a valid trigger; a second admission of that subject under trusted classes
-Confidence: high - [evidence](evidence/p6-witness-cannot-lift-an-inference-class-subject.md). Read `automatic_ceiling` (`crates/kernel/src/admission.rs:4884`), which maps every inference taint to `Candidate`, and the prior-class refusal at `:348` in `evaluate_admission` (`:344`)
-Existing check: `crates/kernel/src/admission.rs:5524`, `:5302` (unaudited)
+Confidence: high - [evidence](evidence/p6-witness-cannot-lift-an-inference-class-subject.md). Read `automatic_ceiling` (`crates/kernel/src/admission.rs:4932`), which maps every inference taint to `Candidate`, and the prior-class refusal at `:352` in `evaluate_admission` (`:348-352`)
+Existing check: `crates/kernel/src/admission.rs:5572`, `:5350` (unaudited)
 Impact: a model-proposed decision promoted in place would reach auto-inject without a distinct party
 Open questions: None.
 
@@ -223,7 +223,7 @@ Guarantee: Under trusted classes whose ceiling admits `Verified`, a witness even
 Check: `always` - every admission row with a witness kind and outcome `admit` or `promote` names a trigger observation that, at the admission's commit, was live, of kind `code_present` or `config_present` matching the event, had the subject's source triple, and had live or absent backing evidence; the trusted-class precondition is refinement R4
 Fault/timing angle: the trigger or its evidence invalidated in an earlier commit or earlier in the same envelope
 Required faults and enabling state: F1
-Confidence: high - [evidence](evidence/p6-trigger-must-match-subject-source-triple.md). Read the lookup predicate in `validate_trigger` (`crates/kernel/src/admission.rs:2871`); it compares the source triple and liveness and never compares evidence ids
+Confidence: high - [evidence](evidence/p6-trigger-must-match-subject-source-triple.md). Read the lookup predicate in `validate_trigger` (`crates/kernel/src/admission.rs:2875`); it compares the source triple and liveness and never compares evidence ids
 Existing check: `crates/kernel/tests/kernel_admission.rs:677`, `:1292`, `:1323`, `:1339`, `:4211`; `crates/daemon/tests/attestation_verifier_attest.rs:1132` (unaudited)
 Impact: one observation could validate every attestation's trigger if the triple were shared (D1)
 Open questions:
@@ -239,7 +239,7 @@ Guarantee: An object admitted through a validated trigger serves at least as res
 Check: `always` - for every admission with a validated trigger, the served sensitivity of the subject is at least the restrictive fold of the observation's class and its backing evidence's class
 Fault/timing angle: none
 Required faults and enabling state: F14: a `Sensitive` evidence row behind the trigger observation
-Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`) and its use as `candidate_sensitivity` in `record_admission` (`:1062`) after the call at `:1726`
+Confidence: high - [evidence](evidence/p6-trigger-sensitivity-composes-into-admission.md). Read the class fold in `validate_trigger` (`crates/kernel/src/admission.rs:2875`) and its use as `candidate_sensitivity` in `record_admission` (`:1066`) after the call at `:1730`
 Existing check: `crates/kernel/tests/kernel_admission.rs:4150`, `:6378` (unaudited)
 Impact: a witness citing `Sensitive` document evidence hides the attestation on `AutoInject` (K7), which is why D5 keeps the witness's evidence in its payload
 Open questions: None.
@@ -251,7 +251,7 @@ Reachability: explicit-config-only - the verifier write set's admission (`crates
 Status: active
 Exercised: yes - the `observe_code` fixture and the route tests that build a verified decision through the sibling `code_observation` fixture; the verifier write set admits an attestation at `Verified` through its `code_present` witness
 Guarantee: A fixture campaign constructs at least one subject under `(TrustedLocalCode, CurrentCode)` that a validated `CodeObserved` trigger promotes to `Verified`, the positive witness the S1 `always` records depend on.
-Check: `sometimes` - a coverage floor for fixtures, reworded by refinement R7: at least one committed admission with event `code_observed`, a validated non-null trigger, outcome `admit` or `promote`, effective maturity `verified`, and disposition `active`; a subject's first admission records `admit` (`crates/kernel/src/admission.rs:381`)
+Check: `sometimes` - a coverage floor for fixtures, reworded by refinement R7: at least one committed admission with event `code_observed`, a validated non-null trigger, outcome `admit` or `promote`, effective maturity `verified`, and disposition `active`; a subject's first admission records `admit` (`crates/kernel/src/admission.rs:385`)
 Fault/timing angle: none
 Required faults and enabling state: a trusted-class subject and a matching `code_present` observation in one envelope
 Confidence: high - [evidence](evidence/p6-validated-witness-under-trusted-classes-promotes.md). Read `observe_code` (`crates/daemon/src/lib.rs:14440`) and the route test at `crates/daemon/tests/kernel_routes.rs:1875`, whose observation comes from `code_observation` (`:887`), a sibling fixture in the test file (reference correction 3)
@@ -269,7 +269,7 @@ Guarantee: `validate_provenance` refuses `TrustedLocalCode` only for `unclassifi
 Check: `always` - for every admission of a subject whose provenance kind is `None`, `validate_provenance` returns `Ok` for every legal class pair
 Fault/timing angle: none
 Required faults and enabling state: an object subject with no provenance under `(TrustedLocalCode, CurrentCode)`
-Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs:2650`) and its call at `:1622`
+Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs:2654`) and its call at `:1626`
 Existing check: `crates/daemon/tests/kernel_routes.rs:1875`, `:5120`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
 Impact: a refusal here would make every attestation admission fail with `AdmissionPolicy`
 Open questions: None.
@@ -284,8 +284,8 @@ Guarantee: The admission evaluator and the serving fold are pinned by a content 
 Check: `always` - `policy_revision_matches_policy_content` and `the_served_fold_is_under_the_serving_digest` pass at every commit, and a newer stored revision fails closed
 Fault/timing angle: none
 Required faults and enabling state: an edit inside a `policy-digest` region
-Confidence: high - [evidence](evidence/p6-policy-digest-pins-admission-policy.md). Read the digest tests at `crates/kernel/src/admission.rs:6525` and `:6482` and `POLICY_REVISION` at `:20`
-Existing check: `crates/kernel/src/admission.rs:6525`, `:6482`; `crates/kernel/tests/kernel_admission.rs:3371` (unaudited)
+Confidence: high - [evidence](evidence/p6-policy-digest-pins-admission-policy.md). Read the digest tests at `crates/kernel/src/admission.rs:6573` and `:6530` and `POLICY_REVISION` at `:20`
+Existing check: `crates/kernel/src/admission.rs:6573`, `:6530`; `crates/kernel/tests/kernel_admission.rs:3371` (unaudited)
 Impact: an unpinned evaluator change could grant a class upgrade, the plan's first stop condition
 Open questions: None.
 
@@ -299,8 +299,8 @@ Guarantee: A successor keeps its predecessor's `domain_id`, `source_kind`, and `
 Check: `always` - for every successor row, its domain and source pair equal the predecessor's and its revision is greater
 Fault/timing angle: none
 Required faults and enabling state: a replacement under another domain or source; a replacement at the same revision
-Confidence: high - [evidence](evidence/p6-successor-keeps-identity-and-advances-revision.md). Read `validate_successor` (`crates/kernel/src/slice/write.rs:1271`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1003`; the unbumped case inside `crates/kernel/tests/kernel_slice.rs:607` at `:704` to `:712` (unaudited)
+Confidence: high - [evidence](evidence/p6-successor-keeps-identity-and-advances-revision.md). Read `validate_successor` (`crates/kernel/src/slice/write.rs:1286`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1170`; the unbumped case inside `crates/kernel/tests/kernel_slice.rs:607` at `:704` to `:712` (unaudited)
 Impact: succession is unavailable across parties, so the verifier writes a sibling (K8)
 Open questions: None.
 
@@ -309,13 +309,13 @@ Open questions: None.
 Type: safety
 Reachability: default-production - plugin `kernel.commit` replacements and memory capture call `supersede_decision`
 Status: active
-Exercised: partial - `crates/kernel/tests/kernel_slice.rs:1096` exercises decision replacement, folding, and registry liveness; `crates/kernel/tests/kernel_admission.rs:393` exercises admission-history retention for a replaced domain; no cited test reads a replaced decision's admission history
+Exercised: partial - `crates/kernel/tests/kernel_slice.rs:1263` exercises decision replacement, folding, and registry liveness; `crates/kernel/tests/kernel_admission.rs:393` exercises admission-history retention for a replaced domain; no cited test reads a replaced decision's admission history
 Guarantee: A replaced decision is invalidated at the replacement's commit and no longer served, while its admission history stays readable.
 Check: `always` - after a committed replacement the predecessor's registry row is invalidated and no serving read returns it
 Fault/timing angle: none
 Required faults and enabling state: a live predecessor replaced, and a merge folded into a survivor
-Confidence: high - [evidence](evidence/p6-replaced-decision-is-invalidated-and-unserved.md). Read `supersede_decision` (`crates/kernel/src/admission.rs:1368`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1096`; `crates/kernel/tests/kernel_admission.rs:393` (unaudited)
+Confidence: high - [evidence](evidence/p6-replaced-decision-is-invalidated-and-unserved.md). Read `supersede_decision` (`crates/kernel/src/admission.rs:1436`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1263`; `crates/kernel/tests/kernel_admission.rs:393` (unaudited)
 Impact: a served predecessor would show both the model decision and its replacement on automatic surfaces
 Open questions: None.
 
@@ -329,8 +329,8 @@ Guarantee: A lineage whose latest admission disposition is `Quarantined`, `Rejec
 Check: `always` - every committed supersession names a predecessor and survivor whose latest disposition is outside the barred set
 Fault/timing angle: none
 Required faults and enabling state: a quarantined predecessor; a barred survivor
-Confidence: high - [evidence](evidence/p6-barred-lineage-refuses-supersession.md). Read `refuse_barred_lineage` (`crates/kernel/src/admission.rs:1395`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1187` (unaudited)
+Confidence: high - [evidence](evidence/p6-barred-lineage-refuses-supersession.md). Read `refuse_barred_lineage` (`crates/kernel/src/admission.rs:1463`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1354` (unaudited)
 Impact: it bounds which model decisions a later supersession can touch
 Open questions: None.
 
@@ -344,8 +344,8 @@ Guarantee: `MarkStale` sets disposition `Stale` in place with outcome `Deny`; a 
 Check: `always` - after a committed `MarkStale`, every later admission of the subject that names no disposition leaves the disposition `stale`; clause added by refinement R2
 Fault/timing angle: a witness event after `MarkStale` in the same or a later envelope
 Required faults and enabling state: `MarkStale` followed by a validated `CodeObserved` on the same subject
-Confidence: medium - [evidence](evidence/p6-mark-stale-withdraws-support-and-is-terminal-in-place.md). Read `event_effect` (`crates/kernel/src/admission.rs:4827`): `MarkStale` maps to `(current, Some(Stale), Deny)` and `CodeObserved` to `(Verified, None, Promote)`, and a `None` disposition keeps the prior one. The effective-maturity and visibility halves of R2 are not traced here
-Existing check: `crates/kernel/src/admission.rs:6019`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4418`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
+Confidence: medium - [evidence](evidence/p6-mark-stale-withdraws-support-and-is-terminal-in-place.md). Read `event_effect` (`crates/kernel/src/admission.rs:4875`): `MarkStale` maps to `(current, Some(Stale), Deny)` and `CodeObserved` to `(Verified, None, Promote)`, and a `None` disposition keeps the prior one. The effective-maturity and visibility halves of R2 are not traced here
+Existing check: `crates/kernel/src/admission.rs:6067`; `crates/kernel/tests/kernel_admission.rs:1047`, `:2735`; `crates/daemon/tests/kernel_routes.rs:4418`; `crates/daemon/tests/attestation_verifier_attest.rs:597`; `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` (unaudited)
 Impact: a writer that reads `Promote` as success after `MarkStale` would count a stale row as verified
 Open questions:
 - After `MarkStale`, does a validated `CodeObserved` leave effective maturity and visibility unchanged? - unresolved, needs a Kernel test that applies `MarkStale` then a validated `CodeObserved` and reads effective maturity and visibility.
@@ -452,7 +452,7 @@ Guarantee: A plugin replacement carries the route's `source_kind`, so replacing 
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1002`, `validate_successor` (`crates/kernel/src/slice/write.rs:1271`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2640`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1002`, `validate_successor` (`crates/kernel/src/slice/write.rs:1286`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2644`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
@@ -497,8 +497,8 @@ Guarantee: Every `repository_documents` evidence row is stored at least `Sensiti
 Check: `always` - every row citing document evidence through `evidence_id`, and every subject promoted through a trigger citing it, has `AutoInject` and `AutoSearch` visibility `Hidden`
 Fault/timing angle: none
 Required faults and enabling state: F14: document evidence cited through the row FK, the observation FK, or the admission event
-Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2871`), and `surface_visibility` (`:4803`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:1992`; `crates/kernel/tests/kernel_slice.rs:1454`, `:1527`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
+Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2875`), and `surface_visibility` (`:4851`)
+Existing check: `crates/daemon/src/source_capture_tests.rs:1992`; `crates/kernel/tests/kernel_slice.rs:1621`, `:1694`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
 Impact: an attestation citing the evidence by FK would be `Verified` and never auto-injected (K7); D5 places the citation on a decision event
 Open questions: None.
 
@@ -507,13 +507,13 @@ Open questions: None.
 Type: safety
 Reachability: test-only - `delete_artifact` has no production caller in the daemon; its callers are tests and the eval-runner example (`crates/daemon/examples/eval_runner/fault.rs:817`), which corrects the specification's `default-production` label
 Status: active
-Exercised: partial - `crates/kernel/tests/kernel_slice.rs:2248` deletes cited artifact evidence and asserts the evidence is invalidated while its citing decision stays live; no test follows the deletion with a witness admission
+Exercised: partial - `crates/kernel/tests/kernel_slice.rs:2415` deletes cited artifact evidence and asserts the evidence is invalidated while its citing decision stays live; no test follows the deletion with a witness admission
 Guarantee: `retire_evidence` refuses a cited evidence row with `Conflict`, while `delete_artifact` invalidates every live evidence row of a digest with no citation predicate, so a trigger backed by that evidence then fails validation.
 Check: `always` - after `delete_artifact` on a digest a live decision cites, the evidence row is invalidated while the citing decision stays live; recorded as present behavior
 Fault/timing angle: a deletion between the verifier's read and its commit
 Required faults and enabling state: F3: `delete_artifact` on a cited digest
-Confidence: high - [evidence](evidence/p6-artifact-deletion-invalidates-cited-evidence-without-the-citation-guard.md). Read the citation check in `retire_evidence` (`crates/kernel/src/slice/write.rs:585`, `Conflict` at `:607`) and the `UPDATE evidence_meta` in `delete_artifact` (`crates/kernel/src/cas/deletion.rs:239`, update at `:389`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:2248` (unaudited)
+Confidence: high - [evidence](evidence/p6-artifact-deletion-invalidates-cited-evidence-without-the-citation-guard.md). Read the citation check in `retire_evidence` (`crates/kernel/src/slice/write.rs:594`, `Conflict` at `:616`) and the `UPDATE evidence_meta` in `delete_artifact` (`crates/kernel/src/cas/deletion.rs:239`, update at `:389`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:2415` (unaudited)
 Impact: the pin on cited evidence holds for the expiry sweep only; an attestation's witness can lose its backing evidence (gap G2)
 Open questions:
 - Should `delete_artifact` honor the citation guard? (needs human input)
@@ -615,7 +615,7 @@ Check: `always` - after a match the model decision's registry row and own admiss
 Fault/timing angle: the model decision, its anchor, its descriptor, or its evidence row changed between the classification and the commit; an unrelated attestation committed in that window
 Required faults and enabling state: F2, F3
 Confidence: high - [evidence](evidence/p6-new-attestation-sibling-model-stays-candidate.md). Read `recheck` (`crates/daemon/src/attestation_verifier/attest.rs:634`), which compares the store's incarnation (`:643`), the model decision's registry row and latest admission, its row's `anchor_id` with the classification's (`:676`), its anchor (`:680`) at the sequence the envelope extends, and its descriptor lineage (`:690`), whose live read requires the cited evidence row live and whose revision, path, digest, and byte length must be the classification's, and the model decision's own citations (`:709`), its row-level citation first and then the newest `MAX_EVENT_CITATIONS` events, which must include the compared evidence, all read in the envelope's transaction, and the causality write at `:474`
-Existing check: `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:965`, `:1067`, `:1553`, `:1596`, `:1624`, `:1775`, `:1827`, `:1996`, `:2025`, `:2073`, `:2127`, `:2198`; `crates/kernel/tests/kernel_slice.rs:2550`, `:2595`; `crates/kernel/tests/kernel_anchor_write.rs:971` (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:965`, `:1067`, `:1553`, `:1596`, `:1624`, `:1775`, `:1827`, `:1996`, `:2025`, `:2073`, `:2127`, `:2198`; `crates/kernel/tests/kernel_slice.rs:2717`, `:2762`; `crates/kernel/tests/kernel_anchor_write.rs:971` (unaudited)
 Impact: falsifier: a `Replace` on the model decision, or an attestation without causality
 Open questions:
 - What does the causality read report after the model decision is superseded? - resolved with answer: `DerivedReinjection` naming `(model object id, model revision)` while the attestation keeps `Verified`; `parents_existed` (`crates/kernel/src/claim_causality.rs:719`) checks only that the parent row existed at the requested snapshot with the named revision, and supersession leaves that row and revision in place. OQ6-12 expected `Unknown(ParentUnavailable)`, which the Kernel reports only for a missing historical parent row or a revision mismatch; no test reads it.
@@ -631,7 +631,7 @@ Guarantee: An attestation reaches `Verified` only through a `CodeObserved` or `C
 Check: `always` - every `Verified` attestation has a witness admission row with a non-null trigger naming its own witness, and model maturities are unchanged across a write set
 Fault/timing angle: none
 Required faults and enabling state: F1: a trigger of another kind; a trigger carrying another attestation's source triple
-Confidence: high - [evidence](evidence/p6-new-attestation-verified-only-via-witness.md). Read the admission request at `crates/daemon/src/attestation_verifier/attest.rs:455`, the attestation's initial and only promoting admission (the applicability step can later add one `MarkStale` through `record_stale`), whose trigger is the witness inserted at `:453`; the Kernel's trigger lookup compares the source triple (`crates/kernel/src/admission.rs:2871`)
+Confidence: high - [evidence](evidence/p6-new-attestation-verified-only-via-witness.md). Read the admission request at `crates/daemon/src/attestation_verifier/attest.rs:455`, the attestation's initial and only promoting admission (the applicability step can later add one `MarkStale` through `record_stale`), whose trigger is the witness inserted at `:453`; the Kernel's trigger lookup compares the source triple (`crates/kernel/src/admission.rs:2875`)
 Existing check: `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:854`, `:1132` (unaudited)
 Impact: falsifier: `Verified` from insert alone
 Open questions: None.

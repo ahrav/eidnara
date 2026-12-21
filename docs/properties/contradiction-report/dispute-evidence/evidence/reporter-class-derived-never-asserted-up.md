@@ -22,7 +22,7 @@ route's derivation, never from a stronger claim by the client.
 - `disposition_request` builds the admission request with the subject's
   prior classes (`commit.rs:732-733`), so the row's class columns are the
   subject's; the Kernel refuses a request whose classes differ from the
-  prior (`crates/kernel/src/admission.rs:284-290`).
+  prior (`crates/kernel/src/admission.rs:288-294`).
 - The command sends `sourceKind: "user"`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:256`).
 - The route stores `actor` and `cause` as sent; neither enters the class

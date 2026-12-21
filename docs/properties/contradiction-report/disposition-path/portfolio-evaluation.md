@@ -26,8 +26,8 @@ all 14 `always` checks hold over per-request state.
 | Record | Route | Why |
 |---|---|---|
 | classes | route-level daemon test | reads the written row; store helpers exist (`kernel_routes.rs:4340`) |
-| maturity | kernel unit (evaluator) plus one route row read | `evaluate_admission` is pure (`admission.rs:280-367`) |
-| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4324-4331` |
+| maturity | kernel unit (evaluator) plus one route row read | `evaluate_admission` is pure (`admission.rs:284-371`) |
+| restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4372-4379` |
 | no-evidence | route-level, raw JSON body | parse refusal at `mod.rs:470-478` |
 | evidence-existence | kernel integration (store API) | the route set `None` at `3a3b916b7`; PR A sets a checked id (`commit.rs:738`) |
 | slice-liveness | kernel integration; one route case for the `not_found` mapping | helpers private to `write.rs` |
@@ -81,7 +81,7 @@ says. F7 (secret-like text) is listed as available but the detector set was
 not read, so no known-detected token exists for commit-log and reason (G3).
 The cascade `deferred` branch needs 4,096 dependents (R7). The maturity
 record needs an `Enforced` subject (`Enforce` requires evidence and
-approval, `admission.rs:291-293`); store-API constructible, in no fixture.
+approval, `admission.rs:295-297`); store-API constructible, in no fixture.
 
 The `sometimes` markers are preconditions a correct system reaches (classes
 differ, prior above Candidate, retired id cited); none negates a check.
@@ -122,7 +122,7 @@ differ, prior above Candidate, retired id cited); none negates a check.
 | G1 | gap | reporter identity is caller-asserted; one record on `actor`/`source_kind` provenance |
 | G2 | gap | preview `visibility_changes` excludes cascade dependents; record or open question on preview |
 | G3 | gap | no known-detected token for F7; read `crates/secret-scanner`, test a 40/64-hex oid and a path (closes reason's question) |
-| G4 | gap | callers of `append_decision_citations` (`write.rs:240`) and id dedup; closes slice-liveness's second question |
+| G4 | gap | callers of `append_decision_citations` (`write.rs:249`) and id dedup; closes slice-liveness's second question |
 | R1 | refinement | evidence-existence: `memory_reviewer/lifecycle.rs:649` is inside `#[cfg(test)]` (module at `:500`) and is an `ObservationSpec`; the only production admission writer with `Some(evidence_id)` is `harness_sources.rs:976` (`EventKind::Other`). Fix Reachability |
 | R2 | refinement | slice-liveness: check names `append_decision_events`; the function is `append_decision_citations`, `pub(crate)`, with no caller in `kernel_routes`. Limit the route clause to `require_parents`; label the other clause's reachability |
 | R3 | refinement | evidence-scope: split observation into route `not_found` and a kernel-crate `scope_id == None` assertion |

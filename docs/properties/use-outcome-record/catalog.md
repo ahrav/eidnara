@@ -322,7 +322,7 @@ Confidence: high -
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
 (`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:573`).
+(`crates/daemon/src/kernel_routes/read.rs:593`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions
@@ -415,10 +415,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs:4930`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs:4639`).
+(`crates/kernel/src/admission.rs:4978`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:4687`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs:5525`);
+(`crates/kernel/src/admission.rs:5573`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -443,8 +443,8 @@ SQL.
 Confidence: high -
 [evidence](evidence/uo-admission-reads-require-a-non-null-commit-seq.md). the
 predicates filter `commit_seq IS NOT NULL`
-(`crates/kernel/src/admission.rs:748`); the production writer binds the envelope
-sequence at `crates/kernel/src/admission.rs:1910`. The use-outcome dispute join
+(`crates/kernel/src/admission.rs:752`); the production writer binds the envelope
+sequence at `crates/kernel/src/admission.rs:1914`. The use-outcome dispute join
 and citation predicate filter the same way
 (`crates/kernel/src/use_outcome.rs:180`).
 Existing check:
@@ -471,12 +471,12 @@ Required faults and enabling state: A `mark_stale` and a `mark_disputed`
 committed together.
 Confidence: high -
 [evidence](evidence/uo-disposition-events-append-rows-and-newest-by-commit-seq-wins.md).
-`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:748`) and
+`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:752`) and
 its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs:5855`). Status: unaudited.
+(`crates/kernel/src/admission.rs:5903`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -928,7 +928,7 @@ and before n; a null row and another lineage by SQL.
 Confidence: high -
 [evidence](evidence/uo-p-disputed-after-serve-from-committed-events-only.md).
 the join is `crates/kernel/src/use_outcome.rs:198-236`, using the admission
-lineage text through `crates/kernel/src/admission.rs:983`.
+lineage text through `crates/kernel/src/admission.rs:987`.
 Existing check:
 `disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage`
 (`crates/kernel/tests/kernel_use_outcome.rs:401`);
@@ -1070,19 +1070,19 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `a_discarded_attempt_leaves_no_serve_and_the_retry_records_one`
 (`crates/daemon/src/use_outcome_writer_tests.rs:343`);
 `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:824`);
 `a_recorded_served_set_replays_while_another_writer_holds_the_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:919`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:924`);
 `every_kernel_error_maps_to_a_closed_outcome`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1047`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1052`);
 `an_emergency_pass_that_reruns_records_one_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1066`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1071`);
 `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1094`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1099`);
 `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1181`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1186`);
 `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1217`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:1222`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `a_repeated_serve_intent_replays_and_a_rebound_key_conflicts`
@@ -1148,7 +1148,7 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs:2980`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1246`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:1251`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `session_roles_round_trip_and_the_served_set_digest_is_order_free`
@@ -1215,7 +1215,7 @@ Existing check: `only_an_available_composition_is_recorded`
 `a_withheld_read_then_an_available_read_of_the_same_rows_records_once`
 (`crates/daemon/src/use_outcome_writer_tests.rs:565`);
 `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:824`); Kernel half:
 `served_set_answers_records_and_distinguishes_no_record_from_an_empty_serve`
 (`crates/kernel/tests/kernel_use_outcome.rs:164`). Status: unaudited.
 Impact: A record claiming a serve that did not render.

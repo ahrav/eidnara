@@ -5,7 +5,7 @@ are re-verified at the #1209 branch tip. Surface S2.
 
 ## Discovery trigger
 
-Plan R2 relies on the `ScopeTermFilter` prefilter (`admission.rs:3220-3225`)
+Plan R2 relies on the `ScopeTermFilter` prefilter (`admission.rs:3224-3229`)
 to restrict the candidate set to the project. The doc comment claims the
 restriction "is a superset of the scope algebra's verdict: a scope with no
 term on the dimension, a term whose operator the query cannot evaluate, and a
@@ -15,15 +15,15 @@ D5.
 
 ## Evidence trail
 
-- `admission.rs:3661-3664` `ScopeTermFilter<'a> { dimension: Dimension,
+- `admission.rs:3659-3662` `ScopeTermFilter<'a> { dimension: Dimension,
   value: &'a str }`.
-- `admission.rs:3914-3921`: redaction placeholders. `exact_redacted` on
+- `admission.rs:3962-3969`: redaction placeholders. `exact_redacted` on
   `t.exact_value`, `set_redacted` on each `json_each(t.set_values)` value,
   `filter_redacted` on `:scope_value`. Comments at `:3834-3840`: a redacted
   stored value "decodes to `MatchOutcome::Uncertain`" and a redacted filter
   value "decodes to `Uncertain` against every exact or set term", so both
   are kept.
-- `admission.rs:4018-4032` the `WHERE` tail:
+- `admission.rs:4066-4080` the `WHERE` tail:
   `(:scope_dimension IS NULL OR scope_expr IN (SELECT t.scope_id FROM
   scope_term t WHERE t.dimension=:scope_dimension AND (t.operator NOT IN
   ('exact','set') OR filter_redacted OR t.exact_value=:scope_value OR
@@ -35,13 +35,13 @@ D5.
   redacted, or a set contains the value; when the scope is NULL; or when the
   scope has no term on the dimension. A row is dropped only when every term
   on the dimension is a decodable `exact`/`set` that excludes the value.
-- `admission.rs:3950-3955`: for `DomainDecisions`, `scope_expr` is
+- `admission.rs:3998-4003`: for `DomainDecisions`, `scope_expr` is
   `dec.scope_id`.
 - Daemon side: `crates/daemon/src/kernel_routes/project.rs:106-111`
   `scope_term()` = `{ Project, &self.digest }`; `:186-213` `ScopeFilter`
   judges each row with `ProjectScope::names_project` and memoizes per scope
   id; `:212-213` returns `Ok(false)` for a `None` scope id.
-- `read.rs:461-464` comment: "The kernel keeps rows whose scope names another
+- `read.rs:476-479` comment: "The kernel keeps rows whose scope names another
   project out of the snapshot" (`newest_page` says the same of each chunk at
   `:300`); `:479` and `:302`: the row bound "cannot be a SQL `LIMIT`" because
   the filter runs after SQL.
@@ -84,7 +84,7 @@ read is a benign race (the terms are append-only per scope revision).
 
 - Sources examined: `project.rs:85-104` `scope_spec` (route-written rows
   always get a project scope), `kernel_scope.rs` fixtures (fixtures use
-  `scope_id: Some(..)`), `read.rs:481-488` and `:329` passing the row's optional scope to
+  `scope_id: Some(..)`), `read.rs:500-508` and `:337` passing the row's optional scope to
   `ScopeFilter::matches`, which answers `false` for no scope (`project.rs:207-214`).
 - Findings: route-written memory decisions carry a scope; the daemon filter
   drops a NULL-scope row. Other writers (history summarizer promotion,

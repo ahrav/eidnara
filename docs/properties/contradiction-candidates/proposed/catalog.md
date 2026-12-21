@@ -437,7 +437,7 @@ row and the statement keeps its row.
 such decisions still count in the window, at a cap of four. No test shows
 the filter dropping a decision for another refusal in the pass.
 Guarantee: The pass's candidate set is built by the project scope term
-prefilter (`admission.rs:3138-3144`, `project.rs:106-111`) and the
+prefilter (`admission.rs:3142-3148`, `project.rs:106-111`) and the
 `ScopeFilter` judge, then cut to at most N visible, scope-matched decisions
 in a deterministic newest-first order, counting each decision cut when more
 were visible, before the eligibility filter; summary bytes are bounded before

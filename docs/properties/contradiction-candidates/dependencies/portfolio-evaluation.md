@@ -26,15 +26,15 @@ named function; no wrong file, no wrong claim).
 | `analysis.rs:15-20`, `:22-28`, `:33-36` | confirmed |
 | `lexical/mod.rs:40` `ANALYSIS_CONTRACT_EPOCH` | confirmed |
 | `identity.rs:13-18` (`LazyLock`), `:36-65` (`preimage`) | confirmed |
-| `admission.rs:3165-3176` signature; `:3138-3144` superset doc | confirmed |
-| `admission.rs:3207-3220` `Vec<VisibleRow>` materialization | confirmed |
-| `admission.rs:3553-3556` `ScopeTermFilter` | confirmed |
-| `admission.rs:3654-3659` `ids_predicate` | corrected: `:3655-3660` |
-| `admission.rs:3734-3752` WHERE tail; `:3748` NULL-scope branch | corrected: tail is `:3730-3744`; `OR {scope_expr} IS NULL` is `:3741` |
+| `admission.rs:3169-3180` signature; `:3142-3148` superset doc | confirmed |
+| `admission.rs:3211-3224` `Vec<VisibleRow>` materialization | confirmed |
+| `admission.rs:3551-3554` `ScopeTermFilter` | confirmed |
+| `admission.rs:3652-3657` `ids_predicate` | corrected: `:3653-3658` |
+| `admission.rs:3732-3750` WHERE tail; `:3746` NULL-scope branch | corrected: tail is `:3728-3742`; `OR {scope_expr} IS NULL` is `:3739` |
 | `read.rs:26` `MAX_READ_ROWS` | confirmed |
-| `read.rs:177` `scope_term()`; `:189` LIMIT comment; `:190`/`:191` probe point | corrected: `:178`, `:190`, and the loop over `visible.rows` is `:192` |
-| `read.rs:185` domain-decisions call (plan pattern) | confirmed |
-| `read.rs:204-230`, `:240` payload sizes then payloads | confirmed (`:205`, `:216`, `:226`, `:241`, `:249`) |
+| `read.rs:182` `scope_term()`; `:194` LIMIT comment; `:195`/`:196` probe point | corrected: `:183`, `:195`, and the loop over `visible.rows` is `:197` |
+| `read.rs:190` domain-decisions call (plan pattern) | confirmed |
+| `read.rs:209-235`, `:245` payload sizes then payloads | confirmed (`:210`, `:221`, `:231`, `:246`, `:254`) |
 | `project.rs:106-111` `scope_term`; `:212-214` `None => false` | confirmed |
 | `slice/read.rs:126-133`, `:134`, `:139-146`, `:236-241`, `:330` | confirmed |
 | `claim_facts.rs:240-257`, `:248`, `:309`, `:313`, `:146-156`, `:90-97` | confirmed; `ClaimDecisionFacts` carries ids only (D1 holds) |
@@ -44,7 +44,7 @@ named function; no wrong file, no wrong claim).
 | `lib.rs:13653`, `:13660` `settle_prepared`, `:13662-13664` | confirmed at this tip |
 | `lib.rs:4000-4008`, `:274-281`, `:413-417`, `:35931` | confirmed |
 | `local_file.rs:64-70`, `:245-247`, `:487-501` | confirmed |
-| `slice/write.rs:42-54`, `:569`, `:585`, `:606-608` Conflict | confirmed |
+| `slice/write.rs:42-54`, `:578`, `:594`, `:615-617` Conflict | confirmed |
 | `schema.rs:136` retention comment | confirmed |
 | `kernel_routes/mod.rs:487` `ENVELOPE_KEYS` includes `kind` | confirmed (D6 holds) |
 | `wire.rs:131-139` `authority_project` | confirmed |
@@ -55,7 +55,7 @@ named function; no wrong file, no wrong claim).
 | `activation.rs:174`; `lifecycle.rs:16-18`, `:327` | confirmed |
 | `tool-registry.ts:58`; `subagent-entry.ts:63` | `tool-registry.ts:58` now passes `EIDNARA_MEMORY_DEFAULT_ACTIONS` (#1161); confirmed at `packages/opencode-plugin/src/plugin/tool-registry.ts:58` and `packages/pi-plugin/src/subagent-entry.ts:63`; the catalog gives bare file names |
 | 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2231`; `source_capture.rs:1797`; `kernel_routes.rs:1958,2080,2112,1803`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,432`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
-| `query_route.rs:1055`; `lexical/index.rs:50`; `daemon/Cargo.toml:45`; `admission.rs:4341` | confirmed |
+| `query_route.rs:1055`; `lexical/index.rs:50`; `daemon/Cargo.toml:45`; `admission.rs:4389` | confirmed |
 | `harness_sources.rs:614-618`, `:1233`; `open.rs:622` `hold_readers_for_test` | confirmed |
 
 ## 2. Check-semantics audit against METHOD.md
@@ -160,8 +160,8 @@ on well-tested code (Exercised yes or partial for all six).
 
 ## 5. Lens: implementability
 
-- `p5dep-kernel-domain-read-has-no-row-bound` names `read.rs:190` as the
-  observation point. `visible.rows` is consumed by the `for` loop at `:192`
+- `p5dep-kernel-domain-read-has-no-row-bound` names `read.rs:195` as the
+  observation point. `visible.rows` is consumed by the `for` loop at `:197`
   with no intermediate binding, so observing its length in production needs
   a marker. The fixture at `kernel_routes.rs:1958` already builds the state;
   calling the Kernel API directly there and asserting `rows.len() > 8192`
@@ -213,7 +213,7 @@ on well-tested code (Exercised yes or partial for all six).
   inherits from a `Sensitive` source. Gap G7, low; the new behavior is out
   of scope, but the implemented fact it depends on has no record.
 - Surface visibility. P5 reads at `Surface::ExplicitSearch`, the widest
-  surface (`admission.rs:3404`); rows `Hidden` there are excluded at `:3211`,
+  surface (`admission.rs:3402`); rows `Hidden` there are excluded at `:3215`,
   `Labeled` rows are served with `labeled: true`. No record states which
   visibility the candidate set inherits. Folded into G2 as a clause.
 - Framing check. The catalog treats "the P5 mechanism" as out of scope and
@@ -229,7 +229,7 @@ on well-tested code (Exercised yes or partial for all six).
 | Id | Priority | Gap | Discovery target |
 | --- | --- | --- | --- |
 | G1 | high | Scope soundness of the composite read | `read_visible` and `ScopeFilter::matches` (`project.rs:186-222`): every served row's scope `names_project`; `None` scope dropped; `set` operator and `Dimension::Project` exact-match semantics; link `kernel_routes.rs:1803` |
-| G2 | medium | Snapshot stability and visibility of the candidate read | `visible_domain_decisions_as_of_in_scope(requested)` set equality across later commits; `tip`/`known_as_of`; `Surface::ExplicitSearch` visibility rules (`admission.rs:3211`, `:3404`) |
+| G2 | medium | Snapshot stability and visibility of the candidate read | `visible_domain_decisions_as_of_in_scope(requested)` set equality across later commits; `tip`/`known_as_of`; `Surface::ExplicitSearch` visibility rules (`admission.rs:3215`, `:3402`) |
 | G3 | medium | Publication identity: replay and revision | `Published.replayed`, `replaced_object_id` (`harness_sources.rs:521-532`); same-commit predecessor invalidation; memo dedupe interaction (`source_capture.rs:5`) |
 | G4 | medium | Retirement observability for a derived-row sweep | which Kernel read exposes `invalidated_commit_seq` for observations and evidence at tip; behaviour of `visible_as_of_in_scope(Some(ids))` on retired ids |
 | G5 | low | Bounded liveness of the harness sweep (L1) | `ceil(pending_ahead / 64)` passes at `SAMPLE_RETRY_INTERVAL`; fault-free window with the lifecycle loop |
@@ -272,7 +272,7 @@ a harness_capture row, exists only when source_capture_enabled was true
 
 R2. `p5dep-decision-page-returns-an-oversize-decision-alone`: change
 `Reachability` to `test-only - public Kernel API with no non-test caller
-found at HEAD (kernel_slice.rs:1637-1753 only); P5 would be its first
+found at HEAD (kernel_slice.rs:1804-1920 only); P5 would be its first
 production caller.` Update the index row.
 
 R3. `p5dep-baseline-digest-change-closes-the-activation-gate`: replace
@@ -292,7 +292,7 @@ Fix `:13391` to `:13392`.
 
 R5. `p5dep-cited-evidence-survives-the-harness-sweep`: remove "and
 `retire_evidence` on a cited row returns `Conflict`" from Check; add to
-Existing check "guard `write.rs:606-608`, unreachable from the sweep path
+Existing check "guard `write.rs:615-617`, unreachable from the sweep path
 because `retire_capture` returns `retained` first (`local_file.rs:496-498`);
 route to `/low-level-systems:defensive-assertions-and-invariant-guards`".
 Scope `count == "retained"` to "the first sweep that selects the capture;
@@ -305,16 +305,16 @@ R6. `p5dep-kernel-domain-read-has-no-row-bound`: Guarantee: "The situation
 'the Kernel returned more rows than the daemon keeps' is reachable at HEAD:
 `visible_domain_decisions_as_of_in_scope` has no `max_rows`, `max_bytes`, or
 `EvalBudget` parameter and materializes every matching row
-(`admission.rs:3207-3220`)". Check: observe `rows.len() > MAX_READ_ROWS` on
+(`admission.rs:3211-3224`)". Check: observe `rows.len() > MAX_READ_ROWS` on
 the Kernel API's return value inside the over-cap fixture
-(`kernel_routes.rs:1958`), not at `read.rs:190`. Fix the evidence file's
-`read.rs:190-195`/`:191` to `:191-192`.
+(`kernel_routes.rs:1958`), not at `read.rs:195`. Fix the evidence file's
+`read.rs:195-200`/`:196` to `:196-197`.
 
-R7. Line corrections from section 1: `admission.rs:3748` to `:3741` and the
-WHERE tail to `:3730-3744` (catalog and evidence for
+R7. Line corrections from section 1: `admission.rs:3746` to `:3739` and the
+WHERE tail to `:3728-3742` (catalog and evidence for
 `p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict`, system-model S2,
-D5); `admission.rs:3654-3659` to `:3655-3660`; `read.rs:177` to `:178`,
-`:190` to `:191`; `source_capture.rs:666` to `:667`; give full paths for
+D5); `admission.rs:3652-3657` to `:3653-3658`; `read.rs:182` to `:183`,
+`:195` to `:196`; `source_capture.rs:666` to `:667`; give full paths for
 `tool-registry.ts` and `subagent-entry.ts`.
 
 R8. `p5dep-budget-exhaustion-stops-a-budgeted-kernel-read`: split Check into
@@ -386,7 +386,7 @@ S2 and D5, system-model and catalog full paths for `tool-registry.ts` and
 `subagent-entry.ts`, scope-prefilter evidence; the `source_capture.rs:666`
 correction had no remaining occurrence, `system-model.md` already reads
 `:665-691`), R8 (budget record and review-reads record). `fault-map.md:42`
-still names a probe at `read.rs:190`; R6 and R7 did not name the fault map,
+still names a probe at `read.rs:195`; R6 and R7 did not name the fault map,
 so that row is left as written and is superseded by the R6 text in the
 catalog record.
 

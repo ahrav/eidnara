@@ -38,13 +38,13 @@ definition.
 - The walk offers every citing scope until one passes, so neither the
   order scope ids sort in nor the order citers were written in decides the
   answer; the seeded model test checks this over interleaved citers
-  (`crates/kernel/tests/kernel_slice.rs:2252`).
+  (`crates/kernel/tests/kernel_slice.rs:2419`).
 - `apply` runs an envelope's operations in order in one transaction
   (`commit.rs:917-1060`), so a citer inserted earlier in the envelope is
   visible to the dispute's read.
 - Decision events reach the citing set through the review acceptance
   path: `append_decision_citations`
-  (`crates/kernel/src/slice/write.rs:240`) is called only by `admit` in
+  (`crates/kernel/src/slice/write.rs:249`) is called only by `admit` in
   `crates/kernel/src/review_acceptance.rs:1088`, which runs for the create
   and revise settlements (`:1004`, `:1069`) reached from
   `accept_review_proposal` in
@@ -88,7 +88,7 @@ versus `not_found`) would reveal that E exists.
   each scope is offered once and the walk stops at the first accepted one.
   Constructed by
   `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-  (`crates/kernel/tests/kernel_slice.rs:2160`). The same answers over
+  (`crates/kernel/tests/kernel_slice.rs:2327`). The same answers over
   seeded interleavings of all three citer kinds, live and retired, for
   every accepted scope set: constructed by
   `evidence_cited_in_matches_the_citation_model_under_seeded_citers`
@@ -122,9 +122,9 @@ versus `not_found`) would reveal that E exists.
 ### Q: Which callers append decision-event citations (G4)?
 
 - Sources examined: `git grep append_decision_citations` at the PR A tip.
-- Findings: one definition (`write.rs:240`, `pub(crate)`) and one caller
+- Findings: one definition (`write.rs:249`, `pub(crate)`) and one caller
   (`review_acceptance.rs:1088`); the public single-event append
-  (`write.rs:208`) has callers only in tests.
+  (`write.rs:217`) has callers only in tests.
 - Missing evidence: none for the inventory.
 - Conclusion: resolved with answer: review acceptance is the only
   production path that creates decision-event citers.
@@ -133,7 +133,7 @@ versus `not_found`) would reveal that E exists.
 
 - Sources examined: `insert_decision` and `insert_observation` wire
   fields (`commit.rs:276`, `:316`); `require_parents`
-  (`crates/kernel/src/slice/write.rs:1095-1107`); `apply`
+  (`crates/kernel/src/slice/write.rs:1110-1122`); `apply`
   (`commit.rs:917-1060`); `kernel_routes.rs:6522`.
 - Findings: yes. The inserts accept any live evidence id; the Kernel
   checks liveness only. The test refuses a dispute citing uncited live

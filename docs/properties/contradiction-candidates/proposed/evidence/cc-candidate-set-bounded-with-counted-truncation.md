@@ -16,7 +16,7 @@ once per descriptor.
   by `eligible` through claim facts in chunks of 64, cuts payloads by
   `decision_payload_sizes_as_of` before any load, and loads the rest in 64-id
   chunks.
-- `crates/kernel/src/admission.rs:3165`
+- `crates/kernel/src/admission.rs:3169`
   `visible_domain_decisions_as_of_in_scope` matches domain and kind in SQL and
   has no row or budget bound; the pass's peak memory before the heap scales with
   the project's visible `memory` decisions.
@@ -34,8 +34,8 @@ Without the heap and the byte cut a project with 100,000 decisions would load
 Every read uses the tip captured at the pass start (G2: ids, claim facts, sizes,
 and payloads share one snapshot, so a later commit cannot mix two states into
 one candidate set). Explicit search hides rejected, contradicted, quarantined,
-and secret rows: `surface_visibility` (`crates/kernel/src/admission.rs:4803`)
-and `visibility_row` (`:4930-4942`).
+and secret rows: `surface_visibility` (`crates/kernel/src/admission.rs:4851`)
+and `visibility_row` (`:4978-4990`).
 
 ## What a test must construct
 

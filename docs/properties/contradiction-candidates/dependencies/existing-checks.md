@@ -33,7 +33,7 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact` | `:313` | sensitivity folding for decision-kind rows | unaudited |
 | `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order` | `:404` | domain read sees rows the capped unfiltered read drops | unaudited |
 | `the_domain_selection_reads_no_row_of_another_domains_payload_pressure` | `:432` | another domain's payload volume does not cost the domain read | unaudited |
-| in-module test at `crates/kernel/src/admission.rs:7368-7384` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
+| in-module test at `crates/kernel/src/admission.rs:7416-7432` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
 | `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation` | `crates/daemon/tests/kernel_routes.rs:1958` | `MAX_READ_ROWS` newest rows, `truncated: true` | unaudited |
 | `bounded_selection_matches_a_full_sort_and_truncate` | `:2080` | `NewestRows` equals sort-then-truncate | unaudited |
 | `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit` | `:2112` | byte budget cut | unaudited |
@@ -46,26 +46,26 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | `rows_serve_only_to_the_project_their_scope_names` | `:1803` | cross-project rows absent | unaudited |
 | `recorded_cross_project_read_is_empty` | `:1366` | | unaudited |
 | `a_request_naming_another_project_root_is_refused_before_any_work` | `:1487` | project mismatch before work | unaudited |
-| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1149` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
+| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1173` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
 
 Production guards: `CorruptCanonicalRow` when a visible decision lacks its
-payload size or row in `read_visible_page` (`read.rs:504-509`, `:537-542`),
+payload size or row in `read_visible_page` (`read.rs:524-529`, `:557-562`),
 or its decision in the chunk or in the read by id in `newest_page`
-(`read.rs:338`, `:369-371`).
+(`read.rs:346`, `:383-385`).
 
 None found: no test asserts the Kernel API's lack of a row bound (it is an
 absence, not a check), and no test drives `visible_domain_decisions_as_of_in_scope`
 with a `ScopeTermFilter` on `Dimension::Project` directly; the daemon tests
 reach that filter through `kernel.read`, which passes it to the chunk and
 named-id statements and does not run the domain statement, and through
-`read_visible` (`crates/daemon/src/kernel_routes/read.rs:412`), which passes
+`read_visible` (`crates/daemon/src/kernel_routes/read.rs:427`), which passes
 it to the domain statement.
 
 ## S3 budgeted Kernel reads
 
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
-| `decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound` | `crates/kernel/tests/kernel_slice.rs:1600-1760+` | `max_rows` counts invalidated rows; byte cut after one live row; a 1-byte bound still returns one decision; twin bounds one byte apart; cursor semantics; lineage commit | unaudited |
+| `decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound` | `crates/kernel/tests/kernel_slice.rs:1767-1927+` | `max_rows` counts invalidated rows; byte cut after one live row; a 1-byte bound still returns one decision; twin bounds one byte apart; cursor semantics; lineage commit | unaudited |
 | `bounds_apply_before_decoding_and_malformed_required_fields_fail_explicitly` | `crates/kernel/tests/kernel_claim_facts.rs:466-540+` | `TooManyClaims` for two ids under `max_claims = 1`; `DuplicateClaim`; `NotADecision`; `FutureSnapshot`; oversized causal payload is `Unknown(Oversized)` | unaudited |
 | `an_exhausted_budget_is_refused_before_the_projection_is_read` | `crates/retrieval/tests/claims.rs:993-1014` | an exhausted budget answers `Deadline` before any read (the retrieval `claims` consumer of `claim_facts_at_within_budget`) | unaudited |
 | `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget` | `crates/daemon/tests/embedding_dispatch.rs:1102` | a held reader pool ends a budgeted read at its bound | unaudited |
@@ -138,7 +138,7 @@ invalidated migration records; they document that no migration path exists.
 
 Production guards: `still_expired` recheck under the writer
 (`local_file.rs:467-484`); `retire_evidence` refuses `Conflict` while cited
-(`slice/write.rs:606-608`).
+(`slice/write.rs:615-617`).
 
 None found: no test constructs a `decision_events` citation (a dispute) on a
 harness capture's evidence and runs the sweep; `cited_elsewhere` is tested

@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`insert_decision_inner` (`crates/kernel/src/slice/write.rs:146`) replaces the asserted class with `fold_cited_evidence_class` (`:980`), which reads the live evidence row's `sensitivity_class` and returns `asserted.restrictive(stored)`. `insert_observation_inner` applies the same fold. An absent or invalidated evidence row leaves the class as asserted and `require_parents` refuses the insert.
+`insert_decision_inner` (`crates/kernel/src/slice/write.rs:155`) replaces the asserted class with `fold_cited_evidence_class` (`:995`), which reads the live evidence row's `sensitivity_class` and returns `asserted.restrictive(stored)`. `insert_observation_inner` applies the same fold. An absent or invalidated evidence row leaves the class as asserted and `require_parents` refuses the insert.
 
 The decision-event path (`append_decision_event`, `:208`) checks evidence liveness and applies no fold, which is why the owner chose event placement for OQ2-10.
 
@@ -26,7 +26,7 @@ Evidence stored `Sensitive`, a decision asserted `Normal` citing it, and a read 
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined: `crates/kernel/tests/kernel_slice.rs:1453`, `:1526`; `crates/kernel/tests/kernel_review_acceptance.rs:988`, read at the branch that adds this part (base `3a3b916b7`).
+- Sources examined: `crates/kernel/tests/kernel_slice.rs:1620`, `:1693`; `crates/kernel/tests/kernel_review_acceptance.rs:988`, read at the branch that adds this part (base `3a3b916b7`).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.

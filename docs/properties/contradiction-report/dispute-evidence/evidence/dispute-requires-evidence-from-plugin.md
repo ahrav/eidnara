@@ -112,7 +112,7 @@ row, so a store scan on it is circular.
 ### Q: Should the Kernel enforce the requirement for every writer?
 
 - Sources examined: `commit.rs:55-58`; `record_admission`
-  (`crates/kernel/src/admission.rs:998`).
+  (`crates/kernel/src/admission.rs:1002`).
 - Findings: the Kernel accepts a dispute without evidence from any
   in-process caller; the route documents itself as the validator for
   plugin-written disputes and marks its rows with the `v=1` prefix.

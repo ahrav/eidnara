@@ -463,7 +463,7 @@ Production guards go to
 above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
-[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L479-L610
+[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L498-L630
 [injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1669
 [revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1741
 [dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1977
@@ -521,7 +521,7 @@ that no related check exists anywhere in the repository.
 [identity-test]: ../../../crates/memory-store/src/lib.rs#L16042
 [json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
 [trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
-[served-columns]: ../../../crates/kernel/src/admission.rs#L4487
+[served-columns]: ../../../crates/kernel/src/admission.rs#L4535
 [cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1366
 [project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1803
 [historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1875

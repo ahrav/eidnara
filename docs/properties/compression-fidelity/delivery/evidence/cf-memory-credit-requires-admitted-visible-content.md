@@ -18,11 +18,11 @@ evidence. Inspected 2026-09-19 at
   captures the kernel tip and reads the bound project's `auto_inject`
   memory-domain decisions at it, at any consumer lag. Failure returns
   `Withheld`.
-- [kernel_routes/read.rs:479-537](../../../../../crates/daemon/src/kernel_routes/read.rs#L479-L537)
+- [kernel_routes/read.rs:498-557](../../../../../crates/daemon/src/kernel_routes/read.rs#L498-L557)
   filters by the bound project and scope before applying row limits.
 - [canonical_memory.rs:882-935](../../../../../crates/daemon/src/canonical_memory.rs#L882-L935)
   keeps visible positive decisions, then trims to the memory budget.
-- [admission.rs:4930-4942](../../../../../crates/kernel/src/admission.rs#L4930-L4942)
+- [admission.rs:4978-4990](../../../../../crates/kernel/src/admission.rs#L4978-L4990)
   distinguishes verified active automatic visibility from candidate/labeled,
   rejected review-only, and quarantined audit-only states.
 - [m0_compose.rs:71-109,234-237](../../../../../crates/daemon/src/m0_compose.rs#L71-L109)

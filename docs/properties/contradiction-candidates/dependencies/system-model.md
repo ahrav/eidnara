@@ -45,30 +45,30 @@ folds case and diacritics. The daemon depends on `retrieval` at
 `crates/daemon/Cargo.toml:45` (plan cited `:41`; drifted).
 
 S2 scope-filtered Kernel read. `KernelStore::visible_domain_decisions_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3409-3423`) calls `visible_selected_as_of`
-(`:3443-3465`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
+(`crates/kernel/src/admission.rs:3407-3421`) calls `visible_selected_as_of`
+(`:3441-3463`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
 one snapshot through `served_rows` (`:3589-3605`), which runs
 `served_classes_selected` (`:3979-3998`) over the SQL in `served_classes_sql`
 (`:3818-3955`). The domain/kind predicate is `o.domain_id=:domain_id AND
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:479-610`: SQL
-prefilter with `project.scope_term()` (`:469`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:498-630`: SQL
+prefilter with `project.scope_term()` (`:484`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
-`MAX_READ_ROWS = 8192` (`read.rs:27`, `:148-181`, `:480-488`), then payload
-sizes before payloads (`:490-526`), then `decisions_for_objects_as_of` for the
-retained ids (`:527-542`). `domain_decisions_in_serving_order`
-(`read.rs:404-432`) is the second consumer: it applies the same prefilter and
+`MAX_READ_ROWS = 8192` (`read.rs:27`, `:153-186`, `:499-508`), then payload
+sizes before payloads (`:510-546`), then `decisions_for_objects_as_of` for the
+retained ids (`:601-622`). `domain_decisions_in_serving_order`
+(`read.rs:419-447`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
 for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:334`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
-`read_visible_page` (`read.rs:506-512`), and a request with none reads, in
-`newest_page` (`read.rs:291-410`), `visible_chunk_as_of_in_scope_within_budget`
-(`crates/kernel/src/admission.rs:3333-3356`), which takes a row count and a
-payload budget and has no domain selection.
+`read_visible_page` (`read.rs:526-532`), and a request with none reads, in
+`newest_page` (`read.rs:297-425`), `visible_chunk_as_of_in_scope_within_budget`
+(`crates/kernel/src/admission.rs:3338-3361`), which takes a row count and a
+budget of row text and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
 (`crates/kernel/src/slice/read.rs:126-220`): keyset page over the whole
@@ -133,7 +133,7 @@ owners first via `live_capture_observations`, then `cited_elsewhere`, then
 (`:549-565`); `EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42-54`:
 live observations, decisions, decision_events of live decisions, asserted
 edges). Descriptor retirement is `retire_capture_observation`
-(`write.rs:569-577`) -> `retire_slice_object` (`:627-666`) which sets
+(`write.rs:578-586`) -> `retire_slice_object` (`:636-675`) which sets
 `invalidated_commit_seq`. Caller: `kernel_slice` in
 `crates/daemon/src/memory_reviewer/lifecycle.rs:313-338`, from
 `sweep_and_sample` (`:363`), from `run` (`:471-539`), spawned once the store
@@ -209,12 +209,12 @@ C2 `analysis.rs:6`: "Parts keep their original bytes; the engine folds case
 and diacritics."
 C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
-C4 `admission.rs:3406-3408`: domain and kind matched in SQL before any row is
+C4 `admission.rs:3404-3406`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
-C5 `admission.rs:3220-3225`: the scope restriction is a superset of the
+C5 `admission.rs:3224-3229`: the scope restriction is a superset of the
 algebra's verdict.
-C6 `read.rs:27`, `:302`, `:479-480`: the row bound applies after the filter
-on both read paths; `:490`: `read_visible_page` reads payload sizes before
+C6 `read.rs:27`, `:308`, `:498-499`: the row bound applies after the filter
+on both read paths; `:510`: `read_visible_page` reads payload sizes before
 any payload.
 C7 `slice/read.rs:121`: a single decision larger than the bound is returned
 alone; the wait for a pooled reader stops at the budget.
@@ -299,7 +299,7 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:4057`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4105`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.

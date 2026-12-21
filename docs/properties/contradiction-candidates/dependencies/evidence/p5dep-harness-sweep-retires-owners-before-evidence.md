@@ -47,8 +47,8 @@ lifecycle transitions; data integrity; C12; L1.
 - `local_file.rs:524-565` `expired_captures` and its SQL: live evidence
   object, and either a live owner observation exists or the evidence is not
   cited; `ORDER BY e.retain_until, e.evidence_id LIMIT 64`.
-- `crates/kernel/src/slice/write.rs:569-577` `retire_capture_observation` ->
-  `retire_slice_object(.., "observation", "observations")` (`:627-666`):
+- `crates/kernel/src/slice/write.rs:578-586` `retire_capture_observation` ->
+  `retire_slice_object(.., "observation", "observations")` (`:636-675`):
   `invalidate(tx, commit_seq, table, id)` and `object.invalidated_commit_seq
   = Some(commit_seq)`.
 - Caller: `crates/daemon/src/memory_reviewer/lifecycle.rs:313-338`
@@ -67,7 +67,7 @@ lifecycle transitions; data integrity; C12; L1.
 ## Failure scenario
 
 Evidence retired before its descriptors: `retire_evidence` would refuse
-`Conflict` because the descriptors still cite it (`write.rs:606-608`), so the
+`Conflict` because the descriptors still cite it (`write.rs:615-617`), so the
 order is enforced by the Kernel, not only by the sweep's sequence. If the
 sweep skipped descriptors and retired only evidence, descriptors would cite
 retired evidence; `kernel.read` of the `harness-capture` domain would show

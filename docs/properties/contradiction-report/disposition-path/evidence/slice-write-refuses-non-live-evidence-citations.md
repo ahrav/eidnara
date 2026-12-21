@@ -17,7 +17,7 @@ on them.
 
 - `require_live`: `SELECT 1 FROM {table} WHERE {column}=?1 AND
   invalidated_commit_seq IS NULL`, else `NotFound`
-  (`crates/kernel/src/slice/write.rs:1138-1149`).
+  (`crates/kernel/src/slice/write.rs:1153-1164`).
 - `require_optional_live` applies it when the value is `Some`
   (`:1110-1120`).
 - `require_parents` checks `domains`, then optional `propositions`,
@@ -73,7 +73,7 @@ predicate runs inside the writer transaction and sees the retirement.
 
 ### Q: Which read-side helper will the P4 daemon check call?
 
-- Sources examined: `slice/write.rs:1095-1178` (all private `fn`);
+- Sources examined: `slice/write.rs:1110-1193` (all private `fn`);
   PR A's `Envelope::evidence_cited_in` (`envelope.rs:520-598`) and
   `require_visible_evidence`
   (`crates/daemon/src/kernel_routes/commit.rs:749-764`).
@@ -87,20 +87,20 @@ predicate runs inside the writer transaction and sees the retirement.
 
 ### Q: Does `require_live_evidence` deduplicate its input?
 
-- Sources examined: `write.rs:1151-1178`, `:240-275`;
+- Sources examined: `write.rs:1166-1193`, `:249-284`;
   `git grep append_decision_citations` at the PR A tip;
   `crates/kernel/src/review_acceptance.rs:623-634`, `:1004`, `:1069`,
   `:1081-1093`; `crates/daemon/src/memory_reviewer/settlement.rs:1128`.
 - Findings: the count compares against `evidence_ids.len()`; `json_each`
   yields one row per input element and the JOIN matches each live id, so
   a repeated live id counts once per occurrence and the call passes.
-  `append_decision_citations` (`write.rs:240`, `pub(crate)`) has one
+  `append_decision_citations` (`write.rs:249`, `pub(crate)`) has one
   caller, `admit` (`review_acceptance.rs:1081-1093`), which the create and
   revise settlements call (`:1004`, `:1069`) and which production reaches
   through `accept_review_proposal` from the memory reviewer settlement
   (`settlement.rs:1128`). `admit` receives `validated.support`, which is
   sorted and deduplicated (`review_acceptance.rs:628-629`). The public
-  single-event `append_decision_event` (`write.rs:208`) has callers only
+  single-event `append_decision_event` (`write.rs:217`) has callers only
   in tests. Portfolio gap G4; the callers were read, not changed.
 - Missing evidence: none for the inventory.
 - Conclusion: resolved with answer: the only caller deduplicates, so the

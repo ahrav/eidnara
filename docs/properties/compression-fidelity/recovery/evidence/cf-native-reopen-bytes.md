@@ -33,7 +33,7 @@ extend. This property does not create a source ingestion or retention contract.
   key evidence by occurrence, revision, and representation. Successful
   succession does not enter the [retirement refusal path, lines 609-616](../../../../../crates/daemon/src/harness_sources.rs#L609).
 - [Descriptor succession, lines 409-415](../../../../../crates/kernel/src/source_descriptor.rs#L409)
-  calls [correct_observation_inner, lines 433-477](../../../../../crates/kernel/src/slice/write.rs#L433).
+  calls [correct_observation_inner, lines 503-549](../../../../../crates/kernel/src/slice/write.rs#L503-L549).
   It invalidates the predecessor in `observations` and its registry row.
   [invalidate, lines 90-118](../../../../../crates/kernel/src/object_write.rs#L90)
   updates only the named object and typed table, not `evidence_meta`.

@@ -44,7 +44,7 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   `the_element_is_served_as_no_object_and_enters_the_revision`
   (`crates/daemon/src/canonical_memory.rs:2634`);
   `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1191`); Kernel half:
+  (`crates/daemon/src/use_outcome_writer_tests.rs:1196`); Kernel half:
   `duplicate_and_malformed_serves_are_refused_without_rows`
   (`crates/kernel/tests/kernel_use_outcome.rs:215`),
   `session_roles_round_trip_and_the_served_set_digest_is_order_free`

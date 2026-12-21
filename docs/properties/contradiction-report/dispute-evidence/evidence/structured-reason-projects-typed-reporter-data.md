@@ -32,7 +32,7 @@ grammar).
   `511cd6d73` it also refuses a raw `evidence_id` holding a detection
   before rendering (`dispute.rs:58-62`); the scan of the composed reason
   alone could miss a secret the percent-encoding breaks up.
-- The Kernel stores `redact(reason)` (`crates/kernel/src/admission.rs:1752`);
+- The Kernel stores `redact(reason)` (`crates/kernel/src/admission.rs:1756`);
   `redact_lossy` calls the same `redact_durable_text`
   (`crates/kernel/src/redaction.rs:41-42`), so a reason the route accepted
   is stored unchanged and records no redaction.
@@ -106,7 +106,7 @@ None in time. The reason depends on the scanner's rule set, as in
 ### Q: Do PR A reasons carry into PR B's typed columns?
 
 - Sources examined: [`../open-questions.md`](../open-questions.md) Q6;
-  `crates/kernel/src/schema.rs:164`; `crates/kernel/src/admission.rs:998-1003`;
+  `crates/kernel/src/schema.rs:164`; `crates/kernel/src/admission.rs:1002-1007`;
   [`../../../use-outcome-record/evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md`](../../../use-outcome-record/evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
 - Findings: the grammar is versioned (`v=1`) and parseable. #1162 takes
   Q6's option (a): the four U3 columns are nullable and no code reads a
@@ -116,7 +116,7 @@ None in time. The reason depends on the scanner's rule set, as in
   baseline a `mark_disputed` or `contradict` row with NULL reporter
   columns is one an in-process caller wrote through the public
   `Envelope::record_admission`, which passes no reporter
-  (`crates/kernel/src/admission.rs:998-1003`); the route stores the
+  (`crates/kernel/src/admission.rs:1002-1007`); the route stores the
   reporter on every dispute it writes. Rows of every other event kind
   hold NULL in all four columns by the CHECK that ties the reporter
   columns to `mark_disputed` and `contradict`

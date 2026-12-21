@@ -32,7 +32,7 @@ by a doc-comment line. Examples: `commit.rs:12-63`, `:208-236`,
 `:1185-1193`; `dispute.rs:49-79`, `:103-143`, `:149-157`, `:216-220`;
 `envelope.rs:548-615` (the read, renamed `evidence_cited_in` since);
 `scope.rs:710-716`;
-`lib.rs:14529`; `admission.rs:4324-4331`, `:4688`; all eight route test
+`lib.rs:14529`; `admission.rs:4372-4379`, `:4736-4736`; all eight route test
 lines from `kernel_routes.rs:5723` to `:6199`; and all seven TypeScript
 test lines.
 
@@ -117,7 +117,7 @@ consistently.
 
 - **Self-citation.** `insert_decision` and `insert_observation` accept a
   caller `evidence_id` (`commit.rs:276`, `:316`). The Kernel checks only
-  that the row is live (`require_parents`, `slice/write.rs:1095-1107`).
+  that the row is live (`require_parents`, `slice/write.rs:1110-1122`).
   The tests' `project_evidence` helper uses exactly this path to make
   evidence citable (`kernel_routes.rs:5684-5698`).
   - `apply` runs operations in order inside one transaction
@@ -132,11 +132,11 @@ consistently.
     guessable (G1).
 - **Approved relaxation.** The route accepts `approval_object_id` on a
   dispute (`commit.rs:158-159`). A valid approval permits a move toward a
-  less restrictive disposition (`admission.rs:337-350`). An approved
+  less restrictive disposition (`admission.rs:341-354`). An approved
   `mark_disputed` against a `contradicted` prior lands `disputed`. That
   breaks the standing check
   `restrictiveness(r) >= restrictiveness(p)`. The grid test fixes
-  `approval_valid: false` (`admission.rs:4736`), and no route test sends
+  `approval_valid: false` (`admission.rs:4784`), and no route test sends
   an approval with a dispute (R1).
 - **Whitespace in paths.** The command splits arguments on `/\s+/`
   (`memory-mark-command.ts:94-97`). A path containing a space cannot be
@@ -163,7 +163,7 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:917-1060` and `slice/write.rs:1095-1107`.
+- **G1.** Read `commit.rs:917-1060` and `slice/write.rs:1110-1122`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already

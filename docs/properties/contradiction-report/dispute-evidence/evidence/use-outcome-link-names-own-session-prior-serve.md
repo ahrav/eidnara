@@ -15,7 +15,7 @@ harm signals per served session.
   at `:1167`).
 - A dispute goes through `record_disposition`, which builds a
   `DisputeReporter` and calls `Envelope::record_dispute_admission`
-  (`commit.rs:790`; `crates/kernel/src/admission.rs:1015`).
+  (`commit.rs:790`; `crates/kernel/src/admission.rs:1019`).
 - `reporting_serve` (`crates/kernel/src/use_outcome.rs:299`) runs
   `REPORTING_SERVE_SQL` (`use_outcome.rs:184`): it seeks the
   `use_outcome_sessions` row of (project digest, harness, session), then
@@ -31,7 +31,7 @@ harm signals per served session.
   `the_sweep_and_the_reads_use_their_indexes`
   (`use_outcome.rs:1100`): two index seeks, no sort, whatever the number
   of serves in the session or of the subject.
-- `write_reported_admission` (`admission.rs:1737`) writes the id in the
+- `write_reported_admission` (`admission.rs:1741`) writes the id in the
   same INSERT as the row, inside the writer transaction.
 - The column, its `ON DELETE RESTRICT` foreign key, its partial index, and
   the immutability trigger are #1154's (`crates/kernel/src/schema.rs:164`).

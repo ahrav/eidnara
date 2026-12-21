@@ -19,16 +19,16 @@ reading; code resolves which describes the disposition path.
   (`crates/daemon/src/kernel_routes/commit.rs:732-733`). `prior` is the
   `PriorDecision` from `envelope.subject_admission(object_id)`
   (`:717-719`), which reads `load_prior_for_key(AdmissionKey::Object)`
-  (`crates/kernel/src/admission.rs:1055-1062`).
+  (`crates/kernel/src/admission.rs:1059-1066`).
 - `CommitPlan.classes` (the caller's derived pair from `resolve_classes`,
   `commit.rs:413-446`) is read only by `admit` (`:585-604`) for inserts
   and supersedes. The `Operation::Disposition` arm in `apply`
   (`:1016-1025`) never touches it.
 - `evaluate_admission` refuses when the request's classes differ from the
-  prior's (`admission.rs:284-289`), so the copy is also what makes the
+  prior's (`admission.rs:288-293`), so the copy is also what makes the
   route's dispositions pass that gate for every subject class.
 - `write_admission` binds `prepared.source_class.as_str()` and
-  `prepared.taint_class.as_str()` into the row (`admission.rs:1839-1840`);
+  `prepared.taint_class.as_str()` into the row (`admission.rs:1843-1844`);
   `prepared.source_class` is the request's (`prepare_with_facts`,
   `:1617-1618`, `:1720-1721`).
 - Route test `:5569` quarantines `approval-1`, an `ExplicitUser`/
@@ -49,7 +49,7 @@ relabel the subject's lineage as model inference, and the subject's next
 ## Timing windows and dependencies
 
 None in time. Depends on `subject_admission` returning the object-scoped
-latest row, not the lineage row (`admission.rs:2248-2257` doc).
+latest row, not the lineage row (`admission.rs:2252-2261` doc).
 
 ## What a test must construct
 
@@ -69,7 +69,7 @@ latest row, not the lineage row (`admission.rs:2248-2257` doc).
 ### Q: Which wording is the contract, the header's "derived classes" or the plan's "prior source class"?
 
 - Sources examined: `commit.rs:1-10`, `:585-604`, `:700-742`,
-  `admission.rs:280-289`, plan P4 Problem Frame and R4.
+  `admission.rs:284-293`, plan P4 Problem Frame and R4.
 - Findings: the header describes inserts; the disposition arm copies the
   prior. Both statements are true of their own paths; the header's
   "every written row" is over-broad for admission rows written by a
