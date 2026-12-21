@@ -4,6 +4,7 @@
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
 //! budgeted calls.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,7 +15,6 @@ use portable_contract::{
     expired, rank_counted,
 };
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 
 use crate::route::{CallFailed, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
@@ -56,12 +56,14 @@ impl Received {
 pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 
 /// A page of `kernel.read`, with the members the scan uses; the others are ignored. An answer that holds no page,
-/// as one whose state is not available, does not decode.
+/// as one whose state is not available, does not decode. A row's texts are borrowed from the answer's body where
+/// they hold no escape, so a scan copies the texts of the rows it keeps alone.
 #[derive(Deserialize)]
-pub(crate) struct Page {
+pub(crate) struct Page<'a> {
     state: State,
     known_as_of: u64,
-    pub(crate) rows: Vec<Row>,
+    #[serde(borrow)]
+    pub(crate) rows: Vec<Row<'a>>,
     pub(crate) truncated: bool,
 }
 
@@ -84,40 +86,52 @@ fn refuses_root(body: &[u8]) -> bool {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Row {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub(crate) decision: Option<Decision>,
+pub(crate) struct Row<'a> {
+    #[serde(borrow, deserialize_with = "Option::deserialize")]
+    pub(crate) decision: Option<Decision<'a>>,
     pub(crate) labeled: bool,
-    pub(crate) object: Object,
+    #[serde(borrow)]
+    pub(crate) object: Object<'a>,
     /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
-    pub(crate) visibility: String,
+    #[serde(borrow)]
+    pub(crate) visibility: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Decision {
-    pub(crate) decision_kind: String,
-    pub(crate) payload: Payload,
+pub(crate) struct Decision<'a> {
+    #[serde(borrow)]
+    pub(crate) decision_kind: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) payload: Payload<'a>,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Payload {
-    pub(crate) summary: String,
-    pub(crate) rationale: String,
+pub(crate) struct Payload<'a> {
+    #[serde(borrow)]
+    pub(crate) summary: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) rationale: Cow<'a, str>,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Object {
+pub(crate) struct Object<'a> {
     pub(crate) created_commit_seq: u64,
-    pub(crate) domain_id: String,
-    pub(crate) object_id: String,
-    pub(crate) object_kind: String,
-    pub(crate) sensitivity: String,
-    pub(crate) source_id: String,
-    pub(crate) source_kind: String,
+    #[serde(borrow)]
+    pub(crate) domain_id: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) object_id: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) object_kind: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) sensitivity: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) source_id: Cow<'a, str>,
+    #[serde(borrow)]
+    pub(crate) source_kind: Cow<'a, str>,
     pub(crate) source_revision: i64,
 }
 
-impl Page {
+impl Page<'_> {
     /// The shape every page has, a scan's and a read by id alike: the state is `available`, the page holds no more
     /// rows than the read route serves in one, `known_as_of` fits the daemon's signed sequence, a row carries a
     /// decision exactly when its object is one, and no row was created after the state the page was read at.
@@ -140,7 +154,7 @@ impl Page {
         }
         let mut previous = after.map(|next| (next.created_commit_seq, next.object_id.as_str()));
         self.rows.iter().all(|row| {
-            let position = (row.object.created_commit_seq, row.object.object_id.as_str());
+            let position = (row.object.created_commit_seq, &*row.object.object_id);
             let ordered = previous
                 .is_none_or(|(seq, id)| position.0 < seq || (position.0 == seq && position.1 > id));
             previous = Some(position);
@@ -149,7 +163,7 @@ impl Page {
     }
 }
 
-impl Row {
+impl Row<'_> {
     /// Whether the scan ranks the row: a memory-domain decision that the surface marks `visible` with its `labeled`
     /// flag unset or `labeled` with it set, whose class is `normal` or `sensitive`, with a revision in
     /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
@@ -157,11 +171,11 @@ impl Row {
     /// not tested: the contract bounds the key, a chain's first id, and a corrected record's head has another id.
     pub(crate) fn ranks(&self) -> bool {
         let object = &self.object;
-        let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
+        let text = |field: &str| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
-            && matches!(self.visibility.as_str(), "visible" | "labeled")
+            && matches!(&*self.visibility, "visible" | "labeled")
             && self.labeled == (self.visibility == "labeled")
-            && matches!(object.sensitivity.as_str(), "normal" | "sensitive")
+            && matches!(&*object.sensitivity, "normal" | "sensitive")
             && revision_in_contract(object.source_revision)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
@@ -183,6 +197,32 @@ impl Row {
     /// record is answered `inferred` as well.
     pub(crate) fn label(&self) -> Option<Label> {
         self.labeled.then_some(Label::Inferred)
+    }
+
+    /// The row with every text its own, so that it outlives the body it was decoded from.
+    pub(crate) fn into_owned(self) -> Row<'static> {
+        let own = |text: Cow<'_, str>| Cow::Owned(text.into_owned());
+        Row {
+            decision: self.decision.map(|decision| Decision {
+                decision_kind: own(decision.decision_kind),
+                payload: Payload {
+                    summary: own(decision.payload.summary),
+                    rationale: own(decision.payload.rationale),
+                },
+            }),
+            labeled: self.labeled,
+            object: Object {
+                created_commit_seq: self.object.created_commit_seq,
+                domain_id: own(self.object.domain_id),
+                object_id: own(self.object.object_id),
+                object_kind: own(self.object.object_kind),
+                sensitivity: own(self.object.sensitivity),
+                source_id: own(self.object.source_id),
+                source_kind: own(self.object.source_kind),
+                source_revision: self.object.source_revision,
+            },
+            visibility: own(self.visibility),
+        }
     }
 }
 
@@ -249,31 +289,28 @@ struct Memory {
 }
 
 impl Memory {
-    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+    fn of(row: Row<'_>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         if !row.ranks() {
             return None;
         }
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let decision = row.decision?;
-        let Payload {
-            summary: mut text,
-            rationale,
-        } = decision.payload;
-        if expired(&decision.decision_kind, &text, unix_ms) {
+        let Payload { summary, rationale } = decision.payload;
+        if expired(&decision.decision_kind, &summary, unix_ms) {
             return None;
         }
-        text.reserve_exact(1 + rationale.len());
+        let mut text = String::with_capacity(summary.len() + 1 + rationale.len());
+        text.push_str(&summary);
         text.push('\n');
         text.push_str(&rationale);
         let matched = terms.matched(&text);
-        let mut object_id = row.object.object_id;
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
-        object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
-        (matched > 0).then_some(Self {
+        let id = &*row.object.object_id;
+        (matched > 0).then(|| Self {
             matched,
             recency: row.object.created_commit_seq,
-            object_id,
+            object_id: id[..id.floor_char_boundary(KEY_BYTES.1 + 4)].to_owned(),
             revision,
         })
     }
@@ -400,17 +437,19 @@ pub(crate) async fn search<D: Daemon>(
     let mut snapshot = None;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+        let mut body = Vec::new();
+        let Ok(page) = page(daemon, route, &budget, rows, &mut body).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
-            let mut on_page = HashSet::new();
+            let mut on_page = HashSet::with_capacity(page.rows.len());
+            read_ids.reserve(page.rows.len());
             page.follows(cursor.as_ref())
                 && page.rows.iter().all(|row| {
                     // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
                     // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
-                    let id = &row.object.object_id;
-                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
+                    let id = &*row.object.object_id;
+                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.to_owned()))
                 })
         });
         let Some(page) = page else {
@@ -423,7 +462,7 @@ pub(crate) async fn search<D: Daemon>(
         let last = page.rows.last().map(|row| NextPage {
             as_of: page.known_as_of,
             created_commit_seq: row.object.created_commit_seq,
-            object_id: row.object.object_id.clone(),
+            object_id: row.object.object_id.to_string(),
         });
         let mut bound_met = false;
         // Every row the scan has not ranked yet, on this page or behind it, is of this commit or an older one.
@@ -480,39 +519,47 @@ pub(crate) async fn search<D: Daemon>(
 /// connection also marks the gateway lost through [`Budget::lose`]; a refused root leaves the gateway serving.
 pub(crate) struct Lost(());
 
-/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page.
-pub(crate) async fn page<D: Daemon>(
+/// The answer of a `kernel.read` for `rows`, while the budget lasts, decoded from `body`, which holds the answer's
+/// bytes for as long as the page is read: `None` when no time is left, the call outlasts it, the daemon answers it
+/// with an error, or the answer holds no page.
+pub(crate) async fn page<'a, D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     rows: Rows<'_>,
-) -> Result<Option<Page>, Lost> {
+    body: &'a mut Vec<u8>,
+) -> Result<Option<Page<'a>>, Lost> {
     let left = budget.left();
     if left.is_zero() {
         return Ok(None);
     }
     let answer = daemon.read(route, rows, left).await;
-    decoded(budget, answer, Page::well_formed)
+    decoded(budget, answer, body, Page::well_formed)
 }
 
-/// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the
+/// A call's answer decoded from `body`, where its bytes are put, and kept where `keep` holds, as [`page`] reads one;
+/// [`Lost`] for a call whose root the
 /// daemon refuses while the budget lasts, and for a call whose connection ended, whatever time is left, which also
 /// marks the gateway lost: such a call comes only from the codes of an ended connection, so it shows a loss before
 /// the answer. A call that failed while the connection stands, and a body that arrives after the budget ended,
 /// whatever it holds, are no answer and leave the deadline's rule to decide.
-fn decoded<T: DeserializeOwned>(
+fn decoded<'a, T: Deserialize<'a>>(
     budget: &Budget<'_>,
     answer: Result<Vec<u8>, CallFailed>,
+    body: &'a mut Vec<u8>,
     keep: impl Fn(&T) -> bool,
 ) -> Result<Option<T>, Lost> {
     match answer {
         Ok(_) if budget.left().is_zero() => Ok(None),
-        Ok(body) => match serde_json::from_slice::<T>(&body) {
-            Ok(value) if keep(&value) => Ok(Some(value)),
-            _ if refuses_root(&body) => Err(Lost(())),
-            _ => Ok(None),
-        },
+        Ok(bytes) => {
+            *body = bytes;
+            let body: &'a [u8] = body;
+            match serde_json::from_slice::<T>(body) {
+                Ok(value) if keep(&value) => Ok(Some(value)),
+                _ if refuses_root(body) => Err(Lost(())),
+                _ => Ok(None),
+            }
+        }
         Err(CallFailed::Unanswered) => Err(budget.lose()),
         Err(CallFailed::Answered) => Ok(None),
     }
@@ -636,7 +683,8 @@ pub(crate) async fn lookup<D: Daemon>(
         return Ok(None);
     }
     let answer = daemon.chain(route, ids, left).await;
-    let chains = decoded(budget, answer, |answer: &Chains| {
+    let mut body = Vec::new();
+    let chains = decoded(budget, answer, &mut body, |answer: &Chains| {
         answer.state.kind == AVAILABLE && answer.chains.len() == ids.len()
     })?;
     Ok(chains.map(|answer| answer.chains))
@@ -678,12 +726,14 @@ async fn served<D: Daemon>(
             as_of,
         };
         let asked: HashSet<&str> = unread.iter().copied().collect();
-        let Some(heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
+        let mut body = Vec::new();
+        let read = page(daemon, route, budget, rows, &mut body).await?;
+        let Some(heads) = read.filter(|heads| {
             let mut ids = HashSet::new();
             as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
                 as_of == heads.known_as_of
             }) && heads.rows.iter().all(|row| {
-                let id = row.object.object_id.as_str();
+                let id = &*row.object.object_id;
                 asked.contains(id) && ids.insert(id)
             })
         }) else {

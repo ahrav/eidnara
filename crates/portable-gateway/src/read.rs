@@ -87,22 +87,17 @@ async fn head_row<D: Daemon>(
     route: &D::Route,
     budget: &Budget<'_>,
     head_id: &str,
-) -> Option<Option<Row>> {
+) -> Option<Option<Row<'static>>> {
     let heads = [head_id];
-    let page = page(
-        daemon,
-        route,
-        budget,
-        Rows::Objects {
-            ids: &heads,
-            as_of: None,
-        },
-    )
-    .await
-    .ok()??;
+    let rows = Rows::Objects {
+        ids: &heads,
+        as_of: None,
+    };
+    let mut body = Vec::new();
+    let page = page(daemon, route, budget, rows, &mut body).await.ok()??;
     let mut rows = page.rows.into_iter();
     match (rows.next(), rows.next()) {
-        (Some(row), None) if row.object.object_id == head_id => Some(Some(row)),
+        (Some(row), None) if row.object.object_id == head_id => Some(Some(row.into_owned())),
         (None, _) if !page.truncated => Some(None),
         _ => None,
     }
@@ -114,7 +109,7 @@ fn at_revision(
     request: &ReadRequest,
     current_key: String,
     revision: i64,
-    row: Row,
+    row: Row<'static>,
 ) -> Option<ReadOutcome> {
     (row.object.source_revision == revision).then(|| compare(request, current_key, row))
 }
@@ -168,7 +163,7 @@ async fn resolve<D: Daemon>(
 /// serve by its portable fields ([`Row::ranks`]); `changed` naming the current key and the head's revision where
 /// the request names another key or another revision; else the content of that same row. The head's own object id
 /// is no key and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
-fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome {
+fn compare(request: &ReadRequest, current_key: String, row: Row<'static>) -> ReadOutcome {
     let revision = u64::try_from(row.object.source_revision).ok();
     let label = row.label();
     let (true, Some(revision), Some(decision)) = (row.ranks(), revision, row.decision) else {
@@ -183,13 +178,13 @@ fn compare(request: &ReadRequest, current_key: String, row: Row) -> ReadOutcome 
     ReadOutcome::Content {
         revision,
         content: MemoryContent {
-            category: decision.decision_kind,
-            summary: decision.payload.summary,
-            rationale: decision.payload.rationale,
+            category: decision.decision_kind.into_owned(),
+            summary: decision.payload.summary.into_owned(),
+            rationale: decision.payload.rationale.into_owned(),
         },
         provenance: Provenance {
-            source_kind: row.object.source_kind,
-            lineage: row.object.source_id,
+            source_kind: row.object.source_kind.into_owned(),
+            lineage: row.object.source_id.into_owned(),
             label,
             scope: Scope::Workspace,
         },
