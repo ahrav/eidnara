@@ -45,9 +45,11 @@ pub struct Masked {
     pub holds: fn(&Step) -> bool,
 }
 
-/// The writers the product's store takes, which the release's case files name; the generator draws the second in
-/// three puts of ten.
-const STORED_WRITERS: [&str; 2] = ["assistant", "user"];
+/// The store accepts these `writer` values.
+const STORED_WRITERS: [&str; 4] = ["assistant", "memory_classifier", "model", "user"];
+
+/// The generator uses the writers named in the release's case files and selects `user` with 30% probability per put.
+const DRAWN_WRITERS: [&str; 2] = ["assistant", "user"];
 
 /// The mask: the four kinds of step the lane leaves out, each with its owner.
 pub const MASK: [Masked; 4] = [
@@ -260,7 +262,7 @@ pub fn generate(seed: u64) -> Sequence {
                     _ => rng.pick(&writable),
                 };
                 let (category, summary, rationale) = text(&mut rng);
-                let writer = STORED_WRITERS[usize::from(rng.chance(30))];
+                let writer = DRAWN_WRITERS[usize::from(rng.chance(30))];
                 puts.push(Drawn {
                     name: name.clone(),
                     workspace,

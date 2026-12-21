@@ -390,17 +390,43 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     };
     let over = "x".repeat(MAX_TEXT_FIELD_BYTES + 1);
     let memory = put.memory.clone();
+    let writer = |writer: &str| {
+        Step::Put(PutStatement {
+            writer: writer.into(),
+            ..put.clone()
+        })
+    };
+    let find_at = |deadline_ms| {
+        Step::Find(FindCall {
+            deadline_ms,
+            ..find.clone()
+        })
+    };
+    let read_at = |deadline_ms| {
+        Step::Read(ReadCall {
+            deadline_ms,
+            ..read.clone()
+        })
+    };
     let masked = [
+        (writer("bot"), 0),
         (
             Step::Put(PutStatement {
-                writer: "bot".into(),
+                category: over.clone(),
                 ..put.clone()
             }),
-            0,
+            1,
         ),
         (
             Step::Put(PutStatement {
                 summary: over.clone(),
+                ..put.clone()
+            }),
+            1,
+        ),
+        (
+            Step::Put(PutStatement {
+                rationale: over.clone(),
                 ..put.clone()
             }),
             1,
@@ -436,20 +462,10 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
             2,
         ),
         (Step::Hide(HideStatement { memory }), 2),
-        (
-            Step::Find(FindCall {
-                deadline_ms: DEADLINE_MS.0,
-                ..find
-            }),
-            3,
-        ),
-        (
-            Step::Read(ReadCall {
-                deadline_ms: DEADLINE_MS.0,
-                ..read
-            }),
-            3,
-        ),
+        (find_at(DEADLINE_MS.0), 3),
+        (find_at(DEADLINE_MS.1 - 1), 3),
+        (read_at(DEADLINE_MS.0), 3),
+        (read_at(DEADLINE_MS.1 - 1), 3),
     ];
     let holding = |step: &Step| {
         (0..MASK.len())
@@ -459,11 +475,21 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     for (step, entry) in &masked {
         assert_eq!(holding(step), [*entry], "{step:?}");
     }
-    let at_bound = Step::Put(PutStatement {
-        summary: "x".repeat(MAX_TEXT_FIELD_BYTES),
-        ..put
-    });
-    assert_eq!(holding(&at_bound), Vec::<usize>::new());
+    let admitted = [
+        Step::Put(PutStatement {
+            summary: "x".repeat(MAX_TEXT_FIELD_BYTES),
+            ..put.clone()
+        }),
+        writer("assistant"),
+        writer("memory_classifier"),
+        writer("model"),
+        writer("user"),
+        find_at(DEADLINE_MS.1),
+        read_at(DEADLINE_MS.1),
+    ];
+    for step in &admitted {
+        assert_eq!(holding(step), Vec::<usize>::new(), "{step:?}");
+    }
 }
 
 /// One step of a sequence with the first provider's answer to it.
