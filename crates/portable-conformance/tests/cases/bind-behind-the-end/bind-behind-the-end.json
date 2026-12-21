@@ -1,0 +1,16 @@
+{
+  "name": "a bind sent on a gateway behind the answer that found the store down is answered by a new gateway, which cannot reach the store",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "victor", "rationale": "a memory found before the store goes down", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "f", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "f", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"]}}},
+    {"store": "unavailable"},
+    {"find": {"gateway": "f", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "memory", "outcome": "unavailable"}]
+    }}},
+    {"bind": {"gateway": "f", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}}
+  ]
+}

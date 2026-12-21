@@ -41,7 +41,9 @@ pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
-pub use through_client::{CaseClient, Routed, Routes, ThroughClient, comparison};
+pub use through_client::{
+    Answers, CaseClient, Requests, Routed, Routes, ThroughClient, comparison,
+};
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].

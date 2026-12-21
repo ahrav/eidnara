@@ -298,6 +298,33 @@ impl Client {
         report
     }
 
+    /// Prototype of an outside seat: ends the gateway by closing its input, which is how the contract's framing says
+    /// a gateway ends, and waits at most `wait` for a child gateway's exit. It returns the exit status where the
+    /// child exited in that time. A child still running then is killed and reaped as a drop does it, and the call
+    /// returns `None`, as it does for a client with no child. No line is written behind the call: the latch is set
+    /// ahead of the close of the writer's queue, as the client sets it when it ends a gateway. The gateway finishes
+    /// a line it had taken, and that line's answer is read by nobody.
+    pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
+        self.closed.store(true, Ordering::SeqCst);
+        // The writer thread ends with its queue and closes the gateway's input.
+        self.lines = None;
+        let mut child = self.child.take()?;
+        let until = Instant::now().checked_add(wait);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) if until.is_none_or(|until| Instant::now() < until) => {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                // The drop of the client, at this function's end, kills the child and reaps it.
+                Ok(None) | Err(_) => {
+                    self.child = Some(child);
+                    return None;
+                }
+            }
+        }
+    }
+
     /// Refuses a request the contract refuses, else sends it and waits for its answer.
     fn exchange<T: Paired>(&mut self, request: &Request, wait: Duration) -> Outcome<T> {
         let called_at = (self.now)();

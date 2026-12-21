@@ -66,7 +66,8 @@ fn direct(cases: &[Case]) -> (Report, Duration) {
 /// One run of `cases` through the contract's client on a build of its own.
 fn through(cases: &[Case]) -> (Report, Routes, Duration) {
     let build = Build::new();
-    let mut provider: ThroughClient<BuildProvider, Client> = ThroughClient::new(build.provider());
+    let mut provider: ThroughClient<BuildProvider, Client> =
+        ThroughClient::new(build.provider(), Client::new);
     let began = Instant::now();
     let report = run(&mut provider, cases, HOST_REVISION);
     let took = began.elapsed();
@@ -243,21 +244,51 @@ mod ends {
         )
     }
 
-    /// Prints what each of `rounds` gateways in a row answers under each way of ending the one before it.
+    /// A gateway ended by the prototype's `Client::close`: the client closes its input and learns its exit.
+    fn closed_by_the_client(build: &Build, workspace: String) -> String {
+        let mut client = Client::spawn(&mut gateway(build)).expect("a gateway starts");
+        let said = round(&mut client, workspace);
+        let began = Instant::now();
+        let status = client.close(Duration::from_secs(10));
+        let exit = status.map_or("no exit".to_owned(), |status| status.to_string());
+        format!(
+            "{said}, exit {exit} after {} ms",
+            began.elapsed().as_millis()
+        )
+    }
+
+    /// Prints what each of `rounds` gateways in a row answers under each way of ending the one before it, and
+    /// holds that every Bind is bound and every Find answered, and that a gateway whose input closes, by the
+    /// suite's own hand or by the client's close, exits with status 0.
     #[test]
     fn gateways_in_a_row_ended_by_the_client_s_drop_and_by_the_end_of_their_input() {
         let rounds: usize = (std::env::var("THROUGH_CLIENT_ROUNDS").ok())
             .and_then(|rounds| rounds.parse().ok())
             .unwrap_or(24);
-        for (name, end) in [
-            ("input closed", closed as fn(&Build, String) -> String),
-            ("killed by the client's drop", killed),
+        for (name, end, exit) in [
+            (
+                "input closed",
+                closed as fn(&Build, String) -> String,
+                ", exit exit status: 0 ",
+            ),
+            ("killed by the client's drop", killed, ""),
+            (
+                "closed by the client's close",
+                closed_by_the_client,
+                ", exit exit status: 0 ",
+            ),
         ] {
             let build = Build::new();
             let mut provider = build.provider();
             provider.open(None).expect("the daemon starts");
             for number in 0..rounds {
-                println!("{name} {number}: {}", end(&build, format!("ws-{number}")));
+                let said = end(&build, format!("ws-{number}"));
+                println!("{name} {number}: {said}");
+                assert!(
+                    said.starts_with("bind bound in ") && said.contains(", find answered in "),
+                    "{name} {number}: {said}"
+                );
+                assert!(said.contains(exit), "{name} {number}: {said}");
             }
             provider.stop().expect("the daemon stops");
         }
@@ -297,4 +328,54 @@ fn requests_behind_a_gateway_s_end_are_answered_by_the_client_itself_on_the_gate
         pipe_routes.unavailable, 3,
         "the client's own unavailable, three times"
     );
+}
+
+#[path = "../../portable-conformance/tests/faulty/mod.rs"]
+mod faulty;
+
+/// The planted faults of a client on a real build: one row for each fault with the files of the cases that catch
+/// it, and the faults no case of the release set catches there, where the four `stale` cases are not served.
+#[test]
+fn the_release_cases_catch_all_but_the_listed_faults_of_a_client_on_a_real_build() {
+    use faulty::{FAULTS, Fault, Verdict};
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let files = faulty::files();
+    let (at_interface, _) = direct(&cases);
+    assert!(at_interface.passed);
+    let mut uncaught = Vec::new();
+    // Each run has a build, a data root and a daemon of its own, twelve at a time.
+    for faults in FAULTS.chunks(12) {
+        let reports: Vec<Report> = std::thread::scope(|scope| {
+            let runs: Vec<_> = (faults.iter())
+                .map(|fault| {
+                    scope.spawn(|| {
+                        let build = Build::new();
+                        let (report, mut provider) =
+                            faulty::through(build.provider(), *fault, &cases);
+                        provider.stop().expect("the daemon stops");
+                        report
+                    })
+                })
+                .collect();
+            (runs.into_iter())
+                .map(|run| run.join().expect("a run"))
+                .collect()
+        });
+        for (fault, report) in faults.iter().zip(&reports) {
+            let verdict = Verdict::of(&at_interface, report, &files);
+            println!("{}", verdict.row(*fault));
+            if !verdict.caught() {
+                uncaught.push(*fault);
+            }
+        }
+    }
+    let expected = [
+        Fault::BindAllowsItsFirstSourceAlone,
+        Fault::BindNamesAFixedHostSession,
+        Fault::FindDropsTheLabels,
+        Fault::FindReadsStaleAsCurrent,
+        Fault::ReadReadsARefusalAsUnavailable,
+        Fault::ReadDropsTheLabel,
+    ];
+    assert_eq!(uncaught, expected);
 }

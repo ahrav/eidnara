@@ -37,14 +37,15 @@ use crate::suite::{CaseResult, Report};
 /// How long a Bind waits for its answer: past the real-build provider's own start and resend bounds.
 const BIND_WAIT: Duration = Duration::from_secs(120);
 
-/// A client the suite can stand behind: it speaks to one gateway over a line reader and a line writer.
-pub trait CaseClient: Sized {
-    /// A client that reads answer lines from `answers` and writes request lines to `requests`.
-    fn over(
-        answers: Box<dyn BufRead + Send>,
-        requests: Box<dyn Write + Send>,
-    ) -> std::io::Result<Self>;
+/// The reader a client under the suite reads its answer lines from.
+pub type Answers = Box<dyn BufRead + Send>;
 
+/// The writer a client under the suite writes its request lines to.
+pub type Requests = Box<dyn Write + Send>;
+
+/// A client the suite can stand behind: it speaks to one gateway over a line reader and a line writer, which
+/// [`ThroughClient::new`] gives the function that makes it.
+pub trait CaseClient {
     /// Sends a Bind; `Err` names the client's own outcome where it delivers no answer.
     fn bind(&mut self, request: BindRequest, wait: Duration) -> Result<BindAnswer, &'static str>;
 
@@ -56,13 +57,6 @@ pub trait CaseClient: Sized {
 }
 
 impl CaseClient for Client {
-    fn over(
-        answers: Box<dyn BufRead + Send>,
-        requests: Box<dyn Write + Send>,
-    ) -> std::io::Result<Self> {
-        Self::new(answers, requests)
-    }
-
     fn bind(&mut self, request: BindRequest, wait: Duration) -> Result<BindAnswer, &'static str> {
         match Self::bind(self, request, wait) {
             BindReply::Answer(answer) => Ok(answer),
@@ -165,16 +159,19 @@ pub struct ThroughClient<P, C = Client> {
     peers: HashMap<String, Peer<C>>,
     routes: Routes,
     opens: u64,
+    make: Box<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
 }
 
 impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
-    /// A provider over `inner` with a client of its own for each gateway a case names.
-    pub fn new(inner: P) -> Self {
+    /// A provider over `inner` with a client of its own for each gateway a case names, which `make` makes over the
+    /// reader of its answer lines and the writer of its request lines.
+    pub fn new(inner: P, make: impl Fn(Answers, Requests) -> std::io::Result<C> + 'static) -> Self {
         Self {
             inner: Arc::new(Mutex::new(inner)),
             peers: HashMap::new(),
             routes: Routes::default(),
             opens: 0,
+            make: Box::new(make),
         }
     }
 
@@ -224,7 +221,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
                 .name("through-client".to_owned())
                 .spawn(move || serve(&inner, &name, requests, answered, &far))
                 .map_err(failed)?;
-            let client = C::over(Box::new(BufReader::new(answers)), Box::new(written));
+            let client = (self.make)(Box::new(BufReader::new(answers)), Box::new(written));
             let client = client.map_err(failed)?;
             self.peers.insert(gateway.to_owned(), Peer { client, seen });
         }

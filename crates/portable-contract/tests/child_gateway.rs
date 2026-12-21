@@ -136,3 +136,33 @@ fn dropping_the_client_stops_the_child() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(ends(&pid), "the drop stopped the child");
 }
+
+/// The prototype's close: a child that leaves at the end of its input exits with its own status, which a close
+/// that killed it at once would not report, and one that outlives its input is killed at the wait's end, where a
+/// close with no bound would hold the caller.
+#[test]
+fn closing_the_client_ends_the_child_s_input_and_reports_its_exit_or_kills_it_at_the_wait() {
+    let script = r##"IFS= read -r line
+id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+printf '{"request_id":"%s","outcome":"missing"}\n' "$id"
+while IFS= read -r line; do :; done
+exit 7
+"##;
+    let mut client = Client::spawn(Command::new("sh").args(["-c", script])).unwrap();
+    assert_eq!(
+        outcome(client.read(read_request(5000))),
+        ReadOutcome::Missing
+    );
+    let status = client.close(Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
+
+    let (client, pid) = gateway("exec sleep 30");
+    assert!(runs(&pid));
+    let started = Instant::now();
+    assert_eq!(client.close(Duration::from_millis(100)), None);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(
+        ends(&pid),
+        "the close stopped the child that outlived its input"
+    );
+}

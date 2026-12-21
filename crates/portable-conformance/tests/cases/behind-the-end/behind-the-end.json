@@ -1,5 +1,5 @@
 {
-  "name": "a find and a read sent behind the answer that found the store down answer unavailable too",
+  "name": "a find and a read sent behind the answer that found the store down answer unavailable too, and a new bind behind a close cannot reach the store",
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
@@ -19,6 +19,8 @@
     {"find": {"gateway": "f", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "unavailable"}]
-    }}}
+    }}},
+    {"close": {"gateway": "f"}},
+    {"bind": {"gateway": "f", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "daemon_unreachable"}}}
   ]
 }
