@@ -65,6 +65,15 @@ fn grown<T>(entries: Vec<T>) -> usize {
     .1
 }
 
+/// Whether the line decodes as Bind, as Find and as Read, each with the bytes it asked for.
+fn as_each(line: &[u8]) -> [(bool, usize); 3] {
+    [
+        asked(|| decode_answer::<BindAnswer>(line).is_some()),
+        asked(|| decode_answer::<FindAnswer>(line).is_some()),
+        asked(|| decode_answer::<ReadAnswer>(line).is_some()),
+    ]
+}
+
 fn missing() -> Option<ReadAnswer> {
     Some(ReadAnswer {
         request_id: Some("r-1".to_owned()),
@@ -153,6 +162,26 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
     );
     let (answer, bytes) = asked(|| decode_answer::<BindAnswer>(unbound.as_bytes()));
     assert_eq!((answer, bytes), (None, 0), "{unbound}");
+}
+
+#[test]
+fn a_line_whose_root_is_no_object_costs_nothing() {
+    // A root 8,300,000 lists deep, which a pass over it records in a word for each 64, and one long list.
+    let deep = "[".repeat(8_300_000) + &"]".repeat(8_300_000);
+    let long = format!("[{}1]", "1,".repeat(8_000_000));
+    for line in [deep, long] {
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3]);
+    }
+}
+
+#[test]
+fn a_find_answer_costs_nothing_behind_a_result_that_is_none() {
+    let result = |key: &str| format!(r#"{{"source":"memory","key":"{key}","revision":1}}"#);
+    let small = vec![result("k"); 100_000].join(",");
+    for results in [result(&"k".repeat(15 * 1024 * 1024)), small] {
+        let line = format!(r#"{{"request_id":"r-1","results":[null,{results}],"sources":[]}}"#);
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3]);
+    }
 }
 
 #[test]

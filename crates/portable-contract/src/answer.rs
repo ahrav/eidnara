@@ -115,27 +115,23 @@ fn optional<T: DeserializeOwned>(member: Option<Option<Text>>) -> Option<Option<
 }
 
 /// Reads the value of a member defined as a list: the entries `entry` gives, in their order. `None` within
-/// stands for a value that is no list, which is passed over, and for a list with an entry `entry` gives nothing
-/// for where `every` entry is required; where not, such an entry is left out.
+/// stands for a value that is no list, which is passed over. Where `every` entry is required, the read ends at
+/// the first entry `entry` gives nothing for, with `None`; where not, such an entry is left out.
 fn entries<'a, T>(
     line: &mut Reader<'a>,
     every: bool,
     mut entry: impl FnMut(&mut Reader<'a>) -> Option<Option<T>>,
 ) -> Option<Option<Vec<T>>> {
-    let mut entries = Some(Vec::new());
+    let mut entries = Vec::new();
     let list = line.list(|line| {
         match entry(line)? {
-            Some(entry) => {
-                if let Some(entries) = &mut entries {
-                    entries.push(entry);
-                }
-            }
-            None if every => entries = None,
+            Some(entry) => entries.push(entry),
+            None if every => return None,
             None => {}
         }
         Some(())
     })?;
-    Some(entries.filter(|_| list))
+    Some(list.then_some(entries))
 }
 
 /// Reads the value of a member defined as an object whose defined members are strings. For each of `names` it

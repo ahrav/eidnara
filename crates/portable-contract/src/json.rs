@@ -5,11 +5,11 @@
 use crate::{MAX_LINE_BYTES, WORD_BYTES};
 
 /// The text of a line given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`] bytes or
-/// more before its line feed or is no UTF-8. A line feed within the line is found by the [`Reader`], which takes
-/// none as white space and none inside a string.
+/// more before its line feed, is no UTF-8, or holds no object at its root, which is then not read. A line feed
+/// within the line is found by the [`Reader`], which takes none as white space and none inside a string.
 pub(crate) fn text(line: &[u8]) -> Option<&str> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES {
+    if line.len() >= MAX_LINE_BYTES || line.get(blank(line, 0)) != Some(&b'{') {
         return None;
     }
     std::str::from_utf8(line).ok()
