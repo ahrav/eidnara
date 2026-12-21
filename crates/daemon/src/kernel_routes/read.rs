@@ -539,12 +539,15 @@ fn matching_page(
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     let mut served_bytes: usize = 0;
     let mut position = before;
+    // The first walk of a page checks the project's own scope, as a plain page's first chunk does.
+    let mut own_scope = Some(project.scope_id());
     if most == MAX_READ_ROWS {
         let probe = store.matching_decisions_within_budget(
             requested,
             position.as_ref().map(ReadCursor::position),
             DENSITY_PROBE_ROWS,
             Some(project.scope_term()),
+            own_scope.take().as_deref(),
             &mut |payload| terms.hold_stored(payload),
             budget,
         )?;
@@ -561,6 +564,7 @@ fn matching_page(
             position.as_ref().map(ReadCursor::position),
             room,
             Some(project.scope_term()),
+            own_scope.take().as_deref(),
             &mut |payload| terms.hold_stored(payload),
             budget,
         )?;

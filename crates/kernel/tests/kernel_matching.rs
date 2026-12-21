@@ -33,12 +33,20 @@ fn project_scope(scope_id: &str, project: &str) -> ScopeSpec {
         source_id: format!("scope-{scope_id}"),
         source_revision: 1,
         sensitivity: Sensitivity::Normal,
-        terms: vec![ScopeTermSpec {
-            dimension: "project".to_string(),
-            operator: "exact".to_string(),
-            exact_value: Some(project.to_string()),
-            ..ScopeTermSpec::default()
-        }],
+        terms: vec![
+            ScopeTermSpec {
+                dimension: "branch".to_string(),
+                operator: "exact".to_string(),
+                exact_value: Some("main".to_string()),
+                ..ScopeTermSpec::default()
+            },
+            ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "exact".to_string(),
+                exact_value: Some(project.to_string()),
+                ..ScopeTermSpec::default()
+            },
+        ],
     }
 }
 
@@ -187,6 +195,7 @@ fn the_candidates_are_the_scopes_decisions_that_hold_the_needle_in_serving_order
                     None,
                     usize::MAX,
                     Some(ALPHA),
+                    None,
                     &mut keeps,
                     &budget,
                 )
@@ -208,6 +217,7 @@ fn the_candidates_are_the_scopes_decisions_that_hold_the_needle_in_serving_order
                     as_of,
                     None,
                     usize::MAX,
+                    None,
                     None,
                     &mut keeps,
                     &budget,
@@ -244,6 +254,7 @@ fn walks_that_go_on_behind_their_last_candidate_list_each_candidate_once() {
                         after,
                         most,
                         Some(ALPHA),
+                        None,
                         &mut keeps,
                         &budget,
                     )
@@ -297,6 +308,7 @@ fn a_walk_behind_a_position_inside_a_commit_lists_the_rest_of_the_commit() {
                     Some(after),
                     usize::MAX,
                     Some(ALPHA),
+                    None,
                     &mut keeps,
                     &budget,
                 )
@@ -304,4 +316,46 @@ fn a_walk_behind_a_position_inside_a_commit_lists_the_rest_of_the_commit() {
             assert_eq!(found.ids, all[position + 1..], "behind {object_id}");
         }
     }
+}
+
+/// The walk checks the own scope it is passed, as a page's first chunk does: under its project's term a scope
+/// whose stored term does not decode fails the walk, where a walk passed no own scope, or one the store does not
+/// hold, lists the scope's candidates.
+#[test]
+fn a_walk_checks_the_own_scope_it_is_passed() {
+    let budget = EvalBudget::unbounded();
+    let mut keeps = needle;
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), false);
+    let tip = store.tip().unwrap();
+    let mut walk = |own_scope: Option<&str>| {
+        store
+            .matching_decisions_within_budget(
+                tip,
+                None,
+                usize::MAX,
+                Some(ALPHA),
+                own_scope,
+                &mut keeps,
+                &budget,
+            )
+            .map(|found| found.ids)
+    };
+    let all = expected(&written, tip, of_alpha);
+    assert_eq!(walk(Some("scope-a")).unwrap(), all);
+    let changed = rusqlite::Connection::open(root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE scope_term SET exact_value=NULL,set_values=CAST('not json' AS BLOB)
+             WHERE scope_id='scope-a' AND dimension='branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        walk(Some("scope-a")),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    assert_eq!(walk(None).unwrap(), all);
+    assert_eq!(walk(Some("absent")).unwrap(), all);
 }

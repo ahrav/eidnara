@@ -3462,6 +3462,7 @@ impl KernelStore {
         after: Option<ServingPosition<'_>>,
         most: usize,
         scope: Option<ScopeTermFilter<'_>>,
+        own_scope: Option<&str>,
         keeps: &mut dyn FnMut(&[u8]) -> bool,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
@@ -3487,6 +3488,11 @@ impl KernelStore {
         });
         let (tip, found) =
             self.read_snapshot_with(requested, SnapshotReader::Limited(budget), |tx, _| {
+                // As a page's first chunk does: a stored term of the project's own scope that does not decode fails
+                // the walk, where it would otherwise read as a project that holds no decision.
+                if let Some(own_scope) = own_scope {
+                    crate::scope::check_scope_at(tx, own_scope, requested, scope)?;
+                }
                 let listed = match scope {
                     Some(term) => matching_scopes(tx, term).map_err(map_sqlite)?,
                     None => None,

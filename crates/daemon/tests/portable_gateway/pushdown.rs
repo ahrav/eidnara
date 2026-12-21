@@ -11,8 +11,9 @@
 //!
 //! `H47_ROWS` (default 2,048) is the bound workspace's row count, `H47_OTHER_ROWS` (default 512) another
 //! workspace's, whose rows are written last and hold every term of every query, and `H47_RUNS` (default 2) the
-//! timed runs of a cell. `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the
-//! prototype, whose `kernel.read` refuses the member the matching pages carry.
+//! timed runs of a cell. `H47_SHORT_DEADLINE_MS` adds one Find of a query no row holds at that deadline, printed
+//! for each arm. `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the prototype,
+//! whose `kernel.read` refuses the members the matching pages carry.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -187,13 +188,18 @@ impl Arm {
 
     /// One Find of `query` at `limit`, received now, with a deadline of 5,000 ms on the gateway's own clock.
     async fn find(&self, query: &str, limit: u32) -> Asked {
+        self.find_within(query, limit, 5_000).await
+    }
+
+    /// [`Arm::find`] with a deadline of `deadline_ms`.
+    async fn find_within(&self, query: &str, limit: u32, deadline_ms: u32) -> Asked {
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
             query: query.to_owned(),
             sources: vec!["memory".to_owned()],
             limit,
-            deadline_ms: 5_000,
+            deadline_ms,
             candidates: None,
         };
         self.pages.store(0, Ordering::SeqCst);
@@ -241,11 +247,24 @@ struct Asking<'a> {
 /// it: the first at the tip, each later one at the first page's snapshot behind the last row of the page before
 /// it. With `matching`, each page asks for the rows that hold a term of its query.
 async fn pages(daemon: &Daemon, root: &Path, matching: Option<Asking<'_>>) -> Vec<Value> {
+    pages_as_of(daemon, root, matching, None).await
+}
+
+/// [`pages`] with the first page read at the snapshot `as_of`, where one is given, in place of the tip.
+async fn pages_as_of(
+    daemon: &Daemon,
+    root: &Path,
+    matching: Option<Asking<'_>>,
+    as_of: Option<&Value>,
+) -> Vec<Value> {
     let route = daemon.route(root, "cli", "page-reader").await;
     let mut pages: Vec<Value> = Vec::new();
     let mut most = matching.map_or(0, |asking| asking.first);
     loop {
         let mut request = read_request(root, "page-reader", "explicit_search", None);
+        if let Some(as_of) = as_of {
+            request["as_of"] = as_of.clone();
+        }
         if let Some(asking) = matching {
             request["matching"] = json!(asking.query);
             request["matching_rows"] = json!(most);
@@ -331,8 +350,8 @@ const NO_BOUND: usize = 1 << 30;
 
 /// The matching pages hold the rows of the plain pages that hold a term, row for row and in the same order, with
 /// the plain pages' `truncated` flags; a Find through them answers what a Find through the plain pages answers, at
-/// four limits; and six answers are the keys worked by hand from [`summary`]. The row a rejection hides, the
-/// secret row and another workspace's rows hold terms and are in no answer, on either arm.
+/// four limits; and six answers are the keys worked by hand from [`summary`] and the judged rows. The row a rejection
+/// hides, the secret row and another workspace's rows hold terms and are in no answer, on either arm.
 #[tokio::test]
 async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
     let count = setting("H47_ROWS", 2_048);
@@ -345,6 +364,11 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
     let seeding = Instant::now();
     rows(&daemon, ALPHA_ROOT, "alpha", count, summary).await;
     rows(&daemon, BETA_ROOT, "beta", others, foreign).await;
+    // Rows of the bound workspace that the read by id judges, and rows whose stored text the candidate walk must
+    // read as the gateway reads the served text: the term in the rationale alone, behind an escape and in upper
+    // case, and the two halves of the term on either side of the line feed that joins summary and rationale,
+    // which is no term of the text.
+    let texts = |summary: &str, rationale: &str| json!({"payload": {"summary": summary, "rationale": rationale}});
     let judged = vec![
         insert_decision(
             "alpha-secret",
@@ -357,6 +381,24 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
             json!({"sensitivity": "sensitive"}),
         ),
         insert_decision("alpha-doomed", "judgedterm, rejected below", json!({})),
+        insert_decision(
+            "alpha-rationale",
+            "",
+            texts("plain words", "the judgedterm of a rationale"),
+        ),
+        insert_decision(
+            "alpha-escaped",
+            "",
+            texts("she said \"JUDGEDTERM\"\tand\nleft \\ it", ""),
+        ),
+        insert_decision(
+            "alpha-split",
+            "",
+            texts(
+                "this summary ends with judged",
+                "term starts this rationale",
+            ),
+        ),
     ];
     daemon.commit(alpha_root, "judged", judged).await;
     let reject =
@@ -365,7 +407,7 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
         .commit(alpha_root, "reject-doomed", vec![reject])
         .await;
     println!(
-        "seeded {count} rows, {others} of another workspace and 3 judged rows in {:.1} s",
+        "seeded {count} rows, {others} of another workspace and 6 judged rows in {:.1} s",
         seeding.elapsed().as_secs_f64()
     );
 
@@ -453,7 +495,15 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
             3,
             alpha([newest, newest + 1, newest + 2]),
         ),
-        ("judgedterm", 10, vec!["alpha-sensitive".to_owned()]),
+        (
+            "judgedterm",
+            10,
+            vec![
+                "alpha-escaped".to_owned(),
+                "alpha-rationale".to_owned(),
+                "alpha-sensitive".to_owned(),
+            ],
+        ),
     ];
     for (query, limit, expected) in worked {
         for arm in &arms {
@@ -498,4 +548,168 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
             );
         }
     }
+
+    // With `H47_SHORT_DEADLINE_MS`, what each arm answers a query no row holds at that deadline: the every-row scan
+    // has read pages when a deadline shorter than its scan ends it, and the matching scan's one page is one call.
+    let short = setting("H47_SHORT_DEADLINE_MS", 0);
+    if short > 0 {
+        for arm in &arms {
+            let asked = arm
+                .find_within("noneterm", 10, u32::try_from(short).unwrap())
+                .await;
+            println!(
+                "noneterm at a deadline of {short} ms, {}: {} after {:.1} ms and {} pages",
+                arm.name,
+                asked.answer["sources"],
+                ms(asked.took),
+                asked.pages
+            );
+        }
+    }
+}
+
+/// Every behavior change has a witness: past its scan bound the every-row scan cannot vouch for a query the rows
+/// it ranked do not settle, and answers `partial` with `scan_bound`; the matching scan counts against the bound the
+/// rows it is served, which all hold a term, so with fewer such rows than the bound it ranks every one of them and
+/// answers `complete`. The store holds 2,048 rows and the bound is 1,024: the three rows that hold `fewterm` are
+/// the oldest, behind the bound, and 1,024 rows hold `manyterm`, of which a limit of 10 is settled by the newest.
+#[tokio::test]
+async fn past_a_scan_bound_the_matching_scan_ranks_every_row_that_holds_a_term() {
+    if setting("H47_PLAIN_ONLY", 0) == 1 {
+        return;
+    }
+    const BOUND: usize = 1_024;
+    let count = 2 * BOUND;
+    let daemon = Daemon::start().await;
+    rows(&daemon, ALPHA_ROOT, "alpha", count, summary).await;
+    let mut arms = Vec::new();
+    for (name, pushed) in [("every", false), ("matching", true)] {
+        let mut arm = Arm::bound(&daemon, name, pushed).await;
+        arm.gateway = arm.gateway.with_scan_bound(BOUND);
+        arms.push(arm);
+    }
+    let report = |outcome: Value| json!([outcome]);
+    let partial = json!({
+        "source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"
+    });
+    let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+
+    let every = arms[0].find("fewterm", 10).await.answer;
+    assert_eq!(keys(&every).0, Vec::<String>::new(), "{every}");
+    assert_eq!(every["sources"], report(partial), "{every}");
+    let matching = arms[1].find("fewterm", 10).await.answer;
+    assert_eq!(keys(&matching).0, alpha([0, 1, 2]), "{matching}");
+    assert_eq!(matching["sources"], report(complete.clone()), "{matching}");
+
+    // A query the newest rows settle answers the same on both, with its coverage.
+    let newest = count - COMMIT_ROWS;
+    for arm in &arms {
+        let settled = arm.find("manyterm", 10).await.answer;
+        assert_eq!(
+            keys(&settled),
+            (alpha((0..10).map(|step| newest + 2 * step)), true),
+            "{}: {settled}",
+            arm.name
+        );
+    }
+}
+
+/// One state: matching pages read at a snapshot hold what the plain pages read at that snapshot hold, also once the
+/// store has moved. Behind the snapshot a row that holds the term is written and a row of the snapshot that holds
+/// it is rejected; the pages of the snapshot, plain and matching, serve neither change, and the matching pages at
+/// the tip lead with the late row and leave the rejected one out.
+#[tokio::test]
+async fn matching_pages_of_a_snapshot_stay_as_they_were_once_the_store_moves() {
+    if setting("H47_PLAIN_ONLY", 0) == 1 {
+        return;
+    }
+    let alpha_root = Path::new(ALPHA_ROOT);
+    let daemon = Daemon::start().await;
+    rows(&daemon, ALPHA_ROOT, "alpha", 2_048, summary).await;
+    let asking = Asking {
+        query: "manyterm",
+        first: 300,
+        doubling: false,
+    };
+    let before = pages(&daemon, alpha_root, Some(asking)).await;
+    let snapshot = before[0]["known_as_of"].clone();
+    let rows_before: Vec<Value> = served_rows(&before).into_iter().cloned().collect();
+    assert_eq!(rows_before.len(), 1_024);
+    // The rejected row stands on the second matching page of the snapshot.
+    let doomed = rows_before[400]["object"]["object_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let late = insert_decision(
+        "alpha-late",
+        "manyterm, written behind the snapshot",
+        json!({}),
+    );
+    daemon.commit(alpha_root, "late", vec![late]).await;
+    let reject = json!({"op": "disposition", "object_id": doomed, "event": "explicit_reject"});
+    daemon
+        .commit(alpha_root, "reject-doomed", vec![reject])
+        .await;
+
+    let pinned = pages_as_of(&daemon, alpha_root, Some(asking), Some(&snapshot)).await;
+    let rows_pinned: Vec<Value> = served_rows(&pinned).into_iter().cloned().collect();
+    assert_eq!(
+        rows_pinned, rows_before,
+        "the snapshot's matching pages moved"
+    );
+    let plain = pages_as_of(&daemon, alpha_root, None, Some(&snapshot)).await;
+    let terms = portable_contract::query_terms(asking.query);
+    let plain_rows: Vec<Value> = served_rows(&plain)
+        .into_iter()
+        .filter(|row| holds(row, &terms))
+        .cloned()
+        .collect();
+    assert_eq!(rows_pinned, plain_rows);
+
+    let tip = pages(&daemon, alpha_root, Some(asking)).await;
+    let ids: Vec<&str> = served_rows(&tip)
+        .into_iter()
+        .map(|row| row["object"]["object_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids[0], "alpha-late");
+    assert_eq!(ids.len(), 1_024, "the late row in, the rejected row out");
+    assert!(!ids.contains(&doomed.as_str()));
+}
+
+/// A page that hidden candidates leave exactly full is truncated. The newest commit holds 128 rows with
+/// `manyterm`, one of them rejected, so a walk for a page of 127 rows ends behind that commit with 128 candidates,
+/// of which the read by id serves 127: the page is at its cap with no row cut, and the rows of 895 more stand
+/// behind it. A page that answered `truncated: false` there would end the scan with 127 of 1,023 rows.
+#[tokio::test]
+async fn a_page_that_hidden_candidates_leave_exactly_full_is_truncated() {
+    if setting("H47_PLAIN_ONLY", 0) == 1 {
+        return;
+    }
+    let alpha_root = Path::new(ALPHA_ROOT);
+    let daemon = Daemon::start().await;
+    rows(&daemon, ALPHA_ROOT, "alpha", 2_048, summary).await;
+    let doomed = format!("alpha-{:06}", 2_048 - COMMIT_ROWS);
+    let reject = json!({"op": "disposition", "object_id": doomed, "event": "explicit_reject"});
+    daemon
+        .commit(alpha_root, "reject-doomed", vec![reject])
+        .await;
+
+    let asking = Asking {
+        query: "manyterm",
+        first: 127,
+        doubling: false,
+    };
+    let matching = pages(&daemon, alpha_root, Some(asking)).await;
+    assert_eq!(matching[0]["rows"].as_array().unwrap().len(), 127);
+    assert_eq!(matching[0]["truncated"], true);
+    let served = served_rows(&matching);
+    assert_eq!(served.len(), 1_023);
+    let plain = pages(&daemon, alpha_root, None).await;
+    let terms = portable_contract::query_terms(asking.query);
+    let expected: Vec<&Value> = served_rows(&plain)
+        .into_iter()
+        .filter(|row| holds(row, &terms))
+        .collect();
+    assert_eq!(served, expected);
 }
