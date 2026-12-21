@@ -1016,11 +1016,39 @@ fn an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today() 
         panic!("{:?}", outcome.settlement.effect)
     };
     assert!(fixture.served(object_id, Surface::ExplicitSearch));
+    // The support events stand in the settlement's own commit, the store's first with a decision event, so a
+    // read at that snapshot counts them: it serves the decision while its support reads normal and withholds it
+    // once a support row reads secret, as a read at the tip does.
+    let settled = outcome.settlement.commit_seq;
+    // The fixture's first decision events are this settlement's: none stands in an earlier commit.
+    let first_event: i64 =
+        rusqlite::Connection::open(fixture._directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .query_row("SELECT MIN(commit_seq) FROM decision_events", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+    assert_eq!(first_event, settled);
+    let rows_at_settlement = || {
+        fixture
+            .store
+            .visible_as_of_in_scope(
+                Surface::ExplicitSearch,
+                settled,
+                Some(std::slice::from_ref(object_id)),
+                None,
+            )
+            .unwrap()
+            .rows
+            .len()
+    };
+    assert_eq!(rows_at_settlement(), 1);
     fixture.tighten("support-b");
     assert!(
         !fixture.served(object_id, Surface::ExplicitSearch),
         "a created decision is withheld once its second support row reads secret"
     );
+    assert_eq!(rows_at_settlement(), 0);
 
     let descriptor = fixture.decision("decision-a");
     let staged = fixture.propose_over(
