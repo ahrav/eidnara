@@ -22,8 +22,9 @@ sessions, and a long session keeps working inside its context window.
   eligible for the block after the limit passes. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
   the block and appears in `eidnara_search` results. A stale rule leaves the block.
-- **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
-  `eidnara_memory`.
+- **Search.** The agent searches this project's stored memory through the `eidnara_search` tool, including the
+  statements and open work a block leaves out; the list of named documents is not searchable. It edits memory
+  through `eidnara_memory`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
