@@ -24,6 +24,12 @@
 //! again: a store in which a typed row was given another scope outside the
 //! kernel's writers is outside what a replay sees. A fact is kept under its
 //! project, so one project's walk never answers on another project's route.
+//!
+//! A walk charges one row for each object it steps onto, one for each row
+//! whose link names an object its backward part stands on, a row folded in
+//! later among them, and one for each predecessor of a merge that ends it;
+//! it tests for scope the named id, each object it steps onto and each such
+//! predecessor, and a row folded in later it counts and does not test.
 
 #[cfg(test)]
 use std::cell::Cell;
@@ -51,6 +57,8 @@ pub(crate) const MEMO_SCOPES: usize = 4;
 /// that many links or fewer past the head the memo knows in the usual case:
 /// the failed-command recorder adds at most 64 links to a record in one
 /// session. A walk that finds nothing within them goes on without the memo.
+/// The 64 hops bound where a walk asks and not what it takes: a fact found
+/// within them is replayed whatever the hops and rows of the walk it holds.
 pub(crate) const MEMO_PROBE_HOPS: usize = 64;
 
 /// Bytes one fact may retain, as the sizes its allocations ask for on a
@@ -96,8 +104,11 @@ pub(crate) struct Ahead {
     /// The tip of the snapshot that walked there. A reader of an older
     /// snapshot may not hold the walk's last links, and does not use it.
     pub(crate) known_at: i64,
-    /// The scopes of the objects the walk stepped onto, `to` among them; cut
-    /// short like [`Back::scopes`], and then never kept.
+    /// The union of the scopes the lookup that learned it rested on: those
+    /// of the objects its forward walk stepped onto, `to` among them, the
+    /// named id's own, those of its backward walk, and those of the fact it
+    /// went on from; so the scope of each member from the first id to `to`.
+    /// Cut short like [`Back::scopes`], and then never kept.
     pub(crate) scopes: Vec<String>,
 }
 
