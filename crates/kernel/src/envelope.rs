@@ -2669,10 +2669,12 @@ fn operation_identity(intent: &RedactedIntent) -> String {
 /// write-back failed, nobody knows what the device holds. Within the same log generation, from the
 /// moment the next commit writes a first frame equal byte for byte to the refused first frame
 /// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
-/// refused commit. If the settling frame write fails, or the fence cannot be read, a process exit
-/// before the next successful sync may expose the refused commit on reopen; the store then replays
-/// the recovered receipt when the caller resends the operation. When a later sync passes, whether
-/// the device holds a page whose write-back failed at the refused commit's sync stays unknown.
+/// refused commit. If the settling frame write fails, if the settling write stops at its own sync
+/// of the log's header before it writes any settling frame, or if the fence cannot be read, a
+/// process exit before the next successful sync may expose the refused commit on reopen; the store
+/// then replays the recovered receipt when the caller resends the operation. When a later sync
+/// passes, whether the device holds a page whose write-back failed at the refused commit's sync
+/// stays unknown.
 fn settle_refusal(
     writer: &mut Connection,
     lease_epoch: u64,
