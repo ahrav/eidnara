@@ -134,7 +134,7 @@ versus `not_found`) would reveal that E exists.
 - Sources examined: `insert_decision` and `insert_observation` wire
   fields (`commit.rs:276`, `:316`); `require_parents`
   (`crates/kernel/src/slice/write.rs:1095-1107`); `apply`
-  (`commit.rs:917-1060`); `kernel_routes.rs:6523`.
+  (`commit.rs:926-1069`); `kernel_routes.rs:6523`.
 - Findings: yes. The inserts accept any live evidence id; the Kernel
   checks liveness only. The test refuses a dispute citing uncited live
   evidence with `not_found`, then lands one envelope holding an

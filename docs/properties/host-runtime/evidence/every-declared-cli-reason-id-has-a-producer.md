@@ -21,11 +21,11 @@ itself, splits them cleanly.
 Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `unsupported_platform`, `unsupported_state_schema`, `lifecycle_busy`, and `wedged`
 come from `instance_failure` (`eidnara-host.rs:336-348`), with
-`unsupported_platform` also at `:830` and `:992`. `insufficient_storage`,
+`unsupported_platform` also at `:833` and `:995`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`:344-350`), with `native_payload_invalid` also at `:899`
 and `:902`. `native_payload_missing` is at `:1003` and `:1024`;
-`startup_timeout` at `:714` and `:793`; `incompatible_daemon` at `:771` and
+`startup_timeout` at `:717` and `:796`; `incompatible_daemon` at `:774` and
 `:1309`; `not_running` at `:602`; `authentication_failed` at `:500`, `:1303`,
 `:1404` and in `crates/host-runtime/src/client.rs:383`; `shutdown_timeout` in
 `client.rs:683-722` and `:1389`; `harness_unavailable` in
@@ -109,7 +109,7 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2559-2658`), pins
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2562-2661`), pins
 reason to remediation in both directions and skips `harness_unavailable`
 explicitly; it proves the table matches the contract and says nothing about
 whether any id can be emitted.
@@ -120,7 +120,7 @@ whether any id can be emitted.
 
 - Sources examined: `release/host-release.json:71` onward, all 31 entries;
   a per-id grep of `crates/` for each; `eidnara-host.rs:89-121`, `:336-356`,
-  `:1823-1855`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
+  `:1826-1858`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
   `managed-policy.ts:190-207`.

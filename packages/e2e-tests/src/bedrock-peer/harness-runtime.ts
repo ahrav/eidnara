@@ -10,7 +10,7 @@ const OPENCODE_MANIFEST = join(
     REPO_ROOT,
     "release/harness-closures/opencode-linux-x64-1.19.6.json",
 );
-const PI_MANIFEST = join(REPO_ROOT, "release/harness-closures/pi-linux-x64-node-24.18.0.json");
+const PI_MANIFEST = join(REPO_ROOT, "release/harness-closures/pi-linux-x64-node-24.24.0.json");
 const REDIRECT_EXTENSION = "extensions/bedrock-redirect.mjs";
 
 interface ClosureNode {

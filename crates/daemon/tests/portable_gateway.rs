@@ -22,6 +22,8 @@ mod process;
 mod read;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
+#[path = "portable_gateway/settled.rs"]
+mod settled;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -1572,7 +1574,8 @@ async fn bind_is_refused_where_no_daemon_runs() {
 }
 
 /// A correct whose predecessor stands at the contract's highest revision is rejected before anything is sent,
-/// and one below it goes on to the daemon.
+/// and one below it goes on to the daemon. CF3: the request's identity is derived first, so a correct at the highest
+/// revision in a request the decoder refuses, one with a relative `directory`, is refused `malformed_request`.
 #[tokio::test]
 async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
     let scratch = tempfile::tempdir().unwrap();
@@ -1595,6 +1598,15 @@ async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
         )
         .await,
         Err(SeedError::Rejected("revision_out_of_range".to_owned()))
+    );
+    let relative = BindRequest {
+        directory: Some("relative/project".to_owned()),
+        ..bind_request("s", &[1], "ws-alpha", "p-1")
+    };
+    assert_eq!(
+        seed(&config, &relative, &correct).await,
+        Err(SeedError::Refused(Refusal::MalformedRequest)),
+        "a malformed request is refused ahead of the predecessor's revision"
     );
     let below_the_bound = Written {
         revision: MAX_REVISION - 1,

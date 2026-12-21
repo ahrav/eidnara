@@ -293,7 +293,7 @@ and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is
 constructed by `kernel_routes.rs:6423`. A citer written earlier in the
 same envelope counts: `apply` runs operations in order in one transaction
-(`commit.rs:917-1060`), and `kernel_routes.rs:6523` observes it.
+(`commit.rs:926-1069`), and `kernel_routes.rs:6523` observes it.
 Required faults and enabling state: two bound projects in one Kernel
 store; evidence cited only by the other project; evidence cited by both
 projects with the foreign scope sorting first; evidence cited by both
@@ -471,7 +471,7 @@ whose prior classes differ from the caller's derived pair.
 Confidence: high - [evidence](evidence/reporter-class-derived-never-asserted-up.md).
 Read `derive_classes`, `resolve_classes` (`commit.rs:413-446`), the
 handler (`commit.rs:1137-1151`), and the tests.
-Existing check: `kernel_routes.rs:6026`, `:5724`; `commit.rs:1249`
+Existing check: `kernel_routes.rs:6026`, `:5724`; `commit.rs:1258`
 (`a_plugin_write_is_capped_at_inference_classes`), `:1295`; Status
 unaudited.
 Impact: a reporter class above the derived one would give model output
@@ -552,7 +552,7 @@ field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
 Read `event_effect` (`admission.rs:4843-4844`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:5214`; `kernel_routes.rs:5744`, `:6167`,
+Existing check: `admission.rs:5548`; `kernel_routes.rs:5744`, `:6167`,
 `:6200`, `:6466`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:

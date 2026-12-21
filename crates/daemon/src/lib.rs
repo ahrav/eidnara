@@ -2652,6 +2652,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::FINISH_WORKING_BYTES_MAX
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
+    + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
@@ -27071,7 +27072,7 @@ mod tests {
         let pi = capture_binding(&project, "pi");
         let messages = [capture_ingress(
             "m1",
-            "user",
+            "assistant",
             "Use port 4321 for staging.",
             1,
         )];
@@ -27102,7 +27103,7 @@ mod tests {
         handler.bind_route(test_route(7), pi.clone());
         let messages = [capture_ingress(
             "m1",
-            "user",
+            "assistant",
             "Use port 4321 for staging.",
             1,
         )];
@@ -27142,7 +27143,7 @@ mod tests {
         let pi = capture_binding(&project, "pi");
         let messages = [capture_ingress(
             "m1",
-            "user",
+            "assistant",
             "Use port 4321 for staging.",
             1,
         )];
@@ -27317,7 +27318,7 @@ mod tests {
         let pi = capture_binding(&project, "pi");
         let count = 512;
         let messages: Vec<IngressMessage> = (0..count)
-            .map(|index| capture_ingress(&format!("m{index}"), "user", "x", index as u64 + 1))
+            .map(|index| capture_ingress(&format!("m{index}"), "assistant", "x", index as u64 + 1))
             .collect();
         let request = capture_transform_request(&messages);
         let reserve = Counting(std::sync::atomic::AtomicUsize::new(0));
@@ -27482,7 +27483,7 @@ mod tests {
         handler.bind_route(test_route(7), pi.clone());
         let messages = [capture_ingress(
             "m1",
-            "user",
+            "assistant",
             "Use port 4321 for staging.",
             1,
         )];
@@ -27875,9 +27876,9 @@ mod tests {
 
     /// Pi gives bash executions, extension messages, and summaries the wire
     /// role `user`. A transform that carries its native rows checkpoints the
-    /// text the user typed and the assistant's reply, and none of those rows.
+    /// assistant's reply alone: a `user` row names no source either.
     #[tokio::test]
-    async fn transform_checkpoints_only_rows_the_user_or_the_assistant_wrote() {
+    async fn transform_checkpoints_only_rows_the_assistant_wrote() {
         let (handler, store, _dir, project) =
             handler_with_store(Arc::new(ProducerState::default()), default_test_config());
         let project_key = &capture_key(&project);
@@ -27922,7 +27923,7 @@ mod tests {
             handler
                 .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
                 .await,
-            2
+            1
         );
         let pending = store
             .pending_memory_captures(project_key, "pi", now_ms())
@@ -27933,10 +27934,10 @@ mod tests {
             .collect();
         assert_eq!(
             sources,
-            [
-                ("user", "Use port 4321 for staging."),
-                ("assistant", "Staging now listens on 4321."),
-            ]
+            [("assistant", "Staging now listens on 4321.")],
+            "a `user` row names no source: the row shows the kind of Pi entry and \
+             not who composed its text, which the Pi plugin offers from what Pi's \
+             input event gave it as typed"
         );
         handler.purge_session_state("ses", "session_delete");
         store
@@ -27973,8 +27974,49 @@ mod tests {
             handler
                 .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
                 .await,
-            2,
-            "the same rows under the pi profile name the two sources"
+            1,
+            "the same rows under the pi profile name the assistant's source"
+        );
+        handler.purge_session_state("ses", "session_delete");
+        store
+            .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs")
+            .unwrap();
+        let mut swapped = rows.clone();
+        swapped.swap(0, 1);
+        request.native_messages = Some(swapped);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
+                .await,
+            0,
+            "a message is a source only where its wire role and its row's role are both `assistant`"
+        );
+        // Neither check is a list of refused roles: the assistant's message beside a row of
+        // another kind, and a message of another wire role beside the assistant's row.
+        let mut beside_bash = rows.clone();
+        beside_bash.swap(1, 2);
+        request.native_messages = Some(beside_bash);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
+                .await,
+            0,
+            "an assistant message whose row is a bash execution names no source"
+        );
+        let tool = [capture_ingress(
+            "3c4d5e6f",
+            "tool",
+            "Use port 9999 for staging.",
+            7,
+        )];
+        let mut request = capture_transform_request(&tool);
+        request.native_messages = Some(vec![Arc::clone(&rows[1])]);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, tool.len())
+                .await,
+            0,
+            "a message of the wire role `tool` beside the assistant's row names no source"
         );
     }
 
@@ -27985,7 +28027,7 @@ mod tests {
             handler_with_store(Arc::clone(&state), default_test_config());
         let project_key = &capture_key(&project);
         let messages = [
-            capture_ingress("m1", "user", "Use port 4321 for staging.", 1),
+            capture_ingress("m1", "assistant", "Use port 4321 for staging.", 1),
             capture_ingress("m2", "assistant", "Staging now listens on 4321.", 2),
         ];
         let request = capture_transform_request(&messages);
@@ -47091,7 +47133,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "eea368449124877753311fd78c8c8aaac67c93a1ac80275db58e91e723a734f7"
+            "6be38b8250c5e149d37addd9181085e155863b68d0192b4b57e46bf6ddc910c7"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

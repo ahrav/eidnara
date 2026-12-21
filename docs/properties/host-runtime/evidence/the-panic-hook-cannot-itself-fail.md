@@ -159,7 +159,7 @@ No test covers either case. There is no test in the tree that makes a write to f
 
 ### Q: Where does the daemon's stderr actually go - is the disk-full trigger real or assumed?
 
-- Sources examined: `crates/daemon/src/bin/eidnara-host.rs:430-434`, `:740-744`;
+- Sources examined: `crates/daemon/src/bin/eidnara-host.rs:430-434`, `:743-747`;
   `crates/daemon/src/bin/eidnara_host/spawn.rs:37-53`, `:136-151`, `:249-250`.
 - Findings: real. `daemon_log_path()` returns `<coordination dir>/daemon.log` (`:428`), `open_log`
   opens it with owner-only permissions and symlink refusal (`:40-53`), and the child `dup2`s that

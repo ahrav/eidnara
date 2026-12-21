@@ -836,12 +836,22 @@ pub(crate) fn scoped_object_state(
     let state = envelope
         .object_state(object_id)?
         .ok_or(KernelError::NotFound)?;
-    if !filter.matches(state.scope_id.as_deref(), &mut |scope_id| {
-        envelope.scope_terms(scope_id)
-    })? {
+    if !names_bound_project(envelope, filter, state.scope_id.as_deref())? {
         return Err(KernelError::NotFound);
     }
     Ok(state)
+}
+
+/// Whether a row's scope `scope_id` names the bound project: the scope test
+/// [`scoped_object_state`] applies to an object's state. A row with no scope
+/// does not.
+pub(crate) fn names_bound_project(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    scope_id: Option<&str>,
+) -> Result<bool, KernelError> {
+    // An `exact` project term's value alone settles another project's scope; the rest stays unread.
+    filter.matches_in(envelope, scope_id)
 }
 
 /// The admission request `event` makes against a live decision of the bound
@@ -894,16 +904,15 @@ fn disposition_request(
 /// A dispute may cite an evidence row only while it is live and a live row
 /// whose scope names the bound project cites it. Every failing case answers
 /// `NotFound`, the answer a nonexistent id gets, so this check answers the
-/// same for another project's evidence as for an unknown id.
+/// same for another project's evidence as for an unknown id, also where that
+/// project's stored scope does not load ([`ScopeFilter::matches_in`]).
 fn require_visible_evidence(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     evidence_id: &str,
 ) -> Result<(), KernelError> {
     let visible = envelope.evidence_cited_in(evidence_id, |scope_id| {
-        filter.matches(Some(scope_id), &mut |scope_id| {
-            envelope.scope_terms(scope_id)
-        })
+        filter.matches_in(envelope, Some(scope_id))
     })?;
     if visible {
         Ok(())

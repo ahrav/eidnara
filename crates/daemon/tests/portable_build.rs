@@ -17,8 +17,8 @@ use std::process::Command;
 use std::time::Instant;
 
 use portable_conformance::{
-    BuildProvider, CaseResult, Launch, Memory, Needed, Provider, ProviderError, Sent, Statement,
-    StoreState, fixtures_dir, load_cases, run, run_dir,
+    BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
+    ProviderError, Sent, Statement, StoreState, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Coverage, FindAnswer, FindBody,
@@ -100,6 +100,13 @@ fn derived_find() -> Needed {
     }
 }
 
+fn cautioned_find() -> Needed {
+    Needed {
+        source: CAUTIONED_SOURCE.to_owned(),
+        operation: Operation::Find,
+    }
+}
+
 /// The names of the case files at `files` of the release's directory.
 fn case_names(files: &[&str]) -> Vec<String> {
     (files.iter())
@@ -112,12 +119,13 @@ fn case_names(files: &[&str]) -> Vec<String> {
 }
 
 /// CF1, C3, RT1, the isolation cases and the store's outage on a real build, with its data root given through a
-/// symbolic link: every case passes but the four `stale` cases, named here by their files, which need the derived
-/// source the build does not list and are the report's whole not-served list; a case behind the outage passes on a
+/// symbolic link: every case passes but the four `stale` cases, which need the derived source the build does not
+/// list, and the cautions file and the hide file, which need Find on the cautioned source it does not list; named
+/// here by their files, they are the report's whole not-served list. A case behind the outage passes on a
 /// store that is up again. The report names the contract version, the binary's SHA-256 and the host revision passed
 /// in, and is written beside the test's target files. No daemon is left behind the run.
 #[test]
-fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_served() {
+fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let stale_files = [
         "find-stale",
@@ -129,6 +137,13 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     for case in cases.iter().filter(|case| stale.contains(&case.name)) {
         assert_eq!(case.capability, Some(derived_find()), "{}", case.name);
     }
+    let marked: HashSet<String> = case_names(&["label-cautioned", "hide"])
+        .into_iter()
+        .collect();
+    let lacking = |name: &String| {
+        (stale.contains(name).then(derived_find))
+            .or_else(|| marked.contains(name).then(cautioned_find))
+    };
     let [outage] = case_names(&["unavailable"]).try_into().expect("one name");
     let outage = (cases.iter())
         .position(|case| case.name == outage)
@@ -157,12 +172,9 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     assert_eq!(report.cases.len(), cases.len());
     let mismatched: Vec<String> = (report.cases.iter())
         .filter(|case| {
-            let expected = if stale.contains(&case.name) {
-                CaseResult::NotServed {
-                    capability: derived_find(),
-                }
-            } else {
-                CaseResult::Pass
+            let expected = match lacking(&case.name) {
+                Some(capability) => CaseResult::NotServed { capability },
+                None => CaseResult::Pass,
             };
             case.result != expected
         })
@@ -172,7 +184,7 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     let not_served: HashSet<String> = (report.not_served.iter())
         .map(|case| case.case.clone())
         .collect();
-    assert_eq!(not_served, stale);
+    assert_eq!(not_served, &stale | &marked);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
     let after = (report.cases.iter()).skip(outage + 1);
     assert!(
@@ -1022,6 +1034,24 @@ fn seed_said() -> Vec<(String, String)> {
             "SAY_rejected".to_owned(),
             said(portable_gateway::SeedError::Rejected("no".to_owned())),
         ),
+        (
+            "SAY_withheld".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "reason_withheld".to_owned(),
+            )),
+        ),
+        (
+            "SAY_unavailable".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "unavailable: reason_withheld".to_owned(),
+            )),
+        ),
+        (
+            "SAY_kept".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "host.store.reason_withheld".to_owned(),
+            )),
+        ),
     ]
 }
 
@@ -1031,6 +1061,7 @@ fn seed_said() -> Vec<(String, String)> {
 /// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
 /// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
 /// publication of the marked root's own, shows.
+/// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
     let root = tempfile::tempdir().expect("a data root");
@@ -1050,7 +1081,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         format!("eidnara-host gateway: seeding {foreign}")
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 7] = [
+    let withheld = ["withheld"; 9].join(" ") + " ok";
+    let rows: [(&str, Option<&str>, usize); 11] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
@@ -1058,6 +1090,10 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x x ok", Some("(x)"), 2),
         ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
+        ("withheld withheld unavailable unavailable ok", None, 5),
+        (&withheld, Some("(reason_withheld)"), 9),
+        ("kept kept ok", Some("(host.store.reason_withheld)"), 2),
+        ("x withheld x ok", None, 4),
     ];
     // The workspace and the one memory each provider below seeds.
     let workspace = Statement::Workspace {
@@ -1128,11 +1164,26 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     provider
         .seed(&correct(1))
         .expect("the memory stays under its pair");
+    // The build serves neither a caution nor a hide: each is an error of the provider and sends nothing.
+    let caution = Statement::Caution {
+        key: "o-1".to_owned(),
+        revision: 2,
+        caution: Caution::Outdated,
+    };
+    let hide = Statement::Hide {
+        key: "o-1".to_owned(),
+        revision: 2,
+    };
+    assert!(provider.seed(&caution).is_err(), "a caution");
+    assert!(provider.seed(&hide).is_err(), "a hide");
     drop(provider);
     let seeds = (recorded.calls().iter())
         .filter(|call| call.starts_with("gateway"))
         .count();
-    assert_eq!(seeds, 2, "the stale correction sent nothing");
+    assert_eq!(
+        seeds, 2,
+        "the stale correction, the caution and the hide sent nothing"
+    );
 
     // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
     // correction's a new object at the next revision, a retirement's the head it retired, in its object id and in its

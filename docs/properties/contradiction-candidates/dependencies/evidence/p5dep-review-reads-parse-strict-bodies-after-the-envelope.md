@@ -82,7 +82,7 @@ there is `store_unavailable`.
 
 ### Q: D6. Is `kind` an intended envelope key?
 
-- Sources examined: `crates/daemon/src/kernel_routes/mod.rs:487-500`, `host-wire-protocol.md:839`, `:871`.
+- Sources examined: `crates/daemon/src/kernel_routes/mod.rs:497-510`, `host-wire-protocol.md:839`, `:871`.
 - Findings: the code strips `kind` with the three documented keys; the doc
   does not name it. A body with a `kind` field is accepted silently.
 - Missing evidence: author intent; whether the transport ever adds `kind`.

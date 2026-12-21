@@ -98,7 +98,7 @@ oracle placed in `tests/client.rs` is CI-protected.
 Every record is `default-production`, so no row repeats an enabling configuration
 gate. `Client::connect` is `pub` and ungated at `client.rs:306`, and three
 production call sites outside this crate reach it
-(`crates/daemon/src/bin/eidnara-host.rs:474`, `:506`, and
+(`crates/daemon/src/bin/eidnara-host.rs:474`, `:502`, and
 `crates/daemon/src/history_summarizer_producer.rs:693`); see the reachability
 resolution in `catalog.md` for the full argument.
 
