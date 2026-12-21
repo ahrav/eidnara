@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 use super::cas::{ArtifactDestination, ArtifactEgressFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
-    load_object_states, object_row_from,
+    SnapshotReader, load_object_states, object_row_from,
 };
 use super::object_write;
 use super::redaction::{identity, record, redact};
@@ -3250,13 +3250,39 @@ impl KernelStore {
         ids: Option<&[String]>,
         scope: Option<ScopeTermFilter<'_>>,
     ) -> Result<VisibleAsOf, KernelError> {
+        self.visible_named_as_of(surface, requested, ids, scope, SnapshotReader::Pooled)
+    }
+
+    /// [`Self::visible_as_of_in_scope`] whose wait for a pooled reader and whose statements end at `budget`'s
+    /// deadline or interrupt with [`KernelError::Deadline`], on a reader whose progress handler asks the budget.
+    pub fn visible_as_of_in_scope_within_budget(
+        &self,
+        surface: Surface,
+        requested: i64,
+        ids: Option<&[String]>,
+        scope: Option<ScopeTermFilter<'_>>,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<VisibleAsOf, KernelError> {
+        let reader = SnapshotReader::Limited(budget);
+        self.visible_named_as_of(surface, requested, ids, scope, reader)
+    }
+
+    /// The rows [`Self::visible_as_of_in_scope`] describes, read on the reader `reader` names.
+    fn visible_named_as_of(
+        &self,
+        surface: Surface,
+        requested: i64,
+        ids: Option<&[String]>,
+        scope: Option<ScopeTermFilter<'_>>,
+        reader: SnapshotReader<'_>,
+    ) -> Result<VisibleAsOf, KernelError> {
         let ids = ids
             .map(|ids| serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput))
             .transpose()?;
         let selection = ids
             .as_deref()
             .map_or(ServedSelection::All, ServedSelection::Named);
-        self.visible_selected_as_of(surface, requested, selection, scope, None)
+        self.visible_selected_as_of(surface, requested, selection, scope, reader)
     }
 
     /// A chunk of the rows that follow `after` in serving order, newest first, each decision object with its
@@ -3297,10 +3323,67 @@ impl KernelStore {
         scope_commits: Option<bool>,
         own_scope: Option<&str>,
     ) -> Result<VisibleChunk, KernelError> {
+        self.visible_chunk_with(
+            SnapshotReader::Pooled,
+            surface,
+            requested,
+            after,
+            min_rows,
+            payload_budget,
+            scope,
+            scope_commits,
+            own_scope,
+        )
+    }
+
+    /// [`Self::visible_chunk_as_of_in_scope`] whose wait for a pooled reader and whose statements end at
+    /// `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the chunk is read on a reader whose
+    /// progress handler asks the budget as its statements run, so a stopped chunk ends inside its statement and
+    /// gives its reader back.
+    #[allow(clippy::too_many_arguments)] // The unbounded read's arguments and the budget.
+    pub fn visible_chunk_as_of_in_scope_within_budget(
+        &self,
+        surface: Surface,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        min_rows: usize,
+        payload_budget: u64,
+        scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
+        own_scope: Option<&str>,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<VisibleChunk, KernelError> {
+        self.visible_chunk_with(
+            SnapshotReader::Limited(budget),
+            surface,
+            requested,
+            after,
+            min_rows,
+            payload_budget,
+            scope,
+            scope_commits,
+            own_scope,
+        )
+    }
+
+    /// The chunk [`Self::visible_chunk_as_of_in_scope`] describes, read on the reader `reader` names.
+    #[allow(clippy::too_many_arguments)] // The chunk's arguments and its reader.
+    fn visible_chunk_with(
+        &self,
+        reader: SnapshotReader<'_>,
+        surface: Surface,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        min_rows: usize,
+        payload_budget: u64,
+        scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
+        own_scope: Option<&str>,
+    ) -> Result<VisibleChunk, KernelError> {
         let min_rows = min_rows.max(1);
         let scope_commits = scope_commits.filter(|_| after.is_some());
         let (tip, (scope_commits, (rows, exhausted))) =
-            self.read_snapshot(requested, |tx, _| {
+            self.read_snapshot_with(requested, reader, |tx, _| {
                 if let Some(own_scope) = own_scope {
                     crate::scope::check_scope_at(tx, own_scope, requested, scope)?;
                 }
@@ -3370,7 +3453,7 @@ impl KernelStore {
             requested,
             ServedSelection::DomainDecisions(domain_id),
             scope,
-            None,
+            SnapshotReader::Pooled,
         )
     }
 
@@ -3388,7 +3471,7 @@ impl KernelStore {
             requested,
             ServedSelection::DomainDecisions(domain_id),
             scope,
-            Some(budget),
+            SnapshotReader::Waited(budget),
         )
     }
 
@@ -3398,7 +3481,7 @@ impl KernelStore {
         requested: i64,
         selection: ServedSelection<'_>,
         scope: Option<ScopeTermFilter<'_>>,
-        budget: Option<&crate::applicability::EvalBudget>,
+        reader: SnapshotReader<'_>,
     ) -> Result<VisibleAsOf, KernelError> {
         let read = |tx: &Transaction<'_>, _: i64| {
             // Under a term, a domain read lists the scopes whose decisions the prefilter can keep, for its rule
@@ -3428,10 +3511,7 @@ impl KernelStore {
             rows.sort_unstable_by(|left, right| left.object.object_id.cmp(&right.object.object_id));
             Ok(rows)
         };
-        let (tip, rows) = match budget {
-            Some(budget) => self.read_snapshot_within_budget(requested, budget, read)?,
-            None => self.read_snapshot(requested, read)?,
-        };
+        let (tip, rows) = self.read_snapshot_with(requested, reader, read)?;
         Ok(VisibleAsOf {
             known_as_of: requested,
             tip,

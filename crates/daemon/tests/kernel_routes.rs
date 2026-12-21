@@ -8354,6 +8354,15 @@ fn resolved(
     })
 }
 
+/// The entry of a live head the commit route wrote: it admits a memory as a
+/// candidate, below verified, which the explicit-search surface serves with a
+/// label, so the head's caution is `inferred`.
+fn candidate(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> Value {
+    let mut entry = resolved(first_id, head_id, head_first_id, revision, true);
+    entry["caution"] = json!("inferred");
+    entry
+}
+
 impl Daemon {
     async fn chain(&self, ids: &[&str]) -> Value {
         let response = self
@@ -8409,12 +8418,11 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     let before = daemon.chain(&["decision-object-1"]).await;
     assert_eq!(
         before["chains"],
-        json!([resolved(
+        json!([candidate(
             "decision-object-1",
             "decision-object-1",
             "decision-object-1",
             1,
-            true
         )])
     );
     let revised = daemon
@@ -8428,12 +8436,11 @@ async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
     let after = daemon
         .chain(&["decision-object-1", "decision-object-2"])
         .await;
-    let entry = resolved(
+    let entry = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     assert_eq!(after["chains"], json!([entry, entry]));
     daemon.handler.shutdown().await.unwrap();
@@ -8473,26 +8480,23 @@ async fn merged_memories_lead_to_a_survivor_that_starts_a_chain() {
     assert_eq!(
         chains["chains"],
         json!([
-            resolved(
+            candidate(
                 "decision-object-1",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
-            resolved(
+            candidate(
                 "decision-object-2",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
-            resolved(
+            candidate(
                 "decision-object-3",
                 "decision-object-3",
                 "decision-object-3",
                 3,
-                true
             ),
         ])
     );
@@ -8524,12 +8528,11 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
             vec![],
         )
         .await;
-    let survivor = resolved(
+    let survivor = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     let before = daemon.chain(&["decision-object-2"]).await;
     assert_eq!(before["chains"], json!([survivor]));
@@ -8548,12 +8551,11 @@ async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
         after["chains"],
         json!([
             survivor,
-            resolved(
+            candidate(
                 "decision-object-3",
                 "decision-object-2",
                 "decision-object-1",
                 2,
-                true
             ),
         ])
     );
@@ -8643,12 +8645,11 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     assert_eq!(
         on_b["chains"],
         json!([
-            resolved(
+            candidate(
                 "decision-object-5",
                 "decision-object-6",
                 "decision-object-5",
                 6,
-                true
             ),
             absent(),
         ])
@@ -8806,12 +8807,11 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
         daemon.chain(&["chain-h-1"]).await["chains"],
         json!([resolved("chain-h-1", head, head, 65_538, true)])
     );
-    let single = resolved(
+    let single = candidate(
         "decision-object-1",
         "decision-object-1",
         "decision-object-1",
         1,
-        true,
     );
     assert_eq!(
         daemon.chain(&["chain-h-0", "decision-object-1"]).await["chains"],
@@ -8830,7 +8830,10 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
 /// their loads, 260,094: 262,144 in all, the request's whole row total. Asked
 /// first in its request the head resolves; the same id behind it runs out of
 /// rows and answers `unresolved`, as does a one-object id behind both, which
-/// resolves when it is asked alone.
+/// resolves when it is asked alone. The first id came from a merge of more
+/// than 20 records, outside the promise, and `chain-l-1024`, one below the
+/// head, asked alone answers `unresolved`: one row forward, 2,048 back to
+/// `chain-l-0` and 260,094 there leave one row for the head's backward walk.
 #[tokio::test]
 async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     let daemon = Daemon::start().await;
@@ -8877,16 +8880,19 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
         json!([entry, unresolved, absent(), unresolved])
     );
     assert_matches_route_fixture(&past, "chain-available-three-states.json");
-    let single = resolved(
+    let single = candidate(
         "decision-object-1",
         "decision-object-1",
         "decision-object-1",
         1,
-        true,
     );
     assert_eq!(
         daemon.chain(&["decision-object-1"]).await["chains"],
         json!([single])
+    );
+    assert_eq!(
+        daemon.chain(&["chain-l-1024"]).await["chains"],
+        json!([unresolved])
     );
     daemon.handler.shutdown().await.unwrap();
 }
@@ -9123,12 +9129,11 @@ async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
     assert_eq!(daemon.tip(), tip);
     let entries = chains["chains"].as_array().unwrap();
     assert_eq!(entries.len(), 64);
-    let entry = resolved(
+    let entry = candidate(
         "decision-object-1",
         "decision-object-2",
         "decision-object-1",
         2,
-        true,
     );
     assert_eq!(entries[..2], [entry.clone(), entry]);
     assert!(entries[2..].iter().all(|entry| *entry == absent()));
@@ -9166,5 +9171,319 @@ async fn a_chain_request_outside_its_shape_is_refused() {
             "{outcome:?}"
         );
     }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// R1: every wait for a pooled reader that a served `kernel.read` makes is bounded by its request's budget. The
+/// kernel counts the readers taken through its plain lock, which nothing bounds. The count stands still across a
+/// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
+/// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read at
+/// one of those waits moves it at every read.
+#[tokio::test]
+async fn a_served_read_takes_no_reader_through_the_plain_lock() {
+    // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.
+    const LARGE: usize = 100 * 1024;
+    const LARGE_ID: &str = "store-decision-object-1000";
+
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let seeded = daemon
+        .commit("seed", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&seeded, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    commit_admitted(
+        &store,
+        "large",
+        vec![sized_decision(1000, Some(&scope_id), LARGE)],
+    );
+    daemon.register_caught_up_consumer("projector");
+
+    let plain = || store.plain_reader_acquisitions_for_test();
+    let before = plain();
+    store.tip().unwrap();
+    assert!(plain() > before, "a plain read moves the count");
+
+    let page = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut by_ids = page.clone();
+    by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
+    let gated = gated_read_request(&daemon.project, "explicit_search", 1);
+    for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
+        // The daemon's facts sampler reads through the plain lock once in thirty seconds, so one of two reads
+        // runs clear of it.
+        let mut moved = Vec::new();
+        for _ in 0..2 {
+            let before = plain();
+            let read = daemon.call(daemon.route, request.clone()).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), ["decision-object-1", LARGE_ID], "{name}");
+            let large = read["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["object"]["object_id"] == LARGE_ID)
+                .unwrap();
+            assert_eq!(
+                large["decision"]["payload"]["summary"]
+                    .as_str()
+                    .map(str::len),
+                Some(LARGE),
+                "{name}"
+            );
+            moved.push(plain() - before);
+        }
+        assert!(
+            moved.contains(&0),
+            "{name}: readers taken through the plain lock at each read: {moved:?}"
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// `explicit_search` serves heads with policy revision 0; the kernel's prior
+/// loader refuses their admission rows.
+#[tokio::test]
+async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    for index in [1, 2] {
+        let created = daemon
+            .commit(
+                &format!("create-{index}"),
+                vec![insert_decision(index)],
+                vec![],
+            )
+            .await;
+        assert_state(&created, "available", None);
+    }
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "stale");
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["labeled"] == true),
+        "{read}"
+    );
+    let mut refused = resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
+    );
+    refused["caution"] = json!("disputed");
+    let chains = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            refused,
+            candidate(
+                "decision-object-2",
+                "decision-object-2",
+                "decision-object-2",
+                2,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The own admission is read for a labeled head alone: a hidden head and a head served with no label resolve with
+/// no caution, also once the kernel's loader refuses the own admission rows of each. A route that read the own
+/// admission of every served head, or of every head, would answer `disputed` for one of them. Nor do the entries
+/// change once those own rows hold text that is not UTF-8, a store error for the loader: a route that read the own
+/// admission ahead of the surface's verdict and handed on every error but the policy's would fail the lookup.
+#[tokio::test]
+async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let mut secret = decision_spec(1);
+    secret["sensitivity"] = json!("secret");
+    let created = daemon
+        .commit(
+            "create",
+            vec![json!({"op": "insert_decision", "spec": secret})],
+            vec![],
+        )
+        .await;
+    assert_state(&created, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
+    assert!(object_ids(&daemon.read("explicit_search", None).await).is_empty());
+    let scope_id: String = core_connection(&daemon)
+        .query_row(
+            "SELECT scope_id FROM decisions WHERE object_id='decision-object-1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    daemon
+        .store()
+        .commit(intent("verified"), |envelope| {
+            envelope.insert_observation(code_observation(1, "verified-lineage"))?;
+            envelope.insert_decision(store_decision(1, &scope_id, "verified-lineage"))?;
+            envelope.record_admission(admission(
+                "store-decision-object-1",
+                EventKind::CodeObserved,
+                Some("observation-object-1"),
+                (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let unlabeled = |read: &Value| {
+        assert_eq!(object_ids(read), ["store-decision-object-1"]);
+        assert_eq!(read["rows"][0]["labeled"], false, "{read}");
+    };
+    unlabeled(&daemon.read("explicit_search", None).await);
+    let ids = ["decision-object-1", "store-decision-object-1"];
+    let entries = json!([
+        resolved(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+            true,
+        ),
+        resolved(
+            "store-decision-object-1",
+            "store-decision-object-1",
+            "store-decision-object-1",
+            1,
+            true,
+        ),
+    ]);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let refused = core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
+            [],
+        )
+        .unwrap();
+    assert!(refused >= 2, "{refused} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let unreadable = core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
+            [],
+        )
+        .unwrap();
+    assert!(unreadable >= 2, "{unreadable} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    core_connection(&daemon)
+        .execute_batch(&format!(
+            "CREATE TEMP TABLE o AS SELECT * FROM object_registry WHERE object_id='decision-object-1';
+             UPDATE o SET object_id='{flagged}';
+             INSERT INTO object_registry SELECT * FROM o;
+             CREATE TEMP TABLE d AS SELECT * FROM decisions WHERE object_id='decision-object-1';
+             UPDATE d SET decision_id='{flagged}', object_id='{flagged}';
+             INSERT INTO decisions SELECT * FROM d;
+             CREATE TEMP TABLE a AS SELECT * FROM admission_decisions
+               WHERE subject_object_id='decision-object-1';
+             UPDATE a SET admission_decision_id=admission_decision_id||'-flagged',
+                          subject_object_id='{flagged}';
+             INSERT INTO admission_decisions SELECT * FROM a;"
+        ))
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["object"]["object_id"] == flagged && row["labeled"] == true),
+        "{read}"
+    );
+    let mut disputed = resolved(flagged, flagged, flagged, 1, true);
+    disputed["caution"] = json!("disputed");
+    let chains = daemon.chain(&[flagged, "decision-object-1"]).await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            disputed,
+            candidate(
+                "decision-object-1",
+                "decision-object-1",
+                "decision-object-1",
+                1,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(read["rows"][0]["labeled"], true, "{read}");
+    let response = daemon
+        .call(
+            daemon.route,
+            chain_request(&daemon.project, SESSION, &["decision-object-1"]),
+        )
+        .await;
+    assert_state(&response, "unavailable", Some("store_unavailable"));
+    assert!(response.get("chains").is_none(), "{response}");
     daemon.handler.shutdown().await.unwrap();
 }

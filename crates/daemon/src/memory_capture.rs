@@ -2009,10 +2009,10 @@ impl HandlerCore {
     /// per message. Pi also gives the wire role `user` to bash executions,
     /// extension messages, and branch and compaction summaries, which the user
     /// did not type. A `pi` request carries its native rows, one per message,
-    /// and a message is a source only when its own row's role is `user` or
-    /// `assistant`. The row's role names the kind of Pi entry; it is the
-    /// provenance the wire carries, and it does not show who composed a
-    /// `user` entry's text. A request of another serializer profile, one that
+    /// and a message is a source only when its wire role and its own row's role
+    /// are both `assistant`: a row's role does not show who composed a `user`
+    /// entry's text, and Pi stores a prompt template's body as one. The Pi plugin
+    /// offers what the user typed. A request of another serializer profile, one that
     /// carries no rows, and one whose rows and messages differ in number
     /// each yield no source. OpenCode marks synthetic text per part (`@file` contents,
     /// reminders) and that flag is not carried on the wire, so only the OpenCode
@@ -2047,7 +2047,7 @@ impl HandlerCore {
                 native[index]
                     .pointer("/message/role")
                     .and_then(Value::as_str),
-                Some("user" | "assistant")
+                Some("assistant")
             )
         };
         let project = capture_project(binding);
@@ -2056,7 +2056,7 @@ impl HandlerCore {
         let epoch = {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
-                if !matches!(message.ck.role.as_str(), "user" | "assistant")
+                if message.ck.role != "assistant"
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary

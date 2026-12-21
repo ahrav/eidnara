@@ -509,6 +509,48 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(|_| KernelOutcome::unavailable(UnavailableReason::StoreUnavailable))
 }
 
+/// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
+/// A read of a live request ends when its work ends or its cancel signal is raised, but for the decision payload-size and decision
+/// reads, which end within their connection's busy timeout; behind this one-hour deadline it stops at its next check of the budget
+/// (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget requires a deadline.
+pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Runs a read route's blocking work as one unit of its request through `runner`, under a request budget derived from the request's
+/// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
+/// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
+/// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
+/// scope terms, the gate's outbox lag and the lookup). The decision payload-size and decision reads poll it only while they wait for
+/// a reader; their statements run on the plain connection and end within its busy timeout, not with the request. A unit that does not
+/// return answers `unavailable` with `store_unavailable`. If the request is cancelled before the unit starts, the unit returns a stopped
+/// read before invoking `work`; a unit already waiting for a reader stops at that wait's next check once the bridge raises the
+/// interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining the unit.
+pub(crate) async fn read_unit(
+    runner: &dyn crate::transform_unit::UnitRunner,
+    work: impl FnOnce(&kernel::applicability::EvalBudget) -> PreparedOutcome + Send + 'static,
+) -> PreparedOutcome {
+    use crate::transform_unit::UnitOutcome;
+    let Ok(budget) = crate::request_budget::RequestBudget::derive(
+        runner.cancel_signal(),
+        Some(READ_BUDGET_HORIZON.as_secs() * 1_000),
+        Some(READ_BUDGET_HORIZON),
+    ) else {
+        return state_only(KernelOutcome::from(KernelError::Deadline));
+    };
+    let shared = budget.shared().clone();
+    let unit = runner.run_unit(Box::new(move || {
+        let stopped = shared
+            .is_exhausted()
+            .then(|| KernelOutcome::from(KernelError::Deadline));
+        UnitOutcome::Terminal(stopped.map_or_else(|| work(shared.eval()), state_only))
+    }));
+    match budget.shared().bridge(unit).await {
+        Ok(UnitOutcome::Terminal(outcome)) => outcome,
+        Ok(UnitOutcome::Continue(_)) | Err(_) => state_only(KernelOutcome::unavailable(
+            UnavailableReason::StoreUnavailable,
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -667,6 +709,165 @@ mod tests {
         assert_eq!(block.kernel_state, KernelState::Unavailable);
         assert!(!coordinator.health_degrades(&block));
         assert!(coordinator.kernel_store().is_err());
+    }
+
+    fn state_of(outcome: PreparedOutcome) -> Value {
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("a read unit answers a kernel state");
+        };
+        let mut bytes = Vec::new();
+        output.measure().unwrap().write_to(&mut bytes).unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()["state"].clone()
+    }
+
+    fn store_unavailable() -> Value {
+        json!({"kind": "unavailable", "reason": "store_unavailable"})
+    }
+
+    /// R4: a unit that panics answers `unavailable` with `store_unavailable`, as the bare helper's join error does,
+    /// and not the internal error the query route answers.
+    #[tokio::test]
+    async fn a_read_unit_that_panics_answers_store_unavailable() {
+        let runner = crate::transform_unit::DetachedRunner::default();
+        let outcome = read_unit(&runner, |_| panic!("the read unit panics")).await;
+        assert_eq!(state_of(outcome), store_unavailable());
+    }
+
+    /// A unit a closing route refuses never runs and answers `unavailable` with `store_unavailable`.
+    #[tokio::test]
+    async fn a_read_unit_a_closing_route_refuses_answers_store_unavailable() {
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        gate.close();
+        let runner = crate::transform_unit::DetachedRunner {
+            gate: Some(gate),
+            ..Default::default()
+        };
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        let outcome = read_unit(&runner, move |_| {
+            flag.store(true, Ordering::SeqCst);
+            state_only(KernelOutcome::Available)
+        })
+        .await;
+        assert_eq!(state_of(outcome), store_unavailable());
+        assert!(!ran.load(Ordering::SeqCst));
+    }
+
+    /// No read of a live request ends at a time bound it could reach: the unit's budget runs out an hour after the
+    /// read starts, the horizon the lead adopted, and not earlier.
+    #[tokio::test]
+    async fn a_read_units_budget_runs_out_an_hour_after_the_read_starts() {
+        let runner = crate::transform_unit::DetachedRunner::default();
+        let started = std::time::Instant::now();
+        let (deadline_tx, deadline) = std::sync::mpsc::channel();
+        read_unit(&runner, move |budget| {
+            deadline_tx.send(budget.deadline()).unwrap();
+            state_only(KernelOutcome::Available)
+        })
+        .await;
+        let deadline = deadline.recv().unwrap().expect("the budget has a deadline");
+        assert!(
+            deadline >= started + Duration::from_secs(59 * 60),
+            "{:?}",
+            deadline - started
+        );
+        assert!(
+            deadline <= started + Duration::from_secs(61 * 60),
+            "{:?}",
+            deadline - started
+        );
+    }
+
+    /// A request cancelled before its unit is submitted reads nothing: no unit runs.
+    #[tokio::test]
+    async fn a_read_cancelled_before_its_unit_runs_no_unit() {
+        let runner = crate::transform_unit::DetachedRunner {
+            cancel_before_step: true,
+            ..Default::default()
+        };
+        let outcome = read_unit(&runner, |_| state_only(KernelOutcome::Available)).await;
+        assert_eq!(
+            state_of(outcome),
+            json!({"kind": "unavailable", "reason": "store_busy"})
+        );
+        assert_eq!(runner.units.load(Ordering::SeqCst), 0);
+    }
+
+    /// A unit that starts behind its request's cancel reads the request's cancel signal at its start and runs no
+    /// work, answering `store_busy`. The handler is left unpolled from the cancel until the unit has ended, so the
+    /// handler's bridge has not raised the kernel's flag by then: a unit that asked that flag alone runs its work.
+    #[tokio::test]
+    async fn a_unit_started_after_its_request_is_cancelled_runs_no_work() {
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let runner = crate::transform_unit::DetachedRunner {
+            gate: Some(Arc::clone(&gate)),
+            ..Default::default()
+        };
+        let ran = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        let mut handler = Box::pin(read_unit(&runner, move |_| {
+            flag.store(true, Ordering::SeqCst);
+            state_only(KernelOutcome::Available)
+        }));
+        tokio::select! {
+            biased;
+            _ = &mut handler => panic!("the unit answered before its gate opened"),
+            () = tokio::task::yield_now() => {}
+        }
+        assert_eq!(runner.units.load(Ordering::SeqCst), 1);
+        runner.cancel.cancel();
+        gate.add_permits(1);
+        // The unit owns the other handle to `ran` until it has run, with or without its work.
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while Arc::strong_count(&ran) > 1 {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("the unit runs once its gate opens");
+        assert_eq!(
+            state_of(handler.await),
+            json!({"kind": "unavailable", "reason": "store_busy"})
+        );
+        assert!(!ran.load(Ordering::SeqCst));
+    }
+
+    /// The budget a unit reads with is raised when its request is cancelled, and when the handler's future is
+    /// dropped with its request never cancelled, as a host drops a handler it aborts.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_read_units_budget_is_raised_by_a_cancel_and_by_the_handlers_drop() {
+        for drop_handler in [false, true] {
+            let runner = crate::transform_unit::DetachedRunner::default();
+            let (started_tx, started) = tokio::sync::oneshot::channel();
+            let (stopped_tx, stopped) = std::sync::mpsc::channel();
+            let handler = read_unit(&runner, move |budget| {
+                let _ = started_tx.send(());
+                let waited = Instant::now();
+                while !budget.is_exhausted() && waited.elapsed() < Duration::from_secs(10) {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                stopped_tx.send(budget.is_exhausted()).unwrap();
+                state_only(KernelOutcome::Available)
+            });
+            let mut handler = Box::pin(handler);
+            tokio::select! {
+                _ = &mut handler => panic!("the unit answered before it was stopped"),
+                started = started => started.unwrap(),
+            }
+            if drop_handler {
+                drop(handler);
+            } else {
+                runner.cancel.cancel();
+                handler.await;
+            }
+            let raised = tokio::task::spawn_blocking(move || stopped.recv().unwrap())
+                .await
+                .unwrap();
+            assert!(
+                raised,
+                "drop_handler {drop_handler}: the unit's budget is raised"
+            );
+        }
     }
 }
 

@@ -1759,3 +1759,276 @@ fn concurrent_starts_admit_exactly_one_daemon() {
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
 }
+
+/// Waits until the daemon published under `data` reports its stores open, the Kernel's among them, so a gateway's
+/// seed and Find reach open stores; the context store can report ready while the Kernel store still opens. `root`
+/// holds `project`, the directory the readiness route binds; the route's harness label leaves the selection as the
+/// start wrote it, since the daemon writes that file at start and at stop alone.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+async fn wait_for_storage(data: &Path, root: &Path) {
+    let publication = host_runtime::runtime_dir_path(Some(data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    std::fs::create_dir_all(root.join("project")).expect("the readiness route's project");
+    let route = client
+        .open_route(
+            host_runtime::RouteTarget {
+                module_id: "context".to_owned(),
+                kind: host_runtime::TargetKind::ToolProvider,
+            },
+            support::direct_host::identity(root, "opencode", "readiness"),
+        )
+        .await
+        .expect("context route opens");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    let mut status = Value::Null;
+    loop {
+        let body = serde_json::json!({"kind": "status", "session_id": "readiness"});
+        let answer = client
+            .request(
+                route,
+                body.to_string().into_bytes(),
+                host_runtime::RequestOptions {
+                    timeout: deadline.saturating_duration_since(tokio::time::Instant::now()),
+                    ..host_runtime::RequestOptions::default()
+                },
+            )
+            .await;
+        status = match answer {
+            Ok(response) => serde_json::from_slice(&response.body).expect("status JSON"),
+            Err(error) if error.code() == "host.store_unavailable" => status,
+            Err(error) => panic!("store readiness request failed: {error}; last status: {status}"),
+        };
+        if status["store_open"] == true && status["kernel"]["kernel_state"] == "ready" {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the stores did not open; last status: {status}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    client.close_route(route).await.expect("route closes");
+    client.close().await.expect("client closes");
+}
+
+/// A file's bytes and the identity of the inode that holds them, so a rewrite with equal bytes still differs.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
+    use std::os::unix::fs::MetadataExt as _;
+    let metadata = std::fs::symlink_metadata(path).expect("the file's metadata");
+    let bytes = std::fs::read(path).expect("the file's bytes");
+    (
+        bytes,
+        metadata.ino(),
+        metadata.mtime(),
+        metadata.mtime_nsec(),
+    )
+}
+
+/// Every entry under `root` with its size, modification time and mode, and a regular file's SHA-256, in path order.
+/// A directory's time moves when an entry is added to it or removed from it, so a file that was written and removed
+/// again shows too.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String>)> {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut entries = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let metadata = std::fs::symlink_metadata(&path).expect("an entry's metadata");
+        if metadata.is_dir() {
+            for entry in std::fs::read_dir(&path).expect("a directory's entries") {
+                pending.push(entry.expect("a directory's entry").path());
+            }
+        }
+        let digest = metadata
+            .is_file()
+            .then(|| sha256_hex(&std::fs::read(&path).expect("a file's bytes")));
+        entries.push((
+            path,
+            metadata.len(),
+            metadata.mtime(),
+            metadata.mtime_nsec(),
+            metadata.mode(),
+            digest,
+        ));
+    }
+    entries.sort();
+    entries
+}
+
+/// The connections the daemon has activated since it started, as `host.status` counts them. Every client that
+/// authenticates adds one: a gateway's Bind, and the probe of a `start` or a `status` command.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+async fn activated_connections(observer: &host_runtime::Client) -> u64 {
+    let status = observer.host_status().await.expect("host.status");
+    status.shared_memory["activation"]["completed"]
+        .as_u64()
+        .expect("host.status counts activated connections")
+}
+
+/// ID5 and C8: on a daemon the binary started with no harness, a gateway's connect, Bind, Find and Read leave the
+/// active selection file, its bytes and its inode, and the daemon id as they were read before the session, and the
+/// daemon still answers `healthy`. The test captures `selection_before` and `id_before` before a gateway seeds one
+/// memory, so the comparison covers both gateway processes. ID5's "sends no start request": an observer's connection
+/// counts the connections the daemon activated across the session, which is the gateway's own and no other, and a
+/// `start` at the running daemon, which answers `already_running` and changes nothing else, raises that count. Once
+/// the daemon is stopped, a gateway under the same data root, where the staged payload a start
+/// would launch still stands and the self-exec gate is open, answers Bind `daemon_unreachable`, starts nothing and
+/// leaves every entry under the data root as it was (I3).
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops() {
+    use support::gateway_process::{
+        GatewayProcess, bind, find, gateway_command, handle_of, put, read,
+    };
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+
+    let out = run(&data, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    wait_for_storage(&data, root.path()).await;
+
+    let selection = selection_path(&data);
+    let selection_before = file_snapshot(&selection);
+    let id_before = daemon_id(&data);
+
+    let (workspace, summary) = ("ws-preserved", "the ledger sits under the north window");
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seeded = run(
+        &data,
+        &["gateway", "--seed", &put(workspace, "ledger", summary)],
+    );
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+    let written = seeded.json();
+    let key = written["object_id"]
+        .as_str()
+        .expect("an object id")
+        .to_owned();
+    let revision = written["revision"].as_u64().expect("a revision");
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let observer = host_runtime::Client::connect(&publication)
+        .await
+        .expect("the observer connects");
+    let activated_before = activated_connections(&observer).await;
+
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+    assert_eq!(
+        session.exchange(&find("f-1", &handle, "ledger window")),
+        serde_json::json!({"request_id": "f-1", "results": [{"source": "memory", "key": key,
+            "revision": revision, "label": "inferred"}], "sources": [{"source": "memory",
+            "outcome": "complete", "freshness": "current"}]})
+    );
+    let content = session.exchange(&read("r-1", &handle, &key, revision));
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], summary);
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    assert_eq!(
+        activated_connections(&observer).await,
+        activated_before + 1,
+        "the daemon activated more than the gateway's one connection: a start request's probe connects too"
+    );
+
+    assert_eq!(
+        file_snapshot(&selection),
+        selection_before,
+        "a gateway session changed the active selection"
+    );
+    assert_eq!(
+        daemon_id(&data),
+        id_before,
+        "a gateway session replaced the daemon"
+    );
+    assert_result(
+        &run(&data, &["status"]).json(),
+        "status",
+        true,
+        "running",
+        "healthy",
+    );
+
+    // The control of the count above: a start request at the running daemon changes nothing and is counted.
+    let activated_before = activated_connections(&observer).await;
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "already_running");
+    // The daemon answers the start's probe before it records the activation, so the count is read until it rises.
+    let deadline = Instant::now() + BUDGET;
+    let mut activated = activated_connections(&observer).await;
+    while activated <= activated_before {
+        assert!(
+            Instant::now() < deadline,
+            "a start request at a running daemon activated no connection: the count stayed {activated}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        activated = activated_connections(&observer).await;
+    }
+    assert_eq!(file_snapshot(&selection), selection_before);
+    observer.close().await.expect("the observer closes");
+
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    let process = format!("/proc/{}/stat", published.pid);
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits until the
+    // published process is gone or is a zombie, the state behind the last `) ` of its stat line.
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
+    let tree_before = tree_snapshot(&data);
+    let mut command = gateway_command(&data, &[]);
+    command
+        .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+        .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+    let mut idle = GatewayProcess::spawn(command);
+    assert_eq!(
+        idle.exchange(&bind("b-2", workspace)),
+        serde_json::json!({"request_id": "b-2", "refusal": "daemon_unreachable"})
+    );
+    let (status, left, stderr) = idle.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    assert_eq!(
+        tree_snapshot(&data),
+        tree_before,
+        "a gateway with no daemon to reach changed an entry under the data root"
+    );
+    let out = run(&data, &["status"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "status", false, "stopped", "not_running");
+
+    // A plain start from here launches the staged generation, so the gateway had a start within its reach; a daemon
+    // the gateway had started would make this answer `already_running`.
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "start", true, "running", "started");
+    let out = run(&data, &["stop"]);
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    janitor.active = false;
+}

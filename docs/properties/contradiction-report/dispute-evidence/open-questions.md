@@ -52,10 +52,10 @@ event".
 
 Evidence: `commit_log` columns are `commit_seq, transaction_id,
 writer_epoch, producer, operation_key, request_digest, recorded_at, actor,
-cause` (`schema.rs:26`; insert `envelope.rs:1484-1499`). `IntentRequest`
+cause` (`schema.rs:26`; insert `envelope.rs:1617-1633`). `IntentRequest`
 carries `producer, operation_key, request_digest, actor, cause`
 (`project.rs:139-146`). The transport strips `session_id` before the body
-is parsed (`mod.rs:468-480`). `operation_key` is
+is parsed (`mod.rs:487-500`). `operation_key` is
 `sha256(producer, actor, operationId)` on the client (`client.ts:284-290`),
 so the session inside `operationId` is not recoverable from the stored
 key.
@@ -114,7 +114,7 @@ dispute with evidence rides today's envelope.
 Evidence at `3a3b916b7`: `memoryMarkOperationId` was `[sessionId, event,
 objectId]`; `deriveRequestDigest` covers the operations
 (`client.ts:272-281`); a stored receipt with a different digest is
-`KernelError::Conflict` (`envelope.rs:1385-1387`), which `run` maps to
+`KernelError::Conflict` (`envelope.rs:1371-1373`), which `run` maps to
 `OperationKeyReused` when raised before entering the closure
 (`commit.rs:1083-1091`).
 
@@ -148,7 +148,7 @@ typed columns" can mean. See Q6.
 The plan cites `derive_classes` at `commit.rs:228-242` (HEAD: `:370-380`),
 `disposition_request` evidence at `:596-602` (HEAD `3a3b916b7`: `:601-602`;
 PR A: `:738-739`), and the
-reporter join at `envelope.rs:1342-1351` (HEAD: insert at `:1484-1499`).
+reporter join at `envelope.rs:1328-1337` (HEAD: insert at `:1470-1485`).
 Shared-facts corrections are in `domain-model.md` section 0. No semantic
 claim changes.
 
@@ -391,7 +391,7 @@ No human input needed; record the choice in the route header.
   `docs/host-wire-protocol.md` lists no `kernel.*` method (`:768`), so the
   route doc is the module header plus the `docs/properties` catalogs.
 - KTD4 and R4: `MarkDisputed` and `Contradict` request `Deny` with a more
-  restrictive disposition (`admission.rs:4237-4238`); support is withdrawn
+  restrictive disposition (`admission.rs:4843-4844`); support is withdrawn
   to `Candidate` (`:361-367`); `has_evidence` gates only `Enforce`
   (`:291-293`).
 - Non-goal `ExplicitUser`: `derive_classes` maps every `source_kind` to

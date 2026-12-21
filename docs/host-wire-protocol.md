@@ -902,11 +902,14 @@ size is at most 65,536 bytes. Clients split larger native text on UTF-8
 boundaries. Reasoning, tool output, and synthetic summaries are excluded.
 A `pi` transform also checkpoints the text of its window. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
-summaries; a window message is a source only when its own native row's role
-is `user` or `assistant`. A transform of another serializer profile, one that
-carries no native rows, and one whose native rows and messages differ in
-number each yield no source. The native role names the kind of Pi entry; it
-does not show who composed the text of a `user` entry.
+summaries, and it stores the body of a prompt template or a skill as the
+user's message; a window message is a source only when its wire role and its
+own native row's role are both `assistant`. A transform of another serializer
+profile, one that carries no native rows, and one whose native rows and
+messages differ in number each yield no source. The native role names the kind
+of Pi entry; it does not show who composed the text of a `user` entry, so the
+user's text reaches memory capture from the Pi plugin alone, which offers what a typing input event of a session with an
+interface carried, else the entry's record (one that holds no text offers nothing), else the entry's stored text.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
@@ -1540,7 +1543,7 @@ accepted, and an abandoned source stores none.
 The source is one whose quotation can be the user's statement by its role and
 id (below): a message of the user role under its own message id that is no
 row Pi derives and no Pi bash execution. A fragment under a hashed id stores
-no block, and the plugins and the Pi transform checkpoint send a message over
+no block, and the plugins send a message over
 16 KiB as such fragments. A message that a client sends whole through
 `memory.capture`, under the message's own id, is read for blocks like any
 whole message. One request of that route holds at most 65,536 bytes of
@@ -1566,8 +1569,8 @@ close the block; or, outside every block, a line whose first character
 after any whitespace is `<`: a tag, a comment, or other markup. Any other
 indented line inside a block is a line of the paste, such as the line of
 tildes and carets under a line of a Python traceback. Tag lines
-delimit material the message passes on, such as the text of a skill or a
-prompt template. The rule reads the redacted text the queue holds and not the
+delimit material the message passes on, such as the text of a Pi skill.
+The rule reads the redacted text the queue holds and not the
 message as the user wrote it, so a placeholder that redaction wrote where a
 secret began a line outside a block, of the form `<LABEL_REDACTED>` or
 `<REDACTED:label>`, is such a line as well. A placeholder inside a block or
@@ -3501,7 +3504,7 @@ request order, so a repeated id is answered at each of its positions. For the
 
 | Entry | Meaning |
 | --- | --- |
-| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}` | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
+| `{"state":"resolved","first_id": string,"head_id": string,"head_first_id": string,"head_revision": i64,"head_live": bool}`, and behind `head_live` the member `"caution": string` for a head with a caution | The id's chain; every object its walks stepped onto, and each predecessor of a merge they met, passes the bound project's scope test. |
 | `{"state":"absent"}` | The registry never held the id, its row is outside the bound project or has no scope, or its chain steps outside the project, in either direction or through a predecessor of a merge. No entry tells one cause from another: the reply for another project's id is, byte for byte, the reply for an id never written. |
 | `{"state":"unresolved"}` | A bound below ran out. The entry carries no chain fact. |
 
@@ -3509,7 +3512,9 @@ request order, so a repeated id is answered at each of its positions. For the
 and that has no link of its own, `head_revision` its `source_revision`, and
 `head_live` whether no commit has invalidated it: a retired head resolves with
 `head_live: false`. Whether a read surface serves the head is `kernel.read`'s
-to answer. `first_id` is where the walk back from the named id ends: it steps
+to answer: an entry resolves for a hidden head as for a served one, and
+`caution`, below, names a caution only for a head the explicit-search surface
+serves with a label. `first_id` is where the walk back from the named id ends: it steps
 back while the commit that created the current object superseded exactly one
 object into it. So an object and the successor that alone corrected it resolve
 to the same entry, an object made by merging several is a first id of its own,
@@ -3518,6 +3523,19 @@ and an object folded into an existing one by a later commit keeps its own
 walk from the head ends, and differs from `first_id` only where the way to the
 head crosses such a merge or fold. A later commit can change the head members
 or the entry's state, never the `first_id` of an entry that resolves.
+
+`caution` is `inferred`, `outdated` or `disputed`: the caution of a live head
+that the explicit-search surface serves with a label, read at the state the
+walks read. It is `disputed` where the head's own latest admission holds the
+head disputed, `outdated` where it holds it stale, and `inferred` otherwise. A
+head the surface serves with no label, a head it hides and a head that is not
+live carry no `caution` member, so its absence does not tell a hidden head
+from one served with no label. `disputed` is also answered where the route
+cannot read the caution: for a head whose id the redactor flags as a secret,
+and for a labeled head whose own admission the build cannot interpret. `caution` is
+a member of the resolved entry and its bytes count toward the reply's byte cap
+below, so at the cutoff an entry with a caution can answer `unresolved` where
+the same entry without one fits.
 
 A walk (to the head, back from the named id, or back from a head that is not
 the named id) takes at most 65,536 hops; an id whose walk needs more answers

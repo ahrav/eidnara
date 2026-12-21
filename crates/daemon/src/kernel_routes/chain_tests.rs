@@ -1,15 +1,15 @@
 //! `chain_entries` under bounds the tests choose: each walk's hop bound with
 //! short chains, the scope test of the head's walk and of a merge's
 //! predecessors, the request's row total and the reply's byte cap with exact
-//! counts, the method's promise at bounds scaled down from the route's, and
-//! the row total as the one bound of a walk.
+//! counts, the method's promise at bounds scaled down from the route's, the
+//! row total as the one bound of a walk, and the caution's mapping.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Envelope, KernelError, KernelStore};
+use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
 
-use super::{Bounds, ChainEntry, chain_entries};
+use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
@@ -20,7 +20,7 @@ const PLENTY: usize = 1 << 20;
 
 /// A store holding the scopes of two projects, `a` and `b`.
 struct Fixture {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     store: KernelStore,
     project_a: PathBuf,
     scope_a: String,
@@ -41,6 +41,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: true,
+        caution: None,
     }
 }
 
@@ -62,7 +63,7 @@ impl Fixture {
             })
             .unwrap();
         Self {
-            _dir: dir,
+            dir,
             store,
             project_a,
             scope_a: scopes.0,
@@ -267,6 +268,29 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
     assert_eq!(fixture.lookup(&["z0"], 1, PLENTY), [ChainEntry::Unresolved]);
     assert_eq!(fixture.lookup(&["z0"], 4, 1), [ChainEntry::Unresolved]);
     assert_eq!(fixture.lookup(&["z0"], 4, 2), [ChainEntry::Absent]);
+    // A step stopped at the hop bound spends no row. Under one hop and two
+    // rows `z0` spends one, the load of `z1`, and stops before `z2`; `z1`
+    // spends the other on the load of `z2`, outside the project. A walk that
+    // loaded `z2` for `z0` ahead of its hop check would leave `z1` no row.
+    assert_eq!(
+        fixture.lookup(&["z0", "z1"], 1, 2),
+        [ChainEntry::Unresolved, ChainEntry::Absent]
+    );
+    // The same for each backward walk, under one hop. `y2` is its own head;
+    // its own backward step reads the two rows linked to it, `y1` and the
+    // later fold `ya`, and loads `y1`, and the step from `y1` reads `y0`'s
+    // link and stops at the bound: four rows. `ya` loads `y2` forward and
+    // reads no row back; the head's backward walk from `y2` reads the same
+    // four: five rows. `y1` then loads `y2` forward, reads `y0`'s link and
+    // loads `y0`, outside the project: three rows.
+    assert_eq!(
+        fixture.lookup(&["y2", "y1"], 1, 7),
+        [ChainEntry::Unresolved, ChainEntry::Absent]
+    );
+    assert_eq!(
+        fixture.lookup(&["ya", "y1"], 1, 8),
+        [ChainEntry::Unresolved, ChainEntry::Absent]
+    );
 }
 
 /// Where two walks of one id would each stop, the first of them decides the
@@ -302,6 +326,18 @@ fn the_first_walk_that_stops_decides_the_entry() {
     assert_eq!(
         fixture.lookup(&["n3", "v3"], 4, PLENTY),
         [ChainEntry::Absent, ChainEntry::Absent]
+    );
+    // At a tight total each walk runs in its turn. `n3` with one row loads
+    // `w` forward, outside the project. `v3` under two hops loads `t`
+    // forward, then reads `v2`'s link, loads `v2`, reads `v1`'s link, loads
+    // `v1` and reads `v0`'s link, stopping at the bound: six rows, so `s`,
+    // whose walks read none, resolves behind it. A walk run ahead of its turn
+    // with its result held back spends a row these leave none for.
+    fixture.insert("s", 1, a);
+    assert_eq!(fixture.lookup(&["n3"], 2, 1), [ChainEntry::Absent]);
+    assert_eq!(
+        fixture.lookup(&["v3", "s"], 2, 6),
+        [ChainEntry::Unresolved, resolved("s", "s", "s", 1)]
     );
 }
 
@@ -525,7 +561,7 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
     fixture.insert("b", 2, scope);
     fixture.insert("s", 3, scope);
     let registry =
-        rusqlite::Connection::open(fixture._dir.path().join("kernel").join("kernel.sqlite"))
+        rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
             .unwrap();
     for (row, link) in [("a", "b"), ("b", "a")] {
         let changed = registry
@@ -592,7 +628,8 @@ fn corrections(fixture: &Fixture, label: &str, revision: i64, links: usize) -> i
 /// from the route's: 1,024 hops and 4,096 rows stand for 65,536 and 262,144,
 /// and 1,015 corrections for the promise's 65,000. An id reads one row for
 /// each correction forward to its head, two for each back to its own first
-/// id and two for each from the head back to the head's first id, so the
+/// id and, unless it is its own head, two for each from the head back to the
+/// head's first id, so the
 /// member `k` links above the first id of a chain of `L` plain links reads
 /// `3L + k` rows and the head `2L`; a first id made by merging `p` records
 /// adds `2p` to each backward walk that reaches it, and a merged id walks
@@ -604,15 +641,20 @@ fn corrections(fixture: &Fixture, label: &str, revision: i64, links: usize) -> i
 /// merged id, one correction past the promise.
 ///
 /// The promise counts the corrections on the way an id walks, merges on the
-/// way included. Joined inside it: `j0` is corrected 507 times, `j507` and
-/// `jx` are merged into `k0`, and `k0` is corrected 507 times, so `j0` stands
-/// 1,015 corrections from the head and every id resolves. Joined past it:
-/// `q1015`, the head of the chain that resolved from every member, and `qx`
-/// are merged into `r0`, which is corrected 1,015 times. No id of the `q`
-/// chain resolves then, its first id among them: `q<k>` walks `2,031 - k`
-/// hops forward, past the bound up to `k = 1,006`, and from `k = 1,007` it
-/// reads `4,069 + k` rows, past the total inside the head's backward walk; a
-/// merged id walks 2,032 hops. A stop at the hop bound leaves `z` behind it
+/// way included, and holds where the merge that made the id's first id and
+/// the one that made the head's first id each merged few records (two here),
+/// also where the latter lies off the id's way behind a fold; the rows of
+/// later folds stand outside these counts. Joined inside it: `j0` is
+/// corrected 507 times, `j507` and `jx` are merged into `k0`, and `k0` is
+/// corrected 507 times, so `j0` stands 1,015 corrections from the head and
+/// every id resolves. Joined past it: `q1015`, the head of the chain that
+/// resolved from every member, and `qx` are merged into `r0`, which is
+/// corrected 1,015 times. No id of the `q` chain resolves then, its first id
+/// among them: `q<k>` walks `2,031 - k` hops forward, past the bound up to
+/// `k = 1,006`, and from `k = 1,007` it would need `4,069 + k` rows, `2,035 +
+/// k` for its forward and own backward walks and 2,034 for the head's, so its
+/// walks stop at the total of 4,096 inside the head's backward walk; a merged
+/// id walks 2,032 hops. A stop at the hop bound leaves `z` behind it
 /// resolved and a spent total does not, and with both bounds lifted each of
 /// these ids resolves, while the ids of the `r` chain resolve as those of
 /// the `q` chain did.
@@ -710,4 +752,122 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
             "{id}"
         );
     }
+}
+
+/// The caution for each surface verdict and each own disposition, the table
+/// worked by hand from the ticket's mapping: a head served with a label is
+/// `disputed` where it is disputed, `outdated` where it is stale and
+/// `inferred` otherwise, also with no own admission; a head served with no
+/// label, or hidden, has none. It reaches the cells no route builds, such as a
+/// labeled head that is superseded or a hidden one that is disputed.
+#[test]
+fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
+    let labeled = [
+        ("active", Some(Caution::Inferred)),
+        ("stale", Some(Caution::Outdated)),
+        ("disputed", Some(Caution::Disputed)),
+        ("superseded", Some(Caution::Inferred)),
+        ("rejected", Some(Caution::Inferred)),
+        ("contradicted", Some(Caution::Inferred)),
+        ("quarantined", Some(Caution::Inferred)),
+    ];
+    assert_eq!(
+        labeled.len(),
+        Disposition::ALL.len(),
+        "one row per disposition"
+    );
+    for &disposition in Disposition::ALL {
+        let word = disposition.as_str();
+        let (_, expected) = labeled
+            .iter()
+            .find(|(row, _)| *row == word)
+            .unwrap_or_else(|| panic!("the table has no row for {word}"));
+        assert_eq!(
+            caution(SurfaceVisibility::Labeled, Some(disposition)),
+            *expected,
+            "labeled, {word}"
+        );
+        for served in [SurfaceVisibility::Visible, SurfaceVisibility::Hidden] {
+            assert_eq!(
+                caution(served, Some(disposition)),
+                None,
+                "{served:?}, {word}"
+            );
+        }
+    }
+    assert_eq!(
+        caution(SurfaceVisibility::Labeled, None),
+        Some(Caution::Inferred)
+    );
+    assert_eq!(caution(SurfaceVisibility::Visible, None), None);
+    assert_eq!(caution(SurfaceVisibility::Hidden, None), None);
+    assert_eq!(SurfaceVisibility::ALL.len(), 3);
+    let words: Vec<String> = [Caution::Inferred, Caution::Outdated, Caution::Disputed]
+        .iter()
+        .map(|word| serde_json::to_string(word).unwrap())
+        .collect();
+    assert_eq!(words, [r#""inferred""#, r#""outdated""#, r#""disputed""#]);
+}
+
+/// The flagged head's resolved entry as JSON encodes it, its caution included:
+/// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
+const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
+
+/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
+/// difference between the two heads. The caution's bytes count against the
+/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
+/// its encoded length and not one byte less.
+#[test]
+fn a_head_whose_id_the_redactor_flags_is_disputed() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    let db = rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
+        .unwrap();
+    db.execute(
+        "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                source_revision,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class)
+         SELECT ?1,object_kind,domain_id,source_kind,source_id,source_revision,
+                created_commit_seq,invalidated_commit_seq,superseded_by,sensitivity_class
+         FROM object_registry WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO decisions(decision_id,object_id,proposition_id,scope_id,anchor_id,
+                evidence_id,decision_kind,decision_payload,created_commit_seq,
+                invalidated_commit_seq,superseded_by,sensitivity_class)
+         SELECT ?1,?1,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,
+                decision_payload,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class
+         FROM decisions WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    let disputed = ChainEntry::Resolved {
+        first_id: flagged.to_string(),
+        head_id: flagged.to_string(),
+        head_first_id: flagged.to_string(),
+        head_revision: 1,
+        head_live: true,
+        caution: Some(Caution::Disputed),
+    };
+    assert_eq!(
+        fixture.lookup(&["s", flagged], 4, PLENTY),
+        [resolved("s", "s", "s", 1), disputed.clone()]
+    );
+    let bounds = |reply_bytes| Bounds {
+        max_hops: 4,
+        rows: PLENTY,
+        reply_bytes,
+    };
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        [disputed]
+    );
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        [ChainEntry::Unresolved]
+    );
 }

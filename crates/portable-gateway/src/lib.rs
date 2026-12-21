@@ -14,7 +14,9 @@
 //! `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain` and the reads of the results' heads; for Read a
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
+//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
@@ -26,8 +28,9 @@
 //! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
 //! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
 //! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
-//! the mark of the row's visibility, the class adds none of its own, and the provenance holds no member for it. The
-//! surface hides the class `secret` and a rejected row. Three residuals stand:
+//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
+//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
+//! stand:
 //!
 //! - A head the lookup reports as not live, or at a revision outside the contract's range, is answered `missing`
 //!   from the lookup alone, with no read of the head; only a head the lookup reports as live at a revision of the
@@ -57,14 +60,23 @@
 //!
 //! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
 //!
-//! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
-//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
-//! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
-//! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
-//! can then leave the daemon's connection taken. The daemon
-//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
-//! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
-//! `daemon_unreachable`.
+//! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
+//! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
+//! drop. Closing a bound gateway, dropping one, the return of a Bind refused behind its connect, and the return of
+//! a seed start the connection's end, which the daemon completes on its own side
+//! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
+//! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
+//! releases the connection. The daemon
+//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
+//! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
+//! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
+//! grant (an event descriptor, the bridge thread, the ring's attach), starts the connect again after a pause while
+//! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
+//! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise; an
+//! attempt that started inside the window and is given a connection goes on to the route's open, also where it
+//! ends behind the window. [`SeedLine::seed`] connects once: a connect that fails before the publication it read
+//! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
+//! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
 //!
@@ -132,7 +144,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 
@@ -396,8 +408,9 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
-    /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
-    /// contract's bounds do not count. The bound is no promise about time.
+    /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
+    /// hold every term of the query and that next row is of an older commit than each of them; rows of other kinds and
+    /// rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -407,7 +420,7 @@ impl<D: Daemon> Gateway<D> {
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
     /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
-    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
+    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
     /// serving, and an unbound gateway stays open to another Bind.
@@ -499,14 +512,17 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id, and leaves
-    /// out a result whose chain names another object as its head, or whose row no read by id serves, so no record
-    /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
-    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call answers the
-    /// Find `unavailable` whatever time is left, and a Find whose budget has ended otherwise answers by the deadline's
-    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
-    /// position, score or count of rows read.
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, reads no further page
+    /// once it holds `limit` rows that each hold every term of the query and the last row of the page it read is of an
+    /// older commit than each of them, takes each result's
+    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
+    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
+    /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
+    /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
+    /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
+    /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
+    /// no row beyond its answer, which holds no store position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
@@ -568,12 +584,14 @@ impl<D: Daemon> Gateway<D> {
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
     /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
-    /// the head's content and provenance from that same read. The Read has one budget, `deadline_ms` from
+    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
-    /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
-    /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
-    /// nothing and keeps nothing beyond its answer.
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
+    /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the
+    /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
+    /// nothing beyond its answer.
     ///
     /// # Panics
     ///

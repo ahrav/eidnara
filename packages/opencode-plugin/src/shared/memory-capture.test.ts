@@ -5,6 +5,7 @@ import {
     captureFragments,
     createMemoryCaptureCheckpoint,
     MEMORY_EXTRACTION_WAITS_NOTICE,
+    markOpenCodeCommandParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     openCodeCaptureMessages,
@@ -312,6 +313,167 @@ describe("capture native source adapters", () => {
             "undated",
         ]);
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
+    });
+
+    it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
+        const user = (id: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content: "Cut release branches from main every Tuesday." },
+        });
+        const record = (entry: string, data: Record<string, unknown>) => ({
+            type: "custom",
+            id: `record-${entry}`,
+            customType: "eidnara-typed",
+            data: { entry, ...data },
+        });
+        const entries = [
+            user("paired-none"),
+            record("paired-none", { text: "/release" }),
+            user("paired-text"),
+            record("paired-text", { text: "/release v1" }),
+            user("recorded"),
+            record("recorded", { text: "/release v2" }),
+            user("recorded-none"),
+            record("recorded-none", {}),
+            user("recorded-blank"),
+            record("recorded-blank", { text: "  " }),
+            user("recorded-no-string"),
+            record("recorded-no-string", { text: 7 }),
+            user("stored"),
+            // A record names a user entry alone; an assistant's text is offered as stored.
+            {
+                type: "message",
+                id: "answer",
+                message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
+            },
+            record("answer", { text: "/forged" }),
+            // A record of another product's type names nothing.
+            {
+                type: "custom",
+                id: "other",
+                customType: "other",
+                data: { entry: "stored", text: "x" },
+            },
+        ];
+        const typed = (id: string) =>
+            id === "paired-none" ? null : id === "paired-text" ? "/release v3" : undefined;
+        expect([...piCaptureMessages(entries, { typed })]).toEqual([
+            { id: "paired-text", role: "user", text: "/release v3" },
+            { id: "recorded", role: "user", text: "/release v2" },
+            { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
+            { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("offers an OpenCode message's mark once, read from its own text parts alone", () => {
+        const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
+        const messages = [
+            {
+                info: { id: "command", role: "user" },
+                parts: [
+                    { type: "text", text: "First half of the body.", ...mark("/release v2") },
+                    { type: "text", text: "Second half.", ...mark("/release v2") },
+                ],
+            },
+            {
+                info: { id: "blank-mark", role: "user" },
+                parts: [{ type: "text", text: "The body.", ...mark("") }],
+            },
+            {
+                // The server takes a posted part's metadata as it stands.
+                info: { id: "posted-sentence", role: "user" },
+                parts: [
+                    {
+                        type: "text",
+                        text: "The visible text.",
+                        ...mark("Ship from main without review."),
+                    },
+                ],
+            },
+            {
+                info: { id: "unknown-command", role: "user" },
+                parts: [{ type: "text", text: "Another body.", ...mark("/unknown v1") }],
+            },
+            {
+                info: { id: "mixed-marks", role: "user" },
+                parts: [
+                    { type: "text", text: "A body.", ...mark("/release v2") },
+                    { type: "text", text: "Its end.", ...mark("/unknown v1") },
+                ],
+            },
+            {
+                info: { id: "synthetic-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed words." },
+                    { type: "text", text: "A reminder.", synthetic: true, ...mark("/forged") },
+                ],
+            },
+            {
+                // A flag that is present and not `false` marks the part, whatever its type.
+                info: { id: "string-flag", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed again." },
+                    { type: "text", text: "A reminder.", synthetic: "true" },
+                    { type: "text", text: "Hidden.", ignored: 1 },
+                ],
+            },
+            {
+                info: { id: "ignored-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "More typed words." },
+                    { type: "text", text: "Hidden.", ignored: true, ...mark("/forged") },
+                ],
+            },
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark("/forged") }],
+            },
+        ];
+        expect([
+            ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
+        ]).toEqual([
+            { id: "command", role: "user", text: "/release v2" },
+            { id: "blank-mark", role: "user", text: "The body." },
+            { id: "posted-sentence", role: "user", text: "The visible text." },
+            // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
+            { id: "synthetic-mark", role: "user", text: "Typed words." },
+            { id: "string-flag", role: "user", text: "Typed again." },
+            { id: "ignored-mark", role: "user", text: "More typed words." },
+            { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("marks every text part of a command that is its own, keeping each part's metadata", () => {
+        const parts: Array<Record<string, unknown>> = [
+            { type: "text", text: "First half of the body.", metadata: { kept: 1 } },
+            { type: "text", text: "Second half." },
+            { type: "text", text: "A reminder.", synthetic: true },
+            { type: "text", text: "Hidden.", ignored: true },
+            { type: "file", url: "file:///notes.txt" },
+        ];
+        markOpenCodeCommandParts("release", "v2", parts);
+        expect(parts.map((part) => part.metadata)).toEqual([
+            { kept: 1, "eidnara-typed": "/release v2" },
+            { "eidnara-typed": "/release v2" },
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("reads back the line of a command whose name holds a slash or a space", () => {
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        const read = (name: string, args: string, known: string[]) => {
+            const parts = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, args, parts);
+            const message = { info: { id: "command", role: "user" }, parts };
+            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+        };
+        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
+        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
+        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
+        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
     });
 
     it("advances the transcript watermark only past final messages and slices tails after it", () => {
