@@ -493,7 +493,9 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
-/// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
+/// runtime, its log's writer thread or the thread that reads its input does not start, or a read of its input or a
+/// write of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway does no
+/// work on a Find or a Read that waited behind another past its client's cutoff. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
@@ -514,8 +516,14 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
-        let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
-        let served = portable_gateway::serve(&mut gateway, input, output, &mut log).await;
+        let output = std::io::stdout().lock();
+        let input = std::io::BufReader::new(std::io::stdin());
+        let served = match portable_gateway::Ingress::start(input) {
+            Ok(arrivals) => {
+                portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await
+            }
+            Err(error) => Err(error),
+        };
         gateway.close().await;
         served
     });
