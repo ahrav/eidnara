@@ -628,8 +628,8 @@ A client keeps these rules whatever the provider does:
   pending Bind returns the client's own outcome that the gateway gave no answer, since Bind's closed list holds
   no such word. It reports the end once, starts a new gateway and sends a new Bind. The old handle is gone with
   the old process.
-- It may end its gateway by closing the gateway's input, behind which the gateway works each line written ahead
-  of the close and exits.
+- It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
+  and exits; a gateway whose later answer's write fails ends there.
 
 ## Evolution
 

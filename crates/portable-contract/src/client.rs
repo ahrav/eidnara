@@ -298,25 +298,31 @@ impl Client {
         report
     }
 
-    /// Ends the gateway by closing its input, behind which a gateway works each line written ahead of the close and
-    /// exits, and for a child gateway waits at most `wait` for its exit; a wait longer than the clock can count has
-    /// no bound. It returns the child's exit status where the child exited in that time: the gateway's own where
-    /// every line it took had its answer read, since the client stops reading at the close and a later answer's
-    /// write fails. A child still running then is killed and reaped as the client's drop does it, and the call
-    /// returns `None`, as it does for a client over a reader and a writer of its caller's and for one that had
-    /// already ended its gateway. The latch is set ahead of the close of the writer's queue, as when the client
-    /// ends a gateway, so no line is written behind the call.
+    /// Ends the gateway by closing its input, which lets the gateway finish the line it is processing and exit. For a
+    /// child gateway, `close` polls for exit until the `wait` deadline. If the deadline exceeds `Instant`'s range,
+    /// `close` waits for the exit indefinitely. If the child exits during the wait, `close` returns its exit status.
+    /// If a wait call fails or `try_wait()` reports a running child at or after the deadline, `close` passes the
+    /// child to `stop` and returns `None`. `close` also returns `None` for a client with no child.
     pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
         let child = self.child.take();
-        // The latch, the close of the writer's queue, which closes the gateway's input, and the event slot's release.
+        // `end()` sets the latch, drops the writer's queue, and releases the event slot.
         self.end();
         let mut child = child?;
-        let until = Instant::now().checked_add(wait);
+        let Some(until) = Instant::now().checked_add(wait) else {
+            return match child.wait() {
+                Ok(status) => Some(status),
+                Err(_) => {
+                    stop(Some(child));
+                    None
+                }
+            };
+        };
         loop {
             match child.try_wait() {
                 Ok(Some(status)) => return Some(status),
-                Ok(None) if until.is_none_or(|until| Instant::now() < until) => {
-                    thread::sleep(Duration::from_millis(1));
+                Ok(None) if Instant::now() < until => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    thread::sleep(left.min(Duration::from_millis(1)));
                 }
                 Ok(None) | Err(_) => {
                     stop(Some(child));
