@@ -1618,11 +1618,32 @@ fn running_generation_matches(
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
         .ok_or(invalid)?;
-    let validated = store
-        .validate(running)
+    generation_staged_from(&store, running, expected)
+}
+
+/// Checks that generation `digest` was staged from payload manifest digest `expected`.
+///
+/// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
+/// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
+/// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
+/// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
+/// its embedding lane loads its staged files once, in the activation that follows publication, and its AWS
+/// credential helper runs the running image (`serve::aws_refresh`).
+///
+/// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
+/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
+/// damaged tree only when no profile, pin, retained composition or running daemon protects it
+/// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
+fn generation_staged_from(
+    store: &GenerationStore,
+    digest: &str,
+    expected: &str,
+) -> Result<(), &'static str> {
+    let manifest = store
+        .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
-    if validated.manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err(invalid);
+    if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
+        return Err("native_payload_invalid");
     }
     Ok(())
 }
@@ -2475,6 +2496,151 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// A demand against a running generation reads only the generation's `manifest.json`. It refuses a manifest
+    /// whose bytes do not hash to the generation's digest, one that records another source digest or none, and one
+    /// with an unknown schema, and it passes a staged file changed or removed after the launch. The full validation
+    /// a launch runs refuses the changed file.
+    #[test]
+    fn a_demand_reads_the_running_generation_manifest_alone() {
+        use host_runtime::generation::{GENERATION_MANIFEST_NAME, GENERATIONS_DIR_NAME};
+        use std::os::unix::fs::PermissionsExt;
+
+        let store_root = tempfile::tempdir().expect("store root");
+        let store_root_path = store_root
+            .path()
+            .canonicalize()
+            .expect("canonical store root");
+        let sources = tempfile::tempdir().expect("sources");
+        let model = sources.path().join("model");
+        std::fs::write(&model, b"model-v1").expect("model");
+        let expected = "c".repeat(64);
+        let store = GenerationStore::open(Some(&store_root_path)).expect("store");
+        let digest = store
+            .stage_and_promote(
+                &[SourceSpec {
+                    rel_path: "payload/model/model.onnx".to_owned(),
+                    source: model,
+                    executable: false,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: "a".repeat(64),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: expected.clone(),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("stage");
+        assert_eq!(generation_staged_from(&store, &digest, &expected), Ok(()));
+        assert_eq!(
+            generation_staged_from(&store, &digest, &"d".repeat(64)),
+            Err("native_payload_invalid"),
+            "a generation staged from another payload manifest is refused"
+        );
+        assert_eq!(
+            generation_staged_from(&store, &"e".repeat(64), &expected),
+            Err("native_payload_invalid"),
+            "a record naming no staged generation is refused"
+        );
+
+        // Canonical bytes that record a forged source digest replace the manifest under the original name.
+        let generations = store.root().join(GENERATIONS_DIR_NAME);
+        let manifest_path = generations.join(&digest).join(GENERATION_MANIFEST_NAME);
+        let original = std::fs::read(&manifest_path).expect("manifest bytes");
+        let forged_source = "f".repeat(64);
+        let mut forged = store.manifest(&digest).expect("manifest");
+        forged.source_payload_manifest_sha256 = Some(forged_source.clone());
+        assert_ne!(
+            forged.digest(),
+            digest,
+            "the forged bytes hash to another digest"
+        );
+        std::fs::write(&manifest_path, forged.canonical_bytes()).expect("rewrite the manifest");
+        for source in [&forged_source, &expected] {
+            assert_eq!(
+                generation_staged_from(&store, &digest, source),
+                Err("native_payload_invalid"),
+                "a manifest whose bytes do not hash to the generation digest is refused"
+            );
+        }
+        std::fs::write(&manifest_path, &original).expect("restore the manifest");
+        assert_eq!(generation_staged_from(&store, &digest, &expected), Ok(()));
+
+        let staged = generations.join(&digest).join("payload/model/model.onnx");
+        assert!(
+            store.validate(&digest).is_ok(),
+            "the launch validation passes the intact tree"
+        );
+        std::fs::write(&staged, b"model-v2").expect("change the staged file in place");
+        assert_eq!(
+            generation_staged_from(&store, &digest, &expected),
+            Ok(()),
+            "a demand passes a staged file changed after the launch"
+        );
+        let refused = store
+            .validate(&digest)
+            .err()
+            .expect("the launch validation refuses the changed file");
+        assert!(
+            matches!(
+                refused,
+                GenerationError::NativePayloadInvalid {
+                    detail: "file hash diverges from the manifest"
+                }
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(generation_failure(&refused).1, "native_payload_invalid");
+        std::fs::remove_file(&staged).expect("remove the staged file");
+        assert_eq!(
+            generation_staged_from(&store, &digest, &expected),
+            Ok(()),
+            "a demand passes a generation whose listed file is missing, so it needs none of the listed files"
+        );
+        // The restored file takes the stager's owner-only mode, so the cases below start from a valid tree.
+        std::fs::write(&staged, b"model-v1").expect("restore the staged file");
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o600))
+            .expect("staged file mode");
+
+        // Each rewritten manifest names its directory by the digest of its own bytes over a valid tree, so only the
+        // recorded source digest or the schema decides the answer.
+        let mut manifest = store.manifest(&digest).expect("original manifest");
+        let mut dir = generations.join(&digest);
+        for (schema, source, reason) in [
+            (1, None, "native_payload_invalid"),
+            (7, Some(expected.clone()), "unsupported_state_schema"),
+        ] {
+            manifest.schema = schema;
+            manifest.source_payload_manifest_sha256 = source;
+            let id = manifest.digest();
+            std::fs::write(
+                dir.join(GENERATION_MANIFEST_NAME),
+                manifest.canonical_bytes(),
+            )
+            .expect("rewrite the manifest");
+            let next = generations.join(&id);
+            std::fs::rename(&dir, &next).expect("name the generation by its digest");
+            dir = next;
+            if schema == 1 {
+                assert_eq!(
+                    store
+                        .validate(&id)
+                        .expect("the store accepts the tree")
+                        .manifest,
+                    manifest,
+                    "the store reads a manifest that records no source digest"
+                );
+            }
+            assert_eq!(
+                generation_staged_from(&store, &id, &expected),
+                Err(reason),
+                "schema {schema}"
+            );
+        }
+    }
 
     #[test]
     fn phase_cap_override_only_widens() {
