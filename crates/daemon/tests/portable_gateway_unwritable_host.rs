@@ -566,7 +566,7 @@ async fn the_daemons_publication_returns_behind_a_full_artifact_store() {
     assert_eq!((seen.at_the_lift, seen.behind_the_lift), (1, 3));
     let available = |read: &String| read.contains("\"available\"");
     assert!(
-        seen.gated.iter().all(available),
+        seen.gated.iter().take(2).all(available),
         "gated reads behind a full device: {:?}",
         seen.gated
     );
@@ -593,7 +593,7 @@ async fn the_daemons_publication_returns_behind_one_failed_sync_of_the_artifact_
     assert_eq!(seen.injected, 1, "the fault was not made once");
     let available = |read: &String| read.contains("\"available\"");
     assert!(
-        seen.gated_behind_a_restart.iter().all(available),
+        seen.gated_behind_a_restart.iter().take(2).all(available),
         "gated reads behind the restart: {:?}",
         seen.gated_behind_a_restart
     );
@@ -665,7 +665,7 @@ async fn commits_refused_at_a_failed_sync_are_absent_behind_a_kill_and_a_start()
 }
 
 /// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` at the workspace `ws-alpha`,
-/// through a route of the harness `opencode`.
+/// through a route of the harness `opencode`, and behind them the health the host's `host.status` route reports.
 async fn gated_reads(host: &Host) -> Vec<String> {
     use daemon::kernel_route_fixtures::{read_request, route_identity};
     let root = portable_gateway::unmapped_root("ws-alpha");
@@ -703,6 +703,15 @@ async fn gated_reads(host: &Host) -> Vec<String> {
             answer["state"]["kind"]
         ));
     }
+    // The host's own status route carries the kernel's lag sample among the component's metrics. The sample is
+    // taken on the daemon's own period, so it can be older than the reads above. The route's health word reads
+    // `Degraded` on this dev host with and without the fault, so it is recorded and held to nothing.
+    let status = client.host_status().await.expect("host.status answers");
+    let kernel = &status.metrics["components"]["context"]["metrics"]["kernel"];
+    kinds.push(format!(
+        "host.status: {:?}; kernel lag_threshold_tripped {}, oldest_unconsumed_age_ms {}",
+        status.health, kernel["lag_threshold_tripped"], kernel["oldest_unconsumed_age_ms"]
+    ));
     client.close().await.expect("the client closes");
     kinds
 }
