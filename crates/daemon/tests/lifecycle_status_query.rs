@@ -141,7 +141,7 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         .expect("the test host runs until it is killed");
 }
 
-/// A test host in a child process at its own data root; dropped, it is continued if stopped and killed.
+/// A test host in a child process at its own data root; dropped, it is killed, stopped or not, and reaped.
 struct TestHost {
     child: Child,
     root: tempfile::TempDir,
@@ -208,7 +208,6 @@ impl TestHost {
 
 impl Drop for TestHost {
     fn drop(&mut self) {
-        self.signal(rustix::process::Signal::CONT);
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
