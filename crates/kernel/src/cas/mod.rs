@@ -649,7 +649,7 @@ impl KernelStore {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
             StorageError::Other(_) => {
-                (self.cas_failed).fetch_or(!error.out_of_descriptors(), Ordering::AcqRel);
+                (self.cas_failed).fetch_or(!ingest::descriptors_ran_out(&error), Ordering::AcqRel);
                 ArtifactError::new(non_capacity_kind)
             }
         }

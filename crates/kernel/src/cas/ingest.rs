@@ -1579,7 +1579,7 @@ pub(super) fn regular_file_bytes_concurrently(objects: &File) -> Result<u64, Sto
     }
 }
 
-fn descriptors_ran_out(error: &StorageError) -> bool {
+pub(super) fn descriptors_ran_out(error: &StorageError) -> bool {
     error.raw_os_error().is_some_and(|code| {
         code == rustix::io::Errno::MFILE.raw_os_error()
             || code == rustix::io::Errno::NFILE.raw_os_error()
