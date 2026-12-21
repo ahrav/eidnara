@@ -875,7 +875,8 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
 
 #[test]
 fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list() {
-    // Each entry lacks one of the two members alone, beside a whole one, so a default for either keeps it.
+    // The `operations`-only and `source`-only entries test each member's requirement apart; the whole entry is the
+    // control.
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );

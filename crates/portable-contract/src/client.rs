@@ -49,9 +49,9 @@ pub enum BindReply {
     /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
     UnofferedVersion,
-    /// The gateway gave no answer within the caller's wait, the caller cancelled, or the gateway ended, by a cause
-    /// [`Client::take_end`] names, while the Bind was pending. The client treats the gateway as ended, so the caller
-    /// starts a new gateway and binds again.
+    /// The gateway gave no answer within the caller's wait, the caller cancelled, or, while the Bind was pending,
+    /// the gateway's output ended, a read or a write failed, or a thread of the client ended. The client treats the
+    /// gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
     /// The gateway had ended before the client took the Bind up. A Bind pending when the gateway ends answers
     /// [`BindReply::NoAnswer`].
@@ -289,7 +289,8 @@ impl Client {
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
     /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
-    /// with no answer or a binding of a version its Bind did not offer, and `false` at every other call.
+    /// that answered [`BindReply::NoAnswer`] or a binding of a version its Bind did not offer, and `false` at every
+    /// other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
@@ -695,8 +696,9 @@ mod tests {
         assert_eq!(lines, [b"short\n".to_vec()]);
     }
 
-    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, a part of the
-    /// long first line or its end; it counts the reads that start once the latch is set.
+    /// A source that serves its chunks one at a time, sets the latch while it serves its second chunk, and counts the
+    /// reads that start once the latch is set. The two discard tests make the second chunk a part of the long first
+    /// line or its end.
     struct LatchOnLineEnd {
         chunks: std::collections::VecDeque<Vec<u8>>,
         served: usize,
@@ -975,8 +977,8 @@ mod tests {
         );
     }
 
-    /// A request cancelled before its line is handed over answers that it was cancelled, and its line never reaches
-    /// the writer: the cancel is read ahead of the hand-off, not behind the first event.
+    /// `answer` checks for cancellation before handing the request line to the writer. If the caller cancels before
+    /// the call, `answer` reports cancellation, the writer's queue stays empty, and the gateway keeps serving.
     #[test]
     fn a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer() {
         let (mut client, _wake, queue) = bare_client(false);
@@ -991,8 +993,12 @@ mod tests {
         );
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(
-            queue.try_recv().is_err(),
+            matches!(queue.try_recv(), Err(mpsc::TryRecvError::Empty)),
             "the cancelled line was not handed over"
+        );
+        assert!(
+            !client.take_end(),
+            "a cancelled Read leaves the gateway serving"
         );
     }
 
