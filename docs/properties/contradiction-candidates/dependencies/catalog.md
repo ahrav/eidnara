@@ -369,7 +369,7 @@ cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
 (`crates/daemon/tests/kernel_routes.rs:6975`); for `newest_page`,
 `a_read_continues_past_the_rows_its_scope_filter_drops` (`:7108`),
-`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7175`),
+`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7176`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:7225`), and
 `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`

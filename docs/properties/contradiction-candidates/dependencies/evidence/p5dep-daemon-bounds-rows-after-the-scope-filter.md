@@ -82,7 +82,7 @@ arguments. Lens: resource boundaries; C6.
   `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`; `:6973`
   `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
   (the row bound with a `before` cursor); `:7106`
-  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:7175`
+  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:7176`
   `a_page_serves_the_decisions_its_chunk_carried_by_size_alone`; `:7225`
   `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`;
   `:7273`

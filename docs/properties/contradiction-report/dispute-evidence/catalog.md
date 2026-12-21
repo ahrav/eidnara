@@ -643,7 +643,7 @@ asserts the same refusal name from both and unchanged `commit_log`,
 `admission_decisions`, `operation_receipts`, and
 `durable_text_redactions` counts; it runs for every unusable evidence id
 (`:5801`), every malformed reference (`:5880`), and every missing or
-misplaced field (`:5971`). `kernel_routes.rs:5882` previews each valid
+misplaced field (`:5972`). `kernel_routes.rs:5882` previews each valid
 reference with counts unchanged and then commits it.
 `kernel_routes.rs:6424` previews a dispute that answers `available`,
 retires the evidence's only project citer, and commits: the commit

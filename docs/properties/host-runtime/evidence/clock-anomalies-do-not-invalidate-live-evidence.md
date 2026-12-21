@@ -34,7 +34,7 @@ downstream comparison treats them as trustworthy timestamps.
   `monotonic`, and `CLOCK_MONO` across `lifecycle.rs` returns nothing, and the
   only `SystemTime` uses are `:401-402` in `now_ms` and `:2508` in a test. The
   same wall clock feeds the writer (`written_at_ms: now_ms()` at `:433`) and the
-  reader (`:1108`), so a step between the two is invisible to both. `Instant` is
+  reader (`:1122`), so a step between the two is invisible to both. `Instant` is
   used in the CLI, but only for `settle_probe`'s deadline
   (`eidnara-host.rs:414-424`), never for freshness.
 - There is no skew allowance beyond the window itself: `window_ms` at `:1123` is
