@@ -1,10 +1,11 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { MOCK_MODEL_ID, openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
-import { RustTestHarness } from "../src/rust-harness";
+import { RustTestHarness, requestSessionId } from "../src/rust-harness";
 import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
@@ -26,12 +27,13 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
     let h: RustTestHarness<HermeticHostStack>;
 
     /** One `opencode run` of the installed OpenCode with the built plugin, as a script starts one. */
-    async function run(prompt: string, input: string): Promise<string> {
+    async function run(prompt: string, input: string): Promise<void> {
         const child = spawn("opencode", ["run", "-m", `mock-anthropic/${MOCK_MODEL_ID}`, prompt], {
             cwd: h.env.workdir,
             env: openCodeChildEnv(h.env, {
                 fixtureKey: true,
-                extraEnv: { EIDNARA_LOG_PATH: h.logPath },
+                // OpenCode's `run` reads its project directory from `PWD` ahead of its own.
+                extraEnv: { EIDNARA_LOG_PATH: h.logPath, PWD: h.env.workdir },
             }),
             stdio: ["pipe", "pipe", "pipe"],
         });
@@ -56,7 +58,7 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const ended = () => failed || child.exitCode !== null || child.signalCode !== null;
         const answered = Date.now() + 180_000;
         while (!ended() && !output.includes(ANSWER) && Date.now() < answered) await Bun.sleep(100);
-        // The run's end checkpoints before it exits; one that stays up is ended as a script ends it.
+        // The wait is for the run's exit; one that stays up is ended as a script ends it.
         const settled = Date.now() + 10_000;
         while (!ended() && Date.now() < settled) await Bun.sleep(100);
         await stopChild(child);
@@ -71,7 +73,6 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             throw error;
         }
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
-        return output;
     }
 
     beforeAll(async () => {
@@ -116,8 +117,6 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const typedSession = await h.createSession();
         await h.sendPrompt(typedSession, TYPED);
         await run(QUESTION, PIPED);
-        // The model was sent the piped file: the run is a real one.
-        expect(JSON.stringify(h.requests().map((request) => request.body))).toContain(UNTYPED);
         const users = await waitFor(
             "the typed message's capture source",
             () => {
@@ -130,27 +129,25 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         expect(users.map((job) => job.text)).toEqual([TYPED]);
         // The listening server, another process, reads the run's message with the mark on its part.
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
-        const sessions = db
-            .query<{ id: string }, [string]>(
-                "SELECT id FROM session WHERE id != ? AND parent_id IS NULL AND title != 'eidnara-memory-capture'",
-            )
-            .all(typedSession);
-        db.close();
+        let sessions: Array<{ id: string }>;
+        try {
+            sessions = db
+                .query<{ id: string }, [string, string]>(
+                    "SELECT id FROM session WHERE directory = ? AND id != ? AND parent_id IS NULL AND title != 'eidnara-memory-capture'",
+                )
+                .all(realpathSync(h.env.workdir), typedSession);
+        } finally {
+            db.close();
+        }
         expect(sessions).toHaveLength(1);
         const runSession = sessions[0]?.id ?? "";
-        // The run offered its own answer: capture still takes assistant text in a `run`.
-        const answers = await waitFor(
-            "the run's answer",
-            () => {
-                const jobs = captureJobs(h.env.dataDir).filter(
-                    (job) => job.session_id === runSession && job.role === "assistant",
-                );
-                return jobs.length > 0 ? jobs : undefined;
-            },
-            10_000,
-            () => JSON.stringify(captureJobs(h.env.dataDir)),
+        // The model was sent the piped file in the run's own conversation: the run is a real one.
+        // The mark stays off every request.
+        const sent = h.mainRequests().filter((request) => requestSessionId(request) === runSession);
+        expect(JSON.stringify(sent.map((request) => request.body.messages))).toContain(UNTYPED);
+        expect(JSON.stringify(h.requests().map((request) => request.body))).not.toContain(
+            "eidnara-typed",
         );
-        expect(answers).toEqual([{ session_id: runSession, role: "assistant", text: ANSWER }]);
         const stored = (await h.client.session.messages({ path: { id: runSession } }))
             .data as Array<{ info: { role: string }; parts: Array<Record<string, unknown>> }>;
         const prompt = stored.filter((message) => message.info.role === "user");
@@ -162,7 +159,8 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             }),
         ]);
         // A message typed on the run's session through the listening server is the user's; that
-        // server's idle read of the whole session, which offers the second answer, offers no prompt.
+        // server's idle read of the whole session offers no prompt, and the run's answer and the
+        // second are offered, whichever process offered the first.
         await h.sendPrompt(runSession, TYPED_LATER);
         const later = await waitFor(
             "the listening server's read of the run's session",
