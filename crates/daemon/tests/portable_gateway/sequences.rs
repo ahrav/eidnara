@@ -860,7 +860,8 @@ impl fmt::Display for Difference {
         let case = serde_json::to_string_pretty(&case).expect("a case encodes");
         write!(
             formatter,
-            "the sequence as the steps of a case file:\n{case}"
+            "the sequence as the steps of a case file, each call without its expectation; the loader takes a Find or \
+             a Read whose handle_of names a gateway with no binding once that handle_of is removed:\n{case}"
         )
     }
 }
