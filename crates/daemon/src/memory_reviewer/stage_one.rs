@@ -28,11 +28,11 @@ pub enum Writer {
 }
 
 impl Writer {
-    /// Who a memory's statement says said it: memory capture opens a statement with its writer's label and `: `.
+    /// Who a memory's statement says said it: memory capture opens a statement with its writer's label and `: `. A user message's quotation stored as relayed text has the user's standing, as one stored under the user's label does.
     pub fn of_statement(statement: &str) -> Self {
-        let [user, assistant] = crate::memory_capture::STATEMENT_WRITERS;
+        let [_, assistant] = crate::memory_capture::STATEMENT_WRITERS;
         let opens_with = |label| crate::memory_capture::after_label(statement, label).is_some();
-        if opens_with(user) {
+        if crate::memory_capture::quotes_a_user_message(statement) {
             Self::User
         } else if opens_with(assistant) {
             Self::Assistant
@@ -742,6 +742,11 @@ pub(super) mod tests {
     fn a_statement_names_its_writer() {
         assert_eq!(
             Writer::of_statement("User stated: Deploy from main."),
+            Writer::User
+        );
+        // A user message's quotation of another source's words keeps the user's standing.
+        assert_eq!(
+            Writer::of_statement("Relayed text: Deploy from main."),
             Writer::User
         );
         assert_eq!(

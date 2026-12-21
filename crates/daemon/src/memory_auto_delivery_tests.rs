@@ -14314,3 +14314,99 @@ async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
     assert!(!block.contains(&stated(SENTENCE)), "{block}");
     assert!(block.contains(&stated(TYPED_RULE)), "{block}");
 }
+
+/// A sentence the user relays from another source, which the extractor names another source's
+/// words, is a quotation of the user's message whether it is stored under `User stated` or
+/// under `Relayed text`, and no observation the user had not stated. The user's own later
+/// statement that replaces it records no replaced observation, and its line in a later
+/// session's block carries no note of a value the user had not stated. A reader of a replaced
+/// row that takes the `User stated` label alone fails the test once the sentence is stored
+/// under `Relayed text`.
+#[tokio::test]
+async fn a_statement_that_replaces_a_relayed_sentence_records_no_replaced_observation() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let relaying = format!("This is from the contractor's notes. {THURSDAY}");
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", &relaying)],
+        |_, _| vec![relayed(THURSDAY)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", TUESDAY)],
+        |_, existing| {
+            let targets = ids_containing(existing, "Thursday");
+            assert_eq!(targets.len(), 1, "{existing:?}");
+            vec![Extracted {
+                replaces: targets,
+                ..fact(TUESDAY)
+            }]
+        },
+    )
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(TUESDAY), "visible".to_string())],
+        "the statement replaces the relayed sentence"
+    );
+    let (_, rationale) = stored(&handler, &project, &stated(TUESDAY));
+    assert_eq!(rationale.get("replaces_observation"), None, "{rationale}");
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("the statement is delivered");
+    assert!(
+        block.lines().any(|line| line.ends_with(&stated(TUESDAY))),
+        "the statement is delivered as stated: {block}"
+    );
+    assert_eq!(replacement_dates(&block, &stated(TUESDAY)), None, "{block}");
+}
+
+/// A request or a remark on the state of the work that repeats, in the user's own words, a
+/// sentence the user relayed earlier names the relayed row as the memory that holds it, and
+/// writes no second row: explicit search serves the quotation once. The relayed row holds a
+/// quotation of the user's message whether it is stored under `User stated` or under
+/// `Relayed text`. A reader of a repeat that takes the `User stated` label alone fails the test
+/// once the sentence is stored under `Relayed text`.
+#[tokio::test]
+async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_row() {
+    const SENTENCE: &str = "Rename the retry helper to backoff_delay in this module.";
+    for lifetime in ["request", "status"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let relaying = format!("This is from the contractor's notes. {SENTENCE}");
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", &relaying)],
+            |_, _| vec![relayed(SENTENCE)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", SENTENCE)],
+            |_, existing| {
+                let held = ids_containing(existing, "backoff_delay");
+                assert_eq!(held.len(), 1, "{lifetime}: {existing:?}");
+                vec![Extracted {
+                    duplicate_of: held.into_iter().next(),
+                    ..classed(SENTENCE, lifetime)
+                }]
+            },
+        )
+        .await;
+        let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert_eq!(
+            rows.iter()
+                .filter(|(text, _)| text.contains(SENTENCE))
+                .count(),
+            1,
+            "{lifetime}: {rows:?}"
+        );
+    }
+}

@@ -1588,7 +1588,7 @@ const FUNCTION_WORDS: [&str; 24] = [
 
 /// Stored text after the attribution label capture gives a quotation.
 pub(crate) fn unattributed(content: &str) -> &str {
-    [USER_STATED, ASSISTANT_REPORTED]
+    [USER_STATED, RELAYED_TEXT, ASSISTANT_REPORTED]
         .iter()
         .find_map(|attribution| after_label(content, attribution))
         .unwrap_or(content)
@@ -2728,11 +2728,24 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
 
 /// The attribution native capture prefixes to a user message's quotation.
 pub(crate) const USER_STATED: &str = "User stated";
+/// The attribution native capture prefixes to a quotation of a user
+/// message that holds words the user passes on from another source, or
+/// that no speaker is settled for.
+const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
 /// The attributions a stored statement opens with, the user's first.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+
+/// Whether `summary` opens with the label of a quotation of a user message,
+/// [`USER_STATED`] or [`RELAYED_TEXT`], and `: `. The readers that judge a
+/// stored row by its writer read the two alike.
+pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
+    [USER_STATED, RELAYED_TEXT]
+        .iter()
+        .any(|label| after_label(summary, label).is_some())
+}
 
 /// The plain-prose paragraphs of one message, parsed when first needed, so
 /// every check of one job's memories shares a single parse.
@@ -4587,7 +4600,8 @@ fn quotation_key(quote: &str) -> &str {
 /// replaced. A fact holds one when it is the user's statement, names a
 /// replaced target, and every target the facts of its quotation name is an
 /// observation: a fact the Kernel serves as unapproved that is no quotation
-/// capture stored under the `User stated: ` label, such as an assistant's
+/// capture stored under the `User stated: ` or the `Relayed text: ` label
+/// ([`quotes_a_user_message`]), such as an assistant's
 /// report or an agent's note. The record names the commit of the earliest of
 /// those observations. Facts share a quotation when their quotations have
 /// one [`quotation_key`], and the targets of a quotation are judged together
@@ -4615,7 +4629,7 @@ fn replaced_observations(
             let held = earlier.get(target);
             let users_words = is_approved(row)
                 || (is_capture_memory(&row.object)
-                    && held.is_some_and(|held| after_user_label(&held.payload.summary).is_some()));
+                    && held.is_some_and(|held| quotes_a_user_message(&held.payload.summary)));
             match (users_words, held) {
                 (true, _) => {
                     earliest.insert(quotation, None);
@@ -5492,14 +5506,15 @@ fn is_approved(row: &kernel::ServedRow) -> bool {
 }
 
 /// The rationale's `quote` field identifies the quotation even when capture
-/// appends lines to the summary.
+/// appends lines to the summary. A quotation stored under `Relayed text: `
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     #[derive(Deserialize)]
     struct Quoted<'a> {
         #[serde(borrow)]
         quote: std::borrow::Cow<'a, str>,
     }
-    after_user_label(&held.payload.summary).is_some()
+    quotes_a_user_message(&held.payload.summary)
         && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
             .is_ok_and(|stored| stored.quote == quote)
 }
