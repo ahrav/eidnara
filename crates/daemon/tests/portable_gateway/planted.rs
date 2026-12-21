@@ -855,8 +855,8 @@ fn shows_at(defect: Defect, step: &Step) -> bool {
 
 /// For each planted defect some seed of the lane differs between the scripted provider and its planted copy, in the
 /// answers and at a call the defect's change reaches. The failure names its seed and its step, holds both answers and
-/// prints the sequence as the steps of a case file, each of which with its expectation put back is the generated
-/// step, and the seed fails again at the same step on a second run.
+/// prints the sequence as the steps of a case file, under its scan bound, each of which with its expectation put back
+/// is the generated step, and the seed fails again at the same step on a second run.
 #[test]
 fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() {
     let mut unseen = Vec::new();
@@ -896,6 +896,11 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
             );
         }
         let case = case_json(seed, &difference.sequence);
+        assert_eq!(
+            case.get("scan_bound").and_then(Value::as_u64),
+            difference.sequence.scan_bound.map(u64::from),
+            "{defect:?}: the printed case holds the sequence's scan bound"
+        );
         let printed = serde_json::to_string_pretty(&case).expect("a case encodes");
         assert!(
             shown.contains(&format!("sequence {seed} differs at step {step}"))
