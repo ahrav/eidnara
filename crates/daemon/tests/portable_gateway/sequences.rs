@@ -877,7 +877,15 @@ pub fn compare(
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Vec<Value>, Box<Difference>> {
-    let sequence = generate(seed);
+    run(seed, generate(seed), first, second)
+}
+
+pub fn run(
+    seed: u64,
+    sequence: Sequence,
+    first: &mut dyn Provider,
+    second: &mut dyn Provider,
+) -> Result<Vec<Value>, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
         if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
             panic!(

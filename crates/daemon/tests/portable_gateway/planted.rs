@@ -16,13 +16,15 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
-    MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
+    Label, MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
     ReadBody, ReadOutcome, ReadRequest, Refusal, expired,
 };
 
 use serde_json::Value;
 
-use super::sequences::{EXPIRIES, MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate};
+use super::sequences::{
+    EXPIRIES, MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate, run,
+};
 
 /// A defect planted in the scripted provider; each breaks the catalog record its line names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,8 @@ enum Defect {
     ForeignHandleServes,
     /// No defect: the wrapper alone, which answers as the scripted provider does; no entry of [`DEFECTS`].
     Inert,
+    RelabelsFind,
+    RelabelsRead,
 }
 
 const DEFECTS: [Defect; 12] = [
@@ -267,6 +271,9 @@ impl Provider for Planted {
                         .any(|word| text.summary.contains(word) || text.rationale.contains(word))
                 });
             }
+            Defect::RelabelsFind => {
+                (results.iter_mut()).for_each(|result| result.label = Some(Label::Outdated))
+            }
             _ => {}
         }
         Ok(answer)
@@ -282,6 +289,11 @@ impl Provider for Planted {
         let mut answer = self.inner.read(&served_by, sent)?;
         if self.store_lost && answer.body == ReadBody::Answered(ReadOutcome::Unavailable) {
             self.lost.insert(gateway.to_owned());
+        }
+        if self.defect == Defect::RelabelsRead
+            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &mut answer.body
+        {
+            provenance.label = Some(Label::Outdated);
         }
         let asked = &sent.request;
         match (&answer.body, self.defect) {
@@ -751,6 +763,8 @@ fn shows_at(defect: Defect, step: &Step) -> bool {
         Defect::DirectoryMaps | Defect::RebindKeepsFirst | Defect::ForeignHandleServes => {
             matches!(step, Step::Find(_) | Step::Read(_))
         }
+        Defect::RelabelsFind => matches!(step, Step::Find(_)),
+        Defect::RelabelsRead => matches!(step, Step::Read(_)),
         Defect::Inert => false,
     }
 }
@@ -821,5 +835,66 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
     assert!(
         unseen.is_empty(),
         "the lane's {SEQUENCES} sequences do not see {unseen:?}"
+    );
+}
+
+/// The lane treats Find result labels and Read content labels as part of the answer.
+#[test]
+fn the_lane_compares_the_label_of_a_find_result_and_of_a_read_s_content() {
+    for defect in [Defect::RelabelsFind, Defect::RelabelsRead] {
+        let difference = (0..SEQUENCES)
+            .find_map(|seed| {
+                compare(
+                    seed,
+                    &mut ScriptedProvider::memory_only(),
+                    &mut Planted::new(defect),
+                )
+                .err()
+            })
+            .unwrap_or_else(|| panic!("the lane's sequences do not see {defect:?}"));
+        let step = &difference.sequence.steps[difference.step.expect("a step differs")];
+        assert!(
+            difference.what == "the answers" && shows_at(defect, step),
+            "{defect:?}: {difference}"
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "which the lane does not draw")]
+fn the_runner_refuses_a_masked_step() {
+    let mut steps = generate(0).steps;
+    steps.insert(
+        1,
+        Step::Hide(HideStatement {
+            memory: "k1".into(),
+        }),
+    );
+    let sequence = Sequence {
+        scan_bound: None,
+        steps,
+    };
+    let memory_only = ScriptedProvider::memory_only;
+    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+}
+
+#[test]
+fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
+    let mut steps = generate(0).steps;
+    let put = (steps.iter())
+        .position(|step| matches!(step, Step::Put(_)))
+        .expect("a put");
+    steps.truncate(put + 1);
+    steps.insert(put, Step::Store(StoreState::Unavailable));
+    let sequence = Sequence {
+        scan_bound: None,
+        steps,
+    };
+    let memory_only = ScriptedProvider::memory_only;
+    let difference =
+        run(0, sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
+    assert_eq!(
+        (difference.step, difference.what),
+        (Some(put + 1), "a provider's error")
     );
 }
