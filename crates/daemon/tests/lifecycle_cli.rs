@@ -1829,10 +1829,11 @@ fn file_snapshot(path: &Path) -> (Vec<u8>, u64, i64, i64) {
     )
 }
 
-/// Every entry under `root` with its size and modification time, in path order. A directory's time moves when an
-/// entry is added to it or removed from it, so a file that was written and removed again shows too.
+/// Every entry under `root` with its size, modification time and mode, and a regular file's SHA-256, in path order.
+/// A directory's time moves when an entry is added to it or removed from it, so a file that was written and removed
+/// again shows too.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
-fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64)> {
+fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String>)> {
     use std::os::unix::fs::MetadataExt as _;
     let mut entries = Vec::new();
     let mut pending = vec![root.to_path_buf()];
@@ -1843,11 +1844,16 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64)> {
                 pending.push(entry.expect("a directory's entry").path());
             }
         }
+        let digest = metadata
+            .is_file()
+            .then(|| sha256_hex(&std::fs::read(&path).expect("a file's bytes")));
         entries.push((
             path,
             metadata.len(),
             metadata.mtime(),
             metadata.mtime_nsec(),
+            metadata.mode(),
+            digest,
         ));
     }
     entries.sort();
