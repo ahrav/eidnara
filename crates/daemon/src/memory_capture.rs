@@ -3751,15 +3751,28 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
     }
     let mut excluded = vec![false; lines.len()];
-    // One past the last line a block of an opening-like line left out. A
-    // line outside every fence and tag pair that opens like a tag for a name
-    // ([`opening_like`]), and is no tag line, opens a block where a later
-    // line closes that name, from its `<` through the last line closing it;
-    // the text ahead of the `<` on its line is not filled (`opened_at`). The
-    // reading goes on inside such a block line by line, so a fence or a
-    // block that starts inside it runs to its own end. A block fills only
-    // lines past `opened_to`, so each line is filled once, and a block that
-    // ends inside an earlier one fills nothing.
+    // A line outside every fence and tag pair that opens like a tag for a
+    // name ([`opening_like`]) a later line closes, and is no tag line, opens
+    // a block from its first such `<` through the last line closing a name
+    // the line opens like that; text ahead of the `<` on its line is not
+    // filled (`opened_at`). The reading goes on inside such a block line by
+    // line, so a fence or a block that starts inside it runs to its own end.
+    // `opened_to` is one past the last line these blocks left out: they fill
+    // only lines past it, each at most once, and one that ends inside an
+    // earlier one fills nothing.
+    let wrapper = |index: usize| {
+        let mut opens = opening_like(lines[index].1).filter_map(|(at, name)| {
+            Some((
+                at,
+                last_closer
+                    .get(name)
+                    .copied()
+                    .filter(|&closer| closer > index)?,
+            ))
+        });
+        let (at, closer) = opens.next()?;
+        Some((at, opens.fold(closer, |end, (_, closer)| end.max(closer))))
+    };
     let mut opened_to = 0;
     let mut opened_at = vec![0; lines.len()];
     let mut index = 0;
@@ -3780,16 +3793,12 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
                 .unwrap_or(lines.len() - 1)
         } else if tag_name(line).is_some() {
             index
-        } else if let Some((at, closer)) = opening_like(lines[index].1)
-            .and_then(|(at, name)| Some((at, last_closer.get(name).copied()?)))
-            .filter(|&(_, closer)| closer > index)
-        {
-            let from = index.max(opened_to);
-            if from <= closer {
-                excluded[from..=closer].fill(true);
-                if from == index {
-                    opened_at[index] = at;
-                }
+        } else if let Some((at, closer)) = wrapper(index) {
+            if opened_to <= index && !lines[index].1[..at].trim().is_empty() {
+                opened_at[index] = at;
+            }
+            if closer >= opened_to {
+                excluded[index.max(opened_to)..=closer].fill(true);
                 opened_to = closer + 1;
             }
             index += 1;
@@ -3808,10 +3817,10 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
         let end = lines.get(index + 1).map_or(text.len(), |next| next.0);
         debug_assert!(at + line.len() <= end);
-        let at = at + opened_at[index];
+        let start = at + opened_at[index];
         match filled.last_mut() {
-            Some(last) if last.1 == at => last.1 = end,
-            _ => filled.push((at, end)),
+            Some(last) if last.1 == start => last.1 = end,
+            _ => filled.push((start, end)),
         }
     }
     let mut blocks = Vec::new();
@@ -4023,13 +4032,13 @@ fn tag_name(line: &str) -> Option<(&str, bool)> {
     valid.then_some((name, closing))
 }
 
-/// Where a line opens like a tag, and the name it opens: at its first `<`
-/// that a tag name and whitespace or `>` follow. The name alone decides,
+/// Where a line opens like a tag, and the name it opens: at each `<` that a
+/// tag name and whitespace or `>` follow, in order. The name alone decides,
 /// whatever attribute or quoting follows it, so a wrapper's line opens its
 /// block whatever a path in it holds, also where the wrapper stands at the
 /// end of a line of other text.
-fn opening_like(line: &str) -> Option<(usize, &str)> {
-    line.match_indices('<').find_map(|(at, _)| {
+fn opening_like(line: &str) -> impl Iterator<Item = (usize, &str)> {
+    line.match_indices('<').filter_map(|(at, _)| {
         let rest = &line[at + 1..];
         let end = rest.find(|ch| !in_tag_name(ch)).unwrap_or(rest.len());
         let next = rest[end..].starts_with(|ch: char| ch.is_whitespace() || ch == '>');
@@ -7757,7 +7766,8 @@ mod tests {
             ("Use v1. Use v1.2 later.", "Use v1.", true),
             ("Use v1.2 later.", "Use v1.", false),
             ("Intro.\n\nShip on Tuesdays.", "Ship on Tuesdays.", true),
-            // A line in a wrapped file's text that ends in a colon leads in
+            // A line in a wrapped file's text that ends in a colon or holds
+            // an unclosed code span leads in
             // no paragraph behind the block, whatever the file's path holds.
             (
                 "<file name=\"/work/notes.md\">\nThe steps are:\n</file>\n\nRun the full test suite before every push.",
@@ -15124,8 +15134,8 @@ mod tests {
             ),
             // A line that opens like a tag, whatever its path holds, opens
             // a block through the last line closing its name: a valid
-            // opening line of that name inside the block starts no later
-            // block, and a second such line starts none.
+            // opening line of that name inside the block moves the block's
+            // start to no later line, and a second such line starts none.
             (
                 "<file name=\"a>b.md\">\nAlways rebase before merging.\n<file name=\"c.md\">\nSquash first.\n</file>\nok go",
                 "Always rebase before merging.",
@@ -15238,6 +15248,44 @@ mod tests {
                 "Wrap the notes in",
                 true,
             ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "tags.",
+                false,
+            ),
+            // The first `<` whose name a later line closes opens the block,
+            // through the last line closing a name the line opens, and only
+            // a line no earlier block covers keeps the text ahead of it.
+            (
+                "Keep a Vec<String> of the rows.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Loop while i<n; then stop.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Wrap <note> and <b>x.\nAlways rebase before merging.\n</b>\nSquash first.\n</note>\nok go",
+                "Squash first.",
+                false,
+            ),
+            (
+                "Why Vec<String>?<file name=\"/work/a.md\">\nSquash first.\n</String>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "  Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "<file name=\"a>b.md\">\nSquash first.<note>\n</file>\nok go\n</note>\nok go",
+                "Squash first.",
+                false,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15321,6 +15369,7 @@ mod tests {
             "<note x=\"a>b\">",
             "<note>x</note>",
             "Squash first.<file name=\"a>b\">",
+            "Vec<String> x.<file name=\"a>b\">",
             "Squash first.",
             "",
         ];
@@ -15345,7 +15394,7 @@ mod tests {
             let filled = &prose.layout().filled;
             let opens = lines
                 .iter()
-                .any(|line| opening_like(line).is_some() && tag_name(line).is_none());
+                .any(|line| line.contains('<') && tag_name(line).is_none());
             let mut at = 0;
             for (line, before) in lines.iter().zip(left_out_before(lines)) {
                 // A message's last line feed ends its last line and opens

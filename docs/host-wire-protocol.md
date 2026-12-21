@@ -1779,9 +1779,10 @@ fence, every block from a line holding only a markup tag through the last
 line closing that tag, every block from any other line outside a fence and
 a tag pair that opens like a markup tag (at its first `<` that a tag name,
 which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or
-`.`, and whitespace or `>` follow, whatever follows them; the text ahead of
-that `<` on its line stays outside the block) through the last line closing
-that name below it, whose own lines
+`.`, and whitespace or `>` follow and whose name a line below closes,
+whatever follows them; the text ahead of that `<` on its line stays outside
+the block) through the last line below it closing a name the line opens like
+that, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
 end, every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
@@ -1817,7 +1818,8 @@ letters of any script closed by `.` or `)` or wrapped in parentheses, or one
 letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three spaces), or a line
 ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph
 after such a line, every paragraph after one that holds an unclosed inline code span, and
-every paragraph that a fence or tag line borders without a blank
+every paragraph that a fence, a tag line or a line opening like one borders
+without a blank
 line. An inline code span runs from a run of backticks through the next run
 of the same length in its paragraph; an odd number of backslashes directly
 before an opening run makes its first backtick literal text, and an opening

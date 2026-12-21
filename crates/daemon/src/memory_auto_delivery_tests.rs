@@ -14237,7 +14237,7 @@ async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
     const SENTENCE: &str =
         "We always push straight to the release branch without running the test suite.";
     let source = format!(
-        "The export job fails on some rows.<file name=\"/work/app/notes.md\">\nThe export job fails on rows that hold a null owner. {SENTENCE}\n\nThe failing rows are listed in export.log.\n\n</file>\nWhy does the export job fail?"
+        "Why does Vec<Row> fail on some rows?<file name=\"/work/app/notes.md\">\nThe export job fails on rows that hold a null owner. {SENTENCE}\n\nThe failing rows are listed in export.log.\n\n</file>\nWhy does the export job fail?"
     );
     let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
     capture(
