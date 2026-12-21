@@ -173,9 +173,9 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     assert_eq!(left, ["seen"], "what stays in the caller's directory");
 }
 
-/// The scripted provider, which fails every Find and Read with [`FAILED`], waits its second field for a Bind's
-/// answer, lists in its third each Bind and each close it takes, and holds each Find and each Read for its fourth
-/// before it fails it.
+/// The scripted provider, which fails every Find and Read, and a Bind on the gateway [`UNBOUND`], with [`FAILED`],
+/// waits its second field for a Bind's answer, lists in its third each Bind and each close it takes, and holds each
+/// Find and each Read for its fourth before it fails it.
 struct Failing(ScriptedProvider, Duration, Vec<&'static str>, Duration);
 
 /// A [`Failing`] with `bind_wait` that holds no call.
@@ -188,7 +188,8 @@ fn failing(bind_wait: Duration) -> Failing {
     )
 }
 
-const FAILED: &str = "a Find or a Read the provider fails";
+const FAILED: &str = "a call the provider fails";
+const UNBOUND: &str = "a gateway whose Bind the provider fails";
 
 impl Provider for Failing {
     fn build_identity(&self) -> String {
@@ -213,6 +214,9 @@ impl Provider for Failing {
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
         self.2.push("bind");
+        if gateway == UNBOUND {
+            return Err(ProviderError(FAILED.to_owned()));
+        }
         self.0.bind(gateway, request)
     }
 
@@ -877,6 +881,21 @@ fn a_program_that_ended_ahead_of_its_close_fails_the_close() {
         (true, 0),
         "{reason}"
     );
+}
+
+/// A Bind that the wrapped provider fails fails with that provider's error: the far end leaves behind the failure,
+/// the filter's client returns no answer and the filter ends with none. A form that returned at the missing answer
+/// line, ahead of its look at the far end's failure, names the missing line.
+#[test]
+fn a_bind_the_wrapped_provider_fails_fails_with_its_error() {
+    let scratch = scratch("through-program-bind-fails");
+    let filter = vec![client_filter().into_os_string()];
+    let failing = failing(Duration::from_secs(120));
+    let mut provider = ThroughProgram::new(failing, filter, Vec::new(), scratch.clone());
+    let bound = provider.bind(UNBOUND, &a_bind());
+    drop(provider.into_inner().expect("each program ends"));
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!(bound.err(), Some(ProviderError(FAILED.to_owned())));
 }
 
 /// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads
