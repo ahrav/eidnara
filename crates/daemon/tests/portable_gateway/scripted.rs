@@ -689,9 +689,11 @@ async fn a_gateway_given_no_bound_scans_131072_rows() {
 }
 
 /// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends
-/// the scan with
-/// `scan_bound`, also where it holds `limit` rows that match every term and one such row lies past the bound, which
-/// is not ranked; a scan whose rows of the memory all fall within the bound is `complete`.
+/// the scan with `scan_bound` where the scan cannot vouch for its rows: where they are fewer than `limit` rows that
+/// each hold every term, and where the row past the bound is of the commit of such a row. Where the scan holds
+/// `limit` rows that each hold every term and the row past the bound is of an older commit, no unranked row can
+/// change them, and the answer is `complete`. A scan whose rows of the memory all fall within the bound is
+/// `complete`.
 #[tokio::test]
 async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
     let first = || {
@@ -703,13 +705,24 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
             ),
         )
     };
-    for limit in [2, 1] {
+    let older = || memory(7, "m-7", "alpha beta");
+    for (limit, second, past, coverage) in [
+        (2, "alpha", older(), partial("scan_bound")),
+        (1, "alpha", older(), complete()),
+        (
+            2,
+            "alpha beta",
+            memory(8, "m-8b", "alpha beta"),
+            partial("scan_bound"),
+        ),
+    ] {
         let (fixture, handle) = Fixture::bound(2).await;
         let keyed = &["m-9", "m-8"][..limit as usize];
         let rows = vec![
             memory(9, "m-9", "alpha beta"),
-            memory(8, "m-8", "alpha"),
-            memory(7, "m-7", "alpha beta"),
+            memory(8, "m-8", second),
+            past,
+            memory(1, "m-1", "gamma"),
         ];
         fixture.script(vec![
             read(0, page(rows, false)),
@@ -720,7 +733,7 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
             .find(&find_request(&handle, "alpha beta", limit, 1000))
             .await;
         let results = keyed.iter().map(|id| result(id)).collect();
-        assert_eq!(found, answer(results, partial("scan_bound")), "{limit}");
+        assert_eq!(found, answer(results, coverage), "{limit} {second}");
         assert_eq!(fixture.calls().len(), 4, "one page read at limit {limit}");
     }
     let (fixture, handle) = Fixture::bound(2).await;
@@ -851,6 +864,76 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
         calls[3],
         Call::Read(Some((90, 6, "m-6".to_owned())), limit_ms(1000))
     );
+}
+
+/// FD1, FD3: a scan reads no further page once the rows it holds are settled: `limit` rows that each hold every
+/// term, with the page's last row of an older commit than each of them. The answer is then `complete`, also where
+/// the next page lies past the scan bound. The script orders each page a scan must read, so a scan that stops where
+/// the rule does not hold fails its case: with fewer rows that hold every term than the limit, though `limit` rows
+/// hold some term; with the page ended inside a held row's commit; with an expired row, or a row whose revision is
+/// past the contract's range, among the rows that hold every term.
+#[tokio::test]
+async fn a_scan_whose_rows_are_settled_reads_no_further_page() {
+    let both = |seq: i64| memory(seq, &format!("m-{seq}"), "alpha beta");
+    let other = |seq: i64| memory(seq, &format!("m-{seq}"), "gamma");
+    for scan_bound in [usize::MAX, 3] {
+        let (fixture, handle) = Fixture::bound(scan_bound).await;
+        let keyed = ["m-9", "m-8"];
+        fixture.script(vec![
+            read(0, page(vec![both(9), both(8), other(7)], true)),
+            lookup(0, &keyed),
+            heads(0, &keyed),
+        ]);
+        let found = fixture
+            .find(&find_request(&handle, "alpha beta", 2, 1000))
+            .await;
+        let settled = answer(keyed.map(result).to_vec(), complete());
+        assert_eq!(found, settled, "scan bound {scan_bound}");
+        assert_eq!(fixture.calls().len(), 4, "one page read");
+    }
+
+    let over_range = i64::try_from(MAX_REVISION + 1).unwrap();
+    let some_term = memory(8, "m-8", "alpha");
+    let in_the_commit = memory(9, "m-9b", "gamma");
+    let expired = rejected(9, "x-9", "alpha beta", NOW_MS);
+    let past_range = row(
+        9,
+        "o-9",
+        "memory",
+        Some(("DECISION", "alpha beta")),
+        over_range,
+    );
+    let unsettled: [(&str, u32, Vec<Value>, &[&str]); 4] = [
+        (
+            "a row of some term",
+            2,
+            vec![both(9), some_term, other(7)],
+            &["m-9", "m-6"],
+        ),
+        ("the held commit", 1, vec![both(9), in_the_commit], &["m-9"]),
+        ("an expired row", 1, vec![expired, other(8)], &["m-6"]),
+        (
+            "a revision past the range",
+            1,
+            vec![past_range, other(8)],
+            &["m-6"],
+        ),
+    ];
+    for (case, limit, first, keyed) in unsettled {
+        let (fixture, handle) = Fixture::bound(usize::MAX).await;
+        fixture.script(vec![
+            read(0, page(first, true)),
+            read(0, page(vec![both(6)], false)),
+            lookup(0, keyed),
+            heads(0, keyed),
+        ]);
+        let found = fixture
+            .find(&find_request(&handle, "alpha beta", limit, 1000))
+            .await;
+        let results = keyed.iter().map(|id| result(id)).collect();
+        assert_eq!(found, answer(results, complete()), "{case}");
+        assert_eq!(fixture.calls().len(), 5, "two pages read: {case}");
+    }
 }
 
 /// PC5, FD3: one budget runs from the receive instant. A later page that outlasts what is left, and a chain

@@ -1,5 +1,5 @@
-//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key, with a further
+//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot that stops once no
+//! unread row can change its rows, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps each result to its key, with a further
 //! lookup for ids the first left `unresolved`, and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
 //! budgeted calls.
@@ -20,7 +20,7 @@ use crate::route::{CallFailed, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
-/// most, and stops with `scan_bound` at the next one.
+/// most, and stops at the next one, with `scan_bound` unless no unranked row can change the rows it holds.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -297,6 +297,22 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .collect()
 }
 
+/// Whether no row of the commit `unranked_from` or of an older one can change `kept`, the best `limit` in rank order
+/// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
+/// each is of a newer commit than `unranked_from`.
+///
+/// The read serves a surface newest commit first, so every row a scan has not ranked is of the commit of the first
+/// such row or of an older one. Such a row holds at most every term and is older than each kept memory, so the
+/// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
+/// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
+/// the oldest commit among them.
+fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> bool {
+    kept.len() == limit
+        && kept
+            .last()
+            .is_some_and(|last| last.matched == terms && last.recency > unranked_from)
+}
+
 /// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
 pub(crate) struct Budget<'a> {
     deadline: Instant,
@@ -343,11 +359,13 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan stops at the first page that is not truncated, or at the first row of the binding's memory past
-/// `scan_bound` such rows.
+/// coverage. The scan stops at the first page that is not truncated, at the first row of the binding's memory past
+/// `scan_bound` such rows, or behind the first page after which the rows it holds are [`settled`]: no row it has not
+/// ranked can then change them, so it reads no further page and the scan bound sets no gap.
 ///
-/// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
-/// otherwise; a first page that is not read, and a daemon lost at a call whatever time is left, answer `unavailable`.
+/// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
+/// with the first cause met otherwise; a first page that is not read, and a daemon lost at a call whatever time is
+/// left, answer `unavailable`.
 /// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
@@ -408,6 +426,8 @@ pub(crate) async fn search<D: Daemon>(
             object_id: row.object.object_id.clone(),
         });
         let mut bound_met = false;
+        // Every row the scan has not ranked yet, on this page or behind it, is of this commit or an older one.
+        let mut unranked_from = last.as_ref().map(|next| next.created_commit_seq);
         for row in page.rows {
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
@@ -415,6 +435,7 @@ pub(crate) async fn search<D: Daemon>(
             if row.ranks() {
                 if memories_read >= scan_bound {
                     bound_met = true;
+                    unranked_from = Some(row.object.created_commit_seq);
                     break;
                 }
                 memories_read += 1;
@@ -422,6 +443,9 @@ pub(crate) async fn search<D: Daemon>(
             kept.extend(Memory::of(row, &terms, received.unix_ms));
         }
         kept = best(limit, kept);
+        if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
+            break None;
+        }
         if bound_met {
             break Some(Gap::ScanBound);
         }

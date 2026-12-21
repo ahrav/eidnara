@@ -763,9 +763,12 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a ranking by the reference function of release 1, under which a record that matches no term of the query is no
   result at all. A query that is a record's key finds the record only where the record's text holds it; the way
   from a key to its record is Read;
-- a scan that reads every visible record up to its scan bound and stops there. The report follows the coverage
-  rule and the rule of the first cause under what Find promises, which the build applies after it has resolved
-  the results' keys and checked their visibility for the answer;
+- a scan that reads the visible records newest first and stops at its scan bound, or before it once it holds
+  `limit` records that each match every term of the query and every record it has not read is older than each of
+  them. No unread record can then change its results, so it vouches for them under the coverage rule, also where
+  records lie past its scan bound. The report follows the coverage rule and the rule of the first cause under what
+  Find promises, which the build applies after it has resolved the results' keys and checked their visibility for
+  the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind

@@ -788,9 +788,10 @@ impl Stage {
 /// FD1, FD3, PC4: what is written while a Find runs does not reach its answer. A memory written between two pages,
 /// which would rank first, is not returned, and the answer is `complete`, since the later page reads the first
 /// page's state; a memory written between two reads of the heads leaves every result in its place, since the later
-/// read is pinned to the first one's state. A later page that the internal client fails while the connection
-/// stands answers the first page's results with `read_interrupted`, and a daemon that ends between two pages
-/// answers `unavailable`.
+/// read is pinned to the first one's state. A Find whose first page settles its rows, `limit` rows that each hold
+/// every term with the page ended in an older commit, sends no second page and is `complete`. A later page that the
+/// internal client fails while the connection stands answers the first page's results with `read_interrupted`, and
+/// a daemon that ends between two pages answers `unavailable`.
 #[tokio::test]
 async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unavailable() {
     let daemon = Daemon::start().await;
@@ -828,19 +829,32 @@ async fn writes_during_a_find_stay_out_of_its_answer_and_a_killed_daemon_is_unav
     let between_heads = stage.find(32, Some((Moment::SecondHeads, Act::Put))).await;
     assert_eq!(decoded(&between_heads), found(all, complete()));
 
-    let failed = stage.find(2, Some((Moment::SecondPage, Act::Starve))).await;
     let written: Vec<Value> = {
         let put = stage.put.lock().unwrap();
         let newest_first = put.iter().rev();
         newest_first.map(|row| result(&row.object_id, 1)).collect()
     };
     assert_eq!(written.len(), 2);
+    // The two memories the acts wrote hold every term and stand in commits newer than the first page's last row.
+    *stage.next.lock().unwrap() = Some((Moment::SecondPage, Act::Starve));
+    let request = find_request(&stage.handle, "alpha beta", 2);
+    let settled = find(&stage.gateway, &request).await;
+    assert_eq!(decoded(&settled), found(written.clone(), complete()));
+    let unsent = stage.next.lock().unwrap().take();
+    assert!(unsent.is_some(), "a settled scan sends no second page");
+
+    // At limit 4 the first page holds three memories of every term, so the scan reads on.
+    let mut first_page = written;
+    first_page.push(result(&newest.object_id, 1));
+    let newest_large = &large[LARGE_ROWS - 1];
+    first_page.push(result(&newest_large.object_id, newest_large.revision));
+    let failed = stage.find(4, Some((Moment::SecondPage, Act::Starve))).await;
     assert_eq!(
         decoded(&failed),
-        found(written, partial("read_interrupted"))
+        found(first_page, partial("read_interrupted"))
     );
 
-    let ended = stage.find(2, Some((Moment::SecondPage, Act::Kill))).await;
+    let ended = stage.find(4, Some((Moment::SecondPage, Act::Kill))).await;
     assert_eq!(decoded(&ended), found(vec![], unavailable()));
 }
 

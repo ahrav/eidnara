@@ -20,6 +20,8 @@ mod process;
 mod read;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
+#[path = "portable_gateway/settled.rs"]
+mod settled;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
