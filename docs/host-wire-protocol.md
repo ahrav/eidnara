@@ -1777,10 +1777,11 @@ or a change reading judged to stand alone that lies in text the user wrote: it h
 digit, and every occurrence of it in the message lies outside every code
 fence, every block from a line holding only a markup tag through the last
 line closing that tag, every block from any other line outside a fence and
-a tag pair that opens like a markup tag (without its edge whitespace it
-begins with `<`, a tag name, which is an ASCII letter followed by ASCII
-letters, digits, `-`, `_`, `:` or `.`, and whitespace or `>`, whatever
-follows) through the last line closing that name below it, whose own lines
+a tag pair that opens like a markup tag (at its first `<` that a tag name,
+which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or
+`.`, and whitespace or `>` follow, whatever follows them; the text ahead of
+that `<` on its line stays outside the block) through the last line closing
+that name below it, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
 end, every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
@@ -1806,8 +1807,9 @@ number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
 (closed by a run of the opener's character at least as long), each block a
-line holding only a markup tag or a line opening like one opens through the
-last line closing that tag (such as `<context_researcher-augmentation>`, or
+line holding only a markup tag or a line opening like one opens, with that
+whole line, through the last line closing that tag (such as
+`<context_researcher-augmentation>`, or
 `<file name="PATH">` whatever the path holds), every paragraph holding a list
 item (a line whose first word is a bullet, one character that is no letter
 or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric

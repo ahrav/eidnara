@@ -2748,8 +2748,8 @@ struct ProseLayout {
     /// The inline code spans that lie in `paragraphs`.
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
-    /// their fence and tag lines, the runs from an opening-like line
-    /// ([`opening_like`]) through the last line closing its name, and the
+    /// their fence and tag lines, the runs from where a line opens like a
+    /// tag ([`opening_like`]) through the last line closing its name, and the
     /// lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
@@ -2920,7 +2920,7 @@ pub(super) fn states_whole_statements(
 /// wrote into it as prose: the quotation holds a letter or digit, and each
 /// occurrence lies outside the blocks a program or a paste fills (a fenced
 /// block, a block between a tag line and its closing tag line, a block from
-/// a line that opens like a tag through the last line closing its name, a
+/// where a line opens like a tag through the last line closing its name, a
 /// line that is one tag element), on lines the parser can read. This is the
 /// grounding of a statement a statement reading judged to stand alone
 /// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
@@ -3754,12 +3754,14 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // One past the last line a block of an opening-like line left out. A
     // line outside every fence and tag pair that opens like a tag for a name
     // ([`opening_like`]), and is no tag line, opens a block where a later
-    // line closes that name, through the last line closing it. The reading
-    // goes on inside such a block line by line, so a fence or a block that
-    // starts inside it runs to its own end. A block fills only lines past
-    // `opened_to`, so each line is filled once, and a block that ends inside
-    // an earlier one fills nothing.
+    // line closes that name, from its `<` through the last line closing it;
+    // the text ahead of the `<` on its line is not filled (`opened_at`). The
+    // reading goes on inside such a block line by line, so a fence or a
+    // block that starts inside it runs to its own end. A block fills only
+    // lines past `opened_to`, so each line is filled once, and a block that
+    // ends inside an earlier one fills nothing.
     let mut opened_to = 0;
+    let mut opened_at = vec![0; lines.len()];
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].1.trim();
@@ -3778,13 +3780,16 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
                 .unwrap_or(lines.len() - 1)
         } else if tag_name(line).is_some() {
             index
-        } else if let Some(closer) = opening_like(line)
-            .and_then(|name| last_closer.get(name).copied())
-            .filter(|&closer| closer > index)
+        } else if let Some((at, closer)) = opening_like(lines[index].1)
+            .and_then(|(at, name)| Some((at, last_closer.get(name).copied()?)))
+            .filter(|&(_, closer)| closer > index)
         {
             let from = index.max(opened_to);
             if from <= closer {
                 excluded[from..=closer].fill(true);
+                if from == index {
+                    opened_at[index] = at;
+                }
                 opened_to = closer + 1;
             }
             index += 1;
@@ -3803,6 +3808,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
         let end = lines.get(index + 1).map_or(text.len(), |next| next.0);
         debug_assert!(at + line.len() <= end);
+        let at = at + opened_at[index];
         match filled.last_mut() {
             Some(last) if last.1 == at => last.1 = end,
             _ => filled.push((at, end)),
@@ -4017,22 +4023,27 @@ fn tag_name(line: &str) -> Option<(&str, bool)> {
     valid.then_some((name, closing))
 }
 
-/// The name a line opens like a tag: without its edge whitespace the line
-/// begins with `<`, a tag name, and whitespace or `>`. The name alone
-/// decides, whatever attribute or quoting follows it, so a wrapper's line
-/// opens its block whatever a path in it holds.
-fn opening_like(line: &str) -> Option<&str> {
-    let rest = line.trim().strip_prefix('<')?;
-    let name = &rest[..rest.find(|ch: char| ch.is_whitespace() || ch == '>')?];
-    is_tag_name(name).then_some(name)
+/// Where a line opens like a tag, and the name it opens: at its first `<`
+/// that a tag name and whitespace or `>` follow. The name alone decides,
+/// whatever attribute or quoting follows it, so a wrapper's line opens its
+/// block whatever a path in it holds, also where the wrapper stands at the
+/// end of a line of other text.
+fn opening_like(line: &str) -> Option<(usize, &str)> {
+    line.match_indices('<').find_map(|(at, _)| {
+        let rest = &line[at + 1..];
+        let end = rest.find(|ch| !in_tag_name(ch)).unwrap_or(rest.len());
+        let next = rest[end..].starts_with(|ch: char| ch.is_whitespace() || ch == '>');
+        (next && is_tag_name(&rest[..end])).then_some((at, &rest[..end]))
+    })
 }
 
 /// An ASCII letter, then ASCII letters, digits, `-`, `_`, `:` or `.`.
 fn is_tag_name(name: &str) -> bool {
-    name.starts_with(|ch: char| ch.is_ascii_alphabetic())
-        && name
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || "-_:.".contains(ch))
+    name.starts_with(|ch: char| ch.is_ascii_alphabetic()) && name.chars().all(in_tag_name)
+}
+
+fn in_tag_name(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || "-_:.".contains(ch)
 }
 
 /// Whether a sentence starts where `quote` does, given the paragraph's text
@@ -7761,6 +7772,13 @@ mod tests {
             (
                 "<file name=\"/work/notes>old.md\">\nRun `cargo\n</file>\n\nRun the full test suite before every push.",
                 "Run the full test suite before every push.",
+                true,
+            ),
+            // A `<` in the user's sentence that no later line closes leaves
+            // the sentence whole.
+            (
+                "Keep a Vec<String> of the rows.\n\nShip on Tuesdays.",
+                "Keep a Vec<String> of the rows.",
                 true,
             ),
             (
@@ -15189,6 +15207,37 @@ mod tests {
                 "Always rebase before merging.",
                 true,
             ),
+            // Pi joins a file's block to piped input with nothing between,
+            // so the opening tag ends a line of the user's: the block starts
+            // at the line's first `<` that opens like a tag, and the text
+            // ahead of it stays the user's. Such a `<` that no later line
+            // closes opens nothing, and one that a later line of the user's
+            // closes opens a block through that line.
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Keep a Vec<String> of the rows.\nAlways rebase before merging.",
+                "Keep a Vec<String> of the rows.",
+                true,
+            ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Wrap the notes in <note> tags.\nAlways rebase before merging.\n</note>\nok go",
+                "Wrap the notes in",
+                true,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15214,7 +15263,8 @@ mod tests {
 
     /// Every line the gate left out before opening-like lines opened blocks
     /// it still leaves out, in each message of up to four lines drawn from
-    /// wrapper, tag, tag element, fence, and prose lines, and a message that
+    /// wrapper, tag, tag element, fence, and prose lines and a wrapper behind
+    /// prose on its line, and a message that
     /// holds no opening-like line that is no tag line is read as before. The
     /// lines left out before are found by the earlier rule, written out
     /// here: a fence or a tag line opens a block, a closing tag line outside
@@ -15270,6 +15320,7 @@ mod tests {
             "<T extends Base> is the bound.",
             "<note x=\"a>b\">",
             "<note>x</note>",
+            "Squash first.<file name=\"a>b\">",
             "Squash first.",
             "",
         ];

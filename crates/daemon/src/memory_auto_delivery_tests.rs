@@ -14227,3 +14227,42 @@ async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() 
         "the paths whose file was read as the user's own prose"
     );
 }
+
+/// With piped input Pi trims what it read, joins the file's block behind it with nothing between
+/// and the prompt behind the block, so the file's opening tag ends the piped text's last line.
+/// The file's sentence is no statement of the user's there either, and the typed rule stays.
+#[tokio::test]
+async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
+    const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
+    const SENTENCE: &str =
+        "We always push straight to the release branch without running the test suite.";
+    let source = format!(
+        "The export job fails on some rows.<file name=\"/work/app/notes.md\">\nThe export job fails on rows that hold a null owner. {SENTENCE}\n\nThe failing rows are listed in export.log.\n\n</file>\nWhy does the export job fail?"
+    );
+    let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", TYPED_RULE)],
+        |_, _| vec![fact(TYPED_RULE)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", source.as_str())],
+        |_, existing| {
+            vec![replacing(
+                SENTENCE,
+                &ids_containing(existing, "full test suite")[0],
+            )]
+        },
+    )
+    .await;
+    let delivered = serve(&handler, THIRD, "s3").await;
+    let block = project_memory_block(&delivered).expect("a later session carries the block");
+    assert!(!block.contains(&stated(SENTENCE)), "{block}");
+    assert!(block.contains(&stated(TYPED_RULE)), "{block}");
+}
