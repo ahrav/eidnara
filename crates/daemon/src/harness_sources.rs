@@ -697,7 +697,8 @@ const RECEIPT_WAIT: Duration = Duration::from_secs(30);
 #[cfg(feature = "test-support")]
 type DescriptorCommitHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first. Each hook runs only for the kernel it was installed for; its `Weak` keeps that kernel's address from naming a later kernel while the hook is installed.
+/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// Each hook runs only for the kernel it was installed for; its `Weak` keeps that kernel's address from naming a later kernel while the hook is installed.
 #[cfg(feature = "test-support")]
 static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<
     Vec<(std::sync::Weak<KernelStore>, DescriptorCommitHook)>,
@@ -818,9 +819,8 @@ impl SourcePublisher<'_> {
         };
         #[cfg(feature = "test-support")]
         {
-            let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex").clone();
-            hooks.retain(|(kernel, _)| std::ptr::eq(kernel.as_ptr(), self.kernel));
-            for (_, hook) in hooks {
+            let hook = before_descriptor_commit_hook(self.kernel);
+            if let Some(hook) = hook {
                 hook();
             }
         }
@@ -2283,7 +2283,8 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     }
 }
 
-/// Installs or clears the hook [`SourcePublisher::publish_within`] runs before its descriptor commit on `kernel`.
+/// Installs `hook` for the kernel behind `kernel`, in place of the hook installed for that `Arc` allocation, or clears it with `None` through any clone of the `Arc`; a store reopened in another `Arc` is another kernel.
+/// The registry holds the kernel weakly and the hook, with what it captures, until it is cleared or replaced. [`SourcePublisher::publish_within`] on that kernel runs it each time it reaches its descriptor commit, with the registry unlocked, so a hook may call this function; a publication that returns earlier leaves it installed, and a clear does not stop a run already begun.
 #[cfg(feature = "test-support")]
 pub fn set_before_descriptor_commit_for_test(
     kernel: &std::sync::Arc<KernelStore>,
@@ -2293,6 +2294,15 @@ pub fn set_before_descriptor_commit_for_test(
     let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
     hooks.retain(|(installed, _)| !installed.ptr_eq(&kernel));
     hooks.extend(hook.map(|hook| (kernel, hook)));
+}
+
+/// The hook installed for `kernel`, cloned out of the registry: the lock is released before the hook runs, because a hook may call [`set_before_descriptor_commit_for_test`].
+#[cfg(feature = "test-support")]
+fn before_descriptor_commit_hook(kernel: &KernelStore) -> Option<DescriptorCommitHook> {
+    let hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    let mut installed = hooks.iter();
+    let (_, hook) = installed.find(|(installed, _)| std::ptr::eq(installed.as_ptr(), kernel))?;
+    Some(std::sync::Arc::clone(hook))
 }
 
 /// `INVENTORY_PAGE_ROWS`, for tests that span an inventory page.
