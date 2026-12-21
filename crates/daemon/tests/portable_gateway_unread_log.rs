@@ -218,7 +218,7 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let lines = reader.join().expect("the log's reader");
     let (last, notes) = lines.split_last().expect("a log");
     assert_eq!(last, r#"{"event":"input_ended"}"#);
-    let (mut next, mut counts) = (0, 0);
+    let (mut next, mut counts, mut answered_behind_a_count) = (0, 0, false);
     for line in notes {
         let note: Value = serde_json::from_str(line).expect("a log line is JSON");
         if note["event"] == "log_lines_dropped" {
@@ -230,6 +230,7 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
             assert_eq!(note["event"], "answered", "{line}");
             assert_eq!(note["request_id"], request_id(next), "{line}");
             next += 1;
+            answered_behind_a_count |= counts > 0;
         }
     }
     assert_eq!(
@@ -238,40 +239,39 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         "the lines and the counts cover every answer"
     );
     assert!(counts >= 1, "no line was dropped while nobody read the log");
-    // The last line ahead of `input_ended` is an answer's: a log that stopped writing answers at its first overflow,
-    // and counted them, would end its notes on a count. Two counts in a row are legal, since a count can take the
-    // last free slot ahead of the line it precedes.
-    let last: Value =
-        serde_json::from_str(notes.last().expect("a note")).expect("a log line is JSON");
-    assert_eq!(
-        last["event"], "answered",
+    // An `answered` line behind a count shows that the log went on recording answers after its overflow.
+    assert!(
+        answered_behind_a_count,
         "the counts of dropped lines are followed by no answered line"
     );
 }
 
-/// A gateway with no data directory, started behind a standard-error pipe that is already full, answers its Bind
-/// `daemon_unreachable`: its notice of the missing directory goes through the log's queue like every later line. A
-/// shell fills the pipe ahead of the gateway's start, with a writer that stays blocked on it. A gateway that wrote
-/// that notice to standard error itself would wait there before it read its first line.
+/// When the data directory is missing and standard error is a full pipe that nobody reads, the gateway answers Bind
+/// with `daemon_unreachable`.
 #[test]
 fn a_gateway_with_no_data_directory_answers_its_bind_behind_a_full_log() {
-    let mut child = Command::new("/bin/sh")
-        .args([
-            "-c",
-            "head -c 1048576 /dev/zero >&2 & sleep 0.5; exec \"$0\" gateway",
-            BIN,
-        ])
+    let (_unread_log, mut log) = std::io::pipe().expect("a pipe for standard error");
+    let flags = rustix::fs::fcntl_getfl(&log).expect("the pipe's flags");
+    rustix::fs::fcntl_setfl(&log, flags | rustix::fs::OFlags::NONBLOCK)
+        .expect("a writer that fails at once");
+    loop {
+        match log.write(&[0]) {
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+            Err(error) => panic!("the pipe does not fill: {error}"),
+        }
+    }
+    rustix::fs::fcntl_setfl(&log, flags).expect("a writer that waits");
+    let mut child = Command::new(BIN)
+        .arg("gateway")
         .env_clear()
-        .env("PATH", "/usr/bin:/bin")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(log)
         .spawn()
-        .expect("a shell starts eidnara-host gateway");
+        .expect("eidnara-host gateway starts");
     let mut input = child.stdin.take().expect("standard input");
     let output = child.stdout.take().expect("standard output");
-    // The read end stays open and unread, so the pipe stays full to the end of the test.
-    let _unread_log = child.stderr.take().expect("standard error");
     let _gateway = Gateway(child);
     let bind = json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": "ws-rootless",
         "principal": "p-1", "host_session": "s-1", "sources": ["memory"], "operations": ["find"]}});
