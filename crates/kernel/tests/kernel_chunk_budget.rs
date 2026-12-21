@@ -208,7 +208,8 @@ fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
 /// budget of 8 MiB, since only a commit's boundary ends it.
 #[test]
 fn a_commit_of_heavy_kinds_holds_no_more_than_its_budget() {
-    let kind = "k".repeat(FIELD_BYTES);
+    // Two bytes a character: a chunk that charged a kind by its characters would hold 31 of these kinds, 16 MiB.
+    let kind = "é".repeat(FIELD_BYTES / 2);
     let rows = 3 * PAGE_BUDGET as usize / FIELD_BYTES;
     let (_directory, store) = store_of(rows, rows, &kind, "light");
     let chunk = first_chunk(&store);
