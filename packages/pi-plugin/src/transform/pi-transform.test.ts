@@ -1475,6 +1475,36 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect((await marks(manager)).offered).toEqual([expanded, extension]);
     });
 
+    it("leaves the pass's lease free when the session's pairing lookup throws", async () => {
+        const { manager } = session();
+        const admission = new TransformCaptureAdmission();
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
+            transform: [rawReply, rawReply],
+        });
+        let throws = true;
+        const branch = new PiBranchIndex();
+        const transform = createPiTransform({
+            moduleClient: transport.client,
+            branchOf: () => branch,
+            captureAdmission: admission,
+            typedFor: () => {
+                if (throws) throw new Error("pairing unavailable");
+                return () => undefined;
+            },
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        await expect(transform.run(pass)).rejects.toThrow("pairing unavailable");
+        expect(transport.calls).toEqual([]);
+        expect([admission.activePasses, admission.chargedBytes]).toEqual([0, 0]);
+        throws = false;
+        // The same session and another pass again, each reaching the transport.
+        await transform.run(pass);
+        await transform.run({ ...pass, sessionId: "other" });
+        expect(transport.calls.filter((call) => call.method === "transform")).toHaveLength(2);
+        expect(admission.activePasses).toBe(0);
+    });
+
     it("keeps an entry a record took out of the user's words, and drops a record a switch leaves behind", async () => {
         const { manager, expanded, typed } = session();
         const first = manager.getLeafId() as string;
