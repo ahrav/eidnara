@@ -32,6 +32,8 @@ const PI_REQUIRED = process.env.EIDNARA_E2E_REQUIRE_PI === "1";
 const TEMPLATE_SENTENCE = "Cut release branches from main every Tuesday.";
 const TEMPLATE = `Prepare the release notes for $1.\n\n${TEMPLATE_SENTENCE}\n`;
 const TYPED = "/release v2";
+/** A message with no expansion: Pi stores what the user typed. */
+const PLAIN = "Please also update the changelog.";
 
 interface CaptureJob {
     message_id: string;
@@ -164,32 +166,48 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         ).toEqual([{ entry: expanded?.id, text: TYPED }]);
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
-        const expandedId = String(expanded?.id);
-        // A probe that fails is tried again, and its last error joins the diagnostics.
-        let lastError = "none";
-        const classes = await waitFor(
-            "the expanded entry's units retained by source capture",
-            async () => {
-                lastError = "none";
-                try {
-                    await stack?.settledSourceCapture(10_000);
-                    const found = ((await stack?.liveSourceDescriptors()) ?? [])
-                        .filter(
-                            (descriptor) =>
-                                descriptor.class === "messages" &&
-                                descriptor.identity.message_id === expandedId,
-                        )
-                        .map((descriptor) => descriptor.sourceClass);
-                    return found.length > 0 ? found : undefined;
-                } catch (error) {
-                    lastError = String(error);
-                    return undefined;
-                }
-            },
-            120_000,
-            () => `last probe error: ${lastError}`,
-        );
+        const admitted = (entryId: string) => {
+            // A probe that fails is tried again, and its last error joins the diagnostics.
+            let lastError = "none";
+            return waitFor(
+                `the units of entry ${entryId} retained by source capture`,
+                async () => {
+                    lastError = "none";
+                    try {
+                        await stack?.settledSourceCapture(10_000);
+                        const found = ((await stack?.liveSourceDescriptors()) ?? [])
+                            .filter(
+                                (descriptor) =>
+                                    descriptor.class === "messages" &&
+                                    descriptor.identity.message_id === entryId,
+                            )
+                            .map((descriptor) => descriptor.sourceClass);
+                        return found.length > 0 ? found : undefined;
+                    } catch (error) {
+                        lastError = String(error);
+                        return undefined;
+                    }
+                },
+                120_000,
+                () => `last probe error: ${lastError}`,
+            );
+        };
+        const classes = await admitted(String(expanded?.id));
         expect(classes).toEqual(classes.map(() => "untrusted_repo_text"));
+        // The control: a message the user typed in the same process stays the user's words.
+        await h.sendPrompt(PLAIN, { timeoutMs: 120_000 });
+        const plain = readFileSync(sessionFile, "utf8")
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line) => JSON.parse(line) as Record<string, unknown>)
+            .find(
+                (entry) =>
+                    entry.type === "message" &&
+                    (entry.message as { role?: unknown }).role === "user" &&
+                    JSON.stringify(entry.message).includes(PLAIN),
+            );
+        const typedClasses = await admitted(String(plain?.id));
+        expect(typedClasses).toEqual(typedClasses.map(() => "explicit_user"));
     }, 300_000);
 });
 
