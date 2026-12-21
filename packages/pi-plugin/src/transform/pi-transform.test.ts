@@ -1504,10 +1504,18 @@ describe("Pi user rows carry the plugin's record that the user did not type them
 
     it("leaves the pass's lease free when the session's pairing lookup throws", async () => {
         const { manager } = session();
-        const admission = new TransformCaptureAdmission();
+        // One process-wide slot, so a lease the throw left held would hold out every session.
+        const admission = new TransformCaptureAdmission({
+            maxPasses: 1,
+            maxBytes: 64 * 1024 * 1024,
+        });
         const transport = fakeTransport({
-            "transform.boundary": [() => ({ anchors: [] }), () => ({ anchors: [] })],
-            transform: [rawReply, rawReply],
+            "transform.boundary": [
+                () => ({ anchors: [] }),
+                () => ({ anchors: [] }),
+                () => ({ anchors: [] }),
+            ],
+            transform: [rawReply, rawReply, rawReply],
         });
         let throws = true;
         const branch = new PiBranchIndex();
@@ -1525,10 +1533,15 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect(transport.calls).toEqual([]);
         expect([admission.activePasses, admission.chargedBytes]).toEqual([0, 0]);
         throws = false;
-        // The same session and another pass again, each reaching the transport.
-        await transform.run(pass);
-        await transform.run({ ...pass, sessionId: "other" });
-        expect(transport.calls.filter((call) => call.method === "transform")).toHaveLength(2);
+        // The slot is live again: while a pass of the session is in flight another session is held out.
+        const inFlight = transform.run(pass);
+        const busy = await transform.run({ ...pass, sessionId: "other" });
+        await inFlight;
+        expect(busy.outcome).toBeUndefined();
+        // Once it settles, the same session and another are each admitted and applied.
+        const same = await transform.run(pass);
+        const other = await transform.run({ ...pass, sessionId: "other" });
+        expect([same.outcome?.kind, other.outcome?.kind]).toEqual(["applied", "applied"]);
         expect(admission.activePasses).toBe(0);
     });
 
