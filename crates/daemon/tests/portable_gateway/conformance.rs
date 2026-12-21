@@ -293,8 +293,9 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
-            // The build is brought to a caution or a hidden record by no route of its own, so its Bind lists no Find on
-            // the cautioned source and no case sends it either statement.
+            // The daemon serves the disposition operations of `kernel.commit` that make Find and Read answer `outdated`
+            // and `disputed`; this provider refuses both statements because it seeds through the library's seeding
+            // function alone, so its Bind lists no Find on the cautioned source and no case sends it either statement.
             Statement::Caution { .. } | Statement::Hide { .. } => Err(ProviderError(
                 "the library serves no caution and no hide".to_owned(),
             )),
