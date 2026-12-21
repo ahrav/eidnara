@@ -71,8 +71,8 @@ pub use through_program::ThroughProgram;
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].
 ///
-/// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built; the directory is never
-/// absent (`the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads`).
+/// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built, and the function checks
+/// nothing: where the checkout has moved since, [`run_dir`] answers the unreadable directory with a [`CaseError`].
 #[must_use]
 pub fn fixtures_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures")

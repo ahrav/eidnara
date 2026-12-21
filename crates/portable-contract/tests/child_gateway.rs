@@ -139,7 +139,8 @@ fn dropping_the_client_stops_the_child() {
 }
 
 /// A child that leaves at the end of its input reports its own exit status through the close, which a close that
-/// killed it at once, or one that left its input open, would not report.
+/// killed it at once, or one that left its input open, would not report; the close returns when the child has left,
+/// inside its wait, which a close that slept its wait out before it looked would not.
 #[test]
 fn closing_the_client_ends_the_child_s_input_and_reports_its_exit() {
     let script = r##"IFS= read -r line
@@ -153,8 +154,10 @@ exit 7
         outcome(client.read(read_request(5000))),
         ReadOutcome::Missing
     );
-    let status = client.close(Duration::from_secs(10));
+    let (started, wait) = (Instant::now(), Duration::from_secs(10));
+    let status = client.close(wait);
     assert_eq!(status.and_then(|status| status.code()), Some(7));
+    assert!(started.elapsed() < wait);
 }
 
 /// A child that outlives its input is killed and reaped at the wait's end, where a close with no bound would hold
