@@ -343,7 +343,7 @@ decision ids before loading any payload and only then loads
 `decisions_for_objects_as_of` for the retained ids, and `newest_page` takes
 each payload size from its chunk row and loads `decisions_for_objects_as_of`
 only for the retained decisions whose stored payload it cannot serve as
-stored; under `kernel.read` each of these is the read's `_within_budget`
+stored; under `kernel.read` each of these is the read's `_limited`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
 8192 || payload_cut)`, where the filtered set holds the rows that pass the

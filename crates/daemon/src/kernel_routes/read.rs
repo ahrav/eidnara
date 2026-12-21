@@ -287,7 +287,7 @@ const MIN_CHUNK_PAYLOAD_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 /// within [`MAX_READ_ROW_BYTES`]. The kernel serves the surface in chunks of whole commits, newest first, each decision object with
 /// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
 /// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
-/// further. The decision read behind the chunks bounds its wait alone: it runs on the plain connection and ends within its busy timeout.
+/// further. The decision read behind the chunks runs on the limited reader too, and its statements end there as well.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -390,7 +390,7 @@ fn newest_page(
             .map(|&index| rows[index].0.object.object_id.clone())
             .collect();
         let mut decisions: HashMap<String, DecisionRow> = store
-            .decisions_for_objects_as_of_within_budget(&ids, requested, budget)?
+            .decisions_for_objects_as_of_limited(&ids, requested, budget)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
@@ -474,7 +474,7 @@ pub(crate) fn read_visible_within(
 
 /// The selected rows of the project's surface under the given row and payload-byte caps, applied to rows after `before` in serving
 /// order when `before` is set. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
-/// there inside its statement; the decision payload-size and decision reads run on the plain connection and end within its busy timeout.
+/// there inside its statement, as do the decision payload-size and decision reads, which run on the limited reader.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
@@ -542,7 +542,7 @@ pub(crate) fn read_visible_page(
         .map(|row| row.object.object_id.clone())
         .collect();
     let payload_sizes: HashMap<String, u64> = match budget {
-        Some(budget) => store.decision_payload_sizes_as_of_within_budget(
+        Some(budget) => store.decision_payload_sizes_as_of_limited(
             &decision_ids,
             visible.known_as_of,
             budget,
@@ -584,7 +584,7 @@ pub(crate) fn read_visible_page(
         .map(|row| row.object.object_id.clone())
         .collect();
     let decisions: HashMap<String, DecisionRow> = match budget {
-        Some(budget) => store.decisions_for_objects_as_of_within_budget(
+        Some(budget) => store.decisions_for_objects_as_of_limited(
             &retained_decision_ids,
             visible.known_as_of,
             budget,
