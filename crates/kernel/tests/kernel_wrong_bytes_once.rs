@@ -227,6 +227,13 @@ const PLAIN_READER: Use = Use {
     run: |store, _| store.object_states(&objects()).map(|_| ()),
 };
 
+/// The facts the daemon's health sampler reads, whose first statement reads the commit log.
+const FACTS: Use = Use {
+    name: "the facts of the health sampler",
+    slots: POOLED_READERS,
+    run: |store, _| store.facts(0).map(|_| ()),
+};
+
 /// The bounded reader of `kernel.read`'s gate, which reads the tip and the outbox's lag; inside the fault the use
 /// stops at the tip.
 const GATE_READER: Use = Use {
@@ -311,6 +318,11 @@ fn the_plain_reader_serves_again_behind_one_use_over_wrong_bytes() {
 }
 
 #[test]
+fn the_health_samplers_facts_serve_again_behind_one_use_over_wrong_bytes() {
+    serves_again_behind_one_use_over_wrong_bytes(&FACTS);
+}
+
+#[test]
 fn the_gates_bounded_reader_serves_again_behind_one_use_over_wrong_bytes() {
     serves_again_behind_one_use_over_wrong_bytes(&GATE_READER);
 }
@@ -338,6 +350,57 @@ fn the_plain_reader_serves_again_behind_a_bounded_read_over_wrong_bytes() {
         assert_eq!(behind, Ok(()), "plain read {reader} over the whole log");
     }
     assert_eq!(cold.store.reader_replacements_for_test(), (1, 1));
+}
+
+/// W1 where the commit log reads: zeros over the frames of the decisions table's page alone fail a payload-size
+/// read on each reader, and with the log whole again the next on each reader is served, on a replaced reader.
+#[test]
+fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_alone() {
+    let cold = Cold::start();
+    let spec = kernel::DecisionSpec {
+        decision_id: "decision".to_string(),
+        object_id: "decided".to_string(),
+        domain_id: "domain-0".to_string(),
+        proposition_id: None,
+        scope_id: None,
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "architecture".to_string(),
+        payload: kernel::DecisionPayload {
+            summary: "a decision".to_string(),
+            rationale: "its table's page stands in the log".to_string(),
+        },
+        source_kind: "fixture".to_string(),
+        source_id: "decision".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
+    let decided = |e: &mut kernel::Envelope<'_>| e.insert_decision(spec).map(|_| String::new());
+    let tip = cold.store.commit(intent("decision"), decided).unwrap();
+    let (store, ids) = (&cold.store, ["decided".to_string()]);
+    let sizes = || store.decision_payload_sizes_as_of(&ids, tip.commit_seq);
+    let root_of_decisions = "SELECT rootpage FROM sqlite_schema WHERE name='decisions'";
+    let table: u32 = Connection::open(store.db_path_for_test())
+        .unwrap()
+        .query_row(root_of_decisions, [], |row| row.get(0))
+        .unwrap();
+    let whole = std::fs::read(&cold.log).unwrap();
+    let number = |at: usize| u32::from_be_bytes(whole[at..at + 4].try_into().unwrap());
+    // The log's header holds the page size at byte 8; a frame is 24 bytes, the page's number first, and its page.
+    let page = number(8) as usize;
+    let frames = (LOG_HEADER_BYTES..whole.len()).step_by(24 + page);
+    let zeroed = frames.filter(|&frame| number(frame) == table);
+    let zeroed = zeroed.map(|frame| overwrite(&cold.log, frame + 24, &vec![0; page]));
+    assert!(zeroed.count() > 0, "the log holds no frame of the table");
+    for reader in 0..POOLED_READERS {
+        assert_eq!(sizes(), Err(KernelError::Io), "reader {reader}, zeros");
+    }
+    cold.whole_again(&whole);
+    for reader in 0..POOLED_READERS {
+        assert_eq!(sizes().map(|sizes| sizes.len()), Ok(1), "reader {reader}");
+    }
+    let replaced = (POOLED_READERS, POOLED_READERS);
+    assert_eq!(store.reader_replacements_for_test(), replaced);
 }
 
 #[path = "support/wal_recovery_lock.rs"]
