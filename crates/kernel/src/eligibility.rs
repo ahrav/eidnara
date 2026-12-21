@@ -626,10 +626,7 @@ impl KernelStore {
 }
 
 impl ProjectScope {
-    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. An `exact` project term is judged
-    /// first, by its stored value alone: where an unredacted text value names another project the answer is
-    /// `false` with nothing else of the scope read, since an `exact` term uses no other column of its row, so
-    /// no other column or term of that scope can fail the read. Every other scope is loaded whole.
+    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. An `exact` project term is judged first, by the one column it uses: a stored value that reads as text, is not empty and is not this project's answers `false` with nothing else of the scope read. A value the redactor rewrote is such a value, since a redacted term matches no project for certain. No load of such a scope names the project, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
     pub fn names_stored(
         &self,
         envelope: &crate::Envelope<'_>,
@@ -640,20 +637,20 @@ impl ProjectScope {
 
     /// [`Self::names_stored`] inside `tx`.
     fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
-        use crate::CachedSql as _;
-        let sql = format!(
-            "SELECT EXISTS(SELECT 1 FROM scope_term WHERE scope_id=?1 AND dimension=?2 AND operator='exact'
-                           AND typeof(exact_value)='text' AND exact_value<>?3 AND NOT ({}))",
-            crate::redaction::sql_contains_redaction_placeholder("exact_value")
-        );
-        let dimension = Dimension::Project;
-        let digest = self.context.value(dimension).unwrap_or_default();
-        let named = [scope_id, dimension.as_str(), digest];
-        let another: bool = tx
-            .query_row_cached(&sql, named, |row| row.get(0))
+        let digest = self.context.value(Dimension::Project);
+        let another = |value: String| !value.is_empty() && digest.is_some_and(|own| own != value);
+        let mut exact = tx
+            .prepare_cached(
+                "SELECT exact_value FROM scope_term WHERE scope_id=?1 AND dimension=?2 AND operator='exact'",
+            )
             .map_err(crate::map_sqlite)?;
-        if another {
-            return Ok(false);
+        let mut values = exact
+            .query([scope_id, Dimension::Project.as_str()])
+            .map_err(crate::map_sqlite)?;
+        while let Some(row) = values.next().map_err(crate::map_sqlite)? {
+            if row.get::<_, String>(0).is_ok_and(another) {
+                return Ok(false);
+            }
         }
         Ok(self.names_project(load_scope_terms(tx, scope_id)?.as_deref()))
     }
@@ -661,18 +658,22 @@ impl ProjectScope {
 
 #[cfg(test)]
 mod tests {
-    use rusqlite::{Connection, params};
+    use rusqlite::{Connection, ToSql};
 
     use super::ProjectScope;
     use crate::KernelError;
 
     /// [`ProjectScope::names_stored`] over stored scopes of one `exact` project term each. The kernel's tables
     /// are `STRICT` and refuse a blob where text belongs, which one changed bit of a stored row leaves all the
-    /// same, so the two tables here are plain ones of the same columns.
+    /// same, so `scope_term` here is a plain table of the same columns, and `scopes` holds the one column the
+    /// load reads.
     #[test]
     fn an_exact_project_term_is_judged_by_its_stored_text_value_alone() {
         let (own, other) = ("a".repeat(64), "b".repeat(64));
-        let redacted = crate::envelope::OPERATOR_REDACTION_PLACEHOLDER.to_string();
+        let redacted = crate::envelope::OPERATOR_REDACTION_PLACEHOLDER;
+        // The caller's digest with the high bit of its first byte set: no UTF-8.
+        let mut damaged = own.clone().into_bytes();
+        damaged[0] |= 0x80;
         let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(
             "CREATE TABLE scopes(scope_id);
@@ -682,13 +683,17 @@ mod tests {
         .unwrap();
         // The scope, its project value, how the value is stored, and the row's `set_values`, which an `exact`
         // term does not use: an empty blob there is no JSON, so the row does not load.
-        let scopes = [
+        let scopes: [(&str, &dyn ToSql, &str, &str); 10] = [
             ("own", &own, "?2", "NULL"),
             ("own-unused", &own, "?2", "x''"),
             ("own-as-blob", &own, "CAST(?2 AS BLOB)", "NULL"),
+            ("own-not-utf8", &damaged, "CAST(?2 AS TEXT)", "NULL"),
             ("other", &other, "?2", "NULL"),
             ("other-unused", &other, "?2", "x''"),
+            ("other-as-blob", &other, "CAST(?2 AS BLOB)", "NULL"),
+            ("redacted", &redacted, "?2", "NULL"),
             ("redacted-unused", &redacted, "?2", "x''"),
+            ("empty-unused", &"", "?2", "x''"),
         ];
         for (scope, value, stored, unused) in scopes {
             db.execute("INSERT INTO scopes VALUES(?1)", [scope])
@@ -697,26 +702,45 @@ mod tests {
                 "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
                  VALUES(?1,0,'project','exact',{stored},{unused})"
             );
-            db.execute(&insert, params![scope, value]).unwrap();
+            db.execute(&insert, [&scope as &dyn ToSql, value]).unwrap();
         }
+        let stored_as: String = db
+            .query_row(
+                "SELECT typeof(exact_value) FROM scope_term WHERE scope_id='own-not-utf8'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored_as, "text");
         let project = ProjectScope::new(&own).unwrap();
         let tx = db.transaction().unwrap();
         let names = |scope| project.names_stored_in(&tx, scope);
         assert!(matches!(names("own"), Ok(true)));
-        assert!(matches!(names("other"), Ok(false)));
-        // Another project's value settles its scope with the unused column unread. The caller's own scope and
-        // a scope whose value the redactor rewrote, which names no project for certain, are loaded whole.
-        assert!(matches!(names("other-unused"), Ok(false)));
-        for scope in ["own-unused", "redacted-unused"] {
+        // A value that reads and is not the caller's settles its scope with the unused column unread. A value
+        // the redactor rewrote is one, whether its scope loads or not: no load of such a scope names the
+        // project.
+        for scope in ["other", "other-unused", "redacted", "redacted-unused"] {
+            let named = names(scope);
+            assert!(matches!(named, Ok(false)), "{scope}: {named:?}");
+        }
+        // The caller's own value and an empty one settle nothing, and the scope is loaded whole.
+        for scope in ["own-unused", "empty-unused"] {
             let loaded = names(scope);
             assert!(
                 matches!(loaded, Err(KernelError::CorruptCanonicalRow)),
                 "{scope}: {loaded:?}"
             );
         }
-        // The caller's digest stored as a blob of the same bytes is no text and so no other project's value:
-        // the scope fails on the typed read, where a comparison of the blob with the digest would answer
-        // `false` and hide the project's own rows.
-        assert!(matches!(names("own-as-blob"), Err(KernelError::Io)));
+        // A value that does not read as text settles nothing either. The caller's digest stored as a blob of
+        // the same bytes, or as text that is no UTF-8, fails the typed read as it does today, where a
+        // comparison of the stored bytes with the digest would answer `false` and hide the project's own rows.
+        // Another project's digest stored as a blob fails the same read: the rule judges text alone.
+        for scope in ["own-as-blob", "own-not-utf8", "other-as-blob"] {
+            let loaded = names(scope);
+            assert!(
+                matches!(loaded, Err(KernelError::Io)),
+                "{scope}: {loaded:?}"
+            );
+        }
     }
 }

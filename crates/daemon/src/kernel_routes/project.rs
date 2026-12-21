@@ -182,7 +182,7 @@ pub(crate) fn stored_terms(
 /// Answers whether a row's scope names the bound project, remembering each
 /// scope's verdict for the duration of one request. The decision itself is
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
-/// own eligibility judgement cannot disagree about a scope.
+/// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
     verdicts: HashMap<String, bool>,
@@ -220,8 +220,9 @@ impl ScopeFilter {
         Ok(verdict)
     }
 
-    /// [`Self::matches`] by the kernel's own read of the scope as `envelope` holds it, which settles a scope
-    /// of another project by its project value alone ([`ProjectScope::names_stored`]).
+    /// [`Self::matches`] over the same verdicts, by [`ProjectScope::names_stored`] on the scope as
+    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project value,
+    /// though the scope does not load and `matches` and the kernel's eligibility judgement fail.
     pub(crate) fn matches_in(
         &mut self,
         envelope: &kernel::Envelope<'_>,

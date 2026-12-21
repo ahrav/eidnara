@@ -298,6 +298,7 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
 /// of `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
 /// with six it has one too few. The other project's scope is the one a route writes, damaged by a further
 /// term whose stored set is no JSON, or in the unused `set_values` of its `exact` project term.
+/// With `z0` asked first, its step onto `z1` is the lookup's first test of the other project's scope.
 #[test]
 fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
     let damages = [
@@ -339,6 +340,17 @@ fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
         assert_eq!(
             fixture.lookup(&ids, 4, 6),
             behind_four_absent(ChainEntry::Unresolved),
+            "{damage}"
+        );
+        let from_z0 = |rows| fixture.lookup(&["z0", "c0"], 4, rows);
+        assert_eq!(
+            from_z0(7),
+            [ChainEntry::Absent, resolved("c0", "c2", "c0", 3)],
+            "{damage}"
+        );
+        assert_eq!(
+            from_z0(6),
+            [ChainEntry::Absent, ChainEntry::Unresolved],
             "{damage}"
         );
     }
