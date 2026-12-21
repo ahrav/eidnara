@@ -985,6 +985,9 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         // An `invalid` state for another reason than the root's refusal is a failed page, answered `partial` with
         // `read_interrupted`.
         Some(json!({"state": {"kind": "invalid", "reason": "not_found"}})),
+        // The root's refusal is the `invalid` kind with its reason; that reason under another kind is a failed page
+        // too.
+        Some(json!({"state": {"kind": "unavailable", "reason": "project_mismatch"}})),
         edited(vec![memory(8, "m-8", "alpha")], |body| {
             body["state"]["kind"] = json!("unavailable")
         }),
@@ -1125,17 +1128,23 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, only_first);
     fixture.calls();
-    fixture.script(vec![
-        read(0, page(busy(), false)),
-        slow(300),
-        with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
-        heads(0, &["m-4", "busy"]),
-    ]);
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let mut retried = result("busy");
-    retried["label"] = json!("outdated");
-    assert_eq!(found, answer(vec![result("m-4"), retried], complete()));
-    fixture.calls();
+    // The reserve's edge: at a budget of 900 ms the same first lookup leaves 600 ms, exactly twice its time, and the
+    // second lookup is still sent. The scripted clock moves by each call's time alone, so the edge is exact.
+    for budget_ms in [1000, 900] {
+        fixture.script(vec![
+            read(0, page(busy(), false)),
+            slow(300),
+            with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
+            heads(0, &["m-4", "busy"]),
+        ]);
+        let request = find_request(&handle, "alpha", 2, budget_ms);
+        let found = fixture.find(&request).await;
+        let mut retried = result("busy");
+        retried["label"] = json!("outdated");
+        let both = answer(vec![result("m-4"), retried], complete());
+        assert_eq!(found, both, "{budget_ms} ms");
+        fixture.calls();
+    }
     // The reserve is the longest lookup's time: after one of 300 ms, a second of 101 ms leaves 599 ms, and no third
     // lookup is sent. A first lookup read just in time leaves no time for a second: the budget's end is the cause.
     let trio = ["m-4", "busy", "b-2"];
@@ -1471,24 +1480,30 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
     // the fifth reading and the check behind the keys the sixth, so at 6 ms time is left at both.
     // With a 5 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
+    // Where a named row stands below the unnamed one, each row's check is one more reading ahead of the gap's, the
+    // sixth: at 5 ms the budget is spent there and the gap is `deadline`, as for the row alone; at 6 ms 1 ms is left
+    // there, and the named row's lookup, which the spent budget then keeps unsent, does not replace that first
+    // cause.
     let unnamed = "u".repeat(513);
-    for (deadline_ms, gap) in [
-        (4, "deadline"),
-        (5, "read_interrupted"),
-        (6, "read_interrupted"),
+    let alone = vec![memory(1, &unnamed, "alpha")];
+    let above_a_named_row = vec![memory(2, &unnamed, "alpha"), memory(1, "m-1", "alpha")];
+    for (rows, deadline_ms, gap) in [
+        (&alone, 4, "deadline"),
+        (&alone, 5, "read_interrupted"),
+        (&alone, 6, "read_interrupted"),
+        (&above_a_named_row, 5, "deadline"),
+        (&above_a_named_row, 6, "read_interrupted"),
     ] {
-        fixture.script(vec![read(
-            0,
-            page(vec![memory(1, &unnamed, "alpha")], false),
-        )]);
+        fixture.script(vec![read(0, page(rows.clone(), false))]);
         let found = fixture
             .find(&find_request(&handle, "alpha", 2, deadline_ms))
             .await;
-        assert_eq!(found, answer(vec![], partial(gap)), "{deadline_ms} ms");
+        let case = format!("{} rows, {deadline_ms} ms", rows.len());
+        assert_eq!(found, answer(vec![], partial(gap)), "{case}");
         assert_eq!(
             fixture.calls().len(),
             1,
-            "{deadline_ms} ms: the row is named in no call"
+            "{case}: no row is named in a call"
         );
     }
 }
@@ -3069,6 +3084,16 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
         );
         fixture.calls();
     }
+    // A budget that ends behind the keys leaves no result also where an earlier cause set the gap, a later page that
+    // failed here, and that cause stays the gap.
+    fixture.script(vec![first(), read(0, None), key(), just_in_time(head())]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![], partial("read_interrupted")),
+        "the budget ended behind an earlier cause"
+    );
+    fixture.calls();
 }
 
 /// PC4: every code the internal client retires or closes a connection with, and every code a call on an ended
