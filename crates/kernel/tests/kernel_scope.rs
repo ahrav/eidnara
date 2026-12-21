@@ -1259,6 +1259,149 @@ fn the_read_by_commits_takes_both_bounds_of_its_rule_inclusively() {
     assert!(!by_commits(others + 1));
 }
 
+/// A domain read lists the commits of a scope however many decisions the scope stores, where they are at most
+/// half the domain's objects. A project of 8,193 decisions, one more than a page's first chunk asks for, in a
+/// domain of 16,390 objects is read by its commits, which leaves the domain's decision with no scope out; a rule
+/// that stopped at a fixed number of the scope's decisions would read the domain through its index and keep it.
+/// The bound is inclusive here too: the other project is read by its commits at exactly half the domain's
+/// objects, and through the index one decision later.
+#[test]
+fn a_domain_read_lists_the_commits_of_a_scope_larger_than_a_page() {
+    use kernel::{
+        AdmissionEvent, AdmissionRequest, DecisionPayload, DecisionSpec, Dimension, EventKind,
+        ScopeTermFilter, SourceClass, Surface, TaintClass,
+    };
+
+    const ROWS: usize = 8193;
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let project_scope = |project: &str, operator: &str| ScopeSpec {
+        scope_id: project.to_string(),
+        object_id: format!("scope-object-{project}"),
+        source_id: format!("scope-{project}"),
+        terms: vec![ScopeTermSpec {
+            dimension: "project".to_string(),
+            operator: operator.to_string(),
+            exact_value: (operator == "exact").then(|| project.to_string()),
+            range_start: (operator == "range").then(|| "a".to_string()),
+            range_end: (operator == "range").then(|| "z".to_string()),
+            ..ScopeTermSpec::default()
+        }],
+        ..scope(1)
+    };
+    store
+        .commit(intent("scopes", '1'), |envelope| {
+            envelope.insert_scope(project_scope("large", "exact"))?;
+            envelope.insert_scope(project_scope("other", "exact"))?;
+            envelope.insert_scope(project_scope("ranged", "range"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let objects: Vec<(String, Option<&str>)> = [("large", ROWS), ("other", ROWS - 2)]
+        .into_iter()
+        .flat_map(|(project, rows)| {
+            (0..rows).map(move |index| (format!("{project}-{index:05}"), Some(project)))
+        })
+        .chain([
+            ("ranged-00000".to_string(), Some("ranged")),
+            ("unscoped-00000".to_string(), None),
+        ])
+        .collect();
+    let insert = |envelope: &mut kernel::Envelope<'_>, object: &str, scope_id: Option<&str>| {
+        envelope.insert_decision(DecisionSpec {
+            decision_id: format!("decision-{object}"),
+            object_id: object.to_string(),
+            domain_id: "domain".to_string(),
+            proposition_id: None,
+            scope_id: scope_id.map(str::to_string),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "architecture".to_string(),
+            payload: DecisionPayload {
+                summary: object.to_string(),
+                rationale: object.to_string(),
+            },
+            source_kind: "fixture".to_string(),
+            source_id: object.to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        envelope.record_admission(AdmissionRequest {
+            candidate_id: None,
+            subject_object_id: Some(object.to_string()),
+            source_class: Some(SourceClass::TrustedLocalCode),
+            taint_class: Some(TaintClass::CurrentCode),
+            event: AdmissionEvent {
+                kind: EventKind::Other,
+                trigger_object_id: None,
+                approval_object_id: None,
+                evidence_id: None,
+                reason: "fixture".to_string(),
+            },
+        })?;
+        Ok::<String, KernelError>(String::new())
+    };
+    for (commit, rows) in objects.chunks(1024).enumerate() {
+        store
+            .commit(intent(&format!("rows-{commit}"), '1'), |envelope| {
+                for (object, scope_id) in rows {
+                    insert(envelope, object, *scope_id)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    let read = |value: &str| -> Vec<String> {
+        store
+            .visible_domain_decisions_as_of_in_scope(
+                Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                "domain",
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value,
+                }),
+            )
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.object.object_id)
+            .collect()
+    };
+    let of = |project: &str, rows: usize| -> Vec<String> {
+        (0..rows)
+            .map(|index| format!("{project}-{index:05}"))
+            .collect()
+    };
+    // The domain holds its own object, three scopes and 16,386 decisions. 8,194 decisions can match `large`,
+    // its own and the ranged one: twice that is 16,388, within the domain's 16,390 objects.
+    let mut large = of("large", ROWS);
+    large.push("ranged-00000".to_string());
+    assert_eq!(read("large"), large);
+    // 8,192 can match `other`, also at most half. Six more decisions of `other` make them 8,198 of 16,396
+    // objects, half exactly, and the commits are still listed; a seventh passes half, and the read goes through
+    // the domain's index, which keeps the decision with no scope.
+    let mut other = of("other", ROWS - 2);
+    other.push("ranged-00000".to_string());
+    assert_eq!(read("other"), other);
+    let add = |index: usize| {
+        store
+            .commit(intent(&format!("other-{index}"), '1'), |envelope| {
+                insert(envelope, &format!("other-{index:05}"), Some("other"))
+            })
+            .unwrap();
+    };
+    (ROWS - 2..ROWS + 4).for_each(add);
+    other = of("other", ROWS + 4);
+    other.push("ranged-00000".to_string());
+    assert_eq!(read("other"), other);
+    add(ROWS + 4);
+    other = of("other", ROWS + 5);
+    other.extend(["ranged-00000".to_string(), "unscoped-00000".to_string()]);
+    assert_eq!(read("other"), other);
+}
+
 #[test]
 fn insert_scope_refuses_terms_the_scope_algebra_cannot_canonicalize() {
     use kernel::CanonicalScope;
