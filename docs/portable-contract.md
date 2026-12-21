@@ -34,7 +34,9 @@ Framing:
   before it, a carriage return among it, is JSON's own and is allowed. A last line with no line feed is served
   when the input ends.
 - The gateway writes answers alone on standard output and its log on standard error. It exits at the end of
-  its input. A provider writes no daemon key, handle, query, memory text or workspace id to its diagnostics.
+  its input. A provider writes no daemon key, handle, query, memory text or workspace id to its diagnostics. A
+  program other than a host, such as a client's test driver, may stand at a gateway's pipes in the host's place,
+  where it starts the gateway and keeps the host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
   relies on no order between answers.
 - A request line and an answer line each hold at most 16 MiB: 16,777,216 bytes, counting the line feed, so at most
@@ -667,6 +669,8 @@ A client keeps these rules whatever the provider does:
   pending Bind returns the client's own outcome that the gateway gave no answer, since none of Bind's seven refusal
   words says so. It reports the end once, starts a new gateway and sends a new Bind. The old handle is gone with
   the old process.
+- It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
+  and exits; a gateway whose later answer's write fails ends there.
 
 ## Evolution
 

@@ -9,6 +9,7 @@
 //! daemon key or any other authority beyond what the request itself holds.
 
 use std::fmt;
+use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindRequest, FindAnswer, FindRequest, Label, MAX_DIRECTORY_BYTES, MemoryContent,
@@ -80,6 +81,13 @@ pub trait Provider {
     /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
     /// and no close ended.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
+
+    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
+    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
+    /// resends.
+    fn bind_wait(&self) -> Duration {
+        Duration::from_secs(120)
+    }
 }
 
 /// What `open` tells the suite about the store it opened.

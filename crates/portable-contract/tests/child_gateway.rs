@@ -8,7 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindReply, BindRequest, Client, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
+    BindReply, BindRequest, Candidate, Client, FindRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Reply,
 };
 
 fn read_request(deadline_ms: u32) -> ReadRequest {
@@ -135,4 +136,130 @@ fn dropping_the_client_stops_the_child() {
     drop(client);
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(ends(&pid), "the drop stopped the child");
+}
+
+/// A child that leaves at the end of its input reports its own exit status through the close, which a close that
+/// killed it at once, or one that left its input open, would not report; the close returns when the child has left,
+/// inside its wait, which a close that slept its wait out before it looked would not.
+#[test]
+fn closing_the_client_ends_the_child_s_input_and_reports_its_exit() {
+    let script = r##"IFS= read -r line
+id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+printf '{"request_id":"%s","outcome":"missing"}\n' "$id"
+while IFS= read -r line; do :; done
+exit 7
+"##;
+    let mut client = Client::spawn(Command::new("sh").args(["-c", script])).unwrap();
+    assert_eq!(
+        outcome(client.read(read_request(5000))),
+        ReadOutcome::Missing
+    );
+    let (started, wait) = (Instant::now(), Duration::from_secs(10));
+    let status = client.close(wait);
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
+    assert!(started.elapsed() < wait);
+}
+
+/// A child that outlives its input is killed and reaped at the wait's end, where a close with no bound would hold
+/// its caller, and the close reports no status.
+#[test]
+fn closing_the_client_kills_a_child_that_outlives_its_input_at_the_wait_s_end() {
+    let (client, pid) = gateway("exec sleep 30");
+    assert!(runs(&pid));
+    let started = Instant::now();
+    assert_eq!(client.close(Duration::from_millis(100)), None);
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_millis(100) && took < Duration::from_secs(2),
+        "{took:?}"
+    );
+    assert!(ends(&pid), "the close stopped the child");
+}
+
+/// A client over two pipes closes its writer, so the far end reads the end of its input, and reports no status.
+#[test]
+fn closing_a_client_over_two_pipes_closes_its_writer() {
+    let (requests, written) = pipe().unwrap();
+    let (answers, _answered) = pipe().unwrap();
+    let client = Client::new(BufReader::new(answers), written).unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut rest = Vec::new();
+        let _ = sender.send(std::io::Read::read_to_end(&mut { requests }, &mut rest).map(|_| rest));
+    });
+    assert_eq!(client.close(Duration::from_secs(10)), None);
+    let read = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the far end reads the end of its input");
+    assert_eq!(read.unwrap(), Vec::<u8>::new(), "no line is written");
+}
+
+#[test]
+fn closing_the_client_ends_the_input_behind_a_writer_that_waits_on_an_unread_answer() {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let name = format!(
+        "child-gateway-{}-{}",
+        std::process::id(),
+        stamp.unwrap().as_nanos()
+    );
+    let dir = std::env::temp_dir().join(name);
+    std::fs::create_dir(&dir).unwrap();
+    let (marker, ready) = (dir.join("go"), dir.join("ready"));
+    let script = r#"while [ ! -e "$0" ]; do sleep 0.01; done
+printf '{}\n'
+head -c 300000 /dev/zero | tr '\0' x; printf '\n'
+: > "$1"
+while IFS= read -r line; do :; done
+exit 7
+"#;
+    let mut command = Command::new("sh");
+    command.args(["-c", script]).arg(&marker).arg(&ready);
+    let mut client = Client::spawn(&mut command).unwrap();
+    let candidate = |number: u64| Candidate {
+        source: "memory".to_owned(),
+        key: format!("k-{number}"),
+        revision: number,
+        fields: vec!["x".repeat(4000)],
+    };
+    let find = FindRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        query: "x".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 5,
+        deadline_ms: 1,
+        candidates: Some((0..32).map(candidate).collect()),
+    };
+    assert_eq!(client.find(find), Reply::Unavailable);
+    std::fs::write(&marker, b"").unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while !ready.exists() && Instant::now() < until {
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert!(ready.exists(), "the child wrote its two lines");
+    let status = client.close(Duration::from_secs(5));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
+}
+
+#[test]
+fn closing_the_client_with_no_bound_on_its_wait_reports_the_child_s_exit() {
+    let script = "while IFS= read -r line; do :; done\nsleep 1\nexit 7\n";
+    let client = Client::spawn(Command::new("sh").args(["-c", script])).unwrap();
+    let status = client.close(Duration::MAX);
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
+}
+
+#[test]
+fn closing_a_client_whose_gateway_had_ended_reports_no_status() {
+    let (mut client, pid) = gateway("exec sleep 30");
+    assert_eq!(
+        client.bind(bind_request(), Duration::from_millis(50)),
+        BindReply::NoAnswer
+    );
+    assert!(client.take_end());
+    let started = Instant::now();
+    assert_eq!(client.close(Duration::from_secs(10)), None);
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(ends(&pid), "the end stopped the child");
 }
