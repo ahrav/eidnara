@@ -596,7 +596,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 
 | Word | Where | What the caller does |
 | --- | --- | --- |
-| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider read the request's line: a matching record that expired between that instant and the answer may be a result, and one that expired before it is no match. |
+| `complete` | Find source report | The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there. Each holds of the state the provider searched, with the expiry rule read at the instant the provider read the request's line: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match. |
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
@@ -811,7 +811,7 @@ Release 1 pins one build of this product. That build's gateway serves:
   result at all. A query that is a record's key finds the record only where the record's text holds it; the way
   from a key to its record is Read;
 - a scan that reads the visible records newest first, page by page, and stops at its scan bound. It reads no
-  further page once it holds `limit` records that each match every term of the query and the last record of the
+  further page once it holds `limit` records that each match every term of the query and the last row of the
   page it read is of an older commit than each of them; where its scan bound stops it inside a page, the record
   it compares is the first one the bound leaves unranked. No record it has not ranked can then change the ranked
   cut, so it vouches for that cut under the coverage rule, also where records lie past its scan bound, and it
@@ -850,26 +850,28 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a gateway that exits once its daemon is lost during a Find or a Read, after it answers that request as a lost
   store answers, so the client starts a new gateway;
 - five connections for all of the daemon's clients together. A bound gateway holds one for its binding's life,
-  and a seeding run holds one while it runs. The host's own `stop` and `restart` and an integration's `start` each
-  connect to the daemon as well, so a host that stops its daemon by command keeps one connection free for that and
-  binds at most four gateways at a time. `restart` of a running daemon connects twice in a row, the second time
-  right behind the close of the first, which the daemon may not have released by then, so a host that restarts its
-  daemon by command keeps two connections free for that, ending gateways first until two are;
+  and a seeding run holds one while it runs. The host's own `stop` and `restart` and a `start` at a running daemon,
+  whoever runs it, each connect to the daemon as well, so a host that stops its daemon by command keeps one
+  connection free for that and binds at most four gateways at a time. `restart` of a running daemon connects twice
+  in a row, the second time right behind the close of the first, which the daemon may not have released by then, so
+  a host that restarts its daemon by command keeps two connections free for that, ending gateways first until two
+  are;
 - a Bind that answers `daemon_busy` where every connect it started inside a window was busy: a connect that a
   running daemon answers with no connection, in release 1 as a rule because every connection is in use or the rings
   of one just closed are not yet released, and a connect whose own process fails to set up the connection behind
-  the daemon's grant (an event descriptor, the bridge thread, the ring's attach), since the internal client gives
-  both one code. The gateway starts a busy connect again after a pause of 5 ms while 60 ms have not passed since
-  its first attempt started; an attempt that fails otherwise answers `daemon_unreachable` at once, and an attempt
-  that started inside the window and is given a connection goes on to the route's open, also where it ends behind
-  the window. The window is set by measurement: in 1,800 rounds on a release build, each a Bind sent at
+  the daemon's grant (for example an event descriptor, the bridge thread or the ring's attach), since the internal
+  client gives both one code. The gateway starts a busy connect again after a pause of 5 ms while 60 ms have not
+  passed since its first attempt started; an attempt that fails otherwise answers `daemon_unreachable` at once, and
+  an attempt that started inside the window and is given a connection goes on to the route's open, also where it
+  ends behind the window. The window is set by measurement: in 1,800 rounds on a release build, each a Bind sent at
   another gateway's close with the daemon at its bound, the Bind was bound at most 14.0 ms after the close began,
   and the window is four times that, rounded up to a multiple of 10 ms. A Bind sent right after another gateway's
   close is bound where the daemon releases the closed connection in time for an attempt that starts inside the
   window and no other client takes it first, as in that measurement; where the release comes later, the Bind
   answers `daemon_busy`. The window bounds when an attempt starts, and an attempt that starts inside it runs to its
   own answer, which the internal client bounds at 2 s for a connect: `daemon_busy` comes later than the window by
-  at most that attempt; a bound answer by at most that attempt, the opening of the route, which the internal client
+  at most that attempt; a bound answer, and a `directory_unresolved` or `reserved_path_present` refusal of the
+  identity's second resolution, by at most that attempt, the opening of the route, which the internal client
   bounds at 30 s, and the identity's second resolution; and `daemon_unreachable` for a route the daemon did not
   open by at most that attempt, the opening of the route and the client's close, which the internal client bounds
   at 5 s. The window starts at the first attempt, behind the gateway's first resolution of the identity, so a host
