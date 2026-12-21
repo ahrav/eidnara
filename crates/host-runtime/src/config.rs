@@ -33,7 +33,8 @@ pub(crate) const TERMINAL_FRAME_BYTES: u64 = 25_426;
 /// Private encoding bytes reserved per connection for terminal and rejection bodies: one slice
 /// per credit plus one for the pre-admission rejection path. These bytes are charged from their
 /// own budget, never from the ordinary egress floor, so a saturated egress pool cannot starve an
-/// error terminal.
+/// error terminal. The `host.shutdown` success response (42 bytes) is charged to the same budget
+/// and has no slice of its own in this sizing.
 pub(crate) const TERMINAL_RESERVED_BYTES_PER_CONNECTION: u64 =
     (TERMINAL_CREDITS_PER_CONNECTION as u64 + 1) * TERMINAL_FRAME_BYTES;
 
@@ -241,7 +242,10 @@ pub struct HostTiming {
     pub frame_deadline: Duration,
     /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
     /// full, of any charge) has stood this long while a charge of another connection waits on the
-    /// shared egress budget is retired as its holder (protocol §7.6).
+    /// shared egress budget is retired as its holder (protocol §7.6). Under such a wait this, and
+    /// not `frame_deadline`, is the time a peer has to take a frame, so it stays above the time a
+    /// supported client needs for one largest frame. A value at or above `frame_deadline` has no
+    /// effect: the frame deadline retires the writer first.
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.

@@ -164,8 +164,8 @@ fn error_body_len(code: &str, message: &str, retry_after_ms: Option<u64>) -> usi
 }
 
 /// The caller must acquire egress capacity before building an error terminal body.
-/// `charge_frame_or_cancel` charges `bytes` or cancels the generation. It is the one place a
-/// frame's charge waits, and the wait is recorded under the generation's writer.
+/// `charge_frame_or_cancel` charges `bytes` or cancels the generation. It is the one place the
+/// charge of a frame the host sends waits, and the wait is recorded under the generation's writer.
 ///
 /// `None` means cancellation won or egress admission exceeded the writer deadline.
 ///

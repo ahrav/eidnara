@@ -482,6 +482,7 @@ impl RingTransport {
             .store(true, Ordering::Release);
     }
 
+    /// [`Self::prepare_held`] with no stall rule.
     #[cfg(test)]
     pub(crate) fn prepare(
         &self,
@@ -492,8 +493,9 @@ impl RingTransport {
         self.prepare_held(ingress, queue_frames, frame_deadline, None)
     }
 
-    /// [`Self::prepare`] with the writer under `held`, the rule that retires a holder of the
-    /// shared egress budget.
+    /// Prepares one connection's rings and starts its endpoint. With `held` the writer runs under
+    /// the rule that retires a holder of the shared egress budget; `None` leaves the frame
+    /// deadline as the only bound on a writer whose peer does not read.
     pub(crate) fn prepare_held(
         &self,
         ingress: ByteBudget,
@@ -1298,8 +1300,8 @@ struct StallWatch {
 const HELD_EGRESS: &str = "shared-memory peer held the egress budget unread";
 
 impl StallWatch {
-    /// Whether the frame admitted at `oldest` has stood for the bound while another connection's
-    /// charge waits.
+    /// Whether the frame that entered the pending set at `oldest` has stood for the bound while
+    /// another connection's charge waits.
     fn due(&self, oldest: Option<StdInstant>) -> bool {
         oldest.is_some_and(|oldest| oldest.elapsed() >= self.bound)
             && self.egress.waits_beside(self.writer)
@@ -1315,9 +1317,9 @@ fn holding_since(held: Option<&StallWatch>, publisher: &Publisher) -> Option<Std
     held.and_then(|held| publisher.oldest_drawing_on(&held.egress))
 }
 
-/// Resolves once [`StallWatch::due`] holds: at the bound of the frame admitted at `oldest` while
-/// another connection's charge waits, or when such a wait begins later. Pending without a watch or
-/// a frame.
+/// Resolves once [`StallWatch::due`] holds: at the bound of the frame that entered the pending set
+/// at `oldest` while another connection's charge waits, or when such a wait begins later. Pending
+/// without a watch or a frame.
 async fn held_beside_waiters(held: Option<&mut StallWatch>, oldest: Option<StdInstant>) {
     let (Some(held), Some(oldest)) = (held, oldest) else {
         return std::future::pending().await;
