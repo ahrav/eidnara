@@ -786,7 +786,7 @@ fn production_closures_from_environment_materialize() {
     let pi = store
         .materialize(
             &ClosureCandidate {
-                manifest: read_manifest("pi-linux-x64-node-24.18.0.json"),
+                manifest: read_manifest("pi-linux-x64-node-24.24.0.json"),
                 source_roots: BTreeMap::from([
                     ("pi-install".to_owned(), pi_install),
                     ("runtime".to_owned(), pi_runtime),
@@ -804,7 +804,7 @@ fn production_closures_from_environment_materialize() {
     assert_eq!(pi.manifest().nodes.len(), 5_906);
     assert_eq!(
         pi.digest(),
-        "c9cfb8a0371f04dddc73f6becdb96629a9fefc226e5b88dd9778658da9cca3ca"
+        "f428b919623a18039ece6ad092cab84aba0a12e082008e9c6ed2076de0aa1d73"
     );
     // File presence does not prove Node's runtime graph. Nested package.json
     // files select CJS/ESM semantics even when every JavaScript file is present.

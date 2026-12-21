@@ -393,7 +393,9 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 /// commit, within a payload budget that ends each chunk, and at a snapshot before the row's retirement. It
 /// serves the rows of those scopes alone, from their commits. A chunk of fewer rows than those, and a scope
 /// whose rows outnumber the rest of the store, are read by the walk, which serves every row the full read
-/// keeps. The expected rows are listed by hand from the commits below.
+/// keeps. The read of one domain's decisions under a term serves the rows of the full read under that term
+/// that are decisions of the domain, whether it reaches them by the commits of the decisions the scope
+/// prefilter can keep or through the domain's index. The expected rows are listed by hand from the commits below.
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
@@ -904,6 +906,27 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     assert_eq!(continued(3, None), (false, owned(&walked[1..4])));
     assert_eq!(continued(3, Some(true)), (true, owned(&by_commits[1..4])));
 
+    // A commit's retired rows stand apart from its live ones in the statement's order: at the snapshot before
+    // `d-one-1` is retired, the walk still serves it ahead of `d-two-1`, the live row of the same commit.
+    let oldest: Vec<String> = store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            before_retirement,
+            None,
+            usize::MAX,
+            u64::MAX,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|entry| entry.row.object.object_id)
+        .filter(|id| id == "d-one-1" || id == "d-two-1")
+        .collect();
+    assert_eq!(oldest, ["d-one-1", "d-two-1"]);
+
     // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
     // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
     let changed = Connection::open(directory.path().join("kernel.sqlite"))
@@ -929,6 +952,148 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .is_err()
     );
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
+
+    // The read of one domain's decisions under a term serves the rows of the full read under that term that
+    // are decisions of the domain, whichever way it reaches them. One more commit holds a decision of `one` in
+    // `domain`, and in a second domain one of `one`, one of another project, two with no scope and one whose
+    // scope has no project term.
+    store
+        .commit(intent("elsewhere", '1'), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "elsewhere".to_string(),
+                object_id: "elsewhere-object".to_string(),
+                name: "elsewhere".to_string(),
+                source_id: "elsewhere".to_string(),
+                ..domain()
+            })?;
+            envelope.insert_scope(scope_with("solo", exact("project", "solo")))?;
+            for (object, scope_id) in [
+                ("d-one-4", Some("one")),
+                ("e-one-1", Some("one")),
+                ("e-none-1", None),
+                ("e-solo-1", Some("solo")),
+                ("e-none-2", None),
+                ("e-branch-1", Some("branch")),
+            ] {
+                let mut spec = decision(object, scope_id);
+                if object.starts_with("e-") {
+                    spec.domain_id = "elsewhere".to_string();
+                }
+                envelope.insert_decision(spec)?;
+                envelope.record_admission(admitted(object))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let newest = store.tip().unwrap();
+    let domain_read = |requested: i64, domain_id: &str, value: &str| -> Vec<String> {
+        let term = Some(ScopeTermFilter {
+            dimension: Dimension::Project,
+            value,
+        });
+        let visible = store
+            .visible_domain_decisions_as_of_in_scope(
+                Surface::ExplicitSearch,
+                requested,
+                domain_id,
+                term,
+            )
+            .unwrap();
+        // The same rows, whole, as the full read under the term keeps for the domain.
+        let full: Vec<VisibleRow> = store
+            .visible_as_of_in_scope(Surface::ExplicitSearch, requested, None, term)
+            .unwrap()
+            .rows
+            .into_iter()
+            .filter(|row| row.object.object_kind == "decision" && row.object.domain_id == domain_id)
+            .collect();
+        assert_eq!(visible.rows, full, "{domain_id} under {value}");
+        ids(&visible.rows)
+    };
+    // Eight stored decisions can match `one` and six name no scope or a scope with no project term, of the 63
+    // objects in `domain`: the read lists their commits. It serves no observation and not `e-one-1`, which
+    // shares the newest commit and the scope and is of another domain.
+    assert_eq!(
+        domain_read(newest, "domain", "one"),
+        [
+            "d-branch-1",
+            "d-either-1",
+            "d-none-1",
+            "d-none-2",
+            "d-one-2",
+            "d-one-3",
+            "d-one-4",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    // At the snapshot before its retirement `d-one-1` is served, and the newest commit's row is not.
+    assert_eq!(
+        domain_read(before_retirement, "domain", "one"),
+        [
+            "d-branch-1",
+            "d-either-1",
+            "d-none-1",
+            "d-none-2",
+            "d-one-1",
+            "d-one-2",
+            "d-one-3",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    assert_eq!(
+        domain_read(newest, "domain", "two"),
+        [
+            "d-branch-1",
+            "d-none-1",
+            "d-none-2",
+            "d-ranged-1",
+            "d-redacted-1",
+            "d-two-1",
+            "d-two-2",
+            "d-two-3"
+        ]
+    );
+    // The decisions `filler` keeps are more than half the domain's objects, so its read goes through the
+    // domain's index.
+    let mut through_index: Vec<String> = (0..2)
+        .flat_map(|commit| (0..20).map(move |index| format!("d-filler-{commit}-{index}")))
+        .chain(
+            [
+                "d-branch-1",
+                "d-none-1",
+                "d-none-2",
+                "d-ranged-1",
+                "d-redacted-1",
+            ]
+            .map(str::to_string),
+        )
+        .collect();
+    through_index.sort();
+    assert_eq!(domain_read(newest, "domain", "filler"), through_index);
+    assert_eq!(
+        domain_read(newest, "elsewhere", "one"),
+        ["e-branch-1", "e-none-1", "e-none-2", "e-one-1"]
+    );
+    assert_eq!(
+        domain_read(newest, "elsewhere", "solo"),
+        ["e-branch-1", "e-none-1", "e-none-2", "e-solo-1"]
+    );
+    // More scopes can match `one` than a read lists, its four and 509 more: a chunk of the nine stored rows that
+    // name one is read by their commits as before, each chunk of the read, and not by the walk, which would
+    // serve the rows of no scope and fail on `d-none-2`.
+    Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF;
+             WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<509)
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT 'more-'||n,0,'project','exact','one' FROM numbered",
+        )
+        .unwrap();
+    assert_eq!(ids(&read(tip, "one", 9)), by_commits);
+    assert_eq!(read_within(tip, "one", 9, 1).1, 4);
 }
 
 /// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set
@@ -1104,6 +1269,654 @@ fn the_read_by_commits_takes_both_bounds_of_its_rule_inclusively() {
     // The extra observation makes `MAX(rowid) - count < count` while `min_rows == count`.
     observe(others);
     assert!(!by_commits(others + 1));
+}
+
+/// Inserts a decision of `domain` under `scope_id` and admits it, inside `envelope`.
+fn insert_admitted_decision(
+    envelope: &mut kernel::Envelope<'_>,
+    object: &str,
+    scope_id: Option<&str>,
+) -> Result<String, KernelError> {
+    insert_admitted_decision_in(envelope, object, scope_id, "domain", false)
+}
+
+/// Admits `object` of `domain_id` as trusted local code: with `observed`, as code the host observed, which reaches
+/// verified maturity and is served on every surface; otherwise as an event explicit search alone serves.
+fn admit(
+    envelope: &mut kernel::Envelope<'_>,
+    object: &str,
+    domain_id: &str,
+    observed: bool,
+    evidence_id: Option<String>,
+) -> Result<(), KernelError> {
+    use kernel::{AdmissionEvent, AdmissionRequest, EventKind, SourceClass, TaintClass};
+
+    let trigger = format!("observation-{object}");
+    if observed {
+        envelope.insert_admission_observation_for_test(
+            &trigger,
+            "code_present",
+            domain_id,
+            "fixture",
+            object,
+            1,
+        )?;
+    }
+    envelope.record_admission(AdmissionRequest {
+        candidate_id: None,
+        subject_object_id: Some(object.to_string()),
+        source_class: Some(SourceClass::TrustedLocalCode),
+        taint_class: Some(TaintClass::CurrentCode),
+        event: AdmissionEvent {
+            kind: if observed {
+                EventKind::CodeObserved
+            } else {
+                EventKind::Other
+            },
+            trigger_object_id: observed.then_some(trigger),
+            approval_object_id: None,
+            evidence_id,
+            reason: "fixture".to_string(),
+        },
+    })?;
+    Ok(())
+}
+
+/// Inserts a decision of `domain_id` under `scope_id` and admits it as [`admit`] does, inside `envelope`.
+fn insert_admitted_decision_in(
+    envelope: &mut kernel::Envelope<'_>,
+    object: &str,
+    scope_id: Option<&str>,
+    domain_id: &str,
+    observed: bool,
+) -> Result<String, KernelError> {
+    use kernel::{DecisionPayload, DecisionSpec};
+
+    envelope.insert_decision(DecisionSpec {
+        decision_id: format!("decision-{object}"),
+        object_id: object.to_string(),
+        domain_id: domain_id.to_string(),
+        proposition_id: None,
+        scope_id: scope_id.map(str::to_string),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "architecture".to_string(),
+        payload: DecisionPayload {
+            summary: object.to_string(),
+            rationale: object.to_string(),
+        },
+        source_kind: "fixture".to_string(),
+        source_id: object.to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    })?;
+    admit(envelope, object, domain_id, observed, None)?;
+    Ok(String::new())
+}
+
+/// Ingests an artifact registered as a decision of `domain_id`, a registry object of kind `decision` with no row
+/// of `decisions`, and admits it as [`admit`] does.
+fn ingest_decision_kind_artifact(
+    store: &KernelStore,
+    object: &str,
+    domain_id: &str,
+    observed: bool,
+) {
+    use sha2::{Digest, Sha256};
+
+    let payload = format!("an artifact registered as the decision {object}").into_bytes();
+    let mut ingest = intent(&format!("ingest-{object}"), '1');
+    ingest.request_digest = format!("{:x}", Sha256::digest(&payload));
+    let evidence_id = store
+        .ingest_artifact(kernel::ArtifactIngestRequest {
+            intent: ingest,
+            payload,
+            evidence_id: format!("evidence-{object}"),
+            object_id: object.to_string(),
+            object_kind: "decision".to_string(),
+            domain_id: domain_id.to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: object.to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: kernel::ProviderEgress::RemoteAllowed,
+            provenance: Some(kernel::RepositoryProvenance {
+                repository_id: "repo".to_string(),
+                revision: "abc123".to_string(),
+            }),
+        })
+        .unwrap()
+        .evidence_id;
+    store
+        .commit(intent(&format!("admit-{object}"), '1'), |envelope| {
+            admit(
+                envelope,
+                object,
+                domain_id,
+                observed,
+                Some(evidence_id.clone()),
+            )?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// A scope with one exact project term.
+fn project_scope(scope_id: &str, project: &str) -> ScopeSpec {
+    ScopeSpec {
+        scope_id: scope_id.to_string(),
+        object_id: format!("scope-object-{scope_id}"),
+        source_id: format!("scope-{scope_id}"),
+        terms: vec![ScopeTermSpec {
+            dimension: "project".to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some(project.to_string()),
+            ..ScopeTermSpec::default()
+        }],
+        ..scope(1)
+    }
+}
+
+/// Both domain reads of `domain_id` under the project term `value`, which must agree: the ids they serve, or
+/// the error.
+fn domain_reads(
+    store: &KernelStore,
+    domain_id: &str,
+    value: &str,
+) -> Result<Vec<String>, KernelError> {
+    use kernel::{Dimension, ScopeTermFilter, Surface};
+
+    let term = Some(ScopeTermFilter {
+        dimension: Dimension::Project,
+        value,
+    });
+    let tip = store.tip().unwrap();
+    let ids = |visible: kernel::VisibleAsOf| -> Vec<String> {
+        assert_eq!((visible.known_as_of, visible.tip), (tip, tip));
+        visible
+            .rows
+            .into_iter()
+            .map(|row| row.object.object_id)
+            .collect()
+    };
+    let plain = store
+        .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, domain_id, term)
+        .map(ids);
+    let budgeted = store
+        .visible_domain_decisions_as_of_in_scope_within_budget(
+            Surface::ExplicitSearch,
+            tip,
+            domain_id,
+            term,
+            &kernel::applicability::EvalBudget::unbounded(),
+        )
+        .map(ids);
+    assert_eq!(
+        plain.as_ref().map_err(|error| format!("{error:?}")),
+        budgeted.as_ref().map_err(|error| format!("{error:?}")),
+    );
+    plain
+}
+
+/// A project set that is no JSON, in a scope no decision of the read names, fails a domain read only where a
+/// decision of the domain reaches its scope test, as before the read listed the matching scopes ahead of its
+/// statement: a domain with no decision is served empty, and a domain with a decision fails. A listing that
+/// failed the read at once would fail the empty domain too.
+#[test]
+fn a_stored_set_that_is_no_json_fails_a_domain_read_only_where_a_decision_reaches_it() {
+    use kernel::{Dimension, ScopeTermFilter, Surface};
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let mut set_scope = project_scope("set", "unused");
+    set_scope.terms[0] = ScopeTermSpec {
+        dimension: "project".to_string(),
+        operator: "set".to_string(),
+        set_values: Some(vec!["first".to_string(), "second".to_string()]),
+        ..ScopeTermSpec::default()
+    };
+    store
+        .commit(intent("rows", '1'), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "empty".to_string(),
+                object_id: "empty-object".to_string(),
+                name: "empty".to_string(),
+                source_id: "empty".to_string(),
+                ..domain()
+            })?;
+            envelope.insert_scope(project_scope("plain", "eidnara"))?;
+            envelope.insert_scope(set_scope)?;
+            insert_admitted_decision(envelope, "d-plain", Some("plain"))
+        })
+        .unwrap();
+    assert_eq!(
+        domain_reads(&store, "domain", "eidnara").unwrap(),
+        ["d-plain"]
+    );
+    assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
+    // A set that is no JSON text, then one in SQLite's binary JSON nested 200,000 arrays deep, which SQLite
+    // would render with no depth limit, and past the stack, if a statement passed it the stored bytes as they
+    // are. Both answer a plain error wherever a read evaluates the set: the domain read's listing, which leaves
+    // the read to the domain's index, the page read's listing, and the walk's own scan of the terms.
+    for stored in [b"not json".to_vec(), nested_binary_set(200_000)] {
+        let changed = Connection::open(directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .execute(
+                "UPDATE scope_term SET set_values=?1 WHERE scope_id='set'",
+                [&stored],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(domain_reads(&store, "empty", "eidnara").unwrap().is_empty());
+        assert!(domain_reads(&store, "domain", "eidnara").is_err());
+        let tip = store.tip().unwrap();
+        let term = Some(ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "eidnara",
+        });
+        // A first chunk lists the scopes for its rule; a continuation is told its form, the walk or the commits.
+        for scope_commits in [None, Some(false), Some(true)] {
+            let chunk = store.visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                scope_commits.map(|_| kernel::ServingPosition {
+                    created_commit_seq: tip,
+                    object_id: "",
+                }),
+                8193,
+                u64::MAX,
+                term,
+                scope_commits,
+                None,
+            );
+            assert!(chunk.is_err(), "{scope_commits:?}");
+        }
+        let full = store.visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, term);
+        assert!(full.is_err());
+    }
+}
+
+/// A stored set in SQLite's binary JSON: `depth` arrays, each the only element of the one around it. An element
+/// is a header, whose low four bits give its type (11, an array) and whose high four bits give its payload size
+/// or say how many bytes after the header give it, followed by the payload.
+fn nested_binary_set(depth: usize) -> Vec<u8> {
+    // Built from the innermost array outwards, each byte ahead of the bytes before it.
+    let mut reversed = vec![0x0b];
+    for _ in 1..depth {
+        let size = u32::try_from(reversed.len()).unwrap();
+        match size {
+            0..=11 => reversed.push((size as u8) << 4 | 0x0b),
+            12..=0xff => reversed.extend([size as u8, 0xcb]),
+            0x100..=0xffff => reversed.extend([size as u8, (size >> 8) as u8, 0xdb]),
+            _ => {
+                reversed.extend(size.to_le_bytes());
+                reversed.push(0xeb);
+            }
+        }
+    }
+    reversed.reverse();
+    reversed
+}
+
+/// A stored scope id that is no UTF-8, of a matching scope whose one decision no surface serves, leaves the
+/// reads by a scope's commits served, and the list of the matching scopes carries the id in the bytes SQLite
+/// stores: the page rule counts that scope's stored decision. A list decoded as text on its way would fail
+/// every such read of the project, and a list that replaced the bytes it could not decode would lose the
+/// scope: the rule would count one stored row where the store holds two, and read a chunk of one by commits.
+#[test]
+fn a_matching_scope_id_that_is_no_utf8_keeps_its_bytes_and_leaves_the_scoped_reads_served() {
+    use kernel::{Dimension, ScopeTermFilter, Surface};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("rows", '1'), |envelope| {
+            envelope.insert_scope(project_scope("plain", "eidnara"))?;
+            insert_admitted_decision(envelope, "d-plain", Some("plain"))
+        })
+        .unwrap();
+    let connection = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    connection
+        .pragma_update(None, "foreign_keys", "OFF")
+        .unwrap();
+    let changed = connection
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             VALUES(CAST(x'6f727068616eff' AS TEXT),0,'project','exact','eidnara')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    // A decision of that scope with no admission: stored, so the rules count it, and served on no surface.
+    connection
+        .execute_batch(
+            "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                 source_revision,created_commit_seq,sensitivity_class)
+             VALUES('d-orphan','decision','domain','fixture','d-orphan',1,1,'normal');
+             INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,decision_payload,
+                 created_commit_seq,sensitivity_class)
+             VALUES('decision-d-orphan','d-orphan',CAST(x'6f727068616eff' AS TEXT),'architecture',
+                    x'7b7d',1,'normal');",
+        )
+        .unwrap();
+    drop(connection);
+    // The domain holds four objects and two stored decisions can match: both reads take the scope's commits.
+    assert_eq!(
+        domain_reads(&store, "domain", "eidnara").unwrap(),
+        ["d-plain"]
+    );
+    let chunk = |min_rows: usize| {
+        store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                None,
+                min_rows,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "eidnara",
+                }),
+                None,
+                None,
+            )
+            .unwrap()
+    };
+    // Two stored rows name a matching scope: a chunk of two is read by their commits, a chunk of one by the walk.
+    for (min_rows, scope_commits) in [(2, true), (1, false)] {
+        let chunk = chunk(min_rows);
+        assert_eq!(chunk.scope_commits, scope_commits, "{min_rows}");
+        assert_eq!(chunk.rows.len(), 1);
+        assert_eq!(chunk.rows[0].row.object.object_id, "d-plain");
+    }
+}
+
+/// A project term of the project's own scope that the statements cannot read as one (a dimension that is no
+/// UTF-8) leaves that scope with no term on the dimension, and the domain read keeps its decisions, as the full
+/// read does: a caller that looks the scope up then fails on it. A read by commits that listed the matching
+/// scopes alone would answer without the project's decisions.
+#[test]
+fn a_domain_read_keeps_the_decisions_of_a_scope_whose_project_term_is_unreadable() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    store
+        .commit(intent("rows", '1'), |envelope| {
+            envelope.insert_scope(project_scope("own", "eidnara"))?;
+            envelope.insert_scope(project_scope("alias", "eidnara"))?;
+            envelope.insert_scope(project_scope("other", "other"))?;
+            insert_admitted_decision(envelope, "d-own", Some("own"))?;
+            insert_admitted_decision(envelope, "d-alias", Some("alias"))?;
+            for index in 0..8 {
+                insert_admitted_decision(envelope, &format!("d-other-{index}"), Some("other"))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        domain_reads(&store, "domain", "eidnara").unwrap(),
+        ["d-alias", "d-own"]
+    );
+    let changed = Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE scope_term SET dimension=CAST(x'ff' AS TEXT) WHERE scope_id='own'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    // Two decisions the prefilter keeps, of 14 objects: the read lists their commits and serves both.
+    assert_eq!(
+        domain_reads(&store, "domain", "eidnara").unwrap(),
+        ["d-alias", "d-own"]
+    );
+}
+
+/// On generated stores the domain read under a term serves the rows of the full read under that term that are
+/// decisions of the domain, whole and in the same order, at the tip and at an earlier snapshot, on both surfaces
+/// and from both entries. The stores hold exact, set and range project terms, two scopes with no project term,
+/// decisions with no scope, artifacts registered as decisions (registry objects of kind `decision` with no row
+/// of `decisions`), two domains with decisions and one with none, retirements, corrections and a decision
+/// event. Half the rows are admitted as observed code, so both surfaces serve rows; the test prints how many
+/// served rows each surface compared and fails where a surface compared none. It counts the domain reads that
+/// took a scope's commits and those through the index, and fails where either way was never taken, or the
+/// commits never for the domain with no decision, which holds 64 scopes of another project to that end.
+#[test]
+fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
+    use kernel::{
+        DecisionEventPayload, DecisionEventSpec, Dimension, ScopeTermFilter, Surface, VisibleRow,
+    };
+
+    const SCOPES: [Option<&str>; 7] = [
+        Some("a"),
+        Some("b"),
+        Some("either"),
+        Some("ranged"),
+        Some("branch"),
+        Some("bare"),
+        None,
+    ];
+    const SURFACES: [Surface; 2] = [Surface::ExplicitSearch, Surface::AutoInject];
+    let mut compared = [0_usize; 2];
+    // The domain reads by a scope's commits, those through the index, and the first kind of the domain `empty`.
+    let mut ways = [0_usize; 3];
+    let mut differing: Vec<String> = Vec::new();
+    for seed in 0..10_u64 {
+        // A linear congruential generator: the stores differ by seed and repeat exactly.
+        let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(1);
+        let mut next = |bound: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % bound
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        seed_domain(&store);
+        store
+            .commit(intent("scopes", '1'), |envelope| {
+                for domain_id in ["second", "empty"] {
+                    envelope.insert_domain(DomainSpec {
+                        domain_id: domain_id.to_string(),
+                        object_id: format!("{domain_id}-object"),
+                        name: domain_id.to_string(),
+                        source_id: domain_id.to_string(),
+                        ..domain()
+                    })?;
+                }
+                envelope.insert_scope(project_scope("a", "a"))?;
+                envelope.insert_scope(project_scope("b", "b"))?;
+                let mut either = project_scope("either", "unused");
+                either.terms[0] = ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "set".to_string(),
+                    set_values: Some(vec!["a".to_string(), "c".to_string()]),
+                    ..ScopeTermSpec::default()
+                };
+                envelope.insert_scope(either)?;
+                let mut ranged = project_scope("ranged", "unused");
+                ranged.terms[0] = ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some("a".to_string()),
+                    range_end: Some("z".to_string()),
+                    ..ScopeTermSpec::default()
+                };
+                envelope.insert_scope(ranged)?;
+                let mut branch = project_scope("branch", "unused");
+                branch.terms[0].dimension = "branch".to_string();
+                envelope.insert_scope(branch)?;
+                let mut bare = project_scope("bare", "unused");
+                bare.terms[0].dimension = "region".to_string();
+                envelope.insert_scope(bare)?;
+                for spare in 0..64 {
+                    let spare = project_scope(&format!("spare-{spare}"), "unused");
+                    let domain_id = "empty".to_string();
+                    envelope.insert_scope(ScopeSpec { domain_id, ..spare })?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+        // Commits of one to four decisions; the weights make `b` the common scope, so reads of `a` and `c` list
+        // commits and reads of `b` go through the index.
+        let mut live: Vec<String> = Vec::new();
+        let mut earlier = store.tip().unwrap();
+        let commits = 12 + next(8);
+        for commit in 0..commits {
+            let rows: Vec<(String, Option<&str>, bool, &str, bool)> = (0..1 + next(4))
+                .map(|row| {
+                    let scope = if next(3) == 0 {
+                        SCOPES[next(7) as usize]
+                    } else {
+                        Some("b")
+                    };
+                    let domain_id = if next(3) == 0 { "second" } else { "domain" };
+                    (
+                        format!("d-{seed}-{commit}-{row}"),
+                        scope,
+                        next(4) == 0,
+                        domain_id,
+                        next(2) == 0,
+                    )
+                })
+                .collect();
+            store
+                .commit(intent(&format!("rows-{commit}"), '1'), |envelope| {
+                    for (object, scope_id, _, domain_id, observed) in &rows {
+                        insert_admitted_decision_in(
+                            envelope, object, *scope_id, domain_id, *observed,
+                        )?;
+                    }
+                    Ok(String::new())
+                })
+                .unwrap();
+            // A correction: in a later commit the decision is retired and a second one takes its place.
+            let corrected: Vec<&(String, Option<&str>, bool, &str, bool)> =
+                rows.iter().filter(|row| row.2).collect();
+            if !corrected.is_empty() {
+                store
+                    .commit(intent(&format!("corrections-{commit}"), '1'), |envelope| {
+                        for (object, scope_id, _, domain_id, observed) in &corrected {
+                            envelope.retire_decision(object)?;
+                            let moved = format!("{object}-second");
+                            insert_admitted_decision_in(
+                                envelope, &moved, *scope_id, domain_id, *observed,
+                            )?;
+                        }
+                        Ok(String::new())
+                    })
+                    .unwrap();
+            }
+            live.extend(rows.into_iter().map(|(object, _, second, _, _)| {
+                if second {
+                    format!("{object}-second")
+                } else {
+                    object
+                }
+            }));
+            // Two artifacts registered as decisions, each in a commit of its own: one before the earlier
+            // snapshot and one after it, in either domain.
+            if commit == commits / 3 || commit == commits - 2 {
+                let domain_id = if next(2) == 0 { "second" } else { "domain" };
+                let object = format!("artifact-{seed}-{commit}");
+                ingest_decision_kind_artifact(&store, &object, domain_id, next(2) == 0);
+            }
+            if commit == commits / 2 {
+                earlier = store.tip().unwrap();
+            }
+        }
+        // A retirement in a commit of its own, then one commit with a decision event and a later decision.
+        let retired = live.swap_remove(next(live.len() as u64) as usize);
+        let noted = live[next(live.len() as u64) as usize].clone();
+        store
+            .commit(intent("retire", '1'), |envelope| {
+                envelope.retire_decision(&retired)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        store
+            .commit(intent("event", '1'), |envelope| {
+                envelope.append_decision_event(
+                    &format!("decision-{noted}"),
+                    DecisionEventSpec {
+                        event_kind: "note".to_string(),
+                        payload: DecisionEventPayload {
+                            summary: "noted".to_string(),
+                        },
+                        evidence_id: None,
+                        recorded_at: 1,
+                    },
+                )?;
+                insert_admitted_decision(envelope, &format!("d-{seed}-last"), Some("a"))
+            })
+            .unwrap();
+        let tip = store.tip().unwrap();
+        let budget = kernel::applicability::EvalBudget::unbounded();
+        for requested in [earlier, tip] {
+            for (surface, compared) in SURFACES.into_iter().zip(&mut compared) {
+                for value in ["a", "b", "c", "none"] {
+                    let term = Some(ScopeTermFilter {
+                        dimension: Dimension::Project,
+                        value,
+                    });
+                    let full = store
+                        .visible_as_of_in_scope(surface, requested, None, term)
+                        .unwrap();
+                    for domain_id in ["domain", "second", "empty"] {
+                        let expected: Vec<&VisibleRow> = full
+                            .rows
+                            .iter()
+                            .filter(|row| {
+                                row.object.object_kind == "decision"
+                                    && row.object.domain_id == domain_id
+                            })
+                            .collect();
+                        let plain = store
+                            .visible_domain_decisions_as_of_in_scope(
+                                surface, requested, domain_id, term,
+                            )
+                            .unwrap();
+                        let budgeted = store
+                            .visible_domain_decisions_as_of_in_scope_within_budget(
+                                surface, requested, domain_id, term, &budget,
+                            )
+                            .unwrap();
+                        let by_commits = KernelStore::take_domain_reads_by_commits_for_test();
+                        ways[0] += by_commits;
+                        ways[1] += 2 - by_commits;
+                        ways[2] += if domain_id == "empty" { by_commits } else { 0 };
+                        *compared += expected.len();
+                        let ids = |rows: &[&VisibleRow]| -> Vec<String> {
+                            rows.iter()
+                                .map(|row| row.object.object_id.clone())
+                                .collect()
+                        };
+                        let served: Vec<&VisibleRow> = plain.rows.iter().collect();
+                        if served != expected || plain != budgeted {
+                            differing.push(format!(
+                                "seed {seed}, {domain_id} under {value} at {requested} of {tip} on \
+                                 {surface:?}: the domain read serves {:?}, the full read {:?}",
+                                ids(&served),
+                                ids(&expected)
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let differ = differing.len();
+    println!(
+        "served rows compared on {SURFACES:?}: {compared:?}; comparisons that differ: {differ}; domain \
+         reads by a scope's commits, through the index, and by commits of `empty`: {ways:?}"
+    );
+    assert!(differing.is_empty(), "{}", differing.join("\n"));
+    assert!(compared.iter().all(|rows| *rows > 0), "{compared:?}");
+    assert!(ways.iter().all(|reads| *reads > 0), "{ways:?}");
 }
 
 #[test]
