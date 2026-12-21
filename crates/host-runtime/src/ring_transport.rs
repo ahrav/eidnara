@@ -1298,7 +1298,8 @@ impl StallWatch {
     }
 }
 
-/// When the oldest of `publisher`'s unwritten frames that hold egress bytes was admitted (or, with
+/// When the oldest of `publisher`'s unwritten frames that hold egress bytes entered its pending set
+/// (or, with
 /// its pending set full, the oldest of any charge); `None` without a watch or such a frame. A
 /// frame charged to no budget or to the terminal reserve frees nothing for a waiter, so with room
 /// in the pending set it is never held against its writer.
@@ -1433,8 +1434,9 @@ impl Publisher {
         self.pending.len() < self.capacity
     }
 
-    /// When the oldest pending frame whose charge holds bytes of `budget` was admitted, by the
-    /// clock it carries: taking a frame does not start that clock again for the frames behind it.
+    /// When the oldest pending frame whose charge holds bytes of `budget` entered the pending set,
+    /// by the clock it carries: the peer's taking the head does not start that clock again for the
+    /// frames behind it.
     /// Pending frames stand in admission order, so the first that draws on `budget` is the oldest.
     /// A full publisher counts its oldest frame of any charge, since frames queued behind it can
     /// hold bytes of `budget` it cannot see.
@@ -2573,10 +2575,10 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
     }
 
-    /// A writer whose pending set is full of frames that hold no egress bytes, with an answer that
-    /// holds them queued behind, counts its oldest frame of any charge: the queued answer holds the
-    /// budget, so the writer retires at the bound while another connection waits. A rule that
-    /// aged only the pending frames that draw on egress keeps it to the frame deadline.
+    /// A writer whose pending set is full of frames that hold no egress bytes counts its oldest
+    /// frame of any charge, since answers queued behind it, as the one here, can hold the budget:
+    /// the writer retires at the bound while another connection waits. A rule that aged only the
+    /// pending frames that draw on egress keeps it to the frame deadline.
     #[tokio::test]
     async fn a_full_writer_queue_counts_its_oldest_frame_of_any_charge() {
         let bound = Duration::from_millis(400);
@@ -3105,6 +3107,12 @@ mod tests {
         assert!(
             delivered.is_err(),
             "the delivery wait does not retire the writer: {delivered:?}"
+        );
+        assert!(
+            watch
+                .as_ref()
+                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
+            "the rule was due all along"
         );
         waiter.abort();
         drop(held);
