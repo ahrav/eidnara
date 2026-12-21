@@ -515,18 +515,21 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
 }
 
 /// The driver returns no standard error past its bound as whole: a child that writes more than 1 MiB there and exits
-/// 0 fails `finish`, whose message names the bound and quotes the log's 16 KiB tail alone, not the whole log.
+/// 0 fails `finish`, whose message names the bound and quotes the log's 16 KiB tail alone, not the whole log. The
+/// log's last 16 KiB are `b` behind a head of `a`, so a message that quoted the log's start fails.
 #[test]
 fn a_standard_error_past_the_drivers_bound_fails_finish() {
     let mut command = Command::new("sh");
-    command.args(["-c", "head -c 1100000 /dev/zero | tr '\\0' a >&2"]);
+    let log =
+        "head -c 1083616 /dev/zero | tr '\\0' a >&2; head -c 16384 /dev/zero | tr '\\0' b >&2";
+    command.args(["-c", log]);
     let process = Process::spawn(command);
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process.finish()))
         .expect_err("finish returned a log past its bound");
     let message = failure
         .downcast_ref::<String>()
         .expect("a formatted panic message");
-    let prefix = "standard error passed 1048576 bytes (1100000); its tail: ";
+    let prefix = "standard error passed 1048576 bytes; its tail: ";
     assert!(
         message.starts_with(prefix),
         "{}",
@@ -537,7 +540,7 @@ fn a_standard_error_past_the_drivers_bound_fails_finish() {
         prefix.len() + 16 * 1024,
         "the message holds more than the bound and the 16 KiB tail"
     );
-    assert!(message[prefix.len()..].bytes().all(|byte| byte == b'a'));
+    assert!(message[prefix.len()..].bytes().all(|byte| byte == b'b'));
 }
 
 /// The driver's `Drop` asks for no signal behind a child that has exited or that the process no longer has, since

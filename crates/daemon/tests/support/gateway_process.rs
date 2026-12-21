@@ -140,15 +140,17 @@ impl GatewayProcess {
                 })
             })
             .collect();
-        let length = std::fs::metadata(self.stderr.path())
-            .expect("standard error's metadata")
-            .len();
+        // One handle and a read limit of the bound plus one byte: the overflow is judged from the bytes read, so a
+        // log that grows behind a check of its length is never read whole.
+        let mut bytes = Vec::new();
+        std::fs::File::open(self.stderr.path())
+            .and_then(|log| log.take(STDERR_CAP + 1).read_to_end(&mut bytes))
+            .expect("standard error reads");
         assert!(
-            length <= STDERR_CAP,
-            "standard error passed {STDERR_CAP} bytes ({length}); its tail: {}",
+            bytes.len() as u64 <= STDERR_CAP,
+            "standard error passed {STDERR_CAP} bytes; its tail: {}",
             self.stderr_text()
         );
-        let bytes = std::fs::read(self.stderr.path()).expect("standard error reads");
         let stderr = String::from_utf8(bytes).unwrap_or_else(|_| {
             panic!(
                 "standard error is not UTF-8; its tail: {}",
