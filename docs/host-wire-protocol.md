@@ -619,6 +619,7 @@ kernel is unknown, not healthy.
 | `required_consumer_count` | unsigned integer | the registered outbox consumers a read's freshness is judged by; `outbox_position_lag`, `oldest_unconsumed_age_ms` and `lag_threshold_tripped` describe the same consumers. The claim consumer counts where a search lifecycle owner runs it |
 | `core_file_warn` | boolean | |
 | `artifact_warn` | boolean | |
+| `artifact_ingestion_fail_closed` | boolean | `true` from the first storage failure that latches the kernel's artifact store until the store is opened again, which today is a restart of the daemon: every artifact ingestion is refused until then, so memories committed meanwhile are published to no claim source and the fused search ranks without them. `false` where a sample found no latch. Absent means unknown, never `false`. A full device latches nothing |
 | `lag_threshold_tripped` | boolean | |
 
 Every integer field MUST be no greater than 2^53 so it stays exact in an IEEE

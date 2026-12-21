@@ -42,6 +42,8 @@ pub struct KernelFactsBlock {
     pub artifact_usage_bytes: u64,
     pub artifact_cap_bytes: u64,
     pub artifact_warn: bool,
+    /// The artifact store has latched: every ingestion is refused until the store is opened again.
+    pub artifact_ingestion_fail_closed: bool,
     pub outbox_position_lag: Option<i64>,
     pub oldest_unconsumed_age_ms: Option<i64>,
     pub retained_outbox_rows: u64,
@@ -62,6 +64,7 @@ impl KernelFactsBlock {
             artifact_usage_bytes: facts.artifact_budget.usage_bytes,
             artifact_cap_bytes: facts.artifact_budget.cap_bytes,
             artifact_warn: facts.artifact_budget.warn,
+            artifact_ingestion_fail_closed: facts.artifact_ingestion_fail_closed,
             outbox_position_lag: lag.position_lag,
             oldest_unconsumed_age_ms: lag.oldest_unconsumed_age_ms,
             retained_outbox_rows: facts.retained_outbox_rows,

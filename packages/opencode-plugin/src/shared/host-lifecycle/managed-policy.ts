@@ -134,7 +134,7 @@ export type KernelReadiness =
           reason: "healthy" | "kernel_lagging" | "kernel_capacity_warn" | "no_required_consumer";
       }
     | { state: "starting"; reason: "kernel_starting" }
-    | { state: "unavailable"; reason: "kernel_unavailable" };
+    | { state: "unavailable"; reason: "kernel_unavailable" | "kernel_ingestion_fail_closed" };
 
 /** The closed model-execution `aws_credentials` block, or `undefined` when it is absent or malformed. */
 export function awsCredentialsObservation(
@@ -152,6 +152,11 @@ export function kernelReadiness(metrics: Record<string, unknown>): KernelReadine
     if (state === "starting") return { state: "starting", reason: "kernel_starting" };
     // An absent block is an unknown state and never reads as healthy.
     if (state !== "ready") return { state: "unavailable", reason: "kernel_unavailable" };
+    // A latched artifact store refuses every ingest until a restart, which is work not done; it is answered ahead of
+    // the lag it causes, while the block's own `kernel_state` stays `ready`.
+    if (kernel?.artifact_ingestion_fail_closed === true) {
+        return { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
+    }
     // Warn reasons use priority order: lagging, capacity, then no required consumer.
     if (kernel?.lag_threshold_tripped === true) {
         return { state: "ready", reason: "kernel_lagging" };

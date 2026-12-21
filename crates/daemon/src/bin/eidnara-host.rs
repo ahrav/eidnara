@@ -157,7 +157,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "native_payload_invalid" => Some("reinstall_eidnara"),
         "native_payload_missing" => Some("install_native_payload"),
         "insufficient_storage" => Some("free_storage"),
-        "native_probe_unavailable" => Some("run_daemon_restart"),
+        "native_probe_unavailable" | "kernel_ingestion_fail_closed" => Some("run_daemon_restart"),
         "wedged"
         | "publication_invalid"
         | "publication_stale"
@@ -182,6 +182,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
         "kernel_capacity_warn" => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
+        "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
     }
 }
@@ -2557,10 +2558,12 @@ mod tests {
             "starting",
             "storage_unavailable",
             "kernel_unavailable",
+            "kernel_ingestion_fail_closed",
             "local_embeddings_degraded",
             "not_running",
             "kernel_capacity_warn",
             "kernel_lagging",
+            "host_status_unobserved",
         ];
         let mapped: BTreeSet<String> = arms
             .iter()

@@ -368,6 +368,45 @@ async fn sanitized_kernel_blocks_match_the_recorded_readiness_fixture() {
     }
 }
 
+/// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
+/// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
+/// daemon read `false` before the fault. A member set by the capacity warning, or cleared by a later sample, fails.
+#[tokio::test]
+async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    assert_matches_fixture(
+        &sanitized_kernel_block(&daemon.handler.health().await),
+        &fixture["healthy"],
+        "healthy",
+    );
+
+    let failed = store.ingest_artifact_with_fault_for_test(
+        ingest_request("latch", b"latch", kernel::Sensitivity::Normal),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    assert!(failed.is_err(), "the faulted ingest fails");
+    for _ in 0..2 {
+        daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        assert_matches_fixture(
+            &sanitized_kernel_block(&daemon.handler.health().await),
+            &fixture["kernel_ingestion_fail_closed"],
+            "kernel_ingestion_fail_closed",
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// The host's `sanitize_context_metrics` allowlist is all-or-nothing: an
 /// unexpected or missing allowlisted key drops `epochs` from `host.status`.
 /// This pins the daemon's emitted epoch key set to that allowlist through the
@@ -405,6 +444,7 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             artifact_usage_bytes: if artifact_warn { cap - cap / 5 } else { 0 },
             artifact_cap_bytes: cap,
             artifact_warn,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(0),
             oldest_unconsumed_age_ms: None,
             retained_outbox_rows: 1,

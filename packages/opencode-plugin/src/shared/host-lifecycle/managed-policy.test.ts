@@ -860,6 +860,27 @@ describe("kernel readiness from host.status metrics", () => {
             reason: "kernel_unavailable",
         });
     });
+
+    test("the recorded latched block reads unavailable with the latch's reason, ahead of the lag it causes", () => {
+        const blocks: Record<string, Record<string, unknown>> = kernelHealthBlocks;
+        const latched = blocks.kernel_ingestion_fail_closed;
+        expect(latched?.kernel_state).toBe("ready");
+        const failClosed = { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
+        expect(kernelReadiness(metricsWith(latched))).toEqual(failClosed);
+        expect(
+            kernelReadiness(
+                metricsWith({ ...latched, lag_threshold_tripped: true, artifact_warn: true }),
+            ),
+        ).toEqual(failClosed);
+        // Only `true` latches: a `false` member, or one the sanitizer would have dropped, reads as the rest says.
+        for (const member of [false, undefined, "true", 1]) {
+            expect(
+                kernelReadiness(
+                    metricsWith({ ...readyBlock, artifact_ingestion_fail_closed: member }),
+                ),
+            ).toEqual({ state: "ready", reason: "healthy" });
+        }
+    });
 });
 
 describe("local_embeddings readiness from host.status metrics", () => {

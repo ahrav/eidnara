@@ -589,7 +589,12 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
             None => {}
         }
     }
-    for name in ["core_file_warn", "artifact_warn", "lag_threshold_tripped"] {
+    for name in [
+        "core_file_warn",
+        "artifact_warn",
+        "artifact_ingestion_fail_closed",
+        "lag_threshold_tripped",
+    ] {
         if let Some(value) = raw.get(name).and_then(serde_json::Value::as_bool) {
             block.insert(name.to_owned(), serde_json::Value::Bool(value));
         }
@@ -1587,6 +1592,46 @@ mod tests {
                 serde_json::json!({"status": "ok", "metrics": {}}),
                 "`{state}` is outside the `storage_state` set and is dropped"
             );
+        }
+    }
+
+    /// The latch's member passes as the boolean it is and is dropped as anything else, so a consumer reads `true`,
+    /// `false` or absent, never a string or a number in its place.
+    #[test]
+    fn status_keeps_the_latch_member_as_a_boolean_only() {
+        let kernel_of = |value: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(
+                    serde_json::json!({"components": {"context": {"status": "ok", "metrics": {
+                        "kernel": {"kernel_state": "ready", "artifact_ingestion_fail_closed": value},
+                    }}}}),
+                ),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["context"]["metrics"]["kernel"]
+                .get("artifact_ingestion_fail_closed")
+                .cloned()
+        };
+        assert_eq!(
+            kernel_of(serde_json::json!(true)),
+            Some(serde_json::json!(true))
+        );
+        assert_eq!(
+            kernel_of(serde_json::json!(false)),
+            Some(serde_json::json!(false))
+        );
+        for wrong in [
+            serde_json::json!("true"),
+            serde_json::json!(1),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(kernel_of(wrong.clone()), None, "{wrong} is dropped");
         }
     }
 
