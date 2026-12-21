@@ -1215,7 +1215,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "context", messages: [structuredClone(expanded.message)] },
                 ctx,
             );
-            expect(rows.map((row) => row.id)).toEqual(["expanded"]);
+            expect(rows.map(({ id, type }) => ({ id, type }))).toEqual([
+                { id: "expanded", type: "message" },
+            ]);
             expect("userTyped" in (rows[0] ?? {})).toBe(false);
         } finally {
             call.mockRestore();
