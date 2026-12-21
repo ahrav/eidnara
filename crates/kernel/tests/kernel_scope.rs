@@ -393,7 +393,10 @@ fn a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain()
 /// commit, within a payload budget that ends each chunk, and at a snapshot before the row's retirement. It
 /// serves the rows of those scopes alone, from their commits. A chunk of fewer rows than those, and a scope
 /// whose rows outnumber the rest of the store, are read by the walk, which serves every row the full read
-/// keeps. The expected rows are listed by hand from the commits below.
+/// keeps. The read of one domain's decisions under a term takes the commits of its scope where the stored
+/// decisions of the scope are at most half the domain's objects, and serves the decisions of the matching scopes
+/// that are of the domain; otherwise it reads the domain through its index and keeps every row the scope
+/// prefilter keeps. The expected rows are listed by hand from the commits below.
 #[test]
 fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     use kernel::{
@@ -904,6 +907,27 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
     assert_eq!(continued(3, None), (false, owned(&walked[1..4])));
     assert_eq!(continued(3, Some(true)), (true, owned(&by_commits[1..4])));
 
+    // A commit's retired rows stand apart from its live ones in the statement's order: at the snapshot before
+    // `d-one-1` is retired, the walk still serves it ahead of `d-two-1`, the live row of the same commit.
+    let oldest: Vec<String> = store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            before_retirement,
+            None,
+            usize::MAX,
+            u64::MAX,
+            None,
+            None,
+            None,
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|entry| entry.row.object.object_id)
+        .filter(|id| id == "d-one-1" || id == "d-two-1")
+        .collect();
+    assert_eq!(oldest, ["d-one-1", "d-two-1"]);
+
     // The walk fails when it decodes `0xff` as UTF-8 in `d-none-2`'s `decision_kind`. The read by commits of
     // `one` serves its rows, though `d-none-2` shares the commit of `d-either-1`.
     let changed = Connection::open(directory.path().join("kernel.sqlite"))
@@ -929,6 +953,135 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
             .is_err()
     );
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
+
+    // The read of one domain's decisions, in object-id order, follows a rule of its own: by the scope's commits
+    // where the stored decisions that name a matching scope are at most half the domain's objects. One more
+    // commit holds a decision of `one` in `domain`, and in a second domain one of `one`, one of another project,
+    // two with no scope and one whose scope has no project term.
+    store
+        .commit(intent("elsewhere", '1'), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "elsewhere".to_string(),
+                object_id: "elsewhere-object".to_string(),
+                name: "elsewhere".to_string(),
+                source_id: "elsewhere".to_string(),
+                ..domain()
+            })?;
+            envelope.insert_scope(scope_with("solo", exact("project", "solo")))?;
+            for (object, scope_id) in [
+                ("d-one-4", Some("one")),
+                ("e-one-1", Some("one")),
+                ("e-none-1", None),
+                ("e-solo-1", Some("solo")),
+                ("e-none-2", None),
+                ("e-branch-1", Some("branch")),
+            ] {
+                let mut spec = decision(object, scope_id);
+                if object.starts_with("e-") {
+                    spec.domain_id = "elsewhere".to_string();
+                }
+                envelope.insert_decision(spec)?;
+                envelope.record_admission(admitted(object))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let domain_read = |requested: i64, domain_id: &str, value: Option<&str>| -> Vec<String> {
+        let visible = store
+            .visible_domain_decisions_as_of_in_scope(
+                Surface::ExplicitSearch,
+                requested,
+                domain_id,
+                value.map(|value| ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value,
+                }),
+            )
+            .unwrap();
+        ids(&visible.rows)
+    };
+    let newest = store.tip().unwrap();
+    // Eight stored decisions name a scope that can match `one`, and `domain` holds 63 objects: the read lists
+    // their commits and serves the live decisions of those scopes that are of the domain. It leaves out the
+    // observation, the decisions with no scope or with no project term, and `e-one-1`, which shares the newest
+    // commit and the scope and is of another domain.
+    assert_eq!(
+        domain_read(newest, "domain", Some("one")),
+        [
+            "d-either-1",
+            "d-one-2",
+            "d-one-3",
+            "d-one-4",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    // At the snapshot before its retirement `d-one-1` is served, and the newest commit's row is not.
+    assert_eq!(
+        domain_read(before_retirement, "domain", Some("one")),
+        [
+            "d-either-1",
+            "d-one-1",
+            "d-one-2",
+            "d-one-3",
+            "d-ranged-1",
+            "d-redacted-1"
+        ]
+    );
+    assert_eq!(
+        domain_read(newest, "domain", Some("two")),
+        [
+            "d-ranged-1",
+            "d-redacted-1",
+            "d-two-1",
+            "d-two-2",
+            "d-two-3"
+        ]
+    );
+    // The 42 decisions that can match `filler` are more than half the domain's objects, so its read goes
+    // through the domain's index and keeps what the scope prefilter keeps: the decisions with no scope and the
+    // one whose scope has no project term among them.
+    let mut through_index: Vec<String> = (0..2)
+        .flat_map(|commit| (0..20).map(move |index| format!("d-filler-{commit}-{index}")))
+        .chain(
+            [
+                "d-branch-1",
+                "d-none-1",
+                "d-none-2",
+                "d-ranged-1",
+                "d-redacted-1",
+            ]
+            .map(str::to_string),
+        )
+        .collect();
+    through_index.sort();
+    assert_eq!(domain_read(newest, "domain", Some("filler")), through_index);
+    // `elsewhere` holds six objects, so at most three stored decisions may name the scope. Eight can match `one`:
+    // the read goes through the domain's index, which keeps the decisions with no scope and the one whose scope
+    // has no project term. Three can match `solo`, its own and those of the range and of the redacted term: the
+    // bound is inclusive, so the read lists their commits and leaves those decisions out.
+    assert_eq!(
+        domain_read(newest, "elsewhere", Some("one")),
+        ["e-branch-1", "e-none-1", "e-none-2", "e-one-1"]
+    );
+    assert_eq!(domain_read(newest, "elsewhere", Some("solo")), ["e-solo-1"]);
+    assert_eq!(
+        domain_read(newest, "elsewhere", None),
+        ["e-branch-1", "e-none-1", "e-none-2", "e-one-1", "e-solo-1"]
+    );
+    // The count is of the scope's stored decisions in every domain: a second decision of `solo`, in `domain`,
+    // passes half of the six objects, and the read of `elsewhere` goes through the domain's index.
+    store
+        .commit(intent("d-solo-1", '1'), |envelope| {
+            envelope.insert_decision(decision("d-solo-1", Some("solo")))?;
+            envelope.record_admission(admitted("d-solo-1"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        domain_read(store.tip().unwrap(), "elsewhere", Some("solo")),
+        ["e-branch-1", "e-none-1", "e-none-2", "e-solo-1"]
+    );
 }
 
 /// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set
