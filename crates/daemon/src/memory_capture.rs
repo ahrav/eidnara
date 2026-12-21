@@ -13680,15 +13680,19 @@ mod tests {
         Nobody,
         Own,
         Other,
+        /// A memory of the same project on another lineage than capture's.
+        Lineage,
     }
 
     /// `writer` corrects a project's approved statement at a derived
-    /// successor id. Free, the correction commits with the derived id as the
-    /// successor. Held by a capture memory one revision above the statement,
-    /// which the Kernel's fold would take as the successor, the correction
-    /// is refused with a conflict and writes nothing (S1); the statement is
-    /// live with no successor and delivered, and the occupant's project
-    /// delivers what it did before (S2).
+    /// successor id. When the id is free, the correction commits with the
+    /// derived id as the successor. When a memory one revision above the
+    /// statement occupies the id, `writer` returns a conflict and the commit
+    /// writes nothing: on capture's lineage the Kernel's fold would take that
+    /// memory as the successor, and on another lineage the Kernel would
+    /// refuse the fold as invalid input. The statement is then live with no
+    /// successor and delivered, and the occupant's project delivers what it
+    /// did before.
     fn check_correction_at_derived_id(writer: Writer, occupant: Occupant) {
         use crate::kernel_route_fixtures::{ensure_route_scope, intent};
         let case = format!("{writer:?} with the id held by {occupant:?}");
@@ -13701,12 +13705,12 @@ mod tests {
             let reasons = &mut vec![];
             publish_now(&kernel, &project, source, output, &frozen, settled, reasons)
         };
-        // An unapproved capture memory of `owner` at `id`.
-        let plant = |owner: &ProjectBinding, id: &str, revision| {
+        // `plant` creates an unapproved memory.
+        let plant = |owner: &ProjectBinding, id: &str, lineage: &str, revision| {
             let spec = kernel::DecisionSpec {
                 decision_id: format!("dec_{}", &id[4..]),
                 source_kind: CAPTURE_SOURCE_KIND.into(),
-                source_id: CAPTURE_SOURCE_ID.into(),
+                source_id: lineage.into(),
                 source_revision: revision,
                 ..crate::kernel_route_fixtures::memory_decision_spec(
                     id,
@@ -13733,17 +13737,18 @@ mod tests {
                 .map(|row| row.object.object_id);
             ids.collect()
         };
-        let owner = match occupant {
-            Occupant::Nobody => None,
-            Occupant::Own => Some(&project),
-            Occupant::Other => Some(&other),
+        let (owner, lineage) = match occupant {
+            Occupant::Nobody => (None, CAPTURE_SOURCE_ID),
+            Occupant::Own => (Some(&project), CAPTURE_SOURCE_ID),
+            Occupant::Other => (Some(&other), CAPTURE_SOURCE_ID),
+            Occupant::Lineage => (Some(&project), "another-lineage"),
         };
         let (source, output) = stated_job("job-rule", &["The retry budget is five.".into()]);
         let stated = publish(&source, &output).unwrap().commit_seq;
         let statement = derived_id(&format!("{}:0", source.job_id));
         let occupy = |id: &str| {
             if let Some(owner) = owner {
-                plant(owner, id, 2);
+                plant(owner, id, lineage, 2);
             }
             (owner.map(&delivered), kernel.tip().unwrap())
         };
@@ -13757,7 +13762,7 @@ mod tests {
                 (id, before, publish(&fix, &plan))
             }
             Writer::Review => {
-                plant(&project, "mem_later", 1);
+                plant(&project, "mem_later", CAPTURE_SOURCE_ID, 1);
                 let read =
                     kernel.decisions_for_objects_as_of(std::slice::from_ref(&statement), stated);
                 let row = read.unwrap().pop().unwrap();
@@ -13790,7 +13795,8 @@ mod tests {
     /// S1 and S2 for `write_captured_memories`: a capture job's correction.
     #[test]
     fn a_capture_correction_whose_successor_id_holds_a_row_is_refused() {
-        for occupant in [Occupant::Nobody, Occupant::Own, Occupant::Other] {
+        use Occupant::{Lineage, Nobody, Other, Own};
+        for occupant in [Nobody, Own, Other, Lineage] {
             check_correction_at_derived_id(Writer::Capture, occupant);
         }
     }
@@ -13799,7 +13805,8 @@ mod tests {
     /// the statement by a later memory.
     #[test]
     fn a_reviewed_contest_whose_successor_id_holds_a_row_is_refused() {
-        for occupant in [Occupant::Nobody, Occupant::Own, Occupant::Other] {
+        use Occupant::{Lineage, Nobody, Other, Own};
+        for occupant in [Nobody, Own, Other, Lineage] {
             check_correction_at_derived_id(Writer::Review, occupant);
         }
     }
