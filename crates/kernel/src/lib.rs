@@ -27,6 +27,7 @@ mod memory_reviewer_hold;
 mod object_write;
 pub(crate) mod open;
 mod outbox;
+mod pooled;
 mod redaction;
 mod retention;
 mod review_acceptance;
@@ -220,6 +221,8 @@ impl CachedSql for rusqlite::Connection {
 }
 
 /// A constraint violation is permanent and a lock wait is retryable, so collapsing both into `Io` would make either untreatable.
+/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted for the calling thread so that
+/// the pooled connection it met is replaced before a later use.
 pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
     let rusqlite::Error::SqliteFailure(failure, _) = &error else {
         return KernelError::Io;
@@ -229,6 +232,10 @@ pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
         rusqlite::ffi::ErrorCode::ConstraintViolation => KernelError::Conflict,
         rusqlite::ffi::ErrorCode::DatabaseBusy | rusqlite::ffi::ErrorCode::DatabaseLocked => {
             KernelError::Busy
+        }
+        rusqlite::ffi::ErrorCode::DatabaseCorrupt | rusqlite::ffi::ErrorCode::NotADatabase => {
+            pooled::note_corrupt_class();
+            KernelError::Io
         }
         _ => KernelError::Io,
     }
