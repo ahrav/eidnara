@@ -15,6 +15,7 @@ import {
     closeKernelSession,
     createKernelClient,
     createKernelTransport,
+    kernelClientResolver,
     MAX_CONNECTION_FILE_STATES,
     MAX_TOKEN_CACHE_PROJECTS,
     resetKernelClientsForTest,
@@ -398,6 +399,29 @@ describe("closeKernelSession", () => {
         closeKernelSession({ host: { connection_file: "/tmp/never-resolved.json" } }, SESSION);
 
         expect(closed).toEqual([SESSION]);
+    });
+});
+
+describe("kernelClientResolver memory opt-out", () => {
+    afterEach(() => {
+        resetKernelClientsForTest();
+    });
+
+    test("a session the predicate opts out gets a disabled client and takes no shared transport", async () => {
+        const config = { host: { connection_file: MISSING_CONNECTION_FILE } };
+        const resolve = kernelClientResolver(config, (sessionId) => sessionId === "ses-out");
+
+        const optedOut = await resolve({ sessionId: "ses-out", projectRoot: PROJECT }).read({
+            surface: "explicit_search",
+        });
+        expect(optedOut.state).toEqual({ kind: "disabled" });
+        expect(sharedStateForTest(config)).toBeUndefined();
+
+        const kept = await resolve({ sessionId: "ses-in", projectRoot: PROJECT }).read({
+            surface: "explicit_search",
+        });
+        expect(kept.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedStateForTest(config)).toBeDefined();
     });
 });
 

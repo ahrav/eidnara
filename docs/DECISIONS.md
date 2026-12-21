@@ -362,3 +362,22 @@ repository, on the evaluation host.
   record.
 - Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
   `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
+
+### D25. An OpenCode session below a checkout honors the checkout root's memory opt-out
+
+- State: in force from 2026-12-21.
+- Choice: when the enclosing git checkout root of a session's directory differs from that directory, a
+  `"memory": {"enabled": false}` in the root's `.eidnara/eidnara.jsonc` turns memory off for the session: the
+  OpenCode plugin skips capture and memory reads, and the daemon binds the route with memory off, so no memory
+  block is composed. Only that `false` is read from the root file. A root file that is a symbolic link, cannot be
+  read, or does not parse sets no opt-out. The daemon reads its own project tier with a `NOFOLLOW` open, so a
+  final link there fails the read and the daemon ignores the tier with a warning; the plugin reads the root file
+  the same way, while it still follows a link for its own project file. The session's project identity stays its
+  directory and its project file stays `<directory>/.eidnara/eidnara.jsonc`. Moving OpenCode's project identity
+  to the checkout root, as Pi binds it, is a separate design (queue row 146, part 1).
+- Reason: a repository that commits a memory opt-out at its root got memory and capture in an OpenCode session
+  started in a subdirectory, while Pi, which binds the root, obeyed it. Reading the root file whole for nested
+  sessions would also hand them the root's command templates and other settings, and moving the identity splits
+  the stored state of sessions that already run below a root.
+- Evidence: the review round of 2026-12-21 on `fix/opencode-project-root-at-checkout`, findings C1 to C5 and C11,
+  which led to this narrowed form.

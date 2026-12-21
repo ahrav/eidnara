@@ -204,6 +204,7 @@ const server: Plugin = async (ctx) => {
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
         resolveSessionDirectory: hooks.resolveSessionDirectory,
+        memoryOptedOut: hooks.memoryOptedOut,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
     });

@@ -51,7 +51,11 @@ import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { sendIgnoredMessage } from "./send-session-notification";
-import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
+import {
+    resolveSessionDirectory,
+    type SessionDirectoryResolver,
+    sessionMemoryOptedOut,
+} from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
@@ -160,6 +164,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.sessionMetadataReadStateBySession ?? new Map();
     const internalChildSessions = deps.liveSessionState?.internalChildSessions ?? new Set<string>();
     const subagentSessions = deps.liveSessionState?.subagentSessions ?? new Set<string>();
+    const rootMemoryOptOutBySession =
+        deps.liveSessionState?.rootMemoryOptOutBySession ?? new Map<string, boolean>();
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -168,13 +174,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionMetadataReadStateBySession,
         subagentSessions,
         internalChildSessions,
+        rootMemoryOptOutBySession,
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
+    // Capture guards and kernel client resolution share the per-session `memoryOptedOut` predicate.
+    const memoryOptedOut = (sessionId: string): boolean =>
+        sessionMemoryOptedOut(sessionDirectoryDeps, sessionId);
     // Sessions deleted in this process; a detached write that resolves after the deletion must not recreate daemon state for them.
     const deletedSessions = new Set<string>();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
+        rootMemoryOptOutBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
         subagentSessions.delete(sessionId);
@@ -331,7 +342,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 const guard = guardCheckpoint(sessionId);
                 try {
                     const projectRoot = await sessionDirectoryFor(sessionId);
-                    if (guard.stop()) return;
+                    if (guard.stop() || memoryOptedOut(sessionId)) return;
                     const model = liveModelBySession.get(sessionId);
                     await captureCheckpoint({
                         sessionId,
@@ -373,7 +384,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             const projectRoot = await sessionDirectoryFor(sessionId);
             // That read can classify this session as a child; a child never checkpoints or drains.
-            if (excludedFromCapture(sessionId)) return;
+            if (excludedFromCapture(sessionId) || memoryOptedOut(sessionId)) return;
             // From here the user checkpoint may have queued a source, so the drain runs whatever
             // happens to the transcript read or this checkpoint.
             scope = { sessionId, projectRoot, model };
@@ -602,7 +613,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
 
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,
-        kernelClient: kernelClientResolver(deps.config),
+        kernelClient: kernelClientResolver(deps.config, memoryOptedOut),
         compactionOff,
         foldAuthority: deps.foldAuthority,
         memoryNotice: memoryExtractionNotice(deps.config),
@@ -714,6 +725,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const hooksWithBackends = hooks as typeof hooks & {
         rustToolBackends: RustToolBackends;
         resolveSessionDirectory: typeof sessionDirectoryFor;
+        memoryOptedOut: typeof memoryOptedOut;
         memoryCaptureDrain: MemoryCaptureDrain;
         closeMemoryCapture: () => Promise<void>;
     };
@@ -723,6 +735,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     });
     Object.defineProperty(hooksWithBackends, "resolveSessionDirectory", {
         value: projectRootForLiveSession,
+        enumerable: false,
+    });
+    Object.defineProperty(hooksWithBackends, "memoryOptedOut", {
+        value: memoryOptedOut,
         enumerable: false,
     });
     Object.defineProperty(hooksWithBackends, "memoryCaptureDrain", {

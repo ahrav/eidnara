@@ -194,7 +194,9 @@ user is most likely to change:
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 
-Keys marked user-only in the schema are read from the user file alone.
+Keys marked user-only in the schema are read from the user file alone. An OpenCode session started below a
+checkout root reads its own directory's `.eidnara/eidnara.jsonc` and also takes `"memory": {"enabled": false}`
+from the root's file.
 
 ## Model calls Eidnara adds
 

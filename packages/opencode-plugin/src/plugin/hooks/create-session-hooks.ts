@@ -33,6 +33,7 @@ export async function createSessionHooksAsync(args: {
             eidnara: null,
             rustToolBackends: undefined,
             resolveSessionDirectory: undefined,
+            memoryOptedOut: undefined,
         };
     }
 
@@ -50,5 +51,6 @@ export async function createSessionHooksAsync(args: {
         eidnara: hookResult,
         rustToolBackends: hookResult?.rustToolBackends,
         resolveSessionDirectory: hookResult?.resolveSessionDirectory,
+        memoryOptedOut: hookResult?.memoryOptedOut,
     };
 }

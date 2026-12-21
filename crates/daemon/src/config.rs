@@ -1046,6 +1046,33 @@ fn read_tier_cached(cache: &mut TierConfig, path: PathBuf) -> Option<Value> {
     cache.value.clone()
 }
 
+/// Returns the nearest proper ancestor of the canonical `project_root` that holds an entry named
+/// `.git`. The checkout test follows symbolic links when checking `.git`. The function returns
+/// `None` if canonicalization fails or the canonical `project_root` itself holds `.git`.
+fn enclosing_checkout_root(project_root: &Path) -> Option<PathBuf> {
+    let real = fs::canonicalize(project_root).ok()?;
+    let root = real
+        .ancestors()
+        .find(|candidate| candidate.join(".git").exists())?;
+    (root != real.as_path()).then(|| root.to_path_buf())
+}
+
+/// `true` when the project tier at the enclosing checkout root of `project_root` sets
+/// `memory.enabled` to `false`. The root's tier contributes only this opt-out. A read or parse
+/// error gives `false`.
+pub(crate) fn checkout_root_disables_memory(project_root: &Path) -> bool {
+    let Some(root) = enclosing_checkout_root(project_root) else {
+        return false;
+    };
+    let tier = discover_tier(root.join(".eidnara/eidnara"));
+    let Ok((raw, _)) = read_bounded_config(&tier.path) else {
+        return false;
+    };
+    parse_tier(&strip_jsonc(&raw)).is_ok_and(|document| {
+        document.pointer(ConfigKey::MemoryEnabled.pointer()) == Some(&Value::Bool(false))
+    })
+}
+
 #[cfg(test)]
 fn merge_tiers(user: Option<&Value>, project: Option<&Value>) -> DaemonConfig {
     let (cfg, warnings) = merge_tiers_with_warnings(user, project);
@@ -5219,5 +5246,73 @@ mod tier_cache_consent {
         let oversized = read_bounded_config(&path).unwrap_err();
         std::fs::remove_file(&path).unwrap();
         assert!(!reads_as_missing(&oversized, &path));
+    }
+}
+
+#[cfg(test)]
+mod checkout_root_memory {
+    use super::*;
+
+    /// A checkout root `repo` holding `.git`, the root tier `tier` when one is given, and the
+    /// directory `repo/crates/x`.
+    fn checkout(tier: Option<&str>) -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap().join("repo");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        if let Some(tier) = tier {
+            fs::create_dir_all(root.join(".eidnara")).unwrap();
+            fs::write(root.join(".eidnara/eidnara.jsonc"), tier).unwrap();
+        }
+        let nested = root.join("crates/x");
+        fs::create_dir_all(&nested).unwrap();
+        (dir, root, nested)
+    }
+
+    #[test]
+    fn a_false_memory_switch_at_the_root_holds_below_the_root() {
+        let (_dir, root, nested) = checkout(Some(r#"{ "memory": { "enabled": false } }"#));
+        assert!(checkout_root_disables_memory(&nested));
+        assert!(!checkout_root_disables_memory(&root));
+    }
+
+    #[test]
+    fn every_other_root_tier_leaves_memory_as_merged() {
+        for tier in [
+            r#"{ "memory": { "enabled": true } }"#,
+            r#"{ "memory": { "auto_capture": false }, "compaction": { "enabled": false } }"#,
+            r#"{ "memory": { "enabled": "false" } }"#,
+            r#"{ "memory": { "enabled": false "#,
+        ] {
+            let (_dir, _root, nested) = checkout(Some(tier));
+            assert!(!checkout_root_disables_memory(&nested), "{tier}");
+        }
+    }
+
+    #[test]
+    fn a_root_tier_behind_a_final_symlink_is_ignored() {
+        let (dir, root, nested) = checkout(None);
+        let target = dir.path().join("target.jsonc");
+        fs::write(&target, r#"{ "memory": { "enabled": false } }"#).unwrap();
+        fs::create_dir_all(root.join(".eidnara")).unwrap();
+        std::os::unix::fs::symlink(target, root.join(".eidnara/eidnara.jsonc")).unwrap();
+        assert!(!checkout_root_disables_memory(&nested));
+    }
+
+    #[test]
+    fn a_directory_outside_a_checkout_and_a_missing_directory_read_no_root_tier() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = fs::canonicalize(dir.path()).unwrap().join("outside");
+        fs::create_dir_all(parent.join(".eidnara")).unwrap();
+        fs::write(
+            parent.join(".eidnara/eidnara.jsonc"),
+            r#"{ "memory": { "enabled": false } }"#,
+        )
+        .unwrap();
+        let work = parent.join("work");
+        fs::create_dir_all(&work).unwrap();
+        assert!(!checkout_root_disables_memory(&work));
+
+        let (_checkout, _root, nested) = checkout(Some(r#"{ "memory": { "enabled": false } }"#));
+        assert!(!checkout_root_disables_memory(&nested.join("missing")));
     }
 }

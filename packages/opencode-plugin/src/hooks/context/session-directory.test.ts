@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { SessionMetadataReadState } from "./live-session-state";
 import {
     __sessionDirectoryTest,
     knownSessionDirectory,
     resolveSessionDirectory,
+    sessionMemoryOptedOut,
 } from "./session-directory";
 
 afterEach(() => __sessionDirectoryTest.reset());
@@ -273,5 +277,41 @@ describe("resolveSessionDirectory", () => {
     it("uses the launch directory when no client is available", async () => {
         expect(await resolveSessionDirectory({ directory: "/launch" }, "ses-none")).toBe("/launch");
         expect(knownSessionDirectory({}, "ses-none")).toBe(process.cwd());
+    });
+});
+
+describe("sessionMemoryOptedOut", () => {
+    const tempDirs: string[] = [];
+    afterEach(() => {
+        for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    });
+
+    function writeRootTier(root: string, enabled: boolean): void {
+        mkdirSync(join(root, ".eidnara"), { recursive: true });
+        writeFileSync(
+            join(root, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ memory: { enabled } }),
+        );
+    }
+
+    it("keeps a pinned session's first answer while the root file changes and reads again after the pin clears", () => {
+        const root = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-session-opt-out-")));
+        tempDirs.push(root);
+        mkdirSync(join(root, ".git"));
+        const nested = join(root, "crates", "x");
+        mkdirSync(nested, { recursive: true });
+        writeRootTier(root, false);
+        const deps = {
+            directory: "/launch",
+            sessionDirectoryBySession: new Map([["ses-nested", nested]]),
+            rootMemoryOptOutBySession: new Map<string, boolean>(),
+        };
+
+        expect(sessionMemoryOptedOut(deps, "ses-nested")).toBe(true);
+        writeRootTier(root, true);
+        expect(sessionMemoryOptedOut(deps, "ses-nested")).toBe(true);
+
+        deps.rootMemoryOptOutBySession.delete("ses-nested");
+        expect(sessionMemoryOptedOut(deps, "ses-nested")).toBe(false);
     });
 });

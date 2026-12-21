@@ -26,6 +26,7 @@ export function createToolRegistry(args: {
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
     resolveSessionDirectory?: SessionDirectoryResolver;
+    memoryOptedOut?: (sessionId: string) => boolean;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
 }): Record<string, ToolDefinition> {
@@ -42,7 +43,7 @@ export function createToolRegistry(args: {
         resolveProjectIdentityForSession(directory, pluginConfig.allow_home_project);
 
     // Registration does not depend on daemon state; each call resolves its own client.
-    const kernelClient = kernelClientResolver(pluginConfig);
+    const kernelClient = kernelClientResolver(pluginConfig, args.memoryOptedOut);
     const allTools: Record<string, ToolDefinition> = {
         ...(compactionOff ? {} : createEidnaraReduceTools({ rustToolBackends })),
         ...createEidnaraNoteTools({ rustToolBackends }),

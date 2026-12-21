@@ -5247,6 +5247,18 @@ impl HandlerCore {
     }
 
     fn effective_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
+        let config = self.tier_merged_config(project_root);
+        // A `memory.enabled: false` at the enclosing checkout root turns memory off for a route
+        // bound below it; the root's tier contributes only this opt-out.
+        if config.memory_enabled && crate::config::checkout_root_disables_memory(project_root) {
+            let mut config = Arc::unwrap_or_clone(config);
+            config.memory_enabled = false;
+            return Arc::new(config);
+        }
+        config
+    }
+
+    fn tier_merged_config(&self, project_root: &Path) -> Arc<DaemonConfig> {
         #[cfg(test)]
         if let Some(config) = &self.fixed_config {
             return Arc::new(config.clone());
@@ -21923,6 +21935,77 @@ mod tests {
             status["metrics"]["components"]["context"]["metrics"]["contradiction_candidates"],
             metrics["contradiction_candidates"],
             "the host forwards the block field for field"
+        );
+    }
+
+    /// For routes bound below a checkout root, an explicit `memory.enabled: false` in the root
+    /// configuration disables memory at bind time and on re-read. A root tier with
+    /// `memory.enabled: true`, one holding other keys, a malformed one, a linked one, and a
+    /// directory outside a checkout keep the merged value.
+    #[tokio::test]
+    async fn a_route_bound_below_a_checkout_root_takes_the_root_memory_opt_out() {
+        let (handler, _store, dir, _project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let base = std::fs::canonicalize(dir.path()).unwrap();
+        let opted_out = r#"{ "memory": { "enabled": false } }"#;
+        let link_target = base.join("linked.jsonc");
+        std::fs::write(&link_target, opted_out).unwrap();
+        let other_keys =
+            r#"{ "memory": { "auto_capture": false }, "compaction": { "enabled": false } }"#;
+        let cases = [
+            ("opt-out", Some(opted_out), false, true, false),
+            (
+                "enabled",
+                Some(r#"{ "memory": { "enabled": true } }"#),
+                false,
+                true,
+                true,
+            ),
+            ("other keys", Some(other_keys), false, true, true),
+            ("malformed", Some(r#"{ "memory": "#), false, true, true),
+            ("linked", None, true, true, true),
+            ("outside a checkout", Some(opted_out), false, false, true),
+        ];
+        for (index, (case, tier, linked, checkout, expected)) in cases.into_iter().enumerate() {
+            let root = base.join(format!("case-{index}"));
+            if checkout {
+                std::fs::create_dir_all(root.join(".git")).unwrap();
+            }
+            std::fs::create_dir_all(root.join(".eidnara")).unwrap();
+            let file = root.join(".eidnara/eidnara.jsonc");
+            if let Some(tier) = tier {
+                std::fs::write(&file, tier).unwrap();
+            }
+            if linked {
+                std::os::unix::fs::symlink(&link_target, file).unwrap();
+            }
+            let nested = root.join("crates/x");
+            std::fs::create_dir_all(&nested).unwrap();
+            let route = test_route(40 + u16::try_from(index).unwrap());
+            let session = format!("ses-{index}");
+            let identity =
+                crate::kernel_route_fixtures::route_identity(&nested, "opencode", &session);
+            assert!(
+                matches!(
+                    CompositeComponent::bind(&handler, route, identity).await,
+                    BindOutcome::Accept
+                ),
+                "{case}"
+            );
+            let bound = handler.resolve_binding(route, &session).unwrap().config;
+            assert_eq!(bound.memory_enabled, expected, "{case}: the bound route");
+            assert_eq!(
+                handler.effective_config(&nested).memory_enabled,
+                expected,
+                "{case}: a re-read of the route's configuration"
+            );
+        }
+        // At the checkout root itself, `effective_config` keeps memory enabled despite the root
+        // tier's `memory.enabled: false`.
+        assert!(
+            handler
+                .effective_config(&base.join("case-0"))
+                .memory_enabled
         );
     }
 

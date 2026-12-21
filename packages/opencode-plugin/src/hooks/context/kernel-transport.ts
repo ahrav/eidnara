@@ -350,8 +350,19 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
 }
 
 /** Binds one configuration so consumers resolve clients by session and project root alone. */
-export function kernelClientResolver(config: KernelClientConfig): KernelClientResolver {
-    return ({ sessionId, projectRoot }) => createKernelClient({ sessionId, projectRoot, config });
+export function kernelClientResolver(
+    config: KernelClientConfig,
+    memoryOptedOut?: (sessionId: string) => boolean,
+): KernelClientResolver {
+    return ({ sessionId, projectRoot }) =>
+        createKernelClient({
+            sessionId,
+            projectRoot,
+            config:
+                memoryOptedOut?.(sessionId) === true
+                    ? { ...config, memory: { ...config.memory, enabled: false } }
+                    : config,
+        });
 }
 
 /** Releases every route the shared transport for `config` holds for `sessionId`. Each session's first call opens a host route per project root, and the host's route capacity is finite and shared across connections, so a long-lived process that serves many sessions must release them at session end rather than at connection teardown. A connection file with no live shared state has no routes to release. */

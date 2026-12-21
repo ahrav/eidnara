@@ -30,6 +30,7 @@ import {
 import {
     resolveSessionDirectory,
     type SessionDirectoryDeps,
+    sessionMemoryOptedOut,
 } from "../hooks/context/session-directory";
 import { calibrateBuckets, resolveModelCalibration } from "../hooks/context/tokenizer-calibration";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -806,6 +807,7 @@ export function registerRpcHandlers(
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
         internalChildSessions: liveSessionState.internalChildSessions,
+        rootMemoryOptOutBySession: liveSessionState.rootMemoryOptOutBySession,
     };
     // Daemon state is keyed by (session, project_root), so a poll reads the root the hooks write under; the caller's directory is the fallback when the host reports none.
     const routeRootFor = (sessionId: string, requested: unknown): Promise<string> =>
@@ -828,7 +830,10 @@ export function registerRpcHandlers(
     // so the sidebar shows `stale` when the projector is behind.
     const kernelClient = kernelClientResolver(config);
     const readMemory = async (sessionId: string, dir: string): Promise<KernelMemorySnapshot> => {
-        if (config.memory?.enabled === false) {
+        if (
+            config.memory?.enabled === false ||
+            sessionMemoryOptedOut({ ...sessionDirectoryDeps, directory: dir }, sessionId)
+        ) {
             return { state: disabled(), rows: [], knownAsOf: null };
         }
         return memorySnapshotCache.getOrLoad(pollCacheKey(sessionId, dir), async () => {

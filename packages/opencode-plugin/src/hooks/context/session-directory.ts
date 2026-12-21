@@ -1,3 +1,4 @@
+import { checkoutRootDisablesMemory } from "../../config/checkout-root-memory";
 import type { PluginContext } from "../../plugin/types";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { recordChildSession, type SessionMetadataReadState } from "./live-session-state";
@@ -27,6 +28,8 @@ export interface SessionDirectoryDeps {
     subagentSessions?: Set<string>;
     /** Tracks child sessions whose directory response carries the internal `eidnara-` title prefix. */
     internalChildSessions?: Set<string>;
+    /** This cache stores the first checkout-root memory opt-out result for each pinned session. */
+    rootMemoryOptOutBySession?: Map<string, boolean>;
 }
 
 export type SessionDirectoryResolver = (
@@ -36,6 +39,16 @@ export type SessionDirectoryResolver = (
 
 export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: string): string {
     return deps.sessionDirectoryBySession?.get(sessionId) ?? deps.directory ?? process.cwd();
+}
+
+export function sessionMemoryOptedOut(deps: SessionDirectoryDeps, sessionId: string): boolean {
+    const optOuts = deps.rootMemoryOptOutBySession;
+    const cached = optOuts?.get(sessionId);
+    if (cached !== undefined) return cached;
+    const pinned = deps.sessionDirectoryBySession?.get(sessionId);
+    const optedOut = checkoutRootDisablesMemory(pinned ?? knownSessionDirectory(deps, sessionId));
+    if (pinned !== undefined) optOuts?.set(sessionId, optedOut);
+    return optedOut;
 }
 
 /**

@@ -28,6 +28,7 @@ export interface LiveSessionState {
     deferredMaterializationSessions: Set<string>;
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
+    rootMemoryOptOutBySession: Map<string, boolean>;
     /** `retryAfterMs` prevents one hook turn from spending both bounded metadata reads. */
     sessionMetadataReadStateBySession: Map<string, SessionMetadataReadState>;
     /**
@@ -86,6 +87,7 @@ export function createLiveSessionState(): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
+        rootMemoryOptOutBySession: new Map<string, boolean>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
