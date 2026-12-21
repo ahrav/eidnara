@@ -70,9 +70,10 @@ export function reviewedTiers(reviewedOutput: string): {
 }
 
 /**
- * Plans `source`'s native records as OpenCode rows after `latest`, one millisecond apart, under
- * OpenCode-shaped IDs, followed by a fixture-authored assistant turn when the source ends on a
- * user message. Each message inherits the fields of its role's template.
+ * Plans `source`'s native records as OpenCode rows after `latest` under OpenCode-shaped IDs,
+ * followed by a fixture-authored assistant turn when the source ends on a user message. Stamps
+ * run one millisecond apart: a message's creation, each of its parts, its completion, then the
+ * next message's creation. Each message inherits the fields of its role's template.
  */
 export function planSeed(
     source: ScriptSource,
@@ -128,13 +129,27 @@ export function planSeed(
 
 /**
  * Inserts {@link planSeed}'s rows into the session after its newest message. Call after at least
- * one completed turn, which supplies the templates, and restart OpenCode before the next prompt.
+ * one completed turn, which supplies the templates. A running OpenCode reads the rows at its next
+ * prompt; a caller may restart it first.
+ *
+ * Resolves once the clock has passed the newest row's completion stamp, so await it before the
+ * next prompt. OpenCode takes a session's last user and assistant message by creation time. A
+ * prompt created before the last seeded user message leaves that message and its reply as the
+ * last pair, and where that reply is finished the turn can end without a provider request. The
+ * completion stamp lies after every seeded creation stamp, which makes it the safe bound.
  */
-export function seedSource(
+export async function seedSource(
     harness: RustTestHarness,
     sessionId: string,
     source: ScriptSource,
-): SeedRow[] {
+): Promise<SeedRow[]> {
+    const rows = insertSeed(harness, sessionId, source);
+    const newest = rows.at(-1)?.completed ?? 0;
+    while (Date.now() <= newest) await Bun.sleep(newest + 1 - Date.now());
+    return rows;
+}
+
+function insertSeed(harness: RustTestHarness, sessionId: string, source: ScriptSource): SeedRow[] {
     const db = new Database(join(harness.env.dataDir, "opencode", "opencode.db"));
     try {
         db.exec("PRAGMA busy_timeout = 30000");
