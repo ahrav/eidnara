@@ -51,7 +51,8 @@ const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide u
 /// caution or a hide marks it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Write {
-    Change,
+    Correct,
+    Retire,
     Caution,
     Hide,
 }
@@ -60,7 +61,7 @@ impl Write {
     /// Whether the write is a caution or a hide.
     fn marks(self) -> bool {
         match self {
-            Self::Change => false,
+            Self::Correct | Self::Retire => false,
             Self::Caution | Self::Hide => true,
         }
     }
@@ -554,6 +555,8 @@ struct Declared {
     writes: Vec<(usize, String, Write)>,
     /// Whether the case states a scan bound.
     bounded: bool,
+    /// The steps that put the store behind on `memory`, each taking a copy of the records as they stand.
+    behind: Vec<usize>,
     puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
@@ -934,6 +937,14 @@ impl Declared {
             .flat_map(|held| held.must.iter().copied())
             .collect();
         let direct = edges.len();
+        let current = |r: &SourceReport| {
+            let (Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) =
+                &r.coverage
+            else {
+                return false;
+            };
+            r.source == MEMORY_SOURCE && *freshness == portable_contract::Freshness::Current
+        };
         for (index, &(prefix, of, limit)) in edges.iter().chain(&siblings).enumerate() {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
@@ -941,8 +952,29 @@ impl Declared {
                 at.into_iter().flatten().max(),
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
+            // Both Finds read one copy of `memory` that predates each correction between them where no report is stated
+            // current and the copy was taken ahead of the span and is stale by a write that each call's binding
+            // reaches. A retirement or a hide takes its memory out of the copy, and a caution changes no key or revision,
+            // so it makes no copy stale and stays a change of both answers' entries.
+            let both = || {
+                [prefix, of]
+                    .into_iter()
+                    .flat_map(|class| finds.held[class].calls.iter())
+            };
+            let taken = self.behind.iter().filter(|&&at| at < span.start).max();
+            let lags = |(at, memory): (usize, &String)| {
+                taken.is_some_and(|&taken| (taken..span.start).contains(&at))
+                    && both().all(|m| self.reaches(m.grant.as_ref(), memory).is_ok())
+            };
+            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
+            let stales = (self.writes.iter()).filter(|(.., write)| *write != Write::Caution);
+            let copied = !reports.iter().any(current)
+                && !self.behind.iter().any(|at| span.contains(at))
+                && (puts.chain(stales.map(|(at, memory, _)| (*at, memory)))).any(lags);
             let written = |memory: &&String| {
-                (self.writes.iter()).any(|(at, w, _)| w == *memory && span.contains(at))
+                (self.writes.iter()).any(|(at, w, write)| {
+                    w == *memory && span.contains(at) && (*write != Write::Correct || !copied)
+                })
             };
             let (short, long) = (&facts[&prefix], &facts[&of]);
             if short.must.intersection(&long.must).any(&written) {
@@ -982,7 +1014,7 @@ impl Declared {
             // An answer of an end whose count does not name all it finds may hold a memory marked in between; a hide
             // may also take one out of an earlier answer, so each end's count names all it finds.
             let unnamed = |write: &Write| match write {
-                Write::Change => false,
+                Write::Correct | Write::Retire => false,
                 Write::Caution => !(short.only.is_some() && long.only.is_some()),
                 Write::Hide => !(full(short) && full(long)),
             };
@@ -1145,7 +1177,7 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone(), Write::Change));
+                (declared.writes).push((declared.step, correct.memory.clone(), Write::Correct));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
                 declared.cautions.remove(&correct.memory);
@@ -1153,7 +1185,7 @@ impl Case {
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone(), Write::Change));
+                (declared.writes).push((declared.step, retire.memory.clone(), Write::Retire));
                 declared.retired.insert(retire.memory.clone());
             }
             Step::Caution(caution) => {
@@ -1166,6 +1198,9 @@ impl Case {
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
             Step::Store(StoreState::Behind { source }) => {
+                if source == MEMORY_SOURCE {
+                    declared.behind.push(declared.step);
+                }
                 let needed = Needed {
                     source: source.clone(),
                     operation: Operation::Find,
