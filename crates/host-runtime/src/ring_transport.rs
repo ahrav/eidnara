@@ -2334,9 +2334,11 @@ mod tests {
             at < bound + Duration::from_millis(500),
             "retired {at:?} behind its oldest frame, past the bound and its margin"
         );
-        assert!(sender.is_retired());
         waiter.abort();
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
+        // The endpoint hands over the close before it marks the writer retired; its end is
+        // behind both.
+        assert!(sender.is_retired());
     }
 
     /// E2: the stall rule counts only another connection's wait. A writer behind which its own
@@ -2545,11 +2547,14 @@ mod tests {
     /// A writer with room in its pending set whose unwritten frames hold no bytes of the egress
     /// budget frees nothing for a waiter, so the stall rule does not retire it while another
     /// connection waits. A rule that aged every pending frame, whatever it holds, retires it here.
+    /// An egress frame taken behind that frame is then aged by its own clock: a rule that read the
+    /// head of the pending set alone never retires the writer, and one that took the head's clock
+    /// retires it before the egress frame's bound.
     #[tokio::test]
     async fn a_writer_whose_unwritten_frames_hold_no_egress_is_not_retired() {
         let bound = Duration::from_millis(200);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, _peer, _leases, (egress, _spent), _sent) = writer_held_by_its_peer(
+        let (prepared, _peer, _leases, (egress, mut spent), _sent) = writer_held_by_its_peer(
             &transport,
             bound,
             1,
@@ -2562,7 +2567,6 @@ mod tests {
             sender,
             mut receiver,
             io,
-            root,
             ..
         } = prepared;
         let io = tokio::spawn(io);
@@ -2578,8 +2582,22 @@ mod tests {
             "a writer that holds no egress bytes is not retired for another's wait"
         );
         assert!(!sender.is_retired());
+        let mut later = frame(FrameType::StreamData, 7, 200, b"later");
+        later.charge = spent
+            .split(1)
+            .expect("a byte of egress for the later frame");
+        let taken = tokio::time::Instant::now();
+        sender.send(later).await.expect("later frame admits");
+        let closed = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("the writer retires behind its egress frame");
+        assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
+        assert!(
+            taken.elapsed() >= bound,
+            "retired {:?} behind its egress frame, before the bound",
+            taken.elapsed()
+        );
         waiter.abort();
-        root.cancel();
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
     }
 
