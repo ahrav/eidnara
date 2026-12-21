@@ -2518,7 +2518,8 @@ impl CaptureWork {
 
     /// A rejected kernel transaction wrote nothing, and each recovery acts
     /// on the freeze of the plan the commit read. A conflict means a target moved under the
-    /// frozen plan or the Kernel holds another receipt for the job: the plan
+    /// frozen plan, the Kernel holds another receipt for the job, or a
+    /// correction's successor id already holds a row: the plan
     /// is released and the source is extracted again after the dispatch
     /// backoff, until the dispatch cap abandons it. A refusal of the plan as
     /// frozen counts as a dispatch, so its backoff doubles and the source is
@@ -4884,10 +4885,11 @@ fn rewrite_statement(
 }
 
 /// Refuses a correction whose successor id, derived from a hash, names a row
-/// of any project, live or retired. The Kernel folds a replacement that
-/// names a live decision into that decision and compares no project, so
-/// another writer's row there would become the corrected memory's successor.
-/// The read applies no scope and returns nothing of the row.
+/// of any project, live or retired. The Kernel folds the corrected memory
+/// into a compatible live decision at that id and matches that decision by
+/// its id across projects, so another writer's compatible live decision at
+/// that id would become the corrected memory's successor. The read checks
+/// only whether a row exists at the id, across all projects.
 fn refuse_occupied_successor(
     envelope: &kernel::Envelope<'_>,
     id: &str,
@@ -5082,7 +5084,9 @@ pub(crate) fn retire_reviewed_statement(
 /// Ends the live work in progress `work` for a change detection pass that
 /// found a later user message finishing, cancelling, or setting it aside.
 /// The row leaves the work section and stays on explicit search as ended,
-/// naming `later`, the row of the user's sentence.
+/// naming `later`, the row of the user's sentence. `Conflict` when the work
+/// changed after the pass read it, or when its successor's id already holds
+/// a row.
 pub(crate) fn end_reviewed_work(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
