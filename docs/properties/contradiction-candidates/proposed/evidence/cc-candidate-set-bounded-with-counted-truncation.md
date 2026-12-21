@@ -35,7 +35,7 @@ Every read uses the tip captured at the pass start (G2: ids, claim facts, sizes,
 and payloads share one snapshot, so a later commit cannot mix two states into
 one candidate set). Explicit search hides rejected, contradicted, quarantined,
 and secret rows: `surface_visibility` (`crates/kernel/src/admission.rs:4803`)
-and `visibility_row` (`:4428-4440`).
+and `visibility_row` (`:4930-4942`).
 
 ## What a test must construct
 
