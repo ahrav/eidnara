@@ -158,6 +158,23 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["input_ended", "", ""],
         ]
     );
+    // Prototype: the Find's event names what its scan read, here one page of the two memories, which are every
+    // row of the fixture daemon's surface; a Bind's and a Read's event hold no such member.
+    let counts = |note: &Value| {
+        ["pages", "rows", "ranked", "page_bytes"]
+            .map(|member| note.get(member).and_then(Value::as_u64))
+    };
+    let [pages, rows, ranked, page_bytes] = counts(&notes[1]);
+    assert_eq!(
+        (pages, rows, ranked),
+        (Some(1), Some(2), Some(2)),
+        "{}",
+        notes[1]
+    );
+    assert!(page_bytes.is_some_and(|bytes| bytes > 0), "{}", notes[1]);
+    for other in [&notes[0], &notes[2], &notes[3]] {
+        assert_eq!(counts(other), [None; 4], "{other}");
+    }
     let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
         .expect("the connection file");
     let hex: String = connection

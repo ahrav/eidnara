@@ -38,7 +38,10 @@ pub enum Served {
 /// of `output.flush()`. The outcome is `bound` or the refusal word for a Bind; the refusal word, or the coverage
 /// word of the report for the source `memory`, for a Find, `denied` where the Find names no `memory`; and the
 /// refusal word, `content` or the outcome word for a Read. A final `input_ended` or `daemon_lost` event ends the
-/// log. Each `answered` line contains only `event`, `outcome`, `duration_us`, and `request_id` when available. A
+/// log. Each `answered` line contains only `event`, `outcome`, `duration_us`, and `request_id` when available, and,
+/// as a prototype, for a Find whose scan read a page the four counts `pages`, `rows`, `ranked` and `page_bytes`:
+/// the pages of `kernel.read` the scan was answered, the rows they held, the rows among them it ranked, and the
+/// bytes of the pages' bodies. A
 /// failed write to `log` is ignored; a failed read of `input` or write of `output` ends `serve` with its error.
 ///
 /// Run `serve` on a dedicated thread because its input reads block. On a single-threaded runtime, a blocking read
