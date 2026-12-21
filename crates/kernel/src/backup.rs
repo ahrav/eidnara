@@ -561,7 +561,7 @@ impl KernelStore {
         // leave a full database copy behind, so the staged file is owned until the
         // section that already cleans it up takes over.
         let mut staged = StagedRestore(Some((&root, temp_name)));
-        let mut writer = self.lock_writer()?;
+        let mut writer = self.lock_writer_as_it_stands()?;
         // Matching `lock_reader`, a poisoned guard is recovered rather than failing
         // the restore: the connection behind it is replaced immediately below.
         let mut readers = self
@@ -686,6 +686,7 @@ impl KernelStore {
                 for (guard, connection) in readers.iter_mut().zip(new_readers) {
                     **guard = connection;
                 }
+                self.connections_installed();
                 // `restore_generation` advances while all connection guards are held, preventing
                 // reads from pairing the displaced history's incarnation with the installed database.
                 self.restore_generation
@@ -742,6 +743,7 @@ impl KernelStore {
                         for (guard, connection) in readers.iter_mut().zip(original_readers) {
                             **guard = connection;
                         }
+                        self.connections_installed();
                         if remove_restore_marker(&self.db_path, &recovery.root).is_err() {
                             self.poison();
                             return Err(KernelError::InvalidRestore);

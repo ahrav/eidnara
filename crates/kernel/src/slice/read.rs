@@ -326,7 +326,7 @@ impl KernelStore {
 
     /// Returns decision-payload sizes in bytes at snapshot `requested`, keyed by `object_id`: the query reads `length(decision_payload)` only, so a caller can bound how many full payloads it materializes before asking for any of them.
     ///
-    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`]; no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned.
+    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`], except that no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned, and that a statement or commit failure also answers its SQLite classification.
     pub fn decision_payload_sizes_as_of(
         &self,
         object_ids: &[String],
@@ -356,13 +356,13 @@ fn decision_payload_sizes_on(
     {
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite)?;
         snapshot_tip(&tx, requested)?;
         if object_ids.is_empty() {
             return Ok(Vec::new());
         }
         let sizes = load_decision_payload_sizes(&tx, requested, object_ids)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite)?;
         Ok(sizes)
     }
 }
@@ -610,7 +610,7 @@ fn load_decision_payload_sizes(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite)?;
     let sizes = statement
         .query_map(rusqlite::params![requested, ids], |row| {
             Ok((
@@ -618,9 +618,9 @@ fn load_decision_payload_sizes(
                 row.get::<_, i64>(1)?.max(0) as u64,
             ))
         })
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite)?
         .collect::<rusqlite::Result<_>>()
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite)?;
     Ok(sizes)
 }
 

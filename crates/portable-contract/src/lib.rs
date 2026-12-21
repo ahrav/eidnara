@@ -18,9 +18,10 @@
 //! expiry rule of Find, [`expired`], and the reference ranking, [`rank`], which is outside the contract, since
 //! scoring is each provider's own. The two are the reference a provider is held to by the shared fixture,
 //! `tests/fixtures/plugin-parity.json`, whose vectors the plugins' search runs too. In this tree the crate's own
-//! tests and the conformance crate's scripted provider call them. The gateway applies [`expired`], counts a
-//! query's terms with a [`TermMatcher`], which answers the reference count of [`matched_terms`], and orders with
-//! [`rank_counted`]; the conformance crate's test stub and the TypeScript plugins rank with their own code.
+//! tests, the conformance crate's scripted provider and a test of the gateway's scan call them. The gateway applies
+//! [`expired`], counts a query's terms with a [`TermMatcher`], which answers the reference count of
+//! [`matched_terms`], and orders with [`rank_counted`]; the conformance crate's test stub and the TypeScript plugins
+//! rank with their own code.
 
 #![forbid(unsafe_code)]
 

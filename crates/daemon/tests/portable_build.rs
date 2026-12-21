@@ -1,7 +1,9 @@
 //! The conformance suite on a real build: the conformance crate's build provider starts this crate's own
 //! `eidnara-host`, with a development payload, as child processes under a data root of the test's own, and runs
 //! every case file of the release; and the reference client, an example program of the conformance crate, completes
-//! Bind, Find and Read against the started build. Like the lifecycle tests that start the binary, this file compiles
+//! Bind, Find and Read against the started build. The release set runs a second time through the contract crate's
+//! client in front of the build provider, and through that client with each of the planted faults of
+//! `portable-conformance/tests/faulty`. Like the lifecycle tests that start the binary, this file compiles
 //! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read. It also runs the lane
 //! of generated sequences on a real build, with the generator and runner of `portable_gateway/sequences.rs`, which the
 //! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
@@ -16,6 +18,7 @@
 mod sequences;
 
 use std::collections::HashSet;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -23,11 +26,11 @@ use std::time::Instant;
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
-    ProviderError, ScriptedProvider, Sent, Statement, StoreState, fixtures_dir, load_cases, run,
-    run_dir,
+    ProviderError, Routes, ScriptedProvider, Sent, Statement, StoreState, ThroughClient,
+    comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Coverage, FindAnswer, FindBody,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
     FindRequest, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     SourceReport,
 };
@@ -268,7 +271,13 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
 /// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2.
+/// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
+/// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
+/// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
+/// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
+/// one, exits with 1 and ends the round trip, and a
+/// workspace or a query outside UTF-8 with 2 and no line. The constant the client waits by for a Bind's answer is
+/// past the contract's bound.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
     let client = reference_client();
@@ -337,6 +346,13 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         Some(1),
         "a refusal word it does not know: {output:?}"
     );
+    // It prints no line for the answer it cannot encode, and names the cause on standard error.
+    let unknown_word = "an answer holds a word this client does not know";
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(unknown_word),
+        "{output:?}"
+    );
     // On `changed`, the client reads the key at the revision Find returned, then the key at the revision the reply
     // returned; a first Read at another revision, or a follow of the moved key at an old one, reads `missing` here.
     let handle = "a".repeat(64);
@@ -368,6 +384,76 @@ read -r l"#
         4,
         "{output:?}"
     );
+    // A Read whose content holds a scope word of a later build is content all the same: the client says on standard
+    // error, in its fixed sentence, that it cannot encode the answer, in place of the Read's line, and ends the
+    // round trip at 0.
+    let later = format!(
+        r#"{bound}
+read -r l; echo '{{"request_id":"c3","outcome":"content","revision":5,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"a_scope_of_a_later_build"}}}}'
+read -r l"#
+    );
+    let output = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", &later])
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().count(),
+        2,
+        "{output:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(unknown_word),
+        "{output:?}"
+    );
+    // A standard output that takes no write ends the client at 1, where the same peer ends it at 0 above.
+    let full = std::fs::File::options()
+        .write(true)
+        .open("/dev/full")
+        .expect("the full device");
+    let status = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", &changed])
+        .stdout(full)
+        .status()
+        .expect("the reference client runs");
+    assert_eq!(status.code(), Some(1), "a failed write: {status:?}");
+    // A write that fails behind the first ends the client at 1 as well, and ends the round trip there. The same peer
+    // holds its answer `held` until `head` has taken the lines ahead of it and ended, so the client writes that
+    // answer's line to a pipe with no reader. A client that checks its first write alone ends at 0 behind the Read
+    // it follows, and one that goes on behind the Find's failed write sends a Read: the peer then reads three lines.
+    // The last row fails the write of the fourth answer, the content of the Read that follows `changed`: a client
+    // that takes that content whatever its write gave ends at 0.
+    for (held, lines_read) in [(2, 2), (3, 3), (4, 4)] {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let (go, lines) = (scratch.path().join("go"), scratch.path().join("lines"));
+        let holding = format!(
+            r#"answers=0
+echo() {{ answers=$((answers+1)); [ "$answers" = "$HELD" ] && while [ ! -e "$GO" ]; do sleep 0.01; done; command echo "$@"; }}
+read() {{ command read "$@" && command echo "$l" >> "$LINES"; }}
+{changed}"#
+        );
+        let mut reader = Command::new("head")
+            .args(["-n", &(held - 1).to_string()])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("head runs");
+        let pipe = reader.stdin.take().expect("the reader's input");
+        let mut running = Command::new(&client)
+            .args([workspace, "lantern", "sh", "-c", &holding])
+            .env("HELD", held.to_string())
+            .env("GO", &go)
+            .env("LINES", &lines)
+            .stdout(pipe)
+            .spawn()
+            .expect("the reference client runs");
+        reader.wait().expect("the reader ends");
+        std::fs::write(&go, b"").expect("the peer is let go");
+        let status = running.wait().expect("the reference client ends");
+        assert_eq!(status.code(), Some(1), "a failed write of line {held}");
+        let read = std::fs::read_to_string(&lines).expect("the lines the peer read");
+        assert_eq!(read.lines().count(), lines_read, "line {held}: {read}");
+    }
     // A peer that answers every Read `changed`, five times at most: the client follows three times, so it sends
     // four Reads, prints their four answers behind Bind's and Find's, and exits with 1.
     let always = format!(
@@ -412,6 +498,29 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         .output()
         .expect("the reference client runs");
     assert_eq!(usage.status.code(), Some(2), "a usage error: {usage:?}");
+    // A workspace or a query outside UTF-8 is a usage error too, ahead of any line, where the peer above would bind
+    // the one and answer the other; a client that converts either with a replacement character goes on to send it.
+    let outside = std::ffi::OsStr::from_bytes(b"ws-\xff");
+    for arguments in [[outside, "lantern".as_ref()], [workspace.as_ref(), outside]] {
+        let usage = Command::new(&client)
+            .args(arguments)
+            .args(["sh", "-c", &changed])
+            .output()
+            .expect("the reference client runs");
+        assert_eq!(usage.status.code(), Some(2), "{usage:?}");
+        assert!(usage.stdout.is_empty(), "{usage:?}");
+    }
+    // `REFERENCE_BIND_WAIT` exceeds the sum of the gateway's busy window and the internal client's time limits for
+    // connecting, opening the route, and closing.
+    let stated_bounds = portable_gateway::BUSY_WINDOW
+        + host_runtime::CLIENT_HANDSHAKE_TIMEOUT
+        + host_runtime::CLIENT_ROUTE_OPEN_TIMEOUT
+        + host_runtime::CLIENT_SHUTDOWN_TIMEOUT;
+    assert!(
+        portable_conformance::REFERENCE_BIND_WAIT > stated_bounds,
+        "{:?} is no wait past {stated_bounds:?}",
+        portable_conformance::REFERENCE_BIND_WAIT
+    );
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.
@@ -742,7 +851,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
         match made {
             Ok(_) => assert!(usable, "mode {mode:o} is taken"),
             Err(error) => assert!(
-                !usable && error.0.contains("unusable"),
+                !usable
+                    && error.0.contains("unusable")
+                    && error.0.contains("its group or others may write"),
                 "mode {mode:o}: {error:?}"
             ),
         }
@@ -810,7 +921,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
-/// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never reads (`deaf`); or
+/// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
+/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or reads nothing for 30 s,
+/// then reads one line and ends with status 0 with no answer (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
@@ -819,7 +932,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`).
+/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), writes a second line with its
+/// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
 /// as often as `STARTING` lists a word (`starting`).
@@ -875,6 +989,13 @@ case "$1" in
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
+        away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        again)
+          printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
+          if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
+          else : > "$XDG_DATA_HOME/refused"; echo '{"request_id":"b","refusal":"daemon_unreachable"}'
+          fi
+          read -r line ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -1068,6 +1189,24 @@ fn seed_said() -> Vec<(String, String)> {
             "SAY_rejected".to_owned(),
             said(portable_gateway::SeedError::Rejected("no".to_owned())),
         ),
+        (
+            "SAY_withheld".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "reason_withheld".to_owned(),
+            )),
+        ),
+        (
+            "SAY_unavailable".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "unavailable: reason_withheld".to_owned(),
+            )),
+        ),
+        (
+            "SAY_kept".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "host.store.reason_withheld".to_owned(),
+            )),
+        ),
     ]
 }
 
@@ -1077,6 +1216,7 @@ fn seed_said() -> Vec<(String, String)> {
 /// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
 /// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
 /// publication of the marked root's own, shows.
+/// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
     let root = tempfile::tempdir().expect("a data root");
@@ -1096,7 +1236,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         format!("eidnara-host gateway: seeding {foreign}")
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 7] = [
+    let withheld = ["withheld"; 9].join(" ") + " ok";
+    let rows: [(&str, Option<&str>, usize); 11] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
@@ -1104,6 +1245,10 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x x ok", Some("(x)"), 2),
         ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
+        ("withheld withheld unavailable unavailable ok", None, 5),
+        (&withheld, Some("(reason_withheld)"), 9),
+        ("kept kept ok", Some("(host.store.reason_withheld)"), 2),
+        ("x withheld x ok", None, 4),
     ];
     // The workspace and the one memory each provider below seeds.
     let workspace = Statement::Workspace {
@@ -1296,7 +1441,8 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
 
-    // A gateway that never reads its input, sent a line past the pipe's buffer, fails the Find in time too.
+    // A gateway that reads nothing of its input for 30 s, sent a line past the pipe's buffer, fails the Find in time
+    // too.
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "deaf")]);
     provider.open(None).expect("the launcher starts");
@@ -1319,8 +1465,9 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
 /// nothing and keeps the child that holds the binding, which answers the next line. A retryable refusal of a Bind line
-/// the contract does not decode is not resent either, and a gateway that ends on its own with status 0 after its
-/// Bind is no gateway a later Bind replaces.
+/// the contract does not decode is not resent either, while one of a well-formed Bind on a gateway that holds no
+/// binding is sent again to a new gateway; and a gateway that ends on its own with status 0 after its Bind is no
+/// gateway a later Bind replaces.
 #[test]
 fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let recorded = Recorded::new();
@@ -1378,6 +1525,30 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
         "{answer:?}"
     );
     assert_eq!(gateways(&recorded), 1, "a malformed Bind is not resent");
+
+    // CF1: a well-formed Bind refused `daemon_unreachable` on an unbound gateway is sent again to a new one, which
+    // binds; a provider that never resends returns the refusal.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "again")]);
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &request()).expect("the resent Bind");
+    assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
+    assert_eq!(
+        gateways(&recorded),
+        2,
+        "the refused gateway and its successor"
+    );
+    let binds = std::fs::read_to_string(recorded.scratch.path().join("data/binds"))
+        .expect("the Bind lines the gateways read");
+    let line = String::from_utf8(request().line()).expect("a UTF-8 line");
+    assert_eq!(
+        binds.lines().collect::<Vec<_>>(),
+        [line.trim_end(), line.trim_end()],
+        "the resend repeats the line"
+    );
+    provider
+        .close("g")
+        .expect("the bound gateway ends at the end of its input");
 
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "quit")]);
@@ -1476,9 +1647,10 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// take, or behind the probe with its input closed, and a gateway that stays serving gets the
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
-/// answer, an answer to another request id, a Find with no term, or the daemon up), and that call's failure is not
-/// met again at the next open or stop. A line a gateway writes with no request pending fails the next call where it
-/// is queued already, ahead of the probe, and the close where it comes at the end of the gateway's input.
+/// answer, an answer to another request id, a Find with no term, or the daemon up, behind a Find or a Read), and that
+/// call's failure is not met again at the next open or stop. A line a gateway writes with no request pending fails
+/// the next call where it is queued already, ahead of the probe, and the close where it comes at the end of the
+/// gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     let find_by = |query: &str, deadline_ms| {
@@ -1576,6 +1748,17 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         deadline_ms: 1000,
     });
     provider.read("g", &read).expect("the gateway answers");
+    let next = provider.read("g", &read);
+    assert!(
+        next.as_ref()
+            .is_err_and(|error| error.0.contains("ended before it answered")),
+        "{next:?}"
+    );
+    // CF1: a Read answered `unavailable` with the store up found no daemon lost, so it gives no leave to end: a
+    // provider that takes any such answer for a loss reads the next call as `unavailable`.
+    let (_recorded, mut provider) = bound("away");
+    let answer = provider.read("g", &read).expect("the gateway answers");
+    assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
     let next = provider.read("g", &read);
     assert!(
         next.as_ref()
@@ -1788,4 +1971,120 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         !Path::new(payload).exists(),
         "the unpacked build is removed with the provider"
     );
+}
+
+#[path = "../../portable-conformance/tests/faulty/mod.rs"]
+mod faulty;
+
+/// One run of `cases` through the contract crate's client on a build of its own, and the steps by route.
+fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance::Report, Routes) {
+    let build = Build::new();
+    let mut provider = ThroughClient::new(build.provider(), Client::new);
+    let report = run(&mut provider, cases, HOST_REVISION);
+    let routes = provider.routes().clone();
+    provider.into_inner().stop().expect("the daemon stops");
+    (report, routes)
+}
+
+/// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
+/// cases, the cautions file and the hide file not served in both runs, no step leaves its route, and the counts by
+/// route are 266 sent, 6 refused and 14 raw: the scripted provider's 340 steps less the 54 of the six cases not
+/// served, which stop at their first Bind (31 of the `stale` cases, 9 of the cautions file and 14 of the hide file).
+/// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
+/// its gateway's own `unavailable` answer, where the provider waits for the gateway's exit up to its probe of 6 s
+/// and the client 1,250 ms, so a slow teardown lets the client answer first, with the answer the provider gives.
+/// At a step that expects another answer, the client's own `unavailable` fails its case.
+#[test]
+fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(direct.passed, "the run at the interface passes");
+    let (through, routes) = through_client(&cases);
+    assert!(through.passed, "the run through the client passes");
+    assert_eq!(
+        comparison(&direct, &through),
+        Vec::<String>::new(),
+        "cases whose results differ"
+    );
+    let unserved: HashSet<String> = case_names(&[
+        "find-stale",
+        "find-stale-corrected",
+        "find-stale-retired",
+        "find-stale-scan-bound",
+        "label-cautioned",
+        "hide",
+    ])
+    .into_iter()
+    .collect();
+    for report in [&direct, &through] {
+        let not_served: HashSet<String> = report
+            .not_served
+            .iter()
+            .map(|case| case.case.clone())
+            .collect();
+        assert_eq!(not_served, unserved);
+    }
+    assert_eq!(
+        routes.left,
+        Vec::<String>::new(),
+        "steps where the client left its route"
+    );
+    assert_eq!((routes.sent, routes.refused, routes.raw), (266, 6, 14));
+    let own = routes.unavailable;
+    assert!(own <= 3, "{own} steps the client answered itself");
+}
+
+/// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
+/// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
+/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served. Each run
+/// allows the client's own `unavailable` at three steps, the calls behind a gateway's end, as the run with no fault
+/// does.
+#[test]
+fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build() {
+    use faulty::{FAULTS, Fault};
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let at_interface = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(at_interface.passed);
+    let mut reports = Vec::new();
+    for faults in FAULTS.chunks(12) {
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = (faults.iter())
+                .map(|&fault| {
+                    let cases = &cases;
+                    scope.spawn(move || {
+                        let build = Build::new();
+                        let (report, mut provider) =
+                            faulty::through(build.provider(), fault, cases, 3);
+                        provider.stop().expect("the daemon stops");
+                        (fault, report)
+                    })
+                })
+                .collect();
+            reports.extend(runs.into_iter().map(|run| run.join().expect("a run")));
+        });
+    }
+    let (uncaught, passing) = faulty::lists(&at_interface, &reports);
+    let expected = [
+        // Only the `stale` cases and the hide file catch this fault, and they are not served here.
+        Fault::BindAllowsItsFirstSourceAlone,
+        // As on the scripted provider: no answer carries the host session back.
+        Fault::BindNamesAFixedHostSession,
+        // Only the `stale` cases answer `stale`, and they are not served here.
+        Fault::FindReadsStaleAsCurrent,
+    ];
+    assert_eq!(uncaught, expected, "the faults no case catches");
+    // The suite's own word passes the run under one more, which the comparison alone catches.
+    let expected = [
+        Fault::BindAllowsItsFirstSourceAlone,
+        Fault::BindNamesAFixedHostSession,
+        Fault::BindDropsTheCapabilities,
+        Fault::FindReadsStaleAsCurrent,
+    ];
+    assert_eq!(passing, expected, "the faults under which the run passes");
 }
