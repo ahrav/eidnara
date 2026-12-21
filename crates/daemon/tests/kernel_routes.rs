@@ -8657,6 +8657,98 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The whole reply for one id that the caller's project does not hold: Section 7.12's `absent` entry.
+const ABSENT_REPLY: &str = r#"{"chains":[{"state":"absent"}],"state":{"kind":"available"}}"#;
+
+/// Leaves the stored terms of `scope_id` unable to load, with its `exact` project term's value as stored.
+/// `further` adds a `branch` term whose stored set is no JSON, a term no route writes. Otherwise the unused
+/// `set_values` of the scope's one row turns from NULL into a blob of no bytes, the state that one changed byte
+/// of the store's file leaves and that the store's open check passes.
+fn damage_scope_off_its_project_value(daemon: &Daemon, scope_id: &str, further: bool) {
+    if further {
+        return add_undecodable_branch_term(daemon, scope_id);
+    }
+    let changed = core_connection(daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='project'",
+            [scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        daemon.store().scope_terms(scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Another project's id answers as an id never written also where that project's stored scope does not load:
+/// on `kernel.chain` byte for byte, with the caller's own id resolved behind it, and on a commit that retires
+/// it, replaces it, holds a token on it or depends on it (IS2). The scope's project term names the other
+/// project, and nothing else of the scope is read: a route that loads every term first answers `unavailable`
+/// for the foreign id alone, and so tells it from the id never written. The project the scope belongs to
+/// still fails on it, on both routes, so a route that answers `absent` for every scope that does not load
+/// fails here too.
+#[tokio::test]
+async fn a_foreign_id_answers_as_an_unwritten_id_under_a_scope_that_does_not_load() {
+    for further in [true, false] {
+        let daemon = Daemon::start().await;
+        let store = daemon.store();
+        seed_domain(&store);
+        let created = daemon
+            .commit("create", vec![insert_decision(1)], vec![])
+            .await;
+        assert_state(&created, "available", None);
+        let (route_b, project_b) = daemon.bind_project("project-b").await;
+        let create = vec![insert_decision(5)];
+        let created = commit_b(&daemon, route_b, &project_b, "create-b", create).await;
+        assert_state(&created, "available", None);
+        let scope_b = daemon.scope_id_on(route_b, &project_b).await;
+        damage_scope_off_its_project_value(&daemon, &scope_b, further);
+
+        for id in ["decision-object-5", "never-written"] {
+            let reply = daemon.chain_bytes(&[id]).await;
+            assert_eq!(String::from_utf8(reply).unwrap(), ABSENT_REPLY, "{id}");
+            let own = candidate(
+                "decision-object-1",
+                "decision-object-1",
+                "decision-object-1",
+                1,
+            );
+            assert_eq!(
+                daemon.chain(&[id, "decision-object-1"]).await["chains"],
+                json!([absent(), own]),
+                "{id}"
+            );
+            let tip = daemon.tip();
+            let commits = [
+                (json!({"op": "retire_decision", "object_id": id}), vec![]),
+                (
+                    json!({"op": "supersede_decision", "replaced_object_id": id, "spec": decision_spec(2)}),
+                    vec![],
+                ),
+                (insert_decision(3), vec![token(id, tip)]),
+                (observation_implementing(4, id), vec![]),
+            ];
+            for (index, (operation, tokens)) in commits.into_iter().enumerate() {
+                let key = format!("names-{id}-{index}-{further}");
+                let refused = daemon.commit(&key, vec![operation], tokens).await;
+                assert_state(&refused, "invalid", Some("not_found"));
+            }
+            assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+        }
+        assert!(is_live(&store, "decision-object-5"));
+
+        let request = chain_request(&project_b, "session-b", &["decision-object-5"]);
+        let own_lookup = daemon.call(route_b, request).await;
+        assert_state(&own_lookup, "unavailable", Some("store_unsupported"));
+        assert!(own_lookup.get("chains").is_none(), "{own_lookup}");
+        let retire = vec![json!({"op": "retire_decision", "object_id": "decision-object-5"})];
+        let own_commit = commit_b(&daemon, route_b, &project_b, "retire-own", retire).await;
+        assert_state(&own_commit, "unavailable", Some("store_unsupported"));
+        daemon.handler.shutdown().await.unwrap();
+    }
+}
+
 /// Object `chain-<label>-<index>` of a store-written lineage, at revision `index + 1`.
 fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
     let mut spec = store_decision(index, scope_id, &format!("chain-{label}-lineage"));

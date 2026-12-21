@@ -219,4 +219,22 @@ impl ScopeFilter {
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }
+
+    /// [`Self::matches`] by the kernel's own read of the scope as `envelope` holds it, which settles a scope
+    /// of another project by its project value alone ([`ProjectScope::names_stored`]).
+    pub(crate) fn matches_in(
+        &mut self,
+        envelope: &kernel::Envelope<'_>,
+        scope_id: Option<&str>,
+    ) -> Result<bool, KernelError> {
+        let Some(scope_id) = scope_id else {
+            return Ok(false);
+        };
+        if let Some(verdict) = self.verdicts.get(scope_id) {
+            return Ok(*verdict);
+        }
+        let verdict = self.project.names_stored(envelope, scope_id)?;
+        self.verdicts.insert(scope_id.to_string(), verdict);
+        Ok(verdict)
+    }
 }

@@ -836,9 +836,9 @@ pub(crate) fn scoped_object_state(
     let state = envelope
         .object_state(object_id)?
         .ok_or(KernelError::NotFound)?;
-    if !filter.matches(state.scope_id.as_deref(), &mut |scope_id| {
-        envelope.scope_terms(scope_id)
-    })? {
+    // An `exact` project term's value alone settles another project's scope; the rest stays unread.
+    let scope_id = state.scope_id.as_deref();
+    if !filter.matches_in(envelope, scope_id)? {
         return Err(KernelError::NotFound);
     }
     Ok(state)

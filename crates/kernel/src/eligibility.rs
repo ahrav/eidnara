@@ -624,3 +624,99 @@ impl KernelStore {
         })
     }
 }
+
+impl ProjectScope {
+    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. An `exact` project term is judged
+    /// first, by its stored value alone: where an unredacted text value names another project the answer is
+    /// `false` with nothing else of the scope read, since an `exact` term uses no other column of its row, so
+    /// no other column or term of that scope can fail the read. Every other scope is loaded whole.
+    pub fn names_stored(
+        &self,
+        envelope: &crate::Envelope<'_>,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
+        self.names_stored_in(envelope.tx, scope_id)
+    }
+
+    /// [`Self::names_stored`] inside `tx`.
+    fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
+        use crate::CachedSql as _;
+        let sql = format!(
+            "SELECT EXISTS(SELECT 1 FROM scope_term WHERE scope_id=?1 AND dimension=?2 AND operator='exact'
+                           AND typeof(exact_value)='text' AND exact_value<>?3 AND NOT ({}))",
+            crate::redaction::sql_contains_redaction_placeholder("exact_value")
+        );
+        let dimension = Dimension::Project;
+        let digest = self.context.value(dimension).unwrap_or_default();
+        let named = [scope_id, dimension.as_str(), digest];
+        let another: bool = tx
+            .query_row_cached(&sql, named, |row| row.get(0))
+            .map_err(crate::map_sqlite)?;
+        if another {
+            return Ok(false);
+        }
+        Ok(self.names_project(load_scope_terms(tx, scope_id)?.as_deref()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, params};
+
+    use super::ProjectScope;
+    use crate::KernelError;
+
+    /// [`ProjectScope::names_stored`] over stored scopes of one `exact` project term each. The kernel's tables
+    /// are `STRICT` and refuse a blob where text belongs, which one changed bit of a stored row leaves all the
+    /// same, so the two tables here are plain ones of the same columns.
+    #[test]
+    fn an_exact_project_term_is_judged_by_its_stored_text_value_alone() {
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        let redacted = crate::envelope::OPERATOR_REDACTION_PLACEHOLDER.to_string();
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE scopes(scope_id);
+             CREATE TABLE scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values,
+                 range_start,range_end,version_range,git_oid,git_start_oid,git_end_oid,payload);",
+        )
+        .unwrap();
+        // The scope, its project value, how the value is stored, and the row's `set_values`, which an `exact`
+        // term does not use: an empty blob there is no JSON, so the row does not load.
+        let scopes = [
+            ("own", &own, "?2", "NULL"),
+            ("own-unused", &own, "?2", "x''"),
+            ("own-as-blob", &own, "CAST(?2 AS BLOB)", "NULL"),
+            ("other", &other, "?2", "NULL"),
+            ("other-unused", &other, "?2", "x''"),
+            ("redacted-unused", &redacted, "?2", "x''"),
+        ];
+        for (scope, value, stored, unused) in scopes {
+            db.execute("INSERT INTO scopes VALUES(?1)", [scope])
+                .unwrap();
+            let insert = format!(
+                "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+                 VALUES(?1,0,'project','exact',{stored},{unused})"
+            );
+            db.execute(&insert, params![scope, value]).unwrap();
+        }
+        let project = ProjectScope::new(&own).unwrap();
+        let tx = db.transaction().unwrap();
+        let names = |scope| project.names_stored_in(&tx, scope);
+        assert!(matches!(names("own"), Ok(true)));
+        assert!(matches!(names("other"), Ok(false)));
+        // Another project's value settles its scope with the unused column unread. The caller's own scope and
+        // a scope whose value the redactor rewrote, which names no project for certain, are loaded whole.
+        assert!(matches!(names("other-unused"), Ok(false)));
+        for scope in ["own-unused", "redacted-unused"] {
+            let loaded = names(scope);
+            assert!(
+                matches!(loaded, Err(KernelError::CorruptCanonicalRow)),
+                "{scope}: {loaded:?}"
+            );
+        }
+        // The caller's digest stored as a blob of the same bytes is no text and so no other project's value:
+        // the scope fails on the typed read, where a comparison of the blob with the digest would answer
+        // `false` and hide the project's own rows.
+        assert!(matches!(names("own-as-blob"), Err(KernelError::Io)));
+    }
+}
