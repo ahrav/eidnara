@@ -12,7 +12,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted
     let at_interface = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
     assert!(at_interface.passed);
     let reports: Vec<_> = (FAULTS.iter())
-        .map(|&fault| (fault, through(ScriptedProvider::new(), fault, &cases).0))
+        .map(|&fault| (fault, through(ScriptedProvider::new(), fault, &cases, 0).0))
         .collect();
     let (uncaught, passing) = lists(&at_interface, &reports);
     let expected = [

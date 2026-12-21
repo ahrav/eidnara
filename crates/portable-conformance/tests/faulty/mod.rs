@@ -254,14 +254,19 @@ impl CaseClient for Faulty {
 }
 
 /// One run of `cases` through a client with `fault` in front of `provider`; the provider comes back for its stop.
-/// The run fails where the client answered a step with its own `unavailable` or left a step's route, so that a
-/// load that moves an answer past its deadline names itself and changes no list. One fault leaves a route by its
-/// own doing: a client that asks at most two results writes a line for the one Find of the release set that the
-/// contract refuses for a limit above its range, in `out-of-range.json`, and the adapter lists that step.
+/// The run fails where the client answered more than `own` steps with its own `unavailable` or left a step's route.
+/// With `own` 0, as on the scripted provider, a load that moves an answer past its deadline names itself and changes
+/// no list. A real build passes 3, the calls `behind-the-end.json` sends behind its gateway's own `unavailable`
+/// answer: there the provider may wait for the gateway's exit longer than the client waits for the answer, and the
+/// client's own `unavailable` is the answer the provider gives. At a step that expects another answer it fails the
+/// case. One fault leaves a route by its own doing: a client that asks at most two results writes a line for the one
+/// Find of the release set that the contract refuses for a limit above its range, in `out-of-range.json`, and the
+/// adapter lists that step.
 pub fn through<P: Provider + Send + 'static>(
     provider: P,
     fault: Fault,
     cases: &[Case],
+    own: u64,
 ) -> (Report, P) {
     let mut provider = ThroughClient::new(provider, move |answers, requests| {
         let client = Client::new(answers, requests)?;
@@ -270,9 +275,10 @@ pub fn through<P: Provider + Send + 'static>(
     let report = run(&mut provider, cases, HOST_REVISION);
     let routes = provider.routes().clone();
     let inner = provider.into_inner();
-    assert_eq!(
-        routes.unavailable, 0,
-        "{fault:?}: steps the client answered itself"
+    let answered = routes.unavailable;
+    assert!(
+        answered <= own,
+        "{fault:?}: {answered} steps the client answered itself, over {own}"
     );
     let left = routes.left.iter();
     let left: Vec<_> = left.filter_map(|step| step.split(": ").last()).collect();

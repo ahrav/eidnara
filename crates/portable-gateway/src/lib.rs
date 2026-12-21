@@ -32,9 +32,10 @@
 //! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
 //! stand:
 //!
-//! - A head the lookup reports as not live, or at a revision outside the contract's range, is answered `missing`
-//!   from the lookup alone, with no read of the head; only a head the lookup reports as live at a revision of the
-//!   contract is read.
+//! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
+//!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;
+//!   only a head the lookup reports as live, under a current key of a key's length and at a revision of the
+//!   contract, is read.
 //! - A key never written, a key of another workspace and a key of the binding's own workspace whose head is
 //!   hidden answer equal in every field, and the count of daemon calls behind them is not: one call for the
 //!   first two, three for the third (the lookup, the read, a second lookup), and five where its head moves once
@@ -58,7 +59,7 @@
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
 //!
-//! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
+//! Find and Read calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
 //!
 //! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
@@ -523,6 +524,11 @@ impl<D: Daemon> Gateway<D> {
     /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
     /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
     /// no row beyond its answer, which holds no store position, score or count of rows read.
+    ///
+    /// # Panics
+    ///
+    /// A call that a Find sends through [`Wire`] builds a timer of the Tokio runtime for its time limit, so it
+    /// panics outside a Tokio runtime with its time driver enabled, as the crate's runtime section says.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
@@ -576,9 +582,10 @@ impl<D: Daemon> Gateway<D> {
     /// decided from the gateway's own state with no daemon call.
     ///
     /// Otherwise the key is resolved through one chain lookup and its live head is read by id at the tip on the
-    /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, to a head
-    /// that is not live or whose revision lies outside the contract's range, or to a head that no read serves or
-    /// that is no memory the contract serves answers `missing`, whatever revision the request holds. Where the
+    /// explicit-search surface, before keys or revisions are compared: a key that leads to no record, or to a head
+    /// that is not live, whose current key lies outside a key's 1 to 512 bytes or whose revision lies outside the
+    /// contract's range, answers `missing` from the lookup alone, and a head that no read serves or that is no
+    /// memory the contract serves answers `missing` too, whatever revision the request holds. Where the
     /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another

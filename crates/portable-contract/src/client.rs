@@ -8,12 +8,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
-
-use crate::answer::{Members, Shape, known_members};
+use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, Request, decode_answer,
+    REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -49,7 +47,8 @@ pub enum BindReply {
     /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
     UnofferedVersion,
-    /// The gateway gave no answer within the caller's wait, or the caller cancelled. The client treats the
+    /// The gateway gave no answer within the caller's wait, the caller cancelled, or, while the Bind was pending,
+    /// the gateway's output ended, a read or a write failed, or a thread of the client ended. The client treats the
     /// gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
     /// The gateway had ended before the client took the Bind up. A Bind pending when the gateway ends answers
@@ -287,8 +286,9 @@ impl Client {
     }
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
-    /// gateway as ended, by the end of its output, a failed write, a Bind with no answer or a binding of a version
-    /// its Bind did not offer, and `false` at every other call.
+    /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
+    /// that answered [`BindReply::NoAnswer`] or a binding of a version its Bind did not offer, and `false` at every
+    /// other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
@@ -349,9 +349,8 @@ impl Client {
             };
             self.answer(taken, request.request_id(), offer, wait, line, called_at)
         } else {
-            let refusal =
-                json!({"request_id": request.request_id(), "refusal": "malformed_request"});
-            Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"))
+            let request_id = Some(request.request_id().to_owned());
+            Outcome::Answer(T::refused(request_id, Refusal::MalformedRequest, None))
         };
         // One place decides a cancel against an answer or an end met while the request was pending: a recorded
         // cancel wins over both, the client's own refusal among the answers. A gateway that had ended before the
@@ -531,37 +530,31 @@ fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
     }
 }
 
-/// The members of a Bind's answer that keep their names, types and meanings in every version.
-const STABLE: &[(&str, Shape)] = &[
-    ("request_id", Shape::Scalar),
-    ("refusal", Shape::Scalar),
-    ("version", Shape::Plain),
-];
-
 /// Whether `line` binds the Bind `request_id` to a version `offer` does not list, read from the members that
 /// keep their meaning in every version ahead of the rest of the line, under the decoder's framing and its rule on
 /// a member that appears twice: a line under `request_id` that holds no `refusal` and a whole number `version`
 /// outside `offer`. A line that holds `refusal` is a refusal whatever version stands beside it, and every other
 /// line is left to the typed decode.
 fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
-    let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
-        return false;
-    }
-    let Some(Members(entries)) = std::str::from_utf8(line)
-        .ok()
-        .and_then(|text| serde_json::from_str(text).ok())
-    else {
+    let Some(mut line) = text(line).map(Reader::new) else {
         return false;
     };
-    let Some(stable) = known_members(entries, STABLE) else {
-        return false;
-    };
-    !stable.contains_key("refusal")
-        && stable.get("request_id").and_then(Value::as_str) == Some(request_id)
-        && stable
-            .get("version")
-            .and_then(Value::as_u64)
+    let (mut id, mut version) = (None, None);
+    // The members of a Bind's answer that keep their names, types and meanings in every version.
+    let read = line.object(&["request_id", "version", "refusal"], |line, member| {
+        match member {
+            0 => id = line.string()?,
+            1 => version = line.raw()?.parse::<u64>().ok(),
+            _ => return None,
+        }
+        Some(())
+    });
+    // No request id is longer than the buffer, so one that decodes to more bytes is another one's.
+    let mut spelled = [0; REQUEST_ID_BYTES.1];
+    read.is_some()
+        && line.ended()
+        && id.is_some_and(|id| id.word(&mut spelled) == request_id)
+        && version
             .is_some_and(|version| !offer.iter().any(|&offered| u64::from(offered) == version))
 }
 
@@ -728,8 +721,9 @@ mod tests {
         assert_eq!(lines, [b"short\n".to_vec()]);
     }
 
-    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, which ends
-    /// the long first line; it counts the reads that start once the latch is set.
+    /// A source that serves its chunks one at a time, sets the latch while it serves its second chunk, and counts the
+    /// reads that start once the latch is set. The two discard tests make the second chunk a part of the long first
+    /// line or its end.
     struct LatchOnLineEnd {
         chunks: std::collections::VecDeque<Vec<u8>>,
         served: usize,
@@ -789,6 +783,54 @@ mod tests {
         read_lines(&mut source, &EndOnExit(sender, closed));
         assert_eq!(source.behind_latch, 0, "no read started behind the latch");
         assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
+    /// The discard of a long line reads the latch before each read, so a client that ended while the discard read a
+    /// part of the line short of its end leaves the reader no further read.
+    #[test]
+    fn the_discard_reads_no_more_behind_a_latch_set_inside_the_line() {
+        // If the latch closes during the bounded read, `discard_line` must check it before its first read.
+        for lead in [vec![], vec![Vec::new()]] {
+            let closed = Arc::new(AtomicBool::new(false));
+            let mut source = LatchOnLineEnd {
+                chunks: lead
+                    .into_iter()
+                    .chain([
+                        vec![b'x'; MAX_LINE_BYTES],
+                        b"x".to_vec(),
+                        b"x\n".to_vec(),
+                        b"next\n".to_vec(),
+                    ])
+                    .collect(),
+                served: 0,
+                closed: Arc::clone(&closed),
+                behind_latch: 0,
+            };
+            let (sender, events) = mpsc::sync_channel(4);
+            read_lines(&mut source, &EndOnExit(sender, closed));
+            assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+            assert!(matches!(events.try_recv(), Ok(Event::End)));
+            // The control: the source counts a read that does start behind the latch.
+            source.fill_buf().unwrap();
+            assert_eq!(source.behind_latch, 1);
+        }
+    }
+
+    /// Called alone, the discard reports an end that was latched during the read that ends the line. `read_lines`
+    /// reads the latch ahead of its next line, so through it a discard without that check ends the same way. The
+    /// line of one chunk is the control: no latch is set, and the discard reports a line to go on from.
+    #[test]
+    fn the_discard_alone_reports_an_end_latched_during_the_read_that_ends_the_line() {
+        for (chunks, goes_on) in [(vec!["x", "x\n"], false), (vec!["x\n"], true)] {
+            let closed = Arc::new(AtomicBool::new(false));
+            let mut source = LatchOnLineEnd {
+                chunks: chunks.into_iter().map(Vec::from).collect(),
+                served: 0,
+                closed: Arc::clone(&closed),
+                behind_latch: 0,
+            };
+            assert_eq!(discard_line(&mut source, &closed), goes_on);
+        }
     }
 
     /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
@@ -979,6 +1021,31 @@ mod tests {
         assert!(
             queue.try_recv().is_err(),
             "the cancelled line was not handed over"
+        );
+    }
+
+    /// `answer` checks for cancellation before handing the request line to the writer. If the caller cancels before
+    /// the call, `answer` reports cancellation, the writer's queue stays empty, and the gateway keeps serving.
+    #[test]
+    fn a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer() {
+        let (mut client, _wake, queue) = bare_client(false);
+        client.canceller().cancel();
+        let outcome = client.answer::<ReadAnswer>(
+            1,
+            "c7",
+            None,
+            Duration::from_secs(5),
+            b"x\n".to_vec(),
+            Instant::now(),
+        );
+        assert!(matches!(outcome, Outcome::Cancelled));
+        assert!(
+            matches!(queue.try_recv(), Err(mpsc::TryRecvError::Empty)),
+            "the cancelled line was not handed over"
+        );
+        assert!(
+            !client.take_end(),
+            "a cancelled Read leaves the gateway serving"
         );
     }
 
@@ -1350,17 +1417,17 @@ mod tests {
 
     /// A Read answer whose decoding cancels the pending request, as a cancel does that lands while the client
     /// decodes the answer it then returns.
+    #[derive(serde::Deserialize)]
     struct CancelOnDecode(ReadAnswer);
 
-    impl<'de> serde::Deserialize<'de> for CancelOnDecode {
-        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let answer = ReadAnswer::deserialize(deserializer)?;
+    impl CancelOnDecode {
+        fn decoded(answer: ReadAnswer) -> Self {
             CANCEL_ON_DECODE.with(|canceller| {
                 if let Some(canceller) = canceller.borrow().as_ref() {
                     canceller.cancel();
                 }
             });
-            Ok(Self(answer))
+            Self(answer)
         }
     }
 
@@ -1373,8 +1440,15 @@ mod tests {
     impl Answer for CancelOnDecode {}
 
     impl crate::answer::Sealed for CancelOnDecode {
-        const SHAPE: &'static [(&'static str, crate::answer::Shape)] =
-            <ReadAnswer as crate::answer::Sealed>::SHAPE;
+        fn body(line: &mut Reader) -> Option<Self> {
+            <ReadAnswer as crate::answer::Sealed>::body(line).map(Self::decoded)
+        }
+
+        /// The client's own refusal is built through this.
+        fn refused(id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
+            let refused = <ReadAnswer as crate::answer::Sealed>::refused(id, refusal, versions);
+            Self::decoded(refused)
+        }
     }
 
     #[test]
@@ -1408,6 +1482,41 @@ mod tests {
         let outcome = client.exchange::<CancelOnDecode>(&read_request(0), Duration::from_secs(5));
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(queue.try_recv().is_err());
+    }
+
+    /// A line binds an unoffered version only where it is one whole line under the request's id that holds no
+    /// `refusal` and a whole number `version` outside the offer; each row that reads false lacks one of these.
+    #[test]
+    fn a_line_binds_an_unoffered_version_only_as_the_stable_members_say() {
+        let unoffered = |line: &str| unoffered(line.as_bytes(), "c7", &[1]);
+        for line in [
+            r#"{"request_id":"c7","version":2}"#,
+            "{\"request_id\":\"c7\",\"version\":2}\n",
+            r#" {"later":[1],"version":2,"handle":7,"request_id":"c\u0037"} "#,
+        ] {
+            assert!(unoffered(line), "{line}");
+        }
+        for line in [
+            r#"{"request_id":"c7","version":1}"#,
+            r#"{"request_id":"c7","version":2} x"#,
+            r#"{"request_id":"c7","version":2"#,
+            "{\"request_id\":\"c7\",\n\"version\":2}",
+            r#"{"request_id":"c8","version":2}"#,
+            r#"{"request_id":"c7\u0000","version":2}"#,
+            r#"{"request_id":7,"version":2}"#,
+            r#"{"version":2}"#,
+            r#"{"request_id":"c7","version":2,"version":2}"#,
+            r#"{"request_id":"c7","request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2,"refusal":"already_bound"}"#,
+            r#"{"refusal":7,"request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2.0}"#,
+            r#"{"request_id":"c7","version":-0}"#,
+            r#"{"request_id":"c7","version":"2"}"#,
+            r#"{"request_id":"c7","version":18446744073709551616}"#,
+            r#"{"request_id":"c7","later\ud800":1,"version":2}"#,
+        ] {
+            assert!(!unoffered(line), "{line}");
+        }
     }
 
     /// A host moves its client to the thread that serves the gateway, and a canceller to any thread.
