@@ -1076,7 +1076,9 @@ fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderEr
         }
         if mode & 0o022 != 0 && mode & 0o1000 == 0 {
             let mode = mode & 0o7777;
-            return Err(unusable(format!("others may write {shown}, mode {mode:o}")));
+            return Err(unusable(format!(
+                "its group or others may write {shown}, mode {mode:o}"
+            )));
         }
     }
     Ok(resolved)

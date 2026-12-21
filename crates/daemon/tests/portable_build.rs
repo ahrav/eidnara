@@ -759,7 +759,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
         match made {
             Ok(_) => assert!(usable, "mode {mode:o} is taken"),
             Err(error) => assert!(
-                !usable && error.0.contains("unusable"),
+                !usable
+                    && error.0.contains("unusable")
+                    && error.0.contains("its group or others may write"),
                 "mode {mode:o}: {error:?}"
             ),
         }
