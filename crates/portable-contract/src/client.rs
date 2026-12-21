@@ -49,8 +49,9 @@ pub enum BindReply {
     /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
     UnofferedVersion,
-    /// The gateway gave no answer within the caller's wait, the caller cancelled, or the gateway ended while the
-    /// Bind was pending. The client treats the gateway as ended, so the caller starts a new gateway and binds again.
+    /// The gateway gave no answer within the caller's wait, the caller cancelled, or the gateway ended, by a cause
+    /// [`Client::take_end`] names, while the Bind was pending. The client treats the gateway as ended, so the caller
+    /// starts a new gateway and binds again.
     NoAnswer,
     /// The gateway had ended before the client took the Bind up. A Bind pending when the gateway ends answers
     /// [`BindReply::NoAnswer`].
@@ -694,8 +695,8 @@ mod tests {
         assert_eq!(lines, [b"short\n".to_vec()]);
     }
 
-    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, which ends
-    /// the long first line; it counts the reads that start once the latch is set.
+    /// A source that serves its chunks one at a time and sets the latch while it serves the second one, a part of the
+    /// long first line or its end; it counts the reads that start once the latch is set.
     struct LatchOnLineEnd {
         chunks: std::collections::VecDeque<Vec<u8>>,
         served: usize,
@@ -778,6 +779,9 @@ mod tests {
         read_lines(&mut source, &EndOnExit(sender, closed));
         assert_eq!(source.behind_latch, 0, "no read started behind the latch");
         assert!(matches!(events.try_recv(), Ok(Event::End)));
+        // The control: the source counts a read that does start behind the latch.
+        source.fill_buf().unwrap();
+        assert_eq!(source.behind_latch, 1);
     }
 
     /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.

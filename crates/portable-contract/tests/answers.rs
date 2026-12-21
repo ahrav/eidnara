@@ -887,7 +887,8 @@ fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_li
             candidates: false,
         }]
     );
-    // `capabilities` is no list where it is `null` or an object, so the binding lacks it and does not decode.
+    // `capabilities` is no list where it is `null` or an object, so the binding holds no list there and does not
+    // decode.
     for value in ["null", r#"{"source":"memory","operations":["read"]}"#] {
         let line = format!(
             r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":{value},"scope":{{"workspace":"ws","principal":"p"}}}}"#
@@ -1412,25 +1413,49 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
 #[test]
 fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
     // A double reads `1.0`, `1e0`, `1e1` and `-0` as integers, and a number past the width as the nearest one it
-    // holds; `1e400` is no JSON number of any width, so a decoder that reads it as the largest integer takes it.
-    for version in ["1.0", "1e0", "-0", "4294967296"] {
-        let line = format!(
+    // holds; `1e400` is past a double's range and reads as `null`, so a decoder that reads it as the largest integer
+    // takes it.
+    let bound = |version: &str| {
+        format!(
             r#"{{"request_id":"b-1","version":{version},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
-        );
+        )
+    };
+    let changed = |revision: &str| {
+        format!(r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":{revision}}}"#)
+    };
+    let result = |revision: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":{revision}}}],"sources":[]}}"#
+        )
+    };
+    // The control: each line decodes with the integer 1, so only the number makes a row undecodable.
+    assert!(matches!(
+        decoded::<BindAnswer>(&bound("1")).body,
+        BindBody::Bound { version: 1, .. }
+    ));
+    assert_eq!(
+        read_outcome(decoded(&changed("1"))),
+        ReadOutcome::Changed {
+            key: "k".to_owned(),
+            revision: 1
+        }
+    );
+    assert!(matches!(
+        decoded::<FindAnswer>(&result("1")).body,
+        FindBody::Found { ref results, .. } if results.len() == 1 && results[0].revision == 1
+    ));
+    for version in ["1.0", "1e0", "-0", "4294967296"] {
+        let line = bound(version);
         assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
     }
     for revision in ["1.0", "1e1", "-0", "18446744073709551616", "1e400"] {
-        let changed = format!(
-            r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":{revision}}}"#
-        );
+        let changed = changed(revision);
         assert_eq!(
             decode_answer::<ReadAnswer>(changed.as_bytes()),
             None,
             "{changed}"
         );
-        let result = format!(
-            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":{revision}}}],"sources":[]}}"#
-        );
+        let result = result(revision);
         assert_eq!(
             decode_answer::<FindAnswer>(result.as_bytes()),
             None,
