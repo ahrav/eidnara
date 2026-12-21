@@ -3760,7 +3760,10 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // line, so a fence or a block that starts inside it runs to its own end.
     // `opened_to` is one past the last line these blocks left out: they fill
     // only lines past it, each at most once, and one that ends inside an
-    // earlier one fills nothing.
+    // earlier one fills nothing. A wrapper joined behind a fence's opening
+    // run, or inside the fence behind a run that would close it standing
+    // alone, opens its block the same way, and the fence runs to its own
+    // closing line all the same.
     let wrapper = |index: usize| {
         let mut opens = opening_like(lines[index].1).filter_map(|(at, name)| {
             Some((
@@ -3780,12 +3783,23 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     while index < lines.len() {
         let line = lines[index].1.trim();
         let block_end = if let Some(fence) = fence_opener(line) {
-            (index + 1..lines.len())
-                .find(|&next| {
-                    let next = lines[next].1.trim();
-                    next.len() >= fence.len() && next.chars().all(|ch| fence.starts_with(ch))
-                })
-                .unwrap_or(lines.len() - 1)
+            let closes = |run: &str| {
+                let run = run.trim();
+                run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
+            };
+            let end = (index + 1..lines.len())
+                .find(|&next| closes(lines[next].1))
+                .unwrap_or(lines.len() - 1);
+            for at in index..=end {
+                if let Some((ahead, closer)) = wrapper(at)
+                    && (at == index || closes(&lines[at].1[..ahead]))
+                    && closer >= opened_to
+                {
+                    excluded[at.max(opened_to)..=closer].fill(true);
+                    opened_to = closer + 1;
+                }
+            }
+            end
         } else if let Some((name, false)) = tag_name(line) {
             last_closer
                 .get(name)
@@ -7835,6 +7849,20 @@ mod tests {
             (
                 "Keep logs for 30 days.\nApply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
                 "Keep logs for 30 days.",
+                false,
+            ),
+            // A wrapper joined behind a fence's opening run, or inside the
+            // fence behind a run that would close it standing alone, opens
+            // its block: a sentence of the file behind a fence line of the
+            // file is no plain prose.
+            (
+                "```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
                 false,
             ),
             (
@@ -15489,6 +15517,26 @@ mod tests {
             (
                 "<file name=\"/work/a.png\"></file>\n\nKeep local logs.\n\n</file>\nok go",
                 "Keep local logs.",
+                false,
+            ),
+            // A wrapper joined behind a fence's opening run opens its block
+            // beside the fence, and so does one joined inside the fence
+            // behind a run that would close it standing alone: a sentence
+            // of the file behind a fence line of the file is the file's.
+            (
+                "```<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A run longer than the opener's would close the fence as well.
+            (
+                "See the log.\n```\nexport failed\n````<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
                 false,
             ),
         ];

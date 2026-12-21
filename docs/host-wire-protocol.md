@@ -1787,7 +1787,10 @@ whatever follows them; the text ahead of that `<` on its line stays outside
 the block) through the last line below it closing a name the line opens like
 that, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
-end, every closing tag line outside every such block, and
+end, such a block also from a fence's opening line and from a line inside a
+fence whose text ahead of that `<` is only a run that would close the fence
+on a line of its own (a file's tag joined behind text that ends in a fence;
+the fence still runs to its own closing line), every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
