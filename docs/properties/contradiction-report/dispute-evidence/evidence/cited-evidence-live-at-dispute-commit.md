@@ -45,7 +45,7 @@ read inside the transaction, the dispute either sees the retirement
   dispute holds it. For the cited evidence row itself the state cannot
   be built: a dispute's evidence has a live citer in the bound project,
   and `retire_evidence` refuses evidence a live row cites with
-  `Conflict` (`crates/kernel/src/slice/write.rs:594-617`). The reachable
+  `Conflict` (`crates/kernel/src/slice/write.rs:598-621`). The reachable
   form is a retirement of that citer queued behind the dispute. A test
   would need a second writer thread blocked at the lock and a
   deterministic release point; no test in `crates/daemon/tests` or
@@ -75,18 +75,18 @@ read inside the transaction, the dispute either sees the retirement
 - The Kernel read's answer for a retired row and an unknown id (cited
   nowhere) and for a live cited row. Constructed by
   `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-  (`crates/kernel/tests/kernel_slice.rs:2327`).
+  (`crates/kernel/tests/kernel_slice.rs:2336`).
 
 ## Investigation log
 
 ### Q: Can a retired row still have live citers, so that liveness alone refuses it?
 
-- Sources examined: `kernel_slice.rs:2400` ("Evidence retires only once
+- Sources examined: `kernel_slice.rs:2409` ("Evidence retires only once
   nothing live cites it"), `retire_evidence`
-  (`crates/kernel/src/slice/write.rs:594-618`), the capture expiry update
+  (`crates/kernel/src/slice/write.rs:598-622`), the capture expiry update
   (`crates/kernel/src/cas/deletion.rs:389`), the route test's retired case.
 - Findings: `retire_evidence` answers `Conflict` for a row that
-  `EVIDENCE_CITED_SQL` finds cited (`write.rs:601-617`), and the tests
+  `EVIDENCE_CITED_SQL` finds cited (`write.rs:605-621`), and the tests
   retire uncited rows. Whether the capture expiry path can retire a row
   that live rows still cite was not traced.
 - Missing evidence: a read of the predicate guarding

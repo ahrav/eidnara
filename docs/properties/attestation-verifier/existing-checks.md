@@ -31,9 +31,9 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Provenance | `crates/kernel/src/admission.rs:2718` (`validate_provenance`), called at `:1690` | trusted classes refused only for `unclassified` provenance | unaudited |
 | Succession events refused | `crates/kernel/src/admission.rs:2708` (`refuse_succession_events`) | `Correct`, `Replace`, `ApprovalRevoked` cannot be submitted as admission events | unaudited |
 | Policy revision | `crates/kernel/src/admission.rs:20` (`POLICY_REVISION`) | admissions and served reads are under one pinned policy | unaudited |
-| Successor identity | `crates/kernel/src/slice/write.rs:1286` (`validate_successor`) | same domain and source pair, larger revision | unaudited |
+| Successor identity | `crates/kernel/src/slice/write.rs:1290` (`validate_successor`) | same domain and source pair, larger revision | unaudited |
 | Barred lineage | `crates/kernel/src/admission.rs:1463` (`refuse_barred_lineage`) | quarantined, rejected, contradicted lineages cannot be superseded | unaudited |
-| Cited-evidence retirement | `crates/kernel/src/slice/write.rs:594` (`retire_evidence`), `Conflict` at `:616` | cited evidence is not retired | unaudited |
+| Cited-evidence retirement | `crates/kernel/src/slice/write.rs:598` (`retire_evidence`), `Conflict` at `:620` | cited evidence is not retired | unaudited |
 | Artifact deletion | `crates/kernel/src/cas/deletion.rs:239` (`delete_artifact`), evidence update at `:389` | invalidates every live evidence row of a digest; no citation predicate | unaudited |
 | Plugin class table | `crates/daemon/src/kernel_routes/commit.rs:370` (`derive_classes`) | closed `source_kind` table; `verifier` is outside it | unaudited |
 | Plugin replacement | `crates/daemon/src/kernel_routes/commit.rs:1002` | a replacement carries the route's `source_kind` | unaudited |
@@ -106,11 +106,11 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition` | `crates/daemon/tests/kernel_routes.rs:4398` | mark stale | unaudited |
 | `a_plugin_write_is_capped_at_inference_classes` | `crates/daemon/src/kernel_routes/commit.rs:1249` | plugin table | unaudited |
 | `corrections_preserve_old_rows_and_reauthor_observation_dependencies` | `crates/kernel/tests/kernel_slice.rs:607` | successor identity | unaudited |
-| `corrections_reject_cross_domain_replacements` | `crates/kernel/tests/kernel_slice.rs:1170` | successor identity | unaudited |
-| `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` | `crates/kernel/tests/kernel_slice.rs:1263` | replaced decision | unaudited |
-| `supersede_decision_refuses_a_quarantined_predecessor` | `crates/kernel/tests/kernel_slice.rs:1354` | barred lineage | unaudited |
-| `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `crates/kernel/tests/kernel_slice.rs:1621` | document evidence fold | unaudited |
-| `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | `crates/kernel/tests/kernel_slice.rs:1694` | document evidence fold | unaudited |
+| `corrections_reject_cross_domain_replacements` | `crates/kernel/tests/kernel_slice.rs:1179` | successor identity | unaudited |
+| `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` | `crates/kernel/tests/kernel_slice.rs:1272` | replaced decision | unaudited |
+| `supersede_decision_refuses_a_quarantined_predecessor` | `crates/kernel/tests/kernel_slice.rs:1363` | barred lineage | unaudited |
+| `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `crates/kernel/tests/kernel_slice.rs:1630` | document evidence fold | unaudited |
+| `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | `crates/kernel/tests/kernel_slice.rs:1703` | document evidence fold | unaudited |
 | `unsupported_symbol_checks_are_uncertain_and_failed_checks_go_stale` | `crates/kernel/tests/kernel_applicability_engine.rs:283` | cheap check | unaudited |
 | `unreadable_payloads_are_uncertain_rather_than_current` | `crates/kernel/tests/kernel_applicability_engine.rs:626` | payload fails closed | unaudited |
 | `unknown_check_kinds_degrade_without_voiding_the_payload` | `crates/kernel/tests/kernel_applicability_engine.rs:703` | payload fails closed | unaudited |
@@ -165,7 +165,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `an_own_pack_delta_whose_base_lies_in_another_pack_is_unreadable` | `crates/daemon/tests/attestation_verifier.rs:1307` | blob read bounded | unaudited |
 | `a_valid_loose_copy_answers_for_an_own_pack_entry_that_does_not_resolve` | `crates/daemon/tests/attestation_verifier.rs:1358` | blob read bounded | unaudited |
 | `a_valid_own_pack_copy_answers_after_a_newer_pack_whose_chain_revisits_an_entry` | `crates/daemon/tests/attestation_verifier.rs:1378` | blob read bounded | unaudited |
-| `evidence_cited_in_refuses_a_deleted_evidence_row_that_live_decisions_still_cite` | `crates/kernel/tests/kernel_slice.rs:2415` | artifact deletion | unaudited |
+| `evidence_cited_in_refuses_a_deleted_evidence_row_that_live_decisions_still_cite` | `crates/kernel/tests/kernel_slice.rs:2424` | artifact deletion | unaudited |
 | `the_evidence_keyed_read_returns_the_live_document_descriptor_citing_the_evidence` | `crates/kernel/tests/kernel_source_descriptors.rs:3339` | document descriptor; verifier input | unaudited |
 | `the_anchor_read_returns_the_decoded_condition_and_refuses_an_undecodable_row` | `crates/kernel/tests/kernel_anchor_write.rs:869` | verifier input | unaudited |
 | `the_decision_standing_equals_the_standing_read_without_its_serving_facts_at_every_snapshot` | `crates/kernel/tests/kernel_snapshot_read.rs:143` | snapshot purity; verifier input (standing read) | unaudited |
@@ -225,8 +225,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_committed_rationale_and_detail_name_the_compared_claim` | `crates/daemon/tests/attestation_verifier_attest.rs:2255` | classes and cited fields (the committed rationale and detail) | unaudited |
 | `an_occupied_attestation_id_refuses_the_write_set` | `crates/daemon/tests/attestation_verifier_attest.rs:2290` | identity (D1, an occupied id is `refused(conflict)`) | unaudited |
 | `the_request_digest_is_pinned` | `crates/daemon/tests/attestation_verifier_attest.rs:2326` | identity (the request digest's tagged layout) | unaudited |
-| `an_envelope_reads_the_decisions_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2717` | sibling (the envelope's decision-row read at the committed tip) | unaudited |
-| `an_envelope_reads_the_decisions_cited_evidence_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2762` | sibling (the envelope's linked-evidence read at the committed tip) | unaudited |
+| `an_envelope_reads_the_decisions_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2726` | sibling (the envelope's decision-row read at the committed tip) | unaudited |
+| `an_envelope_reads_the_decisions_cited_evidence_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2771` | sibling (the envelope's linked-evidence read at the committed tip) | unaudited |
 | `an_envelope_reads_the_anchors_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_anchor_write.rs:971` | sibling (the envelope's anchor read at the committed tip) | unaudited |
 | `a_flag_off_pass_runs_nothing_and_a_reload_to_false_stops_the_next_pass` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442` | flag off (AC10, AC13 reload, F12) | unaudited |
 | `each_pass_verifies_at_most_n_per_project_and_no_project_starves` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:486` | pass bounds (AC11, F13); blob read bounded (per pass) | unaudited |

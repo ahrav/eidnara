@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`refuse_barred_lineage` (`crates/kernel/src/admission.rs:1463`) refuses the three barred dispositions and is called for the predecessor and for a live replacement survivor. `supersede_decision_refuses_a_quarantined_predecessor` (`crates/kernel/tests/kernel_slice.rs:1354`) covers the predecessor.
+`refuse_barred_lineage` (`crates/kernel/src/admission.rs:1463`) refuses the three barred dispositions and is called for the predecessor and for a live replacement survivor. `supersede_decision_refuses_a_quarantined_predecessor` (`crates/kernel/tests/kernel_slice.rs:1363`) covers the predecessor.
 
 ## Failure scenario
 

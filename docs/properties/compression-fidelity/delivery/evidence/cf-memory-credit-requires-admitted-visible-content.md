@@ -18,7 +18,7 @@ evidence. Inspected 2026-09-19 at
   captures the kernel tip and reads the bound project's `auto_inject`
   memory-domain decisions at it, at any consumer lag. Failure returns
   `Withheld`.
-- [kernel_routes/read.rs:498-557](../../../../../crates/daemon/src/kernel_routes/read.rs#L498-L557)
+- [kernel_routes/read.rs:506-565506-565
   filters by the bound project and scope before applying row limits.
 - [canonical_memory.rs:882-935](../../../../../crates/daemon/src/canonical_memory.rs#L882-L935)
   keeps visible positive decisions, then trims to the memory budget.

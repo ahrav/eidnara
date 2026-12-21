@@ -122,7 +122,7 @@ differ, prior above Candidate, retired id cited); none negates a check.
 | G1 | gap | reporter identity is caller-asserted; one record on `actor`/`source_kind` provenance |
 | G2 | gap | preview `visibility_changes` excludes cascade dependents; record or open question on preview |
 | G3 | gap | no known-detected token for F7; read `crates/secret-scanner`, test a 40/64-hex oid and a path (closes reason's question) |
-| G4 | gap | callers of `append_decision_citations` (`write.rs:249`) and id dedup; closes slice-liveness's second question |
+| G4 | gap | callers of `append_decision_citations` (`write.rs:251`) and id dedup; closes slice-liveness's second question |
 | R1 | refinement | evidence-existence: `memory_reviewer/lifecycle.rs:649` is inside `#[cfg(test)]` (module at `:500`) and is an `ObservationSpec`; the only production admission writer with `Some(evidence_id)` is `harness_sources.rs:976` (`EventKind::Other`). Fix Reachability |
 | R2 | refinement | slice-liveness: check names `append_decision_events`; the function is `append_decision_citations`, `pub(crate)`, with no caller in `kernel_routes`. Limit the route clause to `require_parents`; label the other clause's reachability |
 | R3 | refinement | evidence-scope: split observation into route `not_found` and a kernel-crate `scope_id == None` assertion |

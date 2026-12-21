@@ -463,7 +463,7 @@ Production guards go to
 above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
-[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L498-L630
+[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L506-L643
 [injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1669
 [revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1741
 [dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1977

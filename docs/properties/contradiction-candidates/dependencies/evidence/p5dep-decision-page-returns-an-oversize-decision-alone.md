@@ -31,7 +31,7 @@ claim "a single oversize decision is returned alone". Doc at
   is nonzero, so `examined >= 1` whenever rows remain.
 - `:173-214` loads decisions, object states, folds; `CorruptCanonicalRow` if
   counts disagree; sorts by `object_id`.
-- Test `crates/kernel/tests/kernel_slice.rs:1767-1927+`: 5 decisions, 2
+- Test `crates/kernel/tests/kernel_slice.rs:1776-1936+`: 5 decisions, 2
   retired; `rows(3)` examines 3 and returns 1 live with `next =
   decision-object-3`; `one = 1 byte` bound returns `decision-object-1` alone;
   twin bounds `both - 1` and `both` separate a cut before and after the second

@@ -95,8 +95,8 @@ the difference noted.
   (`kernel_routes/project.rs:199-206`), so `scoped_object_state`
   (`commit.rs:682-697`) answers `NotFound` for every evidence object id.
 - Liveness primitives on the slice write path: `require_live`
-  (`crates/kernel/src/slice/write.rs:1153-1164`), `require_optional_live`
-  (`:1125-1135`), `require_live_evidence` (`:1166-1193`), all filtering on
+  (`crates/kernel/src/slice/write.rs:1157-1168`), `require_optional_live`
+  (`:1129-1139`), `require_live_evidence` (`:1170-1197`), all filtering on
   `invalidated_commit_seq IS NULL` and returning `NotFound`.
 - The admission write path has no liveness check on `evidence_id`:
   `write_admission` passes it through `identity()` only

@@ -117,7 +117,7 @@ consistently.
 
 - **Self-citation.** `insert_decision` and `insert_observation` accept a
   caller `evidence_id` (`commit.rs:276`, `:316`). The Kernel checks only
-  that the row is live (`require_parents`, `slice/write.rs:1110-1122`).
+  that the row is live (`require_parents`, `slice/write.rs:1114-1126`).
   The tests' `project_evidence` helper uses exactly this path to make
   evidence citable (`kernel_routes.rs:5684-5698`).
   - `apply` runs operations in order inside one transaction
@@ -163,7 +163,7 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:917-1060` and `slice/write.rs:1110-1122`.
+- **G1.** Read `commit.rs:917-1060` and `slice/write.rs:1114-1126`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already

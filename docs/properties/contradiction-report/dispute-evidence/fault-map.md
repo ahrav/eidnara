@@ -34,7 +34,7 @@ holds it (needed to construct a retirement queued behind the dispute), and
 a route-level reply drop (F12). A queued retirement of the cited evidence
 row itself cannot occur: the row is cited by a live project row, and
 `retire_evidence` refuses cited evidence with `Conflict`
-(`crates/kernel/src/slice/write.rs:594-617`). The reachable queued case
+(`crates/kernel/src/slice/write.rs:598-621`). The reachable queued case
 is a citer retirement. No asserted-edge citer can be built: no Rust code
 under `crates/` writes `asserted_edges`.
 

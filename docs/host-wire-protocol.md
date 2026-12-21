@@ -3184,7 +3184,9 @@ into is labeled at least as restrictively as the replaced fact (which
 answers `invalid:admission_policy`), after the check that its revision (or
 the revision of a live fact to fold into) passes the replaced fact's, which
 answers `invalid:revision_not_advanced`, and after the Kernel's bar on a
-disposed lineage. These two bounds stand ahead of the 512 KiB that bounds
+replaced fact, or a live fact to fold into, whose own latest admission
+quarantined, rejected or contradicted it (`invalid:admission_policy`).
+These two bounds stand ahead of the 512 KiB that bounds
 every other id. So a fact that an earlier build stored with a longer
 `source_id` takes no successor of its own, though it can fold into a live
 fact of its lineage when the request's `source_id` is within the bound, and

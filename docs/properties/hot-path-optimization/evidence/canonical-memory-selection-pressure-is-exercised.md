@@ -59,7 +59,7 @@ This record remains unexercised and the existing checks are unaudited.
 
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L28-L31
 [heap]: ../../../../crates/daemon/src/kernel_routes/read.rs#L169-L175
-[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L548-L600
+[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L613
 [row-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L1958
 [byte-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2112
 [byte-record]: ../catalog.md#canonical-memory-byte-pressure-is-exercised

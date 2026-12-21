@@ -27,7 +27,7 @@ resource boundaries, vacuity.
   used by `read_snapshot` has no deadline.
 - Daemon: `read.rs:548-549`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
-  loop at `:529` with no intermediate binding, so the observable is the
+  loop at `:472` with no intermediate binding, so the observable is the
   Kernel API's return value. The caller is the domain arm at `:472-477`,
   which `read_visible_within` reaches for the capture read of the `memory`
   domain. `domain_decisions_in_serving_order` (`:404-432`) calls the API for
@@ -40,7 +40,7 @@ resource boundaries, vacuity.
   `text_budget` bytes of row text (`admission.rs:3281-3331`).
 - The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
-  response. `crates/daemon/src/kernel_routes/read.rs:1173`
+  response. `crates/daemon/src/kernel_routes/read.rs:1196`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193
   same-project `memory` decisions through the domain read by way of
   `read_visible` and observes the daemon's `truncated` flag; the Kernel-side
@@ -67,7 +67,7 @@ None; the cost is in the read itself.
 
 - At least 8193 visible same-project `memory` decisions at one snapshot.
 - Inside an over-cap fixture of `memory` decisions
-  (`crates/daemon/src/kernel_routes/read.rs:1173` builds one), call the Kernel API
+  (`crates/daemon/src/kernel_routes/read.rs:1196` builds one), call the Kernel API
   directly and record `rows.len()` on its return value; assert
   `sometimes(len > MAX_READ_ROWS)` across the campaign. No production marker
   is needed.

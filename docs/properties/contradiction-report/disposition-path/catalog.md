@@ -231,8 +231,8 @@ Required faults and enabling state: a live admitted decision above
 approval, both store-API only in tests) followed by any of the five events
 from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
-Read `evaluate_admission` lines `:344-468` and `event_can_raise_support`
-(`:4871-4882`), which lists no disposition event.
+Read `evaluate_admission` lines `:348-472` and `event_can_raise_support`
+(`:4919-4930`), which lists no disposition event.
 Existing check: `admission.rs:6486`
 (`non_active_dispositions_withdraw_effective_support`), `:6067`
 (`an_event_that_names_a_disposition_keeps_its_own_outcome`),
@@ -414,8 +414,8 @@ Open questions:
 Type: safety
 Reachability: default-production - `kernel.commit` `insert_decision` and
 `insert_observation` accept `evidence_id` (`commit.rs:276`, `:316`) and
-reach `require_parents` (`write.rs:1110-1123`); decision events reach
-`require_live_evidence` (`write.rs:1166-1193`).
+reach `require_parents` (`write.rs:1114-1127`); decision events reach
+`require_live_evidence` (`write.rs:1170-1197`).
 Status: active
 Exercised: partial - `kernel_admission.rs:4211` covers a trigger whose
 evidence is gone; no route test inserts a decision citing a retired
@@ -425,13 +425,13 @@ row has `invalidated_commit_seq IS NULL` at commit time; otherwise the
 write returns `NotFound` and nothing in the envelope lands.
 Check: `always` - for every `insert_decision` and `insert_observation`
 call (route-reachable through `require_parents`) and every
-`append_decision_citations` call (`write.rs:249`, `pub(crate)`, reached
-only from `review_acceptance.rs:1088`, not from `kernel_routes`;
+`append_decision_citations` call (`write.rs:251`, `pub(crate)`, reached
+only from `review_acceptance.rs:1093`, not from `kernel_routes`;
 portfolio refinement R2) with cited ids `E`: the call returns `Ok`
 only if `COUNT(*) FROM evidence_meta WHERE evidence_id IN E AND
 invalidated_commit_seq IS NULL == |E|`; otherwise `Err(NotFound)` and the
-transaction rolls back (`require_live`, `write.rs:1153-1164`;
-`require_live_evidence`, `:1166-1193`). Every write, so `always`.
+transaction rolls back (`require_live`, `write.rs:1157-1168`;
+`require_live_evidence`, `:1170-1197`). Every write, so `always`.
 Fault/timing angle: an evidence row retired by the `harness_capture` or
 `curator_capture` sweep between the client's read and the commit; a
 citation of an id that never existed (same `NotFound`).
@@ -452,7 +452,7 @@ Open questions:
   helpers give (`cited-evidence-live-at-dispute-commit` in
   [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md)).
 - Resolved (portfolio gap G4): `append_decision_citations` has one caller,
-  `admit` in `review_acceptance.rs:1088`, which deduplicates its support
+  `admit` in `review_acceptance.rs:1093`, which deduplicates its support
   list first (`review_acceptance.rs:628-629`); the inventory is in the
   evidence file. The callers were read, not changed.
 
@@ -725,12 +725,12 @@ rank(automatic_ceiling(d.source_class, d.taint_class))`, or `d` is counted
 in the walk's `deferred` total once `MAX_AUTHORITY_DEMOTIONS` (4,096) rows
 have been written (`with_authority_cascade`, `admission.rs:1178-1200`;
 `demote_authority_dependents`, `:1571-1610`; `approval_row_fields`
-requires `disposition='active'`, `:930`). Every qualifying write, so
+requires `disposition='active'`, `:934`). Every qualifying write, so
 `always`.
 Fault/timing angle: the cascade runs after the subject's row is written,
 inside one transaction; `MAX_APPROVAL_DEPENDENTS` (1,024) bounds grants
 per approval and `MAX_AUTHORITY_DEMOTIONS` (4,096) bounds demotions per
-walk, with the remainder deferred (`:745-750`).
+walk, with the remainder deferred (`:749`, `:754`).
 Required faults and enabling state: an `adr_accepted` decision admitted
 under `ExplicitUser`/`UserExplicit` with `Approved` maturity, in scope; at
 least one dependent promoted by citing it; a `mark_disputed` from a

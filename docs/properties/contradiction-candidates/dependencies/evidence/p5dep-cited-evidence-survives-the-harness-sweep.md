@@ -18,10 +18,10 @@ to the evidence it cites. Lenses: data integrity; wildcard.
   de JOIN decisions d ON d.decision_id = de.decision_id WHERE de.evidence_id
   = ... AND d.invalidated_commit_seq IS NULL` OR `EXISTS asserted_edges a ...
   live`.
-- `write.rs:588-594` `retire_evidence` doc: "Rejects retirement while a live
+- `write.rs:592-598` `retire_evidence` doc: "Rejects retirement while a live
   observation, decision (including its events), or asserted edge cites the
-  evidence." `:589-608`: reads `cited` with that SQL; `if cited { return
-  Err(Conflict) }` (`:606-608`).
+  evidence." `:602-621`: reads `cited` with that SQL; `if cited { return
+  Err(Conflict) }` (`:619-621`).
 - `crates/kernel/src/local_file.rs:487-501` `retire_capture`: retires the
   capture's own `source_descriptor` observations first, then `if
   cited_elsewhere(envelope, evidence_id)? { return Ok("retained") }`, else

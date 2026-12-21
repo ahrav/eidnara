@@ -57,7 +57,7 @@ truncation. K3 supplies pressure; existing generic cap checks remain
   unresolved and must be checked before a metamorphic comparison is evidence.
 
 [keeps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L110-L122
-[filter]: ../../../../crates/daemon/src/kernel_routes/read.rs#L548-L557
+[filter]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L565
 [sql]: ../../../../crates/kernel/src/admission.rs#L4160-L4168
 [visible]: ../../../../crates/kernel/src/admission.rs#L3731-L3743
 [late]: ../../../../crates/daemon/src/canonical_memory.rs#L195-L210

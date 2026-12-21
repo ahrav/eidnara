@@ -202,7 +202,7 @@ Guarantee: `insert_decision` refuses with `NotFound` a decision whose domain, pr
 Check: `always` - every committed decision row names a live domain and, for each set parent column, a parent row live at the decision's `created_commit_seq`. The `anchor_id` clause was `always-or-unreached` under refinement R1 while no production input reached it; U3 inserts the job's anchor before its first decision, so the clause is `always` and the marker `sometimes(decision_insert_named_an_anchor_id)` fires on every anchored publish
 Fault/timing angle: a parent retired in an earlier commit, or inserted later in the same envelope
 Required faults and enabling state: a decision naming a missing domain; a decision naming an anchor inserted after it in one envelope
-Confidence: high - [evidence](evidence/p2-decision-parents-must-be-live-at-insert.md). Read `require_parents` at `crates/kernel/src/slice/write.rs:1110`
+Confidence: high - [evidence](evidence/p2-decision-parents-must-be-live-at-insert.md). Read `require_parents` at `crates/kernel/src/slice/write.rs:1114`
 Existing check: `crates/kernel/tests/kernel_slice.rs:197`; `crates/kernel/tests/kernel_envelope.rs:669`; for anchors `crates/kernel/tests/kernel_anchor_write.rs:404` (unaudited)
 Impact: a decision citing a missing anchor is refused `NotFound`, which fails the envelope and with it the whole capture job
 Open questions: None.
@@ -217,8 +217,8 @@ Guarantee: A decision or observation whose row sets `evidence_id` stores the mor
 Check: `always` - for every live decision with `evidence_id = e`, `rank(decision.sensitivity_class) >= rank(evidence_meta[e].sensitivity_class)`
 Fault/timing angle: none
 Required faults and enabling state: evidence stored `Sensitive` cited by a decision asserted `Normal`
-Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `fold_cited_evidence_class` at `crates/kernel/src/slice/write.rs:995`
-Existing check: `crates/kernel/tests/kernel_slice.rs:1621`, `:1694`; `crates/kernel/tests/kernel_review_acceptance.rs:988` (unaudited)
+Confidence: high - [evidence](evidence/p2-citing-decision-carries-at-least-its-evidence-class.md). Read `fold_cited_evidence_class` at `crates/kernel/src/slice/write.rs:999`
+Existing check: `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/kernel/tests/kernel_review_acceptance.rs:1006` (unaudited)
 Impact: a decision classified below its evidence leaks the evidence's class through reads; for capture, the same fold would hide every row-cited memory from auto-inject (specification K4, OQ2-10)
 Open questions: None.
 
@@ -232,7 +232,7 @@ Guarantee: `retire_evidence` refuses, and `expire_harness_captures` keeps, an ev
 Check: `always` - after any retirement or sweep, every evidence row cited under `EVIDENCE_CITED_SQL` is live
 Fault/timing angle: a citation committed after the sweep selected the row for expiry
 Required faults and enabling state: `harness_capture` evidence past `retain_until` with one live citing decision event; a pin added after selection
-Confidence: high - [evidence](evidence/p2-cited-evidence-is-never-retired-or-swept.md). Read `EVIDENCE_CITED_SQL` at `crates/kernel/src/slice/write.rs:42`, `retire_evidence` at `:594`, and `expire_harness_captures` at `crates/kernel/src/local_file.rs:245`
+Confidence: high - [evidence](evidence/p2-cited-evidence-is-never-retired-or-swept.md). Read `EVIDENCE_CITED_SQL` at `crates/kernel/src/slice/write.rs:42`, `retire_evidence` at `:598`, and `expire_harness_captures` at `crates/kernel/src/local_file.rs:245`
 Existing check: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3500`; `crates/kernel/src/local_file.rs:806`, `:904`; `crates/daemon/src/source_capture_tests.rs:3837` for a capture citation event (unaudited)
 Impact: retired evidence would break every citation that names it
 Open questions: None.

@@ -86,7 +86,7 @@ to notice.
 ### Q: Should the Kernel refuse a retired `evidence_id` on `write_admission`, or is the daemon the only intended gate?
 
 - Sources examined: P4 KTD2, D5 in the index, `admission.rs:1757-1866`,
-  `slice/write.rs:1153-1193`.
+  `slice/write.rs:1157-1197`.
 - Findings: the slice write path enforces liveness; the admission path
   does not. KTD2 places the check in the daemon. Nothing in the plan says
   the Kernel should also refuse.

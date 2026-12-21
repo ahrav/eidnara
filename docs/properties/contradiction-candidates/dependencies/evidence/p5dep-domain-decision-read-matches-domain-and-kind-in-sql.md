@@ -24,7 +24,7 @@ outside the domain never fails this read." Lens: protocol contracts; C4.
   predicate is one the planner can serve from an index."
 - `admission.rs:4061-4085` `ids_predicate`: for `DomainDecisions`,
   `"o.domain_id=:domain_id AND o.object_kind='decision' AND"`, prepended to
-  the `WHERE` clause at `:4114`.
+  the `WHERE` clause at `:4162`.
 - `admission.rs:4080-4094`: for `DomainDecisions` the joins omit
   `observations` and use `dec.scope_id` / `dec.evidence_id` directly, so the
   statement reads only decision rows.
@@ -73,9 +73,9 @@ reader.
 - Sources examined: grep for `visible_domain_decisions_as_of_in_scope`
   across `crates/`.
 - Findings: two non-test callers.
-  `crates/daemon/src/kernel_routes/read.rs:544`, in `read_visible_page`, is
+  `crates/daemon/src/kernel_routes/read.rs:552`, in `read_visible_page`, is
   reached through `read_visible_within` from `crates/daemon/src/memory_capture.rs:4113-4120` and
-  through `read_visible` from tests. `crates/daemon/src/kernel_routes/read.rs:430`,
+  through `read_visible` from tests. `crates/daemon/src/kernel_routes/read.rs:462`,
   in `domain_decisions_in_serving_order`, is reached from
   `canonical_memory.rs:334`. The `kernel.read` route reaches neither.
 - Missing evidence: none.

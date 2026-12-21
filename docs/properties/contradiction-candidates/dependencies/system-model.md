@@ -53,8 +53,8 @@ one snapshot through `served_rows` (`:3589-3605`), which runs
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:498-630`: SQL
-prefilter with `project.scope_term()` (`:484`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:506-643`: SQL
+prefilter with `project.scope_term()` (`:491`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
 `MAX_READ_ROWS = 8192` (`read.rs:27`, `:153-186`, `:499-508`), then payload
@@ -133,7 +133,7 @@ owners first via `live_capture_observations`, then `cited_elsewhere`, then
 (`:549-565`); `EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42-54`:
 live observations, decisions, decision_events of live decisions, asserted
 edges). Descriptor retirement is `retire_capture_observation`
-(`write.rs:578-586`) -> `retire_slice_object` (`:636-675`) which sets
+(`write.rs:582-590`) -> `retire_slice_object` (`:640-679`) which sets
 `invalidated_commit_seq`. Caller: `kernel_slice` in
 `crates/daemon/src/memory_reviewer/lifecycle.rs:313-338`, from
 `sweep_and_sample` (`:363`), from `run` (`:471-539`), spawned once the store

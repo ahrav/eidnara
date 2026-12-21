@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42`) is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `retire_evidence` (`:594`) refuses while it holds. `expire_harness_captures` (`crates/kernel/src/local_file.rs:245`) selects expired `harness_capture` rows and skips any that are cited (`:553`), re-checking at retirement so a pin added after selection is kept.
+`EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42`) is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `retire_evidence` (`:598`) refuses while it holds. `expire_harness_captures` (`crates/kernel/src/local_file.rs:245`) selects expired `harness_capture` rows and skips any that are cited (`:553`), re-checking at retirement so a pin added after selection is kept.
 
 ## Failure scenario
 

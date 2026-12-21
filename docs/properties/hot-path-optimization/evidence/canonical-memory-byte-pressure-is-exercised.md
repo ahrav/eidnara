@@ -62,6 +62,6 @@ Existing checks remain unaudited; no pressure fixture or campaign runs here.
 
 [scope]: ../catalog.md#scope-and-provenance
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L28-L31
-[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L548-L600
+[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L613
 [sizes]: ../../../../crates/kernel/src/slice/read.rs#L140-L158
 [test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2112-L2152

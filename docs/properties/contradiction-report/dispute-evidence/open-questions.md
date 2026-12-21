@@ -261,7 +261,7 @@ Options:
   tests and future daemon code bypass the check.
 - (b) Kernel `write_admission` (or `prepare_with_facts`) requires a live
   evidence row for any `evidence_id` on any event, using
-  `require_optional_live(tx, "evidence_meta", ..)` (`write.rs:1122`)
+  `require_optional_live(tx, "evidence_meta", ..)` (`write.rs:1126`)
   which already exists for inserts. Closes the writer inventory; widens the
   change into `crates/kernel` and may affect existing Kernel tests that
   write admission events with arbitrary evidence ids.

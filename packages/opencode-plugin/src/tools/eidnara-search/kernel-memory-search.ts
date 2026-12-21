@@ -115,11 +115,11 @@ export type ChunkedObjectRead =
  * whose reply is truncated: the filter bypasses the daemon's row cap but not
  * its serialization byte budget, and the budget keeps a newest-first prefix,
  * so a truncated filtered read has silently dropped the oldest named rows.
- * The daemon's budget holds at least eight worst-case rows (each decision
- * text field is redaction-capped well under an eighth of the budget), so
- * halving reaches complete chunks before the single-id floor; a single id
- * whose read still reports truncated without serving its row lands in
- * `unresolvedObjectIds` instead of passing as proven-missing.
+ * The daemon serves a page's first row whatever it weighs, so halving
+ * reaches complete chunks by the single-id floor at the latest; a single id
+ * whose read still reports truncated without serving its row, which a daemon
+ * built before that rule sends, lands in `unresolvedObjectIds` instead of
+ * passing as proven-missing.
  *
  * Later chunks use the first reply's `known_as_of` as `asOf` to pin all rows to one store state. A caller that continues an earlier read passes that read's `knownAsOf` as `asOf`, and every chunk reads that store state. A mismatched `known_as_of` means chunks do not share one store state, and the read fails closed with `snapshot_diverged`.
  */
@@ -538,9 +538,10 @@ function followsCursor(position: ScanPosition, row: ReadRow): boolean {
 
 /**
  * The default scan reads up to sixteen pages at the first page's snapshot. A page holds at most
- * 8,192 rows and 8 MiB of row bytes, or one heavier row alone (under 31 MiB), so sixteen full pages
- * cover 131,072 memories (a project that keeps 100 memories a day for more than three years) and
- * transfer at most 128 MiB; sixteen pages of one heavier row each transfer under 496 MiB.
+ * 8,192 rows and 8 MiB of row bytes, or one heavier row alone (under 31 MiB for texts without
+ * redaction placeholders), so sixteen full pages cover 131,072 memories (a project that keeps 100
+ * memories a day for more than three years) and charge at most 128 MiB of rows, each page with a
+ * small envelope beside them; sixteen pages of one heavier row each charge under 496 MiB.
  */
 const MAX_SNAPSHOT_SCAN_PAGES = 16;
 

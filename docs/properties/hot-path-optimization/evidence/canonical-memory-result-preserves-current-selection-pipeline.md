@@ -75,5 +75,5 @@ baseline commit's rendered bytes does not run yet.
 [entry]: ../../../../crates/daemon/src/canonical_memory.rs#L219-L244
 [query]: ../../../../crates/kernel/src/admission.rs#L4006-L4352
 [order]: ../../../../crates/kernel/src/admission.rs#L3454
-[selection]: ../../../../crates/daemon/src/kernel_routes/read.rs#L498-L630
+[selection]: ../../../../crates/daemon/src/kernel_routes/read.rs#L506-L643
 [conversion]: ../../../../crates/daemon/src/canonical_memory.rs#L882-L935

@@ -17,9 +17,9 @@ part.
 | Duplicate captures | `crates/kernel/src/anchor.rs:201` (`decode_captures`) | two captures of one commit fail decode | unaudited |
 | Ancestry first, complete-scan negative | `crates/kernel/src/applicability/resolve.rs:230` (`resolve_commit`), `:270` (`window_scan_complete`) | `Holds` on ancestor-or-equal; `DoesNotHold` only on complete evidence | unaudited |
 | Anchor cache key | `crates/kernel/src/applicability/engine.rs:205` (`AnchorCacheKey`) | verdict reuse requires equal identity, row, HEAD, state, and algorithm | unaudited |
-| Live parents | `crates/kernel/src/slice/write.rs:1110` (`require_parents`) | decision parents are live at insert | unaudited |
-| Sensitivity fold | `crates/kernel/src/slice/write.rs:995` (`fold_cited_evidence_class`) | a citing row is no less restrictive than its evidence | unaudited |
-| Cited-evidence predicate | `crates/kernel/src/slice/write.rs:42` (`EVIDENCE_CITED_SQL`), `:594` (`retire_evidence`); `crates/kernel/src/local_file.rs:245` (`expire_harness_captures`) | cited evidence is never retired or swept | unaudited |
+| Live parents | `crates/kernel/src/slice/write.rs:1114` (`require_parents`) | decision parents are live at insert | unaudited |
+| Sensitivity fold | `crates/kernel/src/slice/write.rs:999` (`fold_cited_evidence_class`) | a citing row is no less restrictive than its evidence | unaudited |
+| Cited-evidence predicate | `crates/kernel/src/slice/write.rs:42` (`EVIDENCE_CITED_SQL`), `:598` (`retire_evidence`); `crates/kernel/src/local_file.rs:245` (`expire_harness_captures`) | cited evidence is never retired or swept | unaudited |
 | Capture receipt key and digest | `crates/daemon/src/memory_capture.rs:5391` (`publish_captured_memories`) | replay by job key and frozen-plan digest | unaudited |
 | Quote and source validation | `crates/daemon/src/memory_capture.rs:679` (`parse_capture_batch`), `:1482` (`validate_capture_memories`) | quotes are substrings of their own batch source | unaudited |
 | Job identity | `crates/memory-store/src/memory_capture.rs:138` (`job_id`) | job id derives from the source tuple and redacted text | unaudited |
@@ -59,9 +59,9 @@ part.
 | `crates/kernel/tests/kernel_slice.rs:197` `slice_payloads_redact_before_storage_and_missing_parents_are_typed` | `p2-decision-parents-must-be-live-at-insert` | unaudited |
 | `crates/kernel/tests/kernel_envelope.rs:669` `a_constraint_violation_is_a_conflict_rather_than_an_io_failure` | same | unaudited |
 | `crates/kernel/tests/kernel_anchor_write.rs:404` `a_decision_inserted_before_its_anchor_is_not_found_and_the_commit_rolls_back` | same (anchor clause); `p2-new-anchor-and-registry-share-one-envelope` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1621` `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:1694` `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
-| `crates/kernel/tests/kernel_review_acceptance.rs:988` `an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_slice.rs:1630` `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `p2-citing-decision-carries-at-least-its-evidence-class` | unaudited |
+| `crates/kernel/tests/kernel_slice.rs:1703` `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | same | unaudited |
+| `crates/kernel/tests/kernel_review_acceptance.rs:1006` `an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today` | same | unaudited |
 | `crates/kernel/tests/kernel_source_descriptors.rs:1895` `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence` | `p2-cited-evidence-is-never-retired-or-swept` | unaudited |
 | `crates/daemon/tests/harness_sources.rs:3500` `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages` | same | unaudited |
 | `crates/kernel/src/local_file.rs:806` `a_harness_capture_pinned_after_it_was_selected_for_expiry_is_kept` | same | unaudited |

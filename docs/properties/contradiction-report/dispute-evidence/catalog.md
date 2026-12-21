@@ -199,7 +199,7 @@ refusal comes from the citer walk that shares the read; it shows that
 rather than trusting the preview. The Kernel read's liveness answer is
 covered by
 `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-(`crates/kernel/tests/kernel_slice.rs:2328`): a retired row and an
+(`crates/kernel/tests/kernel_slice.rs:2337`): a retired row and an
 unknown id are cited nowhere.
 Guarantee: A dispute row's `evidence_id`, when present, names an
 `evidence_meta` row whose `invalidated_commit_seq` is NULL in the same
@@ -220,7 +220,7 @@ as-of predicate holds). Not constructed: a retirement queued in the same
 writer queue as the dispute. For the cited evidence row itself this state
 cannot be built: a dispute's evidence is cited by a live row of the bound
 project, and `retire_evidence` refuses evidence a live row cites with
-`Conflict` (`crates/kernel/src/slice/write.rs:594-617`). The reachable
+`Conflict` (`crates/kernel/src/slice/write.rs:598-621`). The reachable
 form is a retirement of the citer queued behind the dispute; a test needs
 a second writer blocked on the lock while the dispute holds it, and no
 test builds that interleaving. The ordering argument above is read from
@@ -233,7 +233,7 @@ Confidence: high - [evidence](evidence/cited-evidence-live-at-dispute-commit.md)
 Read `require_visible_evidence` (`commit.rs:745-764`),
 `evidence_cited_in` (`envelope.rs:548-615`), and the three route tests.
 Existing check: `kernel_routes.rs:5801`, `:5723`, `:6422`;
-`kernel_slice.rs:2328`. Status unaudited.
+`kernel_slice.rs:2337`. Status unaudited.
 Impact: a dispute resting on retired evidence cannot be followed by a
 later reader at the moment it was filed.
 Open questions:
@@ -254,12 +254,12 @@ cites, a live id cited only by an unscoped decision, and a live id cited
 only by a decision of a second bound project; each answers `not_found`
 from the preview and the commit with nothing written, under both dispute
 events. `kernel_routes.rs:5723` lands an id cited by a decision of the
-bound project. `kernel_slice.rs:2328` asserts which citers offer a
+bound project. `kernel_slice.rs:2337` asserts which citers offer a
 scope: live decisions, live observations, and decision events through a
 live decision; unscoped and retired citers offer none, each scope is
 offered once, and the walk stops at the first accepted scope.
 `evidence_cited_in_matches_the_citation_model_under_seeded_citers`
-(`kernel_slice.rs:2483`) checks the answer and the offered scopes against
+(`kernel_slice.rs:2492`) checks the answer and the offered scopes against
 a citation model over seeded interleavings of all three citer kinds, live
 and retired, for every accepted scope set.
 `a_dispute_judges_every_citer_and_both_evidence_fields_together`
@@ -308,7 +308,7 @@ writer and no test:
 no Rust code under `crates/` inserts into `asserted_edges`, so the arm is
 read, not exercised.
 Existing check: `kernel_routes.rs:5801`, `:5723`, `:6291`, `:6422`,
-`:6522`; `kernel_slice.rs:2328`, `:2483`. Status unaudited.
+`:6522`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
 Impact: accepting a foreign id would attach another project's evidence to
 this project's finding and reveal its existence through the answer.
 Open questions:
@@ -319,7 +319,7 @@ Open questions:
 - Self-citation through the same route (portfolio gap G1). The route's
   `insert_decision` and `insert_observation` accept any live evidence id
   (`commit.rs:276`, `:316`; `require_parents` checks liveness only,
-  `crates/kernel/src/slice/write.rs:1110-1122`), and
+  `crates/kernel/src/slice/write.rs:1114-1126`), and
   `kernel_routes.rs:6522` shows a dispute citing that evidence later in
   the same envelope lands. Under the resolved OQ4-3 definition, evidence
   is citable once this project cites it, in the same envelope included,

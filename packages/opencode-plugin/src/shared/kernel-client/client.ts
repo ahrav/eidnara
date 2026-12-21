@@ -733,7 +733,7 @@ export class KernelClient {
     }
 
     /**
-     * A filtered read bypasses the daemon's newest-rows cap but remains subject to its byte budget, which keeps a newest-first prefix; so an id absent from a truncated batch is re-read alone before it is judged, since one row always fits the budget.
+     * A filtered read bypasses the daemon's newest-rows cap but remains subject to its byte budget, which keeps a newest-first prefix; so an id absent from a truncated batch is re-read alone before it is judged, since the daemon serves a page's first row whatever it weighs.
      * Returns the first non-available state, or `null` once every id has been read to a complete snapshot.
      */
     private async refreshTokens(

@@ -322,7 +322,7 @@ Confidence: high -
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
 (`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:593`).
+(`crates/daemon/src/kernel_routes/read.rs:637`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions

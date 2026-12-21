@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-The route builds the replacement spec with `plan.source_kind` and calls `supersede_decision` (`crates/daemon/src/kernel_routes/commit.rs:1002`); `validate_successor` (`crates/kernel/src/slice/write.rs:1286`) refuses a different source kind or id. `refuse_succession_events` (`crates/kernel/src/admission.rs:2644`) refuses `Correct`, `Replace`, and `ApprovalRevoked` submitted as admission events.
+The route builds the replacement spec with `plan.source_kind` and calls `supersede_decision` (`crates/daemon/src/kernel_routes/commit.rs:1002`); `validate_successor` (`crates/kernel/src/slice/write.rs:1290`) refuses a different source kind or id. `refuse_succession_events` (`crates/kernel/src/admission.rs:2644`) refuses `Correct`, `Replace`, and `ApprovalRevoked` submitted as admission events.
 
 ## Failure scenario
 

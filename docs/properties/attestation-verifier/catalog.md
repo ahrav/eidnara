@@ -269,7 +269,7 @@ Guarantee: `validate_provenance` refuses `TrustedLocalCode` only for `unclassifi
 Check: `always` - for every admission of a subject whose provenance kind is `None`, `validate_provenance` returns `Ok` for every legal class pair
 Fault/timing angle: none
 Required faults and enabling state: an object subject with no provenance under `(TrustedLocalCode, CurrentCode)`
-Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs:2654`) and its call at `:1626`
+Confidence: high - [evidence](evidence/p6-object-subject-provenance-passes-trusted-classes.md). Read `validate_provenance` (`crates/kernel/src/admission.rs:2718`) and its call at `:1690`
 Existing check: `crates/daemon/tests/kernel_routes.rs:1875`, `:5120`; `crates/daemon/tests/attestation_verifier_attest.rs:431` (unaudited)
 Impact: a refusal here would make every attestation admission fail with `AdmissionPolicy`
 Open questions: None.
@@ -280,7 +280,7 @@ Type: safety
 Reachability: default-production - every admission and every served read evaluate under `POLICY_REVISION`
 Status: active
 Exercised: yes - the digest tests hash the evaluator and serving source regions
-Guarantee: The admission evaluator and the serving fold are pinned by a content digest under `POLICY_REVISION`, so a change to either fails the digest test unless the revision moves.
+Guarantee: The admission evaluator and the serving fold are pinned by a content digest under `POLICY_REVISION`, so a change to either fails the digest test until the recorded digest is taken again; whether the revision moves is a separate decision, made when a served row or an admission outcome changes.
 Check: `always` - `policy_revision_matches_policy_content` and `the_served_fold_is_under_the_serving_digest` pass at every commit, and a newer stored revision fails closed
 Fault/timing angle: none
 Required faults and enabling state: an edit inside a `policy-digest` region
@@ -295,12 +295,12 @@ Type: safety
 Reachability: default-production - plugin `kernel.commit` replacements and memory capture call `supersede_decision`
 Status: active
 Exercised: yes - Kernel slice tests correct and replace across domains and without a revision bump
-Guarantee: A successor keeps its predecessor's `domain_id`, `source_kind`, and `source_id` and has a larger `source_revision`; a mismatch is `InvalidInput` and an unbumped revision is `Conflict`.
+Guarantee: A successor keeps its predecessor's `domain_id`, `source_kind`, and `source_id` and has a larger `source_revision`; a mismatch is `InvalidInput` and an unbumped revision is `Conflict`, once the replacement passes the commit's field checks, its bounds among them (`InvalidInput`); the `kernel.commit` route checks the revision before it calls the Kernel.
 Check: `always` - for every successor row, its domain and source pair equal the predecessor's and its revision is greater
 Fault/timing angle: none
 Required faults and enabling state: a replacement under another domain or source; a replacement at the same revision
-Confidence: high - [evidence](evidence/p6-successor-keeps-identity-and-advances-revision.md). Read `validate_successor` (`crates/kernel/src/slice/write.rs:1286`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1170`; the unbumped case inside `crates/kernel/tests/kernel_slice.rs:607` at `:704` to `:712` (unaudited)
+Confidence: high - [evidence](evidence/p6-successor-keeps-identity-and-advances-revision.md). Read `validate_successor` (`crates/kernel/src/slice/write.rs:1290`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1179`; the unbumped case inside `crates/kernel/tests/kernel_slice.rs:607` at `:704` to `:712` (unaudited)
 Impact: succession is unavailable across parties, so the verifier writes a sibling (K8)
 Open questions: None.
 
@@ -309,13 +309,13 @@ Open questions: None.
 Type: safety
 Reachability: default-production - plugin `kernel.commit` replacements and memory capture call `supersede_decision`
 Status: active
-Exercised: partial - `crates/kernel/tests/kernel_slice.rs:1263` exercises decision replacement, folding, and registry liveness; `crates/kernel/tests/kernel_admission.rs:393` exercises admission-history retention for a replaced domain; no cited test reads a replaced decision's admission history
+Exercised: partial - `crates/kernel/tests/kernel_slice.rs:1272` exercises decision replacement, folding, and registry liveness; `crates/kernel/tests/kernel_admission.rs:393` exercises admission-history retention for a replaced domain; no cited test reads a replaced decision's admission history
 Guarantee: A replaced decision is invalidated at the replacement's commit and no longer served, while its admission history stays readable.
 Check: `always` - after a committed replacement the predecessor's registry row is invalidated and no serving read returns it
 Fault/timing angle: none
 Required faults and enabling state: a live predecessor replaced, and a merge folded into a survivor
 Confidence: high - [evidence](evidence/p6-replaced-decision-is-invalidated-and-unserved.md). Read `supersede_decision` (`crates/kernel/src/admission.rs:1436`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1263`; `crates/kernel/tests/kernel_admission.rs:393` (unaudited)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1272`; `crates/kernel/tests/kernel_admission.rs:393` (unaudited)
 Impact: a served predecessor would show both the model decision and its replacement on automatic surfaces
 Open questions: None.
 
@@ -330,7 +330,7 @@ Check: `always` - every committed supersession names a predecessor and survivor 
 Fault/timing angle: none
 Required faults and enabling state: a quarantined predecessor; a barred survivor
 Confidence: high - [evidence](evidence/p6-barred-lineage-refuses-supersession.md). Read `refuse_barred_lineage` (`crates/kernel/src/admission.rs:1463`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:1354` (unaudited)
+Existing check: `crates/kernel/tests/kernel_slice.rs:1363` (unaudited)
 Impact: it bounds which model decisions a later supersession can touch
 Open questions: None.
 
@@ -452,7 +452,7 @@ Guarantee: A plugin replacement carries the route's `source_kind`, so replacing 
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1002`, `validate_successor` (`crates/kernel/src/slice/write.rs:1286`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2644`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1002`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2708`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
@@ -498,7 +498,7 @@ Check: `always` - every row citing document evidence through `evidence_id`, and 
 Fault/timing angle: none
 Required faults and enabling state: F14: document evidence cited through the row FK, the observation FK, or the admission event
 Confidence: high - [evidence](evidence/p6-document-evidence-cited-by-fk-serves-no-wider-than-explicit-search.md). Read the publisher's class at `crates/daemon/src/source_capture.rs:922`, the trigger fold in `validate_trigger` (`crates/kernel/src/admission.rs:2875`), and `surface_visibility` (`:4851`)
-Existing check: `crates/daemon/src/source_capture_tests.rs:1992`; `crates/kernel/tests/kernel_slice.rs:1621`, `:1694`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
+Existing check: `crates/daemon/src/source_capture_tests.rs:1992`; `crates/kernel/tests/kernel_slice.rs:1630`, `:1703`; `crates/daemon/tests/attestation_verifier_attest.rs:572`; none for the trigger fold (unaudited)
 Impact: an attestation citing the evidence by FK would be `Verified` and never auto-injected (K7); D5 places the citation on a decision event
 Open questions: None.
 
@@ -507,13 +507,13 @@ Open questions: None.
 Type: safety
 Reachability: test-only - `delete_artifact` has no production caller in the daemon; its callers are tests and the eval-runner example (`crates/daemon/examples/eval_runner/fault.rs:817`), which corrects the specification's `default-production` label
 Status: active
-Exercised: partial - `crates/kernel/tests/kernel_slice.rs:2415` deletes cited artifact evidence and asserts the evidence is invalidated while its citing decision stays live; no test follows the deletion with a witness admission
+Exercised: partial - `crates/kernel/tests/kernel_slice.rs:2424` deletes cited artifact evidence and asserts the evidence is invalidated while its citing decision stays live; no test follows the deletion with a witness admission
 Guarantee: `retire_evidence` refuses a cited evidence row with `Conflict`, while `delete_artifact` invalidates every live evidence row of a digest with no citation predicate, so a trigger backed by that evidence then fails validation.
 Check: `always` - after `delete_artifact` on a digest a live decision cites, the evidence row is invalidated while the citing decision stays live; recorded as present behavior
 Fault/timing angle: a deletion between the verifier's read and its commit
 Required faults and enabling state: F3: `delete_artifact` on a cited digest
-Confidence: high - [evidence](evidence/p6-artifact-deletion-invalidates-cited-evidence-without-the-citation-guard.md). Read the citation check in `retire_evidence` (`crates/kernel/src/slice/write.rs:594`, `Conflict` at `:616`) and the `UPDATE evidence_meta` in `delete_artifact` (`crates/kernel/src/cas/deletion.rs:239`, update at `:389`)
-Existing check: `crates/kernel/tests/kernel_slice.rs:2415` (unaudited)
+Confidence: high - [evidence](evidence/p6-artifact-deletion-invalidates-cited-evidence-without-the-citation-guard.md). Read the citation check in `retire_evidence` (`crates/kernel/src/slice/write.rs:598`, `Conflict` at `:620`) and the `UPDATE evidence_meta` in `delete_artifact` (`crates/kernel/src/cas/deletion.rs:239`, update at `:389`)
+Existing check: `crates/kernel/tests/kernel_slice.rs:2424` (unaudited)
 Impact: the pin on cited evidence holds for the expiry sweep only; an attestation's witness can lose its backing evidence (gap G2)
 Open questions:
 - Should `delete_artifact` honor the citation guard? (needs human input)
@@ -615,7 +615,7 @@ Check: `always` - after a match the model decision's registry row and own admiss
 Fault/timing angle: the model decision, its anchor, its descriptor, or its evidence row changed between the classification and the commit; an unrelated attestation committed in that window
 Required faults and enabling state: F2, F3
 Confidence: high - [evidence](evidence/p6-new-attestation-sibling-model-stays-candidate.md). Read `recheck` (`crates/daemon/src/attestation_verifier/attest.rs:634`), which compares the store's incarnation (`:643`), the model decision's registry row and latest admission, its row's `anchor_id` with the classification's (`:676`), its anchor (`:680`) at the sequence the envelope extends, and its descriptor lineage (`:690`), whose live read requires the cited evidence row live and whose revision, path, digest, and byte length must be the classification's, and the model decision's own citations (`:709`), its row-level citation first and then the newest `MAX_EVENT_CITATIONS` events, which must include the compared evidence, all read in the envelope's transaction, and the causality write at `:474`
-Existing check: `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:965`, `:1067`, `:1553`, `:1596`, `:1624`, `:1775`, `:1827`, `:1996`, `:2025`, `:2073`, `:2127`, `:2198`; `crates/kernel/tests/kernel_slice.rs:2717`, `:2762`; `crates/kernel/tests/kernel_anchor_write.rs:971` (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:965`, `:1067`, `:1553`, `:1596`, `:1624`, `:1775`, `:1827`, `:1996`, `:2025`, `:2073`, `:2127`, `:2198`; `crates/kernel/tests/kernel_slice.rs:2726`, `:2771`; `crates/kernel/tests/kernel_anchor_write.rs:971` (unaudited)
 Impact: falsifier: a `Replace` on the model decision, or an attestation without causality
 Open questions:
 - What does the causality read report after the model decision is superseded? - resolved with answer: `DerivedReinjection` naming `(model object id, model revision)` while the attestation keeps `Verified`; `parents_existed` (`crates/kernel/src/claim_causality.rs:719`) checks only that the parent row existed at the requested snapshot with the named revision, and supersession leaves that row and revision in place. OQ6-12 expected `Unknown(ParentUnavailable)`, which the Kernel reports only for a missing historical parent row or a revision mismatch; no test reads it.

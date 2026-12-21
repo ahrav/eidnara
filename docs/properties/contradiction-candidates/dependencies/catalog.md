@@ -316,10 +316,10 @@ Open questions:
 ### p5dep-daemon-bounds-rows-after-the-scope-filter
 
 Type: safety
-Reachability: default-production - `kernel.read` (`read.rs:746-762`) serves a
-request with `object_ids` through `read_visible_page` (`read.rs:498`) and a
-request with none through `newest_page` (`read.rs:295`); `read_visible`
-(`read.rs:427`) and `read_visible_within` (`read.rs:479`) put the capture
+Reachability: default-production - `kernel.read` (`read.rs:826-844`) serves a
+request with `object_ids` through `read_visible_page` (`read.rs:506`) and a
+request with none through `newest_page` (`read.rs:298`); `read_visible`
+(`read.rs:434`) and `read_visible_within` (`read.rs:486`) put the capture
 read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs:15249`) on `read_visible_page`.
 Status: active
@@ -328,7 +328,7 @@ Exercised: yes - on the `newest_page` path,
 over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
 `read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2080`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:1173` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs:1196` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
 `crates/daemon/src/lib.rs:39341` puts over-budget payloads through
 `read_visible`.
@@ -347,22 +347,23 @@ only for the retained decisions whose stored payload it cannot serve as
 stored; under `kernel.read` each of these is the read's `_within_budget`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
-8192 || payload_cut)`, where the filtered set holds the rows that pass the
+8192 || byte_cut)`, where the filtered set holds the rows that pass the
 selection, the cursor, and the scope filter; the retained set is a prefix of
-sort-then-truncate of the filtered set, whole when no payload cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
+sort-then-truncate of the filtered set, whole when no byte cut (payload bytes, or row text on `newest_page`) applies; no `decisions_for_objects_as_of` call names an id outside the retained
 set; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`. `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
-runs after SQL (`read.rs:308`, `:498`); a bound applied before the filter would
+runs after SQL (`read.rs:314`, `:555`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
-filter beyond the cap, the payload cut applies, or a chunk reports the
+filter beyond the cap, the byte cut applies, or a chunk reports the
 surface exhausted (`read.rs:354-399`).
 Required faults and enabling state: more than 8192 same-project visible rows;
-decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`; a decision
+decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`, and on `newest_page` rows, observations
+among them, whose stored text sums past it; a decision
 row deleted out of band to force `CorruptCanonicalRow`.
 Confidence: high - [evidence](evidence/p5dep-daemon-bounds-rows-after-the-scope-filter.md).
-Read `read.rs:297-425` and `:463-570`.
+Read `read.rs:298-432` and `:506-643`.
 Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
 `bounded_selection_matches_a_full_sort_and_truncate`,
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
@@ -377,7 +378,7 @@ cursor under the row cap,
 (`:7273`), and `a_full_page_reads_later_chunks_to_decide_truncation`
 (`:7414`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1173`). The route tests' over-cap
+(`crates/daemon/src/kernel_routes/read.rs:1196`). The route tests' over-cap
 and over-budget reads carry no `object_ids`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
@@ -396,7 +397,7 @@ Reachability: default-production - any in-process `DomainDecisions` read
 through `read_visible` (`read.rs:487-496`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1173` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1196` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -421,7 +422,7 @@ Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound
 Read the signature at `admission.rs:3407-3413` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1173`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs:1196`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
 (`kernel_routes.rs:1958`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
@@ -549,11 +550,11 @@ Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
 bootstrap page (`crates/daemon/src/claim_sources.rs:802`), run from the
 search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:596`).
-Tests call it at `crates/kernel/tests/kernel_slice.rs:1804-1942`. P5 would be
+Tests call it at `crates/kernel/tests/kernel_slice.rs:1813-1951`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the
 bundle pass found the production caller and kept the label.)
 Status: active
-Exercised: yes - `kernel_slice.rs:1831-1867` sets a 1-byte bound and twin
+Exercised: yes - `kernel_slice.rs:1840-1876` sets a 1-byte bound and twin
 bounds one byte apart.
 Guarantee: a page examines at most `max_rows` decision rows (live or
 invalidated) in `object_id` order after `after`, returns the live ones, and
@@ -802,7 +803,7 @@ days (`now` advanced past `retain_until`); a pin on one candidate; a forced
 refusal on one capture of a multi-capture page.
 Confidence: high - [evidence](evidence/p5dep-harness-sweep-retires-owners-before-evidence.md).
 Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
-`slice/write.rs:578-586`, `:636-675`.
+`slice/write.rs:582-590`, `:640-679`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
 (`crates/daemon/tests/harness_sources.rs:3369`) passes at the #1166 tip and
@@ -846,9 +847,9 @@ Required faults and enabling state: capture on; an expired descriptor whose
 evidence a live decision's `decision_events` row cites (a confirmed P5
 candidate through P4 `dispute`); then a sweep.
 Confidence: high - [evidence](evidence/p5dep-cited-evidence-survives-the-harness-sweep.md).
-Read `slice/write.rs:42-54` (`EVIDENCE_CITED_SQL`), `:598-617`;
+Read `slice/write.rs:42-54` (`EVIDENCE_CITED_SQL`), `:602-621`;
 `local_file.rs:487-501`, `:587-602`.
-Existing check: guard `write.rs:615-617` (`retire_evidence` returns
+Existing check: guard `write.rs:619-621` (`retire_evidence` returns
 `Conflict` on a cited row), unreachable from the sweep path because
 `retire_capture` returns `retained` first (`local_file.rs:496-498`); route to
 `/low-level-systems:defensive-assertions-and-invariant-guards`. No sweep
