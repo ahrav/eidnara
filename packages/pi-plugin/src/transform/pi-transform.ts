@@ -277,6 +277,8 @@ export function createPiTransform(options: PiTransformOptions) {
         const branchEntriesVisited = branch.sync(inputs.reader);
         const hostLength = inputs.messages.length;
         const coldLead = inputs.messages[0]?.role === "compactionSummary" ? 1 : 0;
+        // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
+        const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
         if ("declined" in admitted) return { branchEntriesVisited, entriesAligned: 0 };
         declined.add(inputs.sessionId);
@@ -285,8 +287,6 @@ export function createPiTransform(options: PiTransformOptions) {
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
-        // A user row's member reads the entry as the checkpoint does, the records from the index.
-        const typed = options.typedFor?.(inputs.sessionId);
         const userOffer = (entryId: string, stored: string) =>
             piUserOffer(stored, typed?.(entryId), branch.recordedText(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
