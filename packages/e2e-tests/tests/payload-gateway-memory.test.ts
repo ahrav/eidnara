@@ -10,7 +10,17 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    closeSync,
+    constants,
+    existsSync,
+    fstatSync,
+    mkdirSync,
+    openSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { disposeAll } from "../src/harness-primitives";
@@ -45,6 +55,10 @@ const QUERY = "lighthouse";
 const OC_MEMORY = "The lighthouse deploy checklist lives in the release folder.";
 const PI_MEMORY = "The lighthouse dashboard lists the flaky suites every Monday.";
 const FOREIGN_MEMORY = "The lighthouse keeper of another workspace wrote this note.";
+const FOREIGN_WORKSPACE = "ws-elsewhere";
+/** The whole standard error of a seeding run that found no connection free at the daemon. */
+const SEED_UNREACHABLE =
+    "eidnara-host gateway: seeding refused with daemon_unreachable; nothing was written\n";
 
 type Json = Record<string, unknown>;
 
@@ -147,32 +161,47 @@ class GatewaySession {
     }
 }
 
-/** The bytes of a file and the identity of the inode that holds them, so a rewrite with equal bytes still differs. */
+/**
+ * The bytes of a regular file and the identity of the inode that holds them, so a rewrite with equal bytes still
+ * differs. The open follows no link, so a link in the file's place fails it.
+ */
 function snapshot(path: string): { bytes: Buffer; ino: bigint; mtimeNs: bigint } {
-    const { ino, mtimeNs } = statSync(path, { bigint: true });
-    return { bytes: readFileSync(path), ino, mtimeNs };
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+        const stat = fstatSync(fd, { bigint: true });
+        expect(stat.isFile(), `${path} is a regular file`).toBe(true);
+        return { bytes: readFileSync(fd), ino: stat.ino, mtimeNs: stat.mtimeNs };
+    } finally {
+        closeSync(fd);
+    }
 }
 
 /**
- * Writes `FOREIGN_MEMORY` under a workspace of its own, which no directory maps, through the launcher's seeding
- * mode, and returns its object id. The mode takes one of the daemon's connections as a Bind does, so only the
- * refusal `daemon_unreachable` is sent again, as `GatewaySession.bind` sends a Bind again.
+ * Writes `FOREIGN_MEMORY` under a workspace of its own, which no directory maps, in the plugins' category, through
+ * the launcher's seeding mode, and returns its object id. The mode takes one of the daemon's connections as a Bind
+ * does, so only an exit 1 whose standard error is the refusal `daemon_unreachable` alone is sent again, as
+ * `GatewaySession.bind` sends a Bind again.
  */
 function seedForeignMemory(host: PayloadHost): string {
     const memory = {
-        category: "FACT",
+        category: "PROJECT_RULES",
         summary: FOREIGN_MEMORY,
         rationale: "",
         source_kind: "assistant",
         lineage: "eidnara_memory",
     };
-    const statement = { workspace: "ws-elsewhere", write: { put: { name: "foreign", memory } } };
+    const statement = { workspace: FOREIGN_WORKSPACE, write: { put: { name: "foreign", memory } } };
     for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
         const seeded = host.seed(statement);
         if (seeded.status === 0) {
-            return (JSON.parse(seeded.stdout) as { object_id: string }).object_id;
+            const receipt = JSON.parse(seeded.stdout) as { object_id: string; revision: number };
+            expect(receipt).toEqual({
+                object_id: expect.stringMatching(/^mem_[0-9a-f]{32}$/),
+                revision: 1,
+            });
+            return receipt.object_id;
         }
-        if (!seeded.stderr.includes("daemon_unreachable")) {
+        if (seeded.status !== 1 || seeded.stderr !== SEED_UNREACHABLE) {
             throw new Error(
                 `the foreign memory was not seeded: exit ${seeded.status}: ${seeded.stderr.trim()}`,
             );
@@ -284,6 +313,30 @@ describe.skipIf(!PAYLOAD_DIR)(
                 const foreignId = seedForeignMemory(oc.host);
                 expect([ocId, piId]).not.toContain(foreignId);
 
+                // An unmapped Bind of the foreign memory's own workspace finds it, so the mapped Find below leaves
+                // out a row that a Find serves.
+                gateway = new GatewaySession(oc.host.gateway());
+                const elsewhere = await gateway.bind({
+                    versions: [1],
+                    workspace: FOREIGN_WORKSPACE,
+                    principal: "p-1",
+                    host_session: "s-1",
+                    sources: ["memory"],
+                    operations: ["find", "read"],
+                });
+                const foreign = await gateway.exchange("find", {
+                    request_id: "f-0",
+                    handle: elsewhere,
+                    query: QUERY,
+                    sources: ["memory"],
+                    limit: 8,
+                    deadline_ms: 5_000,
+                });
+                expect((foreign.results as { key: string }[]).map(({ key }) => key)).toEqual([
+                    foreignId,
+                ]);
+                expect(await gateway.finish()).toBe(0);
+
                 gateway = new GatewaySession(oc.host.gateway());
                 const handle = await gateway.bind({
                     versions: [1],
@@ -348,6 +401,10 @@ describe.skipIf(!PAYLOAD_DIR)(
                 const piLater = await piWrites(piLaterText);
                 expect(await ocFinds(ocLater, ocLaterText)).toBe(true);
                 expect(await piFinds(piLater, piLaterText)).toBe(true);
+                // The later writes made memories of their own and left each first memory's text as it was.
+                expect(new Set([ocId, piId, ocLater, piLater]).size).toBe(4);
+                expect(await ocFinds(ocId, OC_MEMORY)).toBe(true);
+                expect(await piFinds(piId, PI_MEMORY)).toBe(true);
             },
             SUITE_TIMEOUT_MS,
         );
