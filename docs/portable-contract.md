@@ -113,7 +113,9 @@ to its end, the line feed or the end of input, and decoding and the checks spend
 when it hands the line to be written, as the client rules give. The gateway works one
 request at a time, so a line can wait behind another before the provider reads it: that wait counts against the
 client's clock and not the provider's budget, and a client that needs its whole deadline sends one request at a
-time. The provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
+time. A provider that can tell how long a line waited may answer it `unavailable` with no work where it waited
+longer than its deadline and the client's grace: a client that keeps the client rules has given that line up. The
+provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
 move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
 
 The deadline ends no check: a request that fails a check answers `malformed_request` or `denied` however much of
@@ -832,6 +834,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   lookup; its gap is `deadline` unless an earlier cause set it, and such an answer is no answer of no match. A
   deadline that ends before a page was read reports `unavailable` for `memory`, and a source denied at the
   binding check keeps `denied`;
+- a gateway that notes when each line of its input arrives and, when it takes a line up that waited longer than
+  its deadline and 250 ms, reads no record for it and answers `unavailable`; every other line has its whole
+  deadline from the instant the gateway takes it up;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
   the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
