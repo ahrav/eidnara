@@ -47133,7 +47133,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "f34d1d0eaf4dab3bc6505d1551506ddbf4974ee9e35f3614c584968aab43bc7c"
+            "a9007df6002cdfc275b0d87ec990470f5a93296c7f2f12e6bfb95259c62bae1f"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));
