@@ -1158,3 +1158,61 @@ impl Drop for ChildGuard {
         }
     }
 }
+
+/// The public read of the latch: false before any fault and behind a full device, which recovers by itself; true
+/// behind one failed file sync, with that first failure kept as its place and its errno; false on the store opened
+/// again. A wrong reading that a capacity refusal sets, or that a later refusal clears or renames, fails here.
+#[test]
+fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let latched = |store: &KernelStore| {
+        let sampled = store.facts(1).unwrap().artifact_ingestion_fail_closed;
+        assert_eq!(sampled, store.artifact_ingestion_fail_closed());
+        sampled
+    };
+    assert!(!latched(&store));
+    assert_eq!(store.artifact_latch_cause(), None);
+
+    let handle = store
+        .ingest_artifact(ingest_request("before-full", b"full device"))
+        .unwrap();
+    let full = store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-full", &handle.digest),
+            ArtifactDeletionFault::IntentStorageExhausted,
+        )
+        .unwrap_err();
+    assert_eq!(full.kind(), ArtifactErrorKind::StorageExhausted);
+    assert!(!latched(&store), "a full device latches nothing");
+    assert_eq!(store.artifact_latch_cause(), None);
+
+    let failed = store
+        .ingest_artifact_with_fault_for_test(
+            ingest_request("failed-sync", b"failed sync"),
+            ArtifactIngestFault::FileSync,
+        )
+        .unwrap_err();
+    assert_eq!(failed.kind(), ArtifactErrorKind::IngestionFailClosed);
+    assert!(latched(&store));
+    let cause = store.artifact_latch_cause().unwrap().to_owned();
+    assert!(
+        cause.starts_with("crates/kernel/src/cas/ingest.rs:") && cause.ends_with("(os error 5)"),
+        "{cause}"
+    );
+    let refused = store
+        .ingest_artifact_with_fault_for_test(
+            ingest_request("second-failure", b"second failure"),
+            ArtifactIngestFault::Write,
+        )
+        .unwrap_err();
+    assert_eq!(refused.kind(), ArtifactErrorKind::IngestionFailClosed);
+    assert_eq!(store.artifact_latch_cause(), Some(cause.as_str()));
+    assert!(latched(&store));
+    drop(store);
+
+    let reopened = KernelStore::open(root.path()).unwrap();
+    assert!(!latched(&reopened));
+    assert_eq!(reopened.artifact_latch_cause(), None);
+}

@@ -641,6 +641,21 @@ impl KernelStore {
         self.cas_failed.store(true, Ordering::Release);
     }
 
+    /// Whether the artifact store has latched: from the first failed storage call that latched it until the store is
+    /// opened again, every artifact ingestion is refused with `IngestionFailClosed`.
+    pub fn artifact_ingestion_fail_closed(&self) -> bool {
+        self.cas_is_failed()
+    }
+
+    /// The first storage failure that latched the artifact store through the store's own mapping, as the place that
+    /// mapped it and the system's words for it; `None` while the store is not latched, and for a latch that no mapped
+    /// failure set, such as a usage count that disagrees with a walk, or a failure the garbage collector or the
+    /// cleanup of a failed reference latches on.
+    pub fn artifact_latch_cause(&self) -> Option<&str> {
+        self.cas_failure_cause.get().map(String::as_str)
+    }
+
+    #[track_caller]
     pub(super) fn map_cas_storage_error(
         &self,
         error: StorageError,
@@ -648,7 +663,11 @@ impl KernelStore {
     ) -> ArtifactError {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
-            StorageError::Other(_) => {
+            StorageError::Other(source) => {
+                let at = std::panic::Location::caller();
+                let _ =
+                    self.cas_failure_cause
+                        .set(format!("{}:{}: {source}", at.file(), at.line()));
                 self.latch_cas_failure();
                 ArtifactError::new(non_capacity_kind)
             }
