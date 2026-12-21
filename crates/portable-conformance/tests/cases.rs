@@ -433,7 +433,8 @@ fn check_refuses_each_case_no_answer_can_meet() {
 }
 
 /// A real build's daemon serves five connections: a case holds four gateways bound at once, and a fifth Bind once a
-/// close has ended one of them, and the loader refuses a case that holds five.
+/// close has ended one of them, and the loader refuses a case that holds five. A fifth gateway whose Bind is refused
+/// holds no binding, so the bound counts bound gateways and not gateways a call started.
 #[test]
 fn a_case_holds_at_most_four_gateways_bound_at_once() {
     let bound = |gateways: &[&str]| {
@@ -443,6 +444,11 @@ fn a_case_holds_at_most_four_gateways_bound_at_once() {
     };
     let four = bound(&["h", "i", "j"]);
     let close = r#", {"close": {"gateway": "g"}}"#;
+    let refused = bind(
+        "k",
+        "[7]",
+        r#""expect": {"refused": "unsupported_version"}"#,
+    );
     rows(&[
         (base("", &four), None),
         (
@@ -450,6 +456,7 @@ fn a_case_holds_at_most_four_gateways_bound_at_once() {
             Some("at most 4 gateways bound at once"),
         ),
         (base("", &format!("{four}{close}{}", bound(&["k"]))), None),
+        (base("", &format!("{four}{refused}")), None),
     ]);
 }
 

@@ -9,24 +9,27 @@
 //! the store once, and no write follows the loss. The workspace ids carry the seed, so one real-build provider, which
 //! refuses an id stated twice over its life, serves every sequence of a run.
 //!
-//! The lane runs the seeds `0..SEQUENCES` each time, so a seed that fails fails again on the next run. The generator
-//! draws no step that an entry of [`MASK`] names, and the runner fails a sequence that holds one before either
-//! provider sees it; no difference between two answers is filtered. One rule of the runner stands beside the mask:
-//! behind a gateway's first `unavailable` for the lost store it closes that gateway on both providers and drops the
-//! handle it held, since a gateway of release 1 exits once its daemon is lost.
+//! A seed names the same steps on every run, and the lane runs the seeds `0..SEQUENCES` in order each time, so a
+//! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
+//! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
+//! sequence that holds one before either provider sees it; no difference between two answers is filtered, and an
+//! answer that holds a provider's error fails the lane also where both providers give it. One rule of the runner
+//! stands beside the mask: behind a gateway's first `unavailable` for the lost store it closes that gateway on both
+//! providers and drops the handle it held, since a gateway of release 1 exits once its daemon is lost. A generated
+//! close of a gateway that rule ended, and that no call started again, answers as closed and reaches neither
+//! provider, which closes only a gateway that a call started and no close ended.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use portable_conformance::{
     BindCall, BindExpect, CloseCall, CorrectStatement, FindCall, FindExpect, KeyRef, Memory,
-    NO_BINDING, Provider, PutStatement, ReadCall, ReadExpect, RetireStatement, Sent, Statement,
-    Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement,
+    NO_BINDING, Provider, ProviderError, PutStatement, ReadCall, ReadExpect, RetireStatement, Sent,
+    Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement,
 };
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, MAX_LINEAGE_BYTES,
-    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody,
-    ReadOutcome, ReadRequest,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome, ReadRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -87,10 +90,10 @@ pub const MASK: [Masked; 4] = [
 ];
 
 /// SplitMix64: one word of state, so a seed names its whole sequence.
-struct Rng(u64);
+pub struct Rng(pub u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -222,11 +225,13 @@ pub fn generate(seed: u64) -> Sequence {
     }
     let scan_bound = rng.chance(25).then(|| 1 + rng.below(4) as u32);
     let length = 14 + rng.below(18);
-    let lost_at = rng.chance(15).then(|| length * (60 + rng.below(40)) / 100);
+    let lost_at = rng
+        .chance(15)
+        .then(|| (length * (60 + rng.below(40)) / 100).min(length - 2));
     let mut lost = false;
     let mut puts: Vec<Drawn> = Vec::new();
     // The gateways a call started and no close ended, and the workspace of each Bind the store accepts.
-    let mut started: Vec<&str> = Vec::new();
+    let mut started: Vec<String> = Vec::new();
     let mut bound: HashMap<&str, &str> = HashMap::new();
     for position in 0..length {
         if lost_at == Some(position) {
@@ -235,7 +240,8 @@ pub fn generate(seed: u64) -> Sequence {
             continue;
         }
         let mut gateway = rng.pick(&["g1", "g2"]);
-        // Three calls in four go to a gateway that holds a binding, where one does.
+        // A call drawn to a gateway with no binding moves to the other in three cases of four, where that one holds a
+        // binding.
         if !bound.contains_key(gateway) && bound.contains_key(other(gateway)) && rng.chance(75) {
             gateway = other(gateway);
         }
@@ -252,7 +258,7 @@ pub fn generate(seed: u64) -> Sequence {
                     _ => rng.pick(&writable),
                 };
                 let (category, summary, rationale) = text(&mut rng);
-                let writer = if rng.chance(30) { "user" } else { "assistant" };
+                let writer = STORED_WRITERS[usize::from(rng.chance(30))];
                 puts.push(Drawn {
                     name: name.clone(),
                     workspace,
@@ -338,10 +344,8 @@ pub fn generate(seed: u64) -> Sequence {
             }
             _ if (52..56).contains(&roll) && !started.is_empty() => {
                 let closed = started.remove(rng.below(started.len()));
-                bound.remove(closed);
-                Step::Close(CloseCall {
-                    gateway: closed.to_owned(),
-                })
+                bound.remove(closed.as_str());
+                Step::Close(CloseCall { gateway: closed })
             }
             _ if roll < 80 || puts.is_empty() => Step::Find(FindCall {
                 gateway: gateway.to_owned(),
@@ -371,8 +375,14 @@ pub fn generate(seed: u64) -> Sequence {
                 let twice: Vec<usize> = (near.iter().copied())
                     .filter(|&at| puts[at].corrections >= 2)
                     .collect();
+                let retired: Vec<usize> = (near.iter().copied())
+                    .filter(|&at| !puts[at].live)
+                    .collect();
                 let key = if !twice.is_empty() && rng.chance(40) {
                     KeyRef::First(puts[rng.pick(&twice)].name.clone())
+                } else if !retired.is_empty() && rng.chance(25) {
+                    // A retired memory of the binding's workspace, which reads as missing.
+                    KeyRef::Latest(puts[rng.pick(&retired)].name.clone())
                 } else {
                     let at = if !near.is_empty() && rng.chance(67) {
                         rng.pick(&near)
@@ -402,11 +412,9 @@ pub fn generate(seed: u64) -> Sequence {
         if let Step::Bind(BindCall { gateway, .. })
         | Step::Find(FindCall { gateway, .. })
         | Step::Read(ReadCall { gateway, .. }) = &step
+            && !started.contains(gateway)
         {
-            let gateway = if gateway == "g1" { "g1" } else { "g2" };
-            if !started.contains(&gateway) {
-                started.push(gateway);
-            }
+            started.push(gateway.clone());
         }
         steps.push(step);
     }
@@ -427,9 +435,11 @@ struct Side<'a> {
     requests: u64,
     /// The gateway of the last call, where its answer found the store lost.
     lost_on: Option<String>,
+    /// The gateways the runner ended behind the loss that no call started again.
+    ended: HashSet<String>,
 }
 
-fn failed(error: &portable_conformance::ProviderError) -> Value {
+fn failed(error: &ProviderError) -> Value {
     json!({"provider_error": error.0})
 }
 
@@ -453,6 +463,7 @@ impl<'a> Side<'a> {
             handles: HashMap::new(),
             requests: 0,
             lost_on: None,
+            ended: HashSet::new(),
         })
     }
 
@@ -466,23 +477,19 @@ impl<'a> Side<'a> {
         (self.handles.get(gateway)).map_or_else(|| NO_BINDING.to_owned(), Clone::clone)
     }
 
-    /// The memory a key names, in the sequence's names.
+    /// The memory a key names, in the sequence's names, or the key itself where the provider never returned it, so
+    /// that two keys the providers never returned stay apart.
     fn memory(&self, key: &str) -> Value {
-        (self.names.get(key)).map_or_else(
-            || json!("a key the provider never returned"),
-            |name| json!(name),
-        )
+        (self.names.get(key)).map_or_else(|| json!({"unknown_key": key}), |name| json!(name))
     }
 
-    /// The place of `revision` among the pairs the provider returned for the memory `key` names: 0 for the put's.
+    /// The place of `revision` among the pairs the provider returned for the memory `key` names, 0 for the put's, or
+    /// the revision itself where the provider never returned it.
     fn version(&self, key: &str, revision: u64) -> Value {
         (self.names.get(key))
             .and_then(|name| self.pairs.get(name))
             .and_then(|pairs| pairs.iter().position(|pair| pair.revision == revision))
-            .map_or_else(
-                || json!("a revision the provider never returned"),
-                |at| json!(at),
-            )
+            .map_or_else(|| json!({"unknown_revision": revision}), |at| json!(at))
     }
 
     fn latest(&self, memory: &str) -> Option<Stored> {
@@ -503,7 +510,9 @@ impl<'a> Side<'a> {
                 self.names.insert(stored.key, memory.to_owned());
                 json!({"stored": {"key_kept": kept, "revision_new": fresh}})
             }
-            Ok(None) => json!({"stored": null}),
+            Ok(None) => failed(&ProviderError(
+                "a put or a correction stored no pair".into(),
+            )),
             Err(error) => failed(&error),
         }
     }
@@ -516,9 +525,15 @@ impl<'a> Side<'a> {
         }
     }
 
-    /// Ends the gateway and drops its handle.
-    fn close(&mut self, gateway: &str) -> Value {
+    /// Ends the gateway and drops its handle; `by_runner` for the runner's close behind the loss, which the next call
+    /// on the gateway undoes.
+    fn close(&mut self, gateway: &str, by_runner: bool) -> Value {
         self.handles.remove(gateway);
+        if by_runner {
+            self.ended.insert(gateway.to_owned());
+        } else if self.ended.remove(gateway) {
+            return json!("closed");
+        }
         match self.provider.close(gateway) {
             Ok(()) => json!("closed"),
             Err(error) => failed(&error),
@@ -530,6 +545,12 @@ impl Side<'_> {
     /// Sends `step` and answers what the provider gave, in the sequence's names.
     fn step(&mut self, step: &Step) -> Value {
         self.lost_on = None;
+        if let Step::Bind(BindCall { gateway, .. })
+        | Step::Find(FindCall { gateway, .. })
+        | Step::Read(ReadCall { gateway, .. }) = step
+        {
+            self.ended.remove(gateway);
+        }
         match step {
             Step::Workspace(statement) => {
                 let id = format!("seq{}-{}", self.seed, statement.name);
@@ -581,7 +602,7 @@ impl Side<'_> {
             Step::Bind(bind) => self.bind(bind),
             Step::Find(find) => self.find(find),
             Step::Read(read) => self.read(read),
-            Step::Close(close) => self.close(&close.gateway),
+            Step::Close(close) => self.close(&close.gateway, false),
             Step::Caution(_) | Step::Hide(_) => {
                 unreachable!("the mask holds every caution and hide")
             }
@@ -670,29 +691,20 @@ impl Side<'_> {
     }
 
     fn read(&mut self, read: &ReadCall) -> Value {
-        let pair = |side: &Self, memory: &String, first: bool| {
-            let pairs = &side.pairs[memory];
-            let pair = if first {
-                &pairs[0]
-            } else {
-                &pairs[pairs.len() - 1]
-            };
-            (pair.key.clone(), pair.revision)
-        };
+        let latest = |memory: &String| self.latest(memory).expect("a stored memory");
         let (key, revision) = match &read.key {
             KeyRef::Unwritten => (UNWRITTEN_KEY.to_owned(), 0),
-            KeyRef::First(memory) => pair(self, memory, true),
-            KeyRef::Latest(memory) => pair(self, memory, false),
+            KeyRef::First(memory) => {
+                let first = &self.pairs[memory][0];
+                (first.key.clone(), first.revision)
+            }
+            KeyRef::Latest(memory) => {
+                let Stored { key, revision } = latest(memory);
+                (key, revision)
+            }
             KeyRef::Ahead(memory) => {
-                let (key, latest) = pair(self, memory, false);
-                (
-                    key,
-                    if latest == MAX_REVISION {
-                        MAX_REVISION - 1
-                    } else {
-                        latest + 1
-                    },
-                )
+                let Stored { key, revision } = latest(memory);
+                (key, revision + 1)
             }
         };
         let request_id = self.request_id();
@@ -766,11 +778,13 @@ pub struct Difference {
     pub seed: u64,
     /// The step, or `None` for the open of the sequence's store.
     pub step: Option<usize>,
-    /// What differed: the answers to the step, or the runner's close of a gateway behind the loss.
+    /// What differed: the answers to the step, a provider's error, or the runner's close behind the loss.
     pub what: &'static str,
     /// Each provider's build identity and its answer.
     pub answers: [(String, Value); 2],
     pub sequence: Sequence,
+    /// The gateways the runner closed behind the loss up to the step, each with the step it closed behind.
+    pub closed: Vec<(usize, String)>,
 }
 
 impl fmt::Display for Difference {
@@ -784,24 +798,29 @@ impl fmt::Display for Difference {
             "sequence {} differs at {step}, in {}:",
             self.seed, self.what
         )?;
+        let case = case_json(self.seed, &self.sequence);
         if let Some(at) = self.step {
-            let case = case_json(self.seed, &self.sequence);
             writeln!(formatter, "  the step: {}", case["steps"][at])?;
         }
         for (identity, answer) in &self.answers {
             writeln!(formatter, "  {identity}: {answer}")?;
         }
-        let case = serde_json::to_string_pretty(&case_json(self.seed, &self.sequence));
+        for (at, gateway) in &self.closed {
+            writeln!(
+                formatter,
+                "  the runner closed {gateway:?} behind step {at}"
+            )?;
+        }
+        let case = serde_json::to_string_pretty(&case).expect("a case encodes");
         write!(
             formatter,
-            "the sequence as the steps of a case file:\n{}",
-            case.expect("a case encodes")
+            "the sequence as the steps of a case file:\n{case}"
         )
     }
 }
 
-/// Runs the sequence of `seed` on both providers, each on a fresh store, and returns the first difference between
-/// their answers.
+/// Runs the sequence of `seed` on both providers, each on a store it opens for the sequence, and returns the first
+/// provider's answers, one for each step, or the first difference between the two providers' answers.
 ///
 /// # Panics
 ///
@@ -810,20 +829,8 @@ pub fn compare(
     seed: u64,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
-) -> Result<(), Box<Difference>> {
+) -> Result<Vec<Value>, Box<Difference>> {
     let sequence = generate(seed);
-    let identities = [first.build_identity(), second.build_identity()];
-    let differ = |step, what, answers: [Value; 2], sequence| {
-        let [one, other] = answers;
-        let [first, second] = identities.clone();
-        Box::new(Difference {
-            seed,
-            step,
-            what,
-            answers: [(first, one), (second, other)],
-            sequence,
-        })
-    };
     for (at, step) in sequence.steps.iter().enumerate() {
         if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
             panic!(
@@ -832,6 +839,18 @@ pub fn compare(
             );
         }
     }
+    let identities = [first.build_identity(), second.build_identity()];
+    let differ = |step, what, [one, other]: [Value; 2], closed: &[(usize, String)]| {
+        let [first, second] = identities.clone();
+        Box::new(Difference {
+            seed,
+            step,
+            what,
+            answers: [(first, one), (second, other)],
+            sequence: sequence.clone(),
+            closed: closed.to_vec(),
+        })
+    };
     let opened = [
         Side::open(first, seed, sequence.scan_bound),
         Side::open(second, seed, sequence.scan_bound),
@@ -841,23 +860,38 @@ pub fn compare(
         [first, second] => {
             let answer =
                 |side: Result<Side<'_>, Value>| side.err().unwrap_or_else(|| json!("opened"));
-            let answers = [answer(first), answer(second)];
-            return Err(differ(None, "the answers", answers, sequence));
+            return Err(differ(
+                None,
+                "the answers",
+                [answer(first), answer(second)],
+                &[],
+            ));
         }
     };
+    let (mut agreed, mut closed) = (Vec::new(), Vec::new());
     for (at, step) in sequence.steps.iter().enumerate() {
         let answers = sides.each_mut().map(|side| side.step(step));
+        // No answer of the contract holds a provider's error, so one fails the lane also where both providers fail.
+        if answers
+            .iter()
+            .any(|answer| answer.get("provider_error").is_some())
+        {
+            return Err(differ(Some(at), "a provider's error", answers, &closed));
+        }
         if answers[0] != answers[1] {
-            return Err(differ(Some(at), "the answers", answers, sequence.clone()));
+            return Err(differ(Some(at), "the answers", answers, &closed));
         }
         // Equal answers found the store lost on both providers or on neither.
         if let Some(gateway) = sides[0].lost_on.clone() {
-            let closed = sides.each_mut().map(|side| side.close(&gateway));
-            if closed.iter().any(|answer| *answer != json!("closed")) {
+            let ends = sides.each_mut().map(|side| side.close(&gateway, true));
+            if ends.iter().any(|answer| *answer != json!("closed")) {
                 let what = "the runner's close of a gateway behind the loss";
-                return Err(differ(Some(at), what, closed, sequence.clone()));
+                return Err(differ(Some(at), what, ends, &closed));
             }
+            closed.push((at, gateway));
         }
+        let [answer, _] = answers;
+        agreed.push(answer);
     }
-    Ok(())
+    Ok(agreed)
 }

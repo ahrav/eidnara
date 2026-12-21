@@ -209,7 +209,9 @@ fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() 
     for seed in 0..sequences::SEQUENCES {
         let mut scripted = ScriptedProvider::memory_only();
         if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
-            panic!("{difference}");
+            panic!(
+                "{difference}\na rerun of the lane repeats its seeds from 0, in order, on one real build"
+            );
         }
     }
     real.stop()
