@@ -156,6 +156,11 @@ pub struct StoppedPeer {
 }
 
 impl StoppedPeer {
+    /// The peer process's id, for a test that checks the process is gone once the peer is dropped.
+    pub fn id(&self) -> u32 {
+        self.child.id()
+    }
+
     /// Runs the ignored test `child_test` of this test binary, which calls [`ask_and_stop`], against the daemon
     /// that publishes `connection_file`, and returns once the peer has asked for its pages.
     pub async fn start(child_test: &str, connection_file: &std::path::Path) -> Self {

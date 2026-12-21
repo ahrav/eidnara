@@ -115,6 +115,16 @@ async fn ended_connections(client: &host_runtime::Client) -> u64 {
         .expect("the count of ended connections")
 }
 
+/// Whether a process of this id exists, by a probe that sends no signal.
+fn process_exists(id: u32) -> bool {
+    std::process::Command::new("kill")
+        .args(["-0", &id.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .expect("kill runs")
+        .success()
+}
+
 /// A gateway bound to a workspace of one small record is asked every quarter second while a peer client of the
 /// daemon stays stopped with sixteen page answers of another workspace that it never reads, and a second gateway
 /// binds into the stall. Every Find and Read is served, none takes longer than the stall bound and its margin, and
@@ -206,7 +216,18 @@ async fn beside_stopped_peers(peers: u32) {
         .expect("a round met the stall")
         .await
         .expect("the Bind's task joins");
+    // The stopped child is resumed and reaped by its drop: each process stands to the end of the watch, the
+    // control that the probe sees a process, and none does once the peers are dropped.
+    let peer_ids: Vec<u32> = stopped.iter().map(StoppedPeer::id).collect();
+    assert!(
+        peer_ids.iter().all(|id| process_exists(*id)),
+        "each stopped peer's process stands to the end of the watch"
+    );
     drop(stopped);
+    assert!(
+        !peer_ids.iter().any(|id| process_exists(*id)),
+        "dropping a stopped peer resumes its process, kills it and reaps it"
+    );
     late.close().await;
     watched.close().await;
 
