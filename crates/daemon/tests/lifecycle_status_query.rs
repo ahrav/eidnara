@@ -16,6 +16,7 @@ use host_runtime::{
     ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget,
 };
 use host_runtime::{CompositeComponent, PrimaryComponent};
+use rustix::fs::OFlags;
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -157,7 +158,18 @@ impl TestHost {
     /// Starts the host and waits until its `host.status` carries the block, so the commands below read a sampled host;
     /// a host that holds its status is ready once it has authenticated this client.
     async fn start(key: &str) -> Self {
-        let root = tempfile::tempdir().expect("root");
+        Self::start_at(key, tempfile::tempdir().expect("root")).await
+    }
+
+    /// Kills this host and starts another at its data root: a successor, under a daemon id of its own.
+    async fn replaced_by(mut self, key: &str) -> Self {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let root = std::mem::replace(&mut self.root, tempfile::tempdir().expect("root"));
+        Self::start_at(key, root).await
+    }
+
+    async fn start_at(key: &str, root: tempfile::TempDir) -> Self {
         let child = Command::new(std::env::current_exe().expect("test binary"))
             .args([
                 "--exact",
@@ -479,4 +491,40 @@ async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
     }
     handler.shutdown().await.unwrap();
     assert_eq!(kernel_block().await[member], Value::Null, "a closed store");
+}
+
+/// `status` holds its query to the daemon its probe judged. A gate, a FIFO the command reads between the probe and the
+/// query under the test feature, holds it while that daemon is killed and a successor that reports the latch starts at
+/// the same root: the result is the probe's with the warning. A query that dials whichever daemon the publication
+/// names fails the first daemon's result with the successor's latch.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_takes_no_reply_from_a_successor_of_the_daemon_its_probe_judged() {
+    let host = TestHost::start("healthy").await;
+    let gate = host.root.path().join("gate");
+    let mode = rustix::fs::Mode::from_raw_mode(0o600);
+    rustix::fs::mknodat(rustix::fs::CWD, &gate, rustix::fs::FileType::Fifo, mode, 0).expect("gate");
+    let status = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("XDG_DATA_HOME", host.root.path())
+        .env("EIDNARA_STATUS_QUERY_GATE", &gate)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("status starts");
+    // The gate opens for writing once `status` has probed and reads it, and stays open until the successor reports.
+    let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let asked = Instant::now();
+    let held = loop {
+        match rustix::fs::open(&gate, flags, mode) {
+            Ok(held) => break held,
+            Err(error) => assert!(asked.elapsed() < HOST_READY, "the gate: {error}"),
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let successor = host.replaced_by("kernel_ingestion_fail_closed").await;
+    drop(held);
+    let output = status.wait_with_output().expect("status ends");
+    let result = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    assert_unobserved(output.status.code().expect("exit code"), &result);
+    drop(successor);
 }

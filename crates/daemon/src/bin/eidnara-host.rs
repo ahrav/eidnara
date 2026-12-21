@@ -32,8 +32,8 @@ use daemon::release_contract;
 use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, StageMeta};
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
-    Client, InstanceError, LifecycleProbe, LifecycleState, LifecycleTransactionLock,
-    NamespaceAnchor, ProbeFreshness, SendOutcome,
+    Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
+    LifecycleTransactionLock, NamespaceAnchor, ProbeFreshness, SendOutcome,
 };
 
 // Lifecycle deadlines.
@@ -918,13 +918,15 @@ impl Runtime {
 
     /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
     /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
-    /// no usable reply before `deadline`. A reply that lacks the member reads as no latch. After the call the client
+    /// no usable reply before `deadline`, or where discovery read another daemon's id than `daemon`, the probe's.
+    /// A reply that lacks the member reads as no latch. After the call the client
     /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
-    fn kernel_latched(&self, publication: &Path, deadline: Instant) -> Option<bool> {
+    fn kernel_latched(&self, publication: &Path, daemon: u128, deadline: Instant) -> Option<bool> {
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
             let deadline = tokio::time::Instant::from_std(deadline);
-            let client = tokio::time::timeout_at(deadline, Client::connect(&path))
+            let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
+            let client = tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
                 .await
                 .ok()?
                 .ok()?;
@@ -997,18 +999,23 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 /// A running incarnation outside that range is `incompatible_daemon`.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
 fn cmd_probe() -> DaemonResult {
+    probed().0
+}
+
+/// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged.
+fn probed() -> (DaemonResult, Option<String>) {
     let command = "status";
     let observed = match probe() {
         Ok(observed) => observed,
         Err(error) => {
             let (state, reason) = instance_failure(&error);
-            return DaemonResult::new(command, false, state, reason);
+            return (DaemonResult::new(command, false, state, reason), None);
         }
     };
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result.versions.daemon = publication_daemon_ver(&observed);
-    result
+    (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
@@ -1040,15 +1047,22 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 /// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
 /// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
 /// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
-/// does not hold the result: the process exits behind its one line.
+/// does not hold the result: the process exits behind its one line. The query dials only the daemon whose publication
+/// the probe judged: where discovery reads a successor's, the query has no usable reply and the verdict stays the probe's.
 fn cmd_status() -> DaemonResult {
-    let mut result = cmd_probe();
+    let (mut result, id) = probed();
     if !result.ok || result.state != "running" {
         return result;
     }
+    // A test's gate between the probe and the query: a FIFO that this variable names is read to its end first.
+    #[cfg(feature = "test-support")]
+    if let Some(gate) = std::env::var_os("EIDNARA_STATUS_QUERY_GATE") {
+        let _ = std::fs::read(gate);
+    }
     let observed = publication_path().ok().and_then(|publication| {
+        let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
-        let latched = runtime.kernel_latched(&publication, Instant::now() + STATUS_QUERY_BOUND);
+        let latched = runtime.kernel_latched(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
         runtime.inner.shutdown_background();
         latched
     });
