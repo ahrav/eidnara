@@ -38,6 +38,8 @@ const PROCESSES: Array<[string, string[], string | undefined]> = [
     // The process runs `run` with the message `run "cdd prompt"`; the search ends at `--`, so the
     // rule reads no word and the message is offered as before.
     ["-c -- run", [...OPENCODE, "-c", "--", "run", "cdd prompt"], undefined],
+    ["run behind -c -", [...OPENCODE, "-c", "-", "run", "-m", "fake/m", "cdash prompt"], "run"],
+    ["run behind -m -", [...OPENCODE, "-m", "-", "run", "mdash prompt"], "run"],
     ["the terminal client's worker", ["bun", "/$bunfs/root/src/cli/tui/worker.js"], undefined],
     ["serve", [...OPENCODE, "serve", "--port", "47123", "--hostname", "127.0.0.1"], "serve"],
     [
@@ -57,7 +59,6 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["--pure=false", "run"], "run"],
     [["--no-replay", "run"], "run"],
     [["-h", "true", "run"], "run"],
-    [["-m", "-", "run"], "run"],
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
 ];
