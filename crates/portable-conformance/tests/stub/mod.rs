@@ -36,6 +36,8 @@ pub fn capability(source: &str) -> Capability {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
     Leaky,
+    /// The rows of every workspace, each a revision ahead of its row.
+    LeakyAhead,
     LeakyReads,
     UnavailableForeign,
     Unbounded,
@@ -61,6 +63,8 @@ pub enum Fault {
     AnyRevision,
     ContentAtOtherRevision,
     WrongSummary,
+    WrongRationale,
+    WrongCategory,
     WrongLineage,
     WrongSourceKind,
     ForeignScope,
@@ -78,6 +82,8 @@ pub enum Fault {
     /// The request id it was sent, on the answer to a line it could not read.
     EchoesUnread,
     MissingWhenLost,
+    /// A Read answered from the rows while the store is unavailable.
+    ReadsWhenLost,
     ServesMalformedRead,
     RefusesRead,
     ForgetsOnClose,
@@ -590,7 +596,9 @@ impl Provider for Stub {
         let outcome = match binding {
             None => ReadOutcome::Denied,
             Some(_) if self.unavailable && self.is(Fault::MissingWhenLost) => ReadOutcome::Missing,
-            Some(_) if self.unavailable => ReadOutcome::Unavailable,
+            Some(_) if self.unavailable && !self.is(Fault::ReadsWhenLost) => {
+                ReadOutcome::Unavailable
+            }
             Some(binding)
                 if self.is(Fault::UnavailableForeign)
                     && (self.rows.iter()).any(|row| {
@@ -675,6 +683,12 @@ impl Stub {
         if self.is(Fault::WrongSummary) {
             content.summary = "another".into();
         }
+        if self.is(Fault::WrongRationale) {
+            content.rationale = "another".into();
+        }
+        if self.is(Fault::WrongCategory) {
+            content.category = "another".into();
+        }
         let long = "l".repeat(4097);
         let pick = |fault, wrong: &str, right: &str| pick(self.is(fault), wrong, right);
         let lineage = pick(Fault::WrongLineage, "another", &row.memory.lineage);
@@ -718,13 +732,14 @@ impl Stub {
         if self.unavailable && !self.is(Fault::ResultsWhenLost) {
             return Coverage::Unavailable;
         }
+        let leaky = self.is(Fault::Leaky) || self.is(Fault::LeakyAhead);
+        let ahead = self.is(Fault::ResultsAhead) || self.is(Fault::LeakyAhead);
         let visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
             .enumerate()
             .filter(|(_, row)| {
-                (self.is(Fault::Leaky) || row.scope == binding.scope)
-                    && (row.live || self.is(Fault::FindsRetired))
+                (leaky || row.scope == binding.scope) && (row.live || self.is(Fault::FindsRetired))
             })
             .collect();
         let bound = match self.scan_bound {
@@ -743,7 +758,7 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: row.revision + u64::from(self.is(Fault::ResultsAhead)),
+                    revision: row.revision + u64::from(ahead),
                     label: None,
                 };
                 ranked.push((matched, number, result));

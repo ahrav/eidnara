@@ -1454,13 +1454,16 @@ fn a_line_is_judged_with_the_shortest_request_id_a_run_sends() {
         .steps
         .push(serde_json::from_str(&equal[2..]).unwrap());
     assert_eq!(joined.check(), Ok(()));
-    let report = run(&mut Stub::new(memory_only), &[joined], HOST_REVISION);
+    let mut stub = Stub::new(memory_only);
+    let report = run(&mut stub, &[joined], HOST_REVISION);
     assert_eq!(
         report.cases[0].result,
         CaseResult::Pass,
         "{:?}",
         report.cases[0].result
     );
+    // The run's first request id is the shortest it sends, the one the loader judges a line with.
+    assert_eq!(stub.received_ids[0], "conformance-1");
 }
 
 #[test]
@@ -1577,14 +1580,27 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
     ));
     let ahead = |case: &str| case.replace(r#"{"latest": "far"}"#, r#"{"ahead": "far"}"#);
     let (changed_far, changed_project) = (ahead(&reads_far), ahead(&reads_project));
+    let lost_ahead = lost.replace(r#"{"latest": "m"}"#, r#"{"ahead": "m"}"#);
+    // An unmapped workspace that names the directory of the binding's project is no part of that project.
+    let beside = format!(
+        r#"{}, {{"workspace": {{"name": "u", "directory": "p"}}}}, {}, {}"#,
+        mapped("p", "p"),
+        put_as("far", "q").replace(r#""workspace": "a""#, r#""workspace": "u""#),
+        BIND.replace(r#""workspace": "a""#, r#""workspace": "p""#)
+    );
+    let reads_beside = with_memory(&format!(
+        "{beside}{}",
+        unstated(&read(r#"{"latest": "far"}"#))
+    ));
+    const BEHIND: &str = "behind the loss of the store answers unavailable";
     let rows = [
-        (
-            &lost,
-            Fault::MissingWhenLost,
-            4,
-            "behind the loss of the store answers unavailable",
-        ),
+        (&lost, Fault::MissingWhenLost, 4, BEHIND),
+        // Content and changed behind the loss fail as missing does.
+        (&lost, Fault::ReadsWhenLost, 4, BEHIND),
+        (&lost_ahead, Fault::ReadsWhenLost, 4, BEHIND),
         (&own, Fault::WrongSummary, 3, "not the memory's text"),
+        (&own, Fault::WrongRationale, 3, "not the memory's text"),
+        (&own, Fault::WrongCategory, 3, "not the memory's text"),
         (&own, Fault::WrongLineage, 3, "lineage is not the memory's"),
         (&own, Fault::WrongSourceKind, 3, "not the memory's writer"),
         (
@@ -1634,6 +1650,19 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
             Fault::LeakyReads,
             6,
             "does not reach reads as an unwritten key",
+        ),
+        (
+            &reads_beside,
+            Fault::LeakyReads,
+            6,
+            "does not reach reads as an unwritten key",
+        ),
+        // A result under the key of a memory out of reach fails at any revision.
+        (
+            &finds_far,
+            Fault::LeakyAhead,
+            5,
+            "lies in a workspace the binding does not reach",
         ),
     ];
     // Every row that does otherwise is listed, so that one run shows each.
