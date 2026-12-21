@@ -3751,9 +3751,14 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         }
     }
     let mut excluded = vec![false; lines.len()];
-    // The end of the blocks opening-like lines opened so far. Such a block
-    // is no tag pair, so its lines are still read in order, and a fence or
-    // another block that starts inside it runs to its own end.
+    // One past the last line a block of an opening-like line left out. A
+    // line outside every fence and tag pair that opens like a tag for a name
+    // ([`opening_like`]), and is no tag line, opens a block where a later
+    // line closes that name, through the last line closing it. The reading
+    // goes on inside such a block line by line, so a fence or a block that
+    // starts inside it runs to its own end. A block fills only lines past
+    // `opened_to`, so each line is filled once, and a block that ends inside
+    // an earlier one fills nothing.
     let mut opened_to = 0;
     let mut index = 0;
     while index < lines.len() {
@@ -3777,8 +3782,9 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
             .and_then(|name| last_closer.get(name).copied())
             .filter(|&closer| closer > index)
         {
-            if closer >= opened_to {
-                excluded[index.max(opened_to)..=closer].fill(true);
+            let from = index.max(opened_to);
+            if from <= closer {
+                excluded[from..=closer].fill(true);
                 opened_to = closer + 1;
             }
             index += 1;
@@ -4012,17 +4018,16 @@ fn tag_name(line: &str) -> Option<(&str, bool)> {
 }
 
 /// The name a line opens like a tag: without its edge whitespace the line
-/// begins with `<`, a tag name, and whitespace or `>`. The rest of the line
-/// is not read, no attribute and no quoting, so a wrapper's line opens its
-/// block whatever a path in it holds. Such a line that is no tag line opens
-/// a block only where a later line closes its name, and then through the
-/// last line closing that name; with no such line it is prose.
+/// begins with `<`, a tag name, and whitespace or `>`. The name alone
+/// decides, whatever attribute or quoting follows it, so a wrapper's line
+/// opens its block whatever a path in it holds.
 fn opening_like(line: &str) -> Option<&str> {
     let rest = line.trim().strip_prefix('<')?;
     let name = &rest[..rest.find(|ch: char| ch.is_whitespace() || ch == '>')?];
     is_tag_name(name).then_some(name)
 }
 
+/// An ASCII letter, then ASCII letters, digits, `-`, `_`, `:` or `.`.
 fn is_tag_name(name: &str) -> bool {
     name.starts_with(|ch: char| ch.is_ascii_alphabetic())
         && name
@@ -7750,6 +7755,11 @@ mod tests {
             ),
             (
                 "<file name=\"/work/notes>old.md\">\nThe steps are:\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            (
+                "<file name=\"/work/notes>old.md\">\nRun `cargo\n</file>\n\nRun the full test suite before every push.",
                 "Run the full test suite before every push.",
                 true,
             ),
@@ -15096,8 +15106,8 @@ mod tests {
             ),
             // A line that opens like a tag, whatever its path holds, opens
             // a block through the last line closing its name: a valid
-            // opening line of that name inside the block claims no part of
-            // it, and a second such line starts none.
+            // opening line of that name inside the block starts no later
+            // block, and a second such line starts none.
             (
                 "<file name=\"a>b.md\">\nAlways rebase before merging.\n<file name=\"c.md\">\nSquash first.\n</file>\nok go",
                 "Always rebase before merging.",
@@ -15132,6 +15142,53 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
+            // The block runs through the last line closing its name, of any
+            // tag name, in a line feed's path as well; it starts at its own
+            // line, and a block of another name that opens inside it runs to
+            // its own end.
+            (
+                "<file name=\"a>b.md\">\n</file>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<paste src=\"a>b\">\nAlways rebase before merging.\n</paste>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<file name=\"a\nb.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Always rebase before merging.\n<file name=\"a>b.md\">\nSquash first.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<file name=\"a>b.md\">\n<note x=\"1>2\">\n</file>\nAlways rebase before merging.\n</note>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A closing line of another name ends no block, a valid tag
+            // pair is passed over whole, and a line inside a fence opens
+            // nothing.
+            (
+                "<T extends Base> is the bound.\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<note>\n```\n</note>\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "```\n<file name=\"a>b.md\">\n```\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15157,12 +15214,14 @@ mod tests {
 
     /// Every line the gate left out before opening-like lines opened blocks
     /// it still leaves out, in each message of up to four lines drawn from
-    /// wrapper, tag, fence, and prose lines. The lines left out before are
-    /// found by the earlier rule, written out here: a fence or a tag line
-    /// opens a block, a closing tag line outside a block leaves out itself,
-    /// and the reading goes on behind each block. Paragraphs are not
-    /// compared: prose that a line inside a wrapped file left out before is
-    /// read now.
+    /// wrapper, tag, tag element, fence, and prose lines, and a message that
+    /// holds no opening-like line that is no tag line is read as before. The
+    /// lines left out before are found by the earlier rule, written out
+    /// here: a fence or a tag line opens a block, a closing tag line outside
+    /// a block leaves out itself, the reading goes on behind each block, and
+    /// a line that is one tag element is left out as well. Paragraphs are
+    /// not compared: prose that a line inside a wrapped file left out before
+    /// is read now.
     #[test]
     fn an_opening_like_line_leaves_out_no_line_less_than_before() {
         fn left_out_before(lines: &[&str]) -> Vec<bool> {
@@ -15209,6 +15268,8 @@ mod tests {
             "</note>",
             "```",
             "<T extends Base> is the bound.",
+            "<note x=\"a>b\">",
+            "<note>x</note>",
             "Squash first.",
             "",
         ];
@@ -15231,6 +15292,9 @@ mod tests {
             let text = lines.join("\n");
             let prose = Prose::of(&text);
             let filled = &prose.layout().filled;
+            let opens = lines
+                .iter()
+                .any(|line| opening_like(line).is_some() && tag_name(line).is_none());
             let mut at = 0;
             for (line, before) in lines.iter().zip(left_out_before(lines)) {
                 // A message's last line feed ends its last line and opens
@@ -15238,10 +15302,12 @@ mod tests {
                 if at == text.len() {
                     break;
                 }
+                let before = before || is_tag_element(line);
                 let now = filled.iter().any(|&(first, last)| first <= at && at < last);
+                assert!(!before || now, "{text:?}: the line at {at} is read now");
                 assert!(
-                    !(before || is_tag_element(line)) || now,
-                    "{text:?}: the line at {at} is read now"
+                    opens || before == now,
+                    "{text:?}: the line at {at} is read otherwise than before"
                 );
                 at += line.len() + 1;
             }

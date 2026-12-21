@@ -1776,17 +1776,18 @@ sentences of a plain-prose paragraph, or is a quotation a statement reading
 or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
 digit, and every occurrence of it in the message lies outside every code
 fence, every block from a line holding only a markup tag through the last
-line closing that tag, every block from a line that opens like a markup tag
-(without its edge whitespace it begins with `<`, a tag name, and whitespace
-or `>`, and the rest of the line is not read) through the last line closing
-that name below it, whose own lines are still read so that a fence or a block
-opening inside it runs to its own end, every closing tag line outside such a
-block, and
+line closing that tag, every block from any other line outside a fence and
+a tag pair that opens like a markup tag (without its edge whitespace it
+begins with `<`, a tag name, which is an ASCII letter followed by ASCII
+letters, digits, `-`, `_`, `:` or `.`, and whitespace or `>`, whatever
+follows) through the last line closing that name below it, whose own lines
+are still read so that a fence or a block opening inside it runs to its own
+end, every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
 the message; a line that only opens like a tag, with no line closing its name
-below it, opens nothing and stays prose. A line is one markup element when its first tag and its last
+below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
 whole sentence is the user's statement whichever request named it. A

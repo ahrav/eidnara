@@ -14170,7 +14170,7 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
     );
 }
 
-/// Pi wraps a file named on its command line as a line `<file name="PATH">`, the file's text
+/// Pi wraps a text file named on its command line as a line `<file name="PATH">`, the file's text
 /// and a line `</file>`, puts the prompt behind it and hands the whole to its `input` handlers
 /// as one text, in a terminal session with the source `interactive`. A sentence of the file is
 /// no statement of the user's, whatever the path holds: the user typed the path and the prompt,
