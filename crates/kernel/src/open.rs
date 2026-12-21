@@ -13,6 +13,7 @@ use super::schema::{
     KERNEL_APPLICATION_ID, KERNEL_FORMAT_EPOCH, apply_kernel_schema, kernel_schema_digest,
     kernel_schema_object_inventory,
 };
+use crate::pooled::{PooledConnection, SlotState};
 use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
     probe_sqlite_engine_identity_off_path,
@@ -140,6 +141,17 @@ pub struct KernelStore {
     writer: Mutex<Connection>,
     pub(super) purge_intent_log: Mutex<File>,
     pub(super) readers: Vec<Mutex<Connection>>,
+    /// What the writer's slot and each reader's slot remember between hand-outs: `reader_slots[i]` is that of
+    /// `readers[i]`.
+    writer_slot: Mutex<SlotState>,
+    reader_slots: Vec<Mutex<SlotState>>,
+    /// The device and inode of the store file the pool's connections are open on, recorded at the open and again
+    /// by a restore: a replacement is refused where the held root's entry is another file.
+    store_file: Mutex<(u64, u64)>,
+    #[cfg(feature = "test-support")]
+    writer_replacements: crate::pooled::ReplacementCounters,
+    #[cfg(feature = "test-support")]
+    reader_replacements: crate::pooled::ReplacementCounters,
     next_reader: AtomicUsize,
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
     // records that an unrecoverable restore left the family unusable.
@@ -406,6 +418,16 @@ impl KernelStore {
         let store = Self {
             writer: Mutex::new(writer),
             purge_intent_log: Mutex::new(purge_intent_log),
+            writer_slot: Mutex::default(),
+            reader_slots: readers.iter().map(|_| Mutex::default()).collect(),
+            store_file: Mutex::new(regular_entry_identity(
+                &root_directory,
+                std::ffi::OsStr::new("kernel.sqlite"),
+            )?),
+            #[cfg(feature = "test-support")]
+            writer_replacements: crate::pooled::ReplacementCounters::default(),
+            #[cfg(feature = "test-support")]
+            reader_replacements: crate::pooled::ReplacementCounters::default(),
             readers,
             next_reader: AtomicUsize::new(0),
             poisoned: AtomicBool::new(false),
@@ -481,7 +503,15 @@ impl KernelStore {
     /// mutex, so recovering the guard keeps one caught panic from disabling every
     /// later write. Dropping a rusqlite `Transaction` rolls it back, so the
     /// recovered connection has no in-flight statement.
-    pub(super) fn lock_writer(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+    pub(super) fn lock_writer(&self) -> Result<PooledConnection<'_>, KernelError> {
+        self.hand_out_writer(self.lock_writer_as_it_stands()?, None)
+    }
+
+    /// The writer as it stands, for a restore, which installs new connections itself: a replacement here would
+    /// refuse the restore over the damaged family it is there to displace.
+    pub(super) fn lock_writer_as_it_stands(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
@@ -490,6 +520,24 @@ impl KernelStore {
             return Err(KernelError::InvalidRestore);
         }
         Ok(writer)
+    }
+
+    /// For a restore that installed new connections under all their locks: clears every slot's mark, which was
+    /// the displaced connection's, and records the installed store file. The slots keep their last replacement's
+    /// time. A file that cannot be read records no file, and every later replacement is refused.
+    pub(super) fn connections_installed(&self) {
+        for slot in std::iter::once(&self.writer_slot).chain(&self.reader_slots) {
+            slot.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear_mark();
+        }
+        let name = self.db_path.file_name();
+        let installed =
+            name.and_then(|name| regular_entry_identity(&self.root_directory, name).ok());
+        *self
+            .store_file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = installed.unwrap_or_default();
     }
 
     #[cfg(feature = "test-support")]
@@ -502,8 +550,12 @@ impl KernelStore {
     pub(crate) fn lock_writer_within(
         &self,
         limit: &AcquireLimit,
-    ) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
-        self.acquire_within(std::slice::from_ref(&self.writer), 0, limit)
+    ) -> Result<PooledConnection<'_>, KernelError> {
+        let (_, writer) = self.acquire_within(std::slice::from_ref(&self.writer), 0, limit)?;
+        let writer = self.hand_out_writer(writer, Some(limit));
+        // A replacement runs outside the limit's polls, so the limit is asked behind it, whatever it answered.
+        limit.check()?;
+        writer
     }
 
     /// Marks all later connection acquisition as an invalid restore.
@@ -516,9 +568,129 @@ impl KernelStore {
     pub(crate) fn lock_reader_within(
         &self,
         limit: &AcquireLimit,
-    ) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+    ) -> Result<PooledConnection<'_>, KernelError> {
         let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
-        self.acquire_within(&self.readers, start, limit)
+        let (index, reader) = self.acquire_within(&self.readers, start, limit)?;
+        let reader = self.hand_out_reader(index, reader);
+        limit.check()?;
+        reader
+    }
+
+    /// Hands out the writer, first replaced where a use met an error of the corrupt class; see
+    /// [`Self::replacement_writer`]. A hand-out under a `limit` replaces under it.
+    fn hand_out_writer<'a>(
+        &'a self,
+        writer: std::sync::MutexGuard<'a, Connection>,
+        limit: Option<&AcquireLimit>,
+    ) -> Result<PooledConnection<'a>, KernelError> {
+        let replace = || self.replacement_writer(limit);
+        #[cfg(feature = "test-support")]
+        let replace = || self.writer_replacements.count(replace);
+        PooledConnection::hand_out(writer, &self.writer_slot, replace)
+    }
+
+    /// Hands out the reader of slot `index`, first replaced where a use met an error of the corrupt class through the
+    /// pool's own opener, and checked to be the store file of the held root before it reads a record. The check runs
+    /// ahead of the open as well, which would wait on a pipe put at the pathname. The opener's statements read no
+    /// page and wait on no lock.
+    fn hand_out_reader<'a>(
+        &'a self,
+        index: usize,
+        reader: std::sync::MutexGuard<'a, Connection>,
+    ) -> Result<PooledConnection<'a>, KernelError> {
+        let replace = || {
+            self.assert_held_store_file()?;
+            let reader = open_reader(&self.db_path).map_err(|_| KernelError::Io)?;
+            self.assert_held_store_file()?;
+            Ok(reader)
+        };
+        #[cfg(feature = "test-support")]
+        let replace = || self.reader_replacements.count(replace);
+        PooledConnection::hand_out(reader, &self.reader_slots[index], replace)
+    }
+
+    /// Fails with [`KernelError::Io`] unless the held root's entry of the store's name is the regular file recorded
+    /// at the open or at the last restore and the root's pathname still names the held root, whose files then stand
+    /// beside the store's pathname. The engine opens by pathname and no descriptor of its own is compared, so the
+    /// check bounds what a pathname can reach and not which file the engine opened. A link is no regular file.
+    fn assert_held_store_file(&self) -> Result<(), KernelError> {
+        let name = self.db_path.file_name().ok_or(KernelError::Io)?;
+        let recorded = *self
+            .store_file
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if regular_entry_identity(&self.root_directory, name)? != recorded {
+            return Err(KernelError::Io);
+        }
+        let root = self.db_path.parent().ok_or(KernelError::Io)?;
+        assert_root_unchanged(&self.root_directory, root)
+    }
+
+    /// A writer to stand in for one that met wrong bytes, under the lease the store holds for its life, which is
+    /// not acquired again. It is opened as at the store's open with the kernel's profile, but with no create flag;
+    /// checked, ahead of the open and behind it, to be the store file of the held root; refused where the engine
+    /// opened its main file for reading alone (a log it cannot write fails the fence's read) or where the file is not
+    /// in the log mode, which is read and never set; set to
+    /// full synchronous; its durable fence read for equality with the store's epoch, as every mutation checks it;
+    /// and checked once more to be the held root's file, now that its log is open. The open's raise of the fence,
+    /// the family's classification, the legacy rewrite, recovery and the settling write of a refused commit do not
+    /// run, so the replacement writes no byte to the database or its log; like any reader it may set a read mark in
+    /// the log's `-shm` index. A fence that names another epoch answers [`KernelError::FenceLost`]; every other failed step
+    /// answers [`KernelError::Io`], where a mutation's own check answers a fence it cannot read as lost, so that
+    /// inside a standing fault the use answers as an unavailable store. The new connection is dropped on any
+    /// failure. Under a `limit` with control the statements run with no busy wait of the engine's, which polls no
+    /// limit, and a busy lock is tried again under the limit, as a bounded use's first statement is: a limit that
+    /// stops answers [`KernelError::Deadline`]. The fence is read inside a write transaction that is rolled back,
+    /// which shows that the engine can write the log and writes no byte of it.
+    fn replacement_writer(&self, limit: Option<&AcquireLimit>) -> Result<Connection, KernelError> {
+        let limit = limit.filter(|limit| limit.has_control());
+        let started = Instant::now();
+        self.assert_held_store_file()?;
+        let writer = Connection::open_with_flags(
+            &self.db_path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+        )
+        .map_err(|_| KernelError::Io)?;
+        apply_preclassification_profile(&writer).map_err(|_| KernelError::Io)?;
+        if limit.is_some() {
+            writer
+                .busy_timeout(std::time::Duration::ZERO)
+                .map_err(|_| KernelError::Io)?;
+        }
+        self.assert_held_store_file()?;
+        // The engine opens a file it may not write for reading alone, where `BEGIN IMMEDIATE` below still succeeds.
+        if writer
+            .is_readonly(rusqlite::MAIN_DB)
+            .map_err(|_| KernelError::Io)?
+        {
+            return Err(KernelError::Io);
+        }
+        let mode: String = replacement_step(limit, started, || {
+            writer.query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        })?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            return Err(KernelError::Io);
+        }
+        writer
+            .pragma_update(None, "synchronous", "FULL")
+            .map_err(|_| KernelError::Io)?;
+        replacement_step(limit, started, || writer.execute_batch("BEGIN IMMEDIATE"))?;
+        let durable = durable_fence_epoch(&writer).map_err(|_| KernelError::Io);
+        writer
+            .execute_batch("ROLLBACK")
+            .map_err(|_| KernelError::Io)?;
+        if durable? != self.lease_epoch {
+            return Err(KernelError::FenceLost);
+        }
+        self.assert_held_store_file()?;
+        if limit.is_some() {
+            writer
+                .pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
+                .map_err(|_| KernelError::Io)?;
+        }
+        Ok(writer)
     }
 
     /// Opens a window in which stored artifact classification may change.
@@ -566,20 +738,21 @@ impl KernelStore {
 
     /// Polls `candidates` from `start` until one is free or `limit` says stop,
     /// so every bounded acquisition shares one poison-check order and one
-    /// backoff.
+    /// backoff. Answers the index of the candidate it took with its guard.
     fn acquire_within<'pool>(
         &self,
         candidates: &'pool [Mutex<Connection>],
         start: usize,
         limit: &AcquireLimit,
-    ) -> Result<std::sync::MutexGuard<'pool, Connection>, KernelError> {
+    ) -> Result<(usize, std::sync::MutexGuard<'pool, Connection>), KernelError> {
         loop {
             if self.poisoned.load(Ordering::Acquire) {
                 return Err(KernelError::InvalidRestore);
             }
             for offset in 0..candidates.len() {
                 limit.check()?;
-                let guard = match candidates[(start + offset) % candidates.len()].try_lock() {
+                let index = (start + offset) % candidates.len();
+                let guard = match candidates[index].try_lock() {
                     Ok(guard) => guard,
                     Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
                     Err(TryLockError::WouldBlock) => continue,
@@ -588,7 +761,7 @@ impl KernelStore {
                     return Err(KernelError::InvalidRestore);
                 }
                 limit.check()?;
-                return Ok(guard);
+                return Ok((index, guard));
             }
             if limit.should_stop() {
                 return Err(KernelError::Deadline);
@@ -597,7 +770,7 @@ impl KernelStore {
         }
     }
 
-    pub(super) fn lock_reader(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+    pub(super) fn lock_reader(&self) -> Result<PooledConnection<'_>, KernelError> {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
@@ -611,7 +784,7 @@ impl KernelStore {
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
-        Ok(reader)
+        self.hand_out_reader(index, reader)
     }
 
     /// Holds every reader connection for `duration`, so a deadline-bounded read
@@ -673,7 +846,10 @@ impl KernelStore {
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> rusqlite::Result<T>,
     ) -> Result<T, KernelError> {
-        let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut writer = self.hand_out_writer(
+            self.writer.lock().unwrap_or_else(PoisonError::into_inner),
+            None,
+        )?;
         // `BEGIN IMMEDIATE` blocks a competing writer until this transaction ends.
         // The fence check and the mutation are therefore atomic.
         let tx = writer
@@ -705,9 +881,10 @@ impl KernelStore {
         let index = self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len();
         // Recovering a poisoned reader guard keeps its pool slot usable.
         // `Transaction::Drop` rolls back after a closure panic.
-        let mut reader = self.readers[index]
+        let reader = self.readers[index]
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
+        let mut reader = self.hand_out_reader(index, reader)?;
         // After its first read, the transaction keeps one snapshot for the
         // closure. Several reads therefore observe one consistent state.
         let tx = reader.transaction().map_err(|_| KernelError::Io)?;
@@ -1123,11 +1300,15 @@ pub(super) fn stamp_writer_fence(conn: &mut Connection, epoch: u64) -> Result<()
     tx.commit().map_err(|_| KernelError::Io)
 }
 
-/// A pooled reader: query-only, with the kernel profile and [`READER_MMAP_BYTES`] of memory-mapped reads. The pool at open and the readers a restore installs both come from here.
+/// A pooled reader: query-only, with the kernel profile and [`READER_MMAP_BYTES`] of memory-mapped reads, opened
+/// through no link. The pool at open, the readers a restore installs and the replacement of a marked reader all
+/// come from here.
 pub(super) fn open_reader(path: &Path) -> Result<Connection, KernelError> {
     let conn = Connection::open_with_flags(
         path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX
+            | OpenFlags::SQLITE_OPEN_NOFOLLOW,
     )
     .map_err(super::map_sqlite)?;
     conn.pragma_update(None, "query_only", "ON")
@@ -1210,6 +1391,19 @@ pub enum OpenPhase {
     AfterDatabaseCreated,
     /// After the writer connection is open, before the first write through it.
     BeforeFirstWrite,
+}
+
+/// The device and inode of the regular file `name` names in `directory`; a link or any other entry is an error.
+fn regular_entry_identity(
+    directory: &File,
+    name: &std::ffi::OsStr,
+) -> Result<(u64, u64), KernelError> {
+    let entry = rustix::fs::statat(directory, name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+        .map_err(|_| KernelError::Io)?;
+    if !rustix::fs::FileType::from_raw_mode(entry.st_mode).is_file() {
+        return Err(KernelError::Io);
+    }
+    Ok((entry.st_dev, entry.st_ino))
 }
 
 /// Opens a store root pathname with `DIRECTORY | NOFOLLOW`.
@@ -1648,7 +1842,7 @@ impl Drop for ProgressInterrupt<'_> {
 
 /// Owns per-operation SQL limits and restores connection settings before mutex guard release.
 pub(crate) struct LimitedConnection<'a> {
-    connection: std::sync::MutexGuard<'a, Connection>,
+    connection: PooledConnection<'a>,
     limit: AcquireLimit,
     busy_timeout_ms: Option<i64>,
 }
@@ -1657,6 +1851,19 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub fn controlled_acquisitions_for_test(&self) -> usize {
         self.controlled_acquisitions.load(Ordering::SeqCst)
+    }
+
+    /// The writer's replacements so far: those started, and those of them that put a writer into service.
+    #[cfg(feature = "test-support")]
+    pub fn writer_replacements_for_test(&self) -> (usize, usize) {
+        self.writer_replacements.read()
+    }
+
+    /// The pooled readers' replacements so far, over every slot: those started, and those of them that put a reader
+    /// into service.
+    #[cfg(feature = "test-support")]
+    pub fn reader_replacements_for_test(&self) -> (usize, usize) {
+        self.reader_replacements.read()
     }
 
     /// Reader acquisitions through the plain lock so far: a read that took every reader under a budget leaves
@@ -1692,7 +1899,7 @@ impl KernelStore {
 
     fn limited_connection<'a>(
         &self,
-        connection: std::sync::MutexGuard<'a, Connection>,
+        connection: PooledConnection<'a>,
         limit: &AcquireLimit,
     ) -> Result<LimitedConnection<'a>, KernelError> {
         let access = LimitedConnection::new(connection, limit)?;
@@ -1705,10 +1912,7 @@ impl KernelStore {
 }
 
 impl<'a> LimitedConnection<'a> {
-    fn new(
-        connection: std::sync::MutexGuard<'a, Connection>,
-        limit: &AcquireLimit,
-    ) -> Result<Self, KernelError> {
+    fn new(connection: PooledConnection<'a>, limit: &AcquireLimit) -> Result<Self, KernelError> {
         limit.check()?;
         let busy_timeout_ms = if limit.has_control() {
             Some(
@@ -1763,6 +1967,29 @@ impl<'a> LimitedConnection<'a> {
                 }
                 Err(error) => return Err(super::map_sqlite(error)),
             }
+        }
+    }
+}
+
+/// Runs one statement of a writer's replacement. A busy lock fails a replacement with no limit, whose engine has
+/// waited its busy timeout, and is tried again under `limit`, for as long as that timeout and until the limit stops.
+fn replacement_step<T>(
+    limit: Option<&AcquireLimit>,
+    started: Instant,
+    statement: impl Fn() -> rusqlite::Result<T>,
+) -> Result<T, KernelError> {
+    loop {
+        match (statement(), limit) {
+            (Ok(value), _) => return Ok(value),
+            (Err(error), Some(limit))
+                if error.sqlite_error_code() == Some(rusqlite::ffi::ErrorCode::DatabaseBusy) =>
+            {
+                busy_backoff(limit, Some(BUSY_TIMEOUT_MS), started).map_err(|stop| match stop {
+                    KernelError::Deadline => stop,
+                    _ => KernelError::Io,
+                })?;
+            }
+            (Err(_), _) => return Err(KernelError::Io),
         }
     }
 }
@@ -1892,6 +2119,21 @@ impl KernelStore {
 
     pub fn db_path_for_test(&self) -> &Path {
         &self.db_path
+    }
+
+    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout` and `synchronous`, so a
+    /// test can check the profile of a writer that was replaced.
+    pub fn writer_profile_for_test(&self) -> [i64; 5] {
+        let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let setting = |name| writer.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0));
+        [
+            "foreign_keys",
+            "trusted_schema",
+            "recursive_triggers",
+            "busy_timeout",
+            "synchronous",
+        ]
+        .map(|name| setting(name).unwrap_or(-1))
     }
 }
 

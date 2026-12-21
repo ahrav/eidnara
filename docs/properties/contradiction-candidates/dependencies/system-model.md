@@ -195,9 +195,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:570-598`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:742-771`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1693-1722`).
+  timeout only when the limit has control (`:1900-1942`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 

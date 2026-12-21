@@ -2061,7 +2061,7 @@ idle and every 5 s after a pass that advanced, with up to four maintenance
 calls a slice ([`SAMPLE_INTERVAL`][sample-interval]); the daemon has no purge
 caller. A clean open walks once: the
 [census][usage-census] starts on a thread of its own once the layout and any
-interrupted restore are settled ([`:320`][open-census]), runs beside the
+interrupted restore are settled ([`:335`][open-census]), runs beside the
 database open, and [seeds the count][usage-seed] before startup recovery;
 until `open` returns, the opening thread is the store's only user, so that
 walk counts the tree the writer lock would have seen. Open walks again after
@@ -3366,8 +3366,8 @@ evaluation of this area and its disposition are recorded in
 [cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L24
 [cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L318-L325
 [latch]: ../../../../crates/kernel/src/cas/mod.rs#L631
-[recover]: ../../../../crates/kernel/src/open.rs#L467-L472
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L484-L493
+[recover]: ../../../../crates/kernel/src/open.rs#L489-L494
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L506-L523
 [facts]: ../../../../crates/kernel/src/facts.rs#L145
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
@@ -3382,8 +3382,8 @@ evaluation of this area and its disposition are recorded in
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L440
-[open-census]: ../../../../crates/kernel/src/open.rs#L323
+[open-seed]: ../../../../crates/kernel/src/open.rs#L462
+[open-census]: ../../../../crates/kernel/src/open.rs#L335
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608

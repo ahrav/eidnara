@@ -661,8 +661,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:804`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:860`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:981`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1037`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`
