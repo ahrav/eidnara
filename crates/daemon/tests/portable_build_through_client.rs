@@ -379,3 +379,24 @@ fn the_release_cases_catch_all_but_the_listed_faults_of_a_client_on_a_real_build
     ];
     assert_eq!(uncaught, expected);
 }
+
+/// The prototype's case with typed values out of their ranges on a real build: the gateway refuses its six
+/// out-of-range steps at the interface, and with the client on the gateway's pipes the client refuses the six
+/// itself and writes nothing.
+#[test]
+fn values_out_of_range_are_refused_by_the_gateway_at_the_interface_and_by_the_client_on_its_pipes()
+{
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../portable-conformance/tests/cases/out-of-range");
+    let cases = load_cases(&dir).expect("the case loads");
+    let (at_interface, _) = direct(&cases);
+    assert!(at_interface.passed, "{at_interface:?}");
+    let (on_pipes, routes, _) = on_the_pipes(&cases);
+    held(
+        "the client on each gateway's own pipes",
+        &at_interface,
+        &on_pipes,
+        &routes,
+    );
+    assert_eq!((routes.sent, routes.refused, routes.raw), (3, 6, 0));
+}

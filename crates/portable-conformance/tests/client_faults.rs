@@ -48,3 +48,36 @@ fn the_release_cases_catch_all_but_the_listed_faults_of_a_client_on_the_scripted
     expected.insert(1, Fault::BindDropsTheCapabilities);
     assert_eq!(passing, expected);
 }
+
+/// A case of the prototype's own with typed values out of their ranges, which the release set does not hold. At
+/// the interface the provider refuses its six out-of-range steps; through a client the client refuses them itself
+/// and writes nothing, so there the steps hold the client to its rule and say nothing of the provider. The case
+/// catches the one fault in reading a Read's refusal, which no release case catches.
+#[test]
+fn a_case_with_values_out_of_range_is_refused_by_the_client_itself_and_catches_a_misread_read_refusal()
+ {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/out-of-range");
+    let cases = load_cases(&dir).expect("the case loads");
+    let at_interface = run(
+        &mut ScriptedProvider::new(),
+        &cases,
+        "client-faults-prototype",
+    );
+    assert!(at_interface.passed, "{at_interface:?}");
+    let mut provider: portable_conformance::ThroughClient<ScriptedProvider> =
+        portable_conformance::ThroughClient::new(
+            ScriptedProvider::new(),
+            portable_contract::Client::new,
+        );
+    let with_client = run(&mut provider, &cases, "client-faults-prototype");
+    let routes = provider.routes();
+    assert!(with_client.passed, "{with_client:?}");
+    assert_eq!((routes.sent, routes.refused, routes.raw), (3, 6, 0));
+    assert_eq!(routes.left, Vec::<String>::new());
+    let (misread, _) = through(
+        ScriptedProvider::new(),
+        Fault::ReadReadsARefusalAsUnavailable,
+        &cases,
+    );
+    assert!(!misread.passed, "the case catches the misread refusal");
+}
