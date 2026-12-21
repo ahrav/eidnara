@@ -182,7 +182,7 @@ pub(crate) fn stored_terms(
 /// Answers whether a row's scope names the bound project, remembering each
 /// scope's verdict for the duration of one request. The decision itself is
 /// the kernel's [`ProjectScope::names_project`], so a route and the kernel's
-/// own eligibility judgement cannot disagree about a scope.
+/// own eligibility judgement cannot disagree about a scope that loads.
 pub(crate) struct ScopeFilter {
     project: ProjectScope,
     verdicts: HashMap<String, bool>,
@@ -216,6 +216,25 @@ impl ScopeFilter {
             return Ok(*verdict);
         }
         let verdict = self.project.names_project(terms(scope_id)?.as_deref());
+        self.verdicts.insert(scope_id.to_string(), verdict);
+        Ok(verdict)
+    }
+
+    /// [`Self::matches`] over the same verdicts, by [`ProjectScope::names_stored`] on the scope as
+    /// `envelope` holds it: `false` where that rule settles the scope by its `exact` project value,
+    /// though the scope does not load and `matches` and the kernel's eligibility judgement fail.
+    pub(crate) fn matches_in(
+        &mut self,
+        envelope: &kernel::Envelope<'_>,
+        scope_id: Option<&str>,
+    ) -> Result<bool, KernelError> {
+        let Some(scope_id) = scope_id else {
+            return Ok(false);
+        };
+        if let Some(verdict) = self.verdicts.get(scope_id) {
+            return Ok(*verdict);
+        }
+        let verdict = self.project.names_stored(envelope, scope_id)?;
         self.verdicts.insert(scope_id.to_string(), verdict);
         Ok(verdict)
     }

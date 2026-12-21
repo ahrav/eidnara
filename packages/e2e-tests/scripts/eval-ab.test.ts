@@ -244,12 +244,13 @@ describe("eval-ab", () => {
 
     it.skipIf(!nodeBin.ok)("refuses a Pi arm when npm is absent", () => {
         fresh();
+        // A PATH of the pinned `node` and the `sh` the script looks it up with, and no host
+        // directory: a host that keeps an npm in /usr/bin would pass the script's npm check.
         const bin = join(root, "bin");
         mkdirSync(bin);
         symlinkSync(join(nodeBin.ok ? nodeBin.root : "", "node"), join(bin, "node"));
-        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], {
-            path: `${bin}:/usr/bin:/bin`,
-        });
+        symlinkSync("/bin/sh", join(bin, "sh"));
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
             expect(result.stderr).toContain("npm");
