@@ -930,6 +930,86 @@ async fn full_dev_mode_lifecycle_roundtrip() {
     assert_eq!(mode, 0o600, "daemon log must be owner-only");
 }
 
+/// The child process of [`stop_succeeds_beside_a_stopped_peer_with_unread_answers`]; see
+/// [`support::stopped_peer::ask_and_stop`].
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "the child process of stop_succeeds_beside_a_stopped_peer_with_unread_answers"]
+async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
+    support::stopped_peer::ask_and_stop().await;
+}
+
+/// E4 through the shipped host: beside a client that is stopped with page answers it never reads, which hold the
+/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. A shutdown answer that waited on that
+/// budget behind the stopped client failed the stop.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload.to_str().expect("payload path"),
+        ],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(&publication)
+        .await
+        .expect("published daemon authenticates");
+    let readiness =
+        support::stopped_peer::plugin_route(&client, support::stopped_peer::SMALL, "readiness")
+            .await;
+    support::direct_host::wait_for_store(&client, readiness, "readiness").await;
+    support::stopped_peer::fill_workspaces(&client).await;
+
+    let peer = support::stopped_peer::StoppedPeer::start(
+        "a_peer_of_the_shipped_host_asks_for_pages_and_stops",
+        &publication,
+    )
+    .await;
+    // The stall is met once a status read, whose answer is charged to the egress budget, waits on it.
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while tokio::time::timeout(Duration::from_millis(200), client.host_status())
+        .await
+        .is_ok()
+    {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the stopped peer's answers never held the egress budget"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let stopped = tokio::task::spawn_blocking(move || run(&data, &["stop"]));
+    let out = stopped.await.expect("stop runs");
+    assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
+    assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+    drop(peer);
+    assert!(!publication.exists(), "publication removed at teardown");
+    let probe = host_runtime::probe_lifecycle(
+        Some(&janitor.root),
+        &host_runtime::ProbeFreshness::default(),
+    )
+    .expect("probe");
+    assert_eq!(probe.state, host_runtime::LifecycleState::Stopped);
+}
+
 /// The envelope both credentialed lifecycle tests use for a start that carries two credential rows.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn merged_envelope() -> Value {
