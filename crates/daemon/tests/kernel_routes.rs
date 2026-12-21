@@ -8679,7 +8679,9 @@ fn empty_the_unused_set_of_the_project_term(daemon: &Daemon, scope_id: &str) {
 
 /// Another project's id answers as an id never written also where that project's stored scope does not load:
 /// on `kernel.chain` byte for byte, alone and with the caller's own id resolved behind it, and on a commit
-/// that retires it, replaces it, holds a token on it or records an observation that implements it (IS2). Two
+/// that retires it, replaces it, holds a token on it or records an observation that implements it (IS2). A
+/// dispute of the caller's own decision that cites evidence the other project alone cites answers as one that
+/// cites an evidence id never ingested. Two
 /// stored states leave the scope unable to load with its `exact` project value as stored: a further `branch`
 /// term whose stored set is no JSON, which no route writes, and the emptied unused set of the project term.
 /// The value names the other project, and nothing else of the scope is read: a route that loads every term
@@ -8704,6 +8706,13 @@ async fn a_foreign_id_answers_as_an_unwritten_id_under_a_scope_that_does_not_loa
         let create = vec![insert_decision(5)];
         let created = commit_b(&daemon, route_b, &project_b, "create-b", create).await;
         assert_state(&created, "available", None);
+        let evidence = store
+            .ingest_artifact(ingest_request("foreign", b"foreign", Sensitivity::Normal))
+            .unwrap()
+            .evidence_id;
+        let cite = vec![citing_decision(7, &evidence)];
+        let cited = commit_b(&daemon, route_b, &project_b, "cite-b", cite).await;
+        assert_state(&cited, "available", None);
         let scope_b = daemon.scope_id_on(route_b, &project_b).await;
         damage(&daemon, &scope_b);
 
@@ -8742,6 +8751,16 @@ async fn a_foreign_id_answers_as_an_unwritten_id_under_a_scope_that_does_not_loa
         }
         assert_eq!(behind[0], behind[1], "with the caller's own id behind it");
         assert!(is_live(&store, "decision-object-5"));
+        let tip = daemon.tip();
+        for evidence_id in [evidence.as_str(), "evidence-never-ingested"] {
+            for event in ["mark_disputed", "contradict"] {
+                let key = format!("cites-{evidence_id}-{event}-{case}");
+                let cites = vec![dispute("decision-object-1", event, cites_id(evidence_id))];
+                let refused = daemon.commit(&key, cites, vec![]).await;
+                assert_eq!(refused, not_found, "{event} citing {evidence_id}");
+            }
+        }
+        assert_eq!(daemon.tip(), tip, "a refused dispute writes nothing");
 
         let request = chain_request(&project_b, "session-b", &["decision-object-5"]);
         let own_lookup = daemon.call(route_b, request).await;
