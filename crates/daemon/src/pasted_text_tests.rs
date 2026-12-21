@@ -820,6 +820,41 @@ async fn a_plan_frozen_with_the_key_on_stores_no_pasted_block_once_the_key_is_of
     );
 }
 
+/// A plan an earlier build froze holds a relayed quotation under `User stated:`, the label that
+/// build gave every quotation of a user message. It is published as frozen: the row is stored and
+/// served under the words of the plan, with no label chosen again from the speaker its rationale
+/// records.
+#[tokio::test]
+async fn a_plan_frozen_before_the_relayed_label_is_published_as_frozen() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(false).await;
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-2","role":"user","text":RELAYED}]),
+        relayed_memory,
+    )
+    .await;
+    let plans = frozen_plans(&store);
+    assert_eq!(plans.len(), 1);
+    assert!(plans[0].contains("Relayed text: "), "{}", plans[0]);
+    // The plan as the earlier build froze it.
+    store
+        .execute_tag_sql_for_test(
+            "UPDATE memory_capture_jobs
+             SET prepared_json = replace(prepared_json, 'Relayed text: ', 'User stated: ')
+             WHERE prepared_json IS NOT NULL",
+        )
+        .unwrap();
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (1, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [labeled_row(RELAYED)]
+    );
+}
+
 /// The key is asked again when a plan is published. A plan frozen while the
 /// key was on is published, after the user turned the key off, by a session
 /// whose saved settings still hold it on: the pasted block is not written,

@@ -3690,7 +3690,10 @@ async fn proposals_that_disagree_on_the_speaker_of_one_clause_write_one_labeled_
             .unwrap();
         assert_eq!((status.completed, status.pending, status.failed), (1, 0, 0));
         // Only a quotation the user speaks in every proposal is stored under the user's label.
-        let shown = if visibility == "visible" {
+        let shown = if speakers
+            .iter()
+            .all(|speaker| matches!(speaker, Voice::User))
+        {
             stated(stored)
         } else {
             relayed_text(stored)
@@ -3746,7 +3749,10 @@ async fn one_sentence_under_two_categories_is_the_users_in_both_or_neither() {
         )
         .await;
         // Only a sentence the user speaks in both proposals is stored under the user's label.
-        let shown = if visibility == "visible" {
+        let shown = if speakers
+            .iter()
+            .all(|speaker| matches!(speaker, Voice::User))
+        {
             stated(sentence)
         } else {
             relayed_text(sentence)
@@ -14446,6 +14452,17 @@ async fn a_sentence_attributed_to_another_source_is_not_shown_as_the_users_state
         !block.contains(&stated(ISSUE_SENTENCE)),
         "a later session reads the issue's sentence as the user's statement:\n{block}"
     );
+    let lines: Vec<&str> = block
+        .lines()
+        .filter(|line| line.contains(ISSUE_SENTENCE))
+        .collect();
+    assert_eq!(lines.len(), 1, "{block}");
+    assert!(
+        lines[0].contains(&stated(TYPED_RULE))
+            && lines[0].contains("; contested ")
+            && lines[0].ends_with(&format!(": \"{}\")", relayed_text(ISSUE_SENTENCE))),
+        "the rule's line quotes the issue's sentence as relayed text:\n{block}"
+    );
 }
 
 /// A sentence the user relays from another source, which the extractor names another source's
@@ -14508,7 +14525,7 @@ async fn a_statement_that_replaces_a_relayed_sentence_records_no_replaced_observ
 async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_row() {
     const SENTENCE: &str = "Rename the retry helper to backoff_delay in this module.";
     for lifetime in ["request", "status"] {
-        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let relaying = format!("This is from the contractor's notes. {SENTENCE}");
         capture(
             &handler,
@@ -14518,6 +14535,8 @@ async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_ro
             |_, _| vec![relayed(SENTENCE)],
         )
         .await;
+        let relayed_rows = explicit_search(&handler, (SECOND, "s2"), &project).await;
+        assert_eq!(relayed_rows.len(), 1, "{lifetime}: {relayed_rows:?}");
         capture(
             &handler,
             SECOND,
@@ -14533,13 +14552,20 @@ async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_ro
             },
         )
         .await;
-        let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        // A refused extraction of the repeat would leave one row as well, so both sources
+        // complete, and the relayed row is served as it was stored.
+        let status = store
+            .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+            .unwrap();
         assert_eq!(
-            rows.iter()
-                .filter(|(text, _)| text.contains(SENTENCE))
-                .count(),
-            1,
-            "{lifetime}: {rows:?}"
+            (status.completed, status.pending, status.failed),
+            (2, 0, 0),
+            "{lifetime}"
+        );
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            relayed_rows,
+            "{lifetime}"
         );
     }
 }

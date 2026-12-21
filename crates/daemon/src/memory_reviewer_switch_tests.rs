@@ -4404,16 +4404,22 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             line.contains("; contested ") && line.contains(sentence),
             "{speaker}: {line}"
         );
-        // Words passed on from another source are quoted on the line as relayed text, never as the user's statement.
-        if speaker == "other" {
-            assert!(!line.contains(&stated(sentence)), "{speaker}: {line}");
-        }
+        // The line quotes the stored sentence under the label of its speaker, whatever its approval.
+        let label = if speaker == "other" {
+            "Relayed text"
+        } else {
+            "User stated"
+        };
+        assert!(
+            line.contains(&format!("\"{label}: {sentence}\"")),
+            "{speaker}: {line}"
+        );
         assert!(
             !block.lines().any(|line| line.starts_with("mem_")
                 && line
                     .split_once(": ")
-                    .is_some_and(|(_, text)| text == stated(sentence))),
-            "{speaker}: the sentence is not delivered as the user's statement: {block}"
+                    .is_some_and(|(_, text)| text.ends_with(sentence))),
+            "{speaker}: the sentence is not delivered as a statement of its own: {block}"
         );
     }
 }
