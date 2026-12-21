@@ -1451,6 +1451,21 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             ),
         }
     }
+    // A Find with no term answers `unavailable` in the outage with no read of the daemon, so it gives no leave to
+    // end: the gateway that then ends with status 1 fails the next call.
+    let (_recorded, mut provider) = bound("gone1");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    provider
+        .find("g", &find_by("", 1000))
+        .expect("the gateway answers");
+    let next = provider.find("g", &find_by("", 1000));
+    assert!(
+        next.as_ref()
+            .is_err_and(|error| error.0.contains("ended before it answered")),
+        "{next:?}"
+    );
     // One that ends with status 1 behind its loss answer past half the call's wait, its input closed so that it
     // takes no byte of the next line, ended for its lost daemon: the next Find reads as `unavailable`.
     let (_recorded, mut provider) = bound("shut");

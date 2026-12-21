@@ -32,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
     FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, SourceReport, decode_answer,
+    Request, SourceReport, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -697,8 +697,10 @@ impl Provider for BuildProvider {
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
-            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line.
+            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line
+            // that read the daemon, which a query with no term under the build's tokenizer does not.
             let lost = !self.ready
+                && !query_terms(&request.request.query).is_empty()
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
                 if sources.iter().any(|report| report.coverage == Coverage::Unavailable));
@@ -772,8 +774,11 @@ struct Gateway {
     /// The bytes of each queued line's first write, one report a line, and the count of reports not yet read.
     reports: Receiver<usize>,
     unreported: usize,
-    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read while the provider holds
-    /// its daemon down, behind which the gateway may end with status 1; `bound` that its Bind was accepted.
+    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
+    /// daemon lost: an unavailable source of a Find whose query has a term, or a Read answered unavailable. Behind it
+    /// the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// with no term answers it with no read of the daemon, and a Read whose budget is spent before its lookup cannot be
+    /// told apart on the wire from one that found the daemon lost. `bound` that its Bind was accepted.
     may_end: bool,
     bound: bool,
 }
