@@ -71,13 +71,21 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     // next argument there. The rule stops with no word, which leaves the messages offered.
     [["-m5", "github", "run"], undefined],
     [["-mfoo/bar", "github", "run"], undefined],
-    [["-.", "x", "run"], "run"],
     // A run of three hyphens is positional, and the value of a one-hyphen option alone.
     [["---", "run", "run"], "---"],
     [["-m", "---", "github", "run"], "github"],
     [["--log-level", "---", "run"], "---"],
+    // An `=` holds the value; a group of letters, and a one-hyphen option of one character, take
+    // the next argument, as the parser's last character does.
     [["-m=fake/m", "run"], "run"],
+    // Forms the parser reads as an option that takes the next argument: `-m=` ends the search as a
+    // group, `--no-` and `--=x` take `run`.
+    [["-m=", "run", "serve"], undefined],
+    [["--no-", "run", "serve"], "serve"],
+    [["--=x", "run", "serve"], "serve"],
+    [["---", "--pure", "run"], "---"],
     [["-mc", "--", "run"], "run"],
+    [["-.", "x", "run"], "run"],
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
 ];
