@@ -14175,7 +14175,7 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
 /// as one text, in a terminal session with the source `interactive`. A sentence of the file is
 /// no statement of the user's, whatever the path holds: the user typed the path and the prompt,
 /// and the file may be anyone's. The gate leaves out the block from the line that opens like a
-/// tag through the last line closing its name, without reading the path, so the block is left
+/// tag through the last line closing a name it opens, without reading the path, so the block is left
 /// out where the path holds `>`, `<` or a line feed as it is for a plain path.
 #[tokio::test]
 async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() {

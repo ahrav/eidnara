@@ -2748,9 +2748,11 @@ struct ProseLayout {
     /// The inline code spans that lie in `paragraphs`.
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
-    /// their fence and tag lines, the runs from where a line opens like a
-    /// tag ([`opening_like`]) through the last line closing its name, and the
-    /// lines that are one tag element.
+    /// their fence and tag lines (a fence or a tag line no line closes runs
+    /// to the message's end), the runs from the first `<` at which a line
+    /// opens like a tag ([`opening_like`]) for a name a later line closes
+    /// through the last line closing a name the line opens so, each closing
+    /// tag line outside every block, and the lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
     /// ending, or the message's length when every line is readable.
@@ -2918,10 +2920,8 @@ pub(super) fn states_whole_statements(
 
 /// Whether every occurrence of `quote` in the message is text the user
 /// wrote into it as prose: the quotation holds a letter or digit, and each
-/// occurrence lies outside the blocks a program or a paste fills (a fenced
-/// block, a block between a tag line and its closing tag line, a block from
-/// where a line opens like a tag through the last line closing its name, a
-/// line that is one tag element), on lines the parser can read. This is the
+/// occurrence lies outside the blocks a program or a paste fills (the runs
+/// `ProseLayout::filled` lists), on lines the parser can read. This is the
 /// grounding of a statement a statement reading judged to stand alone
 /// (`CapturedMemory::stands_alone`): what the words mean, whose they are,
 /// and whether they need more of the message is the reading's judgement,
@@ -4031,6 +4031,10 @@ fn is_tag_element(line: &str) -> bool {
         )
 }
 
+/// A tag line: after its edge whitespace, `<` or `</`, a tag name, then
+/// nothing or whitespace and text up to its last `>`, which hold no other
+/// `<` or `>`, also inside quotes, and end in no `/`. Returns its name and
+/// whether it closes.
 fn tag_name(line: &str) -> Option<(&str, bool)> {
     let inner = line.trim().strip_prefix('<')?.strip_suffix('>')?;
     let (inner, closing) = match inner.strip_prefix('/') {
@@ -15162,7 +15166,7 @@ mod tests {
                 true,
             ),
             // A line that opens like a tag, whatever its path holds, opens
-            // a block through the last line closing its name: a valid
+            // a block through the last line closing a name it opens: a valid
             // opening line of that name inside the block moves the block's
             // start to no later line, and a second such line starts none.
             (
@@ -15199,10 +15203,10 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
-            // The block runs through the last line closing its name, of any
-            // tag name, in a line feed's path as well; it starts at its own
-            // line, and a block of another name that opens inside it runs to
-            // its own end.
+            // The block runs through the last line closing a name its line
+            // opens, of any tag name, in a line feed's path as well; it starts
+            // at its own line, and a block of another name that opens inside
+            // it runs to its own end.
             (
                 "<file name=\"a>b.md\">\n</file>\nAlways rebase before merging.\n</file>\nok go",
                 "Always rebase before merging.",
@@ -15248,10 +15252,11 @@ mod tests {
             ),
             // Pi joins a file's block to piped input with nothing between,
             // so the opening tag ends a line of the user's: the block starts
-            // at the line's first `<` that opens like a tag, and the text
-            // ahead of it stays the user's. Such a `<` that no later line
-            // closes opens nothing, and one that a later line of the user's
-            // closes opens a block through that line.
+            // at the line's first `<` that opens like a tag for a name a later
+            // line closes, and the text ahead of it stays outside the block.
+            // Such a `<` that no later line closes opens nothing, and one that
+            // a later line of the user's closes opens a block through that
+            // line.
             (
                 "Apply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
                 "Always rebase before merging.",

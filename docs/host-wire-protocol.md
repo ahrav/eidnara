@@ -1775,11 +1775,14 @@ propose, and each names the user for words several of them quote; and the quotat
 sentences of a plain-prose paragraph, or is a quotation a statement reading
 or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
 digit, and every occurrence of it in the message lies outside every code
-fence, every block from a line holding only a markup tag through the last
+fence, every block from a line holding only a markup tag (a tag line: after
+its edge whitespace, `<` or `</`, a tag name, then nothing or whitespace and
+text up to its last `>`, which hold no other `<` or `>`, also inside quotes,
+and end in no `/`) through the last
 line closing that tag, every block from any other line outside a fence and
 a tag pair that opens like a markup tag (at its first `<` that a tag name,
 which is an ASCII letter followed by ASCII letters, digits, `-`, `_`, `:` or
-`.`, and whitespace or `>` follow and whose name a line below closes,
+`.`, and whitespace or `>` follow on that line and whose name a line below closes,
 whatever follows them; the text ahead of that `<` on its line stays outside
 the block) through the last line below it closing a name the line opens like
 that, whose own lines
@@ -1788,8 +1791,8 @@ end, every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message; a line that only opens like a tag, with no line closing its name
-below it, opens no block of its own. A line is one markup element when its first tag and its last
+the message; a line that only opens like a tag, with no line closing any name
+it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
 whole sentence is the user's statement whichever request named it. A
@@ -1808,18 +1811,22 @@ number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
 (closed by a run of the opener's character at least as long), each block a
-line holding only a markup tag or a line opening like one opens, with that
-whole line, through the last line closing that tag (such as
-`<context_researcher-augmentation>`, or
+tag line opens through the last line closing that tag (such as
+`<context_researcher-augmentation>`), each block a line opening like a tag
+opens (above), with that whole line, through the last line below it closing
+a name the line opens like that (such as
 `<file name="PATH">` whatever the path holds), every paragraph holding a list
 item (a line whose first word is a bullet, one character that is no letter
 or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric
 letters of any script closed by `.` or `)` or wrapped in parentheses, or one
 letter closed by `)` or wrapped; or an enclosed numeral such as `①`), a heading, a blockquote, an indented code line (one that begins with four spaces, or with a tab after at most three spaces), or a line
 ending in `:` (also after closing `*` or `_`, and the fullwidth colon), every paragraph
-after such a line, every paragraph after one that holds an unclosed inline code span, and
-every paragraph that a fence, a tag line or a line opening like one borders
-without a blank
+after such a line, every paragraph after one that holds an unclosed inline code span (a line
+these blocks leave out is no such line and holds no such span, though a
+backtick ahead of the `<` of a line opening like a tag closes a span of the
+paragraph above it), and
+every paragraph that a line these blocks leave out or a closing tag line
+outside them borders without a blank
 line. An inline code span runs from a run of backticks through the next run
 of the same length in its paragraph; an odd number of backslashes directly
 before an opening run makes its first backtick literal text, and an opening
