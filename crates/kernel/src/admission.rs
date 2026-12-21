@@ -3422,7 +3422,7 @@ impl KernelStore {
         )
     }
 
-    /// [`Self::visible_domain_decisions_as_of_in_scope`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`].
+    /// [`Self::visible_domain_decisions_as_of_in_scope`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the budget bounds that wait alone, and the statements run on the plain connection to their end, waiting out a busy lock in its busy timeout.
     pub fn visible_domain_decisions_as_of_in_scope_within_budget(
         &self,
         surface: Surface,

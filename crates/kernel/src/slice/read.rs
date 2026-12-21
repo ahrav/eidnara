@@ -233,6 +233,7 @@ impl KernelStore {
         decisions_for_objects_on(&mut reader, object_ids, requested)
     }
 
+    /// [`Self::decisions_for_objects_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the budget bounds that wait alone, and the statements run on the plain connection to their end, waiting out a busy lock in its busy timeout; a read that must end inside a statement uses [`Self::decisions_for_objects_as_of_limited`].
     pub fn decisions_for_objects_as_of_within_budget(
         &self,
         object_ids: &[String],
@@ -352,7 +353,7 @@ impl KernelStore {
 
     /// Returns decision-payload sizes in bytes at snapshot `requested`, keyed by `object_id`: the query reads `length(decision_payload)` only, so a caller can bound how many full payloads it materializes before asking for any of them.
     ///
-    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`]; no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned.
+    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`] but for its rows: no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned, and a row that fails while being read answers [`KernelError::Io`].
     pub fn decision_payload_sizes_as_of(
         &self,
         object_ids: &[String],
@@ -362,7 +363,7 @@ impl KernelStore {
         decision_payload_sizes_on(&mut reader, object_ids, requested)
     }
 
-    /// [`Self::decision_payload_sizes_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`].
+    /// [`Self::decision_payload_sizes_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the budget bounds that wait alone, and the statements run on the plain connection to their end, waiting out a busy lock in its busy timeout; a read that must end inside a statement uses [`Self::decision_payload_sizes_as_of_limited`].
     pub fn decision_payload_sizes_as_of_within_budget(
         &self,
         object_ids: &[String],
@@ -378,8 +379,8 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// As [`Self::decisions_for_objects_as_of_limited`], and the read takes each payload's length: a failure of its
-    /// statement over the decisions answers [`KernelError::Io`] while the budget holds at the check behind the read.
+    /// As [`Self::decisions_for_objects_as_of_limited`] but for its rows: no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is
+    /// never returned, and a failure of the statement over the decisions' lengths answers [`KernelError::Io`] while the budget holds at the check behind the read.
     pub fn decision_payload_sizes_as_of_limited(
         &self,
         object_ids: &[String],
