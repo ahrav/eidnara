@@ -368,7 +368,7 @@ pub struct SessionMessage {
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
-    /// The text before its cut, where it was cut: a read holds it alone, and [`action`] reads it to ask whose words a sentence is, so a wrapped file whose closing line stands past the cut stays a file. A request's window holds at most three cut messages, each at most 4 MiB before its cut.
+    /// The text before its cut, where it was cut. It is held for the read and never sent: [`action`] reads it to ask whose words a sentence is, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most as many cut messages as [`MAX_MESSAGE_BYTES`] holds texts of [`MAX_ONE_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
     pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
@@ -2684,6 +2684,27 @@ mod tests {
                 "{effect:?} on a whole sentence before the cut"
             );
         }
+    }
+
+    /// A cut message's uncut text answers whose words a sentence is, and its cut text where the model's reading ended: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence.
+    #[test]
+    fn the_cut_text_holds_words_that_end_at_the_cut_to_a_contest() {
+        let mut cut = message("n1", "Use the release branch. Deploy from tags.", 1);
+        cut.cut = true;
+        cut.uncut = Some("Use the release branch. Deploy from tags. Only for hotfixes.".into());
+        let replaced = |sentence: &str| Finding {
+            speaker: Speaker::User,
+            high: true,
+            ..finding(0, Effect::Replaced, 0, sentence)
+        };
+        assert_eq!(
+            action(&replaced("Deploy from tags."), &cut),
+            Action::Contest
+        );
+        assert_eq!(
+            action(&replaced("Use the release branch."), &cut),
+            Action::Replace
+        );
     }
 
     #[test]

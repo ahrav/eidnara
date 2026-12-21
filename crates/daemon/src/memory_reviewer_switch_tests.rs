@@ -4356,6 +4356,7 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
         rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
         rig.drain().await;
         let attempts = detection_attempts(&rig);
+        assert_eq!(attempts.len(), 2, "{case}");
         let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
         assert_eq!(
             request["messages"][0]["text"],
@@ -4378,7 +4379,10 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             assert!(rule.is_none(), "{case}: the rule left the block: {block}");
         } else {
             let rule = rule.unwrap_or_else(|| panic!("{case}: the rule left the block: {block}"));
-            assert!(rule.contains("; contested "), "{case}: {rule}");
+            assert!(
+                rule.contains("; contested ") && rule.contains(sentence),
+                "{case}: {rule}"
+            );
         }
     }
 }
