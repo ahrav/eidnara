@@ -754,7 +754,9 @@ fn a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_kee
 /// L14: the decision and payload-size reads on the limited reader, the route's, stop inside their statement over the
 /// decisions once their budget is raised as it is prepared, and leave both readers usable. The reads that bound their
 /// wait for a reader alone run that statement on the plain connection to its end and answer the rows. One commit short
-/// of the tip each sibling answers the plain read's rows there, so a sibling that read at the tip fails it.
+/// of the tip each sibling answers the plain read's rows there, so a sibling that read at the tip fails it. The check
+/// the recovery-lock test and the lookup's test ask of the readers, `readers_are_free_for_test`, is held here to fail
+/// for one reader taken and for one left in a transaction.
 #[test]
 fn the_limited_decision_reads_raised_inside_their_statement_end_as_deadline_and_keep_the_readers() {
     let root = tempfile::tempdir().unwrap();
@@ -787,6 +789,16 @@ fn the_limited_decision_reads_raised_inside_their_statement_end_as_deadline_and_
     let decisions = store.decisions_for_objects_as_of(&ids, earlier).unwrap();
     let limited = store.decisions_for_objects_as_of_limited(&ids, earlier, &live);
     assert_eq!(limited.unwrap(), decisions);
+
+    assert!(store.readers_are_free_for_test());
+    let taken = store.readers[1].lock().unwrap();
+    assert!(!store.readers_are_free_for_test(), "one reader taken");
+    taken.execute_batch("BEGIN").unwrap();
+    drop(taken);
+    assert!(
+        !store.readers_are_free_for_test(),
+        "one reader left in a transaction"
+    );
 }
 
 /// KR4: the two reads a chain walk repeats at each hop, the load of an object's state and the read of a link, answer
