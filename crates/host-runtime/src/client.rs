@@ -29,7 +29,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
-    auth::authenticate_client,
+    auth::{AuthError, authenticate_client},
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
@@ -425,15 +425,19 @@ impl Client {
                 "client handshake timed out",
             ));
         }
+        // The single handshake deadline (§11.2) answers `handshake_timeout` from every substage,
+        // the authentication's own timer, which runs over the same budget, among them.
         let authenticated =
             timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
                 .await
                 .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(|_| {
-                    ClientError::new("authentication_failed", "daemon authentication failed")
+                .map_err(|error| match error {
+                    AuthError::Timeout { .. } => {
+                        ClientError::new("handshake_timeout", "client handshake timed out")
+                    }
+                    _ => ClientError::new("authentication_failed", "daemon authentication failed"),
                 })?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
-        // The single handshake deadline (§11.2) is reported as `handshake_timeout` from every substage.
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {
                 ClientError::new("handshake_timeout", "client handshake timed out")
