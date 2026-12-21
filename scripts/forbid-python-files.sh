@@ -48,17 +48,22 @@ export GIT_DIR GIT_WORK_TREE
 cd "$GIT_WORK_TREE"
 
 # A command substitution runs without errexit and without the ERR trap: the `&&`
-# join carries a failed pass to the assignment, where the trap turns it into
-# exit 2. The first-line pass reads only blobs that hold such a line, binary
-# ones too. `sed` and `grep -c` read to the end: a reader that stops early
-# breaks the pipe of a large blob or a long line, and that is a failed read.
+# join and `pipefail` carry a failed pass to the assignment, where the trap
+# turns it into exit 2. The first-line pass reads only blobs that hold such a
+# line, binary ones too. `sed` and `grep -c` read to the end: a reader that
+# stops early breaks the pipe of a large blob or a long line, and that is a
+# failed read. Both passes hand on names that end in a NUL byte, and the last
+# loop prints one line a name, with a newline inside a name as `\n`: no name
+# reads as two lines, and a name that is a newline alone is not lost.
 offenders=$(
-  { git ls-files -z | { grep -z -i -E -e '\.(py|pyi|pyw|ipynb)$' || [ $? -eq 1 ]; } | tr '\0' '\n'; } &&
-    search -a -l -z -i -e "$SHEBANG" |
-    while IFS= read -r -d '' file; do
-      count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
-      [ "$count" -eq 0 ] || printf '%s\n' "$file"
-    done
+  {
+    git ls-files -z | { grep -z -i -E -e '\.(py|pyi|pyw|ipynb)$' || [ $? -eq 1 ]; } &&
+      search -a -l -z -i -e "$SHEBANG" |
+      while IFS= read -r -d '' file; do
+        count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
+        [ "$count" -eq 0 ] || printf '%s\0' "$file"
+      done
+  } | while IFS= read -r -d '' file; do printf '%s\n' "${file//$'\n'/\\n}"; done
 )
 if [ -n "$offenders" ]; then
   echo "forbidden Python in tracked files:" >&2

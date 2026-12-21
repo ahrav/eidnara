@@ -24,10 +24,11 @@ function git(args: string[], input?: string | Buffer): string {
 
 // Plants an index entry and no file. The guard reads the index, so a guard that
 // walks the working tree passes every planted case, and the test writes no
-// Python file, not even to a temporary directory.
-function track(name: string, content = "plain text\n"): void {
+// Python file, not even to a temporary directory. A name may hold any byte.
+function track(name: string | Buffer, content = "plain text\n"): void {
     const blob = git(["hash-object", "-w", "--stdin"], content);
-    git(["update-index", "--add", "--cacheinfo", `100644,${blob},${name}`]);
+    const path = typeof name === "string" ? Buffer.from(name) : name;
+    git(["update-index", "-z", "--index-info"], Buffer.concat([Buffer.from(`100644 ${blob}\t`), path, Buffer.from([0])]));
 }
 
 interface Run {
@@ -134,7 +135,6 @@ test("names every offender of both passes", () => {
 test.each([
     ["grep", "exit 3"],
     ["sed", "exit 3"],
-    ["tr", "exit 3"],
     ["git grep", `[ "$1" = grep ] && exit 3\nexec ${Bun.which("git")} "$@"`],
 ])("exits 2 where %s fails, alone and through the entry", (tool, body) => {
     mkdirSync(join(repo, "shim"));
@@ -197,10 +197,17 @@ test("reads a caller's index under its relative GIT_DIR and GIT_WORK_TREE", () =
 // Under a UTF-8 locale `grep` takes a name with a byte outside UTF-8 for binary
 // data and prints no record of it.
 test("refuses a name that holds a byte outside UTF-8, under a UTF-8 locale", () => {
-    const blob = git(["hash-object", "-w", "--stdin"], "plain text\n");
-    const name = Buffer.concat([Buffer.from("src/caf"), Buffer.from([0xe9]), Buffer.from(".py")]);
-    git(["update-index", "-z", "--index-info"], Buffer.concat([Buffer.from(`100644 ${blob}\t`), name, Buffer.from([0])]));
+    track(Buffer.concat([Buffer.from("src/caf"), Buffer.from([0xe9]), Buffer.from(".py")]));
     expectRefused("src/caf\uFFFD.py\n", { env: { LC_ALL: "C.UTF-8" } });
+});
+
+// A report of bare names reads such a name as two lines, and a name that is a
+// newline alone as no line: the verdict is then that the tree holds no Python.
+test("refuses a name that holds a newline, on one line of the report", () => {
+    track("\n", "#!/usr/bin/env python3\n");
+    expectRefused("\\n\n");
+    track("tools/a\nb.py");
+    expectRefused("tools/a\\nb.py\n");
 });
 
 // A colored file name is no path: the first-line read of it fails.
