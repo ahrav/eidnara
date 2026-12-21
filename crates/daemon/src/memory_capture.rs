@@ -15467,6 +15467,22 @@ mod tests {
             ),
             ("<3>\nUse blue labels.", "Use blue labels.", true),
             ("<br />\nUse blue labels.", "Use blue labels.", true),
+            // A tag line's name ends at a tab as at a space, and a closing
+            // line behind leading whitespace closes its name. A closing line
+            // directly below a wrapper's line ends its block, and the
+            // wrapper's `<` is the block's first byte.
+            ("<note\tx>\nUse blue labels.", "Use blue labels.", false),
+            (
+                "<file name=\"a>b.md\">\nUse blue labels.\n  </file>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            ("<file name=\"a>b.md\">\n</file>\nok go", "b.md", false),
+            (
+                "Apply the fix.<file name=\"/work/a.md\">\nUse blue labels.\n</file>\nok go",
+                "Apply the fix.<",
+                false,
+            ),
             // Pi's one-line image form opens like a tag, so a closing line
             // of its name below it, the user's own as well, leaves out what
             // stands between.
