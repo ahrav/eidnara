@@ -91,6 +91,24 @@ impl Build {
         self.lifecycle(&[command, "--payload-dir", payload.to_str().expect("UTF-8")])
     }
 
+    /// Waits until the started daemon's store has left `store_starting`, as `search status` reports it: until then
+    /// a seeding statement's outcome is unknown and a Find answers `unavailable`.
+    fn ready(&self) {
+        let left = within(Duration::from_secs(60), || {
+            let asked = self
+                .command(&["search", "status"])
+                .stdin(Stdio::null())
+                .output();
+            let status: Value = serde_json::from_slice(&asked.expect("the command runs").stdout)
+                .unwrap_or(Value::Null);
+            status["kind"] == "status" && status["state"]["reason"] != "store_starting"
+        });
+        assert!(
+            left,
+            "the store did not leave store_starting within 60 s of the start"
+        );
+    }
+
     fn daemon_pid(&self) -> u32 {
         let path = self.data_root().join("eidnara/run/host-lifecycle.json");
         let record: Value =
@@ -335,6 +353,7 @@ fn the_daemon_serves_as_before_once_descriptors_are_back() {
     let build = Build::new();
     let started = build.start("start");
     assert_eq!(started["state"], "running", "start answered {started}");
+    build.ready();
     let daemon = build.daemon_pid();
     let marker = build.data_root().join("eidnara/portable-seeding.marker");
     std::fs::write(marker, b"").expect("the seeding marker");
@@ -456,6 +475,7 @@ fn the_daemon_serves_as_before_once_descriptors_are_back() {
         restarted["state"], "running",
         "restart answered {restarted}"
     );
+    build.ready();
     let republished = within(AGAIN, || both(&build));
     let mut reader = Gateway::start(&build);
     assert!(

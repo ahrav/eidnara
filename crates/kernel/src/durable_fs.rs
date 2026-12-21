@@ -25,14 +25,6 @@ impl StorageError {
             Self::Exhausted(source) | Self::Other(source) => source.raw_os_error(),
         }
     }
-
-    /// Whether the operating system refused the call a new descriptor, at the process's limit (`EMFILE`) or at the
-    /// system's table (`ENFILE`). Such a call returned before it changed the file system, so it leaves nothing
-    /// of a store in doubt.
-    pub(super) fn out_of_descriptors(&self) -> bool {
-        let refused = [rustix::io::Errno::MFILE, rustix::io::Errno::NFILE];
-        (refused.iter()).any(|errno| self.raw_os_error() == Some(errno.raw_os_error()))
-    }
 }
 
 /// Result of no-replace publication under the caller's publisher lock.
