@@ -541,3 +541,29 @@ async fn a_retained_response_stays_private_while_transport_storage_is_reused_and
     );
     host.shutdown_gracefully().await;
 }
+
+/// An accepting connect whose judge refuses the publication fails with `discovery_rejected`, and the host counts
+/// no connection behind the one the test holds: the judge ran ahead of the dial. A connect that dialed and attached
+/// first and judged behind the dial would leave a second activation counted.
+#[tokio::test]
+async fn an_accepting_connect_whose_judge_refuses_dials_nothing() {
+    let host = TestHost::start().await;
+    let client = Client::connect(host.publication_path()).await.unwrap();
+    let activated = async || {
+        let snapshot = client.host_status().await.expect("host.status decodes");
+        snapshot.shared_memory["activation"]["completed"].clone()
+    };
+    assert_eq!(activated().await, 1);
+    let mut judged = None;
+    let refused = Client::connect_accepting(host.publication_path(), |info| {
+        judged = Some(info.setup_socket.clone());
+        false
+    })
+    .await
+    .expect_err("a refused publication connects nothing");
+    assert_eq!(refused.code(), "discovery_rejected");
+    assert_eq!(judged, Some(host.info.setup_socket.clone()));
+    assert_eq!(activated().await, 1, "the refused connect was dialed");
+    client.close().await.expect("client closes");
+    host.shutdown_gracefully().await;
+}
