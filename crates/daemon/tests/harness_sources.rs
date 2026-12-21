@@ -4315,8 +4315,8 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
     // Between the preview and the commit, a batch publishes the sibling and the unit; the unit's descriptor cites the sibling's evidence row.
     let kernel = Arc::clone(&corpus.kernel);
     let (batch_sibling, batch_unit) = (sibling.clone(), unit.clone());
-    set_before_descriptor_commit_for_test(Some(Arc::new(move || {
-        set_before_descriptor_commit_for_test(None);
+    let hook = Arc::new(move || {
+        set_before_descriptor_commit_for_test(&kernel, None);
         let other_publisher = SourcePublisher {
             kernel: &kernel,
             domain_id: "domain",
@@ -4335,9 +4335,10 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
             None,
         )
         .unwrap();
-    })));
+    });
+    set_before_descriptor_commit_for_test(&corpus.kernel, Some(hook));
     let published = publisher.publish(&unit, NOW).unwrap();
-    set_before_descriptor_commit_for_test(None);
+    set_before_descriptor_commit_for_test(&corpus.kernel, None);
     assert!(
         published.replayed,
         "the batch's commit replayed at the commit"
@@ -4360,6 +4361,34 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
         published.evidence_id,
         "the stored-receipt replay agrees"
     );
+}
+
+/// A hook runs for the publications of the kernel it was installed for and for no other kernel's, and clearing one kernel's hook leaves another's installed; under `cargo test` every test of this file publishes in one process.
+#[test]
+fn a_before_commit_hook_runs_only_for_the_kernel_it_was_installed_for() {
+    use daemon::harness_sources::set_before_descriptor_commit_for_test;
+    let (dir, other_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (corpus, other) = (Corpus::open(dir.path()), Corpus::open(other_dir.path()));
+    let (runs, other_runs) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    for (store, count) in [(&corpus, &runs), (&other, &other_runs)] {
+        store.seed();
+        let count = Arc::clone(count);
+        let hook = Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        set_before_descriptor_commit_for_test(&store.kernel, Some(hook));
+    }
+    let counts = || [&runs, &other_runs].map(|count| count.load(Ordering::SeqCst));
+    let unit = pi_text_unit("pi-u1", "one unit");
+    let fresh = pi_text_unit("pi-u2", "another");
+    assert!(!other.publisher().publish(&unit, NOW).unwrap().replayed);
+    let after_other = counts();
+    set_before_descriptor_commit_for_test(&other.kernel, None);
+    assert!(!other.publisher().publish(&fresh, NOW).unwrap().replayed);
+    assert!(!corpus.publisher().publish(&unit, NOW).unwrap().replayed);
+    set_before_descriptor_commit_for_test(&corpus.kernel, None);
+    assert_eq!(after_other, [0, 1], "only the publishing kernel's hook ran");
+    assert_eq!(counts(), [1, 1], "each hook ran once, for its own kernel");
 }
 
 /// A descriptor receipt whose result names another unit's descriptor is a corrupt receipt: the replay refuses instead of answering with that descriptor and its evidence.
