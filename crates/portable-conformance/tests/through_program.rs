@@ -363,7 +363,11 @@ fn through(
 /// contract does not define fails the Bind, and one that ends with 3, or writes a line behind its last answer,
 /// fails the close. So does a program whose helper writes that line a second behind the program's exit, which the
 /// wait for the output's end alone reads, and one whose helper holds the output open past the close's 10 s. A form
-/// that let any of them through, or removed the pipes only at the next `open`, fails this.
+/// that let any of them through, or removed the pipes only at the next `open`, fails this. Behind each failed step no
+/// process of the program's group is left, and no thread of this process reads the program's output: not for the
+/// helper that outlives a program which ends with 3 and holds none of its pipes, nor the one that lives on behind
+/// its line, nor the one that holds the output. A form that left the group of a program it had reaped alone finds
+/// each of the three, and a reader for each of the last two.
 #[test]
 fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_its_step() {
     let filter = client_filter().into_os_string();
@@ -371,12 +375,16 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
     let (results, _, left) = through("closed", vec![filter.clone()], wait, &bind_and_close());
     assert_eq!(results, [CaseResult::Pass]);
     assert_eq!(left, Vec::<String>::new(), "what a close leaves");
+    let ids = scratch("through-program-broken-ids");
     let broken = [
         (
             r#""$0" "$@" | while IFS= read -r line; do printf '%s\n' "{\"via\":1,${line#?}"; done"#,
             (1, "holds what its decoding does not keep"),
         ),
-        (r#""$0" "$@"; exit 3"#, (2, "ended with exit status: 3")),
+        (
+            r#"sleep 30 > /dev/null 2>&1 & "$0" "$@"; exit 3"#,
+            (2, "ended with exit status: 3"),
+        ),
         (
             r#""$0" "$@"; printf '%s\n' '{"refusal":"malformed_request"}'"#,
             (2, "wrote a line no step asked for"),
@@ -386,24 +394,72 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
             (2, "wrote a line no step asked for"),
         ),
         (
-            r#""$0" "$@"; ( sleep 1; printf '%s\n' '{"refusal":"malformed_request"}' ) &"#,
+            r#""$0" "$@"; ( sleep 1; printf '%s\n' '{"refusal":"malformed_request"}'; sleep 30 ) 2> /dev/null &"#,
             (2, "wrote a line no step asked for"),
         ),
         (
-            r#""$0" "$@"; sleep 13 2> /dev/null &"#,
+            r#""$0" "$@"; sleep 30 2> /dev/null &"#,
             (2, "output stayed open behind its exit"),
         ),
     ];
+    let mut stayed = Vec::new();
     for (script, (at, said)) in broken {
-        let program = vec!["sh".into(), "-c".into(), script.into(), filter.clone()];
+        let id = ids.join("id").display().to_string();
+        let recorded = format!("echo \"$$\" > '{id}'; readlink /proc/$$/fd/1 >> '{id}'; {script}");
+        let program = vec!["sh".into(), "-c".into(), recorded.into(), filter.clone()];
         let (results, _, left) = through("broken", program, wait, &bind_and_close());
+        let recorded = std::fs::read_to_string(id).expect("the program's id and its output");
+        let (group, output) = recorded.split_once('\n').expect("two lines");
         let [CaseResult::Fail { step, reason }] = results.as_slice() else {
             panic!("{script}: {results:?}");
         };
         assert_eq!(*step, Some(at), "{script}: {reason}");
         assert!(reason.contains(said), "{script}: {reason}");
         assert_eq!(left, Vec::<String>::new(), "{script}: what stays");
+        stayed.push((script, left_in(group, SETTLED), read_here(output.trim())));
     }
+    std::fs::remove_dir_all(&ids).expect("the scratch directory goes");
+    stayed.retain(|(_, group, read)| group + read > 0);
+    assert!(stayed.is_empty(), "processes and readers left: {stayed:?}");
+}
+
+const SETTLED: Duration = Duration::from_secs(5);
+
+/// What `count` gives once it gives 0 or `wait` has passed.
+fn settled(wait: Duration, count: impl Fn() -> usize) -> usize {
+    let until = Instant::now() + wait;
+    while count() > 0 && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    count()
+}
+
+/// How many ends of the pipe that `/proc` shows as `pipe` this process holds, [`SETTLED`] on at the latest: the
+/// thread that reads a program's output holds one until that output ends.
+fn read_here(pipe: &str) -> usize {
+    let held = |fd: &std::fs::DirEntry| {
+        std::fs::read_link(fd.path()).is_ok_and(|to| to.as_os_str() == pipe)
+    };
+    let fds = || std::fs::read_dir("/proc/self/fd").expect("this process's files");
+    settled(SETTLED, || fds().flatten().filter(|fd| held(fd)).count())
+}
+
+/// How many processes of the process group `group` are left once none is or `wait` has passed: the running ones,
+/// and the ended ones that this process has yet to reap.
+fn left_in(group: &str, wait: Duration) -> usize {
+    settled(wait, || {
+        let mut ps = Command::new("ps");
+        let listed = ps.args(["-e", "-o", "pgid=,ppid=,stat="]).output();
+        let listed = listed.expect("ps runs").stdout;
+        let (listed, ours) = (
+            String::from_utf8_lossy(&listed),
+            std::process::id().to_string(),
+        );
+        let left =
+            |of: &Vec<&str>| of[0] == group.trim() && (of[1] == ours || !of[2].starts_with('Z'));
+        let fields = listed.lines().map(|line| line.split_whitespace().collect());
+        fields.filter(left).count()
+    })
 }
 
 /// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind
@@ -667,13 +723,9 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
     let program = ["sh", "-c", twice].map(Into::into).to_vec();
     let scripted = ScriptedProvider::new();
     let mut provider = ThroughProgram::new(scripted, program, Vec::new(), scratch.clone());
-    let sent = Sent {
-        request: bind("b-1"),
-        extra: serde_json::Map::new(),
-    };
-    let first = provider.bind("g", &sent);
+    let first = provider.bind("g", &a_bind());
     std::thread::sleep(Duration::from_millis(500));
-    let second = provider.bind("g", &sent);
+    let second = provider.bind("g", &a_bind());
     drop(provider.into_inner());
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     assert!(first.is_ok(), "the first Bind: {first:?}");
@@ -684,6 +736,39 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
         reason.contains("wrote a line no step asked for"),
         "{reason}"
     );
+}
+
+/// The Bind `b-1`, as a case sends it.
+fn a_bind() -> Sent<BindRequest> {
+    let extra = serde_json::Map::new();
+    Sent {
+        request: bind("b-1"),
+        extra,
+    }
+}
+
+/// A program's guard joins its group while the program is unreaped, also where the program has exited by then. The
+/// program leaves a helper and exits at once: its Bind fails as that of a program with no relay, with no word of
+/// the guard, and no process of its group is left. A form whose guard could not join such a group names the guard.
+#[test]
+fn a_program_that_exits_at_once_has_its_guard() {
+    let gone = r#"echo "$$" > "$SEEN"; sleep 30 > /dev/null 2>&1 &"#;
+    let scratch = scratch("through-program-gone");
+    let seen = scratch.join("seen");
+    let program = ["sh", "-c", gone].map(Into::into).to_vec();
+    let env = vec![("SEEN".into(), seen.clone().into_os_string())];
+    let scripted = ScriptedProvider::new();
+    let mut provider =
+        ThroughProgram::new(scripted, program, env, scratch.clone()).with_start_wait(START_BOUND);
+    let bound = provider.bind("g", &a_bind());
+    let group = std::fs::read_to_string(&seen).expect("the program's id");
+    let left = left_in(&group, SETTLED);
+    drop(provider.into_inner());
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let Err(ProviderError(reason)) = bound else {
+        panic!("the Bind is answered");
+    };
+    assert_eq!((reason.contains("guard"), left), (false, 0), "{reason}");
 }
 
 /// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads

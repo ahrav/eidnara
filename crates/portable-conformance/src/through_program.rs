@@ -28,8 +28,12 @@
 //!   gateway command costs that step the whole wait too. The line's write waits for space in the pipe: a line
 //!   longer than the pipe's capacity holds the write until the program reads enough of it.
 //! - The program leads a process group. `ThroughProgram` kills the group on the next `open`, after a step fails, or
-//!   on the provider's drop. `close` closes the program's input and waits up to `CLOSE_WAIT` for the program to exit
-//!   and its output to end. A successful `close` requires exit status 0.
+//!   on the provider's drop, through a guard: one more process a program, an `sh` the form starts as a member of
+//!   the group while the program is unreaped, so the kill finds the group, and no other, also once the program has
+//!   exited and the form has reaped it. A program whose guard does not start is killed and its step fails. `close`
+//!   closes the program's input and waits up to `CLOSE_WAIT` for the program to exit and its output to end. A
+//!   successful `close` requires exit status 0; the group is then not killed, and what the program left in it
+//!   stays.
 //! - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), the report's build identity
 //!   is the launcher's digest, and the program ends as a gateway ends: with 0 at the end of its input and 1 behind
 //!   a lost daemon.
@@ -66,6 +70,10 @@ const POLL: Duration = Duration::from_millis(1);
 /// The relay the program starts as its gateway: it copies the answers' pipe to its output and its input to the
 /// requests' pipe, and ends with status 0 when its input ends.
 const RELAY: &str = "cat \"$1\" & exec cat > \"$2\"";
+/// The guard of a program's process group, a member of it: at a line on its input it kills its own group, itself
+/// with it, and at its input's end it leaves. While it lives the group's id names that group, the program reaped or
+/// not.
+const GUARD: &str = "read -r line && kill -9 0";
 static MADE: AtomicU64 = AtomicU64::new(0);
 
 fn error(text: impl Into<String>) -> ProviderError {
@@ -127,6 +135,10 @@ impl Drop for FarEnd {
 /// One gateway's program and the far end behind its relay.
 struct Running {
     child: Child,
+    /// The [`GUARD`] of the program's group.
+    guard: Child,
+    /// Set by a `close` that passes: the drop then leaves the group as the program left it.
+    spared: bool,
     /// Each answer line the program wrote; the sender leaves at the end of its output.
     answers: Receiver<Vec<u8>>,
     seen: Arc<Seen>,
@@ -158,16 +170,12 @@ impl Running {
 impl Drop for Running {
     fn drop(&mut self) {
         self.seen.retired.store(true, Ordering::SeqCst);
-        // While `child.stdin` is present, the guard skips `try_wait`, so an exited program keeps its process id and
-        // its group's id.
-        if self.child.stdin.is_some() || matches!(self.child.try_wait(), Ok(None)) {
-            let group = format!("-{}", self.child.id());
-            let _ = Command::new("kill")
-                .args(["-9", "--", &group])
-                .stderr(Stdio::null())
-                .status();
-            let _ = self.child.kill();
+        // The guard's input closes here, behind a line where the group is to go, and the guard is reaped.
+        if let (Some(mut input), false) = (self.guard.stdin.take(), self.spared) {
+            let _ = input.write_all(b"\n");
         }
+        let _ = self.guard.wait();
+        let _ = self.child.kill();
         // The wait closes the program's input ahead of the reap.
         let _ = self.child.wait();
     }
@@ -289,10 +297,19 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         command.process_group(0);
         let mut child = (command.spawn()).map_err(|cause| failed("the client's program", cause))?;
+        let mut guard = Command::new("sh");
+        guard.args(["-c", GUARD]).stdin(Stdio::piped());
+        guard.process_group(i32::try_from(child.id()).unwrap_or(0));
+        let guard = guard.spawn().map_err(|cause| {
+            let _ = child.kill().and_then(|()| child.wait());
+            failed("the guard of the program's group", cause)
+        })?;
         let output = child.stdout.take().expect("standard output is piped");
         let (sender, answers) = mpsc::sync_channel(1);
         let running = Running {
             child,
+            guard,
+            spared: false,
             answers,
             seen,
             far,
@@ -464,6 +481,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         };
         running.child.stdin = None;
         let ended = ended(&mut running);
+        running.spared = matches!(&ended, Ok(status) if status.success());
         let seen = Arc::clone(&running.seen);
         // The drop retires the far end and waits for it to leave, so `called` holds its last line.
         drop(running);
