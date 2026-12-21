@@ -338,6 +338,8 @@ describe("capture native source adapters", () => {
             record("recorded-none", {}),
             user("recorded-blank"),
             record("recorded-blank", { text: "  " }),
+            user("recorded-no-string"),
+            record("recorded-no-string", { text: 7 }),
             user("stored"),
             // A record names a user entry alone; an assistant's text is offered as stored.
             {

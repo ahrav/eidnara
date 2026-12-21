@@ -434,7 +434,7 @@ describe("eidnara hook", () => {
             expect(parts[1]).not.toHaveProperty("metadata");
             // The transcript as OpenCode stores and returns it: bytes, read back by another process.
             const created = Date.now();
-            const transcript = JSON.parse(
+            const stored = JSON.parse(
                 JSON.stringify([
                     {
                         info: {
@@ -459,15 +459,19 @@ describe("eidnara hook", () => {
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
             }));
+            const transcript: unknown[] = [];
             const { hook, client } = createCaptureHook(fake, transcript);
-            // The new process learns the instance's commands from the server's list.
-            Object.assign(client, {
-                command: { list: mock(async () => ({ data: [{ name: "release" }] })) },
-            });
-            await hook.event({
-                event: { type: "session.idle", properties: { sessionID: SESSION } },
-            });
+            // The new process learns the instance's commands from the server's list, and asks
+            // again at the next checkpoint where a listing failed.
+            const list = mock(async () => ({ data: [{ name: "release" }] }));
+            list.mockRejectedValueOnce(new Error("the server is starting"));
+            Object.assign(client, { command: { list } });
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            transcript.push(...stored);
+            await hook.event(idle);
             await hook.memoryCaptureDrain.settle();
+            expect(list).toHaveBeenCalledTimes(2);
             expect(capturedMessages(fake)).toEqual([
                 { id: "native-command", role: "user", text: "/release" },
                 { id: "native-plain", role: "user", text: body },
