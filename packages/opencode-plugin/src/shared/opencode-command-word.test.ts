@@ -67,6 +67,11 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
+    // A one-hyphen option with its value attached takes no next argument in the parser.
+    [["-m5", "github", "run"], undefined],
+    [["-mfoo/bar", "github", "run"], undefined],
+    [["-m=fake/m", "run"], "run"],
+    [["-mc", "--", "run"], "run"],
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
 ];
