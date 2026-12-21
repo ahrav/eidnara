@@ -862,6 +862,8 @@ async fn unit_sized_limits_stop_serving_a_grown_store_and_the_status_names_the_b
 /// slices that ran meanwhile. The reason is the last claim-source slice's: once the runner is paused its slice
 /// reports nothing, and `blocked` is null again. The slice loop keeps the reason in one assignment for every end
 /// of a slice; the test reaches it through the paused runner, since a latched store unblocks only on a restart.
+/// Behind the latch the search route itself keeps answering `fused`: for the first memory, which it still ranks,
+/// and 75 s on for the second, whatever it ranks then; a terminal or an error there fails.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not() {
     let _clock = CLOCK.lock().await;
@@ -917,10 +919,8 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
     });
     println!("the memory committed behind the latch, four idle periods on: {second:?}");
     println!("the status then: {observed}");
-    println!(
-        "the first memory is still ranked: {}",
-        still.is_ok_and(|answer| ranks(&answer, 1))
-    );
+    let still = still.map(|answer| ranks(&answer, 1));
+    println!("the first memory behind the latch: {still:?}");
     let said = !caught_up(&observed) || observed["progress"]["blocked"] != Value::Null;
     // The gated reads' freshness counts the claim consumer once its oldest unconsumed row is a minute old
     // (`LAG_AGE_THRESHOLD_MS`), so the same questions are asked again 75 s behind the second commit.
@@ -928,16 +928,15 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         (committed + Duration::from_secs(75)).saturating_duration_since(Instant::now()),
     )
     .await;
-    let late = match query(&daemon, &marker(2)).await {
-        Ok(answer) => format!(
+    let late = query(&daemon, &marker(2)).await.map(|answer| {
+        format!(
             "fused, degraded {}, ranks it: {}",
             answer["degraded"],
             ranks(&answer, 2)
-        ),
-        Err(terminal) => terminal,
-    };
+        )
+    });
     let late_status = status(&daemon, route).await;
-    println!("75 s behind the commit the search answers: {late}");
+    println!("75 s behind the commit the search answers: {late:?}");
     println!(
         "the status then: {}",
         json!({"admission": late_status["admission"], "progress": late_status["progress"]})
@@ -1007,5 +1006,15 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         dropped,
         Value::Null,
         "a claim-source slice that reported nothing left the earlier reason standing"
+    );
+    // The route's own answer behind the latch stays `fused`, and the memory published before it stays ranked.
+    assert_eq!(
+        still,
+        Ok(true),
+        "behind the latch the search answers fused and ranks the first memory"
+    );
+    assert!(
+        late.is_ok(),
+        "75 s behind the commit the search answers fused: {late:?}"
     );
 }
