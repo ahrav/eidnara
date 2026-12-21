@@ -17,6 +17,11 @@
     {"find": {"gateway": "g", "query": "tango", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,
       "sources": [{"source": "derived", "outcome": "partial", "gap": "scan_bound", "freshness": "stale"}]
+    }}},
+    {"retire": {"memory": "three"}},
+    {"find": {"gateway": "g", "query": "tango", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}}
   ]
 }

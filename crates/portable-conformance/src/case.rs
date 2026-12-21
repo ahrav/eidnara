@@ -36,6 +36,10 @@ pub const CAUTIONED_SOURCE: &str = "cautioned";
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
+/// The refusal of Finds joined across a write of a memory they find, which changes its entry.
+const ACROSS: &str =
+    "a Find equals an answer that found its memory at another revision, label or visibility";
+
 /// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
 const LAPSED_BY_MS: u64 = 1_000_000_000_000;
 
@@ -139,7 +143,8 @@ pub struct RetireStatement {
 #[serde(deny_unknown_fields)]
 pub struct CautionStatement {
     pub memory: String,
-    pub label: Caution,
+    #[serde(rename = "label")]
+    pub caution: Caution,
 }
 
 /// A memory no binding sees again: a Find leaves it out, and a Read of its pair answers as an unwritten key does.
@@ -326,7 +331,9 @@ pub enum LabelWord {
     Inferred,
     Outdated,
     Disputed,
-    None,
+    /// An answer with no label, written `none`.
+    #[serde(rename = "none")]
+    Unlabelled,
 }
 
 impl LabelWord {
@@ -337,7 +344,7 @@ impl LabelWord {
             Self::Inferred => Some(Label::Inferred),
             Self::Outdated => Some(Label::Outdated),
             Self::Disputed => Some(Label::Disputed),
-            Self::None => None,
+            Self::Unlabelled => None,
         }
     }
 }
@@ -498,8 +505,6 @@ struct Declared {
     hidden: HashSet<String>,
     /// The caution stated of each memory since its latest correction.
     cautions: HashMap<String, Caution>,
-    /// How many cautions and hides each memory has had.
-    marks: HashMap<String, usize>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
     gateways: HashSet<String>,
@@ -516,8 +521,9 @@ struct Declared {
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory.
-    writes: Vec<(usize, String)>,
+    /// The step of each correction, retirement, caution and hide, with its memory and whether it is a caution or a
+    /// hide.
+    writes: Vec<(usize, String, bool)>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -530,8 +536,8 @@ struct Declared {
     bound_versions: Vec<(Vec<u32>, Option<u32>)>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
-    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then those
-    /// of its calls.
+    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then Find on
+    /// `CAUTIONED_SOURCE` where the case states a caution or a hide, then those of its calls.
     needed: Vec<Needed>,
 }
 
@@ -555,7 +561,7 @@ impl Declared {
             Some(caution) if word.label() != Some(caution.label()) => Err(format!(
                 "{memory:?} is served with its stated caution, so its label is that word"
             )),
-            None if !matches!(word, LabelWord::Inferred | LabelWord::None) => Err(format!(
+            None if !matches!(word, LabelWord::Inferred | LabelWord::Unlabelled) => Err(format!(
                 "{memory:?} is under no stated caution, so its label is inferred or none"
             )),
             _ => Ok(()),
@@ -568,9 +574,16 @@ impl Declared {
             return Err("a caution or a hide follows the Bind that classes the case".into());
         }
         self.live(memory)?;
-        self.writes.push((self.step, memory.to_owned()));
-        *self.marks.entry(memory.to_owned()).or_default() += 1;
+        self.writes.push((self.step, memory.to_owned(), true));
         Ok(())
+    }
+
+    /// Whether a write of the memory, or of any memory where it is `None`, follows the step: of any kind, or a
+    /// caution or a hide alone where `marks` asks it.
+    fn written_since(&self, step: usize, memory: Option<&str>, marks: bool) -> bool {
+        (self.writes.iter()).any(|(at, written, mark)| {
+            *at > step && memory.is_none_or(|memory| written == memory) && (*mark || !marks)
+        })
     }
 
     fn served(&self, memory: &str) -> Result<(), String> {
@@ -730,6 +743,11 @@ impl Declared {
             held.lo = expect.count.unwrap_or(0).max(held.must.len());
             held.hi = expect.count.unwrap_or(limit).min(limit);
             held.out = expect.excludes.iter().collect();
+            held.labels = expect
+                .labels
+                .iter()
+                .map(|(memory, word)| (memory, *word))
+                .collect();
         }
         let mut edges: Vec<_> = members()
             .filter_map(|(class, m)| {
@@ -765,6 +783,19 @@ impl Declared {
                 for held in [&mut short, &mut long] {
                     held.lo = held.lo.max(held.must.len());
                     held.pure |= held.hi <= held.must.len();
+                }
+                // A memory both ends hold is one entry of both answers, so it carries one label.
+                let shared: Vec<&String> = short.must.intersection(&long.must).copied().collect();
+                for memory in shared {
+                    let words = (short.labels.get(memory), long.labels.get(memory));
+                    match words {
+                        (Some(one), Some(other)) if one != other => return refuse(CLASH),
+                        (Some(&word), _) | (_, Some(&word)) => {
+                            short.labels.insert(memory, word);
+                            long.labels.insert(memory, word);
+                        }
+                        (None, None) => {}
+                    }
                 }
                 moved |= short != facts[&prefix] || long != facts[&of];
                 facts.insert(prefix, short);
@@ -822,10 +853,11 @@ impl Declared {
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
             let mut shared = facts[&prefix].must.intersection(&facts[&of].must);
-            if shared
-                .any(|memory| (self.writes.iter()).any(|(at, w)| w == *memory && span.contains(at)))
-            {
-                return refuse("a Find equals an answer that found its memory at another revision");
+            let written = |memory: &String| {
+                (self.writes.iter()).any(|(at, w, _)| w == memory && span.contains(at))
+            };
+            if shared.any(|memory| written(memory)) {
+                return refuse(ACROSS);
             }
         }
         Ok(())
@@ -987,7 +1019,7 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone()));
+                (declared.writes).push((declared.step, correct.memory.clone(), false));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
                 declared.cautions.remove(&correct.memory);
@@ -995,12 +1027,12 @@ impl Case {
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone()));
+                (declared.writes).push((declared.step, retire.memory.clone(), false));
                 declared.retired.insert(retire.memory.clone());
             }
             Step::Caution(caution) => {
                 declared.mark(&caution.memory)?;
-                (declared.cautions).insert(caution.memory.clone(), caution.label);
+                (declared.cautions).insert(caution.memory.clone(), caution.caution);
             }
             Step::Hide(hide) => {
                 declared.mark(&hide.memory)?;
@@ -1070,15 +1102,16 @@ impl Case {
                             "a Find equals an answer its request's form or sources rule out".into(),
                         );
                     }
-                    if found
-                        .iter()
-                        .any(|m| then.writes_of(m) != declared.writes_of(m))
-                    {
-                        return Err(
-                            "a Find equals an answer that found its memory at another revision or before a \
-                             caution or hide of it"
-                                .into(),
-                        );
+                    let since = |memory, marks| declared.written_since(member.step, memory, marks);
+                    if found.iter().any(|memory| since(Some(memory), false)) {
+                        return Err(ACROSS.into());
+                    }
+                    // An unnamed memory the class finds may be the one a caution or a hide changed.
+                    let named = held.count == Some(found.len()) || held.refused.is_some();
+                    if since(None, true) && !named {
+                        return Err("a Find equals an answer across a caution or a hide of a memory it may find, \
+                                    so its count names every memory it finds"
+                            .into());
                     }
                     held.as_of(then)
                         .check(call, class.limit, then)
@@ -1131,8 +1164,11 @@ impl Case {
                 };
                 let corrections =
                     |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
-                let marks = |at: &Declared| Some(at.writes_of(class.expect.memory.as_ref()?).1);
                 let content = class.expect.outcome == Some(ReadWord::Content);
+                let marked = |step| {
+                    (class.expect.memory.as_deref())
+                        .is_some_and(|memory| declared.written_since(step, Some(memory), true))
+                };
                 for member in &class.calls {
                     let (call, then) = (&member.call, member.then());
                     if clash(&call.reply(), &read.reply()) {
@@ -1143,7 +1179,7 @@ impl Case {
                             "a Read equals an answer of its memory at another revision".into()
                         );
                     }
-                    if content && marks(then) != marks(declared) {
+                    if content && marked(member.step) {
                         return Err(
                             "a Read equals content of its memory read before a caution or hide of it".into(),
                         );
@@ -1580,7 +1616,10 @@ impl ReadExpect {
                 declared.labelled(memory, word)?
             }
             (Some(_), _, _) => {
-                return Err("a Read states a label only where it expects content".into());
+                return Err(
+                    "a Read that states a label also states the outcome content and its memory"
+                        .into(),
+                );
             }
             (None, _, _) => {}
         }
@@ -1674,6 +1713,8 @@ struct Facts<'a> {
     hi: usize,
     must: BTreeSet<&'a String>,
     out: BTreeSet<&'a String>,
+    /// The label each memory of `must` is expected with, where one is.
+    labels: BTreeMap<&'a String, LabelWord>,
     pure: bool,
 }
 
@@ -1712,12 +1753,6 @@ impl Declared {
     /// How many corrections the memory has had.
     fn corrections(&self, memory: &str) -> usize {
         self.corrected.get(memory).map_or(0, |n| *n)
-    }
-
-    /// How many corrections, and how many cautions and hides, the memory has had.
-    fn writes_of(&self, memory: &str) -> (usize, usize) {
-        let marks = self.marks.get(memory).map_or(0, |n| *n);
-        (self.corrections(memory), marks)
     }
 
     /// The case as it stands, without its classes of equal calls.

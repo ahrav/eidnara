@@ -16,6 +16,13 @@
       "includes": ["two", "three"],
       "excludes": ["one", "theirs-one", "theirs-two"],
       "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
+    }}},
+    {"correct": {"memory": "one", "summary": "oscar papa one", "rationale": "the oldest memory, corrected, which a correction makes its latest write"}},
+    {"find": {"gateway": "g", "query": "oscar papa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 2,
+      "includes": ["one", "three"],
+      "excludes": ["two", "theirs-one", "theirs-two"],
+      "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
     }}}
   ]
 }

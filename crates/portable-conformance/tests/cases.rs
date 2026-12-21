@@ -2139,6 +2139,9 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     const NONE: &str = "under no stated caution";
     const STATED: &str = "served with its stated caution";
     const EQUAL: &str = "before a caution or hide of it";
+    const ACROSS: &str = "found its memory at another revision, label or visibility";
+    const UNNAMED: &str = "so its count names every memory it finds";
+    const LABELLED: &str = "also states the outcome content and its memory";
     const JOINED: &str = "another answer than the earlier one it equals";
     let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
     let equal = find(5, r#""expect": {"equal_to": "x"}"#);
@@ -2152,6 +2155,19 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
         let short = find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#);
         steps(&[&all, shorter, &short])
     };
+    // Finds joined by `prefix_of` that label `kept`: the longer, then each prefix, at limits 2 and 3.
+    let labels_along = |longer: &str, prefixes: &[&str]| {
+        let all = find(5, &format!(r#""name": "all", "expect": {longer}"#));
+        let short = (prefixes.iter().zip([2, 3])).map(|(labels, limit)| {
+            let expect = format!(r#""expect": {{"prefix_of": "all", "labels": {labels}}}"#);
+            find(limit, &expect)
+        });
+        base("", &format!("{all}{}", short.collect::<String>()))
+    };
+    let (inferred, none) = (r#"{"kept": "inferred"}"#, r#"{"kept": "none"}"#);
+    let third = OTHER.replace("other", "third");
+    let caution_of =
+        |memory: &str| format!(r#", {{"caution": {{"memory": "{memory}", "label": "disputed"}}}}"#);
     rows(&[
         // A word outside the format's.
         (
@@ -2198,7 +2214,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 latest,
                 r#""expect": {"outcome": "missing", "label": "inferred"}"#,
             )]),
-            Some("only where it expects content"),
+            Some(LABELLED),
         ),
         (
             steps(&[
@@ -2208,7 +2224,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     r#""expect": {"outcome": "changed", "memory": "kept", "label": "inferred"}"#,
                 ),
             ]),
-            Some("only where it expects content"),
+            Some(LABELLED),
         ),
         // The memories a labels expectation names are found memories to every rule.
         (
@@ -2228,6 +2244,30 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             Some("cannot fit the count and the limit"),
         ),
         (steps(&[OTHER, &find(2, both)]), None),
+        (
+            steps(&[&find(
+                5,
+                r#""expect": {"refused": "malformed_request", "labels": {"kept": "inferred"}}"#,
+            )]),
+            Some("a refused Find holds no results"),
+        ),
+        // One memory both ends of a `prefix_of` link hold is one entry of both, with one label.
+        (
+            labels_along(&format!(r#"{{"labels": {inferred}}}"#), &[none]),
+            Some("a prefix expects another answer"),
+        ),
+        (
+            labels_along(&format!(r#"{{"labels": {inferred}}}"#), &[inferred]),
+            None,
+        ),
+        (
+            labels_along(r#"{"includes": ["kept"]}"#, &[inferred, none]),
+            Some("a prefix expects another answer"),
+        ),
+        (
+            labels_along(r#"{"includes": ["kept"]}"#, &[none, none]),
+            None,
+        ),
         // An equality across a caution or a hide of a memory the class finds, or of one whose content it reads.
         (
             steps(&[
@@ -2235,25 +2275,60 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 &caution("outdated"),
                 &equal,
             ]),
-            Some(EQUAL),
+            Some(ACROSS),
         ),
         (
             steps(&[&x(r#"{"includes": ["kept"]}"#), hide, &equal]),
-            Some(EQUAL),
+            Some(ACROSS),
         ),
         (steps(&[&x(r#"{"includes": ["kept"]}"#), &equal]), None),
+        // Across a caution or a hide of a memory it does not name, a class names every memory it finds.
         (
             steps(&[
                 &x(r#"{"excludes": ["kept"]}"#),
                 &caution("outdated"),
                 &equal,
             ]),
+            Some(UNNAMED),
+        ),
+        (
+            steps(&[
+                OTHER,
+                &x(r#"{"count": 2, "includes": ["kept"]}"#),
+                &caution_of("other"),
+                &equal,
+            ]),
+            Some(UNNAMED),
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &x(r#"{"count": 2, "includes": ["kept", "other"]}"#),
+                &caution_of("third"),
+                &equal,
+            ]),
             None,
         ),
         (
-            prefix(&caution("outdated")),
-            Some("found its memory at another revision"),
+            steps(&[
+                OTHER,
+                &x(r#"{"count": 1, "includes": ["other"], "excludes": ["kept"]}"#),
+                &caution("outdated"),
+                &equal,
+            ]),
+            None,
         ),
+        (
+            steps(&[
+                OTHER,
+                &x(r#"{"count": 1, "includes": ["other"], "excludes": ["kept"]}"#),
+                hide,
+                &equal,
+            ]),
+            None,
+        ),
+        (prefix(&caution("outdated")), Some(ACROSS)),
         (prefix(""), None),
         (
             steps(&[
@@ -2275,6 +2350,14 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 &read_equal(first),
             ]),
             None,
+        ),
+        (
+            steps(&[correct, &read_x(first, changed), hide, &read_equal(first)]),
+            Some("is hidden"),
+        ),
+        (
+            steps(&[hide, &read(latest, &format!(r#""expect": {found}"#))]),
+            Some("is hidden"),
         ),
         (
             steps(&[
@@ -2320,6 +2403,19 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 ),
             ]),
             Some(JOINED),
+        ),
+        (
+            steps(&[
+                &read_x(
+                    latest,
+                    r#"{"outcome": "content", "memory": "kept", "label": "inferred"}"#,
+                ),
+                &read(
+                    latest,
+                    r#""expect": {"equal_to": "x", "outcome": "content", "memory": "kept", "label": "inferred"}"#,
+                ),
+            ]),
+            None,
         ),
     ]);
 }

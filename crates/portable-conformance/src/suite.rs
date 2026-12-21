@@ -18,8 +18,8 @@ use portable_contract::{
 use serde::Serialize;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, LabelWord, MEMORY_SOURCE,
-    Needed, ReadCall, ReadWord, Step, load_cases, source_name,
+    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
+    ReadCall, ReadWord, Step, load_cases, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
@@ -392,10 +392,10 @@ impl Run<'_> {
                 let statement = Statement::Caution {
                     key: memory.key.clone(),
                     revision: memory.latest,
-                    caution: caution.label,
+                    caution: caution.caution,
                 };
                 self.provider.seed(&statement).map_err(failed)?;
-                memory.caution = Some(caution.label);
+                memory.caution = Some(caution.caution);
             }
             Step::Hide(hide) => {
                 let memory = &state.memories[&hide.memory];
@@ -827,9 +827,7 @@ fn found(
             results.len()
         ));
     }
-    if let Some(memory) = expect
-        .includes
-        .iter()
+    if let Some(memory) = (expect.includes.iter().chain(expect.labels.keys()))
         .find(|memory| state.rank(results, memory).is_none())
     {
         return Err(format!(
@@ -837,21 +835,16 @@ fn found(
         ));
     }
     for (memory, word) in &expect.labels {
-        match state.rank(results, memory) {
-            Some(at) if results[at].label == word.label() => {}
-            Some(_) => {
-                return Err(format!(
-                    "{memory:?} is found with another label than {word:?}"
-                ));
-            }
-            None => {
-                return Err(format!(
-                    "{memory:?} is not found under its current key and revision"
-                ));
-            }
+        if let Some(at) = state.rank(results, memory)
+            && results[at].label != word.label()
+        {
+            return Err(format!(
+                "{memory:?} is found with another label than {word:?}"
+            ));
         }
     }
-    // A memory under a stated caution carries its word in each result of its key, whatever the case states of it.
+    // A memory under a stated caution carries its word in each memory-source result of its key, whatever the case
+    // states of it.
     let cautioned = |result: &FindResult| {
         (state.memories.values()).any(|memory| {
             memory.key == result.key
@@ -1059,12 +1052,15 @@ fn read_met(
             Some(remembered),
         ) => {
             let memory = &remembered.memory;
-            // A stated label, else the memory's stated caution, holds the provenance's label.
-            let label = (expect.label.map(LabelWord::label))
-                .or(remembered.caution.map(|caution| Some(caution.label())));
+            // A stated label, and the memory's stated caution, each hold the provenance's label.
+            let stated = expect
+                .label
+                .is_some_and(|word| provenance.label != word.label());
+            let cautioned = (remembered.caution)
+                .is_some_and(|caution| provenance.label != Some(caution.label()));
             if *content != memory.content {
                 Err("the content is not the memory's text".into())
-            } else if label.is_some_and(|label| provenance.label != label) {
+            } else if stated || cautioned {
                 Err("the provenance's label is not the one the memory is served with".into())
             } else if provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())

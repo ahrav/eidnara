@@ -124,6 +124,9 @@ pub enum Fault {
     NoLabel,
     /// A bounded scan that reads the rows in the order they were put, not latest write first.
     OldOrder,
+    /// A bounded scan that reads the rows in the reverse of the order they were put, which a correction does not
+    /// move.
+    ReversedList,
 }
 
 pub struct Stub {
@@ -776,7 +779,9 @@ impl Stub {
                     && (row.live || self.is(Fault::FindsRetired))
             })
             .collect();
-        if !self.is(Fault::OldOrder) {
+        if self.is(Fault::ReversedList) {
+            visible.reverse();
+        } else if !self.is(Fault::OldOrder) {
             visible.sort_by_key(|(_, row)| std::cmp::Reverse(row.written));
         }
         let bound = match self.scan_bound {

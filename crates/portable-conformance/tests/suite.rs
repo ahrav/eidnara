@@ -1714,6 +1714,11 @@ fn a_bounded_scan_reads_the_rows_latest_write_first() {
         matches!(&result, CaseResult::Fail { step: Some(8), reason } if reason.contains("is not found")),
         "{result:?}"
     );
+    let result = alone(&mut faulty(Fault::ReversedList), &bounded);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(10), reason } if reason.contains("is not found")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -1758,6 +1763,12 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
             latest,
             r#""expect": {"outcome": "content", "memory": "m"}"#,
         ),
+        // A Read of the memory's own key that states no outcome, and one that equals it.
+        format!(
+            "{}{}",
+            read_of("g", "memory", latest, r#""name": "x", "expect": {}"#),
+            read_of("g", "memory", latest, r#""expect": {"equal_to": "x"}"#)
+        ),
     ];
     for call in unstated {
         let case = with_memory(&format!(", {BIND}{caution}{call}"));
@@ -1782,4 +1793,30 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
             CaseResult::NotServed { capability }
         );
     }
+}
+
+#[test]
+fn the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahead_of_its_calls() {
+    let bind = BIND.replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;
+    let find = find_of("g", r#"["derived"]"#, 5, r#""expect": {"count": 1}"#);
+    let case = with_memory(&format!(", {bind}{caution}{find}"));
+    let cautioned = Needed {
+        source: CAUTIONED_SOURCE.into(),
+        operation: Operation::Find,
+    };
+    let not_served = CaseResult::NotServed {
+        capability: cautioned,
+    };
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), not_served);
+    // The capability the case names stays first.
+    let named = case.replacen(
+        r#"{"name": "t", "#,
+        r#"{"name": "t", "capability": {"source": "derived", "operation": "find"}, "#,
+        1,
+    );
+    let not_served = CaseResult::NotServed {
+        capability: derived_find(),
+    };
+    assert_eq!(alone(&mut Stub::new(memory_only), &named), not_served);
 }
