@@ -243,6 +243,32 @@ impl KernelStore {
         decisions_for_objects_on(&mut reader, object_ids, requested)
     }
 
+    /// [`Self::decisions_for_objects_as_of`] on the limited reader: the wait for a pooled reader and each
+    /// statement end at `budget`'s deadline or interrupt, and the snapshot's first statement is tried again at a
+    /// busy SQLite lock under the budget for as long as the reader's own busy timeout.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] for a budget that runs out while the read waits for a reader, inside a statement
+    /// or by the check behind the read; [`KernelError::Busy`] for a busy lock at the snapshot's first statement that
+    /// outlasts the reader's busy timeout; the SQLite classification (`Busy`, `Conflict`, `Io`) for a failed BEGIN
+    /// or COMMIT; and otherwise as [`Self::decisions_for_objects_as_of`].
+    pub fn decisions_for_objects_as_of_limited(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<Vec<DecisionRow>, KernelError> {
+        let reader = crate::envelope::SnapshotReader::Limited(budget);
+        self.read_snapshot_with(requested, reader, |tx, _| {
+            if object_ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            load_decisions_for_objects(tx, requested, object_ids)
+        })
+        .map(|(_, rows)| rows)
+    }
+
     /// The object ids `observation_id` depends on through `dependency_kind`,
     /// in insertion order. Dependencies are written with the observation and
     /// never change, so no snapshot sequence applies. An unknown observation
@@ -345,6 +371,29 @@ impl KernelStore {
     ) -> Result<Vec<(String, u64)>, KernelError> {
         let mut reader = self.lock_reader_within(&budget.acquire_limit())?;
         decision_payload_sizes_on(&mut reader, object_ids, requested)
+    }
+
+    /// [`Self::decision_payload_sizes_as_of`] on the limited reader, as [`Self::decisions_for_objects_as_of_limited`]
+    /// reads the decisions.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decisions_for_objects_as_of_limited`], and the read takes each payload's length: a failure of its
+    /// statement over the decisions answers [`KernelError::Io`] while the budget holds at the check behind the read.
+    pub fn decision_payload_sizes_as_of_limited(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<Vec<(String, u64)>, KernelError> {
+        let reader = crate::envelope::SnapshotReader::Limited(budget);
+        self.read_snapshot_with(requested, reader, |tx, _| {
+            if object_ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            load_decision_payload_sizes(tx, requested, object_ids)
+        })
+        .map(|(_, sizes)| sizes)
     }
 }
 

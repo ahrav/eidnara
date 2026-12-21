@@ -750,3 +750,82 @@ fn a_budgeted_outbox_lag_raised_inside_its_backlog_scan_ends_as_deadline_and_kee
     assert!(lag.oldest_unconsumed_age_ms.is_some(), "{lag:?}");
     assert_readers_usable(&store, || store.outbox_lag_excluding(1, &[]).unwrap(), &lag);
 }
+
+/// L14: the decision and payload-size reads on the limited reader, the route's, stop inside their statement over the
+/// decisions once their budget is raised as it is prepared, and leave both readers usable. The reads that bound their
+/// wait for a reader alone run that statement on the plain connection to its end and answer the rows. One commit short
+/// of the tip each sibling answers the plain read's rows there, so a sibling that read at the tip fails it.
+#[test]
+fn the_limited_decision_reads_raised_inside_their_statement_end_as_deadline_and_keep_the_readers() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, ids) = store_serving(root.path(), SERVED);
+    let tip = store.tip().unwrap();
+    let statement = ("decisions", Some("decision_payload"));
+    let sizes = assert_stops_inside_statement(&store, statement, |budget| {
+        store.decision_payload_sizes_as_of_limited(&ids, tip, budget)
+    });
+    assert_eq!(sizes.len(), SERVED);
+    assert_readers_usable(
+        &store,
+        || store.decision_payload_sizes_as_of(&ids, tip).unwrap(),
+        &sizes,
+    );
+    let decisions = assert_stops_inside_statement(&store, statement, |budget| {
+        store.decisions_for_objects_as_of_limited(&ids, tip, budget)
+    });
+    assert_eq!(decisions.len(), SERVED);
+    assert_readers_usable(
+        &store,
+        || store.decisions_for_objects_as_of(&ids, tip).unwrap(),
+        &decisions,
+    );
+    let (earlier, live) = (tip - 1, EvalBudget::unbounded());
+    let sizes = store.decision_payload_sizes_as_of(&ids, earlier).unwrap();
+    assert!(sizes.len() < SERVED, "{}", sizes.len());
+    let limited = store.decision_payload_sizes_as_of_limited(&ids, earlier, &live);
+    assert_eq!(limited.unwrap(), sizes);
+    let decisions = store.decisions_for_objects_as_of(&ids, earlier).unwrap();
+    let limited = store.decisions_for_objects_as_of_limited(&ids, earlier, &live);
+    assert_eq!(limited.unwrap(), decisions);
+}
+
+/// KR4: the chain lookup's two reads, the load of an object's state and the read of a link, answer `Deadline` inside
+/// a budgeted preview raised in its closure, though each run takes far fewer steps than the progress handler's
+/// interval: they are cached prepared statements, and the handler counts steps across a statement's runs. Each run
+/// takes a step, so as many runs as the interval stop; under a live budget they run to the loop's end. A read
+/// prepared anew at each run starts its count again and runs to the loop's end raised too.
+#[test]
+fn a_budgeted_preview_stops_the_lookups_cached_reads_within_the_handlers_interval() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, ids) = store_serving(root.path(), 1);
+    let id = ids[0].as_str();
+    type Run = fn(&crate::Preview<'_>, &str) -> Result<(), KernelError>;
+    let reads: [(&str, Run); 2] = [
+        ("state", |preview, id| preview.object_state(id).map(drop)),
+        ("link", |preview, id| {
+            let mut rows = usize::MAX;
+            preview
+                .supersession_predecessors(id, 1, &mut rows)
+                .map(drop)
+        }),
+    ];
+    for (name, read) in reads {
+        for raised in [false, true] {
+            let budget = EvalBudget::unbounded();
+            let mut runs = None;
+            let _ = store.preview_within_budget(&budget, |preview| {
+                if raised {
+                    budget.cancel();
+                }
+                runs = Some((0..SQL_BUDGET_PROGRESS_STEPS).try_for_each(|_| read(preview, id)));
+                Ok(())
+            });
+            let expected = if raised {
+                Err(KernelError::Deadline)
+            } else {
+                Ok(())
+            };
+            assert_eq!(runs, Some(expected), "{name}, raised {raised}");
+        }
+    }
+}
