@@ -1050,5 +1050,6 @@ async fn a_scan_page_blocked_behind_the_latch_stays_in_the_status_through_the_ch
     tokio::time::sleep(3 * SLICE_IDLE).await;
     let seen = seen.lock().unwrap().clone();
     daemon.shutdown().await;
-    assert!(seen.iter().rev().take(3).all(|claims| *claims), "{seen:?}");
+    let held = seen.len() >= 3 && seen.iter().rev().take(3).all(|claims| *claims);
+    assert!(held, "three slices, each with the reason: {seen:?}");
 }
