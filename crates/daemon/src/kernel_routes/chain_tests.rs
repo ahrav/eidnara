@@ -2,14 +2,18 @@
 //! short chains, the scope test of the head's walk and of a merge's
 //! predecessors, the request's row total and the reply's byte cap with exact
 //! counts, the method's promise at bounds scaled down from the route's, the
-//! row total as the one bound of a walk, and the caution's mapping.
+//! row total as the one bound of a walk, the caution's mapping, and a lookup
+//! run as its handler runs it, cancelled inside a long walk.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
+use serde_json::{Value, json};
 
-use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
+use super::{Bounds, Caution, ChainEntry, caution, chain_entries, lookup};
+use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
@@ -21,7 +25,7 @@ const PLENTY: usize = 1 << 20;
 /// A store holding the scopes of two projects, `a` and `b`.
 struct Fixture {
     dir: tempfile::TempDir,
-    store: KernelStore,
+    store: Arc<KernelStore>,
     project_a: PathBuf,
     scope_a: String,
     scope_b: String,
@@ -64,7 +68,7 @@ impl Fixture {
             .unwrap();
         Self {
             dir,
-            store,
+            store: Arc::new(store),
             project_a,
             scope_a: scopes.0,
             scope_b: scopes.1,
@@ -581,6 +585,87 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
         fixture.lookup(&["s", "b"], 10_001, 10_000),
         [resolved("s", "s", "s", 3), ChainEntry::Unresolved]
     );
+}
+
+/// KR4: a cancelled lookup ends with its request, well short of its walk. `l0` walks `HOPS` links written by hand,
+/// each a cached load of an object's state, in a lookup run as the handler runs it, as one unit of its request.
+/// Cancelled a quarter into the walk, the lookup answers `unavailable` in under a twentieth of the whole walk's time
+/// behind the cancel, and both readers serve again. A walk whose load is prepared anew at each hop runs each load
+/// inside the progress handler's interval and walks on to its end.
+#[tokio::test]
+async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
+    const HOPS: usize = 40_000;
+    let fixture = Fixture::new();
+    let ids: Vec<String> = (0..=HOPS).map(|hop| format!("l{hop}")).collect();
+    for chunk in ids.chunks(4_096) {
+        fixture.write(&chunk[0], |envelope| {
+            for id in chunk {
+                envelope.insert_decision(spec(id, 1, &fixture.scope_a))?;
+            }
+            Ok(())
+        });
+    }
+    let registry =
+        rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
+            .unwrap();
+    let linked = registry
+        .execute(
+            "UPDATE object_registry SET superseded_by='l'||(CAST(substr(object_id,2) AS INTEGER)+1)
+              WHERE object_id GLOB 'l[0-9]*' AND CAST(substr(object_id,2) AS INTEGER)<?1",
+            [i64::try_from(HOPS).unwrap()],
+        )
+        .unwrap();
+    assert_eq!(linked, HOPS);
+    drop(registry);
+    let head = format!("l{HOPS}");
+    let project = ProjectBinding::new(&fixture.project_a);
+    let body = |outcome: PreparedOutcome| -> Value {
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("the lookup answers a kernel state");
+        };
+        serde_json::from_slice(&output).unwrap()
+    };
+    fn run<'a>(
+        runner: &'a crate::transform_unit::DetachedRunner,
+        store: &Arc<KernelStore>,
+        project: &ProjectBinding,
+    ) -> impl Future<Output = PreparedOutcome> + 'a {
+        let (store, project) = (Arc::clone(store), project.clone());
+        super::read_unit(runner, move |budget| {
+            lookup(&store, &project, &["l0".to_string()], budget)
+        })
+    }
+
+    let started = Instant::now();
+    let whole = body(run(&Default::default(), &fixture.store, &project).await);
+    let walk = started.elapsed();
+    assert_eq!(whole["chains"][0]["head_id"], json!(head), "{whole}");
+
+    let runner = crate::transform_unit::DetachedRunner::default();
+    let mut pending = std::pin::pin!(run(&runner, &fixture.store, &project));
+    tokio::select! {
+        _ = &mut pending => panic!("the lookup answered a quarter into its walk"),
+        () = tokio::time::sleep(walk / 4) => {}
+    }
+    runner.cancel.cancel();
+    let cancelled = Instant::now();
+    let stopped = body(pending.await);
+    let ran_on = cancelled.elapsed();
+    assert_eq!(
+        stopped["state"],
+        json!({"kind": "unavailable", "reason": "store_busy"})
+    );
+    assert!(
+        ran_on * 20 < walk,
+        "the cancelled walk ran on {ran_on:?}, the whole walk took {walk:?}"
+    );
+    for reader in 0..2 {
+        assert_eq!(
+            fixture.lookup(&[&head], PLENTY, PLENTY),
+            [resolved(&head, &head, &head, 1)],
+            "reader {reader}"
+        );
+    }
 }
 
 /// Writes `<label>0` and `links` corrections of it up to `<label><links>`;

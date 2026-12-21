@@ -425,25 +425,35 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
-        // the request.
+        // the request. A walk stops soon after a cancel, however long its chain: its reads are cached prepared
+        // statements, and the reader's progress handler counts steps across a statement's runs, so each read stops
+        // within the handler's interval of its own steps after the cancel.
         read_unit(entry.runner, move |budget| {
-            let mut filter = ScopeFilter::new(&project);
-            let bounds = Bounds {
-                max_hops: MAX_CHAIN_HOPS,
-                rows: MAX_CHAIN_ROWS,
-                reply_bytes: MAX_CHAIN_REPLY_BYTES,
-            };
-            let result = store.preview_within_budget(budget, |preview| {
-                chain_entries(preview, &mut filter, &parsed.ids, bounds)
-            });
-            match result {
-                Ok((_, chains)) => {
-                    kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
-                }
-                Err(error) => state_only(KernelOutcome::from(error)),
-            }
+            lookup(&store, &project, &parsed.ids, budget)
         })
         .await
+    }
+}
+
+/// The lookup's answer for `ids` in `project`, read under `budget` inside one preview.
+fn lookup(
+    store: &kernel::KernelStore,
+    project: &super::ProjectBinding,
+    ids: &[String],
+    budget: &kernel::applicability::EvalBudget,
+) -> PreparedOutcome {
+    let mut filter = ScopeFilter::new(project);
+    let bounds = Bounds {
+        max_hops: MAX_CHAIN_HOPS,
+        rows: MAX_CHAIN_ROWS,
+        reply_bytes: MAX_CHAIN_REPLY_BYTES,
+    };
+    let result = store.preview_within_budget(budget, |preview| {
+        chain_entries(preview, &mut filter, ids, bounds)
+    });
+    match result {
+        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
+        Err(error) => state_only(KernelOutcome::from(error)),
     }
 }
 
