@@ -1329,7 +1329,7 @@ pub struct KeyedWrite<'a> {
 
 /// Commits `writes` in order and then publishes every unit of `units` under its publisher, all in one kernel commit, and returns each unit's outcome in order.
 ///
-/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class and text cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
+/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class, text and typed record ([`SourceUnit::not_typed`]) cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
 ///
 /// # Errors
 ///
@@ -1469,6 +1469,8 @@ fn publish_prepared(
                     std::ptr::eq(units[owner].0, units[index].0)
                         && units[owner].1.class == units[index].1.class
                         && units[owner].1.text == units[index].1.text
+                        // A reader takes an evidence row's writer from one descriptor that cites it, so a row holds one record.
+                        && units[owner].1.not_typed == units[index].1.not_typed
                 })
                 .expect("a unit owns its own text")
         })

@@ -4848,3 +4848,48 @@ fn a_replay_reports_the_evidence_row_its_descriptor_cites() {
         }
     }
 }
+
+/// A command's stored body and a message the user typed in the same words, published in one batch, cite two evidence rows: the reviewer reads an evidence row's writer from one descriptor that cites it, so one row for both would give the typed message the body's writer or the body the user's. Two typed messages of those words still share a row. Rejects a batch that shares evidence by class and text alone, in either order of the two.
+#[test]
+fn a_marked_body_and_an_equal_typed_message_cite_evidence_rows_of_their_own() {
+    const WORDS: &str = "Cut release branches from main every Tuesday.";
+    let unit = |id: &str, mark: Option<Value>| {
+        opencode_units(
+            &opencode_session(),
+            &opencode_user_marked(id, 100, &[(WORDS, mark)]),
+        )
+        .unwrap()
+        .remove(0)
+    };
+    for body_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let corpus = Corpus::open(dir.path());
+        corpus.seed();
+        let publisher = corpus.publisher();
+        let body = unit("msg_body", Some(json!("/release v2")));
+        let typed = [unit("msg_typed", None), unit("msg_typed_again", None)];
+        let units = if body_first {
+            vec![body, typed[0].clone(), typed[1].clone()]
+        } else {
+            vec![typed[0].clone(), typed[1].clone(), body]
+        };
+        let fresh = publish_screened(&publisher, &units, NOW, None).unwrap();
+        let cited: Vec<String> = fresh
+            .iter()
+            .map(|disposition| cited_evidence_id(&corpus, &published(disposition).object_id))
+            .collect();
+        let (body_row, typed_rows) = if body_first {
+            (&cited[0], &cited[1..])
+        } else {
+            (&cited[2], &cited[..2])
+        };
+        assert_eq!(
+            typed_rows[0], typed_rows[1],
+            "body first: {body_first}; two typed messages of equal text share a row"
+        );
+        assert_ne!(
+            body_row, &typed_rows[0],
+            "body first: {body_first}; the body's row is not the typed message's"
+        );
+    }
+}
