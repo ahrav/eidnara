@@ -111,6 +111,7 @@ pub enum Fault {
     KeepsRevision,
     SharedKey,
     StoresNoPair,
+    CorrectsToNoPair,
     RevisionOutOfBounds,
     LongKey,
     LongScope,
@@ -356,10 +357,11 @@ impl Provider for Stub {
                 if rekeys {
                     row.key = format!("{key}-rekeyed");
                 }
-                Ok(Some(Stored {
+                let stored = Stored {
                     key: row.key.clone(),
                     revision,
-                }))
+                };
+                Ok((!self.is(Fault::CorrectsToNoPair)).then_some(stored))
             }
             Statement::Retire { key, revision } => {
                 self.called("retire")?;

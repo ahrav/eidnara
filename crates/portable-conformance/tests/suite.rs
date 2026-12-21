@@ -213,6 +213,12 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
         MAX_REVISION + 1
     );
     let named = [
+        (Fault::StoresNoPair, PASSES, "under no key and revision"),
+        (
+            Fault::CorrectsToNoPair,
+            CHANGED,
+            "under no key and revision",
+        ),
         (Fault::Rekeys, CHANGED, "a correction keeps its key"),
         (
             Fault::ChangedOtherKey,
