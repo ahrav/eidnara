@@ -2671,8 +2671,8 @@ fn operation_identity(intent: &RedactedIntent) -> String {
 /// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
 /// refused commit. If the settling frame write fails, if the settling write stops at its own sync
 /// of the log's header before it writes any settling frame, or if the fence cannot be read, a
-/// process exit before the next successful sync may expose the refused commit on reopen; the store
-/// then replays the recovered receipt when the caller resends the operation. When a later sync
+/// process exit before a later commit's final log sync may expose the refused commit on reopen; the
+/// store then replays the recovered receipt when the caller resends the operation. When a later sync
 /// passes, whether the device holds a page whose write-back failed at the refused commit's sync
 /// stays unknown.
 fn settle_refusal(

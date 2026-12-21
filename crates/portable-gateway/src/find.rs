@@ -539,7 +539,8 @@ fn decoded<T: DeserializeOwned>(
 /// labeled mark where the lookup gave no caution, is left out with the gap `read_interrupted`. A first lookup or a
 /// read of the heads that the daemon fails or that outlasts the budget leaves out all of them, and a further lookup
 /// that does, or that a spent budget keeps unsent, leaves out the ids it would ask for, with `read_interrupted` or,
-/// where the budget ended, `deadline`; the first cause met stays. A call whose connection ends is [`Lost`].
+/// where the budget ended, `deadline`; the first cause met stays. A call whose connection ends, or whose answer, read
+/// while the budget lasts, refuses the route's root, is [`Lost`], and the whole Find answers `unavailable`.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,

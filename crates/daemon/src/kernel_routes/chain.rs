@@ -117,9 +117,10 @@ pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total, or the reply's entries passed its byte cap; the entry carries no
-    /// chain fact. A stop of the named id's forward walk or of its own
-    /// backward walk at the hop bound stands for good, since a chain only
-    /// grows; one of the head's backward walk can end when a later fold or
+    /// chain fact. A stop of the named id's forward walk at the hop bound
+    /// stands for good, since a chain only grows, and one of its own backward
+    /// walk stands while its forward walk stays inside the project; one of the
+    /// head's backward walk can end when a later fold or
     /// merge changes what stands behind the head the id leads to. The row
     /// total's and the byte cap's causes depend on the ids before it in the
     /// request. For an id asked alone, such a stop stands where the rows of its

@@ -900,7 +900,8 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
 }
 
 /// A retired head carries no caution, also where the redactor flags its id:
-/// the surface gives such an id no row, and the head's guard for a head that
+/// the route's read of the surface by the head's id names no id the redactor
+/// flags, and the head's guard for a head that
 /// is not live comes ahead of that read, where without it the head would read
 /// `disputed`. The flagged head is a copy of `s` once `s` is retired.
 #[test]
