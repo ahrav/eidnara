@@ -455,8 +455,7 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
     let (other, third) = (put("other", "s", "l"), put("third", "s", "l"));
     let read_only = bind("h", "[1]", r#""expect": {"bound": {}}"#)
         .replace(r#"["find", "read"]"#, r#"["read"]"#);
-    let derived = bind("h", "[1]", r#""expect": {"bound": {}}"#)
-        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let derived = derived_binding();
     let big = put("big", &"x".repeat(512 * 1024 + 1), "l");
     let long_lineage = put("big", "s", &"l".repeat(4097));
     // One byte over the bound: the field's value gains this many bytes in front of its one.
@@ -689,7 +688,7 @@ fn check_refuses_calls_whose_equal_answers_meet_conflicting_expectations() {
     let read = |name: &str, key: &str, expect: &str| {
         format!(r#", {{"read": {{{READ}, "key": {key}, "name": "{name}", "expect": {expect}}}}}"#)
     };
-    let other = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let other = OTHER;
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
     let (latest, unwritten) = (r#"{"latest": "kept"}"#, r#""unwritten""#);
     let content = r#"{"outcome": "content", "memory": "kept"}"#;
@@ -743,8 +742,7 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
         format!(r#", {{"read": {{{READ}, "key": {{"ahead": "kept"}}, "expect": {expect}}}}}"#)
     };
     let all = find("all", 5, r#"{"count": 3}"#);
-    const CLASH: &str = "another answer than the Find it is a prefix of";
-    let other = r#", {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let other = OTHER;
     let denied = r#"{"count": 0, "sources": [{"source": "memory", "outcome": "denied"}]}"#;
     let complete = r#"{"count": 3, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
     #[rustfmt::skip]
@@ -809,12 +807,11 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
         format!(r#", {{"read": {{{READ}, "key": {{"latest": "kept"}}, "expect": {expect}}}}}"#)
     };
     let far = r#", {"workspace": {"name": "b"}}, {"put": {"memory": "far", "workspace": "b", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
-    let lost = r#", {"store": "unavailable"}"#;
+    let lost = LOST;
     let unresolved = r#", {"workspace": {"name": "m", "directory": "d", "existing_project": true, "unresolved": true}}"#;
     let unreachable = bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#)
         .replace(r#""workspace": "a""#, r#""workspace": "m""#);
-    let both = bind("h", "[1]", r#""expect": {"bound": {}}"#)
-        .replace(r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let both = derived_binding();
     #[rustfmt::skip]
     let refused = [
         (format!("{far}{}", find(r#"{"includes": ["far"]}"#)), "another workspace than the binding's"),
@@ -1183,11 +1180,25 @@ fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() 
         on("h", 2, r#""expect": {"prefix_of": "all"}"#)
     );
     let chain = format!(
-        "{}{}{}",
+        "{}{}{}{}",
         on("h", 5, r#""name": "a", "expect": {}"#),
-        on("h", 3, r#""name": "b", "expect": {"prefix_of": "a"}"#),
-        on("g", 1, r#""expect": {"prefix_of": "b"}"#)
+        on("h", 4, r#""name": "b", "expect": {"prefix_of": "a"}"#),
+        on("h", 3, r#""name": "c", "expect": {"prefix_of": "b"}"#),
+        on("g", 1, r#""expect": {"prefix_of": "c"}"#)
     );
+    let complete =
+        r#""sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]"#;
+    let stated = |gateway: &str| {
+        format!(
+            "{}{}",
+            on(
+                "h",
+                5,
+                &format!(r#""name": "all", "expect": {{{complete}}}"#)
+            ),
+            on(gateway, 2, r#""expect": {"prefix_of": "all"}"#)
+        )
+    };
     let elsewhere = on("h", 5, r#""expect": {"count": 0}"#);
     let reads = |source: &str| {
         let first = read_on(
@@ -1247,6 +1258,11 @@ fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() 
         (with(read_needs, &allowed_first), Some(READ)),
         (with("", &equal), None),
         (with("", &chain), None),
+        (
+            with("", &stated("g")),
+            Some("a source the binding does not allow answers denied"),
+        ),
+        (with("", &stated("h")), None),
         (with("", &reads("elsewhere")), None),
         (with(needs, &offered), None),
     ]);

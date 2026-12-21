@@ -246,7 +246,7 @@ impl Stub {
 
     fn binding(&self, gateway: &str, handle: &str, operation: Operation) -> Option<&Binding> {
         self.gateways.get(gateway).filter(|binding| {
-            (binding.handle == handle || self.is(Fault::ServesClosed))
+            (binding.handle == handle)
                 && (binding.request.allows(operation) || self.is(Fault::IgnoresGrant))
                 && !self.is(Fault::DeniesGranted)
         })
