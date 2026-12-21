@@ -28,7 +28,7 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement,
 };
 use portable_contract::{
-    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, KEY_BYTES,
+    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, HANDLE_BYTES, KEY_BYTES,
     MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome,
     ReadRequest,
 };
@@ -445,6 +445,14 @@ fn failed(error: &ProviderError) -> Value {
     json!({"provider_error": error.0})
 }
 
+fn unechoed(answered: Option<&str>, sent: &str) -> Option<Value> {
+    (answered != Some(sent)).then(|| {
+        failed(&ProviderError(format!(
+            "the answer's request id is {answered:?}, not {sent:?}"
+        )))
+    })
+}
+
 impl<'a> Side<'a> {
     fn open(
         provider: &'a mut dyn Provider,
@@ -501,13 +509,17 @@ impl<'a> Side<'a> {
             .cloned()
     }
 
-    /// Seeds a put or a correction of `memory`, and answers whether its key stayed and its revision is new. A pair
-    /// out of the contract's bounds, or none, is a provider's error.
+    /// Seeds a put or a correction of `memory`. `key_kept` is true for the first pair of `memory` and for a pair
+    /// under that first pair's key, and `revision_new` is true for a revision `memory` has not held. The provider
+    /// must return a pair whose key length lies in `KEY_BYTES.0..=KEY_BYTES.1` and whose revision is at most
+    /// `MAX_REVISION`. Within the sequence, each key identifies only one memory. `stored` reports a provider error
+    /// for any violation.
     fn stored(&mut self, memory: &str, statement: &Statement) -> Value {
         match self.provider.seed(statement) {
             Ok(Some(stored))
                 if (KEY_BYTES.0..=KEY_BYTES.1).contains(&stored.key.len())
-                    && stored.revision <= MAX_REVISION =>
+                    && stored.revision <= MAX_REVISION
+                    && (self.names.get(&stored.key)).is_none_or(|named| named == memory) =>
             {
                 let pairs = self.pairs.entry(memory.to_owned()).or_default();
                 let kept = pairs.first().is_none_or(|first| first.key == stored.key);
@@ -517,7 +529,7 @@ impl<'a> Side<'a> {
                 json!({"stored": {"key_kept": kept, "revision_new": fresh}})
             }
             Ok(_) => failed(&ProviderError(
-                "a put or a correction stored no pair within the contract's bounds".into(),
+                "a put or a correction stored no pair within the contract's bounds and under its own key".into(),
             )),
             Err(error) => failed(&error),
         }
@@ -638,7 +650,9 @@ impl Side<'_> {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
         };
-        let echoed = answer.request_id == Some(request_id);
+        if let Some(error) = unechoed(answer.request_id.as_deref(), &request_id) {
+            return error;
+        }
         match answer.body {
             BindBody::Bound {
                 version,
@@ -646,12 +660,18 @@ impl Side<'_> {
                 capabilities,
                 scope,
             } => {
+                let (fewest, most) = HANDLE_BYTES;
+                if !(fewest..=most).contains(&handle.len()) {
+                    return failed(&ProviderError(format!(
+                        "the binding's handle holds {} bytes, outside HANDLE_BYTES, {fewest} to {most}",
+                        handle.len()
+                    )));
+                }
                 self.handles.insert(bind.gateway.clone(), handle);
-                json!({"echoed": echoed, "bound": {"version": version, "capabilities": capabilities,
-                    "scope": scope}})
+                json!({"bound": {"version": version, "capabilities": capabilities, "scope": scope}})
             }
             BindBody::Refused { refusal, versions } => {
-                json!({"echoed": echoed, "refused": refusal, "versions": versions})
+                json!({"refused": refusal, "versions": versions})
             }
         }
     }
@@ -675,9 +695,11 @@ impl Side<'_> {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
         };
-        let echoed = answer.request_id == Some(request_id);
+        if let Some(error) = unechoed(answer.request_id.as_deref(), &request_id) {
+            return error;
+        }
         match answer.body {
-            FindBody::Refused { refusal } => json!({"echoed": echoed, "refused": refusal}),
+            FindBody::Refused { refusal } => json!({"refused": refusal}),
             FindBody::Found { results, sources } => {
                 // Every query the generator draws holds a term, so an `unavailable` source read the lost store.
                 if sources
@@ -692,7 +714,7 @@ impl Side<'_> {
                             "version": self.version(&result.key, result.revision), "label": result.label})
                     })
                     .collect();
-                json!({"echoed": echoed, "results": results, "sources": sources})
+                json!({"results": results, "sources": sources})
             }
         }
     }
@@ -700,7 +722,13 @@ impl Side<'_> {
     fn read(&mut self, read: &ReadCall) -> Value {
         let latest = |memory: &String| self.latest(memory).expect("a stored memory");
         let (key, revision) = match &read.key {
-            KeyRef::Unwritten => (UNWRITTEN_KEY.to_owned(), 0),
+            KeyRef::Unwritten => {
+                let unwritten = std::iter::once(UNWRITTEN_KEY.to_owned())
+                    .chain((1..).map(|n| format!("{UNWRITTEN_KEY}-{n}")))
+                    .find(|key| !self.names.contains_key(key))
+                    .expect("a sequence holds finitely many keys");
+                (unwritten, 0)
+            }
             KeyRef::First(memory) => {
                 let first = &self.pairs[memory][0];
                 (first.key.clone(), first.revision)
@@ -711,7 +739,8 @@ impl Side<'_> {
             }
             KeyRef::Ahead(memory) => {
                 let Stored { key, revision } = latest(memory);
-                (key, revision + 1)
+                let ahead = (revision.checked_add(1)).filter(|&next| next <= MAX_REVISION);
+                (key, ahead.unwrap_or(MAX_REVISION - 1))
             }
         };
         let request_id = self.request_id();
@@ -731,9 +760,11 @@ impl Side<'_> {
             Ok(answer) => answer,
             Err(error) => return failed(&error),
         };
-        let echoed = answer.request_id == Some(request_id);
+        if let Some(error) = unechoed(answer.request_id.as_deref(), &request_id) {
+            return error;
+        }
         let outcome = match answer.body {
-            ReadBody::Refused { refusal } => return json!({"echoed": echoed, "refused": refusal}),
+            ReadBody::Refused { refusal } => return json!({"refused": refusal}),
             ReadBody::Answered(outcome) => outcome,
         };
         let answered = match outcome {
@@ -743,10 +774,10 @@ impl Side<'_> {
                 provenance,
             } => {
                 let version = self.version(&sent.request.key, at);
-                json!({"content": {"version": version, "text": content, "provenance": provenance}})
+                json!({"outcome": "content", "version": version, "text": content, "provenance": provenance})
             }
             ReadOutcome::Changed { key, revision: at } => {
-                json!({"changed": {"memory": self.memory(&key), "version": self.version(&key, at)}})
+                json!({"outcome": "changed", "memory": self.memory(&key), "version": self.version(&key, at)})
             }
             ReadOutcome::Unavailable => {
                 self.lost_on = Some(read.gateway.clone());
@@ -754,7 +785,7 @@ impl Side<'_> {
             }
             outcome => json!(outcome),
         };
-        json!({"echoed": echoed, "outcome": answered})
+        json!({"outcome": answered})
     }
 }
 

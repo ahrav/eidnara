@@ -562,13 +562,8 @@ fn refused(step: &Step, answer: &Value, word: &str) -> bool {
     matches!(step, Step::Bind(_)) && answer["refused"] == word
 }
 
-/// The outcome of a Read's answer: the contract's word, which the runner keeps as it stands for `missing`, `denied`
-/// and `unavailable`, or the one member of the object the runner writes for `content` and `changed`.
 fn read_outcome(answer: &Value) -> &str {
-    let outcome = &answer["outcome"];
-    (outcome["outcome"].as_str()).unwrap_or_else(|| {
-        (outcome.as_object().and_then(|o| o.keys().next())).map_or("", String::as_str)
-    })
+    answer["outcome"]["outcome"].as_str().unwrap_or("")
 }
 
 /// Whether a Find's answer holds a source report that `holds`.
