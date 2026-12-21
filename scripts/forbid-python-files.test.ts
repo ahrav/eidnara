@@ -164,6 +164,9 @@ test("exits 2 where git cannot read a blob it searches", () => {
 // A caller's tracing writes to stderr, where the search takes any word for a failed read.
 test("passes a tree with no Python under a caller's Git tracing", () => {
     expect(run({ env: { GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE2: "1" } }).status).toBe(0);
+    // The global configuration names a target of trace2 with no variable set.
+    writeFileSync(join(repo, "host"), "[trace2]\n\tnormalTarget = 1\n\teventTarget = 1\n\tperfTarget = 1\n");
+    expect(run({ env: { GIT_CONFIG_GLOBAL: join(repo, "host") } }).status).toBe(0);
 });
 
 // Under `submodule.recurse` the search enters a submodule's index, whose paths this index does not hold.
