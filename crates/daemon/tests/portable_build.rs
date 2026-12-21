@@ -758,13 +758,16 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// A launcher that records each command line, and for `start` its standard input, its data root and whether the
 /// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
 /// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
-/// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for a head and any other
+/// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
+/// revision 1, `ok2` for `o-2` at revision 2, and any other
 /// word for the standard error line `SAY_<word>` holds. A served gateway, by `GATEWAY`, reads one line and answers
 /// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
 /// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
-/// (`rebind`), binds and ends with status 0 (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
+/// (`rebind`), binds and ends with status 0, its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
 /// reads (`deaf`); or it binds and then answers one Find as cut short at its deadline and ends with status 1 at
-/// the next line (`partial`), answers one Find `unavailable` and ends with status 3 at the next line (`lost3`),
+/// the next line (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and ends with status 1 or 3 at the next line (`lost1`,
+/// `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`, status 1 behind a second answer; `alien`, status 1
+/// behind an answer to another request id),
 /// writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`). `SEARCH`
 /// has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds its
 /// standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -808,11 +811,15 @@ case "$1" in
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
       bound='{"request_id":"b","version":1,"handle":"h-1","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}'
-      [ "$GATEWAY" = quit ] && echo "$bound" && exit 0
+      [ "$GATEWAY" = quit ] && echo "$bound" && echo $$ > "$XDG_DATA_HOME/pid" && exit 0
       found() { echo "{\"request_id\":\"f\",\"results\":[],\"sources\":[{\"source\":\"memory\",$1}]}"; }
       case "$GATEWAY" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
-        lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit 3 ;;
+        cut) echo "$bound"; read -r line; found '"outcome":"partial","gap":"read_interrupted","freshness":"current"'; exit 1 ;;
+        lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
+        gone1|gone0) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
+        spill) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; exit 1 ;;
+        alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -829,6 +836,7 @@ case "$1" in
     fi
     answer=$(next SEED_ANSWERS sends)
     if [ "$answer" = ok ]; then echo '{"object_id":"o-1","revision":1}'; exit 0; fi
+    if [ "$answer" = ok2 ]; then echo '{"object_id":"o-2","revision":2}'; exit 0; fi
     printf 'eidnara-host gateway: seeding %s\n' "$(printenv "SAY_$answer")" >&2
     exit 1 ;;
 esac
@@ -868,6 +876,23 @@ impl Recorded {
         let calls =
             std::fs::read_to_string(self.scratch.path().join("data/calls")).unwrap_or_default();
         calls.lines().map(str::to_owned).collect()
+    }
+
+    /// Waits until the gateway whose process id the launcher wrote has exited and awaits its reaping.
+    fn exited(&self) {
+        let pid = self.scratch.path().join("data/pid");
+        for _ in 0..500 {
+            let stat = std::fs::read_to_string(&pid)
+                .and_then(|pid| std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())));
+            if stat.is_ok_and(|stat| {
+                stat.rsplit_once(')')
+                    .is_some_and(|(_, rest)| rest.starts_with(" Z"))
+            }) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the gateway did not exit within 5 s");
     }
 }
 
@@ -1077,7 +1102,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
 
     // A correction under a stale revision sends nothing and leaves the memory, which the right revision corrects.
     let recorded = Recorded::new();
-    let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok ok")]);
+    let mut provider = recorded.provider(&[("SEED_ANSWERS", "ok ok2")]);
     provider.open(None).expect("the launcher starts");
     provider.seed(&workspace).expect("the workspace is stated");
     provider.seed(&put).expect("the put");
@@ -1096,6 +1121,32 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         .filter(|call| call.starts_with("gateway"))
         .count();
     assert_eq!(seeds, 2, "the stale correction sent nothing");
+
+    // A head that names another write than the one sent fails the statement: a correction's must be a new object at
+    // the next revision, a retirement's the head it retired.
+    let retire = Statement::Retire {
+        key: "o-1".to_owned(),
+        revision: 1,
+    };
+    for (answers, statement, kept) in [
+        ("ok ok", correct(1), false),
+        ("ok ok2", retire.clone(), false),
+        ("ok ok", retire, true),
+    ] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[("SEED_ANSWERS", answers)]);
+        provider.open(None).expect("the launcher starts");
+        provider.seed(&workspace).expect("the workspace is stated");
+        provider.seed(&put).expect("the put");
+        let seeded = provider.seed(&statement);
+        assert_eq!(seeded.is_ok(), kept, "{answers}, {statement:?}: {seeded:?}");
+        if !kept {
+            assert!(
+                seeded.is_err_and(|error| error.0.contains("names another write")),
+                "{answers}"
+            );
+        }
+    }
 }
 
 /// A Bind of the workspace `ws` for Find under the request id `b`, which the recording launcher's gateways echo.
@@ -1152,6 +1203,9 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
+    // The failure is the Find's, and no later call's.
+    provider.open(None).expect("the next case opens");
+    provider.stop().expect("the provider stops");
 
     // A gateway that never reads its input, sent a line past the pipe's buffer, fails the Find in time too.
     let recorded = Recorded::new();
@@ -1324,12 +1378,13 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
     );
 }
 
-/// A gateway may end on its own only behind an answer that found its daemon lost, which it finds only while the
-/// provider holds the daemon down, and then with status 1. One that ends with status 1 behind a Find cut short at
-/// its deadline fails the next call while the daemon is up, where that call read as `unavailable` before, and
-/// answers `unavailable` in the outage; one that ends with a crash status behind an `unavailable` answer fails
-/// the next call in the outage too. A line a gateway writes with no request pending fails the next call where it
-/// is queued already, and the close where it comes at the end of the gateway's input.
+/// A gateway may end on its own only behind an answer to the line sent that found its daemon lost, which it finds
+/// only while the provider holds the daemon down, and then with status 1, before it is sent the next line and with no
+/// line behind that answer; the next Find then reads as `unavailable`. Every other end fails the call that meets it
+/// (a Find cut short, a gateway that reads the next line and ends unanswered, a crash status, status 0, a line
+/// behind the loss answer, or the daemon up), and that call's failure is not met again at the next open or stop. A
+/// line a gateway writes with no request pending fails the next call where it is queued already, and the close
+/// where it comes at the end of the gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     let find = || {
@@ -1353,8 +1408,15 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     };
     for (gateway, down, failure) in [
         ("partial", false, Some("ended before it answered")),
-        ("partial", true, None),
-        ("lost3", true, Some("status: 3")),
+        ("partial", true, Some("ended before it answered")),
+        ("cut", true, Some("ended before it answered")),
+        ("lost1", true, Some("ended before it answered")),
+        ("lost3", true, Some("ended before it answered")),
+        ("gone1", true, None),
+        ("gone1", false, Some("ended before it answered")),
+        ("spill", true, Some("no request asked for")),
+        ("alien", true, Some("ended before it answered")),
+        ("gone0", true, Some("status: 0")),
     ] {
         let (_recorded, mut provider) = bound(gateway);
         if down {
@@ -1377,6 +1439,43 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             ),
         }
     }
+    // A gateway that ended with status 0 behind its loss answer fails the Bind that would replace it.
+    let (recorded, mut provider) = bound("gone0");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    provider.find("g", &find()).expect("the gateway answers");
+    let rebound = provider.bind("g", &sent(bind_ws()));
+    assert!(
+        rebound
+            .as_ref()
+            .is_err_and(|error| error.0.contains("status: 0")),
+        "{rebound:?}"
+    );
+    let gateways = (recorded.calls().iter())
+        .filter(|call| *call == "gateway")
+        .count();
+    assert_eq!(gateways, 1, "no gateway replaces it");
+    provider.open(None).expect("the next case opens");
+    provider.stop().expect("the provider stops");
+    // One that ended with status 0 behind its Bind, with its input open, fails its close.
+    let (recorded, mut provider) = bound("quit");
+    recorded.exited();
+    let closed = provider.close("g");
+    assert!(
+        closed
+            .as_ref()
+            .is_err_and(|error| error.0.contains("ended on its own")),
+        "{closed:?}"
+    );
+    let (recorded, mut provider) = bound("quit");
+    recorded.exited();
+    let left = provider.open(None);
+    assert!(
+        left.as_ref()
+            .is_err_and(|error| error.0.contains("ended on its own")),
+        "{left:?}"
+    );
     for (gateway, call) in [("surplus", "find"), ("late", "close")] {
         let (_recorded, mut provider) = bound(gateway);
         let failed = if call == "find" {

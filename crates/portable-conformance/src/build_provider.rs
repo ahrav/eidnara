@@ -31,8 +31,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Request, SourceReport, decode_answer,
+    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request, SourceReport, decode_answer,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -102,7 +102,7 @@ struct Kept {
     memory: Memory,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Written {
     object_id: String,
@@ -472,8 +472,8 @@ impl BuildProvider {
     }
 
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
-    /// and waits at most `wait`: `None` where the output ended behind an answer the gateway may end behind
-    /// ([`Gateway::may_end`]) and the gateway exited with a lost daemon's status 1 within that wait.
+    /// and waits at most `wait`, as [`Gateway::answer`] says. A failure is the call's, so the gateway leaves the
+    /// case's set and its end is judged no second time.
     fn call(
         &mut self,
         name: &str,
@@ -481,7 +481,6 @@ impl BuildProvider {
         line: &[u8],
         wait: Duration,
     ) -> Result<Option<Vec<u8>>, ProviderError> {
-        let deadline = Instant::now() + wait;
         let restart = match self.store.gateways.get_mut(name) {
             None => true,
             Some(gateway) => restart_ended && matches!(gateway.child.try_wait(), Ok(Some(_))),
@@ -502,14 +501,11 @@ impl BuildProvider {
             self.store.gateways.insert(name.to_owned(), gateway);
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
-        let answer = gateway.exchange(line, wait)?;
-        if answer.is_none() && !gateway.may_end {
-            return Err(error("the gateway's output ended before it answered"));
+        let answer = gateway.answer(line, wait);
+        if answer.is_err() {
+            self.store.gateways.remove(name);
         }
-        if answer.is_none() {
-            gateway.lost(deadline)?;
-        }
-        Ok(answer)
+        answer
     }
 
     fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
@@ -525,6 +521,14 @@ impl BuildProvider {
 
 fn retryable(word: &str) -> bool {
     serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
+}
+
+/// A head the seeding mode printed for another write than the one sent leaves that write's outcome unknown.
+fn receipt(head: Written, sent: impl FnOnce(&Written) -> bool) -> Result<Written, ProviderError> {
+    let names = sent(&head);
+    (names.then_some(head)).ok_or_else(|| {
+        error("the seeding mode's head names another write, so the write's outcome is unknown")
+    })
 }
 
 fn arguments(mut text: &str) -> Vec<&str> {
@@ -599,7 +603,7 @@ impl Provider for BuildProvider {
                 let put =
                     json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
                 let kept = Kept {
-                    head: self.seeded(workspace, put)?,
+                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
                     workspace: workspace.clone(),
                     memory: memory.clone(),
                 };
@@ -616,13 +620,18 @@ impl Provider for BuildProvider {
                 kept.memory.content.rationale.clone_from(rationale);
                 let correct =
                     json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
-                kept.head = self.seeded(&kept.workspace, correct)?;
+                let head = self.seeded(&kept.workspace, correct)?;
+                kept.head = receipt(head, |head| {
+                    head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
+                })?;
                 (key.clone(), kept)
             }
             Statement::Retire { key, revision } => {
                 let kept = self.take(key, *revision)?;
                 let retire = json!({"retire": {"memory": kept.head}});
-                self.seeded(&kept.workspace, retire)?;
+                receipt(self.seeded(&kept.workspace, retire)?, |head| {
+                    *head == kept.head
+                })?;
                 return Ok(None);
             }
         };
@@ -686,11 +695,11 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
             let answer: FindAnswer = decoded(&answered)?;
-            // A gateway finds its daemon lost only while the provider holds the daemon down.
+            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line.
             let lost = !self.ready
+                && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
-                if sources.iter().any(|report| matches!(report.coverage, Coverage::Unavailable
-                    | Coverage::Partial { gap: Gap::Deadline | Gap::ReadInterrupted, .. })));
+                if sources.iter().any(|report| report.coverage == Coverage::Unavailable));
             self.store
                 .gateways
                 .get_mut(gateway)
@@ -720,8 +729,9 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
             let answer: ReadAnswer = decoded(&answered)?;
-            let lost =
-                !self.ready && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+            let lost = !self.ready
+                && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
+                && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
             self.store
                 .gateways
                 .get_mut(gateway)
@@ -758,9 +768,8 @@ struct Gateway {
     lines: Option<SyncSender<Vec<u8>>>,
     /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
     answers: Receiver<Option<Vec<u8>>>,
-    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read or a Find cut short
-    /// while the provider holds its daemon down, behind which the gateway may end with status 1; `bound` that its
-    /// Bind was accepted.
+    /// `may_end` that the last answer found the daemon lost, an unavailable source or Read while the provider holds
+    /// its daemon down, behind which the gateway may end with status 1; `bound` that its Bind was accepted.
     may_end: bool,
     bound: bool,
 }
@@ -838,21 +847,43 @@ impl Gateway {
         Err(error(failure))
     }
 
-    /// Reaps a gateway whose output ended by `deadline`, which must have exited with status 1, a lost daemon's.
-    fn lost(&mut self, deadline: Instant) -> Result<(), ProviderError> {
-        let status = wait_for(
-            &mut self.child,
-            deadline.saturating_duration_since(Instant::now()),
-        )?;
-        match status.code() {
-            Some(1) => Ok(()),
-            _ => Err(error(format!("the gateway ended with {status}"))),
+    /// Answers `line` within `wait`: `None` where the gateway ended with a lost daemon's status 1 behind an answer it
+    /// may end behind ([`Gateway::may_end`]) before it was sent the line. One still running at half the wait is sent
+    /// the line and must answer it.
+    fn answer(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
+        let mut left = wait;
+        if std::mem::take(&mut self.may_end) {
+            let began = Instant::now();
+            if let Some(status) = exited(&mut self.child, wait / 2)? {
+                self.may_end = status.code() == Some(1);
+                if !self.may_end {
+                    return Err(error(format!("the gateway ended with {status}")));
+                }
+                // Its output must end behind the loss answer, with no line written after it.
+                return match (self.answers).recv_timeout(wait.saturating_sub(began.elapsed())) {
+                    Err(RecvTimeoutError::Disconnected) => Ok(None),
+                    Ok(_) => Err(error("the gateway wrote a line no request asked for")),
+                    Err(RecvTimeoutError::Timeout) => {
+                        Err(error("the gateway's output stayed open"))
+                    }
+                };
+            }
+            left = left.saturating_sub(began.elapsed());
         }
+        let answer = self.exchange(line, left)?;
+        answer
+            .map(Some)
+            .ok_or_else(|| error("the gateway's output ended before it answered"))
     }
 
     /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `may_end` is set, and
     /// then the end of its output within [`CLOSE_WAIT`] with no line behind the last answer.
     fn close(mut self) -> Result<(), ProviderError> {
+        // One that exited with its input open ended on its own, which only a lost daemon's status 1 may do.
+        let early = self.child.try_wait().ok().flatten();
+        if let Some(status) = early.filter(|status| !(status.code() == Some(1) && self.may_end)) {
+            return Err(error(format!("the gateway ended on its own with {status}")));
+        }
         self.lines = None;
         let surplus = || error("the gateway wrote a line no request asked for");
         // A line queued already was written with no request pending; the gateway's drop ends it.
@@ -889,20 +920,23 @@ fn spawn(work: impl FnOnce() + Send + 'static) -> Result<(), ProviderError> {
     spawned.map(drop).map_err(|cause| failed("a thread", cause))
 }
 
-fn wait_for(child: &mut Child, wait: Duration) -> Result<ExitStatus, ProviderError> {
+/// Polls `child` for its exit for at most `wait`, and leaves it running past that.
+fn exited(child: &mut Child, wait: Duration) -> Result<Option<ExitStatus>, ProviderError> {
     let deadline = Instant::now() + wait;
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(error(format!("a child ran past {} s", wait.as_secs())));
-            }
-            Err(cause) => return Err(failed("a child's status", cause)),
+            polled => return polled.map_err(|cause| failed("a child's status", cause)),
         }
     }
+}
+
+fn wait_for(child: &mut Child, wait: Duration) -> Result<ExitStatus, ProviderError> {
+    exited(child, wait)?.ok_or_else(|| {
+        let _ = child.kill();
+        let _ = child.wait();
+        error(format!("a child ran past {} s", wait.as_secs()))
+    })
 }
 
 /// `finish` waits up to [`COMMAND_WAIT`] for the child, then up to [`CLOSE_WAIT`] for both streams on detached
