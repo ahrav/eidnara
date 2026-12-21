@@ -28,7 +28,8 @@
 //! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
 //! behind a launcher of [`BuildProvider`]. Its limits, in its documentation: Unix hosts (`sh`, `cat`, `mkfifo`,
 //! `kill`); the lines the contract's decoding refuses are the program's own, so they reach no provider; nothing
-//! checks the request id it uses inside; the wait for its gateway command is bounded; and in a gateway's place the
+//! checks the request id it uses inside, or the lines it writes to its gateway, which [`ThroughClient`] lists for a
+//! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
 //! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
 //! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
 //! deadline from relay hand-off, including the full duration of the wrapped provider's call.

@@ -20,7 +20,10 @@
 //!   is ended with `kill`. A far end that waits in a pipe's open is released by an open of that pipe for reading
 //!   and writing at once, which Linux defines and POSIX leaves open.
 //! - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
-//!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside.
+//!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
+//!   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
+//!   refuses, or writes a line more than its step asks, passes here. [`ThroughClient`](crate::ThroughClient) lists
+//!   such lines of a client it holds.
 //! - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
 //!   its hand-off to the relay, and the wrapped provider's whole call runs inside that deadline.
 //! - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
