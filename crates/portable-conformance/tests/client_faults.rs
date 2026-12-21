@@ -20,6 +20,16 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted
         Fault::BindNamesAFixedHostSession,
     ];
     assert_eq!(uncaught, expected, "the faults no case catches");
+    // The case with values out of range is one that catches a client that reads a Read's refusal as unavailable.
+    let catching = faulty::caught_by(
+        &at_interface,
+        &reports,
+        Fault::ReadReadsARefusalAsUnavailable,
+    );
+    assert!(
+        catching.contains(&faulty::case_name("out-of-range.json")),
+        "{catching:?}"
+    );
     // The suite's own word passes the run under one more, which the comparison alone catches: a client that drops
     // Bind's capabilities leaves every case that needs one not served, and a case not served passes the run.
     let expected = [

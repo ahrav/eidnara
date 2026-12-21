@@ -25,14 +25,11 @@
 //! results differ; a client is asked for both runs, on the scripted provider and on a real build.
 //!
 //! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
-//! both sides as the example `client_filter` does: it writes each step's line to the program and reads one answer
-//! line, and the program's gateway command is a relay over named pipes whose far end the wrapped provider serves.
-//! The same program stands in a gateway's place on a real build, behind a launcher of [`BuildProvider`] that runs
-//! the gateway behind it. The form is for Unix hosts (`sh`, `cat`, `mkfifo`); the program answers the lines the
-//! contract's decoding refuses itself, so they reach no provider; nothing checks the request id it uses on its
-//! gateway command; the wait for it to start that command is bounded; and in a gateway's place the report's build
-//! identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input and 1
-//! behind a lost daemon.
+//! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
+//! behind a launcher of [`BuildProvider`]. Its limits, in its documentation: Unix hosts (`sh`, `cat`, `mkfifo`);
+//! the lines the contract's decoding refuses are the program's own; nothing checks the request id it uses inside;
+//! the wait for its gateway command is bounded; and in a gateway's place the build identity is the launcher's
+//! digest, and the program ends as a gateway ends, with 0 at the end of its input and 1 behind a lost daemon.
 
 #![forbid(unsafe_code)]
 

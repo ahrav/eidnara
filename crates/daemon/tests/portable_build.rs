@@ -1860,6 +1860,16 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
         Fault::FindReadsStaleAsCurrent,
     ];
     assert_eq!(uncaught, expected, "the faults no case catches");
+    // The case with values out of range is one that catches a client that reads a Read's refusal as unavailable.
+    let catching = faulty::caught_by(
+        &at_interface,
+        &reports,
+        Fault::ReadReadsARefusalAsUnavailable,
+    );
+    assert!(
+        catching.contains(&faulty::case_name("out-of-range.json")),
+        "{catching:?}"
+    );
     // The suite's own word passes the run under one more, which the comparison alone catches.
     let expected = [
         Fault::BindAllowsItsFirstSourceAlone,
@@ -1881,8 +1891,8 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
 /// out of range are refused by the filter itself; and of the 266 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
-/// with 1 as a gateway behind a lost daemon does, which the provider's check of the exit holds. The report's build
-/// identity is the launcher's digest.
+/// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
+/// check holds. The report's build identity is the launcher's digest.
 #[test]
 fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place()
 {
@@ -1897,9 +1907,18 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
         build.scratch.path().join("launcher"),
         build.scratch.path().join("filter.log"),
     );
+    let filter = example("client_filter");
     let script = format!(
-        "#!/bin/sh\nif [ \"$1\" = gateway ]; then\n  for argument in \"$@\"; do\n    [ \"$argument\" = --seed ] && exec '{BIN}' \"$@\"\n  done\n  exec '{}' '{BIN}' \"$@\"\nfi\nexec '{BIN}' \"$@\"\n",
-        example("client_filter").display()
+        r#"#!/bin/sh
+if [ "$1" = gateway ]; then
+  for argument in "$@"; do
+    [ "$argument" = --seed ] && exec '{BIN}' "$@"
+  done
+  exec '{filter}' '{BIN}' "$@"
+fi
+exec '{BIN}' "$@"
+"#,
+        filter = filter.display()
     );
     std::fs::write(&launcher, &script).expect("the launcher");
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
