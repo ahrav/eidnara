@@ -372,3 +372,43 @@ impl Automaton {
         found
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{AUTOMATON_TERMS, MOST_TABLE_ENTRIES, TermMatcher, matched_terms, query_terms};
+
+    /// `count` distinct terms of `bytes` bytes each over the digits and `q`: twelve columns with the one of every
+    /// other byte, so a row of sixteen.
+    fn query_of(count: usize, bytes: usize) -> String {
+        let terms: Vec<String> = (0..count)
+            .map(|number| format!("{number:03}{}", "q".repeat(bytes - 3)))
+            .collect();
+        terms.join(" ")
+    }
+
+    /// Which way a matcher counts shows in no count, so this test reads it from the matcher: a matcher that never
+    /// built its automaton, or built one past the table's bound, would pass every test of its counts.
+    #[test]
+    fn a_matcher_builds_its_automaton_from_the_switch_up_and_within_the_table_bound() {
+        let below = TermMatcher::new(&query_of(AUTOMATON_TERMS - 1, 4));
+        assert!(below.automaton.is_none());
+        assert!(
+            TermMatcher::new(&query_of(AUTOMATON_TERMS, 4))
+                .automaton
+                .is_some()
+        );
+
+        // The bound is held against the start and a state for every byte of the terms, in rows of sixteen.
+        let term_bytes = MOST_TABLE_ENTRIES / 16 / AUTOMATON_TERMS;
+        let within = TermMatcher::new(&query_of(AUTOMATON_TERMS, term_bytes - 1));
+        assert!(within.automaton.is_some());
+        let query = query_of(AUTOMATON_TERMS, term_bytes);
+        let past = TermMatcher::new(&query);
+        assert!(past.automaton.is_none());
+        let terms = query_terms(&query);
+        let text = format!("{} and {}", terms[0], &terms[1][1..]);
+        assert_eq!(matched_terms(&terms, &text), 1);
+        assert_eq!(past.matched(&text), 1);
+        assert_eq!(past.len(), AUTOMATON_TERMS);
+    }
+}

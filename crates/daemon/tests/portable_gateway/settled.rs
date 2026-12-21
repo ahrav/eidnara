@@ -7,7 +7,6 @@
 //! depend on how the gateway pages its scan.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -28,7 +27,6 @@ const SNAPSHOT: u64 = 1_000;
 const WORDS: [&str; 6] = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 
 /// A row of a generated surface: what the double serves of it and what the reference ranks.
-#[derive(Clone)]
 struct Entry {
     seq: u64,
     id: String,
@@ -76,16 +74,16 @@ impl Entry {
     }
 }
 
-/// A surface in serving order, served in pages of `page_rows` rows.
-struct Surface {
-    entries: Vec<Entry>,
+/// A surface in serving order, served in pages of `page_rows` rows, and the count of the scan's pages it served.
+struct Surface<'a> {
+    entries: &'a [Entry],
     page_rows: usize,
-    pages: Arc<AtomicUsize>,
+    pages: &'a AtomicUsize,
 }
 
-impl Surface {
-    fn page(&self, rows: &[Entry], truncated: bool) -> Vec<u8> {
-        let rows: Vec<Value> = rows.iter().map(Entry::row).collect();
+impl Surface<'_> {
+    fn page<'e>(rows: impl Iterator<Item = &'e Entry>, truncated: bool) -> Vec<u8> {
+        let rows: Vec<Value> = rows.map(Entry::row).collect();
         let page = json!({
             "known_as_of": SNAPSHOT,
             "rows": rows,
@@ -105,7 +103,7 @@ impl Surface {
             at.expect("the cursor names a served row") + 1
         });
         let end = self.entries.len().min(start + self.page_rows);
-        self.page(&self.entries[start..end], end < self.entries.len())
+        Self::page(self.entries[start..end].iter(), end < self.entries.len())
     }
 
     /// The keys the reference ranking of `rows` gives for `query` at `limit`, as Find's results.
@@ -130,7 +128,7 @@ impl Surface {
     }
 }
 
-impl Daemon for Surface {
+impl Daemon for Surface<'_> {
     type Route = ();
 
     async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
@@ -147,19 +145,11 @@ impl Daemon for Surface {
             Rows::Tip => self.after(None),
             Rows::Next(next) => self.after(Some(next)),
             Rows::Objects { ids, .. } => {
-                let heads: Vec<Value> = self
-                    .entries
-                    .iter()
-                    .filter(|entry| ids.contains(&entry.id.as_str()))
-                    .map(Entry::row)
-                    .collect();
-                let page = json!({
-                    "known_as_of": SNAPSHOT,
-                    "rows": heads,
-                    "state": {"kind": "available"},
-                    "truncated": false,
-                });
-                serde_json::to_vec(&page).unwrap()
+                let heads = self.entries.iter();
+                Self::page(
+                    heads.filter(|entry| ids.contains(&entry.id.as_str())),
+                    false,
+                )
             }
         })
     }
@@ -258,13 +248,17 @@ async fn scan(
     query: &str,
     limit: usize,
 ) -> (Value, usize) {
-    let pages = Arc::new(AtomicUsize::new(0));
+    let pages = AtomicUsize::new(0);
     let surface = Surface {
-        entries: entries.to_vec(),
+        entries,
         page_rows,
-        pages: Arc::clone(&pages),
+        pages: &pages,
     };
-    let mut gateway = Gateway::with_daemon(config.clone(), surface).with_scan_bound(scan_bound);
+    // The clock stands at the instant of the receipt, so no Find here meets its deadline.
+    let at = Instant::now();
+    let mut gateway = Gateway::with_daemon(config.clone(), surface)
+        .with_scan_bound(scan_bound)
+        .with_clock(move || at);
     let bound = gateway
         .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
         .await;
@@ -278,7 +272,7 @@ async fn scan(
         candidates: None,
     };
     let received = Received {
-        at: Instant::now(),
+        at,
         unix_ms: NOW_MS,
     };
     let answer: FindAnswer = gateway.find(&request, received).await;
@@ -296,12 +290,55 @@ fn answer(results: Vec<Value>, outcome: &str, gap: Option<&str>) -> Value {
     json!({"request_id": "f-1", "results": results, "sources": [report]})
 }
 
-/// FD3, S4: over 1,000 generated surfaces the scan answers `complete` with the reference ranking of every live
-/// memory of the surface, and reads every page where fewer live memories than the limit hold every term. Under a
-/// scan bound it answers either the same, `complete`, or `scan_bound` with the reference ranking of the rows inside
-/// the bound, and the second only where memories lie past the bound. The cases reach a stop ahead of the last
-/// page, a `complete` answer where memories lie past the bound, a bound that cuts the answer, and an expired row
-/// that would have been a result.
+/// The pages a scan of `entries` reads and whether it then vouches for its rows, worked from the stop rule and the
+/// surface alone. Among rows that hold every word the serving order is the rank order, so the `limit` such rows a
+/// scan holds are the first `limit` it ranked, and the last of them is of the oldest commit. The scan stops behind
+/// the first page whose last row is of an older commit than that one, and at the first memory past its bound, where
+/// it vouches only if that memory is of an older commit.
+fn expected_scan(
+    entries: &[Entry],
+    page_rows: usize,
+    scan_bound: usize,
+    words: &[&str],
+    limit: usize,
+) -> (usize, bool) {
+    let mut held = Vec::new();
+    let mut memories = 0;
+    let mut pages = 0;
+    for page in entries.chunks(page_rows) {
+        pages += 1;
+        let mut past_bound = None;
+        for entry in page.iter().filter(|entry| entry.memory()) {
+            if memories == scan_bound {
+                past_bound = Some(entry.seq);
+                break;
+            }
+            memories += 1;
+            let holds_every_word = words.iter().all(|word| entry.words.contains(word));
+            if entry.live() && holds_every_word && held.len() < limit {
+                held.push(entry.seq);
+            }
+        }
+        let unranked_from = past_bound.or(page.last().map(|entry| entry.seq));
+        let oldest_held = held.get(limit - 1);
+        if oldest_held.is_some_and(|oldest| unranked_from.is_some_and(|commit| *oldest > commit)) {
+            return (pages, true);
+        }
+        if past_bound.is_some() {
+            return (pages, false);
+        }
+    }
+    // A surface with no row is one page with no row.
+    (pages.max(1), true)
+}
+
+/// FD3, S4, with the stop rule this follow of #1344 gives the scan: over 1,000 generated surfaces the scan answers
+/// `complete` with the reference ranking of every live memory of the surface, after exactly the pages the rule
+/// names, which are all of them where fewer live memories than the limit hold every term. Under a scan bound it
+/// reads the pages the rule names and answers `complete` with the same results where the rule vouches at the bound,
+/// and `scan_bound` with the reference ranking of the rows inside the bound where it does not. The cases reach a
+/// stop on the first page and one behind it and ahead of the last, a `complete` answer where memories lie past the
+/// bound, a bound that cuts the answer, and an expired row that would have been a result.
 #[tokio::test]
 async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers() {
     let scratch = tempfile::tempdir().unwrap();
@@ -309,8 +346,8 @@ async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers(
         .with_home(None)
         .with_reserved_probe(scratch.path().join("no-reserved-path"));
     let mut rng = Lcg(0x5eed);
-    let (mut stopped_early, mut complete_past_the_bound) = (0, 0);
-    let (mut cut_by_the_bound, mut expiry_decides) = (0, 0);
+    let (mut stopped_on_the_first, mut stopped_behind_the_first) = (0, 0);
+    let (mut complete_past_the_bound, mut cut_by_the_bound, mut expiry_decides) = (0, 0, 0);
     for case in 0..1_000 {
         let entries = generated(&mut rng);
         let page_rows = 1 + rng.below(48);
@@ -325,6 +362,8 @@ async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers(
         let (found, pages) = scan(&config, &entries, page_rows, usize::MAX, &query, limit).await;
         assert_eq!(found, answer(whole.clone(), "complete", None), "{context}");
         let all_pages = entries.len().div_ceil(page_rows).max(1);
+        let (expected_pages, _) = expected_scan(&entries, page_rows, usize::MAX, &words, limit);
+        assert_eq!(pages, expected_pages, "{context}");
         let hold_every_term = live
             .iter()
             .filter(|entry| words.iter().all(|word| entry.words.contains(word)))
@@ -332,8 +371,8 @@ async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers(
         if hold_every_term < limit {
             assert_eq!(pages, all_pages, "{context}");
         }
-        assert!(pages <= all_pages, "{context}");
-        stopped_early += usize::from(pages < all_pages);
+        stopped_on_the_first += usize::from(pages == 1 && all_pages > 1);
+        stopped_behind_the_first += usize::from(1 < pages && pages < all_pages);
 
         let memories = entries.iter().filter(|entry| entry.memory()).count();
         let inside = entries
@@ -344,8 +383,11 @@ async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers(
             })
             .filter(|entry| entry.live())
             .collect::<Vec<_>>();
-        let (found, _) = scan(&config, &entries, page_rows, scan_bound, &query, limit).await;
-        if found["sources"][0]["outcome"] == "complete" {
+        let (found, pages) = scan(&config, &entries, page_rows, scan_bound, &query, limit).await;
+        let (expected_pages, vouches) =
+            expected_scan(&entries, page_rows, scan_bound, &words, limit);
+        assert_eq!(pages, expected_pages, "{context}, bound {scan_bound}");
+        if vouches {
             assert_eq!(found, answer(whole.clone(), "complete", None), "{context}");
             complete_past_the_bound += usize::from(memories > scan_bound);
         } else {
@@ -362,7 +404,14 @@ async fn a_settled_scan_answers_what_the_reference_ranking_of_every_row_answers(
         let unexpired: Vec<&Entry> = entries.iter().filter(|entry| entry.memory()).collect();
         expiry_decides += usize::from(Surface::ranked(&unexpired, &query, limit) != whole);
     }
-    assert!(stopped_early > 0, "no case stopped early");
+    assert!(
+        stopped_on_the_first > 0,
+        "no case stopped on its first page"
+    );
+    assert!(
+        stopped_behind_the_first > 0,
+        "no case stopped behind its first page"
+    );
     assert!(
         complete_past_the_bound > 0,
         "no case settled past the bound"

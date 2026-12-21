@@ -690,12 +690,12 @@ async fn a_gateway_given_no_bound_scans_131072_rows() {
 
 /// S4, FD3: the bound counts the rows of the binding's memory in serving order, and the first such row past it ends
 /// the scan with `scan_bound` where the scan cannot vouch for its rows: where they are fewer than `limit` rows that
-/// each hold every term, and where the row past the bound is of the commit of such a row. Where the scan holds
-/// `limit` rows that each hold every term and the row past the bound is of an older commit, no unranked row can
-/// change them, and the answer is `complete`. A scan whose rows of the memory all fall within the bound is
-/// `complete`.
+/// each hold every term, and where the row past the bound is of the commit of such a row. By the stop rule that the
+/// follow of #1344 gives the scan, where it holds `limit` rows that each hold every term and the row past the bound
+/// is of an older commit, no unranked row can change them, and the answer is `complete`. A scan whose rows of the
+/// memory all fall within the bound is `complete`.
 #[tokio::test]
-async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
+async fn a_scan_stopped_by_its_bound_is_partial_unless_its_rows_are_settled() {
     let first = || {
         read(
             0,
@@ -866,8 +866,9 @@ async fn a_scan_stopped_by_its_bound_is_partial_with_scan_bound() {
     );
 }
 
-/// FD1, FD3: a scan reads no further page once the rows it holds are settled: `limit` rows that each hold every
-/// term, with the page's last row of an older commit than each of them. The answer is then `complete`, also where
+/// FD1, FD3, with the stop rule that the follow of #1344 gives the scan: a scan reads no further page once the rows
+/// it holds are settled, `limit` rows that each hold every term, with the page's last row of an older commit than
+/// each of them. The answer is then `complete`, also where
 /// the next page lies past the scan bound. The script orders each page a scan must read, so a scan that stops where
 /// the rule does not hold fails its case: with fewer rows that hold every term than the limit, though `limit` rows
 /// hold some term; with the page ended inside a held row's commit; with an expired row, or a row whose revision is
@@ -934,6 +935,31 @@ async fn a_scan_whose_rows_are_settled_reads_no_further_page() {
         assert_eq!(found, answer(results, complete()), "{case}");
         assert_eq!(fixture.calls().len(), 5, "two pages read: {case}");
     }
+
+    // A query of 33 terms, which the scan counts in one pass over a row: a newer row that holds 32 of them does not
+    // settle a scan at limit 1, and the older row that holds all 33 does, behind the second page.
+    let terms: Vec<String> = (0..33).map(|number| format!("t{number:02}")).collect();
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.script(vec![
+        read(
+            0,
+            page(
+                vec![memory(9, "m-9", &terms[..32].join(" ")), other(8)],
+                true,
+            ),
+        ),
+        read(
+            0,
+            page(vec![memory(7, "m-7", &terms.join(" ")), other(6)], true),
+        ),
+        lookup(0, &["m-7"]),
+        heads(0, &["m-7"]),
+    ]);
+    let found = fixture
+        .find(&find_request(&handle, &terms.join(" "), 1, 1000))
+        .await;
+    assert_eq!(found, answer(vec![result("m-7")], complete()));
+    assert_eq!(fixture.calls().len(), 5, "two pages read and no third");
 }
 
 /// PC5, FD3: one budget runs from the receive instant. A later page that outlasts what is left, and a chain

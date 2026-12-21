@@ -788,8 +788,9 @@ impl Stage {
 /// FD1, FD3, PC4: what is written while a Find runs does not reach its answer. A memory written between two pages,
 /// which would rank first, is not returned, and the answer is `complete`, since the later page reads the first
 /// page's state; a memory written between two reads of the heads leaves every result in its place, since the later
-/// read is pinned to the first one's state. A Find whose first page settles its rows, `limit` rows that each hold
-/// every term with the page ended in an older commit, sends no second page and is `complete`. A later page that the
+/// read is pinned to the first one's state. By the stop rule that the follow of #1344 gives the scan, a Find whose
+/// first page settles its rows, `limit` rows that each hold every term with the page ended in an older commit,
+/// sends no second page and is `complete`. A later page that the
 /// internal client fails while the connection stands answers the first page's results with `read_interrupted`, and
 /// a daemon that ends between two pages answers `unavailable`.
 #[tokio::test]

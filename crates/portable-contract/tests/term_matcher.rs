@@ -195,6 +195,7 @@ fn the_longest_query_of_the_contract_counts_as_the_reference_counts() {
     let matcher = TermMatcher::new(&query);
     let terms = query_terms(&query);
     assert_eq!(terms.len(), 1365);
+    assert_eq!(matcher.len(), 1365);
     let mut sequence = Sequence(0x2545_F491_4F6C_DD1D);
     let pieces: Vec<String> = ('a'..='z')
         .chain('A'..='Z')
@@ -228,6 +229,7 @@ fn a_query_of_more_terms_than_the_contract_admits_counts_as_the_reference_counts
     let matcher = TermMatcher::new(&query);
     let terms = query_terms(&query);
     assert_eq!(terms.len(), 2738);
+    assert_eq!(matcher.len(), 2738);
     let text = "zz__ 9_9_ abab q";
     assert_eq!(matcher.matched(text), matched_terms(&terms, text));
     let all = pairs.concat();
