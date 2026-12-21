@@ -3,8 +3,8 @@
 //! [`ThroughProgram`] wraps any provider and starts a client's program, in any language, once for each gateway a
 //! case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
 //! its gateway the command that follows its own arguments. The form writes each step's line to the program as the
-//! suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line the
-//! program writes outside a step fails the gateway's next step or its close. The gateway command it hands the
+//! suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
+//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step or the close. The gateway command it hands the
 //! program is a relay, one shell line of two `cat` processes over a pair of named pipes made with `mkfifo` in a
 //! directory of the form's own inside its caller's, whose far end is the one of
 //! [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
@@ -21,10 +21,11 @@
 //!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside.
 //! - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 //!   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
-//!   bound, and no thread and no named pipe of the far end stays.
-//! - The program leads a process group, which the form kills at the next `open`, behind a failed step and at the
-//!   provider's drop; at a close the program ends by itself with status 0. The pipes' directory goes with the
-//!   far end, so nothing of a run stays.
+//!   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
+//!   gateway command costs that step the whole wait too. The line itself is written with no bound.
+//! - The program leads a process group, which the form kills while the program runs: at the next `open`, behind a
+//!   failed step and at the provider's drop; at a close the program ends by itself with status 0. The pipes'
+//!   directory goes with the far end, so nothing of a run stays.
 //! - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), the report's build identity
 //!   is the launcher's digest, and the program ends as a gateway ends: with 0 at the end of its input and 1 behind
 //!   a lost daemon.
@@ -35,7 +36,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -124,7 +125,6 @@ impl Drop for FarEnd {
 /// One gateway's program and the far end behind its relay.
 struct Running {
     child: Child,
-    input: Option<ChildStdin>,
     /// Each answer line the program wrote; the sender leaves at the end of its output.
     answers: Receiver<Vec<u8>>,
     seen: Arc<Seen>,
@@ -165,7 +165,7 @@ impl Drop for Running {
                 .status();
             let _ = self.child.kill();
         }
-        self.input = None;
+        // The wait closes the program's input ahead of the reap.
         let _ = self.child.wait();
     }
 }
@@ -257,11 +257,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             return Err(error("mkfifo made no pair of named pipes"));
         }
         let seen = Arc::new(Seen::default());
-        let (inner, name, far) = (
-            Arc::clone(&self.inner),
-            gateway.to_owned(),
-            Arc::clone(&seen),
-        );
+        let inner = Arc::clone(&self.inner);
+        let (name, far) = (gateway.to_owned(), Arc::clone(&seen));
         let (read_from, write_to) = (pipes.requests(), pipes.answers());
         let (opens, opening) = mpsc::channel();
         let far_end = move || {
@@ -286,17 +283,13 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         command.args(arguments).args(["sh", "-c", RELAY, "sh"]);
         command.arg(far.pipes.answers()).arg(far.pipes.requests());
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .process_group(0);
+        command.stdin(Stdio::piped()).stdout(Stdio::piped());
+        command.process_group(0);
         let mut child = (command.spawn()).map_err(|cause| failed("the client's program", cause))?;
-        let input = child.stdin.take();
         let output = child.stdout.take().expect("standard output is piped");
         let (sender, answers) = mpsc::channel();
         let running = Running {
             child,
-            input,
             answers,
             seen,
             far,
@@ -315,9 +308,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             }
         };
         let spawned = thread::Builder::new().name("through-program".to_owned());
-        spawned
-            .spawn(reader)
-            .map_err(|cause| failed("a thread", cause))?;
+        (spawned.spawn(reader)).map_err(|cause| failed("a thread", cause))?;
         Ok(running)
     }
 
@@ -330,13 +321,16 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         line: &[u8],
         wait: Duration,
     ) -> Result<A, ProviderError> {
-        let answer = self
-            .answer_line(gateway, line, wait)
-            .and_then(|line| decoded(&line));
-        if answer.is_err() {
-            self.running.remove(gateway);
-        }
-        answer
+        let answer = (self.answer_line(gateway, line, wait)).and_then(|line| decoded(&line));
+        let Err(step_error) = answer else {
+            return answer;
+        };
+        // The far end's failure is the step's, whatever the program wrote or did behind it.
+        let running = self.running.remove(gateway);
+        let failure = running
+            .as_ref()
+            .and_then(|running| held(&running.seen.failure).take());
+        Err(failure.unwrap_or(step_error))
     }
 
     /// The answer line of the program of `gateway` to `line`. A program that has yet to open its relay's pipes has
@@ -356,7 +350,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         if running.answers.try_recv().is_ok() {
             return Err(error("the client's program wrote a line no step asked for"));
         }
-        let written = (running.input.as_mut())
+        let written = (running.child.stdin.as_mut())
             .is_some_and(|input| input.write_all(line).and_then(|()| input.flush()).is_ok());
         if !written {
             return Err(error("the client's program took no line"));
@@ -466,7 +460,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         let Some(mut running) = self.running.remove(gateway) else {
             return Ok(());
         };
-        running.input = None;
+        running.child.stdin = None;
         let ended = ended(&mut running);
         let seen = Arc::clone(&running.seen);
         // The drop retires the far end and waits for it to leave, so `called` holds its last line.

@@ -106,11 +106,11 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 
 /// A program that does not start its gateway command within the form's bound fails its gateway's first step at
 /// the bound, with an error that names it. The program sees both named pipes in a directory under the caller's,
-/// and starts its relay a second after its start, in a process of its own; behind the step no far end holds the
-/// wrapped provider, which comes back, and neither the pipes nor a file of the late relay stay in the caller's
-/// directory. A form with no bound fails this: it waits the Bind's 120 s and leaves its far end in the open of a
-/// pipe, which holds the wrapped provider. So does a form that kills the program alone and leaves the pipes where
-/// the late relay's redirection makes a file.
+/// and starts its relay two seconds after its start, in a process of its own; behind the step no far end holds the
+/// wrapped provider, which comes back, and neither the pipes, nor the late process's mark, nor a file of the late
+/// relay stay in the caller's directory. A form with no bound fails this: it waits the Bind's 120 s and leaves its
+/// far end in the open of a pipe, which holds the wrapped provider. So does a form that kills the program alone,
+/// whose late process leaves its mark, and one that leaves the pipes where the late relay's redirection makes a file.
 #[test]
 fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_bound() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -118,18 +118,18 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let seen = scratch.join("seen");
     // The program's arguments behind its script are `-c`, the relay, `sh` and the two pipes.
     let late = r#"[ -p "$4" ] && [ -p "$5" ] && printf '%s\n' "$4" "$5" > "$SEEN"
-        (sleep 1; exec sh "$@") &
+        (sleep 2; : > "$SEEN.late"; exec sh "$@") &
         exec cat > /dev/null"#;
     let program = ["sh", "-c", late].map(Into::into).to_vec();
     let env = vec![("SEEN".into(), seen.clone().into_os_string())];
     let mut provider = ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone())
-        .with_start_wait(Duration::from_millis(300));
+        .with_start_wait(Duration::from_millis(900));
     let began = Instant::now();
     let report = run(&mut provider, &cases[..1], HOST_REVISION);
     let took = began.elapsed();
     // `into_inner` panics while a far end still holds the wrapped provider.
     drop(provider.into_inner());
-    std::thread::sleep(Duration::from_millis(1500));
+    std::thread::sleep(Duration::from_millis(2500));
     let left = entries(&scratch);
     let pipes = std::fs::read_to_string(&seen).unwrap_or_default();
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -137,8 +137,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let CaseResult::Fail { reason, .. } = result else {
         panic!("the case does not fail: {result:?}");
     };
-    assert!(reason.contains("within 300ms"), "{reason}");
-    let bounded = Duration::from_millis(300)..Duration::from_secs(5);
+    assert!(reason.contains("within 900ms"), "{reason}");
+    let bounded = Duration::from_millis(900)..Duration::from_secs(5);
     assert!(bounded.contains(&took), "the step took {took:?}");
     let pipes: Vec<&str> = pipes.lines().collect();
     assert_eq!(pipes.len(), 2, "the pipes the program saw: {pipes:?}");
@@ -328,10 +328,11 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
 
 /// A Bind waits the wrapped provider's `bind_wait` for the program's answer, here 3 s, behind a program that
 /// starts its relay and never answers: a form that waited a bound of its own, the 10 s start wait or the default
-/// 120 s, fails this.
+/// 120 s, fails this. The program's shell holds its output open, also where `sh` runs its last command in its own
+/// place.
 #[test]
 fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
-    let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null"#;
+    let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null; exit 0"#;
     let program = ["sh", "-c", silent].map(Into::into).to_vec();
     let wait = Duration::from_secs(3);
     let (results, took, _) = through("silent", program, wait, &bind_and_close());
@@ -345,6 +346,24 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     );
     let bounded = wait..Duration::from_millis(4500);
     assert!(bounded.contains(&took), "the Bind took {took:?}");
+}
+
+/// The form reads a program's answer line up to the contract's bound: behind a program that writes one byte more
+/// with no line feed and keeps its output open, the Bind fails at once with an answer that does not decode. A form
+/// that read with no bound would wait the whole Bind wait for the line's end.
+#[test]
+fn an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound() {
+    let long = r#"sh "$@" < /dev/null > /dev/null &
+        IFS= read -r line; head -c 16777217 /dev/zero | tr '\0' x; cat > /dev/null; exit 0"#;
+    let program = ["sh", "-c", long].map(Into::into).to_vec();
+    let wait = Duration::from_secs(3);
+    let (results, took, _) = through("long", program, wait, &bind_and_close());
+    let [CaseResult::Fail { step, reason }] = results.as_slice() else {
+        panic!("{results:?}");
+    };
+    let said = reason.contains("does not decode");
+    assert_eq!((*step, said), (Some(1), true), "{reason}");
+    assert!(took < wait, "the Bind took {took:?}");
 }
 
 /// A gateway's answer to each line it reads: a refusal under the line's request id, which a client delivers.
@@ -392,7 +411,8 @@ fn filtered(
     let mut input = filter.stdin.take().expect("standard input is piped");
     for request in requests {
         let line = serde_json::to_string(request).expect("a request encodes");
-        writeln!(input, "{line}").expect("the filter takes the line");
+        // A filter that has ended already takes no more lines, which its answers and its exit then show.
+        let _ = writeln!(input, "{line}");
     }
     drop(input);
     let output = BufReader::new(filter.stdout.take().expect("standard output is piped"));
@@ -488,7 +508,7 @@ fn the_filter_exits_with_1_behind_a_gateway_that_exits_with_another_status() {
 }
 
 /// A Bind the client returns no answer for, here behind a gateway that leaves at once, ends the filter with 1 and
-/// no answer, as a gateway ends.
+/// no answer, as a gateway ends; a filter that served on behind it would answer the Find behind the Bind.
 #[test]
 fn the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_for() {
     let bind = Request::Bind(BindRequest {
@@ -502,6 +522,6 @@ fn the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_f
         directory: None,
         existing_project: false,
     });
-    let (answers, code, words) = filtered("no-answer", "exit 0", &[bind]);
+    let (answers, code, words) = filtered("no-answer", "exit 0", &[bind, find("f-2")]);
     assert_eq!((answers.len(), code, words.len()), (0, Some(1), 0));
 }
