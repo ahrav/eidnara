@@ -641,6 +641,8 @@ impl Provider for BuildProvider {
                 })?;
                 return Ok(None);
             }
+            Statement::Caution { .. } => return Err(error("the build serves no caution")),
+            Statement::Hide { .. } => return Err(error("the build serves no hide")),
         };
         let stored = Stored {
             key: key.clone(),
