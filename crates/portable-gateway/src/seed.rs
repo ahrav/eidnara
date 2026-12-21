@@ -853,7 +853,9 @@ impl SeedLine {
             &bind,
             &statement,
             async |root: &Path, session: &str| {
-                let connected = Client::connect_accepting(config.connection_file(), accept).await;
+                let pool = Some(host_runtime::ring_transport::GATEWAY_RING_PROFILE);
+                let connected =
+                    Client::connect_asking(config.connection_file(), accept, pool).await;
                 Route::opened(connected.map_err(|_| Unreachable::Down)?, root, session).await
             },
         )

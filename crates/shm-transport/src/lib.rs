@@ -41,4 +41,4 @@ pub mod setup_auth;
 
 pub use descriptor::{Incarnation, PayloadIdentity, WIRE_HEADER_BYTES};
 pub use lease::{LeaseSpan, PayloadLease};
-pub use pool::MAX_FRAME_BYTES;
+pub use pool::{GATEWAY_FRAME_BYTES, MAX_FRAME_BYTES};

@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use shm_transport::backend::ring::Ring;
 use shm_transport::descriptor::HardwareProfileId;
-use shm_transport::pool::{ClassSpec, MappingLayout, PoolGeometry, ledger_bytes};
+use shm_transport::pool::{
+    BlockClass, ClassSpec, Inventory, MappingLayout, PoolGeometry, ledger_bytes,
+};
 use shm_transport::profile::{
     AdmissionController, AdmissionError, HostLimits, ProfileError, ResourceCharges,
-    host_payload_pool_profile, pool_profile,
+    host_gateway_pool_profile, host_payload_pool_profile, pool_profile,
 };
 
 fn small_geometry() -> PoolGeometry {
@@ -304,4 +306,55 @@ fn profile_refuses_a_geometry_that_cannot_place_a_maximum_frame() {
         pool_profile(HardwareProfileId::new("contract-small").unwrap(), geometry).err(),
         Some(ProfileError::LargestClassBelowMaximumFrame)
     );
+}
+
+/// The gateway profile's id is a wire literal, and the test spells it and the inventory as the
+/// production profile's test does. The arena is worked by hand: 64 x 4 KiB, 16 x 64 KiB,
+/// 2 x 1 MiB, 8 MiB, 32 MiB + 4 KiB, 32 x 4 KiB and 64 x 32 KiB. A profile whose largest class
+/// stayed at the production frame would map the production arena, and one that kept the
+/// production rule would refuse this geometry.
+#[test]
+fn host_gateway_pool_profile_names_one_geometry_that_holds_its_own_frame_bound() {
+    let profile = host_gateway_pool_profile().unwrap();
+    assert!(profile.descriptor().hardware_matches("host-gateway-pool"));
+    let geometry = profile.geometry();
+    assert_eq!(geometry.ordinary_descriptors(), 32);
+    assert_eq!(geometry.reserved_descriptors(), 16);
+    assert_eq!(geometry.block_count(), 180);
+    assert_eq!(geometry.arena_bytes().unwrap(), 47_583_232);
+    assert_eq!(profile.frame_bytes(), 32 * 1024 * 1024);
+    assert!(geometry.holds_frame(32 * 1024 * 1024));
+    assert!(!geometry.holds_maximum_frame());
+    // A body of the frame bound has a class, and a body past the largest block has none.
+    assert!(
+        geometry
+            .class_for(Inventory::Ordinary, 32 * 1024 * 1024)
+            .is_some()
+    );
+    assert_eq!(
+        geometry.class_for(Inventory::Ordinary, 32 * 1024 * 1024 + 4096),
+        None
+    );
+    // The reserves are the production profile's, which the host's terminal credits count on.
+    let production = host_payload_pool_profile().unwrap();
+    for reserve in [BlockClass::Control, BlockClass::Terminal] {
+        assert_eq!(
+            geometry.class(reserve).count,
+            production.geometry().class(reserve).count
+        );
+        assert_eq!(
+            geometry.class(reserve).body_capacity(),
+            production.geometry().class(reserve).body_capacity()
+        );
+    }
+    let layout = MappingLayout::new(geometry, 4096).unwrap();
+    let charges = profile.charges();
+    assert_eq!(charges.mapping_bytes, 2 * layout.total as u64);
+    assert_eq!(charges.mapping_bytes, 2 * (47_583_232 + 2 * 4096));
+    assert_eq!(charges.ledger_bytes, 2 * ledger_bytes(geometry));
+    assert_eq!(charges.descriptors, 96);
+    assert_eq!(charges.leases, 360);
+    // The charge is the actual object size both directions create.
+    let ring = Ring::create(&profile, 0).unwrap();
+    assert_eq!(ring.object_size() as u64 * 2, charges.mapping_bytes);
 }

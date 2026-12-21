@@ -13,6 +13,11 @@ use crate::descriptor::WIRE_HEADER_BYTES;
 /// Largest wire body either peer will publish or admit.
 pub const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
 
+/// Largest wire body a ring of the gateway profile carries: above the 31 MiB that the daemon's
+/// page read states for the heaviest row a store can hold (ten texts of 512 KiB, each byte
+/// escaped to six), which a page returns alone.
+pub const GATEWAY_FRAME_BYTES: usize = 32 * 1024 * 1024;
+
 /// Granularity every block size and every region offset respects. The mapping is sized in
 /// pages so no block shares a page with control metadata.
 pub const BLOCK_ALIGN: usize = 4096;
@@ -305,10 +310,40 @@ impl PoolGeometry {
         id < self.block_count()
     }
 
+    /// Whether the largest ordinary class can carry one body of `frame_bytes`.
+    pub fn holds_frame(&self, frame_bytes: u64) -> bool {
+        self.classes[ORDINARY_CLASSES - 1].body_capacity() >= frame_bytes
+    }
+
     /// Whether the largest ordinary class can carry one `MAX_FRAME_BYTES` body, so exhaustion
     /// is backpressure rather than a smaller interoperability limit.
     pub fn holds_maximum_frame(&self) -> bool {
-        self.classes[ORDINARY_CLASSES - 1].body_capacity() >= MAX_FRAME_BYTES as u64
+        self.holds_frame(MAX_FRAME_BYTES as u64)
+    }
+
+    /// Geometry of the gateway profile: 64x4 KiB, 16x64 KiB, 2x1 MiB, 1x8 MiB, and
+    /// 1x(32 MiB + 4 KiB) ordinary blocks, with the control blocks, terminal blocks and
+    /// descriptor slots of the production profile. Its largest class carries one body of
+    /// `GATEWAY_FRAME_BYTES`, and a peer that takes one request at a time needs one block of
+    /// each large class at a time, with a second 1 MiB block for the reply behind a lease not
+    /// yet returned.
+    pub fn host_gateway_pool() -> Self {
+        const KIB: u64 = 1024;
+        const MIB: u64 = 1024 * KIB;
+        Self::new(
+            32,
+            16,
+            [
+                ClassSpec::new(4 * KIB, 64),
+                ClassSpec::new(64 * KIB, 16),
+                ClassSpec::new(MIB, 2),
+                ClassSpec::new(8 * MIB, 1),
+                ClassSpec::new(GATEWAY_FRAME_BYTES as u64 + 4 * KIB, 1),
+            ],
+            ClassSpec::new(4 * KIB, 32),
+            ClassSpec::new(32 * KIB, 64),
+        )
+        .expect("the gateway geometry is valid")
     }
 
     /// Geometry of the sole production profile: 64x4 KiB, 16x64 KiB, 8x1 MiB, 2x8 MiB, and

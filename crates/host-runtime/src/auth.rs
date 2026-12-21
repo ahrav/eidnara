@@ -19,6 +19,12 @@ pub const MAX_AUTH_MESSAGE_LEN: u32 = shm_transport::setup_auth::MAX_AUTH_MESSAG
 pub struct ClientHello {
     pub client_nonce: [u8; NONCE_LEN],
     pub role: String,
+    /// The pool profile the client asks for its connection. Absent, and a name the host does
+    /// not know, ask for the production profile. A host grants a named profile only where it
+    /// commits less than the production one, so the member lowers what a connection is charged
+    /// and never raises it, and any holder of the key may send it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pool: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +210,22 @@ pub async fn authenticate_server<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    authenticate_server_with_pool(stream, key, daemon_id, daemon_ver, deadline)
+        .await
+        .map(|(authenticated, _)| authenticated)
+}
+
+/// [`authenticate_server`], with the pool profile the client's hello asked for.
+pub async fn authenticate_server_with_pool<S>(
+    stream: &mut S,
+    key: &[u8],
+    daemon_id: &[u8; DAEMON_ID_LEN],
+    daemon_ver: &str,
+    deadline: Duration,
+) -> Result<(Authenticated, Option<String>), AuthError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let deadline = Deadline::starting_now(deadline)?;
     let result = authenticate_server_inner(stream, key, daemon_id, daemon_ver, deadline).await;
     if result.is_err() {
@@ -218,7 +240,7 @@ async fn authenticate_server_inner<S>(
     daemon_id: &[u8; DAEMON_ID_LEN],
     daemon_ver: &str,
     deadline: Deadline,
-) -> Result<Authenticated, AuthError>
+) -> Result<(Authenticated, Option<String>), AuthError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -261,7 +283,7 @@ where
         return Err(AuthError::InvalidClientAuth);
     }
 
-    Ok(Authenticated)
+    Ok((Authenticated, hello.pool))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -277,8 +299,21 @@ pub async fn authenticate_client<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
+    authenticate_client_asking(stream, conn, deadline, None).await
+}
+
+/// [`authenticate_client`], asking the host for the pool profile `pool` names.
+pub async fn authenticate_client_asking<S>(
+    stream: &mut S,
+    conn: &ConnectionInfo,
+    deadline: Duration,
+    pool: Option<&str>,
+) -> Result<ClientAuthenticated, AuthError>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
     let deadline = Deadline::starting_now(deadline)?;
-    let result = authenticate_client_inner(stream, conn, deadline).await;
+    let result = authenticate_client_inner(stream, conn, deadline, pool).await;
     if result.is_err() {
         teardown_failed_handshake(stream, deadline).await;
     }
@@ -289,6 +324,7 @@ async fn authenticate_client_inner<S>(
     stream: &mut S,
     conn: &ConnectionInfo,
     deadline: Deadline,
+    pool: Option<&str>,
 ) -> Result<ClientAuthenticated, AuthError>
 where
     S: AsyncRead + AsyncWrite + Unpin,
@@ -302,6 +338,7 @@ where
         &ClientHello {
             client_nonce,
             role: DEFAULT_CLIENT_ROLE.to_owned(),
+            pool: pool.map(str::to_owned),
         },
         deadline,
     )
@@ -814,6 +851,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                pool: None,
             },
         )
         .await;
@@ -859,6 +897,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                pool: None,
             },
         )
         .await;
@@ -905,6 +944,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                pool: None,
             },
         )
         .await;
@@ -963,6 +1003,7 @@ mod tests {
             &ClientHello {
                 client_nonce: [0x11; NONCE_LEN],
                 role: TEST_ROLE.to_owned(),
+                pool: None,
             },
         )
         .await;
@@ -1012,6 +1053,7 @@ mod tests {
             &ClientHello {
                 client_nonce,
                 role: TEST_ROLE.to_owned(),
+                pool: None,
             },
         )
         .await;

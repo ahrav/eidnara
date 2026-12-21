@@ -21,6 +21,7 @@ backend/ring.rs, lease.rs, descriptor.rs, profile.rs}`.
 | Identifier | Value | Where it is checked |
 | --- | --- | --- |
 | Hardware profile | `host-payload-pool` | `WireDescriptor.profile` on the setup socket; `RingClientEndpoint::attach_with_descriptors`; the native addon's `attach` and `begin_connect` |
+| Hardware profile of a gateway connection | `host-gateway-pool` | `WireDescriptor.profile` on the setup socket; `RingClientEndpoint::attach_with_descriptors`. The host creates it for a connection whose `ClientHello.pool` names it; the native addon never asks for it and attaches the production profile alone |
 | Mapping magic | `0x4d43_5348_4d50_4f4c` | the lifecycle page of every mapping |
 
 A mismatch in either identifier, in the grant's length or geometry, or in any
@@ -64,10 +65,18 @@ inventory's largest class is refused (`BoundExceedsClass`) before any block is
 taken.
 
 Block backing per direction is 95,817,728 bytes (89.254 MiB ordinary plus
-2.125 MiB reserved). Every profile, including test profiles, must fit one
-maximum frame in its largest ordinary class. The geometry validator caps both
-blocks and descriptors at 4,096. A hostile grant therefore cannot force a
-large allocation before validation.
+2.125 MiB reserved). Every profile must fit one frame of its own bound in its
+largest ordinary class: the protocol maximum for the production profile and
+for test profiles, and 33,554,432 body bytes for the gateway profile. The
+geometry validator caps both blocks and descriptors at 4,096. A hostile grant
+therefore cannot force a large allocation before validation.
+
+The gateway profile, `host-gateway-pool`, differs in three ordinary classes:
+class 2 holds 2 blocks, class 3 holds 1 block, and class 4 holds 1 block of
+33,558,528 bytes (32 MiB + 4 KiB). Its reserves and descriptor slots are the
+production profile's. It has 180 blocks and 47,583,232 bytes of block backing
+per direction. A body above 33,558,508 bytes, the largest class's capacity, is
+refused on a connection of this profile (`BoundExceedsClass`).
 
 ## 3. Grant
 
@@ -89,7 +98,8 @@ layout at the host page size. It refuses a grant of any other length, a grant
 whose total differs from the computed layout, and a grant whose reserved tail
 is nonzero.
 
-The setup layer also requires both grants to match the sole profile's geometry.
+The setup layer also requires both grants to match the geometry of the profile
+the descriptor names.
 The host-to-peer field must carry lane `0`; the peer-to-host field must carry
 lane `1`. Both pools must have no traffic in flight (`Ring::is_fresh`).
 
@@ -275,15 +285,21 @@ process lifetime. Storage whose release is unproved is never refunded.
 One connection commits 191,668,296 bytes: two mappings of 95,825,920 bytes and
 two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
 1 GiB ceiling (`MAX_RING_RESIDENT_BYTES` in
-`crates/host-runtime/src/ring_transport.rs`). The default and maximum
-`max_connections` is therefore 5. The replaced FIFO ring charged 64 MiB per
-direction and fitted 8.
+`crates/host-runtime/src/ring_transport.rs`). The ceiling therefore admits 5
+such connections. The replaced FIFO ring charged
+64 MiB per direction and fitted 8. A connection of the gateway profile commits
+95,198,688 bytes: two mappings of 47,591,424 bytes and two ledgers of 7,920
+bytes (180 blocks at 44 bytes). The default and maximum `max_connections` is
+11, the count of gateway connections the ceiling admits, and admission holds
+every mix of the two profiles to the ceiling: beside five connections of the
+production profile one of the gateway profile is admitted, and a sixth of the
+production profile is refused on its mapping bytes.
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
 resident bytes grow toward the connection's charge over its lifetime.
 The ceiling bounds resident bytes, not only virtual commitment. Quarantined
-charges count against the same ceiling. Five quarantined connections exhaust
-the process until it restarts.
+charges count against the same ceiling. Five quarantined connections of the
+production profile exhaust the process until it restarts.
 
 ## 10. Source-access contract
 

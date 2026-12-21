@@ -34,6 +34,12 @@ use crate::wire::{ByteBudget, MAX_CONTROL_BODY_LEN};
 /// Current pool profile accepted by every process in one release.
 pub const RING_PROFILE: &str = shm_transport::profile::HOST_PAYLOAD_POOL_PROFILE;
 
+/// The pool profile a client may ask for in its hello: the pools of a connection whose peer
+/// reads through `kernel.read` and `kernel.chain` and sends requests of a few kibibytes, as a
+/// portable gateway does. Its rings carry bodies of at most
+/// [`shm_transport::GATEWAY_FRAME_BYTES`].
+pub const GATEWAY_RING_PROFILE: &str = shm_transport::profile::HOST_GATEWAY_POOL_PROFILE;
+
 /// Test-only observer invoked after each successful frame publication with
 /// the published frame's type and channel. It receives no descriptors,
 /// payloads, or provider data.
@@ -63,6 +69,21 @@ pub fn ring_profile() -> TargetProfile {
         .expect("static shared-memory profile is valid")
 }
 
+/// The profile [`GATEWAY_RING_PROFILE`] names.
+pub fn gateway_ring_profile() -> TargetProfile {
+    shm_transport::profile::host_gateway_pool_profile()
+        .expect("static shared-memory profile is valid")
+}
+
+/// The profile `id` names, where it is one of the two a release knows.
+fn known_profile(id: &str) -> Option<TargetProfile> {
+    match id {
+        RING_PROFILE => Some(ring_profile()),
+        GATEWAY_RING_PROFILE => Some(gateway_ring_profile()),
+        _ => None,
+    }
+}
+
 /// Admission limits sufficient for one connection.
 pub fn per_connection_limits() -> ShmHostLimits {
     let charges = ring_profile().charges();
@@ -86,9 +107,11 @@ pub fn per_connection_limits() -> ShmHostLimits {
 pub const MAX_RING_RESIDENT_BYTES: u64 = 1 << 30;
 
 /// Connections whose complete checked transport charge fits under
-/// [`MAX_RING_RESIDENT_BYTES`]; never below one.
+/// [`MAX_RING_RESIDENT_BYTES`] where each asks for the profile that commits least, the gateway
+/// profile; never below one. Connections of the production profile fit in fewer:
+/// [`process_limits`] holds every mix to the byte bound.
 pub fn affordable_connections() -> u64 {
-    let committed = ring_profile()
+    let committed = gateway_ring_profile()
         .charges()
         .committed_bytes()
         .unwrap_or(u64::MAX);
@@ -128,9 +151,14 @@ impl fmt::Display for ProcessLimitsError {
 impl std::error::Error for ProcessLimitsError {}
 
 /// Returns an error when `connections` exceeds [`affordable_connections`] so
-/// the connection gate and ring admission use the same limit.
+/// the connection gate and ring admission use the same limit. The counted resources are those
+/// of `connections` connections of either profile. The bytes are those of `connections`
+/// connections of the production profile, and at most [`MAX_RING_RESIDENT_BYTES`] for mappings
+/// and ledgers together: past the production profile's count, the byte bound decides which mix
+/// of profiles is admitted.
 pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimitsError> {
     let one = per_connection_limits();
+    let gateway = gateway_ring_profile().charges();
     let affordable = affordable_connections();
     let requested = u64::try_from(connections)
         .map_err(|_| ProcessLimitsError::ChargeOverflow)?
@@ -146,16 +174,18 @@ pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimits
             .checked_mul(requested)
             .ok_or(ProcessLimitsError::ChargeOverflow)
     };
+    let ledger_bytes = scale(one.ledger_bytes.max(gateway.ledger_bytes))?;
     Ok(ShmHostLimits {
-        descriptors: scale(one.descriptors)?,
-        mapping_bytes: scale(one.mapping_bytes)?,
-        ledger_bytes: scale(one.ledger_bytes)?,
-        leases: scale(one.leases)?,
-        mappings: scale(one.mappings)?,
-        file_descriptors: scale(one.file_descriptors)?,
-        wake_handles: scale(one.wake_handles)?,
-        workers: scale(one.workers)?,
-        client_instances: scale(one.client_instances)?,
+        descriptors: scale(one.descriptors.max(gateway.descriptors))?,
+        mapping_bytes: scale(one.mapping_bytes)?
+            .min(MAX_RING_RESIDENT_BYTES.saturating_sub(ledger_bytes)),
+        ledger_bytes,
+        leases: scale(one.leases.max(gateway.leases))?,
+        mappings: scale(one.mappings.max(gateway.mappings))?,
+        file_descriptors: scale(one.file_descriptors.max(gateway.file_descriptors))?,
+        wake_handles: scale(one.wake_handles.max(gateway.wake_handles))?,
+        workers: scale(one.workers.max(gateway.workers))?,
+        client_instances: scale(one.client_instances.max(gateway.client_instances))?,
         pinned_workers: scale(one.pinned_workers)?,
     })
 }
@@ -163,6 +193,8 @@ pub fn process_limits(connections: usize) -> Result<ShmHostLimits, ProcessLimits
 /// Process-wide owner of ring admission and endpoint creation.
 pub struct RingTransport {
     profile: Arc<TargetProfile>,
+    /// The profile of a connection whose client asked for [`GATEWAY_RING_PROFILE`].
+    gateway_profile: Arc<TargetProfile>,
     admission: Arc<AdmissionController>,
     limits: ShmHostLimits,
     activations: AtomicU64,
@@ -299,6 +331,7 @@ impl RingTransport {
         let admission = Arc::new(AdmissionController::new(limits));
         Self {
             profile,
+            gateway_profile: Arc::new(gateway_ring_profile()),
             admission,
             limits,
             activations: AtomicU64::new(0),
@@ -482,13 +515,32 @@ impl RingTransport {
             .store(true, Ordering::Release);
     }
 
+    #[cfg(test)]
     pub(crate) fn prepare(
         &self,
         ingress: ByteBudget,
         queue_frames: usize,
         frame_deadline: Duration,
     ) -> Result<PreparedRing, RingUnavailable> {
-        let admission = self.admission.admit(&self.profile, None).map_err(|error| {
+        self.prepare_pool(None, ingress, queue_frames, frame_deadline)
+    }
+
+    /// Admits one connection and prepares its endpoint with the pools of the profile `asked`
+    /// names: the gateway profile for [`GATEWAY_RING_PROFILE`], and the production profile for
+    /// no name and for any other. The connection is admitted at that profile's charge.
+    pub(crate) fn prepare_pool(
+        &self,
+        asked: Option<&str>,
+        ingress: ByteBudget,
+        queue_frames: usize,
+        frame_deadline: Duration,
+    ) -> Result<PreparedRing, RingUnavailable> {
+        let (profile, profile_id) = if asked == Some(GATEWAY_RING_PROFILE) {
+            (&self.gateway_profile, GATEWAY_RING_PROFILE)
+        } else {
+            (&self.profile, RING_PROFILE)
+        };
+        let admission = self.admission.admit(profile, None).map_err(|error| {
             self.exhaustions.fetch_add(1, Ordering::Relaxed);
             self.record_refusal(error);
             RingUnavailable
@@ -515,7 +567,7 @@ impl RingTransport {
         };
         let (initialized_tx, initialized_rx) = std::sync::mpsc::sync_channel(1);
         let (done_tx, done_rx) = tokio::sync::oneshot::channel();
-        let profile = Arc::clone(&self.profile);
+        let profile = Arc::clone(profile);
         let worker_root = root.clone();
         let worker_read_cancel = read_cancel.clone();
         let observers = PublishObservers {
@@ -554,7 +606,7 @@ impl RingTransport {
                 };
                 rings.retain_charge(Arc::clone(&backing_admission));
                 backing_registry.register(&rings);
-                let transfer = worker_descriptor(&rings);
+                let transfer = worker_descriptor(&rings, profile_id);
                 // The duplicated descriptors close with the discarded value, unsent.
                 #[cfg(any(test, feature = "test-support"))]
                 let transfer = transfer.and_then(|transfer| {
@@ -650,9 +702,10 @@ struct WireDescriptor {
 
 pub(crate) fn worker_descriptor(
     rings: &DuplexRing,
+    profile_id: &str,
 ) -> Result<(serde_json::Value, [OwnedFd; RING_DESCRIPTOR_COUNT]), ()> {
     let descriptor = WireDescriptor {
-        profile: RING_PROFILE.to_owned(),
+        profile: profile_id.to_owned(),
         host_to_peer_grant: encode_hex(&rings.first.grant().encode()),
         peer_to_host_grant: encode_hex(&rings.second.grant().encode()),
     };
@@ -1561,9 +1614,10 @@ impl RingClientEndpoint {
     ) -> Result<Self, RingClientError> {
         let descriptor: WireDescriptor =
             serde_json::from_value(descriptor.clone()).map_err(|_| RingClientError)?;
-        if descriptor.profile != RING_PROFILE {
-            return Err(RingClientError);
-        }
+        // The host names the profile it created the pools with, and a client attaches either
+        // profile of the release: an earlier host grants the production profile whatever the
+        // hello asked.
+        let expected = known_profile(&descriptor.profile).ok_or(RingClientError)?;
         let [
             from_mapping,
             from_data,
@@ -1574,7 +1628,6 @@ impl RingClientEndpoint {
         ] = descriptors;
         let from_host_grant = decode_grant(&descriptor.host_to_peer_grant)?;
         let to_host_grant = decode_grant(&descriptor.peer_to_host_grant)?;
-        let expected = ring_profile();
         if from_host_grant.geometry() != to_host_grant.geometry()
             || from_host_grant.geometry() != expected.geometry()
             || from_host_grant.lane() != HOST_TO_PEER_LANE
@@ -1833,30 +1886,52 @@ mod tests {
         }
     }
 
+    /// The figures are worked by hand from the two geometries: a direction maps its arena and
+    /// two pages, and its ledger holds 44 bytes for each of its blocks. The gateway arena is
+    /// 64 x 4 KiB, 16 x 64 KiB, 2 x 1 MiB, 8 MiB, 32 MiB + 4 KiB, 32 x 4 KiB and 64 x 32 KiB,
+    /// 47,583,232 bytes in 180 blocks.
     #[test]
-    fn production_profile_affords_five_connections_under_the_byte_ceiling() {
+    fn the_byte_ceiling_affords_five_production_connections_or_eleven_of_the_gateway_profile() {
         let one = per_connection_limits();
         assert_eq!(one.mapping_bytes, 2 * 95_825_920);
         assert_eq!(one.ledger_bytes, 2 * 187 * 44);
+        let gateway = gateway_ring_profile().charges();
+        assert_eq!(gateway.mapping_bytes, 2 * (47_583_232 + 2 * 4096));
+        assert_eq!(gateway.ledger_bytes, 2 * 180 * 44);
         assert_eq!(MAX_RING_RESIDENT_BYTES, 1 << 30);
-        assert_eq!(affordable_connections(), 5);
-        assert_eq!(crate::config::HostLimits::default().max_connections, 5);
+        assert_eq!(
+            MAX_RING_RESIDENT_BYTES / (one.mapping_bytes + one.ledger_bytes),
+            5
+        );
+        assert_eq!(affordable_connections(), 11);
+        assert_eq!(crate::config::HostLimits::default().max_connections, 11);
     }
 
     #[test]
     fn process_limits_reject_counts_above_the_resident_byte_ceiling() {
         let affordable = affordable_connections();
         let one = per_connection_limits();
+        let gateway = gateway_ring_profile().charges();
         assert_eq!(
             affordable,
-            MAX_RING_RESIDENT_BYTES / (one.mapping_bytes + one.ledger_bytes),
-            "affordable count is the byte ceiling divided by one connection's complete charge"
+            MAX_RING_RESIDENT_BYTES / (gateway.mapping_bytes + gateway.ledger_bytes),
+            "affordable count is the byte ceiling divided by the complete charge of one connection \
+             of the profile that commits least"
         );
         assert!(affordable >= 1);
+        // Up to the production profile's count, the bytes are those of that many of its connections.
+        let five = process_limits(5).expect("five connections");
+        assert_eq!(five.mapping_bytes, one.mapping_bytes * 5);
+        assert_eq!(five.ledger_bytes, one.ledger_bytes * 5);
+        // Past it the counted resources grow with the count, and the bytes stop at the ceiling.
         let exact = process_limits(usize::try_from(affordable).unwrap()).expect("affordable");
-        assert_eq!(exact.mapping_bytes, one.mapping_bytes * affordable);
         assert_eq!(exact.ledger_bytes, one.ledger_bytes * affordable);
+        assert_eq!(
+            exact.mapping_bytes + exact.ledger_bytes,
+            MAX_RING_RESIDENT_BYTES
+        );
         assert_eq!(exact.wake_handles, one.wake_handles * affordable);
+        assert_eq!(exact.leases, one.leases * affordable);
         assert_eq!(
             process_limits(usize::try_from(affordable + 1).unwrap()),
             Err(ProcessLimitsError::ExceedsResidentBytes {
@@ -1869,6 +1944,61 @@ mod tests {
             process_limits(0).expect("zero rounds up to one ring"),
             process_limits(1).expect("one ring")
         );
+    }
+
+    /// A mix of profiles is admitted by its bytes. Beside five connections of the production
+    /// profile, the count the ceiling affords of them, a sixth is refused on its mapping bytes
+    /// and one of the gateway profile is admitted, since 5 x 191,651,840 + 95,182,848 bytes
+    /// stay under the ceiling. A host that held every connection to the count of five alone
+    /// would refuse the gateway's, and one that charged a gateway's connection the production
+    /// profile would refuse it on its bytes.
+    #[test]
+    fn a_gateway_connection_is_admitted_beside_five_of_the_production_profile() {
+        let transport = RingTransport::for_ring_profile(process_limits(11).expect("eleven"));
+        let prepare = |asked: Option<&str>| {
+            transport.prepare_pool(asked, ByteBudget::new(1 << 20), 4, Duration::from_secs(1))
+        };
+        let held: Vec<PreparedRing> = (0..5)
+            .map(|_| prepare(None).expect("a production connection"))
+            .collect();
+        assert!(prepare(None).is_err(), "a sixth production connection");
+        assert_eq!(
+            transport.diagnostics()["exhaustion"]["by_resource"],
+            serde_json::json!({"mapping_bytes": 1})
+        );
+        let gateway = prepare(Some(GATEWAY_RING_PROFILE)).expect("a gateway connection");
+        assert_eq!(gateway.descriptor["profile"], GATEWAY_RING_PROFILE);
+        assert_eq!(held[0].descriptor["profile"], RING_PROFILE);
+        assert_eq!(
+            transport.accounting().unwrap().active.mapping_bytes,
+            5 * 191_651_840 + 95_182_848
+        );
+        // A name the host does not know asks for the production profile, which no longer fits.
+        assert!(prepare(Some("host-unknown-pool")).is_err());
+    }
+
+    /// Eleven connections of the gateway profile fit the ceiling, 11 x 95,198,688 bytes of
+    /// mappings and ledgers under 2^30, and the twelfth does not.
+    #[test]
+    fn eleven_gateway_connections_are_admitted_and_a_twelfth_is_refused() {
+        let transport = RingTransport::for_ring_profile(process_limits(11).expect("eleven"));
+        let prepare = || {
+            transport.prepare_pool(
+                Some(GATEWAY_RING_PROFILE),
+                ByteBudget::new(1 << 20),
+                4,
+                Duration::from_secs(1),
+            )
+        };
+        let held: Vec<PreparedRing> = (0..11)
+            .map(|at| prepare().unwrap_or_else(|_| panic!("gateway connection {at}")))
+            .collect();
+        assert!(prepare().is_err(), "a twelfth gateway connection");
+        assert_eq!(
+            transport.accounting().unwrap().active.mapping_bytes,
+            11 * 95_182_848
+        );
+        drop(held);
     }
 
     #[test]
@@ -3395,7 +3525,8 @@ mod tests {
     fn a_client_send_past_its_frame_deadline_publishes_nothing() {
         // Capacity is free, so the reservation succeeds although the frame deadline has passed.
         let rings = DuplexRing::create(&ring_profile()).unwrap();
-        let (descriptor, descriptors) = worker_descriptor(&rings).expect("descriptor");
+        let (descriptor, descriptors) =
+            worker_descriptor(&rings, RING_PROFILE).expect("descriptor");
         let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
             .expect("peer attaches");
         let header = EnvelopeHeader {
@@ -3424,7 +3555,8 @@ mod tests {
     #[test]
     fn client_send_and_try_send_share_the_frame_inventory() {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
-        let (descriptor, descriptors) = worker_descriptor(&rings).expect("descriptor");
+        let (descriptor, descriptors) =
+            worker_descriptor(&rings, RING_PROFILE).expect("descriptor");
         let peer = RingClientEndpoint::attach_with_descriptors(&descriptor, descriptors)
             .expect("peer attaches");
         let request = |corr| EnvelopeHeader {

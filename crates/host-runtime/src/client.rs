@@ -29,7 +29,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
-    auth::authenticate_client,
+    auth::authenticate_client_asking,
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
@@ -362,6 +362,17 @@ impl Client {
         path: impl AsRef<Path>,
         accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
     ) -> Result<Self, ClientError> {
+        Self::connect_asking(path, accept, None).await
+    }
+
+    /// Connects as [`Client::connect_accepting`] does and asks the host for the pool profile `pool` names, as
+    /// [`crate::ring_transport::GATEWAY_RING_PROFILE`]. The client attaches the profile the host grants: a host that
+    /// does not know the name grants the production profile.
+    pub async fn connect_asking(
+        path: impl AsRef<Path>,
+        accept: impl FnOnce(&ConnectionInfo) -> bool + Send,
+        pool: Option<&'static str>,
+    ) -> Result<Self, ClientError> {
         // The deadline starts before discovery, not after it. §11.2 spends one
         // 2-second budget on discovery, setup-socket authentication, and ring attachment
         // together, so starting the clock after the snapshot would give a
@@ -410,10 +421,14 @@ impl Client {
                 "the discovered publication was not accepted",
             ));
         }
-        Self::connect_info(info, deadline).await
+        Self::connect_info(info, deadline, pool).await
     }
 
-    async fn connect_info(info: ConnectionInfo, deadline: Instant) -> Result<Self, ClientError> {
+    async fn connect_info(
+        info: ConnectionInfo,
+        deadline: Instant,
+        pool: Option<&'static str>,
+    ) -> Result<Self, ClientError> {
         let mut stream = timeout_at(deadline, UnixStream::connect(&info.setup_socket))
             .await
             .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
@@ -425,13 +440,13 @@ impl Client {
                 "client handshake timed out",
             ));
         }
-        let authenticated =
-            timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
-                .await
-                .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(|_| {
-                    ClientError::new("authentication_failed", "daemon authentication failed")
-                })?;
+        let authenticated = timeout_at(
+            deadline,
+            authenticate_client_asking(&mut stream, &info, remaining, pool),
+        )
+        .await
+        .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
+        .map_err(|_| ClientError::new("authentication_failed", "daemon authentication failed"))?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
         // The single handshake deadline (§11.2) is reported as `handshake_timeout` from every substage.
         let setup_error = |error: crate::setup_socket::SetupError| match error {
@@ -7445,7 +7460,8 @@ mod tests {
         )
         .expect("duplex ring");
         let (descriptor, descriptors) =
-            crate::ring_transport::worker_descriptor(&rings).expect("descriptor");
+            crate::ring_transport::worker_descriptor(&rings, crate::ring_transport::RING_PROFILE)
+                .expect("descriptor");
         let (client_end, _host_end) = StdUnixStream::pair().expect("socket pair");
         let RingBridge {
             write,
@@ -7529,7 +7545,8 @@ mod tests {
         )
         .expect("duplex ring");
         let (descriptor, descriptors) =
-            crate::ring_transport::worker_descriptor(&rings).expect("descriptor");
+            crate::ring_transport::worker_descriptor(&rings, crate::ring_transport::RING_PROFILE)
+                .expect("descriptor");
         let (client_end, host_end) = StdUnixStream::pair().expect("socket pair");
         let RingBridge {
             write: _write_tx,
@@ -7566,7 +7583,8 @@ mod tests {
         StdUnixStream,
     ) {
         let (descriptor, descriptors) =
-            crate::ring_transport::worker_descriptor(rings).expect("descriptor");
+            crate::ring_transport::worker_descriptor(rings, crate::ring_transport::RING_PROFILE)
+                .expect("descriptor");
         let (client_end, host_end) = StdUnixStream::pair().expect("socket pair");
         let RingBridge {
             write,

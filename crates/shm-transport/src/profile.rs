@@ -7,7 +7,9 @@ use crate::backend::retained::system_page_size;
 use crate::descriptor::{
     HardwareProfileId, SETUP_DOORBELL_COUNT, SETUP_MAPPING_COUNT, TransportDescriptor,
 };
-use crate::pool::{MappingLayout, PoolGeometry, ledger_bytes};
+use crate::pool::{
+    GATEWAY_FRAME_BYTES, MAX_FRAME_BYTES, MappingLayout, PoolGeometry, ledger_bytes,
+};
 
 /// Which thread publishes and receives on a ring. Decides the `workers` charge: zero when
 /// the caller drives both directions, one per dedicated worker otherwise.
@@ -140,6 +142,7 @@ pub struct ProfileConfig {
 pub struct TargetProfile {
     descriptor: TransportDescriptor,
     geometry: PoolGeometry,
+    frame_bytes: u64,
     mapping_bytes_per_direction: u64,
     worker_topology: WorkerTopology,
     charges: ResourceCharges,
@@ -151,7 +154,13 @@ impl TargetProfile {
     /// same descriptors a grant transfers. Fails before any mapping or worker exists, so a
     /// rejected profile costs nothing.
     pub fn new(config: ProfileConfig) -> Result<Self, ProfileError> {
-        if !config.geometry.holds_maximum_frame() {
+        Self::bounded(config, MAX_FRAME_BYTES as u64)
+    }
+
+    /// [`TargetProfile::new`] for a profile whose rings carry bodies of at most `frame_bytes`,
+    /// which its largest class must hold.
+    fn bounded(config: ProfileConfig, frame_bytes: u64) -> Result<Self, ProfileError> {
+        if !config.geometry.holds_frame(frame_bytes) {
             return Err(ProfileError::LargestClassBelowMaximumFrame);
         }
         if config.mappings < SETUP_MAPPING_COUNT {
@@ -189,6 +198,7 @@ impl TargetProfile {
         Ok(Self {
             descriptor: config.descriptor,
             geometry: config.geometry,
+            frame_bytes,
             mapping_bytes_per_direction,
             worker_topology: config.worker_topology,
             charges,
@@ -203,6 +213,11 @@ impl TargetProfile {
     /// Per-direction geometry.
     pub const fn geometry(&self) -> &PoolGeometry {
         &self.geometry
+    }
+
+    /// The largest body a ring of this profile carries, which its largest class holds.
+    pub const fn frame_bytes(&self) -> u64 {
+        self.frame_bytes
     }
 
     /// Descriptor slots per direction, ordinary plus reserved.
@@ -763,6 +778,30 @@ pub fn host_payload_pool_profile() -> Result<TargetProfile, ProfileError> {
         pinned_workers: 0,
         worker_topology: WorkerTopology::Fused,
     })
+}
+
+/// Hardware profile id of the gateway profile: the pool of a connection whose peer reads the
+/// daemon's memory through `kernel.read` and `kernel.chain` and sends requests of a few
+/// kibibytes, as the portable gateway does.
+pub const HOST_GATEWAY_POOL_PROFILE: &str = "host-gateway-pool";
+
+/// The geometry `HOST_GATEWAY_POOL_PROFILE` names. Its rings carry bodies of at most
+/// `GATEWAY_FRAME_BYTES`, so a connection of this profile is charged about half of what the
+/// production profile is charged.
+pub fn host_gateway_pool_profile() -> Result<TargetProfile, ProfileError> {
+    TargetProfile::bounded(
+        ProfileConfig {
+            descriptor: TransportDescriptor::new(
+                HardwareProfileId::new(HOST_GATEWAY_POOL_PROFILE)
+                    .expect("static hardware profile id is valid"),
+            ),
+            geometry: PoolGeometry::host_gateway_pool(),
+            mappings: SETUP_MAPPING_COUNT,
+            pinned_workers: 0,
+            worker_topology: WorkerTopology::Fused,
+        },
+        GATEWAY_FRAME_BYTES as u64,
+    )
 }
 
 /// Caller-thread profile under an arbitrary id and geometry, for tests and local tools.

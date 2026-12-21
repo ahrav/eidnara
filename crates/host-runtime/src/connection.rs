@@ -116,7 +116,7 @@ pub async fn run_connection<H: HostHandler>(
     mut stream: UnixStream,
     handshake_permit: OwnedSemaphorePermit,
 ) {
-    let auth = crate::auth::authenticate_server(
+    let auth = crate::auth::authenticate_server_with_pool(
         &mut stream,
         shared.auth_key.bytes(),
         &shared.daemon_id,
@@ -126,9 +126,11 @@ pub async fn run_connection<H: HostHandler>(
     .await;
     // `role` is unverified reporting metadata.
     // `role` does not affect admission for a valid proof.
-    if auth.is_err() {
+    // The pool the hello asked for decides the profile of the connection's pools alone: a
+    // named profile commits less than the production one.
+    let Ok((_, pool)) = auth else {
         return;
-    }
+    };
 
     // Authenticated capacity is acquired before the generation is published.
     let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
@@ -143,8 +145,9 @@ pub async fn run_connection<H: HostHandler>(
     let ingress = shared.ingress_budget.clone();
     let queue_frames = shared.limits.writer_queue_frames;
     let frame_deadline = shared.timing.frame_deadline;
-    let mut prepared =
-        tokio::task::spawn_blocking(move || ring.prepare(ingress, queue_frames, frame_deadline));
+    let mut prepared = tokio::task::spawn_blocking(move || {
+        ring.prepare_pool(pool.as_deref(), ingress, queue_frames, frame_deadline)
+    });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
     // A dropped `CancellationToken` does not cancel `root`; late completion
     // discards `sender` and cancels `root`.

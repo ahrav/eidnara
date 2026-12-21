@@ -423,6 +423,13 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     }
 }
 
+/// Connects one of this binary's own commands with the gateway profile's pools: a command's requests and answers
+/// are a few kibibytes, and the daemon then charges it what it charges a gateway.
+async fn connect_small(path: &Path) -> Result<Client, host_runtime::ClientError> {
+    let pool = Some(host_runtime::ring_transport::GATEWAY_RING_PROFILE);
+    Client::connect_asking(path, |_| true, pool).await
+}
+
 /// Sends `operation` over a context route bound with harness `cli` and prints the daemon's answer as one JSON line; exits 0 only for an answer that is not a terminal.
 fn search_lifecycle(operation: &SearchOperation) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
@@ -435,7 +442,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
             .map_err(|error| error.to_string())?;
         runtime.inner.block_on(async move {
             tokio::time::timeout(SEARCH_DEADLINE, async move {
-                let client = Client::connect(&publication).await.map_err(|_| {
+                let client = connect_small(&publication).await.map_err(|_| {
                     "the daemon is not running or refused authentication".to_owned()
                 })?;
                 let answer = async {
@@ -869,7 +876,7 @@ impl Runtime {
         self.inner.block_on(async move {
             // Only `Client::connect` uses `remaining`; `client.close()` uses `CLOSE_GRACE`.
             // `client.close()` runs after `daemon_ver` is saved and cannot change the returned value.
-            match tokio::time::timeout(remaining, Client::connect(&path)).await {
+            match tokio::time::timeout(remaining, connect_small(&path)).await {
                 Ok(Ok(client)) => {
                     let daemon_ver = client.daemon_ver().to_owned();
                     let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
@@ -894,7 +901,7 @@ impl Runtime {
             // An unreachable or stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A timeout reports an unknown outcome because the request may already have been written.
             match tokio::time::timeout(remaining, async {
-                let client = Client::connect(&path)
+                let client = connect_small(&path)
                     .await
                     .map_err(|_| SHUTDOWN_AUTHENTICATION_FAILED)?;
                 let result = client.host_shutdown().await;

@@ -209,10 +209,13 @@ impl HostLimits {
             .charges()
             .committed_bytes()
             .ok_or(ConfigError::AggregateOverflow)?;
+        // Past the production profile's count the transport admits connections of the gateway
+        // profile alone, and never more bytes than its bound.
         let transport_bytes = u64::try_from(self.max_connections)
             .ok()
             .and_then(|connections| connections.checked_mul(per_connection))
-            .ok_or(ConfigError::AggregateOverflow)?;
+            .ok_or(ConfigError::AggregateOverflow)?
+            .min(crate::ring_transport::MAX_RING_RESIDENT_BYTES);
         let terminal_bytes = self.terminal_reserved_bytes()?;
         let total = transport_bytes
             .checked_add(self.max_resident_bytes)

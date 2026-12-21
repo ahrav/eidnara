@@ -208,7 +208,10 @@ impl Daemon for Wire {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect(&self.connection_file)
+        // A gateway's requests and the replies of the routes it calls fit the gateway profile's rings, and
+        // the daemon charges the connection that profile.
+        let pool = Some(host_runtime::ring_transport::GATEWAY_RING_PROFILE);
+        let client = Client::connect_asking(&self.connection_file, |_| true, pool)
             .await
             .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
