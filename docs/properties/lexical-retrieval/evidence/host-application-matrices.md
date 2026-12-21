@@ -57,6 +57,11 @@ Host wire and application:
 - `packages/pi-plugin/src/tools/eidnara-search.test.ts:114` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the
   lexical lane only as `{ status: "complete" }` (`:94`).
+- `route-search.test.ts:66`, beside `route-search.ts`, scripts a fused reply
+  whose third entry carries the `lexical` lane alone (`:89`) and runs it
+  through `searchThroughRoute`. It asserts that entry's decision second in
+  the delivered order (`:96`) and its text in the result (`:100`); the one
+  `lanes` header it asserts is `lanes=exact,dense` (`:98`).
 
 End-to-end host matrix that exists:
 
@@ -87,9 +92,9 @@ End-to-end host matrix that exists:
 Lexical retrieval ships with daemon-level evidence only. A host that drops
 the lexical contribution during folding, renders two rows for one
 occurrence, or hydrates a decision the route did not authorize would pass
-every current test, because no test sends a query whose words match a
-memory through the lexical lane in either host. The catalog's Impact line:
-lexical retrieval ships without host evidence.
+every current test against a daemon's route, because no test sends a query
+whose words match a memory through the lexical lane in either host. The
+catalog's Impact line: lexical retrieval ships without host evidence.
 
 ## Timing windows and dependencies
 
@@ -132,7 +137,8 @@ is unset.
 ### Q: Does any existing host test reach a lexical contribution?
 
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
-  `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:44-47`;
+  `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
+  `route-search.test.ts:66`, `:89`, `:96`, `:98`, `:100`;
   `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
   `query_route_handler.rs:258`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
@@ -141,15 +147,20 @@ is unset.
   beside prose its `lanes` field starts with `exact` and admits `lexical` or
   `dense` after it (`:50`, `:169-180`); no assertion requires `lexical`. The
   gateway payload suite searches with a word its memories hold
-  (`payload-gateway-memory.test.ts:44-47`) through both plugins, with no
+  (`payload-gateway-memory.test.ts:54-57`) through both plugins, with no
   search admission installed, so its results come from the legacy snapshot
   scan (`payload-fused-search.test.ts:16`, `:135`) and from no fused lane. The Pi unit test
   scripts a dense-only entry; the wire test parses lexical status only; the
-  daemon handler test returns an empty entry list.
-- Missing evidence: a host test of an admitted fused search whose header
-  names `lexical` among its lanes.
-- Conclusion: resolved with answer - no; every lexical check stops at the
-  daemon or at status parsing, which is why the record is `not yet`.
+  daemon handler test returns an empty entry list. OpenCode's route-search
+  unit test feeds a lexical-only entry through the application path both
+  hosts share, from a scripted reply (`route-search.test.ts:89`), and
+  asserts the entry's place and text, not a header that names its lane.
+- Missing evidence: an assertion across both hosts, on an admitted fused
+  search that a daemon answers, of a header that names `lexical` among its
+  lanes.
+- Conclusion: resolved with answer - in one unit test of OpenCode's
+  application path, from a scripted reply; the cross-host assertion against
+  a daemon's route is missing, which is why the record is `not yet`.
 
 ### Q: Is "no denied payload" structurally enforced on the host path?
 
