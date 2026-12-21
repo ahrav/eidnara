@@ -1360,7 +1360,10 @@ batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
 its third recorded failure, or abandoned at its dispatch bound; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
-commit. Clients must request `next` again and see `ready` before reporting
+commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
+decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
+decisions alone; those further decisions count toward the document's byte bound but not toward the
+number of its decisions or of its 64 proposals. Clients must request `next` again and see `ready` before reporting
 completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
 

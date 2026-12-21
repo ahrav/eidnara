@@ -661,7 +661,9 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 ///
 /// Whole-document defects (schema, version, bounds, unknown or duplicate
 /// sources) refuse the batch; a defect inside one decision refuses only its
-/// source. Either refusal fails the affected jobs the same way.
+/// source. Either refusal fails the affected jobs the same way. An unknown
+/// string id is no defect beside exactly one decision for each source: its
+/// row is left out unread.
 ///
 /// If `states(index, memory)` rejects a user quotation, its approved
 /// replacement targets become contests.
@@ -690,7 +692,32 @@ fn parse_capture_batch(
     if document.version != CAPTURE_SCHEMA_VERSION {
         return Err("capture output version is unsupported");
     }
-    let rows = &document.decisions;
+    let mut rows = document.decisions;
+    // A reply that answers each source of the batch exactly once is judged
+    // on those answers alone: its further rows for ids the batch never held
+    // are left out unread, before the decision and proposal bounds are
+    // counted. Any other reply is judged whole, since there a further row
+    // cannot be told from a renamed source. A row with no string id stays
+    // and is refused below.
+    fn named(row: &Value) -> Option<&str> {
+        row.get("message_id").and_then(Value::as_str)
+    }
+    if messages.iter().all(|message| {
+        rows.iter()
+            .filter(|row| named(row) == Some(message.id.as_str()))
+            .count()
+            == 1
+    }) {
+        let before = rows.len();
+        rows.retain(|row| named(row).is_none_or(|id| messages.iter().any(|m| m.id == id)));
+        if rows.len() < before {
+            eprintln!(
+                "daemon: native memory capture left out {} decisions for no source of the batch",
+                before - rows.len()
+            );
+        }
+    }
+    let rows = &rows;
     let proposed: usize = rows
         .iter()
         .map(|row| {
@@ -6379,6 +6406,62 @@ mod tests {
             let mut document = output();
             document[path] = value;
             assert!(parse_batch(&document.to_string(), &sources(), &[]).is_err());
+        }
+    }
+
+    /// A reply with one decision for each source is judged on those
+    /// decisions alone, whatever it answers for string ids the batch never
+    /// held; any other reply that names such an id is refused as before.
+    #[test]
+    fn a_reply_answering_each_source_once_keeps_its_decisions_beside_invented_ids() {
+        let memory = output()["decisions"][1]["memories"][0].clone();
+        let mut many = vec![memory.clone(); 68];
+        many.push(json!({"category":"PROJECT_RULES","content":"Fix the test now.","quote":"Now fix the test.","speaker":"other"}));
+        many.push(json!({"category":"CONSTRAINTS","content":"The test needs a fix.","quote":"Now fix the test.","speaker":"user"}));
+        let unknown = [
+            json!({"message_id":"invented-1","memories":[]}),
+            json!({"message_id":"invented-2","memories":{"a":1}}),
+            json!({"message_id":"invented-3","memories":many}),
+        ];
+        let with = |mut rows: Vec<serde_json::Value>| {
+            rows.insert(0, unknown[0].clone());
+            rows.extend(unknown[1..].iter().cloned());
+            parse_batch(
+                &json!({"version":1,"decisions":rows}).to_string(),
+                &sources(),
+                &[],
+            )
+        };
+        let rows = |document: serde_json::Value| document["decisions"].as_array().unwrap().clone();
+        let kept = with(rows(output())).unwrap();
+        let first = kept[0].as_ref().unwrap();
+        assert_eq!(first.source_id, "native-1");
+        assert_eq!(first.memories.len(), 1);
+        assert_eq!(first.memories[0].content, "Staging uses port 4321.");
+        assert!(first.evidence.is_empty());
+        assert!(kept[1].as_ref().unwrap().memories.is_empty());
+
+        let mut twice = rows(output());
+        twice.push(json!({"message_id":"native-1","memories":[]}));
+        let mut left_out = rows(output());
+        left_out.remove(0);
+        let mut no_id = rows(output());
+        no_id.push(json!({"memories":[]}));
+        let mut number_id = rows(output());
+        number_id.push(json!({"message_id":7,"memories":[]}));
+        let mut no_object = rows(output());
+        no_object.push(json!("native-1"));
+        let mut over = rows(output());
+        over[1]["memories"] = json!(vec![memory; 65]);
+        for (case, refused) in [
+            ("twice", twice),
+            ("left out", left_out),
+            ("no id", no_id),
+            ("number id", number_id),
+            ("no object", no_object),
+            ("over", over),
+        ] {
+            assert!(with(refused).is_err(), "{case}");
         }
     }
 

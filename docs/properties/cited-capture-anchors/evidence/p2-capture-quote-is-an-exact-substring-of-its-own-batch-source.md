@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`parse_capture_batch` (`crates/daemon/src/memory_capture.rs:679`) refuses the batch when a row's `message_id` names no batch message or repeats one. `validate_capture_memories` (`:1482`) refuses a memory whose quote is empty, over `MAX_CAPTURE_MEMORY_BYTES`, or not contained in its own source's text (`:1495`). The system prompt states the rule at `:582`. A refusal fails only the affected source's jobs. For a user message under its own id, `join_sentence_runs` (`:1001`) runs before that validation and gives quotations that follow one another the slice of the same message that spans them, so validation checks the joined quotation.
+`parse_capture_batch` (`crates/daemon/src/memory_capture.rs:681`) refuses the batch when a row's `message_id` names no batch message or repeats one, unless every batch message has exactly one row: then the rows whose string `message_id` names no batch message are left out unread, and every other row is judged as before. `validate_capture_memories` (`:1509`) refuses a memory whose quote is empty, over `MAX_CAPTURE_MEMORY_BYTES`, or not contained in its own source's text (`:1522`). The system prompt states the rule at `:582`. A refusal fails only the affected source's jobs. For a user message under its own id, `join_sentence_runs` (`:1028`) runs before that validation and gives quotations that follow one another the slice of the same message that spans them, so validation checks the joined quotation.
 
 ## Failure scenario
 
@@ -24,14 +24,14 @@ A batch where one memory quotes another message; an invented `message_id`; a dup
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined (current locations; first read on the branch based on `3a3b916b7`): `crates/daemon/src/memory_capture.rs:6163`, `:6196`, `:6227`, `:6374`, `:12274`; `crates/daemon/src/lib.rs:26646` (`automatic_capture_rejection_stays_pending_not_successful_empty_memory`, a route-level check that rejected output stays pending).
+- Sources examined (current locations; first read on the branch based on `3a3b916b7`): `crates/daemon/src/memory_capture.rs:6190`, `:6223`, `:6254`, `:6401`, `:12357`; `crates/daemon/src/lib.rs:26646` (`automatic_capture_rejection_stays_pending_not_successful_empty_memory`, a route-level check that rejected output stays pending).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
 
 ### Q: Does a test construct quotations that join?
 
-- Sources examined (current location): `crates/daemon/src/memory_capture.rs:9214` (`sentences_quoted_one_by_one_after_a_colon_join_the_statement_they_follow`), read at the branch that adds `join_sentence_runs`.
+- Sources examined (current location): `crates/daemon/src/memory_capture.rs:9297` (`sentences_quoted_one_by_one_after_a_colon_join_the_statement_they_follow`), read at the branch that adds `join_sentence_runs`.
 - Findings: The test parses proposals whose quotations follow one another in a paragraph and compares each stored quotation with the paragraph's text. It is a parse-level check against the source text; it reads no frozen plan.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
