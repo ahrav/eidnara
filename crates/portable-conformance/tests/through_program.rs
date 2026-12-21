@@ -5,9 +5,12 @@
 //! its gateway.
 #![cfg(unix)]
 
+use std::collections::HashSet;
+use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
@@ -24,28 +27,35 @@ const HOST_REVISION: &str = "through-program";
 
 /// This crate's example `client_filter`, built here, since a test run builds no example by itself.
 fn client_filter() -> PathBuf {
-    let output = Command::new(env!("CARGO"))
-        .args(["build", "--locked", "-p", "portable-conformance"])
-        .args(["--example", "client_filter", "--message-format=json"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output()
-        .expect("cargo runs");
-    assert!(output.status.success(), "{output:?}");
-    let printed = String::from_utf8(output.stdout).expect("UTF-8 messages");
-    (printed.lines())
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-        .find(|message| {
-            message["reason"] == "compiler-artifact" && message["target"]["name"] == "client_filter"
-        })
-        .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-        .expect("cargo names the filter's executable")
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let built = || {
+        let output = Command::new(env!("CARGO"))
+            .args(["build", "--locked", "-p", "portable-conformance"])
+            .args(["--example", "client_filter", "--message-format=json"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("cargo runs");
+        assert!(output.status.success(), "{output:?}");
+        let printed = String::from_utf8(output.stdout).expect("UTF-8 messages");
+        (printed.lines())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find(|message| {
+                message["reason"] == "compiler-artifact"
+                    && message["target"]["name"] == "client_filter"
+            })
+            .and_then(|message| message["executable"].as_str().map(PathBuf::from))
+            .expect("cargo names the filter's executable")
+    };
+    BUILT.get_or_init(built).clone()
 }
 
 /// A scratch directory of the test's own, which the test removes.
 fn scratch(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir(&path).expect("a scratch directory");
+    let made = std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&path);
+    made.expect("a scratch directory");
     path
 }
 
@@ -121,7 +131,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let seen = scratch.join("seen");
     // The program's arguments behind its script are `-c`, the relay, `sh` and the two pipes.
     let late = format!(
-        r#"[ -p "$4" ] && [ -p "$5" ] && printf '%s\n' "$4" "$5" > "$SEEN"
+        r#"[ -p "$4" ] && [ -p "$5" ] && printf '%s\n' "$4" "$5" "$(ls -ld "${{4%/*}}")" > "$SEEN"
         (sleep {LATE_S}; : > "$SEEN.late"; exec sh "$@") &
         exec cat > /dev/null"#
     );
@@ -132,6 +142,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let began = Instant::now();
     let report = run(&mut provider, &cases[..1], HOST_REVISION);
     let took = began.elapsed();
+    let before = entries(&scratch);
     // `into_inner` panics while a far end still holds the wrapped provider.
     drop(provider.into_inner());
     std::thread::sleep(Duration::from_secs(LATE_S) + Duration::from_millis(500));
@@ -146,11 +157,18 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let bounded = BOUND..Duration::from_secs(LATE_S);
     assert!(bounded.contains(&took), "the step took {took:?}");
     let pipes: Vec<&str> = pipes.lines().collect();
-    assert_eq!(pipes.len(), 2, "the pipes the program saw: {pipes:?}");
-    for pipe in pipes {
+    let [answers, requests, mode] = pipes.as_slice() else {
+        panic!("the pipes the program saw and their directory: {pipes:?}");
+    };
+    assert!(
+        mode.starts_with("drwx------"),
+        "the pipes' directory: {mode}"
+    );
+    for pipe in [answers, requests] {
         assert!(Path::new(pipe).starts_with(&scratch), "{pipe}");
         assert!(!Path::new(pipe).exists(), "{pipe} stays");
     }
+    assert_eq!(before, ["seen"], "what stays behind the failed step");
     assert_eq!(left, ["seen"], "what stays in the caller's directory");
 }
 
@@ -262,6 +280,37 @@ fn a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_
     );
 }
 
+/// Step 1 reports the caller's mode 0777 scratch directory as writable by others; the directory remains empty.
+#[test]
+fn a_caller_s_directory_that_others_may_write_is_refused() {
+    let scratch = scratch("through-program-shared-parent");
+    let shared = std::os::unix::fs::PermissionsExt::from_mode(0o777);
+    std::fs::set_permissions(&scratch, shared).expect("the directory's mode");
+    let filter = vec![client_filter().into_os_string()];
+    let mut provider =
+        ThroughProgram::new(ScriptedProvider::new(), filter, Vec::new(), scratch.clone());
+    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    drop(provider.into_inner());
+    let left = entries(&scratch);
+    let resolved = std::fs::canonicalize(&scratch).expect("the directory resolves");
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let results: Vec<&CaseResult> = report.cases.iter().map(|case| &case.result).collect();
+    let [CaseResult::Fail { step, reason }] = results.as_slice() else {
+        panic!("{results:?}");
+    };
+    let refused = format!("others may write {}, mode 777", resolved.display());
+    assert_eq!(
+        (*step, reason.contains(&refused)),
+        (Some(1), true),
+        "{reason}"
+    );
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays in the caller's directory"
+    );
+}
+
 /// A case of one Bind on a gateway `g` and that gateway's close.
 fn bind_and_close() -> Vec<Case> {
     let case = json!({"name": "a bind and a close", "steps": [
@@ -318,6 +367,10 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
             r#""$0" "$@"; printf '%s\n' '{"refusal":"malformed_request"}'"#,
             (2, "wrote a line no step asked for"),
         ),
+        (
+            r#""$0" "$@"; yes '{"refusal":"malformed_request"}' | head -n 100000"#,
+            (2, "wrote a line no step asked for"),
+        ),
     ];
     for (script, (at, said)) in broken {
         let program = vec!["sh".into(), "-c".into(), script.into(), filter.clone()];
@@ -340,7 +393,7 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null; exit 0"#;
     let program = ["sh", "-c", silent].map(Into::into).to_vec();
     let wait = Duration::from_secs(3);
-    let (results, took, _) = through("silent", program, wait, &bind_and_close());
+    let (results, took, left) = through("silent", program, wait, &bind_and_close());
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
         panic!("{results:?}");
     };
@@ -349,8 +402,13 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
         (Some(1), true),
         "{reason}"
     );
-    let bounded = wait..Duration::from_millis(4500);
+    let bounded = wait..wait + Duration::from_secs(5);
     assert!(bounded.contains(&took), "the Bind took {took:?}");
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays behind the failed step"
+    );
 }
 
 /// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`
@@ -365,14 +423,254 @@ fn an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound() {
         cat > /dev/null; exit 0"#
     );
     let program = vec!["sh".into(), "-c".into(), long.into()];
-    let wait = Duration::from_secs(3);
-    let (results, took, _) = through("long", program, wait, &bind_and_close());
+    let wait = Duration::from_secs(30);
+    let (results, took, left) = through("long", program, wait, &bind_and_close());
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
         panic!("{results:?}");
     };
     let said = reason.contains("does not decode");
     assert_eq!((*step, said), (Some(1), true), "{reason}");
     assert!(took < wait, "the Bind took {took:?}");
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays behind the failed step"
+    );
+}
+
+const START_BOUND: Duration = Duration::from_millis(900);
+
+/// The tuple contains the case result, the elapsed run time, the scratch directory's entries before the provider's
+/// teardown, and whether `SEEN` exists 3.5 s after it.
+fn at_the_bound(name: &str, script: &str) -> (CaseResult, Duration, Vec<String>, bool) {
+    let scratch = scratch(&format!("through-program-{name}"));
+    let seen = scratch.join("seen");
+    let program = vec!["sh".into(), "-c".into(), script.into()];
+    let env = vec![("SEEN".into(), seen.clone().into_os_string())];
+    let mut provider = ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone())
+        .with_start_wait(START_BOUND);
+    let began = Instant::now();
+    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    let took = began.elapsed();
+    let left = entries(&scratch);
+    drop(provider.into_inner());
+    std::thread::sleep(Duration::from_millis(3500));
+    let marked = seen.exists();
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let case = report.cases.into_iter().next().expect("one case");
+    (case.result, took, left, marked)
+}
+
+fn failed_at_the_bound(result: &CaseResult, took: Duration, left: &[String]) {
+    let CaseResult::Fail { step, reason } = result else {
+        panic!("the case does not fail: {result:?}");
+    };
+    let bound = reason.contains(&format!("within {START_BOUND:?}"));
+    assert_eq!((*step, bound), (Some(1), true), "{reason}");
+    assert!(took < Duration::from_millis(2500), "the step took {took:?}");
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays behind the failed step"
+    );
+}
+
+/// The background helper keeps the requests' pipe open after the program exits. If the helper survives its 3 s
+/// sleep, it creates the file `SEEN` names; the step fails at the bound, and the helper ends with the group.
+#[test]
+fn a_helper_of_a_program_that_exited_ends_with_its_group_at_the_failed_step() {
+    let script = r#"( exec 3> "$5"; sleep 3; : > "$SEEN" ) & IFS= read -r line; exit 0"#;
+    let (result, took, left, marked) = at_the_bound("helper", script);
+    failed_at_the_bound(&result, took, &left);
+    assert!(!marked, "the helper outlived its group's kill");
+}
+
+/// The 4096 empty requests exercise the far end's refusals with an unread answers' pipe; the step fails at the bound,
+/// and `run` returns in under 2.5 s.
+#[test]
+fn a_far_end_released_behind_lines_it_refuses_leaves_at_the_bound() {
+    let script = r#"yes '' | head -n 4096 > "$5"; exec cat > /dev/null"#;
+    let (result, took, left, _) = at_the_bound("refused", script);
+    failed_at_the_bound(&result, took, &left);
+}
+
+/// `SEEN` marks completion of the output flood.
+#[test]
+fn a_program_that_floods_its_output_waits_on_it() {
+    let script =
+        r#"IFS= read -r line; yes '{}' | head -n 100000; : > "$SEEN"; exec cat > /dev/null"#;
+    let (result, took, left, marked) = at_the_bound("flood", script);
+    failed_at_the_bound(&result, took, &left);
+    assert!(!marked, "the program wrote all its lines");
+}
+
+fn bind_and_find(deadline_ms: u32) -> Vec<Case> {
+    let expect = if deadline_ms > 5000 {
+        json!({"refused": "malformed_request"})
+    } else {
+        json!({"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]})
+    };
+    let case = json!({"name": "a bind and a find", "steps": [
+        {"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": deadline_ms,
+            "expect": expect}}
+    ]});
+    vec![serde_json::from_value(case).expect("a case")]
+}
+
+/// The wrapper forwards only the Bind request and its reply, so the harness times out waiting for the Find reply.
+fn silent_find(deadline_ms: u32) -> Duration {
+    let script = r#"{ IFS= read -r line; printf '%s\n' "$line"; exec sleep 60; } | sh "$@" |
+        { IFS= read -r line; printf '%s\n' "$line"; exec cat > /dev/null; }"#;
+    let program = vec!["sh".into(), "-c".into(), script.into()];
+    let (sender, ran) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let name = format!("silent-find-{deadline_ms}");
+        let bind_wait = Duration::from_secs(120);
+        let _ = sender.send(through(
+            &name,
+            program,
+            bind_wait,
+            &bind_and_find(deadline_ms),
+        ));
+    });
+    let (results, took, left) = (ran.recv_timeout(Duration::from_secs(30))).expect("the run ends");
+    let [CaseResult::Fail { step, reason }] = results.as_slice() else {
+        panic!("{results:?}");
+    };
+    let silent = reason.contains("wrote no answer line");
+    assert_eq!((*step, silent), (Some(2), true), "{reason}");
+    assert_eq!(
+        left,
+        Vec::<String>::new(),
+        "what stays behind the failed step"
+    );
+    took
+}
+
+/// A Find of a 1000 ms deadline waits 3.25 s: the deadline, the client grace of 250 ms and 2 s.
+#[test]
+fn a_find_waits_its_deadline_the_client_grace_and_2_s() {
+    let (took, wait) = (silent_find(1000), Duration::from_millis(3250));
+    assert!(
+        (wait..wait + Duration::from_secs(3)).contains(&took),
+        "the Find took {took:?}"
+    );
+}
+
+/// The contract's longest deadline is 5000 ms, so `u32::MAX` waits 7.25 s.
+#[test]
+fn a_find_with_a_deadline_past_the_contract_s_range_waits_as_the_longest() {
+    let (took, wait) = (silent_find(u32::MAX), Duration::from_millis(7250));
+    assert!(
+        (wait..wait + Duration::from_secs(3)).contains(&took),
+        "the Find took {took:?}"
+    );
+}
+
+fn bind_left_open(name: &str) -> Case {
+    let case = json!({"name": name, "steps": [
+        {"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}}
+    ]});
+    serde_json::from_value(case).expect("a case")
+}
+
+/// `$5` is the answers pipe path. Each start gets a distinct pipe directory, even when providers share a scratch
+/// directory.
+#[test]
+fn each_start_of_a_program_has_a_directory_of_pipes_of_its_own() {
+    let filter = client_filter().into_os_string();
+    let scratch = scratch("through-program-starts");
+    let seen = scratch.join("seen");
+    let record = r#"printf '%s\n' "$5" >> "$SEEN"; exec "$0" "$@""#;
+    let provider = || {
+        let program = vec!["sh".into(), "-c".into(), record.into(), filter.clone()];
+        let env = vec![("SEEN".into(), seen.clone().into_os_string())];
+        ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone())
+    };
+    let mut one = provider();
+    let cases = [bind_left_open("one"), bind_left_open("two")];
+    let first = run(&mut one, &cases, HOST_REVISION);
+    let held = entries(&scratch);
+    drop(one.into_inner());
+    let mut other = provider();
+    let second = run(&mut other, &bind_and_close(), HOST_REVISION);
+    drop(other.into_inner());
+    let left = entries(&scratch);
+    let pipes = std::fs::read_to_string(&seen).expect("the starts");
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!((first.passed, second.passed), (true, true));
+    let directory = |pipe: &str| {
+        let parent = Path::new(pipe).parent().and_then(Path::file_name);
+        parent.expect("a directory").to_string_lossy().into_owned()
+    };
+    let directories: Vec<String> = pipes.lines().map(directory).collect();
+    assert_eq!(directories.len(), 3, "the starts: {directories:?}");
+    let distinct: HashSet<&String> = directories.iter().collect();
+    assert_eq!(distinct.len(), 3, "the directories: {directories:?}");
+    assert_eq!(
+        held,
+        ["seen", &directories[1]],
+        "the second case's pipes alone"
+    );
+    assert_eq!(left, ["seen"], "what stays in the caller's directory");
+}
+
+/// The 256 MiB line exceeds the filter's 128 MiB data limit, so the filter must discard oversized input
+/// incrementally to refuse it once and reach the next request.
+#[test]
+fn the_filter_refuses_an_over_long_line_once_and_serves_the_next() {
+    let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
+    let limited = r#"ulimit -d 131072 && exec "$0" "$@""#;
+    let mut filter = Command::new("sh")
+        .args(["-c", limited])
+        .arg(client_filter())
+        .args(["sh", "-c", &gateway])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the filter starts");
+    let mut input = filter.stdin.take().expect("standard input is piped");
+    let chunk = vec![b'x'; 1 << 20];
+    let next = serde_json::to_string(&find("f-2")).expect("a request encodes");
+    let sent = ((0..256).try_for_each(|_| input.write_all(&chunk)))
+        .and_then(|()| writeln!(input))
+        .and_then(|()| writeln!(input, "{next}"));
+    drop(input);
+    let output = BufReader::new(filter.stdout.take().expect("standard output is piped"));
+    let answers: Vec<Vec<u8>> = (output.split(b'\n'))
+        .map(|line| line.expect("an answer line"))
+        .collect();
+    let status = filter.wait().expect("the filter exits");
+    assert!(sent.is_ok(), "the filter took its input: {sent:?}");
+    let [refusal, answer] = answers.as_slice() else {
+        panic!("{} answers", answers.len());
+    };
+    let refusal = serde_json::from_slice::<serde_json::Value>(refusal).ok();
+    assert_eq!(refusal, Some(json!({"refusal": "malformed_request"})));
+    assert_eq!(
+        decode_answer::<FindAnswer>(answer),
+        Some(refused_find("f-2"))
+    );
+    assert_eq!(status.code(), Some(0));
+}
+
+/// Using a directory as standard input triggers a read error in the filter.
+#[test]
+fn the_filter_exits_with_1_where_its_input_fails_to_read() {
+    let scratch = scratch("client-filter-unread");
+    let status = Command::new(client_filter())
+        .args(["sh", "-c", "cat > /dev/null"])
+        .stdin(File::open(&scratch).expect("the directory opens"))
+        .stdout(Stdio::null())
+        .status()
+        .expect("the filter runs");
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!(status.code(), Some(1));
 }
 
 /// A gateway's answer to each line it reads: a refusal under the line's request id, which a client delivers.

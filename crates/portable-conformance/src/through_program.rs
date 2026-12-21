@@ -20,13 +20,16 @@
 //!   and writing at once, which Linux defines and POSIX leaves open.
 //! - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
 //!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside.
+//! - Like [`ThroughClient`](crate::ThroughClient), the program's client measures each Find or Read deadline from
+//!   its hand-off to the relay, and the wrapped provider's whole call runs inside that deadline.
 //! - The program has [`ThroughProgram::START_WAIT`], or the wait of [`ThroughProgram::with_start_wait`], from its
 //!   gateway's first line for the relay to open both pipes. Past it the step fails with an error that names the
 //!   bound, and no thread and no named pipe of the far end stays. A program that exits before it starts its
-//!   gateway command costs that step the whole wait too. The line itself is written with no bound.
-//! - The program leads a process group, which the form kills while the program runs: at the next `open`, behind a
-//!   failed step and at the provider's drop; at a close the program ends by itself with status 0. The pipes'
-//!   directory goes with the far end, so nothing of a run stays.
+//!   gateway command costs that step the whole wait too. The line's write waits for space in the pipe: a line
+//!   longer than the pipe's capacity holds the write until the program reads enough of it.
+//! - The program leads a process group. `ThroughProgram` kills the group on the next `open`, after a step fails, or
+//!   on the provider's drop. `close` closes the program's input and waits up to `CLOSE_WAIT` for the program to exit
+//!   and its output to end. A successful `close` requires exit status 0.
 //! - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), the report's build identity
 //!   is the launcher's digest, and the program ends as a gateway ends: with 0 at the end of its input and 1 behind
 //!   a lost daemon.
@@ -35,18 +38,19 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::os::unix::process::CommandExt as _;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::{fs::DirBuilderExt as _, process::CommandExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, decode_answer,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, DEADLINE_MS, FindAnswer, FindRequest,
+    MAX_LINE_BYTES, ReadAnswer, ReadRequest, decode_answer,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -62,6 +66,7 @@ const POLL: Duration = Duration::from_millis(1);
 /// The relay the program starts as its gateway: it copies the answers' pipe to its output and its input to the
 /// requests' pipe, and ends with status 0 when its input ends.
 const RELAY: &str = "cat \"$1\" & exec cat > \"$2\"";
+static MADE: AtomicU64 = AtomicU64::new(0);
 
 fn error(text: impl Into<String>) -> ProviderError {
     ProviderError(text.into())
@@ -103,23 +108,19 @@ struct FarEnd {
 impl Drop for FarEnd {
     fn drop(&mut self) {
         let until = Instant::now() + END_WAIT;
-        // A far end still in a pipe's open is released by the form's own open of both sides of each pipe, which
-        // never waits. Once the far end has opened both, the form's side of the requests' pipe closes, and the far
-        // end reads that pipe's end; the form's side of the answers' pipe stays open until the far end has left, so
-        // no open of it by the far end waits for a reader.
+        // Opening each FIFO for both reading and writing unblocks a far end waiting in `open`. `released` keeps the
+        // FIFOs open until the far end signals that both are open or the wait ends.
         let release = |path: &Path| OpenOptions::new().read(true).write(true).open(path).ok();
-        let waiting = (self.opening.as_ref()).filter(|opening| opening.try_recv().is_err());
-        let held_open = waiting.map(|opening| {
-            let answers = release(&self.pipes.answers());
-            let requests = release(&self.pipes.requests());
+        if let Some(opening) = &self.opening
+            && opening.try_recv().is_err()
+        {
+            let released = [self.pipes.answers(), self.pipes.requests()].map(|path| release(&path));
             let _ = opening.recv_timeout(until.saturating_duration_since(Instant::now()));
-            drop(requests);
-            answers
-        });
+            drop(released);
+        }
         while !self.thread.is_finished() && Instant::now() < until {
             thread::sleep(POLL);
         }
-        drop(held_open);
     }
 }
 
@@ -157,11 +158,12 @@ impl Running {
 impl Drop for Running {
     fn drop(&mut self) {
         self.seen.retired.store(true, Ordering::SeqCst);
-        if !matches!(self.child.try_wait(), Ok(Some(_))) {
-            // The program, not yet reaped, still leads its group, so the group's id names no other process.
+        // While `child.stdin` is present, the guard skips `try_wait`, so an exited program keeps its process id and
+        // its group's id.
+        if self.child.stdin.is_some() || matches!(self.child.try_wait(), Ok(None)) {
             let group = format!("-{}", self.child.id());
             let _ = Command::new("kill")
-                .args(["-s", "KILL", "--", &group])
+                .args(["-9", "--", &group])
                 .stderr(Stdio::null())
                 .status();
             let _ = self.child.kill();
@@ -183,7 +185,6 @@ pub struct ThroughProgram<P> {
     /// A directory of the caller's, in which each relay's pipes stand in a directory of their own.
     scratch: PathBuf,
     start_wait: Duration,
-    made: u64,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -204,9 +205,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             inner: Arc::new(Mutex::new(inner)),
             program,
             env,
-            scratch,
+            scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
-            made: 0,
         }
     }
 
@@ -234,20 +234,22 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
     /// Starts the program for `gateway`: two named pipes, the far end that serves them from the wrapped
     /// provider, and the program, in a process group of its own, with the relay over those pipes as its gateway
     /// command.
-    fn start(&mut self, gateway: &str) -> Result<Running, ProviderError> {
+    fn start(&self, gateway: &str) -> Result<Running, ProviderError> {
         let Some((program, arguments)) = self.program.split_first() else {
             return Err(error("no client's program is named"));
         };
-        let pipes = loop {
-            self.made += 1;
-            let name = format!("through-program-{}-{}", std::process::id(), self.made);
+        let mut pipes = loop {
+            let made = MADE.fetch_add(1, Ordering::Relaxed);
+            let name = format!("through-program-{}-{made}", std::process::id());
             let dir = self.scratch.join(name);
-            match std::fs::create_dir(&dir) {
+            match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
                 Ok(()) => break Pipes(dir),
                 Err(cause) if cause.kind() == ErrorKind::AlreadyExists => {}
                 Err(cause) => return Err(failed("a directory for the named pipes", cause)),
             }
         };
+        let owner = std::fs::metadata(&pipes.0).map_or(u32::MAX, |made| made.uid());
+        pipes.0 = crate::build_provider::usable_root(&pipes.0, owner, "the pipes' directory")?;
         let made = Command::new("mkfifo")
             .args(["-m", "600"])
             .arg(pipes.requests())
@@ -288,7 +290,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         command.process_group(0);
         let mut child = (command.spawn()).map_err(|cause| failed("the client's program", cause))?;
         let output = child.stdout.take().expect("standard output is piped");
-        let (sender, answers) = mpsc::channel();
+        let (sender, answers) = mpsc::sync_channel(1);
         let running = Running {
             child,
             answers,
@@ -374,7 +376,8 @@ fn decoded<A: Answer + Serialize>(line: &[u8]) -> Result<A, ProviderError> {
 /// The program's client answers a Find or a Read itself at the deadline and the grace; the margin is the
 /// program's own time to write that answer.
 fn with_margin(deadline_ms: u32) -> Duration {
-    Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS) + 2_000)
+    let deadline = u64::from(deadline_ms.min(DEADLINE_MS.1));
+    Duration::from_millis(deadline + u64::from(CLIENT_GRACE_MS) + 2_000)
 }
 
 /// Waits at most [`CLOSE_WAIT`] for the exit of `running`'s program, whose input has closed, and the end of its
@@ -384,6 +387,9 @@ fn ended(running: &mut Running) -> Result<ExitStatus, ProviderError> {
     let status = loop {
         match running.child.try_wait() {
             Ok(Some(status)) => break status,
+            Ok(None) if running.answers.try_recv().is_ok() => {
+                return Err(error("the client's program wrote a line no step asked for"));
+            }
             Ok(None) if Instant::now() < until => thread::sleep(POLL),
             Ok(None) => {
                 return Err(error(format!(

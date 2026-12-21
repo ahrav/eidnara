@@ -66,16 +66,19 @@ impl Build {
 
     /// A provider over this crate's binary, given the data root through its link.
     fn provider(&self) -> BuildProvider {
+        BuildProvider::new(self.launch(), &self.scratch.path().join("link")).expect("the provider")
+    }
+
+    fn launch(&self) -> Launch {
         let payload = self.scratch.path().join("payload");
-        let launch = Launch {
+        Launch {
             launcher: BIN.into(),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
             env: vec![
                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
                 ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
             ],
-        };
-        BuildProvider::new(launch, &self.scratch.path().join("link")).expect("the provider")
+        }
     }
 
     /// The lifecycle state `status` reads under the data root.
@@ -1908,31 +1911,22 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
         build.scratch.path().join("filter.log"),
     );
     let filter = example("client_filter");
-    let script = format!(
-        r#"#!/bin/sh
-if [ "$1" = gateway ]; then
-  for argument in "$@"; do
-    [ "$argument" = --seed ] && exec '{BIN}' "$@"
-  done
-  exec '{filter}' '{BIN}' "$@"
+    let script = r#"#!/bin/sh
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  exec "$LAUNCHED_FILTER" "$LAUNCHED_HOST" "$@"
 fi
-exec '{BIN}' "$@"
-"#,
-        filter = filter.display()
-    );
-    std::fs::write(&launcher, &script).expect("the launcher");
+exec "$LAUNCHED_HOST" "$@"
+"#;
+    std::fs::write(&launcher, script).expect("the launcher");
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
         .expect("the launcher's mode");
-    let payload = build.scratch.path().join("payload");
-    let launch = Launch {
-        launcher,
-        start_args: vec!["--payload-dir".into(), payload.into_os_string()],
-        env: vec![
-            ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
-            ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
-            ("CLIENT_FILTER_LOG".into(), log.clone().into_os_string()),
-        ],
-    };
+    let mut launch = build.launch();
+    launch.launcher = launcher;
+    launch.env.extend([
+        ("LAUNCHED_HOST".into(), BIN.into()),
+        ("LAUNCHED_FILTER".into(), filter.into_os_string()),
+        ("CLIENT_FILTER_LOG".into(), log.clone().into_os_string()),
+    ]);
     let mut provider =
         BuildProvider::new(launch, &build.scratch.path().join("link")).expect("the provider");
     let through = run(&mut provider, &cases, HOST_REVISION);

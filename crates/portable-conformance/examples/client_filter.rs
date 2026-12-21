@@ -19,13 +19,13 @@
 //! `unavailable` for its client's own `unavailable`.
 
 use std::ffi::OsString;
-use std::io::{BufRead, Write};
-use std::process::{Command, ExitCode, Stdio};
+use std::io::{BufRead, Read, Write};
+use std::process::{Command, ExitCode};
 use std::time::Duration;
 
 use portable_contract::{
-    BindReply, Client, Coverage, FindAnswer, FindBody, ReadAnswer, ReadBody, ReadOutcome, Reply,
-    Request, SourceReport, decode_request,
+    BindReply, Client, Coverage, FindAnswer, FindBody, MAX_LINE_BYTES, ReadAnswer, ReadBody,
+    ReadOutcome, Reply, Request, SourceReport, decode_request,
 };
 use serde::Serialize;
 use serde_json::json;
@@ -66,7 +66,7 @@ fn served(client: &mut Client, request: Request) -> bool {
         Request::Bind(bind) => match client.bind(bind, BIND_WAIT) {
             BindReply::Answer(mut answer) => {
                 note("client");
-                answer.request_id = answer.request_id.map(|_| id);
+                answer.request_id = Some(id);
                 written(&answer)
             }
             BindReply::UnofferedVersion | BindReply::NoAnswer | BindReply::Unavailable => false,
@@ -76,7 +76,7 @@ fn served(client: &mut Client, request: Request) -> bool {
             let answer = match client.find(find) {
                 Reply::Answer(mut answer) => {
                     note("client");
-                    answer.request_id = answer.request_id.map(|_| id);
+                    answer.request_id = Some(id);
                     answer
                 }
                 Reply::Unavailable => {
@@ -100,7 +100,7 @@ fn served(client: &mut Client, request: Request) -> bool {
             let answer = match client.read(read) {
                 Reply::Answer(mut answer) => {
                     note("client");
-                    answer.request_id = answer.request_id.map(|_| id);
+                    answer.request_id = Some(id);
                     answer
                 }
                 Reply::Unavailable => {
@@ -126,15 +126,22 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let mut command = Command::new(program);
-    command.args(gateway_args).stderr(Stdio::inherit());
+    command.args(gateway_args);
     let Ok(mut client) = Client::spawn(&mut command) else {
         return ExitCode::FAILURE;
     };
+    let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     let mut input = std::io::stdin().lock();
     loop {
         let mut line = Vec::new();
-        if !matches!(input.read_until(b'\n', &mut line), Ok(read) if read > 0) {
-            break;
+        match input.by_ref().take(bound).read_until(b'\n', &mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => return ExitCode::FAILURE,
+        }
+        let cut = line.len() == MAX_LINE_BYTES && !line.ends_with(b"\n");
+        if cut && input.skip_until(b'\n').is_err() {
+            return ExitCode::FAILURE;
         }
         let answered = match decode_request(&line) {
             Ok(request) => served(&mut client, request),
