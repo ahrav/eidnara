@@ -6,6 +6,7 @@
 //! can read the phase from one atomic without touching the store.
 
 pub mod chain;
+pub(crate) mod chain_memo;
 pub mod commit;
 pub mod dispute;
 pub mod egress;
@@ -132,6 +133,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// Derived from the store in the slot, so it is emptied whenever the slot
     /// changes hands.
     eligibility_cache: Mutex<eligibility::VerdictCache>,
+    /// What `kernel.chain` has walked. It follows the Kernel history of the
+    /// store it reads, so it empties itself when the slot changes hands.
+    chain_memo: chain_memo::ChainMemo,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -153,6 +157,7 @@ impl KernelOpenCoordinator {
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
+            chain_memo: chain_memo::ChainMemo::new(chain_memo::MEMO_ENTRIES),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             background_sampler: AtomicBool::new(true),
             expected: AtomicBool::new(true),
@@ -203,6 +208,10 @@ impl KernelOpenCoordinator {
         self.eligibility_cache
             .lock()
             .expect("eligibility cache mutex")
+    }
+
+    pub(crate) fn chain_memo(&self) -> &chain_memo::ChainMemo {
+        &self.chain_memo
     }
 
     /// The last published health block; reads one atomic pointer.
