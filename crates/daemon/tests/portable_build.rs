@@ -1,7 +1,9 @@
 //! The conformance suite on a real build: the conformance crate's build provider starts this crate's own
 //! `eidnara-host`, with a development payload, as child processes under a data root of the test's own, and runs
 //! every case file of the release; and the reference client, an example program of the conformance crate, completes
-//! Bind, Find and Read against the started build. Like the lifecycle tests that start the binary, this file compiles
+//! Bind, Find and Read against the started build. The release set runs a second time through the contract crate's
+//! client in front of the build provider, and through that client with each of the planted faults of
+//! `portable-conformance/tests/faulty`. Like the lifecycle tests that start the binary, this file compiles
 //! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read.
 //!
 //! The build identity is checked against the binary's SHA-256 computed here with `sha2`, beside the provider's own
@@ -17,11 +19,11 @@ use std::process::Command;
 use std::time::Instant;
 
 use portable_conformance::{
-    BuildProvider, CaseResult, Launch, Memory, Needed, Provider, ProviderError, Sent, Statement,
-    StoreState, fixtures_dir, load_cases, run, run_dir,
+    BuildProvider, CaseResult, Launch, Memory, Needed, Provider, ProviderError, Routes, Sent,
+    Statement, StoreState, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Coverage, FindAnswer, FindBody,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
     FindRequest, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
     SourceReport,
 };
@@ -1727,4 +1729,114 @@ fn a_build_file_is_unpacked_and_started_with_its_payload_manifests_digest() {
         !Path::new(payload).exists(),
         "the unpacked build is removed with the provider"
     );
+}
+
+#[path = "../../portable-conformance/tests/faulty/mod.rs"]
+mod faulty;
+
+/// One run of `cases` through the contract crate's client on a build of its own, and the steps by route.
+fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance::Report, Routes) {
+    let build = Build::new();
+    let mut provider = ThroughClient::new(build.provider(), Client::new);
+    let report = run(&mut provider, cases, HOST_REVISION);
+    let routes = provider.routes().clone();
+    provider.into_inner().stop().expect("the daemon stops");
+    (report, routes)
+}
+
+/// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
+/// cases not served in both runs, no step leaves its route, and the counts by route are 250 sent, none refused and
+/// 14 raw, with no step answered by the client's own `unavailable`: the scripted provider's 289 steps less the 25
+/// of the `stale` cases, which stop at their first Bind.
+#[test]
+fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(direct.passed, "the run at the interface passes");
+    let (through, routes) = through_client(&cases);
+    assert_eq!(
+        comparison(&direct, &through),
+        Vec::<String>::new(),
+        "cases whose results differ"
+    );
+    let stale: HashSet<String> = case_names(&[
+        "find-stale",
+        "find-stale-corrected",
+        "find-stale-retired",
+        "find-stale-scan-bound",
+    ])
+    .into_iter()
+    .collect();
+    for report in [&direct, &through] {
+        let not_served: HashSet<String> = report
+            .not_served
+            .iter()
+            .map(|case| case.case.clone())
+            .collect();
+        assert_eq!(not_served, stale);
+    }
+    assert_eq!(
+        routes.left,
+        Vec::<String>::new(),
+        "steps where the client left its route"
+    );
+    assert_eq!(
+        (routes.sent, routes.refused, routes.raw, routes.unavailable),
+        (250, 0, 14, 0)
+    );
+}
+
+/// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
+/// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
+/// set catches there, where the four `stale` cases are not served.
+#[test]
+fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build() {
+    use faulty::{FAULTS, Fault};
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let at_interface = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(at_interface.passed);
+    let mut reports = Vec::new();
+    for faults in FAULTS.chunks(12) {
+        std::thread::scope(|scope| {
+            let runs: Vec<_> = (faults.iter())
+                .map(|&fault| {
+                    let cases = &cases;
+                    scope.spawn(move || {
+                        let build = Build::new();
+                        let (report, mut provider) =
+                            faulty::through(build.provider(), fault, cases);
+                        provider.stop().expect("the daemon stops");
+                        (fault, report)
+                    })
+                })
+                .collect();
+            reports.extend(runs.into_iter().map(|run| run.join().expect("a run")));
+        });
+    }
+    let (uncaught, passing) = faulty::lists(&at_interface, &reports);
+    let expected = [
+        // Only the `stale` cases catch this fault, and they are not served here.
+        Fault::BindAllowsItsFirstSourceAlone,
+        // As on the scripted provider: no answer carries the host session back.
+        Fault::BindNamesAFixedHostSession,
+        // As on the scripted provider: no memory of the set holds a label.
+        Fault::FindDropsTheLabels,
+        // Only the `stale` cases answer `stale`, and they are not served here.
+        Fault::FindReadsStaleAsCurrent,
+        // As on the scripted provider: every refused Read of the set is a raw line.
+        Fault::ReadReadsARefusalAsUnavailable,
+        // As for Find.
+        Fault::ReadDropsTheLabel,
+    ];
+    assert_eq!(uncaught, expected, "the faults no case catches");
+    // The suite's own word passes the run under one more, which the comparison alone catches.
+    let mut expected = expected.to_vec();
+    expected.insert(2, Fault::BindDropsTheCapabilities);
+    assert_eq!(passing, expected, "the faults under which the run passes");
 }
