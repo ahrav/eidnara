@@ -400,16 +400,16 @@ mod tests {
         Gateway::new(GatewayConfig::new("/nonexistent/connection.json"))
     }
 
-    /// A log, or an input, whose every write and read fails.
+    /// A log, an output, or an input, whose every write and read fails.
     struct Failing;
 
     impl Write for Failing {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-            Err(io::Error::other("the log is gone"))
+            Err(io::Error::other("the writer is gone"))
         }
 
         fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::other("the log is gone"))
+            Err(io::Error::other("the writer is gone"))
         }
     }
 
@@ -428,6 +428,19 @@ mod tests {
         let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, Failing));
         assert_eq!(served.unwrap(), Served::Ended);
         assert_eq!(values(&output), [denied("r-1"), denied("r-2")]);
+    }
+
+    /// An output whose write fails ends `serve` with that error and logs nothing: an `answered` line stands behind
+    /// the write of its answer, and no `input_ended` follows. A `serve` that logged an answer ahead of its write
+    /// would log one that no reader received.
+    #[test]
+    fn an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged() {
+        let input = unbound_read("r-1") + &unbound_read("r-2");
+        let (mut gateway, mut log) = (unbound(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), Failing, &mut log));
+        let error = served.expect_err("the output's failure ended serve");
+        assert_eq!(error.to_string(), "the writer is gone");
+        assert_eq!(String::from_utf8(log).unwrap(), "");
     }
 
     /// An input that fails behind an answered line ends `serve` with that error, the answer written and logged and
