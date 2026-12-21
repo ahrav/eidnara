@@ -9491,7 +9491,8 @@ async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() 
 
 /// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
 /// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
-/// daemon read `false` before the fault. A member set by the capacity warning, or cleared by a later sample, fails.
+/// daemon read `false` before the fault, also with the capacity warning raised on its sampled facts. A member set by
+/// the capacity warning, or cleared by a later sample, fails.
 #[tokio::test]
 async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
@@ -9511,6 +9512,12 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
         &fixture["healthy"],
         "healthy",
     );
+    // The block's member is the latch alone: the store's own facts with the capacity warning raised still read false.
+    let mut warned = store.facts(now_ms()).unwrap();
+    warned.artifact_budget.warn = true;
+    let block = daemon::kernel_routes::health::KernelFactsBlock::from_facts(&warned);
+    assert!(block.artifact_warn, "the block carries the warning");
+    assert!(!block.artifact_ingestion_fail_closed);
 
     let failed = store.ingest_artifact_with_fault_for_test(
         ingest_request("latch", b"latch", kernel::Sensitivity::Normal),

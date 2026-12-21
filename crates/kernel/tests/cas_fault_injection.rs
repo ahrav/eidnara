@@ -1159,11 +1159,28 @@ impl Drop for ChildGuard {
     }
 }
 
-/// The public read of the latch: false before any fault and behind a full device, which recovers by itself; true
-/// behind one failed file sync, with that first failure kept as its place and its errno; false on the store opened
-/// again. A wrong reading that a capacity refusal sets, or that a later mapped failure clears or renames, fails here.
+/// The public read of the latch: false before any fault, at the capacity warning and behind a full device, which
+/// recovers by itself; true behind one failed file sync, with that first failure kept as its place and its errno;
+/// false on the store opened again. A wrong reading that the capacity warning or a capacity refusal sets, or that a
+/// later mapped failure clears or renames, fails here.
 #[test]
 fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() {
+    // A store at 80 percent of its artifact cap warns, and the warning is not the latch.
+    let warned_root = tempfile::tempdir().unwrap();
+    let warned = KernelStore::open_with_artifact_cap_for_test(warned_root.path(), 10).unwrap();
+    seed_domain(&warned);
+    warned
+        .ingest_artifact(ingest_request("at-the-warning", b"12345678"))
+        .unwrap();
+    let facts = warned.facts(1).unwrap();
+    assert!(
+        facts.artifact_budget.warn,
+        "the store is at the capacity warning"
+    );
+    assert!(!facts.artifact_ingestion_fail_closed);
+    assert!(!warned.artifact_ingestion_fail_closed());
+    drop(warned);
+
     let root = tempfile::tempdir().unwrap();
     let store = KernelStore::open(root.path()).unwrap();
     seed_domain(&store);
