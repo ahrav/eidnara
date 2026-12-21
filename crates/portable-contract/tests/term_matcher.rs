@@ -6,7 +6,8 @@
 //! that does not continue a term, losing the suffix already read (`aab` inside `aaab`); one that counts each
 //! place a term ends and not each term once; one that marks a state only where a term of its own ends (`bc`
 //! inside `abcx` beside the term `abcd`), and one that looks for a shorter term one suffix away and no further
-//! (`bc` inside `xabc`); one that folds a text's bytes where the reference lowers its characters (`É`, `İ`, a
+//! (`bc` inside `xabc`); one that counts one shorter term behind the state's own and no further (`xabc`, `abc`
+//! and `bc` inside `xabc`); one that folds a text's bytes where the reference lowers its characters (`É`, `İ`, a
 //! final `Σ`), and one that folds none; and one whose set of terms met holds 64 terms.
 
 use portable_contract::{TermMatcher, matched_terms, query_terms};
@@ -51,12 +52,16 @@ fn agree(query: &str, text: &str) -> usize {
 fn terms_that_end_at_one_byte_each_count() {
     // "ushers" ends "she", "he" and "hers" inside it; "his" is absent.
     assert_eq!(agree("he she his hers", "ushers"), 3);
-    // A term that is a suffix of a longer term which is not in the text.
+    // A term that a longer one holds inside its start (`ache` inside `cache`, the start of `cached`), in a text
+    // that never enters the longer term.
     assert_eq!(agree("cached ache", "a headache"), 1);
     // A term that ends inside the start of a longer one, at a byte where no term of that length ends.
     assert_eq!(agree("abcd bc", "abcx"), 1);
     // The same two suffixes away: `xabc` ends no term, nor does its suffix `abc`, and `bc` does.
     assert_eq!(agree("xabcz abcy bc", "xabc"), 1);
+    // Three terms end at one byte, each a suffix of the one before: a count that follows one shorter term and no
+    // further counts two.
+    assert_eq!(agree("xabc abc bc", "xabc"), 3);
 }
 
 #[test]
