@@ -73,6 +73,11 @@ test.each([
     ["a name ended by a NUL byte", "#!/usr/bin/python3\0\n"],
     ["another interpreter of the language", "#!/usr/bin/env pypy3\n"],
     ["upper case", "#!/USR/BIN/ENV PYTHON3\n"],
+    // A relative path, behind blanks too.
+    ["a relative path", "#!./venv/bin/python3\n"],
+    ["a blank and a relative path", "#! venv/bin/pypy3\n"],
+    // The search's `.` matches no NUL byte, and `grep` without `-a` takes one for a line's end.
+    ["a NUL byte ahead of the word", "#!/usr/bin/\0python3\n"],
     // Refused on purpose: the pattern parses nothing, and the cure is another path.
     ["another program from a path that holds the word", "#!/opt/python-tools/bin/bash\n"],
     // A reader that stops after the first line breaks the pipe of a blob larger
@@ -90,8 +95,13 @@ test("accepts files that only look close or only mention Python", () => {
     track("docs/gen.py.md", "`tools/gen.py` began `#!/usr/bin/python3`:\n\n#!/usr/bin/env python3\n");
     // The first line of another program; a later line holds the word.
     track("run.sh", "#!/usr/bin/env bash\n# python3 is not started here\n");
-    // A Rust inner attribute begins `#![`, whatever path it holds.
+    // A Rust inner attribute begins `#![`, whatever path it holds, also behind a blank.
     track("src/lib.rs", `#![doc="/usr/bin/python3 is gone"]\n`);
+    track("src/main.rs", `#! [doc = "/usr/bin/python3 is gone"]\n`);
+    // The same with no blank between `[` and the path, which a pattern that keeps out `[` only right behind `#!` refuses.
+    track("src/bin/tool.rs", `#! [doc="/usr/bin/python3 is gone"]\n`);
+    // A first line with no `/` ahead of the word.
+    track("bin/bare", "#!python3\n");
     // Review holds the rule on a start of an interpreter: the guard reads no source line for one.
     track("src/holder.rs", `/* was Command::new("python3") */\nCommand::new("python3");\n`);
     track("src/run.ts", `spawnSync("python3", []);\n`);
@@ -184,6 +194,12 @@ test("scans the caller's whole index from a subdirectory, under a relative GIT_D
     expectRefused("tools/gen.py\n", caller);
     const clean = { ...caller, env: { ...caller.env, GIT_INDEX_FILE: ".git/clean-index" } };
     expect(run(clean)).toEqual({ status: 0, stderr: "" });
+    // The other way round: a clean index and a relative one that holds the file. A guard that reads the relative
+    // name from the caller's directory reads no index there and passes.
+    copyFileSync(join(repo, ".git", "index"), join(repo, ".git", "dirty-index"));
+    copyFileSync(join(repo, ".git", "clean-index"), join(repo, ".git", "index"));
+    expectRefused("tools/gen.py\n", { cwd: join(repo, "sub"), env: { GIT_INDEX_FILE: ".git/dirty-index" } });
+    expectRefused("tools/gen.py\n", { ...caller, env: { ...caller.env, GIT_INDEX_FILE: ".git/dirty-index" } });
 });
 
 // Under a UTF-8 locale `grep` takes a name with a byte outside UTF-8 for binary

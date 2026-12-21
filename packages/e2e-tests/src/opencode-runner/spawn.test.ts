@@ -9,6 +9,7 @@ import {
     __spawnOpencodeTest,
     DEFAULT_SERVE_HOSTNAME,
     type IsolatedEnv,
+    stopChild,
     userEidnaraConfigPath,
 } from "./spawn";
 
@@ -459,7 +460,7 @@ describe("opencode child lifecycle", () => {
             exitObserved = true;
         });
 
-        await __spawnOpencodeTest.stopChild(childProcess(child), 5);
+        await stopChild(childProcess(child), 5);
 
         expect(child.signals).toEqual(["SIGTERM", "SIGKILL"]);
         expect(exitObserved).toBe(true);

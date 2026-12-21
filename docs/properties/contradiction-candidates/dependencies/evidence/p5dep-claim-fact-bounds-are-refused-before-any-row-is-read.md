@@ -21,7 +21,7 @@ Lenses: resource boundaries; protocol contracts.
   NotADecision, MalformedRequiredField, IncarnationMismatch, Kernel}`.
 - `claim_facts.rs:240-257` `claim_facts_at_within_budget`: `let limit =
   budget.acquire_limit(); limit.run(|| self.claim_facts_inner(..))`.
-  `AcquireLimit::run` (`open.rs:1554-1560`) calls `check()` first, so an
+  `AcquireLimit::run` (`open.rs:1748-1754`) calls `check()` first, so an
   exhausted budget returns `Deadline` before `claim_facts_inner`.
 - `claim_facts.rs:301-333` `claim_facts_inner`: `check_claim_bounds` at
   `:309`, `requested < 0` at `:310`, `reader_with_limit` at `:313` (first
@@ -44,7 +44,7 @@ Lenses: resource boundaries; protocol contracts.
   `NotADecision`, `FutureSnapshot`, oversized causal payload);
   `crates/retrieval/tests/claims.rs:993-1014` exhausted budget before read.
 - `test-support` counter: `controlled_acquisitions_for_test`
-  (`open.rs:1661-1663`) increments per limited acquisition, so "zero
+  (`open.rs:1855-1857`) increments per limited acquisition, so "zero
   acquisitions before refusal" is observable.
 
 ## Failure scenario

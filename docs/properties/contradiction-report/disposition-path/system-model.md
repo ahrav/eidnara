@@ -83,7 +83,7 @@ the difference noted.
   `source_class`/`taint_class` are what the request carried,
   `reason TEXT NOT NULL`, `evidence_id TEXT REFERENCES
   evidence_meta(evidence_id) ON DELETE RESTRICT`. No length CHECK on
-  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1046`.
+  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1223`.
 - `evidence_meta` (`schema.rs:139`): live means `invalidated_commit_seq IS
   NULL`. The table has no `scope_id` column.
 - `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
@@ -101,7 +101,7 @@ the difference noted.
 - The admission write path has no liveness check on `evidence_id`:
   `write_admission` passes it through `identity()` only
   (`admission.rs:1753-1758`) and relies on the FK. A FK violation maps to
-  `KernelError::Conflict` (`crates/kernel/src/lib.rs:223-235`), which the
+  `KernelError::Conflict` (`crates/kernel/src/lib.rs:227-243`), which the
   route reports as `invalid/already_exists` when raised inside `apply`
   (`commit.rs:1084-1092`).
 

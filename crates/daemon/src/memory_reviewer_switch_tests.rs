@@ -186,13 +186,19 @@ impl Rig {
 
     /// Offers one Pi session row to source capture once the last window has settled.
     async fn publish_row(&self, session: &str, row: Value) {
+        self.publish_window(SerializerProfile::Pi, session, vec![row])
+            .await;
+    }
+
+    /// Offers `window`, native records of `profile`, to source capture once the last window has settled, as a pass of `session` does.
+    async fn publish_window(&self, profile: SerializerProfile, session: &str, window: Vec<Value>) {
         self.settle_capture().await;
         self.handler
             .capture_after_response(source_capture::Offer {
-                profile: SerializerProfile::Pi,
+                profile,
                 session_id: session.to_owned(),
                 project: kernel_routes::ProjectBinding::new(&self.project),
-                window: vec![Arc::new(row)],
+                window: window.into_iter().map(Arc::new).collect(),
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
@@ -1033,6 +1039,204 @@ async fn whose_message_it_is_decides_whether_it_is_evidence() {
         memories.iter().all(|(text, _)| *text != reported),
         "{memories:?}"
     );
+}
+
+/// A stored OpenCode user message `id` of session `session`, with text `text`, written at `at_ms`; `typed` is the plugin's record on its text part, the line the user typed for a command whose body OpenCode stored.
+fn opencode_user(session: &str, id: &str, at_ms: u64, text: &str, typed: Option<&str>) -> Value {
+    let mut part = json!({ "type": "text", "text": text });
+    if let Some(typed) = typed {
+        part["metadata"] = json!({ "eidnara-typed": typed });
+    }
+    json!({
+        "info": { "id": id, "sessionID": session, "role": "user", "time": { "created": at_ms } },
+        "parts": [part],
+    })
+}
+
+/// A command's body is no evidence against a statement of the user: the body OpenCode stored for a command the user ran, whose record names the typed line, starts no review of the statement and sends no request, where the same words typed by the user bring it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_is_no_evidence_against_the_users_statement() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "cmd-1",
+            1_700_000_000_000,
+            TUESDAY,
+            Some("/release v2"),
+        )],
+    )
+    .await;
+    rig.candidate_row_arrives(before, "the command's body")
+        .await;
+    assert_eq!(rig.drain().await, 0, "the body changes no user statement");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+
+    // The same words in a message with no record, in the same harness: the user typed them.
+    let before = rig.candidate_rows();
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "typed-1",
+            1_700_000_100_000,
+            TUESDAY,
+            None,
+        )],
+    )
+    .await;
+    rig.candidate_row_arrives(before, "the typed message").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
+    assert_eq!(rig.attempts().len(), 1);
+
+    // Today's state, which the capture cycle's next ticket changes: a statement captured from the command's typed line holds words no block of its message holds, so it cites the message's lowest block, the body, and the reviewer reads the statement's source as repository text, where one captured under the typed message's id cites the user's.
+    const LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = switch_config(ReviewApply::Apply);
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting =
+        |text: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(text, "lasting")];
+    let line = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &line, lasting).await;
+    let (_, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
+    assert_eq!(rationale["citation_block"], "first", "{rationale}");
+    let cited = rationale["citation_evidence"][0].as_str().unwrap();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let tip = kernel.tip().unwrap();
+    let messages = kernel::source_identity::OccurrenceClass::Messages;
+    let body = kernel.source_descriptor_citing_evidence(messages, cited, tip, &budget);
+    let Ok(kernel::CitingDescriptor::Live(body)) = body else {
+        panic!("the cited block is live")
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let admitted = kernel.preview(deadline, |preview| {
+        preview.subject_admission(&body.object_id)
+    });
+    let class = admitted.unwrap().1.unwrap().0.source_class;
+    assert_eq!(class, kernel::SourceClass::UntrustedRepoText);
+}
+
+/// `ids`, the ids of two OpenCode messages of session `s2`, in the order the descriptors of their first blocks take in `rig`'s store. A descriptor's object id is its lineage and then its revision, and a lineage digests the project, so the order can differ from one rig to the next.
+fn in_descriptor_order<'a>(rig: &Rig, ids: [&'a str; 2]) -> [&'a str; 2] {
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let lineage = |id: &str| {
+        let identity =
+            crate::harness_sources::message_identity(project.digest(), "opencode", "s2", id, 0);
+        let identity: Vec<(&str, &str)> = identity
+            .iter()
+            .map(|(name, value)| (*name, value.as_str()))
+            .collect();
+        kernel::source_identity::encode_preserving_span(&kernel::source_identity::Occurrence {
+            class: kernel::source_identity::OccurrenceClass::Messages.code(),
+            identity: &identity,
+            revision: "1",
+            representation: "text",
+            span: None,
+        })
+        .unwrap()
+        .lineage_id
+    };
+    if lineage(ids[0]) < lineage(ids[1]) {
+        ids
+    } else {
+        [ids[1], ids[0]]
+    }
+}
+
+/// The user's earlier statement comes to review on a message the user typed, and the review reads one later source, the user's, where the same window holds `other(id)`, a message of the same words that is not the user's word. A review reads an evidence row's writer from the first descriptor that cites it in object id order, so the other message's descriptor stands ahead of the typed message's and behind it, each with the other message ahead of the typed one in the window and behind it.
+async fn a_typed_message_is_the_users_evidence_beside(other: fn(&str) -> Value) {
+    for (other_ahead, other_first) in [(true, true), (true, false), (false, true), (false, false)] {
+        let case = format!("other's descriptor ahead: {other_ahead}, other first: {other_first}");
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let [ahead, behind] = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let (other_id, typed_id) = if other_ahead {
+            (ahead, behind)
+        } else {
+            (behind, ahead)
+        };
+        let before = rig.candidate_rows();
+        let other = other(other_id);
+        let typed = opencode_user("s2", typed_id, SAID_AT_MS, TUESDAY, None);
+        let window = if other_first {
+            vec![other, typed]
+        } else {
+            vec![typed, other]
+        };
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        rig.candidate_row_arrives(before, "the window").await;
+        // The store lists descriptors in object id order: the two stand as the case says, and one commit published both, as one batch does.
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+        let messages = kernel::source_identity::OccurrenceClass::Messages;
+        let rows = std::num::NonZeroUsize::new(64).unwrap();
+        let tip = kernel.tip().unwrap();
+        let listed = kernel.live_source_descriptors(messages, tip, None, rows, &budget);
+        let stored: Vec<(String, i64)> = listed
+            .unwrap()
+            .rows
+            .into_iter()
+            .flat_map(|row| {
+                let commit = row.created_commit_seq;
+                let ids = row.detail.identity.into_iter();
+                ids.filter_map(move |(name, id)| {
+                    (name == "message_id" && id.starts_with("x-")).then_some((id, commit))
+                })
+            })
+            .collect();
+        let commit = stored[0].1;
+        assert_eq!(
+            stored,
+            [(ahead.to_owned(), commit), (behind.to_owned(), commit)],
+            "{case}"
+        );
+
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "{case}");
+        let attempts = rig.attempts();
+        assert_eq!(attempts.len(), 1, "{case}");
+        let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+        let later = state["later"].as_array().unwrap();
+        let read: Vec<(&Value, &Value)> = later
+            .iter()
+            .map(|reference| (&reference["writer"], &reference["text"]))
+            .collect();
+        assert_eq!(read, [(&json!("user"), &json!(TUESDAY))], "{case}");
+    }
+}
+
+/// When the messages of [`a_typed_message_is_the_users_evidence_beside`] were written.
+const SAID_AT_MS: u64 = 1_700_000_000_000;
+
+/// A message the user typed in the words of a command's body, captured in the same window as the body, is the user's evidence all the same. Rejects a batch that gives the two one evidence row, in either order of the window: the body's descriptor, where it comes first, would speak for the typed message, and no review would start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_message_in_a_bodys_words_is_the_users_evidence_in_either_order() {
+    a_typed_message_is_the_users_evidence_beside(|id| {
+        opencode_user("s2", id, SAID_AT_MS, TUESDAY, Some("/release v2"))
+    })
+    .await;
+}
+
+/// A message the user typed that the assistant repeats word for word in the same window is the user's evidence all the same. Rejects a batch that gives a user's and an assistant's message of equal words one evidence row: the assistant's descriptor, where it comes first, would speak for the user's message, and no review would start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_message_the_assistant_repeats_is_the_users_evidence_in_either_order() {
+    a_typed_message_is_the_users_evidence_beside(|id| {
+        json!({
+            "info": { "id": id, "sessionID": "s2", "role": "assistant",
+                "time": { "created": SAID_AT_MS, "completed": SAID_AT_MS } },
+            "parts": [{ "type": "text", "text": TUESDAY }],
+        })
+    })
+    .await;
 }
 
 /// In `contest` a `revise` of a fact the assistant reported writes nothing: the proposal says part of the fact still holds, so the row keeps its text and its place on search and the review hold ends. A `retire` of the same fact on the user's later message disputes it, and so does a `revise` of a note, which carries no writer's label.
@@ -4107,6 +4311,49 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         sent,
         "the receipt in the Kernel keeps a restarted worker from reading the session again"
     );
+}
+
+/// A command's body is not the user's message: at a session's end the change reading lists the message the user typed and not the body OpenCode stored for the command the user ran, whose record names the typed line. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
+    let rig = thursday_stated().await;
+    let body = "Branches are cut on Tuesdays from now on.";
+    let typed = "Please update the changelog as well.";
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![
+            opencode_user("s2", "cmd-1", 1_700_000_000_000, body, Some("/release v2")),
+            opencode_user("s2", "typed-1", 1_700_000_001_000, typed, None),
+        ],
+    )
+    .await;
+    rig.settle_capture().await;
+    // The body is the session's oldest message, so a reading that lists it names it `m1`.
+    rig.answers(&[&change("s1", "replaced", "m1", body, "user", "high")]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+    let listed: Vec<&Value> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(listed, [typed], "the typed message alone");
+
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the rule is still delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(body)),
+        "the body's sentence is delivered under no user's line: {block}"
+    );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.

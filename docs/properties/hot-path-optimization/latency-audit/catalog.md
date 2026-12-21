@@ -1637,7 +1637,7 @@ hook with SDK mocks and Bun fake timers; adequacy remains unaudited.
 Impact: P1's fallback clause passes without the window ever opening.
 Open questions: None.
 
-[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L218-L244
+[permission-failure-witness]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L220-L246
 [permission-failure-test]: ../../../../packages/opencode-plugin/src/hooks/context/hook.test.ts#L167
 
 ## Ring arena and direct frame
@@ -2061,7 +2061,7 @@ idle and every 5 s after a pass that advanced, with up to four maintenance
 calls a slice ([`SAMPLE_INTERVAL`][sample-interval]); the daemon has no purge
 caller. A clean open walks once: the
 [census][usage-census] starts on a thread of its own once the layout and any
-interrupted restore are settled ([`:320`][open-census]), runs beside the
+interrupted restore are settled ([`:335`][open-census]), runs beside the
 database open, and [seeds the count][usage-seed] before startup recovery;
 until `open` returns, the opening thread is the store's only user, so that
 walk counts the tree the writer lock would have seen. Open walks again after
@@ -3284,7 +3284,7 @@ evaluation of this area and its disposition are recorded in
 [idx-order]: ../../../../crates/memory-store/baseline.sql#L531-L535
 
 [t244]: ../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts#L249
-[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L138-L139
+[hookclient]: ../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L142-L143
 [ismidturn]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L223
 [dbcache]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L32-L215
 [midturndb]: ../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L233
@@ -3366,8 +3366,8 @@ evaluation of this area and its disposition are recorded in
 [cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L23
 [cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L317-L324
 [latch]: ../../../../crates/kernel/src/cas/mod.rs#L630
-[recover]: ../../../../crates/kernel/src/open.rs#L470-L475
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L487-L496
+[recover]: ../../../../crates/kernel/src/open.rs#L492-L497
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L509-L526
 [facts]: ../../../../crates/kernel/src/facts.rs#L148
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
@@ -3382,8 +3382,8 @@ evaluation of this area and its disposition are recorded in
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L443
-[open-census]: ../../../../crates/kernel/src/open.rs#L326
+[open-seed]: ../../../../crates/kernel/src/open.rs#L465
+[open-census]: ../../../../crates/kernel/src/open.rs#L338
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608
@@ -3492,7 +3492,7 @@ evaluation of this area and its disposition are recorded in
 [memo-bound]: ../../../../crates/daemon/src/config.rs#L478
 [memo-margin]: ../../../../crates/daemon/src/config.rs#L483
 [identity]: ../../../../crates/daemon/src/config.rs#L508-L565
-[t-memo]: ../../../../crates/daemon/src/config.rs#L3979-L4367
+[t-memo]: ../../../../crates/daemon/src/config.rs#L3980-L4368
 [t-mtime]: https://github.com/ahrav/eidnara/blob/913234433ae3/crates/daemon/src/config.rs#L2165-L2202
 
 [pb-redacted]: ../../../../crates/host-runtime/src/panic_boundary.rs#L7

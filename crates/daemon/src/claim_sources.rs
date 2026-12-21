@@ -114,6 +114,7 @@ fn unit(
         representation,
         text: text.to_owned(),
         role: CANONICAL_ROLE.to_owned(),
+        not_typed: false,
         outcome: None,
     }
 }

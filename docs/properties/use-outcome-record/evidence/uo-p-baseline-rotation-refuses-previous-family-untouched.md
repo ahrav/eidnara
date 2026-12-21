@@ -23,7 +23,7 @@ tip.
 - Component-name list: `crates/kernel/tests/kernel_schema.rs:14`; object
   inventory: `kernel_schema_object_inventory_is_pinned_by_kind_and_name`
   (`crates/kernel/tests/kernel_schema.rs:1901`).
-- Refusal: `classify_existing_family` (`crates/kernel/src/open.rs:807`).
+- Refusal: `classify_existing_family` (`crates/kernel/src/open.rs:984`).
 
 - Guarantee under test: A Kernel family at the previous baseline opens as
   `IdentityMismatch` with its main file and `-wal` byte-identical; a new family

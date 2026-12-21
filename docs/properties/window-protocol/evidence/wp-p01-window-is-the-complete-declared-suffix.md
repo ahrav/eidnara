@@ -154,7 +154,7 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   host array" disagreed with wire section 7.10 and with `coldHead`, which
   narrowed a null window above half the cap to its newest suffix. #1060's
   property catalog directs a correction.
-- Wire: `docs/host-wire-protocol.md:1324` (the `boundary` row), `:1383` (the
+- Wire: `docs/host-wire-protocol.md:1324` (the `boundary` row), `host-wire-protocol.md:1383` (the
   window rules), and `:1396` (the cold-import rule) state that the half-cap
   suffix applies while the consumer's configuration lets Eidnara fold and
   that a consumer whose configuration withdraws fold authority submits its

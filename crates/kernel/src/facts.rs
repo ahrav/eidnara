@@ -85,14 +85,14 @@ impl KernelStore {
                     [],
                     |row| row.get::<_, i64>(0),
                 )
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite)?;
             let consumers = consumer_horizon(&tx, excluded)?;
             let lag = outbox_lag_in(&tx, &consumers, now_ms)?;
             let retained_outbox_rows: u64 = tx
                 .query_row("SELECT COUNT(*) FROM outbox", [], |row| {
                     row.get::<_, i64>(0)
                 })
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite)?
                 .try_into()
                 .unwrap_or(0);
             tx.commit().map_err(|_| KernelError::Io)?;

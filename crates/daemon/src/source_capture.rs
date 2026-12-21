@@ -1341,6 +1341,7 @@ impl CaptureJob {
             representation: Representation::Text,
             text,
             role: "document".to_owned(),
+            not_typed: false,
             outcome: None,
         }))
     }

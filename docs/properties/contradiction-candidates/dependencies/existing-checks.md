@@ -72,8 +72,8 @@ it to the domain statement.
 | `exhausted_budget_is_refused_before_kernel_readers_are_taken` | `crates/daemon/tests/search_catchup.rs:1876` | | unaudited |
 
 Production guards: `check_claim_bounds` (`claim_facts.rs:336-358`);
-`AcquireLimit::check` (`open.rs:1546-1552`); progress handler installed by
-`LimitedConnection::new` (`:1730-1738`).
+`AcquireLimit::check` (`open.rs:1740-1746`); progress handler installed by
+`LimitedConnection::new` (`:1934-1942`).
 
 None found: no test holds the reader pool against
 `decision_page_within_budget` specifically; no test exercises a deadline
@@ -96,7 +96,7 @@ crossing inside a `claim_facts` statement (the progress handler path) for
 | `capture_off_memory_off_or_a_subagent_session_runs_no_adapter` | `:298` | reachability gate | unaudited |
 | `a_delete_after_the_handoff_publishes_nothing_for_the_queued_window` | `:1045` | delete epoch check | unaudited |
 | `a_refused_window_still_captures_its_documents` | `:2236` | documents batch is separate from the window batch | unaudited |
-| `a_settled_report_counts_the_job_that_released_the_slot` | `source_capture.rs:1797` | slot count after release | unaudited |
+| `a_settled_report_counts_the_job_that_released_the_slot` | `source_capture.rs:1798` | slot count after release | unaudited |
 
 Production guards: `try_acquire_owned` else `RefusedQueueFull`
 (`source_capture.rs:728-731`); `catch_unwind` around `publish_locked`
@@ -106,7 +106,7 @@ Production guards: `try_acquire_owned` else `RefusedQueueFull`
 None found: no test asserts that exactly one `Count` terminal is recorded
 per job across every exit path (the tests count specific terminals per
 scenario). No post-publish hook exists outside `cfg(test)` (`before_publish`,
-`between_screen_and_commit`, `source_capture.rs:1536-1538`, `:805`, `:915`).
+`between_screen_and_commit`, `source_capture.rs:1537-1539`, `:805`, `:915`).
 
 ## S5 memory-store baseline
 

@@ -467,7 +467,7 @@ function rejectOnSpawnError(child: ChildProcess, cancellation?: AbortSignal): Pr
     });
 }
 
-async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
+export async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
 
     const exitedAfterTerm = waitForChildExit(child, timeoutMs);
@@ -477,7 +477,7 @@ async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> 
     const exitedAfterKill = waitForChildExit(child, timeoutMs);
     child.kill("SIGKILL");
     if (!(await exitedAfterKill)) {
-        throw new Error("opencode serve did not exit after SIGKILL");
+        throw new Error("opencode did not exit after SIGKILL");
     }
 }
 
@@ -536,6 +536,28 @@ function isInheritableEnvKey(key: string): boolean {
     // Dropping ambient secrets leaves `extraEnv` as the only caller-secret channel, so `assertSecretsBoundToLoopback` covers all caller secrets.
     if (isSensitiveEnvKey(key)) return false;
     return true;
+}
+
+/**
+ * The environment of an OpenCode process over `env`: this process's inheritable variables, the
+ * isolated directories, the fixture key where `fixtureKey` holds, and `extraEnv` over them.
+ */
+export function openCodeChildEnv(
+    env: IsolatedEnv,
+    options: { fixtureKey: boolean; extraEnv?: Record<string, string> },
+): Record<string, string> {
+    const childEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value === undefined) continue;
+        if (!isInheritableEnvKey(key)) continue;
+        childEnv[key] = value;
+    }
+    childEnv.OPENCODE_CONFIG_DIR = env.configDir;
+    childEnv.XDG_CONFIG_HOME = env.configDir;
+    childEnv.XDG_DATA_HOME = env.dataDir;
+    childEnv.XDG_CACHE_HOME = env.cacheDir;
+    if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
+    return { ...childEnv, ...options.extraEnv };
 }
 
 /**
@@ -632,20 +654,10 @@ async function spawnOpencodeWithProvision(
 
         writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
 
-        const childEnv: Record<string, string> = {};
-        for (const [key, value] of Object.entries(process.env)) {
-            if (value === undefined) continue;
-            if (!isInheritableEnvKey(key)) continue;
-            childEnv[key] = value;
-        }
-        childEnv.OPENCODE_CONFIG_DIR = env.configDir;
-        childEnv.XDG_CONFIG_HOME = env.configDir;
-        childEnv.XDG_DATA_HOME = env.dataDir;
-        childEnv.XDG_CACHE_HOME = env.cacheDir;
-        if (!resolvedOpts.bedrock) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
-        for (const [key, value] of Object.entries(resolvedOpts.extraEnv ?? {})) {
-            childEnv[key] = value;
-        }
+        const childEnv = openCodeChildEnv(env, {
+            fixtureKey: !resolvedOpts.bedrock,
+            extraEnv: resolvedOpts.extraEnv,
+        });
 
         // Sensitive `extraEnv` requires `hostname: "127.0.0.1"` unless `allowSecretEnvOffLoopback` is true.
         child = spawn("opencode", ["serve", "--port", String(port), "--hostname", hostname], {
@@ -704,7 +716,6 @@ export const __spawnOpencodeTest = {
     canonicalizeSpawnConfigs,
     isInheritableEnvKey,
     rejectOnSpawnError,
-    stopChild,
     spawnOpencodeWithProvision,
     writeConfigs,
 };
