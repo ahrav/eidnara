@@ -73,7 +73,7 @@ test.each([
     ["a name ended by a NUL byte", "#!/usr/bin/python3\0\n"],
     ["another interpreter of the language", "#!/usr/bin/env pypy3\n"],
     ["upper case", "#!/USR/BIN/ENV PYTHON3\n"],
-    // The kernel runs a relative path from the working directory, behind blanks too.
+    // A relative path, behind blanks too.
     ["a relative path", "#!./venv/bin/python3\n"],
     ["a blank and a relative path", "#! venv/bin/pypy3\n"],
     // The search's `.` matches no NUL byte, and `grep` without `-a` takes one for a line's end.
@@ -98,7 +98,9 @@ test("accepts files that only look close or only mention Python", () => {
     // A Rust inner attribute begins `#![`, whatever path it holds, also behind a blank.
     track("src/lib.rs", `#![doc="/usr/bin/python3 is gone"]\n`);
     track("src/main.rs", `#! [doc = "/usr/bin/python3 is gone"]\n`);
-    // A name with no path.
+    // The same with no blank between `[` and the path, which a pattern that keeps out `[` only right behind `#!` refuses.
+    track("src/bin/tool.rs", `#! [doc="/usr/bin/python3 is gone"]\n`);
+    // A first line with no `/` ahead of the word.
     track("bin/bare", "#!python3\n");
     // Review holds the rule on a start of an interpreter: the guard reads no source line for one.
     track("src/holder.rs", `/* was Command::new("python3") */\nCommand::new("python3");\n`);

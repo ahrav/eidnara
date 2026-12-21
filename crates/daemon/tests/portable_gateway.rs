@@ -823,21 +823,12 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
     );
     // CF3: the seeding mode connects once, so the busy connect is refused `daemon_unreachable` with no retry, where a
     // mode that took the seed's retry through the window would answer `daemon_busy`.
-    std::fs::write(
-        daemon
-            .fixture
-            .root()
-            .join("eidnara")
-            .join("portable-seeding.marker"),
-        b"",
-    )
-    .expect("the marker is written");
+    process::place_marker(&daemon);
+    let managed = daemon.fixture.root().join("eidnara");
     let line = support::gateway_process::put("ws-further", "m", "never written");
     let statement = portable_gateway::SeedLine::parse(&line).expect("the statement decodes");
     assert_eq!(
-        statement
-            .seed(&config, &daemon.fixture.root().join("eidnara"))
-            .await,
+        statement.seed(&config, &managed).await,
         Err(SeedError::Refused(Refusal::DaemonUnreachable))
     );
     assert_eq!(

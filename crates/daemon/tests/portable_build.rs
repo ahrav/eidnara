@@ -226,7 +226,8 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// answers with no content exit with 1, and a usage error with 2. An answer that holds a word the client does not
 /// know prints no line and is named on standard error: a Bind refused with such a word exits with 1, and a Read's
 /// content under such a scope ends the round trip at 0. A standard output that takes no write exits with 1, and a
-/// workspace outside UTF-8 with 2 and no line. The client's wait for a Bind's answer is past the contract's bound.
+/// workspace outside UTF-8 with 2 and no line. The constant the client waits by for a Bind's answer is past the
+/// contract's bound.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
     let client = reference_client();
@@ -1332,8 +1333,8 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
 /// nothing and keeps the child that holds the binding, which answers the next line. A retryable refusal of a Bind line
 /// the contract does not decode is not resent either, while one of a well-formed Bind on a gateway that holds no
-/// binding is sent again to a new gateway; and a gateway that ends on its own with status 0 after its
-/// Bind is no gateway a later Bind replaces.
+/// binding is sent again to a new gateway; and a gateway that ends on its own with status 0 after its Bind is no
+/// gateway a later Bind replaces.
 #[test]
 fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let recorded = Recorded::new();
@@ -1506,9 +1507,9 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
 /// answer, an answer to another request id, a Find with no term, or the daemon up, behind a Find or a Read), and that
-/// call's failure is not
-/// met again at the next open or stop. A line a gateway writes with no request pending fails the next call where it
-/// is queued already, ahead of the probe, and the close where it comes at the end of the gateway's input.
+/// call's failure is not met again at the next open or stop. A line a gateway writes with no request pending fails
+/// the next call where it is queued already, ahead of the probe, and the close where it comes at the end of the
+/// gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     let find_by = |query: &str, deadline_ms| {

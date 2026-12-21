@@ -38,7 +38,7 @@ fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
 }
 
 /// The marker file that lets the seeding mode act, in the fixture's managed directory.
-fn place_marker(daemon: &Daemon) {
+pub(super) fn place_marker(daemon: &Daemon) {
     let managed = daemon.fixture.root().join("eidnara");
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
 }
