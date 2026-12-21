@@ -2735,8 +2735,15 @@ const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
-/// The attributions a stored statement opens with, the user's first.
+/// The attributions a stored statement opens with, the user's first. A
+/// user message's quotation of words the user relays opens with
+/// [`RELAYED_TEXT`] instead, which the readers take as the user's label
+/// ([`USER_MESSAGE_LABELS`]).
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+/// The attributions of a quotation of a user message, the user's own words
+/// first. The readers that judge a stored row by its writer read the two
+/// alike.
+pub(crate) const USER_MESSAGE_LABELS: [&str; 2] = [USER_STATED, RELAYED_TEXT];
 
 /// The attribution a quotation is stored under: [`ASSISTANT_REPORTED`] for
 /// an assistant source, and for a user source [`USER_STATED`] when the
@@ -2751,11 +2758,9 @@ pub(super) fn quotation_attribution(user_source: bool, speaker: Option<Speaker>)
     }
 }
 
-/// Whether `summary` opens with the label of a quotation of a user message,
-/// [`USER_STATED`] or [`RELAYED_TEXT`], and `: `. The readers that judge a
-/// stored row by its writer read the two alike.
+/// Whether `summary` opens with one of the [`USER_MESSAGE_LABELS`] and `: `.
 pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
-    [USER_STATED, RELAYED_TEXT]
+    USER_MESSAGE_LABELS
         .iter()
         .any(|label| after_label(summary, label).is_some())
 }
@@ -2918,7 +2923,7 @@ fn after_user_label(summary: &str) -> Option<&str> {
     after_label(summary, USER_STATED)
 }
 
-/// Whether the memory's stored text is the attribution label and its
+/// Whether the memory's stored text is the `User stated` label and its
 /// quotation, with no line appended.
 fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
     after_user_label(&memory.content) == Some(memory.quote.as_str())
@@ -6158,6 +6163,7 @@ mod tests {
         for text in [
             "User stated: The limit is 300.",
             "User stated:  The limit is 300. ",
+            "Relayed text: The limit is 300.",
             "The limit is 300!",
             " The limit is 300",
         ] {

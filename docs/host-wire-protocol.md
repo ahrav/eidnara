@@ -2775,7 +2775,9 @@ review finds replaced, made moot, or ended is ended instead, with `ended_by`
 as above. A sentence the review records is a fact whose id is `mem_` followed by the
 first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
 `change-detection`, the project digest, the session, the native message id, the
-sentence, and its approval (`true` or `false`), joined by U+001F. Only an
+sentence, and its approval (`true` or `false`), joined by U+001F. Its text is the sentence behind
+`User stated: ` where the review read it as the user's own words and behind
+`Relayed text: ` otherwise, whatever its approval. Only an
 approved sentence also carries a statement record, with source kind `user`,
 revision 1, and `source_id` `memory_capture_statement:` followed by the same
 digits of the `true` digest, so each approved sentence holds an authority

@@ -1253,9 +1253,7 @@ impl CaptureWork {
                 decision.memories.into_iter().partition(|memory| {
                     memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
                 });
-            let widened = if super::is_user_source(job)
-                && !super::cite::is_hashed_source_id(&job.message_id)
-            {
+            let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {
                 Vec::new()
@@ -1303,7 +1301,7 @@ impl CaptureWork {
             // sentence and contests nothing. A fragment of a long message
             // has edges the user did not write, so no quotation of it is
             // known to be whole.
-            if super::is_user_source(job) {
+            if user_source {
                 let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
                     // A quotation a reading judged to stand alone that is
