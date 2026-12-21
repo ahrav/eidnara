@@ -929,18 +929,30 @@ fn aws_dispatch(
     let source = OwnerSource::from_selector(selector);
     let admitted =
         admit_owner_source(&source).map_err(|_| "aws profile source is not admissible")?;
+    let refresh = aws_refresh(source, state_root)?;
+    let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
+    let owner = SourceOwner::new(refresh, SystemClock, admitted, health);
+    Ok(AwsDispatch::new(owner, selector.region().to_owned()))
+}
+
+/// The refresh every credential demand runs. On Linux the helper executes `/proc/self/exe`, the image this daemon
+/// runs, so removing or replacing the staged launcher's pathname after launch leaves the helper unchanged.
+fn aws_refresh(
+    source: OwnerSource,
+    state_root: &StateRoot,
+) -> Result<TransactionRefresh, &'static str> {
+    #[cfg(target_os = "linux")]
+    let executable = PathBuf::from("/proc/self/exe");
+    #[cfg(not(target_os = "linux"))]
     let executable = std::env::current_exe().map_err(|_| "host executable path is unavailable")?;
     let test_origin = std::env::var(TEST_ORIGIN_ENV).ok();
-    let refresh = TransactionRefresh::new(
+    Ok(TransactionRefresh::new(
         source,
         executable,
         state_root.clone(),
         HelperLimits::default(),
         test_origin,
-    );
-    let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
-    let owner = SourceOwner::new(refresh, SystemClock, admitted, health);
-    Ok(AwsDispatch::new(owner, selector.region().to_owned()))
+    ))
 }
 
 fn harness_backend(
@@ -1188,17 +1200,19 @@ mod payload_local_embeddings;
 /// surface. `unsupported` is reserved for platforms the host does not ship. The generation
 /// manifest carries `bundle_manifest.sha256` forward because it authenticates the bundle;
 /// otherwise, a replaced bundle can remain self-consistent while serving different embeddings.
+/// It also carries each bundle artifact's sha256, which must equal the one the bundle manifest
+/// records, so activation loads only artifact bytes the generation staged.
 #[cfg(not(target_os = "macos"))]
 fn local_embeddings_from_manifest(
     files: &[host_runtime::generation::ManifestFile],
     descriptor_root: &Path,
 ) -> LocalEmbeddingsComponent {
-    payload_local_embeddings::component(descriptor_root, |path| {
+    payload_local_embeddings::component(
+        descriptor_root,
         files
             .iter()
-            .find(|entry| entry.path == path)
-            .map(|entry| entry.sha256.as_str())
-    })
+            .map(|entry| (entry.path.as_str(), entry.sha256.as_str())),
+    )
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1210,7 +1224,11 @@ pub fn run() -> Result<(), &'static str> {
     let envelope = read_envelope()?;
     let root = envelope.data_dir.clone();
 
-    // The daemon serves only the generation selected by the envelope.
+    // The daemon serves only the generation selected by the envelope. This is the one full validation of the
+    // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
+    // Each staged file a loader reads through `generation` after this point is checked against its manifest
+    // entry's sha256 when opened, as `payload_local_embeddings::component` does; the AWS credential helper runs
+    // the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
@@ -2401,5 +2419,302 @@ mod tests {
         let mut storeless = ClosureValidator::new(None);
         assert!(!storeless.is_valid(&digest));
         assert!(storeless.store().is_none());
+    }
+
+    /// The daemon builds its embedding lane from a validated generation's descriptor root and manifest entries,
+    /// and activation checks each staged file it loads against those entries. An intact generation passes every
+    /// check and stops at loading the placeholder ORT library. A bundle `manifest.json` or an ORT library changed
+    /// after validation, and a bundle artifact whose `manifest.json` sha256 differs from its generation entry, each
+    /// disable the lane with their own reason.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn the_embedding_lane_checks_its_staged_files_against_the_validated_generation() {
+        use host_runtime::SecondaryComponent;
+        use host_runtime::generation::{GENERATIONS_DIR_NAME, SourceSpec, StageMeta};
+        use host_runtime::local_embeddings::LocalEmbeddingsStatus;
+        use payload_local_embeddings::{BUNDLE_DIR, BUNDLE_MANIFEST, ORT_LIBRARY};
+
+        async fn disabled_reason(generation: &ValidatedGeneration) -> String {
+            let lane = local_embeddings_component(generation);
+            SecondaryComponent::initialize(&lane)
+                .await
+                .expect("the configured lane initializes");
+            SecondaryComponent::activate(&lane)
+                .await
+                .expect("an artifact fault disables the lane without failing activation");
+            match lane.status() {
+                LocalEmbeddingsStatus::Disabled { reason } => reason,
+                other => panic!("expected a disabled lane, got {other:?}"),
+            }
+        }
+
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../host-runtime/tests/fixtures/local_embeddings-tiny");
+        let mut manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(fixture.join("manifest.json")).expect("fixture manifest"),
+        )
+        .expect("fixture manifest parses");
+        // The shipped lane admits one row per batch, and the fingerprint leaves the recommended batch out.
+        manifest["recommended_batch"]["rows"] = 1.into();
+        let manifest = serde_json::to_vec(&manifest).expect("manifest serializes");
+        let corpus = std::fs::read(fixture.join("corpus.json")).expect("fixture corpus");
+        let store_root = tempfile::tempdir().expect("store root");
+        let store_root_path = store_root
+            .path()
+            .canonicalize()
+            .expect("canonical store root");
+        let store = GenerationStore::open(Some(&store_root_path)).expect("store");
+        let sources = tempfile::tempdir().expect("sources");
+        // Stages the fixture bundle with `staged_corpus` as its corpus and a placeholder ORT library.
+        let stage = |name: &str, staged_corpus: &[u8]| {
+            let mut files = vec![
+                (ORT_LIBRARY.to_owned(), b"placeholder ORT library".to_vec()),
+                (BUNDLE_MANIFEST.to_owned(), manifest.clone()),
+            ];
+            for entry in std::fs::read_dir(&fixture).expect("fixture dir") {
+                let file = entry.expect("fixture entry").file_name();
+                let file = file.into_string().expect("UTF-8 file name");
+                let bytes = match file.as_str() {
+                    "manifest.json" => continue,
+                    "corpus.json" => staged_corpus.to_vec(),
+                    _ => std::fs::read(fixture.join(&file)).expect("fixture artifact"),
+                };
+                files.push((format!("{BUNDLE_DIR}/{file}"), bytes));
+            }
+            let dir = sources.path().join(name);
+            std::fs::create_dir(&dir).expect("source dir");
+            let specs: Vec<SourceSpec> = files
+                .into_iter()
+                .enumerate()
+                .map(|(index, (rel_path, bytes))| {
+                    let source = dir.join(index.to_string());
+                    std::fs::write(&source, bytes).expect("source file");
+                    SourceSpec {
+                        rel_path,
+                        source,
+                        executable: false,
+                        expected_size: None,
+                        expected_sha256: None,
+                    }
+                })
+                .collect();
+            let meta = StageMeta {
+                target: "linux-x64-gnu".to_owned(),
+                release_contract_sha256: "a".repeat(64),
+                inputs_lock_sha256: "b".repeat(64),
+                source_payload_manifest_sha256: "c".repeat(64),
+            };
+            store
+                .stage_and_promote(&specs, &meta, &BTreeSet::new())
+                .expect("stage")
+        };
+        let staged = |digest: &str, rel_path: &str| {
+            store
+                .root()
+                .join(GENERATIONS_DIR_NAME)
+                .join(digest)
+                .join(rel_path)
+        };
+
+        let digest = stage("intact", &corpus);
+        let generation = store
+            .validate(&digest)
+            .expect("the intact generation validates");
+        // Each accepted reason comes from the ORT load, which runs after every staged-file check. `ort` keeps its
+        // load state process-wide: after a failed load in this process, a later load reports an uncertified library.
+        let control = disabled_reason(&generation).await;
+        assert!(
+            control == "ONNX Runtime library failed to load"
+                || control == "an uncertified ONNX Runtime library was already loaded"
+                || control.starts_with("ONNX Runtime memfd creation failed"),
+            "the intact generation passes every staged-file check and stops at the ORT load: {control}"
+        );
+
+        let bundle_manifest = staged(&digest, BUNDLE_MANIFEST);
+        let mut spaced = manifest.clone();
+        spaced.push(b' ');
+        std::fs::write(&bundle_manifest, &spaced).expect("reformat the staged bundle manifest");
+        assert_eq!(
+            disabled_reason(&generation).await,
+            "bundle manifest does not match the digest its generation committed"
+        );
+        std::fs::write(&bundle_manifest, &manifest).expect("restore the staged bundle manifest");
+
+        std::fs::write(staged(&digest, ORT_LIBRARY), b"another ORT library")
+            .expect("replace the staged ORT bytes");
+        assert_eq!(
+            disabled_reason(&generation).await,
+            "ONNX Runtime library hash mismatch"
+        );
+
+        // This package's bundle `manifest.json` names the fixture corpus while the package stages other corpus
+        // bytes, so validation hashes the staged bytes against the generation entry and passes.
+        let mut other_corpus = corpus.clone();
+        other_corpus.push(b' ');
+        let other = stage("disagreeing", &other_corpus);
+        let disagreeing = store
+            .validate(&other)
+            .expect("the disagreeing generation validates");
+        // With the fixture corpus in place, the bundle is consistent with its own `manifest.json`.
+        std::fs::write(
+            staged(&other, &format!("{BUNDLE_DIR}/corpus.json")),
+            &corpus,
+        )
+        .expect("stage the corpus the bundle manifest names");
+        assert_eq!(
+            disabled_reason(&disagreeing).await,
+            "artifact corpus.json does not match its generation manifest entry"
+        );
+    }
+
+    /// The parent test names the AWS helper role's directory through this variable.
+    #[cfg(target_os = "linux")]
+    const AWS_HELPER_ROLE_DIR: &str = "EIDNARA_HOST_TEST_AWS_HELPER_ROLE_DIR";
+
+    /// A credential refresh built at daemon startup executes the running image after the launcher pathname the
+    /// daemon was executed from is replaced or removed. The role runs from a link or copy of this test binary at
+    /// that pathname, so it can change the pathname while it runs.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes() {
+        let dir = tempfile::tempdir().expect("role dir");
+        let dir_path = dir.path().canonicalize().expect("canonical role dir");
+        std::fs::set_permissions(&dir_path, std::fs::Permissions::from_mode(0o700))
+            .expect("role dir mode");
+        let this = std::env::current_exe().expect("test binary");
+        let launcher = dir_path.join("eidnara-host");
+        if std::fs::hard_link(&this, &launcher).is_err() {
+            std::fs::copy(&this, &launcher).expect("copy the test binary");
+        }
+        let role = std::process::Command::new(&launcher)
+            .args([
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "serve::tests::aws_helper_role",
+            ])
+            .env(AWS_HELPER_ROLE_DIR, &dir_path)
+            .output()
+            .expect("the role runs");
+        let stdout = String::from_utf8_lossy(&role.stdout);
+        assert!(
+            role.status.success() && stdout.contains("1 passed"),
+            "the role failed: {stdout} {}",
+            String::from_utf8_lossy(&role.stderr)
+        );
+    }
+
+    /// The role of `an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes`, run from the launcher
+    /// pathname that test prepares. The libtest image that runs as the helper prints no report, so a helper that
+    /// ran ends as `HelperUnreported` and a pathname that no longer exists ends as `Spawn`.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "a child role that its parent test starts"]
+    async fn aws_helper_role() {
+        use host_runtime::model_execution::aws_refresh::{Refresh, RefreshRequest};
+        use host_runtime::model_execution::aws_transaction::TransactionFailure;
+
+        let dir = PathBuf::from(
+            std::env::var_os(AWS_HELPER_ROLE_DIR).expect("the parent test names the role dir"),
+        );
+        let launcher = dir.join("eidnara-host");
+        assert_eq!(
+            std::env::current_exe().expect("role executable"),
+            launcher,
+            "the role runs from the launcher pathname"
+        );
+        let aws = dir.join("home/.aws");
+        let cache = aws.join("sso/cache");
+        for path in [
+            dir.join("home"),
+            aws.clone(),
+            aws.join("sso"),
+            cache.clone(),
+            dir.join("data"),
+        ] {
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&path)
+                .expect("owner directory");
+        }
+        let write_private = |path: &Path, body: &[u8], mode: u32| {
+            std::fs::write(path, body).expect("owner file");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+                .expect("owner file mode");
+        };
+        write_private(
+            &aws.join("config"),
+            b"[profile dev]\nsso_session = corp\nsso_account_id = 111122223333\nsso_role_name = Dev\n\
+              [sso-session corp]\nsso_region = us-east-1\nsso_start_url = https://d-1234567890.awsapps.com/start\n",
+            0o600,
+        );
+        // The SSO cache names a session's token file by the SHA-1 of the session name `corp`.
+        write_private(
+            &cache.join("ee0bfd2552fbd840c02cc48b6e823320543c450f.json"),
+            br#"{"accessToken":"owner-access","expiresAt":"2099-01-01T00:00:00Z","region":"us-east-1","startUrl":"https://d-1234567890.awsapps.com/start"}"#,
+            0o600,
+        );
+        let source = OwnerSource {
+            profile: "dev".into(),
+            region: "us-west-2".into(),
+            config_file: aws.join("config"),
+            credentials_file: aws.join("credentials"),
+            sso_cache_root: cache,
+        };
+        let admitted = admit_owner_source(&source).expect("the profile admits");
+        let state = StateRoot::resolve(Some(&dir.join("data"))).expect("state root");
+        let marker = dir.join("replacement-ran");
+        let replacement = dir.join("replacement");
+        write_private(
+            &replacement,
+            format!("#!/bin/sh\necho ran > '{}'\n", marker.display()).as_bytes(),
+            0o700,
+        );
+        let failure = |refresh: &TransactionRefresh| {
+            let request = RefreshRequest {
+                admitted: admitted.clone(),
+                predecessor: None,
+                superseded: None,
+            };
+            let outcome = refresh.refresh(request, CancellationToken::new());
+            async move { outcome.await.failure }
+        };
+
+        let startup = aws_refresh(source.clone(), &state).expect("the startup refresh");
+        // A refresh that executes the launcher pathname is the positive control for the replacement's marker.
+        let by_pathname = TransactionRefresh::new(
+            source,
+            launcher.clone(),
+            state.clone(),
+            HelperLimits::default(),
+            None,
+        );
+        std::fs::rename(&replacement, &launcher).expect("replace the launcher pathname");
+        assert_eq!(
+            failure(&by_pathname).await,
+            Some(TransactionFailure::HelperUnreported)
+        );
+        assert!(
+            marker.exists(),
+            "a helper executed by pathname runs the replacement"
+        );
+        std::fs::remove_file(&marker).expect("clear the marker");
+        assert_eq!(
+            failure(&startup).await,
+            Some(TransactionFailure::HelperUnreported),
+            "a helper ran"
+        );
+        assert!(
+            !marker.exists(),
+            "the startup refresh runs the running image"
+        );
+
+        std::fs::remove_file(&launcher).expect("remove the launcher pathname");
+        assert_eq!(failure(&by_pathname).await, Some(TransactionFailure::Spawn));
+        assert_eq!(
+            failure(&startup).await,
+            Some(TransactionFailure::HelperUnreported),
+            "the startup refresh still runs the running image"
+        );
     }
 }

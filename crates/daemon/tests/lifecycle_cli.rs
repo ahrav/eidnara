@@ -1679,6 +1679,176 @@ async fn retained_generation_restarts_after_source_payload_deletion() {
     janitor.active = false;
 }
 
+/// The sha256 of a file's bytes, read in bounded chunks.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn file_sha256(path: &Path) -> String {
+    use sha2::Digest as _;
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(path).expect("payload file opens");
+    let mut hasher = sha2::Sha256::new();
+    let mut chunk = vec![0; 1 << 20];
+    loop {
+        let read = file.read(&mut chunk).expect("payload file reads");
+        if read == 0 {
+            return format!("{:x}", hasher.finalize());
+        }
+        hasher.update(&chunk[..read]);
+    }
+}
+
+/// Writes a development payload bound by `payload-manifest.json`: this build's `eidnara-host` as the launcher and
+/// one notices file. Returns the digest of the manifest's bytes.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn write_bound_payload(dir: &Path) -> String {
+    let launcher = dir.join("payload/bin/eidnara-host");
+    let notices = dir.join("payload/notices.txt");
+    std::fs::create_dir_all(launcher.parent().expect("launcher parent")).expect("payload dirs");
+    std::fs::copy(BIN, &launcher).expect("copy the real launcher into the payload");
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755))
+        .expect("launcher mode");
+    std::fs::write(&notices, b"bound notices").expect("payload notices");
+    std::fs::set_permissions(&notices, std::fs::Permissions::from_mode(0o644))
+        .expect("notices mode");
+    let entry = |path: &Path, rel: &str, mode: &str| {
+        serde_json::json!({
+            "path": rel,
+            "type": "file",
+            "size": std::fs::metadata(path).expect("payload file metadata").len(),
+            "mode": mode,
+            "sha256": file_sha256(path),
+        })
+    };
+    let version = daemon::release_contract::RELEASE_VERSION;
+    let manifest = serde_json::json!({
+        "schema": "eidnara.payload-manifest/v1",
+        "release": {"id": "eidnara-host-release", "version": version},
+        "release_contract_sha256": daemon::release_contract::release_contract_sha256(),
+        "production_inputs_lock_sha256": daemon::production_inputs::production_inputs_lock_sha256(),
+        "mode": "development",
+        "package": {"name": "@eidnara/host-linux-x64-gnu", "version": version, "target": "linux-x64-gnu"},
+        "platform_floor": {},
+        "local_embeddings": "absent",
+        "launcher": "payload/bin/eidnara-host",
+        "files": [
+            entry(&launcher, "payload/bin/eidnara-host", "755"),
+            entry(&notices, "payload/notices.txt", "644"),
+        ],
+    });
+    let bytes = serde_json::to_vec(&manifest).expect("payload manifest serializes");
+    std::fs::write(dir.join("payload-manifest.json"), &bytes).expect("payload manifest");
+    sha256_hex(&bytes)
+}
+
+/// A start that names the running generation's source payload manifest reads only that generation's manifest: it
+/// answers `already_running` with current proof for the same daemon before and after a staged file changes. Once
+/// the daemon stops, a retained launch of that generation refuses the changed file and publishes no daemon.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_changed_file() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload-source");
+    let source_digest = write_bound_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let named = ["start", "--payload-manifest-digest", source_digest.as_str()];
+    let publication = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+
+    let staged = run(
+        &data,
+        &[
+            "start",
+            "--payload-dir",
+            payload_arg,
+            "--payload-manifest-digest",
+            &source_digest,
+        ],
+    );
+    janitor.active = true;
+    assert_eq!(
+        staged.code, 0,
+        "manifest-bound start failed: {} {}",
+        staged.stdout, staged.stderr
+    );
+    assert_result(&staged.json(), "start", true, "running", "started");
+    let stop = run(&data, &["stop"]);
+    assert_eq!(stop.code, 0, "stop failed: {} {}", stop.stdout, stop.stderr);
+    janitor.active = false;
+
+    // The retained launch of the intact generation starts without `--payload-dir`.
+    let retained = run(&data, &named);
+    janitor.active = true;
+    assert_eq!(
+        retained.code, 0,
+        "retained start failed: {} {}",
+        retained.stdout, retained.stderr
+    );
+    assert_result(&retained.json(), "start", true, "running", "started");
+    let daemon = daemon_id(&data);
+    let generation =
+        host_runtime::probe_lifecycle(Some(&data), &host_runtime::ProbeFreshness::default())
+            .expect("probe")
+            .record
+            .expect("lifecycle record")
+            .payload_manifest_digest;
+    assert_ne!(
+        generation, source_digest,
+        "the record names the generation, which differs from its source payload manifest digest"
+    );
+    let store = host_runtime::generation::GenerationStore::open_probe(Some(&data))
+        .expect("generation store")
+        .expect("the store exists");
+    let notices = store
+        .root()
+        .join(host_runtime::generation::GENERATIONS_DIR_NAME)
+        .join(&generation)
+        .join("payload/notices.txt");
+
+    let warm = |when: &str| {
+        let out = run(&data, &named);
+        assert_eq!(
+            out.code, 0,
+            "named start {when} failed: {} {}",
+            out.stdout, out.stderr
+        );
+        let value = out.json();
+        assert_result(&value, "start", true, "running", "already_running");
+        assert_eq!(value["versions"]["proof"], "current", "{when}");
+        assert_eq!(daemon_id(&data), daemon, "the same daemon answers {when}");
+    };
+    warm("with intact staged files");
+    // Same size and mode, so the change is in content alone.
+    std::fs::write(&notices, b"BOUND NOTICES").expect("change the staged notices in place");
+    warm("after a staged file changed");
+
+    let stop = run(&data, &["stop"]);
+    assert_eq!(stop.code, 0, "stop failed: {} {}", stop.stdout, stop.stderr);
+    assert_result(&stop.json(), "stop", true, "stopped", "stopped");
+    let cold = run(&data, &named);
+    assert_eq!(
+        cold.code, 1,
+        "the retained launch must refuse the changed file: {} {}",
+        cold.stdout, cold.stderr
+    );
+    assert_result(
+        &cold.json(),
+        "start",
+        false,
+        "stopped",
+        "native_payload_invalid",
+    );
+    assert!(
+        !publication.exists(),
+        "the refused launch publishes no daemon"
+    );
+}
+
 /// Two simultaneous `start` commands against one data root race for `transaction.lock`.
 /// Exactly one starts the daemon; the other observes the winner (or its in-flight transaction) and never spawns a second incarnation.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

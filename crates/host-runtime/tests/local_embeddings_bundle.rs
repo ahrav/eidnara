@@ -68,6 +68,7 @@ fn config_for(dir: &Path, ort: &(PathBuf, String)) -> LocalEmbeddingsConfig {
     LocalEmbeddingsConfig {
         bundle_dir: dir.to_path_buf(),
         bundle_manifest_sha256: None,
+        bundle_member_sha256: None,
         ort_library: ort.0.clone(),
         ort_library_sha256: ort.1.clone(),
         limits: LocalEmbeddingsLimits::default(),
@@ -155,7 +156,7 @@ async fn waiting_query_memory_bound_rejects_both_construction_paths() {
         max_waiting_queries: BOUNDARY,
         ..LocalEmbeddingsLimits::default()
     };
-    host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &accepted, None)
+    host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &accepted, None, None)
         .expect("the boundary configuration loads through the bundle path");
     LocalEmbeddingsComponent::ready_with_engine(test_lane(), DeterministicEngine::new(), accepted)
         .expect("the boundary configuration constructs through the engine path");
@@ -229,6 +230,7 @@ fn bundles_require_bpe_dropout_to_be_disabled() {
         let result = host_runtime::local_embeddings::bundle::load_bundle(
             dir.path(),
             &LocalEmbeddingsLimits::default(),
+            None,
             None,
         );
         if dropout.is_some_and(|p| p > 0.0) {
@@ -413,8 +415,9 @@ fn the_committed_fixture_carries_its_canonical_fingerprint() {
         max_text_bytes: 123_456,
         ..LocalEmbeddingsLimits::default()
     };
-    let bundle = host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &limits, None)
-        .unwrap_or_else(|error| panic!("{error}; {FIXTURE_LOAD_HINT}"));
+    let bundle =
+        host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &limits, None, None)
+            .unwrap_or_else(|error| panic!("{error}; {FIXTURE_LOAD_HINT}"));
     assert_eq!(bundle.max_text_bytes, limits.max_text_bytes);
     assert_eq!(
         bundle.manifest.fingerprint,
@@ -441,13 +444,21 @@ fn a_bundle_manifest_outside_the_committed_digest_does_not_load() {
         std::fs::read(fixture_dir().join("manifest.json")).expect("fixture manifest");
     let committed = sha256_hex(&manifest_bytes);
 
-    host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &limits, Some(&committed))
-        .expect("the digest the generation committed admits the bundle it names");
+    host_runtime::local_embeddings::bundle::load_bundle(
+        &fixture_dir(),
+        &limits,
+        Some(&committed),
+        None,
+    )
+    .expect("the digest the generation committed admits the bundle it names");
 
     let other = sha256_hex(b"a manifest this generation never staged");
-    let Err(error) =
-        host_runtime::local_embeddings::bundle::load_bundle(&fixture_dir(), &limits, Some(&other))
-    else {
+    let Err(error) = host_runtime::local_embeddings::bundle::load_bundle(
+        &fixture_dir(),
+        &limits,
+        Some(&other),
+        None,
+    ) else {
         panic!("a manifest outside the committed digest must not load");
     };
     assert!(
@@ -457,6 +468,45 @@ fn a_bundle_manifest_outside_the_committed_digest_does_not_load() {
         "unexpected rejection: {}",
         error.0
     );
+}
+
+/// The generation manifest records a sha256 for each bundle member, and `manifest.json` records its own. A bundle
+/// consistent with itself does not load when its generation's entry for one member names other bytes or is absent,
+/// and it loads when every entry agrees.
+#[test]
+fn a_bundle_member_outside_its_generation_entry_does_not_load() {
+    let limits = LocalEmbeddingsLimits::default();
+    let dir = fixture_dir();
+    let mut members = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&dir).expect("fixture dir") {
+        let entry = entry.expect("fixture entry");
+        let name = entry.file_name().into_string().expect("UTF-8 file name");
+        if name != "manifest.json" {
+            let bytes = std::fs::read(entry.path()).expect("fixture member");
+            members.insert(name, sha256_hex(&bytes));
+        }
+    }
+    host_runtime::local_embeddings::bundle::load_bundle(&dir, &limits, None, Some(&members))
+        .expect("a bundle whose members agree with their generation entries loads");
+
+    let mut disagreeing = members.clone();
+    disagreeing.insert(
+        "tokenizer.json".to_owned(),
+        sha256_hex(b"a tokenizer this generation never staged"),
+    );
+    let mut missing = members;
+    missing.remove("tokenizer.json");
+    for (case, table) in [("names other bytes", disagreeing), ("is absent", missing)] {
+        let Err(error) =
+            host_runtime::local_embeddings::bundle::load_bundle(&dir, &limits, None, Some(&table))
+        else {
+            panic!("a member whose generation entry {case} must not load");
+        };
+        assert_eq!(
+            error.0, "artifact tokenizer.json does not match its generation manifest entry",
+            "the generation entry {case}"
+        );
+    }
 }
 
 /// Host limits that contradict the manifest's own serving bounds disable the lane before ORT loads.

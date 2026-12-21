@@ -141,6 +141,10 @@ pub struct LocalEmbeddingsConfig {
     /// The selected generation's digest binds every bundle artifact to the generation where it was staged.
     /// Hermetic fixtures without a generation root supply `None`.
     pub bundle_manifest_sha256: Option<String>,
+    /// The selected generation's sha256 for each file directly in `bundle_dir`, keyed by file name.
+    /// Activation refuses a bundle artifact whose `manifest.json` sha256 differs from its entry or has no entry,
+    /// so every artifact it loads carries the digest its generation staged. Hermetic fixtures supply `None`.
+    pub bundle_member_sha256: Option<std::collections::BTreeMap<String, String>>,
     pub ort_library: PathBuf,
     pub ort_library_sha256: String,
     pub limits: LocalEmbeddingsLimits,
@@ -1716,6 +1720,7 @@ impl SecondaryComponent for LocalEmbeddingsComponent {
                 &config.bundle_dir,
                 &config.limits,
                 config.bundle_manifest_sha256.as_deref(),
+                config.bundle_member_sha256.as_ref(),
             )
             .map_err(|error| InferenceError::Artifact(error.0))?;
             let ort = OrtIdentity {
@@ -2115,6 +2120,7 @@ mod tests {
         let component = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
             bundle_dir: PathBuf::from("unused"),
             bundle_manifest_sha256: None,
+            bundle_member_sha256: None,
             ort_library: PathBuf::from("unused"),
             ort_library_sha256: String::new(),
             limits,
@@ -2139,6 +2145,7 @@ mod tests {
             let component = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
                 bundle_dir: PathBuf::from("unused"),
                 bundle_manifest_sha256: None,
+                bundle_member_sha256: None,
                 ort_library: PathBuf::from("unused"),
                 ort_library_sha256: String::new(),
                 limits,
@@ -2160,6 +2167,7 @@ mod tests {
         let component = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
             bundle_dir: PathBuf::from("unused"),
             bundle_manifest_sha256: None,
+            bundle_member_sha256: None,
             ort_library: PathBuf::from("unused"),
             ort_library_sha256: String::new(),
             limits,

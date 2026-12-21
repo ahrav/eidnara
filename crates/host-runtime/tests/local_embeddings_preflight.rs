@@ -256,6 +256,7 @@ fn the_verified_bundle_counts_its_corpus_in_process_without_truncation() {
         &fixture_dir("local_embeddings-tiny"),
         &LocalEmbeddingsLimits::default(),
         None,
+        None,
     )
     .expect("the tiny bundle verifies");
     assert_eq!(bundle.manifest.max_tokens, 8);
@@ -495,6 +496,7 @@ fn byte_overflow_missing_identity_empty_input_and_lane_failures_have_exact_dispo
     let bundle = load_bundle(
         &fixture_dir("local_embeddings-tiny"),
         &LocalEmbeddingsLimits::default(),
+        None,
         None,
     )
     .unwrap();
