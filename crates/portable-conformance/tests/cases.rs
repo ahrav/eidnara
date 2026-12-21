@@ -1721,7 +1721,8 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         base("", &calls)
     };
     const NONE: &str = "a Find whose answer holds a result asks no source that can give one";
-    const STEPS: &str = ": the Finds at steps";
+    const STEPS: &str = "another answer than the Find it is a prefix of: the Finds at steps 4, 5";
+    const TWO: &str = r#"{"count": 2, "includes": ["kept", "other"]}"#;
     const REVISION: &str = "found its memory at another revision";
     const RETIRE: &str = r#", {"retire": {"memory": "kept"}}"#;
     const CORRECT: &str =
@@ -1749,46 +1750,90 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         };
         base("", &calls)
     };
+    let ranked = |limit: u32, short: &str| {
+        let calls = format!(
+            "{OTHER}{}{}",
+            named("g", one, 5, "all", r#"{"before": [["kept", "other"]]}"#),
+            of(
+                "g",
+                one,
+                limit,
+                &format!(r#"{{"prefix_of": "all", {short}}}"#)
+            )
+        );
+        base("", &calls)
+    };
+    let nested = |low: &str| {
+        let calls = format!(
+            "{OTHER}{}{}{}{}",
+            named("g", one, 5, "top", "{}"),
+            named("g", one, 4, "mid", r#"{"prefix_of": "top"}"#),
+            of(
+                "g",
+                one,
+                1,
+                &format!(r#"{{"prefix_of": "mid", "includes": ["{low}"]}}"#)
+            ),
+            of("g", one, 1, r#"{"prefix_of": "top", "includes": ["kept"]}"#)
+        );
+        base("", &calls)
+    };
+    let empty = |count: u32| {
+        let calls = format!(
+            "{}{}{}",
+            named("g", one, 5, "all", &format!(r#"{{"count": {count}}}"#)),
+            named("g", one, 2, "p", r#"{"prefix_of": "all"}"#),
+            of("g", one, 2, r#"{"equal_to": "p"}"#).replace(r#""query": "s""#, r#""query": """#)
+        );
+        base("", &calls)
+    };
+    let later = |after: bool| {
+        let x = named("g", one, 5, "x", "{}");
+        let (first, second) = if after {
+            (x.as_str(), OTHER)
+        } else {
+            (OTHER, x.as_str())
+        };
+        let calls = format!(
+            "{first}{second}{}{}",
+            named("g", one, 5, "all", r#"{"count": 1, "includes": ["other"]}"#),
+            of("g", one, 2, r#"{"equal_to": "x", "prefix_of": "all"}"#)
+        );
+        base("", &calls)
+    };
+    let tail = |short: &str, loss: &str, count: u32| {
+        let longer = format!(r#"{{"count": {count}, "includes": ["kept", "other"]}}"#);
+        let prefix = format!(
+            r#"{{"prefix_of": "all"{}{short}}}"#,
+            if short.is_empty() { "" } else { ", " }
+        );
+        let calls = format!(
+            "{OTHER}{}{}{loss}{}",
+            derived_binding(),
+            named("h", both, 5, "all", &longer),
+            of("h", both, if loss.is_empty() { 1 } else { 2 }, &prefix)
+        );
+        base("", &calls)
+    };
     let shared = |second: &str| {
         let third = OTHER.replace(r#""memory": "other""#, r#""memory": "third""#);
+        let b = format!(r#"{{"count": 2, "includes": {second}}}"#);
         let calls = format!(
             "{OTHER}{third}{}{}{CORRECT}{}{}",
-            named(
-                "g",
-                one,
-                5,
-                "a",
-                r#"{"count": 2, "includes": ["kept", "other"]}"#
-            ),
+            named("g", one, 5, "a", TWO),
             named("g", one, 1, "p", r#"{"prefix_of": "a"}"#),
-            named(
-                "g",
-                one,
-                5,
-                "b",
-                &format!(r#"{{"count": 2, "includes": {second}}}"#)
-            ),
+            named("g", one, 5, "b", &b),
             of("g", one, 1, r#"{"equal_to": "p", "prefix_of": "b"}"#)
         );
         base("", &calls)
     };
     let siblings = |second: &str| {
+        let short = format!(r#"{{"prefix_of": "all", "includes": ["{second}"]}}"#);
         let calls = format!(
             "{OTHER}{}{}{}",
-            named(
-                "g",
-                one,
-                5,
-                "all",
-                r#"{"count": 2, "includes": ["kept", "other"]}"#
-            ),
+            named("g", one, 5, "all", TWO),
             of("g", one, 1, r#"{"prefix_of": "all", "includes": ["kept"]}"#),
-            of(
-                "g",
-                one,
-                1,
-                &format!(r#"{{"prefix_of": "all", "includes": ["{second}"]}}"#)
-            )
+            of("g", one, 1, &short)
         );
         base("", &calls)
     };
@@ -1803,14 +1848,13 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             Some("lies in another workspace than the binding's"),
         ),
         (reach("p"), None),
-        (pair(1), Some(CLASH)),
+        (pair(1), Some(STEPS)),
         (pair(2), None),
         (across(r#"{"count": 1}"#), Some(LOSS)),
         (across("{}"), None),
         (lost("g", r#"{"count": 1}"#), Some(LOSS)),
         (lost("h", r#"{"count": 1}"#), None),
         (lost("h", kept), Some(LOSS)),
-        (pair(1), Some(STEPS)),
         (hops(r#""count": 0"#), Some(CLASH)),
         (hops(r#""count": 1"#), None),
         (chained(r#"{"includes": ["kept"]}"#), Some(LOSS)),
@@ -1859,6 +1903,23 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (siblings("kept"), None),
         (shared(r#"["kept", "third"]"#), Some(REVISION)),
         (shared(r#"["other", "third"]"#), None),
+        (ranked(2, r#""before": [["other", "kept"]]"#), Some(CLASH)),
+        (ranked(2, r#""before": [["kept", "other"]]"#), None),
+        (ranked(1, r#""includes": ["other"]"#), Some(CLASH)),
+        (ranked(1, r#""includes": ["kept"]"#), None),
+        (nested("other"), Some(CLASH)),
+        (nested("kept"), None),
+        (
+            empty(1),
+            Some("a Find of the empty query reads no record, so it finds nothing"),
+        ),
+        (empty(0), None),
+        (later(true), Some("is put after a Find that holds it")),
+        (later(false), None),
+        (tail(r#""excludes": ["kept", "other"]"#, "", 2), Some(CLASH)),
+        (tail(r#""excludes": ["kept"]"#, "", 2), None),
+        (tail("", LOST, 3), Some(CLASH)),
+        (tail("", LOST, 4), None),
         (
             base(
                 "",

@@ -458,6 +458,7 @@ struct Declared {
     step: usize,
     /// The step of each correction and retirement, with its memory.
     writes: Vec<(usize, String)>,
+    puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -629,9 +630,7 @@ impl Declared {
             let calls = |&class: &usize| finds.held[class].calls.iter().map(move |m| (class, &**m));
             component.iter().flat_map(calls)
         };
-        let steps: Vec<_> = members()
-            .map(|(_, member)| member.step.to_string())
-            .collect();
+        let steps: Vec<_> = members().map(|(_, m)| m.step.to_string()).collect();
         let refuse =
             |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
         let mut facts: HashMap<usize, Facts> = HashMap::new();
@@ -642,6 +641,7 @@ impl Declared {
             held.lo = expect.count.unwrap_or(0).max(held.must.len());
             held.hi = expect.count.unwrap_or(limit).min(limit);
             held.out = expect.excludes.iter().collect();
+            held.before = expect.before.iter().collect();
         }
         let mut edges: Vec<_> = members()
             .filter_map(|(class, m)| {
@@ -650,12 +650,19 @@ impl Declared {
             })
             .collect();
         // For prefixes A and B of the same answer, A is a prefix of B when A's limit is at most B's.
-        let mut sorted = edges.clone();
-        sorted.sort_by_key(|&(_, of, limit)| (of, limit));
         let next =
             |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
-        let siblings = sorted.windows(2).filter(|pair| next(pair));
-        edges.extend(siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2)));
+        loop {
+            let mut sorted = edges.clone();
+            sorted.sort_by_key(|&(_, of, limit)| (of, limit));
+            let siblings = sorted.windows(2).filter(|pair| next(pair));
+            let siblings = siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2));
+            let fresh: Vec<_> = siblings.filter(|edge| !edges.contains(edge)).collect();
+            if fresh.is_empty() {
+                break;
+            }
+            edges.extend(fresh);
+        }
         let mut moved = true;
         while std::mem::take(&mut moved) {
             for &(prefix, of, limit) in &edges {
@@ -667,6 +674,14 @@ impl Declared {
                     long.hi = long.hi.min(short.hi);
                 }
                 long.must.extend(&short.must);
+                long.before.extend(&short.before);
+                // A prefix that holds a memory holds each memory its longer answer ranks ahead of it.
+                for &pair in &long.before {
+                    if short.must.contains(&pair.1) {
+                        short.must.insert(&pair.0);
+                        short.before.insert(pair);
+                    }
+                }
                 short.out.extend(&long.out);
                 short.only = among(&short.only, &long.only);
                 if long.hi <= limit {
@@ -694,27 +709,35 @@ impl Declared {
             .map(|report| report.source.as_str())
             .collect();
         for (_, m) in members() {
-            let unallowed = m
-                .call
-                .sources
-                .iter()
-                .filter(|s| !m.allows(s, Operation::Find));
-            closed.extend(unallowed.map(String::as_str));
+            let asked = &m.call.sources;
+            for source in asked.iter().filter(|s| !m.allows(s, Operation::Find)) {
+                closed.insert(source);
+            }
         }
         for (class, member) in members() {
             let held = &facts[&class];
             let only = |only: &BTreeSet<_>| held.lo > only.len() || !held.must.is_subset(only);
             let crossed = held.only.as_ref().is_some_and(only);
-            if held.lo > held.hi || held.must.iter().any(|m| held.out.contains(m)) || crossed {
+            let ranks: Vec<_> = held.before.iter().map(|&pair| pair.clone()).collect();
+            if held.lo > held.hi
+                || held.must.iter().any(|m| held.out.contains(m))
+                || crossed
+                || cyclic(&ranks)
+            {
                 return refuse(CLASH);
             }
             for memory in &held.must {
+                if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
+                    return refuse(&format!("{memory:?} is put after a Find that holds it"));
+                }
                 if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
                     return refuse(&reason);
                 }
             }
             if held.lo == 0 {
                 continue;
+            } else if member.call.query.is_empty() {
+                return refuse("a Find of the empty query reads no record, so it finds nothing");
             }
             let open = |source: &str| {
                 let asked = member.call.sources.iter().any(|s| s == source);
@@ -732,19 +755,31 @@ impl Declared {
                 });
             }
         }
-        // Both ends of an edge hold the same entry of a memory they both hold.
-        for &(prefix, of, _) in &edges {
+        // The prefix and longer answer must agree on the revision of each shared memory.
+        // A memory of the longer answer that the prefix cannot hold ranks past the prefix's cut.
+        for &(prefix, of, limit) in &edges {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
                 at.clone().into_iter().flatten().min(),
                 at.into_iter().flatten().max(),
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
-            let mut shared = facts[&prefix].must.intersection(&facts[&of].must);
-            if shared
-                .any(|memory| (self.writes.iter()).any(|(at, w)| w == *memory && span.contains(at)))
-            {
+            let written = |memory: &&String| {
+                (self.writes.iter()).any(|(at, w)| w == *memory && span.contains(at))
+            };
+            let (short, long) = (&facts[&prefix], &facts[&of]);
+            if short.must.intersection(&long.must).any(&written) {
                 return refuse("a Find equals an answer that found its memory at another revision");
+            }
+            let calls = || finds.held[prefix].calls.iter();
+            let barred = |memory: &&String| {
+                short.out.contains(*memory)
+                    || written(memory)
+                    || calls().any(|m| m.lost || self.reaches(m.grant.as_ref(), memory).is_err())
+            };
+            let past = long.hi.saturating_sub(limit);
+            if long.must.iter().filter(|memory| barred(memory)).count() > past {
+                return refuse(CLASH);
             }
         }
         Ok(())
@@ -878,6 +913,7 @@ impl Case {
                 }
                 new_name(&mut declared.memories, &put.memory)?;
                 (declared.homes).insert(put.memory.clone(), put.workspace.clone());
+                (declared.puts).insert(put.memory.clone(), declared.step);
                 if put.category == REJECTED_APPROACH {
                     declared.rejected.insert(put.memory.clone());
                 }
@@ -1545,6 +1581,7 @@ struct Facts<'a> {
     hi: usize,
     must: BTreeSet<&'a String>,
     out: BTreeSet<&'a String>,
+    before: BTreeSet<&'a (String, String)>,
     /// `Some(only)` means every result must be a case memory in `only`.
     only: Option<BTreeSet<&'a String>>,
 }
