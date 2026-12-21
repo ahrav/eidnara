@@ -67,25 +67,36 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
-    // The parser reads `github` for these: a one-hyphen group that is not letters alone takes no
-    // next argument there. The rule stops with no word, which leaves the messages offered.
+    // The parser finds the value inside the group (`5`, `/bar`) and reads `github`; the rule
+    // stops with no word, which leaves the messages offered.
     [["-m5", "github", "run"], undefined],
     [["-mfoo/bar", "github", "run"], undefined],
-    // A run of three hyphens is positional, and the value of a one-hyphen option alone.
+    // A run of three hyphens, alone or before `=`, is positional, and the value of a one-hyphen
+    // option alone.
     [["---", "run", "run"], "---"],
+    [["---", "--pure", "run"], "---"],
+    [["---=x", "run", "serve"], "---=x"],
     [["-m", "---", "github", "run"], "github"],
     [["--log-level", "---", "run"], "---"],
-    // An `=` holds the value; a group of letters, and a one-hyphen option of one character, take
-    // the next argument, as the parser's last character does.
+    // A one-hyphen option takes a negative number, and not `--x`.
+    [["-m", "-1", "run"], "run"],
+    [["-m", "--log-level", "run", "serve"], "serve"],
+    // An `=` holds the value.
     [["-m=fake/m", "run"], "run"],
+    // A group of letters, and a one-hyphen option of one character, take the next argument, as the
+    // parser's last character does; a letter group ending in `h` or `v` is the help or version switch.
+    [["-mc", "--", "run"], "run"],
+    [["-.", "x", "run"], "run"],
+    [["-ch", "serve", "--no-help", "run"], "serve"],
+    [["--h", "serve", "--no-help", "run"], "serve"],
     // Forms the parser reads as an option that takes the next argument: `-m=` ends the search as a
     // group, `--no-` and `--=x` take `run`.
     [["-m=", "run", "serve"], undefined],
     [["--no-", "run", "serve"], "serve"],
     [["--=x", "run", "serve"], "serve"],
-    [["---", "--pure", "run"], "---"],
-    [["-mc", "--", "run"], "run"],
-    [["-.", "x", "run"], "run"],
+    // An option named `_` puts its value among the parser's positional arguments; the rule stops.
+    [["-_", "serve", "run"], undefined],
+    [["--_=serve", "run"], undefined],
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
 ];

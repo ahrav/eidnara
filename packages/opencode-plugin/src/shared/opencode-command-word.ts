@@ -7,8 +7,10 @@ const SWITCHES = new Set([
     "--printLogs",
     "--pure",
     "--help",
+    "--h",
     "-h",
     "--version",
+    "--v",
     "-v",
 ]);
 
@@ -23,7 +25,10 @@ const HOLDS_VALUE = /^(--.+=|--no-.|-[^-]=.)/;
 /** A one-hyphen group of letters, whose last letter takes the next argument. */
 const LETTERS = /^-[A-Za-z]+$/;
 
-/** What the parser does not take as the value of a one-hyphen option: `-x` or `--x`. */
+/** An option named `_`, whose value the parser puts among its positional arguments. */
+const UNDERSCORE = /^--?_(=|$)/;
+
+/** What the parser does not take as the value of a one-hyphen option, beside a negative number. */
 const OPTION_AFTER_SHORT = /^(-|--)[^-]/;
 
 /** An argument the parser reads as no option: one with no leading hyphen, or a negative number. */
@@ -37,30 +42,33 @@ function positional(arg: string): boolean {
  * - a lone `--` that is no option's value ends the search with no word;
  * - the word is the first positional argument, lone `-` or run of hyphens that is no option's
  *   value;
+ * - an option named `_`, and any one-hyphen group of two or more characters that is not letters
+ *   alone (`-m5`, `-mfoo/bar`, `-m=`), which the parser reads character by character, end the
+ *   search with no word, so the process's messages stay offered;
  * - an option that holds its value after `=` (`--log-level=INFO`, `-m=x`) or is a negated
  *   switch (`--no-replay`) takes no value;
- * - any other one-hyphen group that is not letters alone (`-m5`, `-mfoo/bar`, `-m=`), which the
- *   parser reads character by character, ends the search with no word, so the process's messages
- *   stay offered;
- * - a switch takes only `true` or `false`;
+ * - a switch, and a letter group ending in `h` or `v`, take only `true` or `false`;
  * - an option of two hyphens takes the next argument where it is positional; one of one hyphen
- *   takes it unless it is `-x` or `--x`, so also a lone `-`, a lone `--` or a run of hyphens.
+ *   takes it where it is a negative number or no `-x` or `--x`, so also a lone `-`, a lone `--`
+ *   or a run of hyphens.
  */
 export function openCodeCommandWord(args: readonly string[]): string | undefined {
     for (let index = 0; index < args.length; index++) {
         const arg = args[index] ?? "";
         if (arg === "--") return undefined;
         if (arg === "-" || positional(arg) || HYPHENS.test(arg)) return arg;
+        if (UNDERSCORE.test(arg)) return undefined;
         if (HOLDS_VALUE.test(arg)) continue;
         const short = !arg.startsWith("--");
         if (short && arg.length > 2 && !LETTERS.test(arg)) return undefined;
         const next = args[index + 1];
         if (next === undefined) continue;
-        const value = SWITCHES.has(arg)
-            ? next === "true" || next === "false"
-            : short
-              ? NEGATIVE.test(next) || !OPTION_AFTER_SHORT.test(next)
-              : positional(next);
+        const value =
+            SWITCHES.has(arg) || (short && LETTERS.test(arg) && /[hv]$/.test(arg))
+                ? next === "true" || next === "false"
+                : short
+                  ? NEGATIVE.test(next) || !OPTION_AFTER_SHORT.test(next)
+                  : positional(next);
         if (value) index++;
     }
     return undefined;
