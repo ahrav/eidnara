@@ -189,7 +189,7 @@ pub struct KernelStore {
     /// `controlled_acquisitions` counts pooled connections whose busy allowance and progress handler use a caller budget.
     #[cfg(feature = "test-support")]
     pub(super) controlled_acquisitions: AtomicUsize,
-    /// `plain_reader_acquisitions` counts acquisitions of a reader whose statements run on the plain connection,
+    /// `plain_reader_acquisitions` counts attempts to take a reader whose statements run on the plain connection,
     /// through the plain lock or under a budget that bounds the wait alone.
     #[cfg(feature = "test-support")]
     pub(super) plain_reader_acquisitions: AtomicUsize,
@@ -1663,7 +1663,7 @@ impl KernelStore {
         self.controlled_acquisitions.load(Ordering::SeqCst)
     }
 
-    /// Acquisitions of a reader whose statements run on the plain connection so far, through the plain lock or under a
+    /// Attempts so far to take a reader whose statements run on the plain connection, through the plain lock or under a
     /// budget that bounds the wait alone: a read that took every reader on the limited reader leaves it where it stood.
     #[cfg(feature = "test-support")]
     pub fn plain_reader_acquisitions_for_test(&self) -> usize {

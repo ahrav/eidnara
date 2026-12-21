@@ -9206,6 +9206,14 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     let before = plain();
     store.tip().unwrap();
     assert!(plain() > before, "a plain read moves the count");
+    let before = plain();
+    store
+        .tip_within_budget(&kernel::applicability::EvalBudget::unbounded())
+        .unwrap();
+    assert!(
+        plain() > before,
+        "a read that bounds its wait alone moves the count"
+    );
 
     let page = read_request(&daemon.project, SESSION, "explicit_search", None);
     let mut by_ids = page.clone();
@@ -9237,7 +9245,7 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
         }
         assert!(
             moved.contains(&0),
-            "{name}: readers taken through the plain lock at each read: {moved:?}"
+            "{name}: readers off the limited reader at each read: {moved:?}"
         );
     }
     daemon.handler.shutdown().await.unwrap();
