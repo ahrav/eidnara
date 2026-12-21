@@ -106,10 +106,11 @@ struct ChainRequest {
 /// an id whose chain steps outside it, also through a predecessor of a merge,
 /// so no `absent` entry tells one of them from another. An id of the bound
 /// project whose chain steps outside it answers `absent` only where its walks
-/// run, and those walks spend the request's row total, which a foreign or
-/// unwritten id leaves whole: behind a spent row total or byte cap it answers
-/// `unresolved`, as every id of the project does, where an id outside it
-/// still answers `absent` ([`chain_entries`]).
+/// run. The walks share the request's row budget of [`MAX_CHAIN_ROWS`], and a
+/// foreign or unwritten id draws zero rows. Such an id answers `unresolved`
+/// when the walks require more rows than the request's shared row budget
+/// allows, or when a preceding entry exceeds the row budget or the byte cap
+/// ([`chain_entries`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
@@ -127,6 +128,11 @@ pub(crate) enum ChainEntry {
     /// or the bytes are its head's: those of the head's backward walk, and the
     /// head's members, which change once a later commit replaces, retires or
     /// relabels the head.
+    ///
+    /// The first walk that stops decides the entry, in the order forward, the
+    /// named id's own backward walk, the head's backward walk. If the forward
+    /// walk crosses into another project, it determines the entry as `absent`
+    /// even when a backward walk would exceed the hop bound.
     Unresolved,
     /// The id's chain. `head_first_id` is where the final head's own backward
     /// walk ends. It differs from `first_id` only where the way from the named
@@ -191,13 +197,21 @@ pub(crate) fn caution(
 
 /// The caution of `head`, read at the preview's state, in this order. A head
 /// that is not live has none. The explicit-search surface is read by the
-/// head's id alone, since the walk has scope-tested it: a head it gives no row
-/// for has `disputed` where the redactor flags its id, else none, and a head it
-/// serves with no label, or hides, has none. A labeled head has its own latest
-/// admission's word, as [`caution`] maps it, and `disputed` where the loader
-/// refuses that admission as one the build cannot interpret; any other error
-/// of that read fails the request. Each read names the head alone and stands
-/// outside the walks' row total.
+/// head's id alone, since the walk has scope-tested it, and that read omits
+/// every id the redactor flags. A live head whose id the redactor flags has
+/// `disputed`; the redactor flag takes precedence over `kernel.read`. If the
+/// read returns no row for any other head, that head has no caution.
+/// Unlabeled and hidden heads have no caution. A labeled head has `disputed`
+/// where the loader refuses the head's latest own admission under another
+/// policy revision or a class word this build does not know, whatever
+/// disposition that admission stores. Otherwise, [`caution`] maps the
+/// admission's word to the head's caution. Any other error of the admission's
+/// read fails the request.
+///
+/// Each read falls outside the walks' row total: none for a head that is not
+/// live, one for a head with no row or no label, and two for a labeled head.
+/// The explicit-search read runs a second statement over any approvals named
+/// by the head's latest own and lineage admissions.
 fn head_caution(
     envelope: &Envelope<'_>,
     head: &ObjectState,
