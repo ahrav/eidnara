@@ -237,16 +237,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     let commandsListed = false;
     const listCommands = async (directory: string): Promise<void> => {
         if (commandsListed) return;
-        const listed = normalizeSDKResponse(
+        const listed = normalizeSDKResponse<unknown>(
             await withTimeout(
                 Promise.resolve(deps.client.command.list({ query: { directory } } as never)),
                 HOST_SDK_READ_TIMEOUT_MS,
                 "command list read timed out",
             ),
-            [] as unknown[],
+            undefined,
             { preferResponseOnMissingData: true },
         );
-        for (const command of Array.isArray(listed) ? listed : []) {
+        // An answer that is no list, an error envelope among them, is asked again.
+        if (!Array.isArray(listed)) throw new Error("command list read failed");
+        for (const command of listed) {
             const name = (command as { name?: unknown } | null)?.name;
             if (typeof name === "string") knownCommands.add(name);
         }

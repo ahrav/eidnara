@@ -462,9 +462,9 @@ describe("eidnara hook", () => {
             const transcript: unknown[] = [];
             const { hook, client } = createCaptureHook(fake, transcript);
             // The new process learns the instance's commands from the server's list, and asks
-            // again at the next checkpoint where a listing failed.
+            // again at the next checkpoint where a listing answered with an error.
             const list = mock(async () => ({ data: [{ name: "git/release" }] }));
-            list.mockRejectedValueOnce(new Error("the server is starting"));
+            list.mockResolvedValueOnce({ error: { name: "UnknownError" } } as never);
             Object.assign(client, { command: { list } });
             const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
             await hook.event(idle);
