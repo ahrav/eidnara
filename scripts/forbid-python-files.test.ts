@@ -9,6 +9,7 @@ const GUARD = join(import.meta.dir, "forbid-python-files.sh");
 const ENTRY = join(import.meta.dir, "forbid-comment-markers.sh");
 // Split so that the guard does not read a planted spawn in this file as one.
 const PY = ["pyth", "on"].join("");
+const PYPY = ["py", "py3"].join("");
 
 let repo: string;
 
@@ -75,7 +76,7 @@ test.each([
     ["a dotted version and an argument", `#! /usr/local/bin/${PY}3.12 -u\n`],
     ["env with an option", `#!/usr/bin/env -S ${PY}3 -u\n`],
     ["no path", `#!${PY}\n`],
-    ["another interpreter of the language", "#!/usr/bin/env pypy3\n"],
+    ["another interpreter of the language", `#!/usr/bin/env ${PYPY}\n`],
     ["upper case", `#!/USR/BIN/ENV ${PY.toUpperCase()}3\n`],
     // A reader that stops after the first line breaks the pipe of a blob larger
     // than a pipe buffer, and under `pipefail` that reads as no match.
@@ -89,12 +90,23 @@ test.each([
 
 test.each([
     ["src/holder.rs", `    let child = std::process::Command::new("/usr/bin/${PY}3")`],
+    ["src/versioned.rs", `    Command::new("${PY}3.12").arg("-c");`],
     ["src/run.ts", `const child = spawnSync("${PY}3", ["-c", "1"]);`],
     ["src/run.mjs", `Bun.spawn(["${PY}", "tool"]);`],
+    ["src/run.tsx", `execFileSync('${PY}2', []);`],
+    ["src/run.cjs", `execSync("${PY}3 tool");`],
+    ["src/run.js", `execFile("${PYPY}", []);`],
     ["ci/run.sh", `set -e; exec ${PY}3 tool`],
+    ["ci/sub.sh", `out=$(env ${PY}3.12 -c 1)`],
+    ["ci/pipe.sh", `cat list | ${PY}`],
     [".githooks/pre-push", `/usr/bin/${PY}3 tool`],
     [".github/workflows/ci.yml", `      - run: ${PY}3 -m tool`],
+    [".github/workflows/quoted.yml", `        run: '${PY}3.12 -m tool'`],
+    [".github/workflows/shell.yml", `        shell: ${PY}`],
     ["packages/x/package.json", `    "gen": "bun x && ${PY} tool"`],
+    ["package.json", `    "gen": "${PY}3 tool"`],
+    // Refused on purpose: a line pattern cannot tell a script from another value.
+    ["packages/y/package.json", `  "description": "${PY} tool"`],
 ])("refuses a line of %s that starts a Python interpreter", (name, line) => {
     track(name, `first line\n${line}\n`);
     expectRefused(`${name}:2:${line}\n`);
@@ -110,7 +122,12 @@ test("accepts files that only look close or only mention Python", () => {
     track("bin/node", `#!/usr/bin/env -S node --conditions=${PY}\n`);
     track("src/data.rs", `let seen = ["${PY}3", "${PY}3 scripts/migrate"];\nCommand::new("pythonic")\n`);
     track("src/tool.ts", `spawnSync("node", ["${PY}3"]);\nconst match = /x/.exec("${PY}3 tool");\n`);
-    track(".github/workflows/ci.yml", `        python-version: "3.12"\n      - name: python tests\n`);
+    // Full-line comments that spell a start, and an assignment that starts nothing.
+    track("src/docs.rs", `/// Was: Command::new("${PY}3")\n`);
+    track("src/docs.ts", `// spawnSync("${PY}3", [])\n/**\n * execSync("${PY}3 tool")\n */\n`);
+    track("ci/notes.sh", `# gone; ${PY}3 tool (${PY} too)\n# run: ${PY}3 tool\nTOOL=/usr/bin/${PY}3\n`);
+    const workflow = [`python-version: "3.12"`, `- name: "${PY} tests"`, "- name: python tests", `# run: ${PY}3 tool`];
+    track(".github/workflows/ci.yml", `${workflow.join("\n")}\n`);
     track("package.json", `{ "keywords": ["python"], "description": "no python here" }\n`);
     track("fixtures/tools.json", `{ "command": "${PY}3 tool" }\n`);
     expect(run()).toEqual({ status: 0, stderr: "" });
@@ -160,9 +177,14 @@ test("names every offender of every pass", () => {
 
 // Each tool fails alone, with a status no caller reads as a match, while a
 // candidate waits for its first-line read.
-test.each(["grep", "sed", "tr"])("exits 2 where %s fails, alone and through the entry", (tool) => {
+test.each([
+    ["grep", "exit 3"],
+    ["sed", "exit 3"],
+    ["tr", "exit 3"],
+    ["git grep", `[ "$1" = grep ] && exit 3\nexec ${Bun.which("git")} "$@"`],
+])("exits 2 where %s fails, alone and through the entry", (tool, body) => {
     mkdirSync(join(repo, "shim"));
-    writeFileSync(join(repo, "shim", tool), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+    writeFileSync(join(repo, "shim", tool.split(" ")[0] ?? tool), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     track("bin/tool", `#!/usr/bin/env ${PY}3\n`);
     const env = { PATH: `${join(repo, "shim")}:${process.env.PATH}` };
     for (const entry of [{}, { script: ENTRY }, { script: ENTRY, args: ["--staged"] }]) {

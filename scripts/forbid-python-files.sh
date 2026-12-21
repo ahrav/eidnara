@@ -27,7 +27,8 @@ trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 ENV_WORD='(-[^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
 SHEBANG="^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+$ENV_WORD)*[[:space:]]+([^[:space:]]*/)?)?(python|pypy)[0-9.]*([[:space:]]|\$)"
 QUOTE="[\"'\`]"
-PROGRAM="([^[:space:]\"'\`]*/)?python3?"
+PROGRAM="([^[:space:]=\"'\`]*/)?(python|pypy)[0-9.]*"
+COMMAND="[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM"
 
 # `git grep` exits 1 on no match. It reports a blob it cannot read on stderr and
 # still exits 0 or 1, so any word on stderr is a failure too.
@@ -52,11 +53,13 @@ offenders=$(
       count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
       [ "$count" -eq 0 ] || printf '%s\n' "$file"
     done &&
-    search -n -a -e "Command::new\\([[:space:]]*\"$PROGRAM\"" -- '*.rs' &&
+    search -n -a -e "Command::new\\([[:space:]]*\"$PROGRAM\"" --and --not -e '^[[:space:]]*//' -- '*.rs' &&
     search -n -a -e "(spawn|spawnSync|execSync|execFile|execFileSync)\\([[:space:]]*\\[?[[:space:]]*$QUOTE$PROGRAM($QUOTE|[[:space:]])" \
-      -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
-    search -n -a -e "(^|[;&|(]|run:|:[[:space:]]*\")[[:space:]]*((exec|env)[[:space:]]+)?$PROGRAM([[:space:]]|\\\\?\"|\$)" \
-      -- '*.sh' .githooks .github/workflows '*package.json'
+      --and --not -e '^[[:space:]]*(//|/?\*)' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' &&
+    search -n -a -e "(^|[;&|(])$COMMAND([[:space:]]|\$)" --and --not -e '^[[:space:]]*#' -- '*.sh' .githooks &&
+    search -n -a -e "(^|[;&|(]|(run|shell):[[:space:]]*[\"']?)$COMMAND([[:space:]\"']|\$)" \
+      --and --not -e '^[[:space:]]*#' -- .github/workflows &&
+    search -n -a -e "(:[[:space:]]*\"|[;&|(])$COMMAND([[:space:]]|\\\\?\")" -- '*package.json'
 )
 if [ -n "$offenders" ]; then
   echo "forbidden Python in tracked files:" >&2
