@@ -2614,7 +2614,8 @@ enum Unpublished {
 }
 
 /// The recovery for each Kernel error a capture commit can return. A conflict
-/// names a moved target or another receipt for the job. A policy, input, or
+/// names a moved target, another receipt for the job, or a correction whose
+/// successor id already holds a row. A policy, input, or
 /// missing-object error judges the plan as frozen. Every other error reports
 /// the store's availability or integrity and leaves the plan unjudged.
 fn unpublished(error: kernel::KernelError) -> Unpublished {
@@ -4845,6 +4846,7 @@ fn rewrite_statement(
     }
     let id = format!("mem_{:x}", Sha256::digest(seed.as_bytes()));
     let id = &id[..36];
+    refuse_occupied_successor(envelope, id)?;
     envelope.supersede_decision(
         &statement.object_id,
         kernel::DecisionSpec {
@@ -4881,6 +4883,21 @@ fn rewrite_statement(
     Ok(Some(id.to_owned()))
 }
 
+/// Refuses a correction whose successor id, derived from a hash, names a row
+/// of any project, live or retired. The Kernel folds a replacement that
+/// names a live decision into that decision and compares no project, so
+/// another writer's row there would become the corrected memory's successor.
+/// The read applies no scope and returns nothing of the row.
+fn refuse_occupied_successor(
+    envelope: &kernel::Envelope<'_>,
+    id: &str,
+) -> Result<(), kernel::KernelError> {
+    match envelope.object_state(id)? {
+        Some(_) => Err(kernel::KernelError::Conflict),
+        None => Ok(()),
+    }
+}
+
 /// Marks an approved user statement contested by `observation`, a live
 /// memory. A contested statement names its newest contesting observation,
 /// the one closest to what the repository holds now, and keeps the commit
@@ -4915,7 +4932,7 @@ fn contest_statement(
     )
 }
 
-/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is no live memory decision of `project`, or is a pasted block, marks nothing. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it.
+/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is no live memory decision of `project`, or is a pasted block, marks nothing. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it, or when its successor's id already holds a row.
 pub(crate) fn contest_reviewed_statement(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5033,7 +5050,8 @@ fn reviewed_revision(
 /// it with what changed it, and the user can state it again. Work in
 /// progress ends instead, with the later row as what ended it. `Ok(None)`
 /// leaves the row as it is, as [`rewrite_statement`] does; `Conflict` when
-/// the statement changed after the pass read it.
+/// the statement changed after the pass read it, or when its successor's id
+/// already holds a row.
 pub(crate) fn retire_reviewed_statement(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5792,6 +5810,7 @@ fn write_captured_memories(
             sensitivity: kernel::Sensitivity::Normal,
         };
         if let Some(target) = superseded {
+            refuse_occupied_successor(envelope, id)?;
             envelope.supersede_decision(target, spec)?;
         } else {
             envelope.insert_decision(spec)?;
@@ -13636,6 +13655,157 @@ mod tests {
                 .any(|row| row.0 == stated(rule) && row.1 == kernel::SurfaceVisibility::Visible)
         );
         assert_eq!(after.len(), 3);
+    }
+
+    /// A capture memory id as both correction writers derive it from `seed`.
+    fn derived_id(seed: &str) -> String {
+        use sha2::{Digest, Sha256};
+        let digest = format!("{:x}", Sha256::digest(seed.as_bytes()));
+        format!("mem_{}", &digest[..32])
+    }
+
+    /// The writers of a correction's successor.
+    enum Writer {
+        Capture,
+        Review,
+    }
+
+    /// The project whose row stands at the derived successor id, if any.
+    enum Occupant {
+        Nobody,
+        Own,
+        Other,
+    }
+
+    /// `writer` corrects a project's approved statement at a derived
+    /// successor id. Free, the correction commits with the derived id as the
+    /// successor. Held by a capture memory one revision above the statement,
+    /// which the Kernel's fold would take as the successor, the correction
+    /// is refused with a conflict and writes nothing (S1); the statement is
+    /// live with no successor and delivered, and the occupant's project
+    /// delivers what it did before (S2).
+    fn check_correction_at_derived_id(writer: Writer, occupant: Occupant) {
+        use crate::kernel_route_fixtures::{ensure_domain, ensure_route_scope, intent};
+        let dir = tempfile::tempdir().unwrap();
+        let [project, other] = ["a", "b"].map(|name| {
+            std::fs::create_dir(dir.path().join(name)).unwrap();
+            ProjectBinding::new(&dir.path().join(name))
+        });
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let publish = |source: &CaptureJob, output: &PreparedCapture| {
+            let frozen = serde_json::to_string(output).unwrap();
+            let settled = SettlementOutcome::Settled;
+            let reasons = &mut vec![];
+            publish_now(&kernel, &project, source, output, &frozen, settled, reasons)
+        };
+        // An unapproved capture memory of `owner` at `id`.
+        let plant = |owner: &ProjectBinding, id: &str, revision| {
+            let spec = kernel::DecisionSpec {
+                decision_id: format!("dec_{}", &id[4..]),
+                source_kind: CAPTURE_SOURCE_KIND.into(),
+                source_id: CAPTURE_SOURCE_ID.into(),
+                source_revision: revision,
+                ..crate::kernel_route_fixtures::memory_decision_spec(
+                    id,
+                    &owner.scope_id(),
+                    "A",
+                    "B",
+                )
+            };
+            let planted = kernel.commit(intent(id), |envelope| {
+                ensure_domain(envelope, "memory")?;
+                ensure_route_scope(envelope, owner.root())?;
+                envelope.insert_decision(spec).map(|_| String::new())
+            });
+            planted.unwrap();
+        };
+        let delivered = |owner: &ProjectBinding| -> Vec<String> {
+            let (tip, sessions) = (kernel.tip().unwrap(), [Some("another-session")]);
+            let caps = (100, 1 << 20);
+            let read =
+                crate::canonical_memory::read_other_sessions(&kernel, owner, &sessions, tip, caps);
+            let ids = read
+                .unwrap()
+                .rows
+                .into_iter()
+                .map(|row| row.object.object_id);
+            ids.collect()
+        };
+        let owner = match occupant {
+            Occupant::Nobody => None,
+            Occupant::Own => Some(&project),
+            Occupant::Other => Some(&other),
+        };
+        let (source, output) = stated_job("job-rule", &["The retry budget is five.".into()]);
+        let stated = publish(&source, &output).unwrap().commit_seq;
+        let statement = derived_id(&format!("{}:0", source.job_id));
+        let occupy = |id: &str| {
+            if let Some(owner) = owner {
+                plant(owner, id, 2);
+            }
+            (owner.map(&delivered), kernel.tip().unwrap())
+        };
+        let (id, before, result) = match writer {
+            Writer::Capture => {
+                let (source, mut output) = stated_job("job-fix", &["The budget is 7.".into()]);
+                output.memories[0].replaces = Some(statement.clone());
+                let existing = json!([{
+                    "id": statement, "category": "A", "content": "five", "can_replace": true,
+                    "source_revision": 1, "created_commit_seq": stated,
+                }]);
+                output.existing = serde_json::from_value(existing).unwrap();
+                let id = derived_id(&format!("{}:0", source.job_id));
+                (id.clone(), occupy(&id), publish(&source, &output))
+            }
+            Writer::Review => {
+                plant(&project, "mem_later", 1);
+                let read =
+                    kernel.decisions_for_objects_as_of(std::slice::from_ref(&statement), stated);
+                let row = read.unwrap().pop().unwrap();
+                let contest = |envelope: &mut kernel::Envelope<'_>| {
+                    contest_reviewed_statement(envelope, &project, &row, "mem_later", 0)
+                        .map(Option::unwrap_or_default)
+                };
+                let id = derived_id(&format!("{statement}:contested:mem_later"));
+                (
+                    id.clone(),
+                    occupy(&id),
+                    kernel.commit(intent("contest"), contest),
+                )
+            }
+        };
+        let result = result.map(|receipt| receipt.commit_seq);
+        let (_, states) = kernel
+            .object_states(std::slice::from_ref(&statement))
+            .unwrap();
+        let state = &states[0].as_ref().unwrap().object;
+        if owner.is_none() {
+            assert!(result.is_ok(), "a free id commits: {result:?}");
+            assert_eq!(state.superseded_by, Some(id));
+            return;
+        }
+        assert_eq!(result, Err(kernel::KernelError::Conflict));
+        assert_eq!((owner.map(&delivered), kernel.tip().unwrap()), before);
+        assert_eq!(state.invalidated_commit_seq, None, "the statement is live");
+        assert_eq!(state.superseded_by, None, "the statement has no successor");
+        assert!(delivered(&project).contains(&statement));
+    }
+
+    /// S1 and S2 for `write_captured_memories`: a capture job's correction.
+    #[test]
+    fn a_capture_correction_whose_successor_id_holds_a_row_is_refused() {
+        for occupant in [Occupant::Nobody, Occupant::Own, Occupant::Other] {
+            check_correction_at_derived_id(Writer::Capture, occupant);
+        }
+    }
+
+    /// S1 and S2 for `rewrite_statement`, through the reviewer's contest of
+    /// the statement by a later memory.
+    #[test]
+    fn a_reviewed_contest_whose_successor_id_holds_a_row_is_refused() {
+        for occupant in [Occupant::Nobody, Occupant::Own, Occupant::Other] {
+            check_correction_at_derived_id(Writer::Review, occupant);
+        }
     }
 
     /// An approved memory another writer stored, whose rationale reads as
