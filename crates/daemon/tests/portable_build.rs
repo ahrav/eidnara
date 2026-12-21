@@ -695,12 +695,12 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
     );
 }
 
-/// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects two.
+/// A case the build answers but whose expectation it does not meet: the store holds one match, the case expects none.
 const UNMET: &str = r#"{"name": "unmet", "capability": {"source": "memory", "operation": "find"}, "steps": [
     {"workspace": {"name": "a"}},
     {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "echo", "rationale": "", "writer": "assistant", "lineage": "unmet"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "g", "query": "echo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2}}}
+    {"find": {"gateway": "g", "query": "echo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0}}}
 ]}"#;
 
 /// A provider that records the daemon's state and panics at its first Find.
@@ -763,7 +763,7 @@ fn no_daemon_is_left_behind_a_failing_run_or_a_case_that_panics() {
     let mut provider = build.provider();
     let report = run_dir(&mut provider, &cases, HOST_REVISION).expect("the case loads");
     assert!(
-        matches!(&report.cases[0].result, CaseResult::Fail { reason, .. } if reason.contains("not 2")),
+        matches!(&report.cases[0].result, CaseResult::Fail { reason, .. } if reason.contains("not 0")),
         "{report:?}"
     );
     drop(provider);
