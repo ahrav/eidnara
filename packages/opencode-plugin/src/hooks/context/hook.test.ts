@@ -478,6 +478,44 @@ describe("eidnara hook", () => {
             ]);
         });
 
+        it.each([
+            ["omits the command", 1, async () => ({ data: [{ name: "other" }] })],
+            ["fails", 2, () => Promise.reject(new Error("the server is starting"))],
+        ])("offers no body for a stored mark where the listing %s", async (_, asked, first) => {
+            useTempDataHome("capture-command-unknown-");
+            const body = "Cut the release branch from main on Tuesday.";
+            const info = { role: "user", sessionID: SESSION, time: { created: Date.now() } };
+            // The mark another process wrote when the command ran, where it offered the typed line.
+            const marked = {
+                type: "text",
+                text: body,
+                metadata: { "eidnara-typed": "/release v2" },
+            };
+            const transcript = [
+                { info: { id: "native-command", ...info }, parts: [marked] },
+                {
+                    info: { id: "native-plain", ...info },
+                    parts: [{ type: "text", text: "Plain." }],
+                },
+            ];
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const { hook, client } = createCaptureHook(fake, transcript);
+            // A listing that failed is asked again; one that answered is not.
+            const list = mock(async () => ({ data: [{ name: "release" }] }));
+            list.mockImplementationOnce(first as never);
+            Object.assign(client, { command: { list } });
+            const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
+            await hook.event(idle);
+            await hook.event(idle);
+            await hook.memoryCaptureDrain.settle();
+            expect(list).toHaveBeenCalledTimes(asked);
+            const offered = capturedMessages(fake);
+            expect(offered.map(({ text }) => text)).not.toContain(body);
+            expect(offered).toContainEqual({ id: "native-plain", role: "user", text: "Plain." });
+        });
+
         it("derives assistant capture text once from the whole message, never per text part", async () => {
             useTempDataHome("capture-single-derivation-");
             const fake = createFakeModuleClient(({ method }) => ({

@@ -396,6 +396,13 @@ describe("capture native source adapters", () => {
                 parts: [{ type: "text", text: "Another body.", ...mark("/unknown v1") }],
             },
             {
+                info: { id: "mixed-marks", role: "user" },
+                parts: [
+                    { type: "text", text: "A body.", ...mark("/release v2") },
+                    { type: "text", text: "Its end.", ...mark("/unknown v1") },
+                ],
+            },
+            {
                 info: { id: "synthetic-mark", role: "user" },
                 parts: [
                     { type: "text", text: "Typed words." },
@@ -429,7 +436,7 @@ describe("capture native source adapters", () => {
             { id: "command", role: "user", text: "/release v2" },
             { id: "blank-mark", role: "user", text: "The body." },
             { id: "posted-sentence", role: "user", text: "The visible text." },
-            { id: "unknown-command", role: "user", text: "Another body." },
+            // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
             { id: "synthetic-mark", role: "user", text: "Typed words." },
             { id: "string-flag", role: "user", text: "Typed again." },
             { id: "ignored-mark", role: "user", text: "More typed words." },
@@ -466,7 +473,7 @@ describe("capture native source adapters", () => {
         expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
         expect(read("cut release", "", ["cut release"])).toBe("/cut release");
         // A known name is the whole name: `git` does not make `/git/commit v2` its line.
-        expect(read("git/commit", "v2", ["git"])).not.toBe("/git/commit v2");
+        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
     });
 
     it("advances the transcript watermark only past final messages and slices tails after it", () => {

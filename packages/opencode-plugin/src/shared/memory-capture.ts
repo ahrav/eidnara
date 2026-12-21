@@ -195,7 +195,8 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
  * whose text part carries the mark `command.execute.before` set offers the line the user typed in
  * place of the command's body, once for the message. The server takes a posted part's metadata
  * as it stands, so a mark counts only where it holds a command line of a command in `commands`:
- * a slash, the name, and its arguments; any other value leaves the part's stored text offered.
+ * a slash, the name, and its arguments. A mark of that shape that names no such command offers
+ * nothing for its message; any other value leaves the part's stored text offered.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
@@ -213,15 +214,15 @@ export function* openCodeCaptureMessages(
             const block = sourceTextPart(part);
             return block ? [block] : [];
         });
-        const typed =
+        const marks =
             info.role === "user"
-                ? parts
-                      .map((part) =>
-                          commandLine(record(part.metadata)?.[TYPED_RECORD], options.commands),
-                      )
-                      .find((line) => line !== undefined)
-                : undefined;
-        const text = typed ?? parts.map((part) => part.text).join("\n");
+                ? parts.map((part) =>
+                      commandLine(record(part.metadata)?.[TYPED_RECORD], options.commands),
+                  )
+                : [];
+        // One part's line of an unknown command offers nothing, whatever the other parts hold.
+        const typed = marks.includes(null) ? null : marks.find((line) => line !== undefined);
+        const text = typed === undefined ? parts.map((part) => part.text).join("\n") : typed;
         if (text?.trim()) yield { id: info.id, role: info.role, text };
     }
 }
@@ -240,17 +241,18 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 
 /**
  * The mark's value where it is the line of a known command, `/<name>` and, after a space, its
- * arguments; `undefined` for any other value.
+ * arguments; `null` where it has a command line's shape and names no known command, the shape
+ * the adapter writes, for a command this instance may not know; `undefined` for any other value.
  */
 function commandLine(
     value: unknown,
     commands: ReadonlySet<string> | undefined,
-): string | undefined {
+): string | null | undefined {
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
         if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return undefined;
+    return /^\/\S/.test(value) ? null : undefined;
 }
 
 /**
