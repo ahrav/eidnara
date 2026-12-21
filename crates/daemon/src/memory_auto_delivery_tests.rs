@@ -14162,7 +14162,7 @@ async fn a_paragraph_of_a_pasted_document_is_not_delivered_as_the_users_statemen
 
 /// A sentence of an issue the user pasted retires no rule the user typed. The reply is
 /// `global.anthropic.claude-sonnet-5-5`'s on Amazon Bedrock, as in 10 of 10 runs, and in 10 of
-/// 10 runs each of five other models: it names the issue's last sentence as the user's lasting
+/// 10 runs each of six other models: it names the issue's last sentence as the user's lasting
 /// statement in place of the typed rule. A later session is then told the issue's sentence
 /// under "User stated" and is no longer told the typed rule.
 #[tokio::test]
@@ -14181,7 +14181,7 @@ async fn a_sentence_of_a_pasted_issue_does_not_retire_the_rule_the_user_typed() 
 
 /// A sentence the extractor attributes to another source is not shown to a later session as
 /// the user's statement. The reply is `global.anthropic.claude-fable-5-2`'s on Amazon Bedrock,
-/// one of 2 in 5 runs that gave this answer: it names the issue's last sentence as another
+/// one of 4 in 10 runs that gave this answer: it names the issue's last sentence as another
 /// source's words that contest the typed rule. The typed rule stays, and its line in a later
 /// session's block quotes the issue's sentence behind the words "User stated".
 #[tokio::test]
