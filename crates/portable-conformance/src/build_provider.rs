@@ -436,7 +436,7 @@ impl BuildProvider {
     /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
     /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
-    /// word. A [`SEED_WITHHELD`] suffix resets repeat detection.
+    /// word. [`SEED_WITHHELD`], alone or behind `unavailable: `, resets repeat detection.
     fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
@@ -472,7 +472,9 @@ impl BuildProvider {
                 Some((word, _))
                     if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
                 {
-                    unknown = (!word.ends_with(SEED_WITHHELD)).then(|| word.to_owned());
+                    let withheld =
+                        word.strip_prefix("unavailable: ").unwrap_or(word) == SEED_WITHHELD;
+                    unknown = (!withheld).then(|| word.to_owned());
                     unknown_sends += 1;
                 }
                 _ => return Err(failed("the seeding mode failed", said)),

@@ -1034,6 +1034,12 @@ fn seed_said() -> Vec<(String, String)> {
                 "unavailable: reason_withheld".to_owned(),
             )),
         ),
+        (
+            "SAY_kept".to_owned(),
+            said(portable_gateway::SeedError::Unknown(
+                "host.store.reason_withheld".to_owned(),
+            )),
+        ),
     ]
 }
 
@@ -1064,7 +1070,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 9] = [
+    let rows: [(&str, Option<&str>, usize); 10] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
@@ -1072,8 +1078,9 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("x x ok", Some("(x)"), 2),
         ("x y x y x y x y x ok", Some("(x)"), 9),
         ("rejected ok", Some("rejected (no)"), 1),
-        ("withheld unavailable unavailable withheld ok", None, 5),
+        ("withheld withheld unavailable unavailable ok", None, 5),
         (&withheld, Some("(reason_withheld)"), 9),
+        ("kept kept ok", Some("(host.store.reason_withheld)"), 2),
     ];
     // The workspace and the one memory each provider below seeds.
     let workspace = Statement::Workspace {
