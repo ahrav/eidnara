@@ -202,11 +202,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
         await command("release", "v2");
         const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
-        const expanded = messages.find(
-            (message) =>
-                message.info?.role === "user" &&
-                (message.parts ?? []).some((part) => part.text?.includes(COMMAND_SENTENCE)),
-        );
+        const userMessage = (sentence: string) =>
+            messages.find(
+                (message) =>
+                    message.info?.role === "user" &&
+                    (message.parts ?? []).some((part) => part.text?.includes(sentence)),
+            );
+        const expanded = userMessage(COMMAND_SENTENCE);
         if (!expanded) throw new Error(`no stored command message\n${diagnostics()}`);
         // OpenCode kept the adapter's record on the part and handed it back.
         expect(
@@ -252,14 +254,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         // The transform window handed the daemon the part's record too: source capture admits
         // the command's stored body as text nobody vouches for, and the prompt the user typed in
         // the first case as the user's.
-        const idOf = (sentence: string) =>
-            messages.find(
-                (message) =>
-                    message.info?.role === "user" &&
-                    (message.parts ?? []).some((part) => part.text?.includes(sentence)),
-            )?.info?.id;
         const commandId = expanded.info?.id;
-        const typedId = idOf(CAPTURED_FACT);
+        const typedId = userMessage(CAPTURED_FACT)?.info?.id;
         if (!commandId || !typedId) throw new Error(`a stored message has no id\n${diagnostics()}`);
         const classesOf = (descriptors: LiveSourceDescriptor[], id: string) =>
             descriptors
@@ -268,24 +264,27 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                         descriptor.class === "messages" && descriptor.identity.message_id === id,
                 )
                 .map((descriptor) => descriptor.sourceClass);
+        // A probe that fails is tried again, and its last error joins the diagnostics.
+        let lastError = "none";
         const descriptors = await waitFor(
             "the command's text units retained by source capture",
             async () => {
-                const settled = await host.settledSourceCapture().then(
-                    () => true,
-                    () => false,
-                );
-                if (!settled) return undefined;
-                const rows = await host.liveSourceDescriptors();
-                return classesOf(rows, commandId).length > 0 ? rows : undefined;
+                try {
+                    await host.settledSourceCapture(10_000);
+                    const rows = await host.liveSourceDescriptors();
+                    return classesOf(rows, commandId).length > 0 ? rows : undefined;
+                } catch (error) {
+                    lastError = String(error);
+                    return undefined;
+                }
             },
             120_000,
-            diagnostics,
+            () => `last probe error: ${lastError}\n${diagnostics()}`,
         );
         const body = classesOf(descriptors, commandId);
         expect(body).toEqual(body.map(() => "untrusted_repo_text"));
         expect(classesOf(descriptors, typedId)).toEqual(["explicit_user"]);
-    }, 300_000);
+    }, 480_000);
 
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");

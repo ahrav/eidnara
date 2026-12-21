@@ -302,11 +302,10 @@ fn untyped_mark(part: &Value) -> bool {
         Some(Value::Bool(false)) => true,
         Some(Value::String(line)) => {
             let mut chars = line.chars();
-            // JavaScript's `\s` is Unicode white space without U+0085, and with U+FEFF.
             chars.next() == Some('/')
-                && chars.next().is_some_and(|next| {
-                    !(next == '\u{FEFF}' || (next != '\u{85}' && next.is_whitespace()))
-                })
+                && chars
+                    .next()
+                    .is_some_and(|next| !crate::config::is_ecmascript_whitespace(next))
         }
         _ => false,
     }

@@ -923,9 +923,8 @@ mod unix {
         kernel: &kernel::KernelStore,
     ) -> Result<serde_json::Value, &'static str> {
         use kernel::source_identity::OccurrenceClass;
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let budget = kernel::applicability::EvalBudget::new(
-            Some(deadline),
+            Some(std::time::Instant::now() + Duration::from_secs(5)),
             Arc::new(AtomicBool::new(false)),
         );
         let tip = kernel.tip().map_err(|_| "kernel_unavailable")?;
@@ -941,9 +940,9 @@ mod unix {
                 let page = kernel
                     .live_source_descriptors(class, tip, after.as_deref(), page_rows, &budget)
                     .map_err(|_| "kernel_unavailable")?;
-                // The classes the Kernel admitted the page's descriptors under, which a capture rule decides, read in one preview within the call's deadline.
+                // The classes the Kernel admitted the page's descriptors under, which a capture rule decides, read in one preview within the call's budget.
                 let (_, admissions) = kernel
-                    .preview(deadline, |preview| {
+                    .preview_within_budget(&budget, |preview| {
                         page.rows
                             .iter()
                             .map(|row| preview.subject_admission(&row.object_id))

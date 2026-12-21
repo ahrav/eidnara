@@ -1805,6 +1805,21 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             .unwrap(),
             vec![UNTYPED, UNTYPED],
         ),
+        (
+            opencode_units(
+                &opencode_session(),
+                &opencode_user_marked(
+                    "msg_mixed_first",
+                    122,
+                    &[
+                        ("a command's body", Some(json!("/release v2"))),
+                        ("the next part, with no record", None),
+                    ],
+                ),
+            )
+            .unwrap(),
+            vec![UNTYPED, UNTYPED],
+        ),
         // A part whose flag is present and not `false` is not the message's own, as the plugin reads it: it is no unit, and its record is not read.
         (
             opencode_units(
@@ -1907,7 +1922,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (18, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (20, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1979,6 +1994,8 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_flagged".to_string(), "2".to_string()),
             ("msg_mixed".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "1".to_string()),
+            ("msg_mixed_first".to_string(), "0".to_string()),
+            ("msg_mixed_first".to_string(), "1".to_string()),
             ("msg_nel".to_string(), "0".to_string()),
             ("msg_number".to_string(), "0".to_string()),
             ("msg_own".to_string(), "0".to_string()),
@@ -2014,7 +2031,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             .run_pass(
                 eligibility(&project),
                 &DispatchBounds {
-                    max_jobs: NonZeroUsize::new(32).unwrap(),
+                    max_jobs: NonZeroUsize::new(expected_messages.len()).unwrap(),
                     ..bounds()
                 },
                 &budget(Duration::from_secs(30)),

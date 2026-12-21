@@ -1041,7 +1041,7 @@ async fn whose_message_it_is_decides_whether_it_is_evidence() {
     );
 }
 
-/// A stored OpenCode user message of session `id`'s text `text`, written at `at_ms`; `typed` is the plugin's record on its text part, the line the user typed for a command whose body OpenCode stored.
+/// A stored OpenCode user message `id` of session `session`, with text `text`, written at `at_ms`; `typed` is the plugin's record on its text part, the line the user typed for a command whose body OpenCode stored.
 fn opencode_user(session: &str, id: &str, at_ms: u64, text: &str, typed: Option<&str>) -> Value {
     let mut part = json!({ "type": "text", "text": text });
     if let Some(typed) = typed {
