@@ -116,8 +116,10 @@ pub enum SeedError {
     /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
     /// identity or the daemon connection refused; no commit was sent, so nothing was written.
     Refused(Refusal),
-    /// Nothing was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes; the
-    /// words name the daemon's answer or the gateway's own reason, such as `seeding_marker_absent`. An
+    /// No commit was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes: nothing
+    /// was written. A request that was sent and that the host refused before dispatching it (`host.server_busy`,
+    /// `host.unknown_channel`) is one of them, and a later call can pass. The words name the daemon's answer, the
+    /// host's code or the gateway's own reason, such as `seeding_marker_absent`. An
     /// `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
     /// served after its next start.
     Rejected(String),
@@ -160,8 +162,9 @@ impl fmt::Display for SeedError {
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
 /// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
 /// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
-/// where that memory has since been corrected or retired. A correct whose predecessor stands at the contract's
-/// highest revision is rejected before anything is sent.
+/// where that memory has since been corrected or retired. A request the contract's decoder would refuse is refused
+/// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
+/// rejected next; neither sends anything.
 ///
 /// # Panics
 ///
@@ -189,12 +192,12 @@ async fn seed_on(
     statement: &SeedStatement<'_>,
     open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
+    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
     if let SeedStatement::Correct { predecessor, .. } = statement
         && predecessor.revision >= MAX_REVISION
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
         .map_err(SeedError::Refused)?;
@@ -228,7 +231,7 @@ struct Commit<'a> {
 
 /// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
 /// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
-/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
+/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
 fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Commit<'a> {
     let digest = |parts: &[&str]| {
         let mut all = vec![root, session];
