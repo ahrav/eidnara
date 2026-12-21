@@ -1362,9 +1362,10 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
 /// `u3` alone: once the scope of `u2`, or of `u1`, names another project, the
 /// lookup of `u0` answers `absent` at three rows and `z` behind it resolves,
 /// where a replay to `u3` would spend the three. It answers so too once the
-/// terms of `u3`'s scope do not load: `u3` is read behind the scopes' test.
-/// Once those of `u1`'s scope do not load, it fails as the walk does, at one
-/// row, at two, and at three, where a replay would fit.
+/// terms of `u3`'s scope do not load: `u3` is read behind the scopes' test,
+/// and once those of `u1`'s scope do not load while it names the other
+/// project. Once that scope names the project again, it fails as the walk
+/// does, at one row, at two, and at three, where a replay would fit.
 #[test]
 fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
     let fixture = Fixture::new();
@@ -1430,6 +1431,12 @@ fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
     fixture.registry().execute(damage, ["scope-3"]).unwrap();
     assert_eq!(fixture.lookup(&["u0", "z"], PLENTY, PLENTY), outside);
     fixture.registry().execute(damage, ["scope-1"]).unwrap();
+    // `u1`'s scope names the other project here, which settles `u0` though the scope does not load.
+    assert_eq!(fixture.lookup(&["u0", "z"], PLENTY, PLENTY), outside);
+    fixture
+        .registry()
+        .execute(term, [digest.as_str(), "scope-1"])
+        .unwrap();
     let (binding, asked) = (ProjectBinding::new(&fixture.project_a), ["u0".to_string()]);
     let deadline = Instant::now() + Duration::from_secs(5);
     let read = |preview: &mut Preview<'_>| {
