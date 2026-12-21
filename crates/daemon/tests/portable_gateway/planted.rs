@@ -89,6 +89,7 @@ struct Planted {
     /// refuses any call on one but its close, since a gateway of release 1 exits once its daemon is lost.
     started: HashSet<String>,
     lost: HashSet<String>,
+    store_lost: bool,
 }
 
 impl Planted {
@@ -103,6 +104,7 @@ impl Planted {
             handles: HashMap::new(),
             started: HashSet::new(),
             lost: HashSet::new(),
+            store_lost: false,
         }
     }
 
@@ -136,25 +138,8 @@ impl Provider for Planted {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        let Self {
-            inner,
-            defect: _,
-            revisions,
-            texts,
-            first_bind,
-            refused,
-            handles,
-            started,
-            lost,
-        } = self;
-        revisions.clear();
-        texts.clear();
-        first_bind.clear();
-        refused.clear();
-        handles.clear();
-        started.clear();
-        lost.clear();
-        inner.open(scan_bound)
+        *self = Self::new(self.defect);
+        self.inner.open(scan_bound)
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
@@ -184,7 +169,9 @@ impl Provider for Planted {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        self.inner.set_store(state)
+        self.inner.set_store(state)?;
+        self.store_lost |= matches!(state, StoreState::Unavailable);
+        Ok(())
     }
 
     fn bind(
@@ -246,9 +233,8 @@ impl Provider for Planted {
         let FindBody::Found { results, sources } = &mut answer.body else {
             return Ok(answer);
         };
-        if sources
-            .iter()
-            .any(|report| report.coverage == Coverage::Unavailable)
+        if self.store_lost
+            && (sources.iter()).any(|report| report.coverage == Coverage::Unavailable)
         {
             self.lost.insert(gateway.to_owned());
         }
@@ -290,7 +276,7 @@ impl Provider for Planted {
         self.call(gateway)?;
         let served_by = self.served_by(gateway, &sent.request.handle);
         let mut answer = self.inner.read(&served_by, sent)?;
-        if answer.body == ReadBody::Answered(ReadOutcome::Unavailable) {
+        if self.store_lost && answer.body == ReadBody::Answered(ReadOutcome::Unavailable) {
             self.lost.insert(gateway.to_owned());
         }
         let asked = &sent.request;
@@ -679,9 +665,9 @@ const STATES: [State; 17] = [
     ),
 ];
 
-/// Two scripted providers, and the scripted provider beside its planted wrapper with no defect, answer every sequence
-/// of the lane alike, so that a difference the lane reports is one of the answers' meaning and no wrapper's. The
-/// wrapper refuses a close of a gateway no call started since its last close, so the runner closes no gateway twice.
+/// `Planted::new(Defect::Inert)` must preserve the scripted provider's answers for every generated sequence across
+/// separate stores. The wrapper accepts a gateway close only if `started` contains that gateway, and the set is
+/// empty after each sequence, so the runner closes every gateway a sequence opened.
 /// The comparison holds none of the handles and keys, which differ between two stores of the scripted provider (its
 /// revisions do not, and the real-build lane holds the revisions to the sequence's names). The answers of the lane's
 /// seeds reach each state the lane compares, the rare ones among them, so that a generator that never reaches a
@@ -690,13 +676,14 @@ const STATES: [State; 17] = [
 fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the_lane_compares() {
     let mut reached = [false; STATES.len()];
     for seed in 0..SEQUENCES {
-        let memory_only = ScriptedProvider::memory_only;
-        let answers = compare(seed, &mut memory_only(), &mut memory_only())
+        let mut inert = Planted::new(Defect::Inert);
+        let answers = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
             .unwrap_or_else(|difference| panic!("{difference}"));
-        if let Err(difference) = compare(seed, &mut memory_only(), &mut Planted::new(Defect::Inert))
-        {
-            panic!("{difference}");
-        }
+        assert!(
+            inert.started.is_empty(),
+            "sequence {seed} left {:?} open",
+            inert.started
+        );
         let sequence = generate(seed);
         let mut before = Reached {
             scan_bound: sequence.scan_bound,

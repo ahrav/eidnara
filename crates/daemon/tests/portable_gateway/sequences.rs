@@ -411,9 +411,7 @@ pub fn generate(seed: u64) -> Sequence {
                 })
             }
         };
-        if let Step::Bind(BindCall { gateway, .. })
-        | Step::Find(FindCall { gateway, .. })
-        | Step::Read(ReadCall { gateway, .. }) = &step
+        if let Some(gateway) = starts(&step)
             && !started.contains(gateway)
         {
             started.push(gateway.clone());
@@ -421,6 +419,15 @@ pub fn generate(seed: u64) -> Sequence {
         steps.push(step);
     }
     Sequence { scan_bound, steps }
+}
+
+fn starts(step: &Step) -> Option<&String> {
+    match step {
+        Step::Bind(BindCall { gateway, .. })
+        | Step::Find(FindCall { gateway, .. })
+        | Step::Read(ReadCall { gateway, .. }) => Some(gateway),
+        _ => None,
+    }
 }
 
 /// One provider as a sequence drives it, with what it gave for the sequence's names.
@@ -435,6 +442,7 @@ struct Side<'a> {
     names: HashMap<String, String>,
     handles: HashMap<String, String>,
     requests: u64,
+    store_lost: bool,
     /// The gateway of the last call, where its answer found the store lost.
     lost_on: Option<String>,
     /// The gateways a call started and no close ended.
@@ -472,6 +480,7 @@ impl<'a> Side<'a> {
             names: HashMap::new(),
             handles: HashMap::new(),
             requests: 0,
+            store_lost: false,
             lost_on: None,
             started: HashSet::new(),
         })
@@ -546,10 +555,8 @@ impl<'a> Side<'a> {
         }
     }
 
-    /// Ends the gateway and drops its handle; a gateway that no call started since its last close answers `closed
-    /// already`, and the provider is not asked.
+    /// `close` calls `provider.close` for a gateway in `started` and returns `closed already` for any other.
     fn close(&mut self, gateway: &str) -> Value {
-        self.handles.remove(gateway);
         if !self.started.remove(gateway) {
             return json!("closed already");
         }
@@ -564,10 +571,7 @@ impl Side<'_> {
     /// Sends `step` and answers what the provider gave, in the sequence's names.
     fn step(&mut self, step: &Step) -> Value {
         self.lost_on = None;
-        if let Step::Bind(BindCall { gateway, .. })
-        | Step::Find(FindCall { gateway, .. })
-        | Step::Read(ReadCall { gateway, .. }) = step
-        {
+        if let Some(gateway) = starts(step) {
             self.started.insert(gateway.clone());
         }
         match step {
@@ -615,7 +619,10 @@ impl Side<'_> {
                 self.stated(&Statement::Retire { key, revision })
             }
             Step::Store(state) => match self.provider.set_store(state) {
-                Ok(()) => json!("set"),
+                Ok(()) => {
+                    self.store_lost |= matches!(state, StoreState::Unavailable);
+                    json!("set")
+                }
                 Err(error) => failed(&error),
             },
             Step::Bind(bind) => self.bind(bind),
@@ -702,9 +709,8 @@ impl Side<'_> {
             FindBody::Refused { refusal } => json!({"refused": refusal}),
             FindBody::Found { results, sources } => {
                 // Every query the generator draws holds a term, so an `unavailable` source read the lost store.
-                if sources
-                    .iter()
-                    .any(|report| report.coverage == Coverage::Unavailable)
+                if self.store_lost
+                    && (sources.iter()).any(|report| report.coverage == Coverage::Unavailable)
                 {
                     self.lost_on = Some(find.gateway.clone());
                 }
@@ -779,7 +785,7 @@ impl Side<'_> {
             ReadOutcome::Changed { key, revision: at } => {
                 json!({"outcome": "changed", "memory": self.memory(&key), "version": self.version(&key, at)})
             }
-            ReadOutcome::Unavailable => {
+            ReadOutcome::Unavailable if self.store_lost => {
                 self.lost_on = Some(read.gateway.clone());
                 json!(outcome)
             }
@@ -816,7 +822,7 @@ pub struct Difference {
     pub seed: u64,
     /// The step, or `None` for the open of the sequence's store.
     pub step: Option<usize>,
-    /// What differed: the answers to the step, a provider's error, or the runner's close behind the loss.
+    /// The runner reports a step-answer mismatch, an error from either provider, or a close failure.
     pub what: &'static str,
     /// Each provider's build identity and its answer.
     pub answers: [(String, Value); 2],
@@ -921,7 +927,10 @@ pub fn compare(
         }
         // Equal answers found the store lost on both providers or on neither.
         if let Some(gateway) = sides[0].lost_on.clone() {
-            let ends = sides.each_mut().map(|side| side.close(&gateway));
+            let ends = sides.each_mut().map(|side| {
+                side.handles.remove(&gateway);
+                side.close(&gateway)
+            });
             if ends.iter().any(|answer| *answer != json!("closed")) {
                 let what = "the runner's close of a gateway behind the loss";
                 return Err(differ(Some(at), what, ends, &closed));
@@ -930,6 +939,16 @@ pub fn compare(
         }
         let [answer, _] = answers;
         agreed.push(answer);
+    }
+    let mut open: Vec<String> = sides[0].started.iter().cloned().collect();
+    open.sort();
+    for gateway in open {
+        let ends = sides.each_mut().map(|side| side.close(&gateway));
+        if ends.iter().any(|answer| *answer != json!("closed")) {
+            let what = "the close of a gateway open at the sequence's end";
+            let last = sequence.steps.len().checked_sub(1);
+            return Err(differ(last, what, ends, &closed));
+        }
     }
     Ok(agreed)
 }
