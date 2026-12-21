@@ -791,6 +791,23 @@ mod tests {
         }
     }
 
+    /// Called alone, the discard reports an end that was latched during the read that ends the line. `read_lines`
+    /// reads the latch ahead of its next line, so through it a discard without that check ends the same way. The
+    /// line of one chunk is the control: no latch is set, and the discard reports a line to go on from.
+    #[test]
+    fn the_discard_alone_reports_an_end_latched_during_the_read_that_ends_the_line() {
+        for (chunks, goes_on) in [(vec!["x", "x\n"], false), (vec!["x\n"], true)] {
+            let closed = Arc::new(AtomicBool::new(false));
+            let mut source = LatchOnLineEnd {
+                chunks: chunks.into_iter().map(Vec::from).collect(),
+                served: 0,
+                closed: Arc::clone(&closed),
+                behind_latch: 0,
+            };
+            assert_eq!(discard_line(&mut source, &closed), goes_on);
+        }
+    }
+
     /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
     #[test]
     fn the_reader_starts_no_line_behind_the_latch() {
