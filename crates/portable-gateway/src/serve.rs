@@ -334,44 +334,26 @@ mod tests {
             ]
         );
 
-        let log = String::from_utf8(log).unwrap();
-        let notes: Vec<Value> = log
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        let words: Vec<(&str, Option<&str>, Option<&str>)> = notes
-            .iter()
-            .map(|note| {
-                (
-                    note["event"].as_str().unwrap(),
-                    note["request_id"].as_str(),
-                    note["outcome"].as_str(),
-                )
-            })
-            .collect();
+        let log_values = values(&log);
+        assert!(
+            log_values[..6]
+                .iter()
+                .all(|note| note["duration_us"].is_u64())
+        );
+        // ID4: an `answered` line holds the four members the documentation names, and no other.
         assert_eq!(
-            words,
+            notes(&log),
             [
-                ("answered", None, Some("malformed_request")),
-                ("answered", None, Some("malformed_request")),
-                ("answered", None, Some("malformed_request")),
-                ("answered", Some("f-1"), Some("malformed_request")),
-                ("answered", Some("f-1"), Some("denied")),
-                ("answered", Some(escaped), Some("denied")),
-                ("input_ended", None, None),
+                answered(None, "malformed_request"),
+                answered(None, "malformed_request"),
+                answered(None, "malformed_request"),
+                answered(Some("f-1"), "malformed_request"),
+                answered(Some("f-1"), "denied"),
+                answered(Some(escaped), "denied"),
+                json!({"event": "input_ended"}),
             ]
         );
-        assert!(notes[..6].iter().all(|note| note["duration_us"].is_u64()));
-        // ID4: an `answered` line holds the four members the documentation names, and no other.
-        for note in &notes[..6] {
-            let members = note.as_object().expect("a log line is an object");
-            assert!(
-                members.keys().all(|member| {
-                    ["event", "request_id", "outcome", "duration_us"].contains(&member.as_str())
-                }),
-                "{note}"
-            );
-        }
+        let log = String::from_utf8(log).unwrap();
         for secret in ["h-secret", "q-secret", "k-secret", "w-secret", "r-over"] {
             assert!(!log.contains(secret), "the log holds {secret}");
         }
@@ -379,10 +361,7 @@ mod tests {
 
     /// The JSON values of the lines of `bytes`, each ended by a line feed, so an empty line fails to parse.
     fn values(bytes: &[u8]) -> Vec<Value> {
-        let Some(lines) = bytes.strip_suffix(b"\n") else {
-            assert!(bytes.is_empty(), "the last line has no line feed");
-            return Vec::new();
-        };
+        let lines = (bytes.strip_suffix(b"\n")).expect("the last line has a line feed");
         lines
             .split(|&byte| byte == b'\n')
             .map(|line| serde_json::from_slice(line).unwrap())
