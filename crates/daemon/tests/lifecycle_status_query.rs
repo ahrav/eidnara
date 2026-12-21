@@ -466,21 +466,36 @@ async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let store = handler.kernel_store_for_test().expect("an open store");
-    let request = ingest_request("latch", b"latch", kernel::Sensitivity::Normal);
-    let fault = kernel::ArtifactIngestFault::FileSync;
-    let _ = store.ingest_artifact_with_fault_for_test(request, fault);
     let member = "artifact_ingestion_fail_closed";
     let kernel_block = async || handler.health().await.metrics.unwrap()["kernel"].clone();
+    let shard = Path::join(data.path(), "eidnara/context/kernel/artifacts/objects/zz");
+    std::fs::create_dir(&shard).expect("shard");
+    let close_shard = |closed: bool| {
+        let mode = if closed { 0 } else { 0o700 };
+        rustix::fs::chmod(&shard, rustix::fs::Mode::from_bits_truncate(mode)).expect("mode");
+        store.forget_artifact_usage_for_test();
+    };
+    // Ahead of the latch neither the stale block nor the failed sample's holds the member: unknown, not `true`.
     handler.sample_kernel_health_for_test(1).await;
     handler.expire_kernel_health_for_test();
     let stale = kernel_block().await;
-    let shard = Path::join(data.path(), "eidnara/context/kernel/artifacts/objects/zz");
-    std::fs::create_dir(&shard).expect("shard");
-    rustix::fs::chmod(&shard, rustix::fs::Mode::empty()).expect("mode");
-    store.forget_artifact_usage_for_test();
+    close_shard(true);
     handler.sample_kernel_health_for_test(2).await;
+    for block in [stale, kernel_block().await] {
+        assert_eq!(block["kernel_state"], "unavailable", "{block}");
+        assert!(block.get(member).is_none(), "no latch: {block}");
+    }
+    close_shard(false);
+    let request = ingest_request("latch", b"latch", kernel::Sensitivity::Normal);
+    let fault = kernel::ArtifactIngestFault::FileSync;
+    let _ = store.ingest_artifact_with_fault_for_test(request, fault);
+    handler.sample_kernel_health_for_test(3).await;
+    handler.expire_kernel_health_for_test();
+    let stale = kernel_block().await;
+    close_shard(true);
+    handler.sample_kernel_health_for_test(4).await;
     let failed = kernel_block().await;
-    assert_eq!(failed["sampled_at_ms"], 2, "{failed}");
+    assert_eq!(failed["sampled_at_ms"], 4, "{failed}");
     for block in [stale, failed] {
         assert_eq!(block["kernel_state"], "unavailable", "{block}");
         assert_eq!(block[member], true, "{block}");
@@ -490,7 +505,7 @@ async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
         assert_eq!((code, &result["reason"]), (1, &reason), "{block}: {result}");
     }
     handler.shutdown().await.unwrap();
-    assert_eq!(kernel_block().await[member], Value::Null, "a closed store");
+    assert!(kernel_block().await.get(member).is_none(), "a closed store");
 }
 
 /// `status` holds its query to the daemon its probe judged. A gate, a FIFO the command reads between the probe and the

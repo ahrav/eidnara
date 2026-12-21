@@ -882,6 +882,15 @@ describe("kernel readiness from host.status metrics", () => {
                 ),
             ).toEqual({ state: "ready", reason: "healthy" });
         }
+        // On a block that is not ready the member changes nothing: `kernel_unavailable` precedes the latch's reason.
+        const unavailable = {
+            ...kernelHealthBlocks.kernel_unavailable,
+            artifact_ingestion_fail_closed: true,
+        };
+        expect(kernelReadiness(metricsWith(unavailable))).toEqual({
+            state: "unavailable",
+            reason: "kernel_unavailable",
+        });
     });
 });
 
