@@ -1271,8 +1271,8 @@ fn inventory_for(header: &EnvelopeHeader, body_len: usize, terminal_capacity: u6
 }
 
 /// The rule that retires a connection holding the shared egress budget unread: its oldest
-/// unwritten frame that holds bytes of `egress` has stood for `bound` while a charge of another
-/// connection waits on `egress`.
+/// unwritten frame that holds bytes of `egress` (or, with its pending set full, its oldest frame of
+/// any charge) has stood for `bound` while a charge of another connection waits on `egress`.
 pub(crate) struct HeldEgress {
     pub(crate) egress: ByteBudget,
     pub(crate) bound: Duration,
@@ -1298,9 +1298,10 @@ impl StallWatch {
     }
 }
 
-/// When the oldest of `publisher`'s unwritten frames that hold egress bytes was admitted; `None`
-/// without a watch or such a frame. A frame charged to no budget or to the terminal reserve frees
-/// nothing for a waiter, so it is never held against its writer.
+/// When the oldest of `publisher`'s unwritten frames that hold egress bytes was admitted (or, with
+/// its pending set full, the oldest of any charge); `None` without a watch or such a frame. A
+/// frame charged to no budget or to the terminal reserve frees nothing for a waiter, so with room
+/// in the pending set it is never held against its writer.
 fn holding_since(held: Option<&StallWatch>, publisher: &Publisher) -> Option<StdInstant> {
     held.and_then(|held| publisher.oldest_drawing_on(&held.egress))
 }
@@ -2421,7 +2422,7 @@ mod tests {
     }
 
     /// E2: a writer behind which nobody waits is retired by its frame deadline and not by the
-    /// stall rule, however long past the bound its frames stand. A rule that retired any holder
+    /// stall rule, though its frames stand more than seven bounds. A rule that retired any holder
     /// some bounds on with nobody waiting fails here.
     #[tokio::test]
     async fn a_writer_with_nobody_waiting_retires_at_its_frame_deadline() {
@@ -2531,9 +2532,9 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
     }
 
-    /// A writer whose unwritten frames hold no bytes of the egress budget frees nothing for a
-    /// waiter, so the stall rule does not retire it while another connection waits. A rule that
-    /// aged every pending frame, whatever it holds, retires it here.
+    /// A writer with room in its pending set whose unwritten frames hold no bytes of the egress
+    /// budget frees nothing for a waiter, so the stall rule does not retire it while another
+    /// connection waits. A rule that aged every pending frame, whatever it holds, retires it here.
     #[tokio::test]
     async fn a_writer_whose_unwritten_frames_hold_no_egress_is_not_retired() {
         let bound = Duration::from_millis(200);
@@ -2569,6 +2570,55 @@ mod tests {
         assert!(!sender.is_retired());
         waiter.abort();
         root.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
+    }
+
+    /// A writer whose pending set is full of frames that hold no egress bytes, with an answer that
+    /// holds them queued behind, counts its oldest frame of any charge: the queued answer holds the
+    /// budget, so the writer retires at the bound while another connection waits. A rule that
+    /// aged only the pending frames that draw on egress keeps it to the frame deadline.
+    #[tokio::test]
+    async fn a_full_writer_queue_counts_its_oldest_frame_of_any_charge() {
+        let bound = Duration::from_millis(400);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (prepared, _peer, _leases, (egress, mut spent), sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            8,
+            false,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io,
+            ..
+        } = prepared;
+        let io = tokio::spawn(io);
+        let mut queued = frame(FrameType::StreamData, 7, 300, b"queued");
+        queued.charge = spent.split(1).expect("a byte for the queued answer");
+        sender.send(queued).await.expect("the answer queues");
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn({
+            let egress = egress.clone();
+            async move { egress.charge_for(1, other).await }
+        });
+        let closed = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("the full writer is retired well before the frame deadline");
+        let at = sent.elapsed();
+        assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
+        assert!(
+            at >= bound,
+            "retired after {at:?}, before the bound {bound:?}"
+        );
+        assert!(
+            at < bound + Duration::from_secs(1),
+            "retired {at:?} behind its frames, past the bound and its margin"
+        );
+        waiter.abort();
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
     }
 
@@ -2983,6 +3033,80 @@ mod tests {
             ),
             "a ticket past its deadline retires the generation: {result:?}"
         );
+        drop(held);
+    }
+
+    /// The wait for the host's own receiver publishes nothing, so the stall rule does not run
+    /// there: a pending egress frame past the bound, with another connection waiting, does not
+    /// retire the writer while delivery is blocked. A rule read in that wait retires a peer for
+    /// frames the endpoint is not publishing and fails here.
+    #[tokio::test]
+    async fn a_blocked_delivery_does_not_retire_the_writer_under_the_stall_rule() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let held = exhaust_smallest_class(&rings.first, &consumer);
+        let egress = ByteBudget::new(2);
+        let mut publisher = Publisher::new(
+            &rings.first,
+            8,
+            Duration::from_secs(30),
+            PublishObservers::default(),
+        );
+        let mut blocked = frame(FrameType::StreamData, 7, 1, b"blocked");
+        blocked.charge = egress.try_charge(2).expect("the budget's bytes");
+        publisher.push(blocked);
+        publisher.pump(&rings.first).expect("blocked pump");
+        let waiter = tokio::spawn({
+            let egress = egress.clone();
+            async move { egress.charge_for(1, u64::MAX).await }
+        });
+        let bound = Duration::from_millis(100);
+        let mut watch = Some(StallWatch {
+            begun: egress.wait_begun(),
+            writer: 0,
+            egress: egress.clone(),
+            bound,
+        });
+        let header = EnvelopeHeader {
+            len: 1,
+            ty: FrameType::Request,
+            flags: Flags::new(false, Priority::Interactive, false),
+            channel: 7,
+            epoch: 1,
+            corr: 1,
+        };
+        let mut reservation = rings.second.try_reserve(1, header.encode()).unwrap();
+        reservation.write(&[7]).unwrap();
+        reservation.commit(1).unwrap();
+        let (_sender, mut queue) =
+            frame_sender(1, CancellationToken::new(), Duration::from_secs(1));
+        let (inbound, _received) = mpsc::channel(1);
+        inbound
+            .try_send(Err(ReadClose::CleanEof))
+            .expect("fill the inbound channel");
+        let (ingress, capacity) = (ByteBudget::new(1024), capacity_fd(&rings));
+        let (root, read_cancel) = (CancellationToken::new(), CancellationToken::new());
+        let delivered = tokio::time::timeout(
+            bound * 6,
+            receive_one_held(
+                &rings,
+                &mut queue,
+                &mut publisher,
+                &capacity,
+                &inbound,
+                &ingress,
+                Duration::from_secs(30),
+                &mut watch,
+                &root,
+                &read_cancel,
+            ),
+        )
+        .await;
+        assert!(
+            delivered.is_err(),
+            "the delivery wait does not retire the writer: {delivered:?}"
+        );
+        waiter.abort();
         drop(held);
     }
 

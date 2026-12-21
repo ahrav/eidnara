@@ -239,9 +239,9 @@ pub struct HostTiming {
     /// The host retires a peer that stops reading instead of allowing it to pin shared egress budget indefinitely.
     /// budget indefinitely.
     pub frame_deadline: Duration,
-    /// A writer whose oldest unwritten frame that holds egress bytes has stood this long while a
-    /// charge of another connection waits on the shared egress budget is retired as its holder
-    /// (protocol §7.6).
+    /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
+    /// full, of any charge) has stood this long while a charge of another connection waits on the
+    /// shared egress budget is retired as its holder (protocol §7.6).
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.
