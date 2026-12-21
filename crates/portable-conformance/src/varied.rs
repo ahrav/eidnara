@@ -44,21 +44,36 @@ fn vary(value: &mut Value) {
 }
 
 /// The lines a later build of version 1 may send where a build of release 1 sends `line`, which a client reads as
-/// it reads `line`: the keys in another order, white space between the tokens, members and words it does not
-/// know, and ahead of them lines it discards. A line that holds no object stays as it is.
+/// it reads `line`: the keys in another order, white space between the tokens, each second letter and digit of a
+/// string as its escape, members and words it does not know, and ahead of them lines it discards. A line that
+/// holds no object stays as it is.
 pub(crate) fn varied(line: &[u8]) -> Vec<u8> {
     let Ok(mut answer @ Value::Object(_)) = serde_json::from_slice::<Value>(line) else {
         return line.to_vec();
     };
     vary(&mut answer);
     let spaced = serde_json::to_vec_pretty(&answer).expect("a value of JSON is written");
-    // The line feeds between the tokens become carriage returns, and the opening brace is `UNREAD`'s.
-    let on_one_line = spaced
-        .iter()
-        .skip(1)
-        .map(|&byte| if byte == b'\n' { b'\r' } else { byte });
     let mut lines = [DISCARDED, UNREAD].concat();
-    lines.extend(on_one_line);
+    // `escape` counts the bytes still to come of an escape that the line already holds, which stay as they are.
+    let (mut quoted, mut escape) = (false, 0);
+    // The opening brace is `UNREAD`'s, and the line feeds between the tokens become carriage returns.
+    for (at, &byte) in spaced.iter().enumerate().skip(1) {
+        let escaped = escape > 0;
+        escape = match byte {
+            _ if escaped => escape - 1,
+            b'\\' if spaced.get(at + 1) == Some(&b'u') => 5,
+            b'\\' => 1,
+            _ => 0,
+        };
+        quoted ^= byte == b'"' && !escaped;
+        if byte == b'\n' {
+            lines.push(b'\r');
+        } else if quoted && !escaped && at % 2 == 0 && byte.is_ascii_alphanumeric() {
+            lines.extend(format!("\\u{byte:04X}").bytes());
+        } else {
+            lines.push(byte);
+        }
+    }
     lines.extend(b" \r\n");
     lines
 }

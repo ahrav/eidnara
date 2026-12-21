@@ -537,10 +537,9 @@ impl Read for Reading {
 }
 
 /// The release set catches none of the planted clients with the lines as a build of release 1 sends them: each
-/// gives every case the result of the run at the interface. Behind the varied far end it catches each but the one
-/// that compares an escaped name by its bytes, since the far end writes no escape that a string needs not. The
-/// lists are the measurement the test holds; a case set that shows a client one of these lines by itself shortens
-/// the first list, and a planted client that the varied far end stops catching lengthens the second.
+/// gives every case the result of the run at the interface. Behind the varied far end it catches each. The lists
+/// are the measurement the test holds; a case set that shows a client one of these lines by itself shortens the
+/// first list, and a planted client that the varied far end stops catching lengthens the second.
 #[test]
 fn the_release_set_catches_each_planted_client_behind_the_varied_far_end_alone() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -559,9 +558,5 @@ fn the_release_set_catches_each_planted_client_behind_the_varied_far_end_alone()
         as_sent, PLANTED,
         "the planted clients no case catches as sent"
     );
-    let escaped = [Planted::ComparesAnEscapedNameByItsBytes];
-    assert_eq!(
-        varied, escaped,
-        "the planted clients no case catches varied"
-    );
+    assert_eq!(varied, [], "the planted clients no case catches varied");
 }
