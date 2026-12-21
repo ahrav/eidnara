@@ -10,10 +10,11 @@
       "count": 2,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "g", "query": "older", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "name": "older", "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]
     }}},
+    {"find": {"gateway": "g", "query": "romeo older", "sources": ["derived"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "older"}}},
     {"store": {"behind": {"source": "derived"}}},
     {"retire": {"memory": "one"}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
@@ -24,10 +25,11 @@
       "count": 0,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}},
-    {"find": {"gateway": "g", "query": "newer", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "g", "query": "newer", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "name": "newer", "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}},
+    {"find": {"gateway": "g", "query": "romeo older", "sources": ["derived"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "newer"}}},
     {"find": {"gateway": "g", "query": "romeo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["two"],
