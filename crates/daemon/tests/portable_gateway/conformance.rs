@@ -42,7 +42,7 @@ struct Kept {
 
 /// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
 /// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
-/// the daemon admits five connections, and a case binds up to five gateways at once.
+/// the daemon admits five connections, and a case binds up to four gateways at once.
 struct Store {
     fixture: FixtureProcess,
     config: GatewayConfig,
@@ -71,7 +71,7 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
 /// passed, and `daemon_unreachable` where another failure of the connect or a route the daemon did not open answers,
 /// nothing sent in either case; both
 /// are sent again here. The tests' own seeding helper, which sends once, checks the store's tip around a
-/// refused attempt through a client of its own; this form holds no connection, since a case binds up to five
+/// refused attempt through a client of its own; this form holds no connection, since a case binds up to four
 /// gateways at once and the daemon admits five connections.
 async fn admitted(
     config: &GatewayConfig,
