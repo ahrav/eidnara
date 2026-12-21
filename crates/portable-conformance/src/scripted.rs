@@ -2,7 +2,9 @@
 //! Find and Read by the contract's rules, with no daemon and no harness.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
-//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records.
+//! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records, and
+//! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide. It labels each memory with its stated caution,
+//! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
 //! It differs from a real build where the contract is silent: its keys have another shape, and its revisions
 //! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
 //! holds outlives the process.
@@ -13,21 +15,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_REVISION,
+    FindRequest, FindResult, Freshness, Gap, Label, MAX_LINEAGE_BYTES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, Operation, Provenance, RankEntry,
     ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope, SourceReport,
     choose_version, decode_request, expired, query_terms, rank,
 };
 
-use crate::case::MEMORY_SOURCE;
+use crate::case::{CAUTIONED_SOURCE, MEMORY_SOURCE};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
 
 /// A source served from derived state: a copy of the memory the binding reaches, which Find searches. While a case
-/// holds the copy behind the records, each Find that reads a record compares the binding's own visible records
-/// with the copy and answers `stale` where they differ; a copied record the binding may no longer see is no
-/// result. A Find with no term reads no record and answers `current`.
+/// holds the copy behind the records, each Find whose query holds a term compares the binding's own visible records
+/// with the copy and answers `stale` where they differ. A copied record the binding may no longer see is removed
+/// before the scan bound, the ranking and the cut, so it sets no gap and its place goes to the next record; a copied
+/// record corrected since is found by the copy's text. A Find with no term reads no record and answers `current`.
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// The rows of a binding's memory one Find reads, unless the case sets its own bound.
@@ -70,6 +73,8 @@ struct Row {
     written: u64,
     memory: Memory,
     live: bool,
+    /// The caution stated since the row's latest correction.
+    caution: Option<Caution>,
 }
 
 #[derive(Debug)]
@@ -95,21 +100,26 @@ struct Store {
 }
 
 impl ScriptedProvider {
-    /// A provider that lists Find and Read on `memory` and Find on [`DERIVED_SOURCE`].
+    /// A provider that lists Find and Read on `memory`, Find on [`DERIVED_SOURCE`] and Find on [`CAUTIONED_SOURCE`],
+    /// which serves the binding's memory as `memory` does.
     #[must_use]
     pub fn new() -> Self {
-        let derived = Capability {
-            source: DERIVED_SOURCE.into(),
+        let find_on = |source: &str| Capability {
+            source: source.into(),
             operations: vec![Operation::Find],
             candidates: false,
         };
-        Self::listing(vec![memory_capability(), derived])
+        Self::listing(vec![
+            memory_capability(),
+            find_on(DERIVED_SOURCE),
+            find_on(CAUTIONED_SOURCE),
+        ])
     }
 
-    /// A provider whose Bind answer leaves out [`DERIVED_SOURCE`], as a real build of release 1 does; the
-    /// `stale` cases are not served on it.
+    /// A provider whose Bind answer lists `memory` alone, as a real build of release 1 does; the `stale` cases and
+    /// the cases that state a caution or hide a memory are not served on it, and it serves neither statement.
     #[must_use]
-    pub fn without_derived_source() -> Self {
+    pub fn memory_only() -> Self {
         Self::listing(vec![memory_capability()])
     }
 
@@ -207,6 +217,16 @@ impl ScriptedProvider {
             .find(|row| row.live && row.key == key && row.revision == revision)
             .ok_or_else(|| ProviderError(format!("no live memory holds {key:?} at {revision}")))
     }
+
+    /// The row a caution or a hide names, where the provider lists the source that serves both.
+    fn marked(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {
+        if !self.lists(CAUTIONED_SOURCE, Operation::Find) {
+            return Err(ProviderError(format!(
+                "{CAUTIONED_SOURCE:?} is no source this provider serves"
+            )));
+        }
+        self.row(key, revision)
+    }
 }
 
 impl Default for ScriptedProvider {
@@ -234,6 +254,11 @@ impl Row {
                 .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
             && self.memory.writer.len() <= MAX_SOURCE_KIND_BYTES
             && self.memory.lineage.len() <= MAX_LINEAGE_BYTES
+    }
+
+    /// The label every answer that holds the row carries.
+    fn label(&self) -> Label {
+        self.caution.map_or(Label::Inferred, Caution::label)
     }
 }
 
@@ -320,6 +345,7 @@ impl Provider for ScriptedProvider {
                     written,
                     memory: memory.clone(),
                     live: true,
+                    caution: None,
                 });
                 Ok(Some(Stored {
                     key,
@@ -340,6 +366,7 @@ impl Provider for ScriptedProvider {
                 let row = self.row(key, *revision)?;
                 row.revision = corrected;
                 row.written = written;
+                row.caution = None;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
                 Ok(Some(Stored {
@@ -349,6 +376,18 @@ impl Provider for ScriptedProvider {
             }
             Statement::Retire { key, revision } => {
                 self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Caution {
+                key,
+                revision,
+                caution,
+            } => {
+                self.marked(key, *revision)?.caution = Some(*caution);
+                Ok(None)
+            }
+            Statement::Hide { key, revision } => {
+                self.marked(key, *revision)?.live = false;
                 Ok(None)
             }
         }
@@ -494,7 +533,7 @@ impl Provider for ScriptedProvider {
                     source: source.to_owned(),
                     key: row.key.clone(),
                     revision: row.revision,
-                    label: None,
+                    label: Some(row.label()),
                 }
             })
             .collect();
@@ -535,7 +574,7 @@ impl Provider for ScriptedProvider {
                         provenance: Provenance {
                             source_kind: row.memory.writer.clone(),
                             lineage: row.memory.lineage.clone(),
-                            label: None,
+                            label: Some(row.label()),
                             scope: Scope::Workspace,
                         },
                     },

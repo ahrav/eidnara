@@ -6,7 +6,8 @@ mod stub;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, CaseResult, Needed, NotServed, Report, Sent, Step, fixtures_dir, load_cases, run, run_dir,
+    CAUTIONED_SOURCE, Case, CaseResult, Needed, NotServed, Report, Sent, Step, fixtures_dir,
+    load_cases, run, run_dir,
 };
 use portable_contract::{
     Candidate, Capability, FindRequest, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION,
@@ -1713,4 +1714,72 @@ fn a_bounded_scan_reads_the_rows_latest_write_first() {
         matches!(&result, CaseResult::Fail { step: Some(8), reason } if reason.contains("is not found")),
         "{result:?}"
     );
+}
+
+#[test]
+fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_label() {
+    fn cautioned(_bind: usize) -> Vec<Capability> {
+        vec![capability("memory"), capability(CAUTIONED_SOURCE)]
+    }
+    let failed_at = |result: &CaseResult, at: usize| matches!(result, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains("label"));
+    // `none` holds a memory with no stated caution to an answer with no label.
+    let latest = r#"{"latest": "m"}"#;
+    let none = [
+        find_of(
+            "g",
+            r#"["memory"]"#,
+            5,
+            r#""expect": {"labels": {"m": "none"}}"#,
+        ),
+        read_of(
+            "g",
+            "memory",
+            latest,
+            r#""expect": {"outcome": "content", "memory": "m", "label": "none"}"#,
+        ),
+    ];
+    for call in none {
+        let case = with_memory(&format!(", {BIND}{call}"));
+        assert_eq!(
+            alone(&mut faulty(Fault::NoLabel), &case),
+            CaseResult::Pass,
+            "{call}"
+        );
+        let result = alone(&mut Stub::new(memory_only), &case);
+        assert!(failed_at(&result, 3), "{call}: {result:?}");
+    }
+    // A memory under a stated caution is held to its word where the case states no label.
+    let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;
+    let unstated = [
+        find_of("g", r#"["memory"]"#, 5, r#""expect": {"includes": ["m"]}"#),
+        read_of(
+            "g",
+            "memory",
+            latest,
+            r#""expect": {"outcome": "content", "memory": "m"}"#,
+        ),
+    ];
+    for call in unstated {
+        let case = with_memory(&format!(", {BIND}{caution}{call}"));
+        assert_eq!(
+            alone(&mut Stub::new(cautioned), &case),
+            CaseResult::Pass,
+            "{call}"
+        );
+        let mut fixed = Stub::new(cautioned);
+        fixed.fault = Some(Fault::FixedLabel);
+        let result = alone(&mut fixed, &case);
+        assert!(failed_at(&result, 4), "{call}: {result:?}");
+        // A build that lists `memory` alone is sent no caution: the case is not served at its Bind.
+        let mut narrow = Stub::new(memory_only);
+        narrow.fails = Some("caution");
+        let capability = Needed {
+            source: CAUTIONED_SOURCE.into(),
+            operation: Operation::Find,
+        };
+        assert_eq!(
+            alone(&mut narrow, &case),
+            CaseResult::NotServed { capability }
+        );
+    }
 }

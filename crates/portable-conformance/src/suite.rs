@@ -18,10 +18,12 @@ use portable_contract::{
 use serde::Serialize;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadWord, Step, load_cases, source_name,
+    BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, LabelWord, MEMORY_SOURCE,
+    Needed, ReadCall, ReadWord, Step, load_cases, source_name,
 };
-use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
+use crate::provider::{
+    Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
+};
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
 /// send the handle the close ended.
@@ -43,8 +45,9 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the first capability it lacks: the one it names, else the first that
-    /// its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
+    /// Every case that was not served, with the first capability it lacks: the one it names, then Find on
+    /// `CAUTIONED_SOURCE` where it states a caution or hides a memory, else the first that its Finds and then its
+    /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run lists a capability that the case's own
     /// Bind answer lacked. Any of them fails the run.
@@ -193,6 +196,8 @@ struct Remembered {
     latest: u64,
     /// Every revision the put and the corrections returned, which no later correction gives again.
     issued: Vec<u64>,
+    /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
+    caution: Option<Caution>,
 }
 
 fn failed(error: ProviderError) -> String {
@@ -345,6 +350,7 @@ impl Run<'_> {
                     first: revision,
                     latest: revision,
                     issued: vec![revision],
+                    caution: None,
                 };
                 state.memories.insert(put.memory.clone(), remembered);
             }
@@ -368,6 +374,7 @@ impl Run<'_> {
                 }
                 memory.latest = revision;
                 memory.issued.push(revision);
+                memory.caution = None;
                 let content = &mut memory.memory.content;
                 content.summary.clone_from(&correct.summary);
                 content.rationale.clone_from(&correct.rationale);
@@ -375,6 +382,24 @@ impl Run<'_> {
             Step::Retire(retire) => {
                 let memory = &state.memories[&retire.memory];
                 let statement = Statement::Retire {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                };
+                self.provider.seed(&statement).map_err(failed)?;
+            }
+            Step::Caution(caution) => {
+                let memory = state.memories.get_mut(&caution.memory).expect("checked");
+                let statement = Statement::Caution {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                    caution: caution.label,
+                };
+                self.provider.seed(&statement).map_err(failed)?;
+                memory.caution = Some(caution.label);
+            }
+            Step::Hide(hide) => {
+                let memory = &state.memories[&hide.memory];
+                let statement = Statement::Hide {
                     key: memory.key.clone(),
                     revision: memory.latest,
                 };
@@ -811,6 +836,33 @@ fn found(
             "{memory:?} is not found under its current key and revision"
         ));
     }
+    for (memory, word) in &expect.labels {
+        match state.rank(results, memory) {
+            Some(at) if results[at].label == word.label() => {}
+            Some(_) => {
+                return Err(format!(
+                    "{memory:?} is found with another label than {word:?}"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "{memory:?} is not found under its current key and revision"
+                ));
+            }
+        }
+    }
+    // A memory under a stated caution carries its word in each result of its key, whatever the case states of it.
+    let cautioned = |result: &FindResult| {
+        (state.memories.values()).any(|memory| {
+            memory.key == result.key
+                && memory
+                    .caution
+                    .is_some_and(|caution| result.label != Some(caution.label()))
+        })
+    };
+    if (results.iter()).any(|result| result.source == MEMORY_SOURCE && cautioned(result)) {
+        return Err("a memory under a stated caution is found with another label".into());
+    }
     let found_under_its_key = |memory: &str| {
         let key = &state.memories[memory].key;
         results
@@ -1007,8 +1059,13 @@ fn read_met(
             Some(remembered),
         ) => {
             let memory = &remembered.memory;
+            // A stated label, else the memory's stated caution, holds the provenance's label.
+            let label = (expect.label.map(LabelWord::label))
+                .or(remembered.caution.map(|caution| Some(caution.label())));
             if *content != memory.content {
                 Err("the content is not the memory's text".into())
+            } else if label.is_some_and(|label| provenance.label != label) {
+                Err("the provenance's label is not the one the memory is served with".into())
             } else if provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
             } else if provenance.lineage != memory.lineage {

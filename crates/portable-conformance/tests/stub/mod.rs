@@ -1,17 +1,19 @@
 //! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
-//! the contract's rules, closely enough for the sample cases. A bounded scan reads the rows latest write first. The
-//! keys, handles and revisions it issues are recorded, so a test can show that no case file holds one.
+//! the contract's rules, closely enough for the sample cases. It labels a memory with its stated caution, else
+//! `inferred`, and a bounded scan reads the rows latest write first. The keys, handles and revisions it issues are
+//! recorded, so a test can show that no case file holds one.
 
 use std::collections::HashMap;
 
 use portable_conformance::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored, UNWRITTEN_KEY,
+    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    UNWRITTEN_KEY,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
-    FindRequest, FindResult, Freshness, Gap, MAX_REVISION, Malformed, MemoryContent, Operation,
-    Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SERVED_VERSIONS, Scope,
-    SourceReport, choose_version, decode_request,
+    FindRequest, FindResult, Freshness, Gap, Label, MAX_REVISION, Malformed, MemoryContent,
+    Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    SERVED_VERSIONS, Scope, SourceReport, choose_version, decode_request,
 };
 
 pub const BUILD: &str = "stub-build-1";
@@ -116,6 +118,10 @@ pub enum Fault {
     IgnoresGrant,
     DeniesGranted,
     DropsRefusalIds,
+    /// `inferred` for every memory, whatever caution is stated of it.
+    FixedLabel,
+    /// No label for any memory.
+    NoLabel,
     /// A bounded scan that reads the rows in the order they were put, not latest write first.
     OldOrder,
 }
@@ -156,6 +162,7 @@ struct Row {
     live: bool,
     /// The sequence number of the row's latest put or correction.
     written: u64,
+    caution: Option<Caution>,
 }
 
 struct Binding {
@@ -199,6 +206,15 @@ impl Stub {
     fn write(&mut self) -> u64 {
         self.writes += 1;
         self.writes
+    }
+
+    /// The label an answer of the row carries: its stated caution, else `inferred`.
+    fn label(&self, row: &Row) -> Option<Label> {
+        match self.fault {
+            Some(Fault::NoLabel) => None,
+            Some(Fault::FixedLabel) => Some(Label::Inferred),
+            _ => Some(row.caution.map_or(Label::Inferred, Caution::label)),
+        }
     }
 
     fn called(&mut self, call: &'static str) -> Result<(), ProviderError> {
@@ -338,6 +354,7 @@ impl Provider for Stub {
                     memory: memory.clone(),
                     live: true,
                     written,
+                    caution: None,
                 });
                 Ok((!self.is(Fault::StoresNoPair)).then_some(Stored { key, revision }))
             }
@@ -360,6 +377,7 @@ impl Provider for Stub {
                 let row = self.row(key, *held)?;
                 row.revision = revision;
                 row.written = written;
+                row.caution = None;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
                 if rekeys {
@@ -372,6 +390,20 @@ impl Provider for Stub {
             }
             Statement::Retire { key, revision } => {
                 self.called("retire")?;
+                self.row(key, *revision)?.live = false;
+                Ok(None)
+            }
+            Statement::Caution {
+                key,
+                revision,
+                caution,
+            } => {
+                self.called("caution")?;
+                self.row(key, *revision)?.caution = Some(*caution);
+                Ok(None)
+            }
+            Statement::Hide { key, revision } => {
+                self.called("hide")?;
                 self.row(key, *revision)?.live = false;
                 Ok(None)
             }
@@ -702,7 +734,7 @@ impl Stub {
             provenance: Provenance {
                 source_kind: pick(Fault::LongSourceKind, &long, &source_kind),
                 lineage: pick(Fault::LongLineage, &long, &lineage),
-                label: None,
+                label: self.label(row),
                 scope: if self.is(Fault::ForeignScope) {
                     Scope::Unrecognized
                 } else {
@@ -764,7 +796,7 @@ impl Stub {
                     source: source.into(),
                     key: row.key.clone(),
                     revision: row.revision + u64::from(self.is(Fault::ResultsAhead)),
-                    label: None,
+                    label: self.label(row),
                 };
                 ranked.push((matched, number, result));
             }

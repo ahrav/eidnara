@@ -12,7 +12,9 @@
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
 //! refused, or a call joined to it forces that source `denied` ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
-//! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked.
+//! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
+//! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
+//! does not list it is sent neither statement.
 
 #![forbid(unsafe_code)]
 
@@ -24,12 +26,13 @@ mod suite;
 use std::path::{Path, PathBuf};
 
 pub use case::{
-    BindCall, BindExpect, Case, CaseError, CloseCall, CorrectStatement, FindCall, FindExpect,
-    KeyRef, Needed, PutStatement, ReadCall, ReadExpect, ReadWord, RetireStatement, Step,
-    WorkspaceStatement, load_cases,
+    BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
+    CorrectStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,
+    ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement, load_cases,
 };
 pub use provider::{
-    MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
+    Stored,
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
@@ -39,7 +42,7 @@ pub use suite::{
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].
 ///
-/// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built; the directory may be
+/// The path is `fixtures/` of the crate's manifest directory, fixed when the crate is built; the directory is never
 /// absent (`the_fixtures_path_is_the_crates_own_and_every_case_file_there_loads`).
 #[must_use]
 pub fn fixtures_dir() -> PathBuf {

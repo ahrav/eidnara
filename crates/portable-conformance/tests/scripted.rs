@@ -1,23 +1,24 @@
-//! The case files of the release against the scripted provider: every case passes, the `stale` cases alone go
-//! unserved on a provider that does not list the derived source, and the files reach every outcome word, gap and
+//! The case files of the release against the scripted provider: every case passes, the `stale` cases, the cautions
+//! file and the hide file alone go unserved on a provider that lists `memory` alone, a provider that breaks a rule
+//! fails the file that holds it, and the files reach every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
 //! or state. A case file cannot send a request with an empty request id or the handle of a binding that was
 //! closed, and it runs on one store. It cannot state the capability list, the served versions, a handle's width,
 //! the values of a key or a revision, or an answer held against the answer of a second store. The text fields at
 //! and past their bound of 512 KiB are built here rather than written out in a file.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use portable_conformance::{
-    BindExpect, Case, CaseResult, DERIVED_SOURCE, FindExpect, Memory, Needed, NotServed, Provider,
-    ReadWord, Report, ScriptedProvider, Sent, Statement, Step, Stored, fixtures_dir, load_cases,
-    run_dir,
+    BindExpect, CAUTIONED_SOURCE, Case, CaseResult, Caution, DERIVED_SOURCE, FindExpect, Memory,
+    Needed, NotServed, Opened, Provider, ProviderError, ReadWord, Report, ScriptedProvider, Sent,
+    Statement, Step, StoreState, Stored, fixtures_dir, load_cases, run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Capability, Coverage, FindAnswer, FindBody, FindRequest,
-    FindResult, Freshness, Gap, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
-    MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    SourceReport, query_terms,
+    BindAnswer, BindBody, BindRequest, Capability, Coverage, DEADLINE_MS, FindAnswer, FindBody,
+    FindRequest, FindResult, Freshness, Gap, LIMIT, Label, MAX_LINEAGE_BYTES,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, SourceReport, query_terms,
 };
 use serde_json::Map;
 
@@ -52,7 +53,8 @@ fn every_case_file_passes_on_the_scripted_provider_and_none_goes_unserved() {
 }
 
 #[test]
-fn without_the_derived_source_the_stale_cases_alone_go_unserved_and_the_rest_pass() {
+fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_the_hide_file_alone_go_unserved()
+ {
     let expects_stale = |case: &Case| {
         (case.steps.iter()).any(|step| match step {
             Step::Find(find) => (find.expect.sources.iter().flatten()).any(|report| {
@@ -79,26 +81,56 @@ fn without_the_derived_source_the_stale_cases_alone_go_unserved_and_the_rest_pas
         .collect();
     assert!(!stale.is_empty(), "a case expects stale");
     assert_eq!(tagged, stale, "the cases that name the derived source");
-    let report = release_run(&mut ScriptedProvider::without_derived_source());
+    // The cases that state a caution or hide a memory are the cautions file and the hide file.
+    let marks = |case: &Case| {
+        (case.steps.iter()).any(|step| matches!(step, Step::Caution(_) | Step::Hide(_)))
+    };
+    let marked: HashSet<String> = (fixtures().into_iter())
+        .filter(marks)
+        .map(|case| case.name)
+        .collect();
+    let named = HashSet::from([named_in("label-cautioned.json"), named_in("hide.json")]);
+    assert_eq!(marked, named);
+    let lacking = |name: &String| {
+        (stale.contains(name).then(derived_find)).or(marked.contains(name).then(cautioned_find))
+    };
+    let report = release_run(&mut ScriptedProvider::memory_only());
     for case in &report.cases {
-        let expected = if stale.contains(&case.name) {
-            CaseResult::NotServed {
-                capability: derived_find(),
-            }
-        } else {
-            CaseResult::Pass
+        let expected = match lacking(&case.name) {
+            Some(capability) => CaseResult::NotServed { capability },
+            None => CaseResult::Pass,
         };
         assert_eq!(case.result, expected, "{}", case.name);
     }
+    let inferred = named_in("label-inferred.json");
+    assert!(
+        report
+            .cases
+            .iter()
+            .any(|case| case.name == inferred && case.result == CaseResult::Pass)
+    );
     let unserved: Vec<NotServed> = (report.cases.iter())
-        .filter(|case| stale.contains(&case.name))
-        .map(|case| NotServed {
-            case: case.name.clone(),
-            capability: derived_find(),
+        .filter_map(|case| {
+            let capability = lacking(&case.name)?;
+            let case = case.name.clone();
+            Some(NotServed { case, capability })
         })
         .collect();
     assert_eq!(report.not_served, unserved);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
+}
+
+/// The name of the case in this file of the release.
+fn named_in(file: &str) -> String {
+    let text = std::fs::read(fixtures_dir().join(file)).expect("the case file reads");
+    (serde_json::from_slice::<Case>(&text).expect("the case file decodes")).name
+}
+
+fn cautioned_find() -> Needed {
+    Needed {
+        source: CAUTIONED_SOURCE.into(),
+        operation: Operation::Find,
+    }
 }
 
 /// What the case files expect, gathered over every step of every file.
@@ -450,6 +482,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
                 [
                     capability("memory", vec![Operation::Find, Operation::Read]),
                     capability("derived", vec![Operation::Find]),
+                    capability("cautioned", vec![Operation::Find]),
                 ]
             );
         }
@@ -473,7 +506,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
             refused => panic!("{refused:?}"),
         }
     }
-    let mut narrow = ScriptedProvider::without_derived_source();
+    let mut narrow = ScriptedProvider::memory_only();
     narrow.open(None).expect("a store opens");
     match bind(&mut narrow, &["find"], vec![1]) {
         BindBody::Bound { capabilities, .. } => assert_eq!(
@@ -717,4 +750,232 @@ fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
         versions: None,
     };
     assert_eq!((answer.request_id, answer.body), (None, refused));
+}
+
+#[test]
+fn a_provider_built_without_the_cautioned_source_refuses_a_caution_and_a_hide() {
+    let built = [
+        (opened(), true),
+        (reopened(ScriptedProvider::memory_only()), false),
+    ];
+    for (mut provider, serves) in built {
+        let stored = put(&mut provider, "a", "kilo");
+        let caution = Statement::Caution {
+            key: stored.key.clone(),
+            revision: stored.revision,
+            caution: Caution::Disputed,
+        };
+        let hide = Statement::Hide {
+            key: stored.key,
+            revision: stored.revision,
+        };
+        for statement in [caution, hide] {
+            let applied = provider.seed(&statement);
+            assert_eq!(applied.is_ok(), serves, "{statement:?}: {applied:?}");
+        }
+    }
+}
+
+/// A rule of the contract that [`Broken`] breaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rule {
+    /// `inferred` for every memory, whatever caution is stated of it.
+    FixedLabel,
+    /// No label for any memory.
+    NoLabel,
+    /// A hide that hides nothing, so the memory is still found and read.
+    FindsHidden,
+    /// A `changed` answer that names the revision before the memory's latest.
+    ChangedBetween,
+    /// A gateway bound again that serves the workspace of its first binding.
+    RebindsFirst,
+    /// A limit and a deadline outside their ranges served at the nearest bound, where nothing is clamped.
+    Clamps,
+}
+
+/// The scripted provider breaking one rule.
+struct Broken {
+    inner: ScriptedProvider,
+    rule: Rule,
+    /// Every revision a put or a correction returned, by key.
+    revisions: HashMap<String, Vec<u64>>,
+    /// The first Bind request of each gateway.
+    first: HashMap<String, BindRequest>,
+}
+
+impl Broken {
+    fn new(rule: Rule) -> Self {
+        Self {
+            inner: ScriptedProvider::new(),
+            rule,
+            revisions: HashMap::new(),
+            first: HashMap::new(),
+        }
+    }
+
+    fn label(&self, label: Option<Label>) -> Option<Label> {
+        match self.rule {
+            Rule::FixedLabel => Some(Label::Inferred),
+            Rule::NoLabel => None,
+            _ => label,
+        }
+    }
+}
+
+impl Provider for Broken {
+    fn build_identity(&self) -> String {
+        self.inner.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.revisions.clear();
+        self.first.clear();
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        if self.rule == Rule::FindsHidden && matches!(statement, Statement::Hide { .. }) {
+            return Ok(None);
+        }
+        let stored = self.inner.seed(statement)?;
+        if let Some(Stored { key, revision }) = &stored {
+            self.revisions
+                .entry(key.clone())
+                .or_default()
+                .push(*revision);
+        }
+        Ok(stored)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.inner.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let asked = sent.request.workspace.clone();
+        match self.first.get(gateway) {
+            Some(first) if self.rule == Rule::RebindsFirst => {
+                sent.request.workspace.clone_from(&first.workspace);
+                sent.request.directory.clone_from(&first.directory);
+                sent.request.existing_project = first.existing_project;
+            }
+            Some(_) => {}
+            None => {
+                self.first.insert(gateway.into(), sent.request.clone());
+            }
+        }
+        let mut answer = self.inner.bind(gateway, &sent)?;
+        if let BindBody::Bound { scope, .. } = &mut answer.body {
+            scope.workspace = asked;
+        }
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let mut answer = if self.rule == Rule::Clamps {
+            let mut clamped = sent.clone();
+            clamped.request.limit = sent.request.limit.clamp(LIMIT.0, LIMIT.1);
+            clamped.request.deadline_ms =
+                (sent.request.deadline_ms).clamp(DEADLINE_MS.0, DEADLINE_MS.1);
+            self.inner.find(gateway, &clamped)?
+        } else {
+            self.inner.find(gateway, sent)?
+        };
+        if let FindBody::Found { results, .. } = &mut answer.body {
+            for result in results {
+                result.label = self.label(result.label);
+            }
+        }
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        let mut answer = if self.rule == Rule::Clamps {
+            let mut clamped = sent.clone();
+            clamped.request.deadline_ms =
+                (sent.request.deadline_ms).clamp(DEADLINE_MS.0, DEADLINE_MS.1);
+            self.inner.read(gateway, &clamped)?
+        } else {
+            self.inner.read(gateway, sent)?
+        };
+        match &mut answer.body {
+            ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
+                provenance.label = self.label(provenance.label);
+            }
+            ReadBody::Answered(ReadOutcome::Changed { key, revision })
+                if self.rule == Rule::ChangedBetween =>
+            {
+                if let Some([.., between, _]) = self.revisions.get(key.as_str()).map(Vec::as_slice)
+                {
+                    *revision = *between;
+                }
+            }
+            _ => {}
+        }
+        Ok(answer)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+}
+
+#[test]
+fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it() {
+    let held = [
+        (
+            Rule::FixedLabel,
+            "label-cautioned.json",
+            "with another label",
+        ),
+        (Rule::NoLabel, "label-inferred.json", "with another label"),
+        (Rule::FindsHidden, "hide.json", "\"kept\" is not found"),
+        (
+            Rule::ChangedBetween,
+            "changed-after-two-corrections.json",
+            "another revision than the memory's latest",
+        ),
+        (
+            Rule::RebindsFirst,
+            "rebind-to-another-workspace.json",
+            "the binding does not reach",
+        ),
+        (
+            Rule::Clamps,
+            "out-of-range.json",
+            "a malformed Find is answered",
+        ),
+    ];
+    for (rule, file, words) in held {
+        let report = release_run(&mut Broken::new(rule));
+        let name = named_in(file);
+        let case = (report.cases.iter()).find(|case| case.name == name);
+        let result = &case.expect("the run holds the case").result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(_), reason } if reason.contains(words)),
+            "{rule:?}: {result:?}"
+        );
+        // No other case file holds a value out of its range, so a provider that clamps passes them all.
+        if rule == Rule::Clamps {
+            let others = report.cases.iter().filter(|case| case.name != name);
+            assert!(
+                others
+                    .into_iter()
+                    .all(|case| case.result == CaseResult::Pass)
+            );
+        }
+    }
 }

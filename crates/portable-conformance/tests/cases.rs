@@ -946,13 +946,16 @@ const EVERY_OBJECT: &str = r#"{%"name": "t", "capability": {%"source": "derived"
     "expect": {%"includes": ["kept"]}}},
   {"read": {%"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 100,
     "expect": {%"outcome": "content", "memory": "kept"}}},
+  {"caution": {%"memory": "kept", "label": "outdated"}},
+  {"put": {"memory": "other", "workspace": "a", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}},
+  {"hide": {%"memory": "other"}},
   {"retire": {%"memory": "kept"}},
   {"close": {%"gateway": "g"}}]}"#;
 
 #[test]
 fn an_unknown_member_in_any_object_of_a_case_file_is_refused() {
     let parts: Vec<&str> = EVERY_OBJECT.split('%').collect();
-    assert_eq!(parts.len(), 15, "fourteen objects");
+    assert_eq!(parts.len(), 17, "sixteen objects");
     load_text("every-object", &parts.concat()).expect("the case loads");
     for at in 1..parts.len() {
         let mut text = parts[..at].concat();
@@ -1883,11 +1886,14 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
         )
     };
     const VERSIONS: &str = "a build serves one set of versions";
-    const WRITE: &str = "no put, correction or retirement follows the loss of the store";
+    const WRITE: &str =
+        "no put, correction, retirement, caution or hide follows the loss of the store";
     let writes = [
         OTHER.to_owned(),
         r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#.to_owned(),
         r#", {"retire": {"memory": "kept"}}"#.to_owned(),
+        r#", {"caution": {"memory": "kept", "label": "disputed"}}"#.to_owned(),
+        r#", {"hide": {"memory": "kept"}}"#.to_owned(),
     ];
     let mut rows_of = vec![
         (base("", &unsupported("v", "[1, 2]")), Some(VERSIONS)),
@@ -2032,6 +2038,288 @@ fn l13_a_find_expects_no_rejected_approach_that_has_expired() {
                 ),
             ),
             None,
+        ),
+    ]);
+}
+
+#[test]
+fn l14_a_caution_or_a_hide_names_a_memory_that_stands_behind_the_classing_bind() {
+    let caution = |memory: &str, word: &str| {
+        format!(r#", {{"caution": {{"memory": "{memory}", "label": "{word}"}}}}"#)
+    };
+    let hide = |memory: &str| format!(r#", {{"hide": {{"memory": "{memory}"}}}}"#);
+    let find = |expect: &str| find_on("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#));
+    let retire = r#", {"retire": {"memory": "kept"}}"#;
+    let bound = bind("g", "[1]", r#""expect": {"bound": {}}"#);
+    let unclassed = format!(
+        r#"{{"name": "t", "steps": [{{"workspace": {{"name": "a"}}}}, {{"put": {{"memory": "kept", "workspace": "a",
+          "category": "DECISION", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}}}{}{bound}]}}"#,
+        caution("kept", "outdated")
+    );
+    const HIDDEN: &str = "\"kept\" is hidden";
+    rows(&[
+        (base("", &caution("kept", "outdated")), None),
+        (base("", &hide("kept")), None),
+        (
+            unclassed.clone(),
+            Some("follows the Bind that classes the case"),
+        ),
+        (
+            unclassed.replace(&caution("kept", "outdated"), &hide("kept")),
+            Some("follows the Bind"),
+        ),
+        (
+            base("", &caution("kept", "inferred")),
+            Some("unknown variant `inferred`"),
+        ),
+        (
+            base("", &caution("gone", "outdated")),
+            Some("\"gone\" is not declared"),
+        ),
+        (base("", &hide("gone")), Some("\"gone\" is not declared")),
+        (
+            base("", &format!("{retire}{}", caution("kept", "outdated"))),
+            Some("is retired"),
+        ),
+        (
+            base("", &format!("{retire}{}", hide("kept"))),
+            Some("is retired"),
+        ),
+        (
+            base(
+                "",
+                &format!("{}{}", hide("kept"), caution("kept", "outdated")),
+            ),
+            Some(HIDDEN),
+        ),
+        (
+            base("", &format!("{}{}", hide("kept"), hide("kept"))),
+            Some(HIDDEN),
+        ),
+        (base("", &format!("{}{retire}", hide("kept"))), Some(HIDDEN)),
+        // Every other rule reads a hidden memory as a retired one.
+        (
+            base(
+                "",
+                &format!("{}{}", hide("kept"), find(r#"{"includes": ["kept"]}"#)),
+            ),
+            Some(HIDDEN),
+        ),
+        (
+            base(
+                "",
+                &format!("{}{}", hide("kept"), find(r#"{"excludes": ["kept"]}"#)),
+            ),
+            None,
+        ),
+    ]);
+}
+
+#[test]
+fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
+    let caution =
+        |word: &str| format!(r#", {{"caution": {{"memory": "kept", "label": "{word}"}}}}"#);
+    let hide = r#", {"hide": {"memory": "kept"}}"#;
+    let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let find = |limit: u32, rest: &str| find_on("g", r#"["memory"]"#, limit, rest);
+    let labelled = |word: &str| {
+        find(
+            5,
+            &format!(r#""expect": {{"labels": {{"kept": "{word}"}}}}"#),
+        )
+    };
+    let read = |key: &str, rest: &str| read_on("g", "memory", key, rest);
+    let (latest, first) = (r#"{"latest": "kept"}"#, r#"{"first": "kept"}"#);
+    let content = |word: &str| {
+        let expect =
+            format!(r#""expect": {{"outcome": "content", "memory": "kept", "label": "{word}"}}"#);
+        read(latest, &expect)
+    };
+    let steps = |steps: &[&str]| base("", &steps.concat());
+    const NONE: &str = "under no stated caution";
+    const STATED: &str = "served with its stated caution";
+    const EQUAL: &str = "before a caution or hide of it";
+    const JOINED: &str = "another answer than the earlier one it equals";
+    let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
+    let equal = find(5, r#""expect": {"equal_to": "x"}"#);
+    let read_x = |key: &str, rest: &str| read(key, &format!(r#""name": "x", "expect": {rest}"#));
+    let read_equal = |key: &str| read(key, r#""expect": {"equal_to": "x"}"#);
+    let found = r#"{"outcome": "content", "memory": "kept"}"#;
+    let changed = r#"{"outcome": "changed", "memory": "kept"}"#;
+    let both = r#""expect": {"labels": {"kept": "inferred", "other": "none"}}"#;
+    let prefix = |shorter: &str| {
+        let all = find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#);
+        let short = find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#);
+        steps(&[&all, shorter, &short])
+    };
+    rows(&[
+        // A word outside the format's.
+        (
+            steps(&[&labelled("stale")]),
+            Some("unknown variant `stale`"),
+        ),
+        (steps(&[&content("stale")]), Some("unknown variant `stale`")),
+        // A memory with no stated caution is `inferred` or `none`, and one under a caution is its word.
+        (steps(&[&labelled("inferred")]), None),
+        (steps(&[&labelled("none")]), None),
+        (steps(&[&labelled("outdated")]), Some(NONE)),
+        (steps(&[&content("disputed")]), Some(NONE)),
+        (steps(&[&content("none")]), None),
+        (steps(&[&caution("disputed"), &labelled("disputed")]), None),
+        (
+            steps(&[&caution("disputed"), &labelled("outdated")]),
+            Some(STATED),
+        ),
+        (
+            steps(&[&caution("outdated"), &labelled("inferred")]),
+            Some(STATED),
+        ),
+        (
+            steps(&[&caution("outdated"), &labelled("none")]),
+            Some(STATED),
+        ),
+        (steps(&[&caution("outdated"), &content("outdated")]), None),
+        (
+            steps(&[&caution("outdated"), &content("inferred")]),
+            Some(STATED),
+        ),
+        // A correction clears the stated caution.
+        (
+            steps(&[&caution("outdated"), correct, &labelled("inferred")]),
+            None,
+        ),
+        (
+            steps(&[&caution("outdated"), correct, &labelled("outdated")]),
+            Some(NONE),
+        ),
+        // A Read states a label where it expects content alone.
+        (
+            steps(&[&read(
+                latest,
+                r#""expect": {"outcome": "missing", "label": "inferred"}"#,
+            )]),
+            Some("only where it expects content"),
+        ),
+        (
+            steps(&[
+                correct,
+                &read(
+                    first,
+                    r#""expect": {"outcome": "changed", "memory": "kept", "label": "inferred"}"#,
+                ),
+            ]),
+            Some("only where it expects content"),
+        ),
+        // The memories a labels expectation names are found memories to every rule.
+        (
+            steps(&[&find(
+                5,
+                r#""expect": {"labels": {"kept": "inferred"}, "excludes": ["kept"]}"#,
+            )]),
+            Some("both expected and excluded"),
+        ),
+        (
+            steps(&[r#", {"retire": {"memory": "kept"}}"#, &labelled("inferred")]),
+            Some("is retired"),
+        ),
+        (steps(&[hide, &labelled("inferred")]), Some("is hidden")),
+        (
+            steps(&[OTHER, &find(1, both)]),
+            Some("cannot fit the count and the limit"),
+        ),
+        (steps(&[OTHER, &find(2, both)]), None),
+        // An equality across a caution or a hide of a memory the class finds, or of one whose content it reads.
+        (
+            steps(&[
+                &x(r#"{"includes": ["kept"]}"#),
+                &caution("outdated"),
+                &equal,
+            ]),
+            Some(EQUAL),
+        ),
+        (
+            steps(&[&x(r#"{"includes": ["kept"]}"#), hide, &equal]),
+            Some(EQUAL),
+        ),
+        (steps(&[&x(r#"{"includes": ["kept"]}"#), &equal]), None),
+        (
+            steps(&[
+                &x(r#"{"excludes": ["kept"]}"#),
+                &caution("outdated"),
+                &equal,
+            ]),
+            None,
+        ),
+        (
+            prefix(&caution("outdated")),
+            Some("found its memory at another revision"),
+        ),
+        (prefix(""), None),
+        (
+            steps(&[
+                &read_x(latest, found),
+                &caution("outdated"),
+                &read_equal(latest),
+            ]),
+            Some(EQUAL),
+        ),
+        (
+            steps(&[&read_x(latest, found), hide, &read_equal(latest)]),
+            Some(EQUAL),
+        ),
+        (
+            steps(&[
+                correct,
+                &read_x(first, changed),
+                &caution("outdated"),
+                &read_equal(first),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                &read(
+                    r#""unwritten""#,
+                    r#""name": "x", "expect": {"outcome": "missing"}"#,
+                ),
+                hide,
+                &read_equal(latest),
+            ]),
+            None,
+        ),
+        // Joined calls that expect two labels of one memory.
+        (
+            steps(&[
+                &x(r#"{"labels": {"kept": "inferred"}}"#),
+                &find(
+                    5,
+                    r#""expect": {"equal_to": "x", "labels": {"kept": "none"}}"#,
+                ),
+            ]),
+            Some(JOINED),
+        ),
+        (
+            steps(&[
+                &x(r#"{"labels": {"kept": "inferred"}}"#),
+                &find(
+                    5,
+                    r#""expect": {"equal_to": "x", "labels": {"kept": "inferred"}}"#,
+                ),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                &read_x(
+                    latest,
+                    r#"{"outcome": "content", "memory": "kept", "label": "inferred"}"#,
+                ),
+                &read(
+                    latest,
+                    r#""expect": {"equal_to": "x", "outcome": "content", "memory": "kept", "label": "none"}"#,
+                ),
+            ]),
+            Some(JOINED),
         ),
     ]);
 }
