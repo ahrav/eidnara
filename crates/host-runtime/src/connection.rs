@@ -562,7 +562,7 @@ fn decode_control_frame(
     Some((corr, action))
 }
 
-async fn handle_control<H: HostHandler>(
+pub(crate) async fn handle_control<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     corr: u64,
@@ -625,6 +625,7 @@ async fn handle_control<H: HostHandler>(
                     &gen_task,
                     FrameId::control(corr),
                     body,
+                    None,
                 )
                 .await
                 .is_err()
@@ -642,6 +643,20 @@ async fn handle_control<H: HostHandler>(
             }));
         }
         ControlAction::HostStatus => {
+            // The answer takes one of the connection's terminal credits, as an admitted request's terminal does, and
+            // holds it until its block returns, so a connection that asks and reads nothing holds no more of the
+            // terminal reserve than its credits; with none left the request is refused busy.
+            let Ok(credit) = generation.terminal_credits.clone().try_acquire_owned() else {
+                crate::dispatch::emit_rejection(
+                    shared,
+                    generation,
+                    FrameId::control(corr),
+                    crate::control::CODE_SERVER_BUSY,
+                    "terminal capacity exhausted",
+                )
+                .await;
+                return;
+            };
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
@@ -671,11 +686,21 @@ async fn handle_control<H: HostHandler>(
                     }
                     crate::control::host_status_response_json(&report, diagnostics)
                 };
+                // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops
+                // reading cannot starve it through the egress pool; a larger one is charged to the egress pool, since
+                // the reserve is sized at one slice a credit.
+                let budget =
+                    if body.len() + HEADER_LEN <= crate::config::TERMINAL_FRAME_BYTES as usize {
+                        &shared_task.terminal_budget
+                    } else {
+                        &shared_task.egress_budget
+                    };
                 if emit_catalog_response(
-                    &shared_task.egress_budget,
+                    budget,
                     &gen_task,
                     FrameId::control(corr),
                     &body,
+                    Some(credit),
                 )
                 .await
                 .is_err()
@@ -704,6 +729,7 @@ async fn emit_catalog_response(
     generation: &GenerationCore,
     id: FrameId,
     body: &[u8],
+    credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
     if body.len() > crate::wire::MAX_BODY_LEN as usize
         || generation.writer.is_retired()
@@ -712,7 +738,8 @@ async fn emit_catalog_response(
         return Err(());
     }
     let deadline = generation.writer.admission_deadline();
-    let frame = reserve_catalog_frame(budget, generation, deadline, id, body).await?;
+    let mut frame = reserve_catalog_frame(budget, generation, deadline, id, body).await?;
+    frame.credit = credit;
     generation
         .writer
         .send_before(frame, deadline)

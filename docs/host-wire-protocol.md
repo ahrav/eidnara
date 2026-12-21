@@ -559,6 +559,13 @@ activation, starting components refresh on a bounded 50 ms cadence; after
 activation settles, polling returns to the configured health interval.
 Handler detail strings are tainted and omitted.
 
+Each `host.status` answer takes one of its connection's terminal credits, as an
+admitted request's terminal does, and holds it until the answer's transport block
+returns; an answer that fits one terminal slice (25,426 bytes with its header) is
+encoded from the terminal reserve, so a client that stops reading cannot starve
+the status through the egress pool. A `host.status` request on a connection with
+no terminal credit left receives terminal `server_busy`.
+
 The response also carries a `shared_memory` diagnostics object for the
 payload-pool transport. Its quantities are distinct and sampled independently,
 not as one atomic snapshot:
