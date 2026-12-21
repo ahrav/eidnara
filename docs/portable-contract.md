@@ -146,8 +146,8 @@ operations `find` and `read`.
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
   reach one workspace's memory. Two Binds with different ids that no statement maps share nothing, whatever else
-  they hold in common; Binds whose statements map one existing project reach that project's memory, whatever their
-  workspace ids.
+  they hold in common, under the condition that the paragraph below on a workspace that no statement maps gives;
+  Binds whose statements map one existing project reach that project's memory, whatever their workspace ids.
 - `principal` names who the binding acts for; it is returned in the binding's scope.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
@@ -201,9 +201,9 @@ operations `find` and `read`.
   each other only where the next paragraph's condition holds.
 
 A workspace that no statement maps gets an identity of its own, a function of its workspace id alone that no
-directory produces. A workspace's identity is opaque to a host. Its memory is apart from every other workspace
-and from every project where the daemon sees the kernel's process file system at `/proc`, or nothing at
-`/proc/eidnara-workspace`. While anything stands at `/proc/eidnara-workspace` in the gateway's view of the file
+directory produces. A workspace's identity is opaque to a host. Where the daemon sees the kernel's process file
+system at `/proc`, or nothing at `/proc/eidnara-workspace`, its memory is apart from every other workspace and from
+every project. While anything stands at `/proc/eidnara-workspace` in the gateway's view of the file
 system, which is all the check covers, a directory, a file or a link, such a Bind is refused with
 `reserved_path_present`, because a directory there could take the identity of a workspace; where `/proc` is the
 kernel's process file system nothing can stand at that path, and the refusal does not occur.
@@ -773,7 +773,8 @@ far a store lags. `unavailable` carries no cause.
 
 ## The principal's limit
 
-Version 1 keeps workspaces apart, and no more. The principal is required at Bind and returned in the binding's
+Version 1 keeps workspaces apart, under the condition that Bind's paragraph on a workspace that no statement maps
+gives, and no more. The principal is required at Bind and returned in the binding's
 scope, and the gateway's session with the daemon differs for each principal, but every principal bound to one
 workspace reads that workspace's whole memory: one principal finds and reads what another's session wrote. A host
 that must keep two principals' memory apart binds them to different workspaces that no statement maps to one
