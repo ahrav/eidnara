@@ -50,9 +50,8 @@ const sha256File = (path: string): string =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
 
 function onPath(command: string): string | undefined {
-    const found = spawnSync("sh", ["-c", `command -v ${command}`], { encoding: "utf8" });
-    const path = found.stdout.trim();
-    return found.status === 0 && path.length > 0 ? realpathSync(path) : undefined;
+    const path = Bun.which(command);
+    return path ? realpathSync(path) : undefined;
 }
 
 function pinnedNode(manifest: ClosureManifest, path: string): ClosureNode {

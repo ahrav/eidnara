@@ -170,4 +170,16 @@ describe("repository setup", () => {
             rmSync(root, { recursive: true, force: true });
         }
     });
+
+    it("names the failure of an `sh` that did not start", () => {
+        // An empty directory as the child's PATH, so no `sh` starts.
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        const probe = `import { initRepo } from ${JSON.stringify(join(import.meta.dir, "world.ts"))}; try { initRepo(${JSON.stringify(root)}); } catch (error) { console.log(String(error)); }`;
+        const result = spawnSync(process.execPath, ["-e", probe], {
+            encoding: "utf8",
+            env: { ...process.env, PATH: root },
+        });
+        rmSync(root, { recursive: true, force: true });
+        expect(result.stdout).toMatch(/^Error: git setup of .* failed \(.*\bsh\b/);
+    });
 });
