@@ -829,7 +829,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
-/// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never reads (`deaf`); or
+/// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
+/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or never reads (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
@@ -838,7 +839,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`).
+/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), writes a second line with its
+/// Bind answer (`surplus`), or writes one at the end of its input (`late`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
 /// as often as `STARTING` lists a word (`starting`).
@@ -894,6 +896,12 @@ case "$1" in
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
+        away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        again)
+          if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
+          else : > "$XDG_DATA_HOME/refused"; echo '{"request_id":"b","refusal":"daemon_unreachable"}'
+          fi
+          read -r line ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -1323,7 +1331,8 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
 
 /// A refusal on a gateway whose Bind was accepted is that gateway's answer: the provider returns it at once, resends
 /// nothing and keeps the child that holds the binding, which answers the next line. A retryable refusal of a Bind line
-/// the contract does not decode is not resent either, and a gateway that ends on its own with status 0 after its
+/// the contract does not decode is not resent either, while one of a well-formed Bind on a gateway that holds no
+/// binding is sent again to a new gateway; and a gateway that ends on its own with status 0 after its
 /// Bind is no gateway a later Bind replaces.
 #[test]
 fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
@@ -1382,6 +1391,22 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
         "{answer:?}"
     );
     assert_eq!(gateways(&recorded), 1, "a malformed Bind is not resent");
+
+    // CF1: a well-formed Bind refused `daemon_unreachable` on an unbound gateway is sent again to a new one, which
+    // binds; a provider that never resends returns the refusal.
+    let recorded = Recorded::new();
+    let mut provider = recorded.provider(&[("GATEWAY", "again")]);
+    provider.open(None).expect("the launcher starts");
+    let answer = provider.bind("g", &request()).expect("the resent Bind");
+    assert!(matches!(answer.body, BindBody::Bound { .. }), "{answer:?}");
+    assert_eq!(
+        gateways(&recorded),
+        2,
+        "the refused gateway and its successor"
+    );
+    provider
+        .close("g")
+        .expect("the bound gateway ends at the end of its input");
 
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "quit")]);
@@ -1480,7 +1505,8 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// take, or behind the probe with its input closed, and a gateway that stays serving gets the
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
-/// answer, an answer to another request id, a Find with no term, or the daemon up), and that call's failure is not
+/// answer, an answer to another request id, a Find with no term, or the daemon up, behind a Find or a Read), and that
+/// call's failure is not
 /// met again at the next open or stop. A line a gateway writes with no request pending fails the next call where it
 /// is queued already, ahead of the probe, and the close where it comes at the end of the gateway's input.
 #[test]
@@ -1580,6 +1606,17 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         deadline_ms: 1000,
     });
     provider.read("g", &read).expect("the gateway answers");
+    let next = provider.read("g", &read);
+    assert!(
+        next.as_ref()
+            .is_err_and(|error| error.0.contains("ended before it answered")),
+        "{next:?}"
+    );
+    // CF1: a Read answered `unavailable` with the store up found no daemon lost, so it gives no leave to end: a
+    // provider that takes any such answer for a loss reads the next call as `unavailable`.
+    let (_recorded, mut provider) = bound("away");
+    let answer = provider.read("g", &read).expect("the gateway answers");
+    assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
     let next = provider.read("g", &read);
     assert!(
         next.as_ref()
