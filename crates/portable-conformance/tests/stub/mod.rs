@@ -37,6 +37,7 @@ pub fn capability(source: &str) -> Capability {
 pub enum Fault {
     Leaky,
     LeakyReads,
+    UnavailableForeign,
     Unbounded,
     WrongId,
     WrongFindId,
@@ -590,6 +591,14 @@ impl Provider for Stub {
             None => ReadOutcome::Denied,
             Some(_) if self.unavailable && self.is(Fault::MissingWhenLost) => ReadOutcome::Missing,
             Some(_) if self.unavailable => ReadOutcome::Unavailable,
+            Some(binding)
+                if self.is(Fault::UnavailableForeign)
+                    && (self.rows.iter()).any(|row| {
+                        row.key == request.key && row.live && row.scope != binding.scope
+                    }) =>
+            {
+                ReadOutcome::Unavailable
+            }
             Some(binding) => {
                 let row = self.rows.iter().find(|row| {
                     row.key == request.key

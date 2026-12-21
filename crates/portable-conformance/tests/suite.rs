@@ -107,7 +107,6 @@ fn each_sample_case_fails_on_a_provider_that_breaks_what_it_checks() {
     assert!(run(&mut Stub::new(memory_only), &cases, HOST_REVISION).passed);
     let broken = [
         (Fault::Unbounded, SCAN_BOUND, 6),
-        // The first comparison that fails is the one by `equal_to` alone.
         (Fault::Leaky, ISOLATION, 7),
         (Fault::LeakyReads, ISOLATION, 8),
         (Fault::Reversed, PASSES, 5),
@@ -1339,6 +1338,33 @@ fn a_case_whose_joined_calls_force_a_source_denied_needs_it_not_and_passes_on_me
         .map(|(name, result)| format!("{name}: {result:?}"))
         .collect();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_answer_that_another_workspace_moves_differs_from_the_answer_it_equals() {
+    let put_far = put_as("far", "q").replace(r#""workspace": "a""#, r#""workspace": "b""#);
+    let far = format!(r#"{{"workspace": {{"name": "b"}}}}, {put_far}"#);
+    let find = |rest: &str| find_of("g", r#"["memory"]"#, 5, rest);
+    let finds = with_memory(&format!(
+        r#", {{"workspace": {{"name": "b"}}}}, {BIND}{}, {put_far}{}"#,
+        find(r#""name": "x", "expect": {}"#),
+        find(r#""expect": {"equal_to": "x"}"#)
+    ))
+    .replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 1, "#, 1);
+    let read = |key: &str, rest: &str| read_of("g", "memory", key, rest);
+    let reads = with_memory(&format!(
+        ", {far}, {BIND}{}{}",
+        read(r#"{"latest": "far"}"#, r#""name": "x", "expect": {}"#),
+        read(r#""unwritten""#, r#""expect": {"equal_to": "x"}"#)
+    ));
+    for (case, fault) in [(&finds, Fault::Leaky), (&reads, Fault::UnavailableForeign)] {
+        assert_eq!(alone(&mut Stub::new(memory_only), case), CaseResult::Pass);
+        let result = alone(&mut faulty(fault), case);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("differs from the answer of")),
+            "{fault:?}: {result:?}"
+        );
+    }
 }
 
 #[test]
