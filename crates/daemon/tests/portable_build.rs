@@ -419,15 +419,15 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         .expect("the reference client runs");
     assert_eq!(usage.status.code(), Some(2), "{usage:?}");
     assert!(usage.stdout.is_empty(), "{usage:?}");
-    // PC2: the client waits for a Bind's answer past the longest the contract lets one take: the gateway's window
-    // and the internal client's bounds for a connect, the route's opening and the close.
-    let bound_by_contract = portable_gateway::BUSY_WINDOW
+    // `REFERENCE_BIND_WAIT` exceeds the sum of the gateway's busy window and the internal client's time limits for
+    // connecting, opening the route, and closing.
+    let stated_bounds = portable_gateway::BUSY_WINDOW
         + host_runtime::CLIENT_HANDSHAKE_TIMEOUT
         + host_runtime::CLIENT_ROUTE_OPEN_TIMEOUT
         + host_runtime::CLIENT_SHUTDOWN_TIMEOUT;
     assert!(
-        portable_conformance::REFERENCE_BIND_WAIT > bound_by_contract,
-        "{:?} is no wait past {bound_by_contract:?}",
+        portable_conformance::REFERENCE_BIND_WAIT > stated_bounds,
+        "{:?} is no wait past {stated_bounds:?}",
         portable_conformance::REFERENCE_BIND_WAIT
     );
 }
@@ -899,6 +899,7 @@ case "$1" in
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
         again)
+          printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
           else : > "$XDG_DATA_HOME/refused"; echo '{"request_id":"b","refusal":"daemon_unreachable"}'
           fi
@@ -1404,6 +1405,14 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
         gateways(&recorded),
         2,
         "the refused gateway and its successor"
+    );
+    let binds = std::fs::read_to_string(recorded.scratch.path().join("data/binds"))
+        .expect("the Bind lines the gateways read");
+    let line = String::from_utf8(request().line()).expect("a UTF-8 line");
+    assert_eq!(
+        binds.lines().collect::<Vec<_>>(),
+        [line.trim_end(), line.trim_end()],
+        "the resend repeats the line"
     );
     provider
         .close("g")
