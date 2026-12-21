@@ -1,8 +1,8 @@
 //! The lane of generated sequences in memory, with no daemon: a seed names its sequence, the mask holds the steps
 //! it names alone, two scripted providers answer every sequence of the lane alike and reach each state the lane
 //! compares, and the scripted provider against a planted copy of itself differs at some seed of the lane for each of
-//! twelve planted defects. Each defect is a wrapper that changes one request or one answer of the scripted provider
-//! and breaks one record of the parent specification's catalog.
+//! twelve planted defects and for a change of each member of an answer. Each defect is a wrapper that changes one
+//! request or one answer of the scripted provider and breaks one record of the parent specification's catalog.
 //!
 //! The scripted provider is built without its derived source, as the lane drives it against a real build, so that
 //! both providers list the same capabilities.
@@ -16,11 +16,12 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
-    Label, MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
+    MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
     ReadBody, ReadOutcome, ReadRequest, Refusal, expired,
 };
 
-use serde_json::Value;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
 
 use super::sequences::{
     EXPIRIES, MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate, run,
@@ -57,8 +58,8 @@ enum Defect {
     ForeignHandleServes,
     /// No defect: the wrapper alone, which answers as the scripted provider does; no entry of [`DEFECTS`].
     Inert,
-    RelabelsFind,
-    RelabelsRead,
+    /// No defect of the twelve: one member of an answer changed, the row of [`MEMBERS`] at this place.
+    Alters(usize),
 }
 
 const DEFECTS: [Defect; 12] = [
@@ -75,6 +76,64 @@ const DEFECTS: [Defect; 12] = [
     Defect::RefusedBindBinds,
     Defect::ForeignHandleServes,
 ];
+
+/// What a failure of the lane names where two answers differ, and where an answer holds a provider's error.
+const ANSWERS: &str = "the answers";
+const ERROR: &str = "a provider's error";
+
+/// A member of an answer that no defect of the twelve changes: the kind of step that is answered, as a case file
+/// names it, the member's place in the answer's line, a value the scripted provider never gives there (for a
+/// correction's revision, the one it gives a put), and what the lane then fails with. In a place, `*` takes each
+/// entry of a list and `member=word` goes on only in an object whose member is that word. The answer of a put and
+/// of a correction is the stored pair. The comparison holds each member whose row fails with the answers, so a
+/// comparison that leaves one out passes that row's planted copy; the runner's bounds hold each whose row fails
+/// with a provider's error: the request id an answer echoes, a handle's and a key's length, a revision's range,
+/// and one key for one memory, which every put under one key breaks at the second.
+const MEMBERS: [(&str, &str, &str, &str); 19] = [
+    ("put", "key", r#""""#, ERROR),
+    ("put", "key", r#""another""#, ERROR),
+    ("put", "revision", "9007199254740992", ERROR),
+    ("correct", "key", r#""another""#, ANSWERS),
+    ("correct", "revision", "100003", ANSWERS),
+    ("bind", "request_id", r#""another""#, ERROR),
+    ("bind", "handle", r#""""#, ERROR),
+    ("bind", "version", "2", ANSWERS),
+    ("bind", "capabilities", "[]", ANSWERS),
+    ("bind", "scope/principal", r#""another""#, ANSWERS),
+    ("bind", "versions", "[9]", ANSWERS),
+    ("find", "request_id", r#""another""#, ERROR),
+    ("find", "results/*/source", r#""another""#, ANSWERS),
+    ("find", "results/*/revision", "1", ANSWERS),
+    ("find", "results/*/label", r#""outdated""#, ANSWERS),
+    ("read", "request_id", r#""another""#, ERROR),
+    ("read", "outcome=content/revision", "1", ANSWERS),
+    ("read", "content/summary", r#""another""#, ANSWERS),
+    ("read", "provenance/label", r#""outdated""#, ANSWERS),
+];
+
+/// `answer` with the member at `place` replaced by `to`, in each object of its line that holds one there.
+fn altered<T: Serialize + DeserializeOwned>(answer: &T, place: &str, to: &str) -> T {
+    fn set(value: &mut Value, place: &[&str], to: &Value) {
+        let Some((member, rest)) = place.split_first() else {
+            *value = to.clone();
+            return;
+        };
+        if let Some((name, word)) = member.split_once('=') {
+            if value[name] == *word {
+                set(value, rest, to);
+            }
+        } else if *member == "*" {
+            let entries = value.as_array_mut().into_iter().flatten();
+            entries.for_each(|entry| set(entry, rest, to));
+        } else if let Some(held) = value.get_mut(*member) {
+            set(held, rest, to);
+        }
+    }
+    let mut line = serde_json::to_value(answer).expect("an answer encodes");
+    let to = serde_json::from_str(to).expect("a row's value is JSON");
+    set(&mut line, &place.split('/').collect::<Vec<_>>(), &to);
+    serde_json::from_value(line).expect("the changed answer decodes")
+}
 
 /// The scripted provider with one planted defect, and what the wrapper keeps to plant it.
 struct Planted {
@@ -131,6 +190,16 @@ impl Planted {
             _ => gateway.to_owned(),
         }
     }
+
+    /// The answer of a step of `kind`, with the member changed that the defect's row of [`MEMBERS`] names there.
+    fn alter<T: Serialize + DeserializeOwned>(&self, kind: &str, answer: T) -> T {
+        match self.defect {
+            Defect::Alters(at) if MEMBERS[at].0 == kind => {
+                altered(&answer, MEMBERS[at].1, MEMBERS[at].2)
+            }
+            _ => answer,
+        }
+    }
 }
 
 /// The instant the planted defects read expiry at: between the two expiries the generator writes.
@@ -169,7 +238,18 @@ impl Provider for Planted {
             }
             _ => {}
         }
-        Ok(stored)
+        let kind = match statement {
+            Statement::Put { .. } => "put",
+            Statement::Correct { .. } => "correct",
+            _ => return Ok(stored),
+        };
+        Ok(stored.map(|Stored { key, revision }| {
+            let pair = self.alter(kind, json!({"key": key, "revision": revision}));
+            Stored {
+                key: pair["key"].as_str().expect("a key").to_owned(),
+                revision: pair["revision"].as_u64().expect("a revision"),
+            }
+        }))
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
@@ -227,7 +307,7 @@ impl Provider for Planted {
             }
             BindBody::Refused { .. } => {}
         }
-        Ok(answer)
+        Ok(self.alter("bind", answer))
     }
 
     fn find(
@@ -271,12 +351,9 @@ impl Provider for Planted {
                         .any(|word| text.summary.contains(word) || text.rationale.contains(word))
                 });
             }
-            Defect::RelabelsFind => {
-                (results.iter_mut()).for_each(|result| result.label = Some(Label::Outdated))
-            }
             _ => {}
         }
-        Ok(answer)
+        Ok(self.alter("find", answer))
     }
 
     fn read(
@@ -289,11 +366,6 @@ impl Provider for Planted {
         let mut answer = self.inner.read(&served_by, sent)?;
         if self.store_lost && answer.body == ReadBody::Answered(ReadOutcome::Unavailable) {
             self.lost.insert(gateway.to_owned());
-        }
-        if self.defect == Defect::RelabelsRead
-            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &mut answer.body
-        {
-            provenance.label = Some(Label::Outdated);
         }
         let asked = &sent.request;
         match (&answer.body, self.defect) {
@@ -319,7 +391,7 @@ impl Provider for Planted {
             }
             _ => {}
         }
-        Ok(answer)
+        Ok(self.alter("read", answer))
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
@@ -763,8 +835,10 @@ fn shows_at(defect: Defect, step: &Step) -> bool {
         Defect::DirectoryMaps | Defect::RebindKeepsFirst | Defect::ForeignHandleServes => {
             matches!(step, Step::Find(_) | Step::Read(_))
         }
-        Defect::RelabelsFind => matches!(step, Step::Find(_)),
-        Defect::RelabelsRead => matches!(step, Step::Read(_)),
+        Defect::Alters(at) => {
+            let step = serde_json::to_value(step).expect("a step encodes");
+            step.get(MEMBERS[at].0).is_some()
+        }
         Defect::Inert => false,
     }
 }
@@ -799,7 +873,7 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
         );
         let step = difference.step.expect("a step differs");
         let generated = &difference.sequence.steps;
-        assert_eq!(difference.what, "the answers", "{defect:?}: {difference}");
+        assert_eq!(difference.what, ANSWERS, "{defect:?}: {difference}");
         assert!(
             shows_at(defect, &generated[step]),
             "{defect:?} shows at another call: {difference}"
@@ -838,24 +912,28 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
     );
 }
 
-/// The lane treats Find result labels and Read content labels as part of the answer.
+/// The lane fails on a change of each member of an answer that [`MEMBERS`] names, a Find result's label and the
+/// label of a Read's content among them: for each row some sequence of the lane first differs at a step of the
+/// row's kind and with what the row says. So the comparison leaves out no member of an answer, and the runner
+/// holds each answer to its request and to the contract's bounds.
 #[test]
-fn the_lane_compares_the_label_of_a_find_result_and_of_a_read_s_content() {
-    for defect in [Defect::RelabelsFind, Defect::RelabelsRead] {
-        let difference = (0..SEQUENCES)
-            .find_map(|seed| {
-                compare(
-                    seed,
-                    &mut ScriptedProvider::memory_only(),
-                    &mut Planted::new(defect),
-                )
-                .err()
-            })
-            .unwrap_or_else(|| panic!("the lane's sequences do not see {defect:?}"));
-        let step = &difference.sequence.steps[difference.step.expect("a step differs")];
+fn the_lane_fails_on_a_change_of_each_member_of_an_answer() {
+    for (at, member) in MEMBERS.iter().enumerate() {
+        let defect = Defect::Alters(at);
+        let shows = |seed| {
+            let (mut scripted, mut planted) =
+                (ScriptedProvider::memory_only(), Planted::new(defect));
+            let difference = compare(seed, &mut scripted, &mut planted).err()?;
+            let step = &difference.sequence.steps[difference.step?];
+            Some(difference.what == member.3 && shows_at(defect, step))
+        };
         assert!(
-            difference.what == "the answers" && shows_at(defect, step),
-            "{defect:?}: {difference}"
+            (0..SEQUENCES).any(|seed| shows(seed) == Some(true)),
+            "no sequence of the lane fails with {} at a {} whose {} is {}",
+            member.3,
+            member.0,
+            member.1,
+            member.2
         );
     }
 }
@@ -893,8 +971,5 @@ fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
     let memory_only = ScriptedProvider::memory_only;
     let difference =
         run(0, sequence, &mut memory_only(), &mut memory_only()).expect_err("a put fails");
-    assert_eq!(
-        (difference.step, difference.what),
-        (Some(put + 1), "a provider's error")
-    );
+    assert_eq!((difference.step, difference.what), (Some(put + 1), ERROR));
 }
