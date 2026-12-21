@@ -196,6 +196,12 @@ impl ChainMemo {
                 history: Some(history),
                 ..State::default()
             };
+            // Each table is built at its final size, the one `FACT_BYTES_MAX`
+            // counts, so none is ever copied into a larger one beside it.
+            state.backs.held.reserve(2 * self.capacity);
+            state.backs.order.reserve(self.capacity);
+            state.aheads.held.reserve(2 * self.capacity);
+            state.aheads.order.reserve(self.capacity);
         }
         ProjectMemo {
             memo: self,
@@ -372,6 +378,13 @@ mod tests {
         store
             .preview(deadline, |preview| {
                 let facts = memo.of(&project, preview);
+                let sizes = || {
+                    let state = memo.state.lock().unwrap();
+                    let orders = [state.backs.order.capacity(), state.aheads.order.capacity()];
+                    let held = [state.backs.held.capacity(), state.aheads.held.capacity()];
+                    [held, orders].concat()
+                };
+                let built = sizes();
                 for index in 0..3 * MEMO_ENTRIES {
                     let id = format!("{index:0>width$}", width = MEMO_ID_BYTES);
                     let back = Back {
@@ -390,6 +403,7 @@ mod tests {
                         scopes: grown,
                     };
                     facts.learn_ahead(&id, ahead);
+                    assert!(sizes().iter().zip(&built).all(|(now, built)| now <= built));
                 }
                 Ok(())
             })
