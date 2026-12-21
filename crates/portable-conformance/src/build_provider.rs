@@ -55,8 +55,11 @@ const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
-/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line.
-const EXIT_PROBE: Duration = Duration::from_millis(500);
+/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the waits
+/// of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which are the host runtime
+/// client's `CLIENT_SHUTDOWN_TIMEOUT` of 5 s for the close of the gateway's client and the 100 ms its log's `finish`
+/// takes, and 900 ms for the steps between them and the exit.
+const EXIT_PROBE: Duration = Duration::from_secs(6);
 const MAX_UNKNOWN_RESENDS: usize = 8;
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
@@ -891,7 +894,9 @@ impl Gateway {
     /// gateway may end behind ([`Gateway::may_end`]), a line queued already fails the call at once, and the gateway
     /// seen ended within [`EXIT_PROBE`] is judged by [`Gateway::ended`] within `wait`; so is one whose output closed
     /// before the line was queued or whose input took no byte of it, within the rest of `wait` from the handoff.
-    /// Every other gateway gets the line and the whole of `wait` from its handoff to the writer to answer it.
+    /// Every other gateway gets the line and the whole of `wait` from its handoff to the writer to answer it. The probe
+    /// returns at the gateway's exit, so a gateway that ends at once costs the call nothing, and one that stays serving
+    /// behind such an answer costs its next call the whole of [`EXIT_PROBE`] before the line is sent.
     fn answer(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
         let may_end = std::mem::take(&mut self.may_end);
         if may_end {
