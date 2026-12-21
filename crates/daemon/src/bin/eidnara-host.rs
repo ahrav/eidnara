@@ -54,6 +54,8 @@ const REPROBE_INTERVAL: Duration = Duration::from_millis(100);
 /// Expiry after a proven handshake does not change the authentication verdict.
 /// The handshake settles the authentication verdict before close grace begins.
 const CLOSE_GRACE: Duration = Duration::from_millis(500);
+/// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
+const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
 /// The launcher anchors its own aggregate before it spawns this process and kills the process at that deadline.
@@ -300,6 +302,8 @@ enum Command {
     InputLockDigest,
     BuildProfile,
     Status,
+    /// The lifecycle observation alone, with no connection; the plugins' policy launches it and asks `host.status` itself.
+    Probe,
     Start {
         payload_dir: Option<PathBuf>,
         payload_manifest_digest: Option<String>,
@@ -730,7 +734,8 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
-        "status" | "probe" => Ok(Command::Status),
+        "status" => Ok(Command::Status),
+        "probe" => Ok(Command::Probe),
         "start" => Ok(Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -909,6 +914,28 @@ impl Runtime {
             }
         })
     }
+
+    /// Asks `host.status` once, connecting and authenticating as [`Self::shutdown`] does, and reads whether the
+    /// kernel's artifact store has latched; `None` where no usable reply came before `deadline`. A reply that lacks
+    /// the member reads as no latch. The query writes nothing.
+    fn kernel_latched(&self, publication: &Path, deadline: Instant) -> Option<bool> {
+        let path = publication.to_path_buf();
+        self.inner.block_on(async move {
+            let deadline = tokio::time::Instant::from_std(deadline);
+            let client = tokio::time::timeout_at(deadline, Client::connect(&path))
+                .await
+                .ok()?
+                .ok()?;
+            let status = tokio::time::timeout_at(deadline, client.host_status()).await;
+            let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
+            let metrics = status.ok()?.ok()?.metrics;
+            Some(
+                metrics["components"]["context"]["metrics"]["kernel"]
+                    ["artifact_ingestion_fail_closed"]
+                    == serde_json::Value::Bool(true),
+            )
+        })
+    }
 }
 
 /// The publication daemon version is unauthenticated: the daemon wrote it, but no handshake proved it.
@@ -995,6 +1022,46 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
         LifecycleState::Stopping => (false, "stopping"),
         LifecycleState::Wedged => (false, "wedged"),
     }
+}
+
+// -------------------------------------------------------------------------
+// status
+// -------------------------------------------------------------------------
+
+/// The latched artifact store's reason, failing: the store refuses every ingest until a restart.
+const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
+/// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
+const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
+
+/// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
+/// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
+/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing.
+fn cmd_status() -> DaemonResult {
+    let mut result = cmd_probe();
+    if !result.ok || result.state != "running" {
+        return result;
+    }
+    let (Ok(publication), Ok(runtime)) = (publication_path(), Runtime::new()) else {
+        return result;
+    };
+    let (id, status, reason) =
+        match runtime.kernel_latched(&publication, Instant::now() + STATUS_QUERY_BOUND) {
+            Some(false) => return result,
+            Some(true) => {
+                result.ok = false;
+                result.reason = KERNEL_INGESTION_FAIL_CLOSED;
+                result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
+                ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
+            }
+            None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
+        };
+    result.checks.push(Check {
+        id,
+        status,
+        reason,
+        remediation: remediation_for(reason),
+    });
+    result
 }
 
 // -------------------------------------------------------------------------
@@ -2323,7 +2390,8 @@ fn real_main() -> i32 {
             );
             0
         }
-        Command::Status => emit(cmd_probe()),
+        Command::Status => emit(cmd_status()),
+        Command::Probe => emit(cmd_probe()),
         Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -2700,7 +2768,7 @@ mod tests {
             })
         ));
         assert!(matches!(parse_args(&os(&["status"])), Ok(Command::Status)));
-        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Status)));
+        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Probe)));
         assert!(matches!(
             parse_args(&os(&["--version"])),
             Ok(Command::Version)

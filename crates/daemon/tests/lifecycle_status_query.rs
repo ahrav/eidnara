@@ -1,0 +1,328 @@
+//! `eidnara-host status` asks a running daemon's `host.status` once, and `probe` asks nothing.
+//!
+//! The daemon here is a test host: this binary, re-executed as a child, runs a `host-runtime` host at a private data
+//! root whose health carries one recorded kernel block of `tests/fixtures/kernel-health-blocks.json`. A host stopped
+//! by `SIGSTOP` holds its fences and its publication and answers nothing, which is a daemon that does not answer.
+#![cfg(target_os = "linux")]
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use host_runtime::{
+    BindOutcome, CancellationToken, HealthReport, HealthStatus, HostConfig, HostHandler, InitError,
+    ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget,
+};
+use serde_json::Value;
+
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+const CHILD_BLOCK: &str = "EIDNARA_STATUS_QUERY_HOST_BLOCK";
+const CHILD_ROOT: &str = "EIDNARA_STATUS_QUERY_HOST_ROOT";
+/// The bound `status` gives its query; a wait past it and one second more is a failure of the bound.
+const QUERY_BOUND: Duration = Duration::from_secs(2);
+/// How long the parent waits for the test host to publish and report its first health sample.
+const HOST_READY: Duration = Duration::from_secs(30);
+
+fn fixture_block(key: &str) -> Value {
+    let fixture: Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .expect("fixture parses");
+    let block = fixture[key].clone();
+    assert!(block.is_object(), "the fixture holds a block keyed {key}");
+    block
+}
+
+/// A host whose only work is to report one kernel block as the `context` component's health.
+struct BlockHost {
+    block: Value,
+}
+
+impl HostHandler for BlockHost {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        vec![ManifestSnapshot {
+            module_id: "context".to_owned(),
+            module_version: "0.1.0-test".to_owned(),
+            provides: vec![serde_json::json!({
+                "role": "tool_provider",
+                "tools": [{"name": "eidnara_reduce", "execution_mode": "pure", "schema": {"type": "object"}}],
+                "identity_scope": ["session", "project"],
+                "concurrency": "module_managed",
+                "emits_push": false,
+                "sub_supervises": false,
+            })],
+            control_ops: Vec::new(),
+        }]
+    }
+
+    async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        Ok(())
+    }
+
+    async fn bind(
+        &self,
+        _route: RouteHandle,
+        _target: RouteTarget,
+        _identity: RouteIdentity,
+    ) -> BindOutcome {
+        BindOutcome::Accept
+    }
+
+    async fn handle(&self, _ctx: RequestCtx) -> RequestOutcome {
+        RequestOutcome::error("unsupported", "the test host serves no route")
+    }
+
+    async fn route_gone(&self, _route: RouteHandle) {}
+
+    async fn health(&self) -> HealthReport {
+        HealthReport {
+            status: HealthStatus::Ok,
+            detail: None,
+            metrics: Some(serde_json::json!({"components": {"context": {
+                "status": "ok",
+                "metrics": {"storage_state": "ready", "kernel": self.block},
+            }}})),
+        }
+    }
+
+    async fn shutdown(&self) {}
+}
+
+/// Re-executed by [`TestHost::start`] with `--exact`; a direct run returns at once.
+#[test]
+fn status_query_test_host_reexecuted_by_the_parent() {
+    let Ok(key) = std::env::var(CHILD_BLOCK) else {
+        return;
+    };
+    let root = PathBuf::from(std::env::var_os(CHILD_ROOT).expect("child root"));
+    let handler = BlockHost {
+        block: fixture_block(&key),
+    };
+    let config = HostConfig {
+        data_dir: Some(root),
+        daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+        ..HostConfig::default()
+    };
+    tokio::runtime::Runtime::new()
+        .expect("runtime")
+        .block_on(host_runtime::run(handler, config, CancellationToken::new()))
+        .expect("the test host runs until it is killed");
+}
+
+/// A test host in a child process at its own data root; dropped, it is continued if stopped and killed.
+struct TestHost {
+    child: Child,
+    root: tempfile::TempDir,
+}
+
+impl TestHost {
+    /// Starts the host and waits until its `host.status` carries the block, so the commands below read a sampled host.
+    async fn start(key: &str) -> Self {
+        let root = tempfile::tempdir().expect("root");
+        let child = Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "status_query_test_host_reexecuted_by_the_parent",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD_BLOCK, key)
+            .env(CHILD_ROOT, root.path())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("test host spawns");
+        let mut host = TestHost { child, root };
+        let publication = host_runtime::runtime_dir_path(Some(host.root.path()))
+            .expect("runtime dir")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let started = Instant::now();
+        loop {
+            if let Ok(client) = host_runtime::Client::connect(&publication).await {
+                let status = client.host_status().await;
+                let _ = client.close().await;
+                if status.is_ok_and(|status| {
+                    status.metrics["components"]["context"]["metrics"]["kernel"]
+                        == fixture_block(key)
+                }) {
+                    return host;
+                }
+            }
+            assert!(
+                host.child.try_wait().expect("child state").is_none(),
+                "the test host exited before it reported its block"
+            );
+            assert!(
+                started.elapsed() < HOST_READY,
+                "the test host never reported its block"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    fn signal(&self, signal: rustix::process::Signal) {
+        let pid = rustix::process::Pid::from_raw(i32::try_from(self.child.id()).expect("pid"))
+            .expect("nonzero pid");
+        rustix::process::kill_process(pid, signal).expect("signal reaches the test host");
+    }
+
+    /// Runs one command of the shipped binary against this host's data root: its exit code, its one JSON line, and
+    /// how long it took.
+    fn run(&self, command: &str) -> (i32, Value, Duration) {
+        run_at(self.root.path(), command)
+    }
+}
+
+impl Drop for TestHost {
+    fn drop(&mut self) {
+        self.signal(rustix::process::Signal::CONT);
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn run_at(root: &Path, command: &str) -> (i32, Value, Duration) {
+    let started = Instant::now();
+    let output = Command::new(BIN)
+        .arg(command)
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host runs");
+    let elapsed = started.elapsed();
+    let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+    let mut lines = stdout.lines();
+    let value = serde_json::from_str(lines.next().expect("one JSON line")).expect("JSON result");
+    assert_eq!(lines.next(), None, "exactly one stdout line");
+    (output.status.code().expect("exit code"), value, elapsed)
+}
+
+fn check<'a>(result: &'a Value, id: &str) -> Option<&'a Value> {
+    result["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .find(|check| check["id"] == id)
+}
+
+/// The two lifecycle checks every result carries; any further check is one this change added.
+fn check_ids(result: &Value) -> Vec<&str> {
+    result["checks"]
+        .as_array()
+        .expect("checks")
+        .iter()
+        .map(|check| check["id"].as_str().expect("check id"))
+        .collect()
+}
+
+/// L1: a daemon whose `host.status` carries the latch fails `status` with the latch's reason and the remedy of a
+/// restart, in the result and in the check `readiness.kernel`, while the daemon stays `running`. `probe` against the
+/// same daemon reads healthy, since it asks nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_fails_on_a_latched_artifact_store_with_the_remedy_of_a_restart() {
+    let host = TestHost::start("kernel_ingestion_fail_closed").await;
+    let (code, result, _) = host.run("status");
+    assert_eq!(code, 1, "{result}");
+    assert_eq!(result["command"], "status");
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["state"], "running");
+    assert_eq!(result["reason"], "kernel_ingestion_fail_closed");
+    assert_eq!(result["remediation"], "run_daemon_restart");
+    assert_eq!(
+        check(&result, "readiness.kernel"),
+        Some(&serde_json::json!({
+            "id": "readiness.kernel",
+            "status": "fail",
+            "reason": "kernel_ingestion_fail_closed",
+            "remediation": "run_daemon_restart",
+        }))
+    );
+    assert_eq!(
+        check_ids(&result),
+        [
+            "lifecycle.fences",
+            "lifecycle.publication",
+            "readiness.kernel"
+        ]
+    );
+
+    let (code, probed, _) = host.run("probe");
+    assert_eq!((code, &probed["reason"]), (0, &Value::from("healthy")));
+    assert_eq!(
+        check_ids(&probed),
+        ["lifecycle.fences", "lifecycle.publication"]
+    );
+}
+
+/// I1: an answer with no latch adds no check, so `status` prints what `probe` prints, byte for byte, for a healthy
+/// daemon and for each recorded block whose readiness reason is a warning of another kind.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_of_a_daemon_with_no_latch_prints_what_probe_prints() {
+    for key in [
+        "healthy",
+        "kernel_lagging",
+        "kernel_capacity_warn_artifact",
+        "no_required_consumer",
+    ] {
+        let host = TestHost::start(key).await;
+        let (status_code, status, _) = host.run("status");
+        let (probe_code, probed, _) = host.run("probe");
+        assert_eq!((status_code, probe_code), (0, 0), "{key}: {status}");
+        assert_eq!(status, probed, "{key}");
+        assert_eq!(status["reason"], "healthy", "{key}");
+        assert_eq!(
+            check_ids(&status),
+            ["lifecycle.fences", "lifecycle.publication"],
+            "{key}"
+        );
+    }
+}
+
+/// L3: a daemon stopped by a signal holds its publication and answers nothing; `status` reports the query
+/// unobserved inside its bound and one second, with a warning that leaves the verdict healthy, and `probe`, which
+/// opens no connection, answers at once with no such check.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
+    let host = TestHost::start("kernel_ingestion_fail_closed").await;
+    host.signal(rustix::process::Signal::STOP);
+
+    let (code, result, elapsed) = host.run("status");
+    assert!(
+        elapsed < QUERY_BOUND + Duration::from_secs(1),
+        "{elapsed:?}"
+    );
+    assert_eq!(code, 0, "{result}");
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["state"], "running");
+    assert_eq!(result["reason"], "healthy");
+    assert_eq!(result["remediation"], Value::Null);
+    assert_eq!(
+        check(&result, "readiness.transport"),
+        Some(&serde_json::json!({
+            "id": "readiness.transport",
+            "status": "warn",
+            "reason": "host_status_unobserved",
+            "remediation": "inspect_daemon_process",
+        }))
+    );
+    assert_eq!(
+        check_ids(&result),
+        [
+            "lifecycle.fences",
+            "lifecycle.publication",
+            "readiness.transport"
+        ]
+    );
+
+    let (code, probed, elapsed) = host.run("probe");
+    assert!(
+        elapsed < QUERY_BOUND,
+        "probe waited on the stopped daemon: {elapsed:?}"
+    );
+    assert_eq!((code, &probed["reason"]), (0, &Value::from("healthy")));
+    assert_eq!(
+        check_ids(&probed),
+        ["lifecycle.fences", "lifecycle.publication"]
+    );
+}
