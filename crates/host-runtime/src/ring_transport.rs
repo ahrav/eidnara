@@ -853,8 +853,9 @@ async fn run_endpoint(
             );
             return;
         }
-        // Sustained inbound traffic keeps the loop from the park below, so the stall rule is read
-        // here on each pass as well.
+        // The one place this loop retires under the stall rule, behind the pump above: the park's
+        // stall wake returns here, and sustained inbound traffic, which keeps the loop from the
+        // park, is read here on each pass.
         if held
             .as_ref()
             .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
@@ -1038,12 +1039,9 @@ async fn run_endpoint(
                     );
                     return;
                 }
-                () = held_beside_waiters(held.as_mut(), holding) => {
-                    // The peer holds frames unread past the stall bound while an answer of another
-                    // connection waits on the egress budget those frames hold.
-                    fail(&mut inbound, &mut queue, &root, ReadClose::Corrupt(HELD_EGRESS));
-                    return;
-                }
+                // The stall wake retires nothing itself: the loop's next pass pumps what the
+                // peer returned since this park was armed and reads the rule on what is left.
+                () = held_beside_waiters(held.as_mut(), holding) => None,
                 () = root.cancelled() => return,
             }
         };
@@ -1235,7 +1233,17 @@ async fn receive_one_held(
                 return Err(ReadClose::Corrupt("shared-memory publish failed"));
             }
             () = held_beside_waiters(held.as_mut(), holding) => {
-                return Err(ReadClose::Corrupt(HELD_EGRESS));
+                // As at the endpoint's park: a pump first, so a block the peer returned since
+                // the wait was armed publishes its frame before the rule is read.
+                if publisher.pump(&rings.first).is_err() {
+                    return Err(ReadClose::Corrupt("shared-memory publish failed"));
+                }
+                if held
+                    .as_ref()
+                    .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
+                {
+                    return Err(ReadClose::Corrupt(HELD_EGRESS));
+                }
             }
         }
     };
