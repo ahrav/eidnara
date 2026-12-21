@@ -17,7 +17,7 @@
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -45,6 +45,21 @@ impl Drop for Gateway {
 /// The request id of line `number`: 107 bytes, so that each log line holds about 185.
 fn request_id(number: usize) -> String {
     format!("r-{number:04}-{}", "x".repeat(100))
+}
+
+/// The answer lines of `output`, read by a thread of their own, so that a test waits for each with a bound: a
+/// gateway that stops answering leaves a read of its output blocked.
+fn answers(output: ChildStdout) -> mpsc::Receiver<String> {
+    let (sender, answers) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            let Ok(line) = line else { break };
+            if sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    answers
 }
 
 /// Every line gets its answer, and the process exits 0 at the end of its input, while standard error is a pipe
@@ -80,15 +95,7 @@ fn every_line_is_answered_and_the_process_exits_while_nobody_reads_its_log() {
             }
         }
     });
-    let (sender, answers) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in BufReader::new(output).lines() {
-            let Ok(line) = line else { break };
-            if sender.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let answers = answers(output);
 
     for number in 0..LINES {
         let line = answers.recv_timeout(WAIT).unwrap_or_else(|_| {
@@ -176,7 +183,8 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
 /// `log_lines_dropped` line with their count is queued ahead of the next line. Where the count takes the last free
 /// slot, that line is dropped too and counted in turn, and a second count stands ahead of a later line. Read in order,
 /// each `answered` line names the next request id once the counts before it are added, and `input_ended` ends the
-/// log.
+/// log. Each answer is awaited with a bound, so a gateway whose log write waits for the reader fails the test and
+/// does not hold it.
 #[test]
 fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let (unread, read) = (LINES, 2_048);
@@ -191,15 +199,16 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         .spawn()
         .expect("eidnara-host gateway starts");
     let mut input = child.stdin.take().expect("standard input");
-    let mut output = BufReader::new(child.stdout.take().expect("standard output"));
+    let answers = answers(child.stdout.take().expect("standard output"));
     let log = child.stderr.take().expect("standard error");
     let mut gateway = Gateway(child);
     let mut exchange = |number: usize| {
         let line = json!({"read": {"request_id": request_id(number), "handle": "h",
             "source": "memory", "key": "k", "revision": 1, "deadline_ms": 1000}});
         writeln!(input, "{line}").expect("a request line");
-        let mut answer = String::new();
-        output.read_line(&mut answer).expect("an answer line");
+        let answer = answers.recv_timeout(WAIT).unwrap_or_else(|_| {
+            panic!("line {number} had no answer within {WAIT:?}; the log has no reader before line {unread}")
+        });
         let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
         assert_eq!(answer["request_id"], request_id(number));
     };
