@@ -222,7 +222,7 @@ fn note(log: &mut impl Write, note: &Note<'_>) {
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::io::{BufReader, Read};
+    use std::io::{self, BufReader, Read, Write};
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
@@ -247,7 +247,8 @@ mod tests {
     }
 
     /// The contract's bound counts the line feed: 16,777,215 bytes and a line feed fit, one byte more does not, and
-    /// the line after either is read whole. A last line with no line feed is read at the end of the input.
+    /// the line after either is read whole. A last line with no line feed is read at the end of the input, and it is
+    /// held to the same bound: 16,777,215 bytes fit, 16,777,216 do not.
     #[test]
     fn a_line_is_within_the_bound_up_to_16_mib_with_its_line_feed() {
         let mut input = vec![b'a'; 16_777_215];
@@ -260,6 +261,9 @@ mod tests {
         );
         assert_eq!(lines(b"".as_slice()).0, []);
         assert_eq!(lines(b"\n\n".as_slice()).0, [(0, true), (0, true)]);
+        let unterminated = vec![b'c'; 16_777_216];
+        assert_eq!(lines(&unterminated[1..]).0, [(16_777_215, true)]);
+        assert_eq!(lines(unterminated.as_slice()).0, [(0, false)]);
     }
 
     /// A line three times the bound is discarded while the buffer the reader is given holds no more than the bound's
@@ -310,20 +314,13 @@ mod tests {
         }
         input.extend_from_slice(format!("{find}\n{read}").as_bytes());
 
-        let mut gateway = Gateway::new(GatewayConfig::new("/nonexistent/connection.json"));
+        let mut gateway = unbound();
         let (mut output, mut log) = (Vec::new(), Vec::new());
         let served = ready(serve(&mut gateway, input.as_slice(), &mut output, &mut log));
         assert_eq!(served.unwrap(), Served::Ended);
 
-        // One line feed ends the output; every piece before it is one answer, so an empty piece fails to parse.
-        let answers: Vec<Value> = output
-            .strip_suffix(b"\n")
-            .expect("the output ends with a line feed")
-            .split(|&byte| byte == b'\n')
-            .map(|line| serde_json::from_slice(line).unwrap())
-            .collect();
         assert_eq!(
-            answers,
+            values(&output),
             [
                 json!({"refusal": "malformed_request"}),
                 json!({"refusal": "malformed_request"}),
@@ -337,36 +334,190 @@ mod tests {
             ]
         );
 
-        let log = String::from_utf8(log).unwrap();
-        let notes: Vec<Value> = log
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        let words: Vec<(&str, Option<&str>, Option<&str>)> = notes
-            .iter()
-            .map(|note| {
-                (
-                    note["event"].as_str().unwrap(),
-                    note["request_id"].as_str(),
-                    note["outcome"].as_str(),
-                )
-            })
-            .collect();
+        let log_values = values(&log);
+        assert!(
+            log_values[..6]
+                .iter()
+                .all(|note| note["duration_us"].is_u64())
+        );
+        // ID4: an `answered` line holds the four members the documentation names, and no other.
         assert_eq!(
-            words,
+            notes(&log),
             [
-                ("answered", None, Some("malformed_request")),
-                ("answered", None, Some("malformed_request")),
-                ("answered", None, Some("malformed_request")),
-                ("answered", Some("f-1"), Some("malformed_request")),
-                ("answered", Some("f-1"), Some("denied")),
-                ("answered", Some(escaped), Some("denied")),
-                ("input_ended", None, None),
+                answered(None, "malformed_request"),
+                answered(None, "malformed_request"),
+                answered(None, "malformed_request"),
+                answered(Some("f-1"), "malformed_request"),
+                answered(Some("f-1"), "denied"),
+                answered(Some(escaped), "denied"),
+                json!({"event": "input_ended"}),
             ]
         );
-        assert!(notes[..6].iter().all(|note| note["duration_us"].is_u64()));
+        let log = String::from_utf8(log).unwrap();
         for secret in ["h-secret", "q-secret", "k-secret", "w-secret", "r-over"] {
             assert!(!log.contains(secret), "the log holds {secret}");
         }
+    }
+
+    /// The JSON values of the lines of `bytes`, each ended by a line feed, so an empty line fails to parse.
+    fn values(bytes: &[u8]) -> Vec<Value> {
+        let lines = (bytes.strip_suffix(b"\n")).expect("the last line has a line feed");
+        lines
+            .split(|&byte| byte == b'\n')
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect()
+    }
+
+    /// The lines of `log` with their durations taken out.
+    fn notes(log: &[u8]) -> Vec<Value> {
+        let mut notes = values(log);
+        for note in &mut notes {
+            note.as_object_mut().unwrap().remove("duration_us");
+        }
+        notes
+    }
+
+    /// A Read before any Bind, which the gateway answers `denied` from its own state.
+    fn unbound_read(request_id: &str) -> String {
+        let read = json!({"read": {"request_id": request_id, "handle": "h", "source": "memory", "key": "k",
+            "revision": 1, "deadline_ms": 100}});
+        format!("{read}\n")
+    }
+
+    fn denied(request_id: &str) -> Value {
+        json!({"request_id": request_id, "outcome": "denied"})
+    }
+
+    fn answered(request_id: Option<&str>, outcome: &str) -> Value {
+        let mut note = json!({"event": "answered", "outcome": outcome});
+        if let Some(request_id) = request_id {
+            note["request_id"] = json!(request_id);
+        }
+        note
+    }
+
+    fn unbound() -> Gateway {
+        Gateway::new(GatewayConfig::new("/nonexistent/connection.json"))
+    }
+
+    /// A log, an output, or an input, whose every write and read fails.
+    struct Failing;
+
+    impl Write for Failing {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("the writer is gone"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::other("the writer is gone"))
+        }
+    }
+
+    impl Read for Failing {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("the input is gone"))
+        }
+    }
+
+    /// A log whose every write fails costs no answer: each line is answered and `serve` returns at the end of its
+    /// input. A `serve` that ended on the failed write of a log line would answer the first line alone.
+    #[test]
+    fn a_log_whose_every_write_fails_leaves_every_answer() {
+        let input = unbound_read("r-1") + &unbound_read("r-2");
+        let (mut gateway, mut output) = (unbound(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, Failing));
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(values(&output), [denied("r-1"), denied("r-2")]);
+    }
+
+    /// An output whose write fails ends `serve` with that error and logs nothing: an `answered` line stands behind
+    /// the write of its answer, and no `input_ended` follows. A `serve` that logged an answer ahead of its write
+    /// would log one that no reader received.
+    #[test]
+    fn an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged() {
+        let input = unbound_read("r-1") + &unbound_read("r-2");
+        let (mut gateway, mut log) = (unbound(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), Failing, &mut log));
+        let error = served.expect_err("the output's failure ended serve");
+        assert_eq!(error.to_string(), "the writer is gone");
+        assert_eq!(String::from_utf8(log).unwrap(), "");
+    }
+
+    /// An input that fails behind an answered line ends `serve` with that error, the answer written and logged and
+    /// no `input_ended` logged. A `serve` that took the failure for the input's end would return `Ended`.
+    #[test]
+    fn an_input_that_fails_behind_an_answered_line_ends_serve_with_its_error() {
+        let line = unbound_read("r-1");
+        let input = BufReader::new(line.as_bytes().chain(Failing));
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input, &mut output, &mut log));
+        let error = served.expect_err("the input's failure ended serve");
+        assert_eq!(error.to_string(), "the input is gone");
+        assert_eq!(values(&output), [denied("r-1")]);
+        assert_eq!(notes(&log), [answered(Some("r-1"), "denied")]);
+    }
+
+    /// The log names each answer by its own word: a refused Bind by its refusal, not `bound`; a refused Find by its
+    /// refusal, not `denied`; and a Find of another source alone, whose answer holds no report of `memory`, `denied`.
+    #[test]
+    fn a_refused_bind_a_refused_find_and_a_find_of_another_source_are_logged_by_their_words() {
+        let bind = json!({"bind": {"request_id": "b-1", "versions": [99], "workspace": "ws",
+            "principal": "p-1", "host_session": "s-1", "sources": ["memory"], "operations": ["find"]}});
+        let find = |request_id: &str, sources: Value| {
+            json!({"find": {"request_id": request_id, "handle": "h", "query": "q", "sources": sources,
+                "limit": 4, "deadline_ms": 100}})
+        };
+        let mut refused = find("f-1", json!(["memory"]));
+        refused["find"]["candidates"] = json!([]);
+        let other = find("f-2", json!(["other"]));
+        let input = format!("{bind}\n{refused}\n{other}\n");
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_bytes(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(
+            values(&output),
+            [
+                json!({"request_id": "b-1", "refusal": "unsupported_version", "versions": [1]}),
+                json!({"request_id": "f-1", "refusal": "malformed_request"}),
+                json!({"request_id": "f-2", "results": [], "sources": [{"source": "other", "outcome": "denied"}]}),
+            ]
+        );
+        assert_eq!(
+            notes(&log),
+            [
+                answered(Some("b-1"), "unsupported_version"),
+                answered(Some("f-1"), "malformed_request"),
+                answered(Some("f-2"), "denied"),
+                json!({"event": "input_ended"}),
+            ]
+        );
+    }
+
+    /// PC3: a line that is not UTF-8 is refused with `malformed_request` and no request id, also where the rest of it
+    /// is a Read that names its id, and the line behind it is served. A `serve` that read its lines as strings would
+    /// end at that line with an error.
+    #[test]
+    fn a_line_that_is_not_utf8_is_refused_with_no_request_id_and_the_next_is_served() {
+        let mut input =
+            br#"{"read":{"request_id":"r-0","handle":"h","source":"memory","key":"k"#.to_vec();
+        input.push(0xff);
+        input.extend_from_slice(br#"","revision":1,"deadline_ms":100}}"#);
+        input.push(b'\n');
+        input.extend_from_slice(unbound_read("r-1").as_bytes());
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve(&mut gateway, input.as_slice(), &mut output, &mut log));
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(
+            values(&output),
+            [json!({"refusal": "malformed_request"}), denied("r-1")]
+        );
+        assert_eq!(
+            notes(&log),
+            [
+                answered(None, "malformed_request"),
+                answered(Some("r-1"), "denied"),
+                json!({"event": "input_ended"}),
+            ]
+        );
     }
 }

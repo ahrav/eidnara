@@ -49,6 +49,9 @@ const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 const MAX_OUTPUT_BYTES: u64 = 1 << 20;
 const SEED_REFUSED: &str = "seeding refused with ";
 const SEED_UNKNOWN: &str = "seeding outcome unknown (";
+/// The seeding mode prints a withheld reason or code as `reason_withheld` or `unavailable: reason_withheld`, so one
+/// withheld word can stand for different reasons or codes across sends.
+const SEED_WITHHELD: &str = "reason_withheld";
 /// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
 const COMMAND_WAIT: Duration = Duration::from_secs(90);
 const READY_WAIT: Duration = Duration::from_secs(60);
@@ -432,7 +435,8 @@ impl BuildProvider {
 
     /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
     /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
-    /// arguments, and fails at the same word twice in a row or past [`MAX_UNKNOWN_RESENDS`] resends.
+    /// arguments, and fails past [`MAX_UNKNOWN_RESENDS`] resends or when two consecutive sends print the same kept
+    /// word. [`SEED_WITHHELD`], alone or behind `unavailable: `, resets repeat detection.
     fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
         let stated = (self.store.workspaces.get(workspace))
             .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
@@ -468,7 +472,9 @@ impl BuildProvider {
                 Some((word, _))
                     if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
                 {
-                    unknown = Some(word.to_owned());
+                    let withheld =
+                        word.strip_prefix("unavailable: ").unwrap_or(word) == SEED_WITHHELD;
+                    unknown = (!withheld).then(|| word.to_owned());
                     unknown_sends += 1;
                 }
                 _ => return Err(failed("the seeding mode failed", said)),

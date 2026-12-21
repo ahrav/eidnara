@@ -2120,6 +2120,40 @@ fn wall_ms() -> u64 {
     u64::try_from(now.as_millis()).unwrap()
 }
 
+/// A line's duration starts at its receipt: the scripted clock passes five seconds while `serve` waits for the
+/// second of two Read lines, and that line's `duration_us` is the 250 ms of its own lookup, as the first line's is
+/// the 100 ms of its own. A `serve` that started the duration ahead of its wait for the line would log 5,250,000.
+#[tokio::test]
+async fn serve_times_each_line_from_its_receipt() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![chain(100, None), chain(250, None)]);
+    let line = |request_id: &str| {
+        let mut read = read_request(&handle, "m-1", 1, 1000);
+        read.request_id = request_id.to_owned();
+        serde_json::to_string(&Request::Read(read)).unwrap() + "\n"
+    };
+    let (first, second) = (line("r-1"), line("r-2"));
+    let clock = fixture.double.clock.clone();
+    let waited = Before(
+        Some(move || clock.pass(Duration::from_secs(5))),
+        second.as_bytes(),
+    );
+    let input = std::io::BufReader::new(std::io::Read::chain(first.as_bytes(), waited));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let durations: Vec<Value> = String::from_utf8(log)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["duration_us"].clone())
+        .collect();
+    assert_eq!(durations, [json!(100_000), json!(250_000), Value::Null]);
+    assert_eq!(fixture.calls().len(), 2);
+}
+
 /// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
 /// expired. Of two equal Find lines, the first finds a rejected approach that expires in an hour. The second line's
 /// page holds one that expires behind the first line's receipt and ahead of the second's, since the reader scripts
@@ -2907,7 +2941,8 @@ async fn a_read_that_cannot_answer_is_unavailable() {
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
 /// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
 /// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
-/// `unavailable`, whatever revision the request names, and sends no further call. A
+/// `unavailable`, whatever key of the head or revision the request names, also for a head that moved behind the first
+/// lookup, and sends no further call; a head with that mark that the contract does not serve is `missing`. A
 /// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
 /// head it leaves its result out.
 #[tokio::test]
@@ -2967,16 +3002,38 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
             "{caution:?}"
         );
     }
-    for revision in [7, 6] {
+    for (key, revision) in [("k", 7), ("k", 6), ("alias", 7), ("alias", 6)] {
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
             head_rows(vec![head("h-1", 7)]),
         ]);
         let read = fixture
-            .read(&read_request(&handle, "k", revision, 1000))
+            .read(&read_request(&handle, key, revision, 1000))
             .await;
-        assert_eq!(read["outcome"], "unavailable", "{read}");
+        assert_eq!(read, word("unavailable"), "{key} at {revision}");
     }
+    // A head that moved behind the first lookup is held to the same check under the lookup that resolved it.
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", 7, true)),
+        head_rows(vec![]),
+        with_caution(chain(0, chain_to("h-2", "k", 7, true)), 0, None),
+        head_rows(vec![head("h-2", 7)]),
+    ]);
+    let moved = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(moved, word("unavailable"), "a moved head");
+    // A head with the labeled mark that the contract does not serve, its source kind past its bound, is `missing`.
+    let mut unserved = head("h-1", 7);
+    unserved["object"]["source_kind"] = json!("x".repeat(MAX_SOURCE_KIND_BYTES + 1));
+    fixture.script(vec![
+        with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+        head_rows(vec![unserved]),
+    ]);
+    let not_served = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(
+        not_served,
+        word("missing"),
+        "a labeled row the contract does not serve"
+    );
     fixture.calls();
 
     // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head
