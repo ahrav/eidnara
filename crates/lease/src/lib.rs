@@ -1872,7 +1872,7 @@ mod tests {
         drop(g2);
     }
 
-    // Unix-only: the child uses fcntl.flock. On Windows, the same-process tests
+    // Unix-only: the child takes a `flock`. On Windows, the same-process tests
     // exercise the real LockFileEx shared/exclusive semantics, because
     // LockFileEx locks are per-handle (two handles in one process behave like
     // two processes for contention purposes).
@@ -1884,6 +1884,28 @@ mod tests {
         // flock/LockFileEx semantics are per-open-file-description, so the
         // same-process tests above could in principle pass with per-fd
         // semantics that differ across processes; this pins the real contract.
+        //
+        // The child is this test binary running only this test. It holds a
+        // SHARED lock on the lease file, taken on the bare file and not
+        // through the store, until the parent closes its stdin. Blocking on
+        // stdin instead of a fixed sleep removes the scheduler-timing
+        // dependency (a stalled parent cannot outlive the child's hold). The
+        // test harness owns the child's stdout, so readiness goes to stderr.
+        const HOLDER_LOCK_PATH: &str = "LEASE_SHARED_HOLDER_LOCK_PATH";
+        if let Some(lock_path) = std::env::var_os(HOLDER_LOCK_PATH) {
+            use std::os::fd::AsRawFd;
+            // A plain `flock`, independent of the standard-library lock the store takes.
+            let file = File::open(lock_path).expect("open the lease file");
+            // SAFETY: `flock` takes a descriptor this branch owns and no pointer.
+            let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
+            assert_eq!(locked, 0, "{}", std::io::Error::last_os_error());
+            eprintln!("held");
+            std::io::stdin()
+                .read_line(&mut String::new())
+                .expect("wait for the parent");
+            return;
+        }
+
         let (store, dir) = tmp_store();
         let k = key("xproc");
 
@@ -1897,28 +1919,26 @@ mod tests {
             entry.path()
         };
 
-        // The child holds a SHARED flock on the lease file until the parent
-        // closes its stdin. `flock(1)` from util-linux is absent on macOS, so a
-        // tiny python child does it — python is available on every dev/CI
-        // platform we run. Blocking on stdin instead of a fixed sleep removes
-        // the scheduler-timing dependency (a stalled parent cannot outlive the
-        // child's hold).
-        let mut child = std::process::Command::new("python3")
-            .arg("-c")
-            .arg(format!(
-                "import fcntl,sys\nf=open({lock_path:?},'r+')\nfcntl.flock(f,fcntl.LOCK_SH)\nprint('held',flush=True)\nsys.stdin.readline()",
-            ))
+        let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "tests::shared_lease_across_processes_blocks_exclusive",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(HOLDER_LOCK_PATH, &lock_path)
             .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("spawn shared-holder child");
 
         // Wait until the child confirms it holds the shared lock.
         {
             use std::io::BufRead;
-            let stdout = child.stdout.take().expect("child stdout");
+            let stderr = child.stderr.take().expect("child stderr");
             let mut line = String::new();
-            std::io::BufReader::new(stdout)
+            std::io::BufReader::new(stderr)
                 .read_line(&mut line)
                 .expect("child readiness line");
             assert_eq!(line.trim(), "held");
@@ -1939,7 +1959,7 @@ mod tests {
 
         // Closing stdin unblocks the child, which exits and drops its shared lock.
         drop(child.stdin.take());
-        child.wait().expect("child exit");
+        assert!(child.wait().expect("child exit").success());
         let g = store.acquire(&k).expect("exclusive after child released");
         drop(g);
     }

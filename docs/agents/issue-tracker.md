@@ -24,8 +24,7 @@ Every created body ends with:
 
 `Work item: <spec-or-ticket-slug>-<UUIDv4>`
 
-Generate one UUID per item with `uuidgen` or
-`python3 -c 'import uuid; print(uuid.uuid4())'`. Show every marker in the
+Generate one UUID per item with `uuidgen`. Show every marker in the
 mutation preview. Before approval, search for each marker and require zero
 hits. Never reuse a marker across items or approval rounds.
 

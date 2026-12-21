@@ -10,8 +10,8 @@ mechanism to remain unchallenged. K4 requires byte pressure separately from K3.
 
 ## Evidence trail
 
-- [read.rs:26-30][caps] separates the 8192-row bound from the 8 MiB byte budget.
-- [read.rs:466-526][cutoff] selects rows first and then limits cumulative stored
+- [read.rs:27-31][caps] separates the 8192-row bound from the 8 MiB byte budget.
+- [read.rs:528-580][cutoff] selects rows first and then limits cumulative stored
   decision payload bytes. Domain/kind and scope exclusion precede both caps.
   Since #1210 the canonical-memory delivery walk applies the same two caps to
   each reader in `read_other_sessions`
@@ -61,7 +61,7 @@ Existing checks remain unaudited; no pressure fixture or campaign runs here.
   pending. Byte pressure cannot substitute for K3's separate row witness.
 
 [scope]: ../catalog.md#scope-and-provenance
-[caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L26-L30
-[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L466-L526
+[caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L27-L31
+[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L528-L580
 [sizes]: ../../../../crates/kernel/src/slice/read.rs#L140-L158
 [test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2112-L2152

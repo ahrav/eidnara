@@ -98,6 +98,8 @@ decoding is a quiet compatibility boundary, not a proven safe omission.
 | [`live_work_after_both_close_windows_defers_route_gone_until_it_stops`][t-fatal-work] | Paused time and an observed dispatch abort establish both close windows; a retained completion token keeps the route closing with the fatal latch clear, and releasing it yields one `cancelled` terminal, an empty pending map, and a released channel. | unaudited |
 | [`post_abort_completion_settles_once_without_wall_clock_sleeps`][t-late-work] | An abort-drop signal precedes token release; fallback emits exactly one cancelled terminal. | unaudited |
 | [`a_blocking_work_panic_settles_as_one_internal_error`][t-panic-work] | A panic inside `run_blocking` settles as one `internal_error` terminal and releases the held charge once. | unaudited |
+| [`cancelled_while_it_waits`][k-read-cancel] | With every pooled kernel reader held, a `kernel.read` (a page, a page at the tip, a read by ids, one at the tip, a gated read) and a `kernel.chain` are each cancelled in their wait for a reader; each ends within a second, and its one terminal, an error, is published after its work has let go of the store. With the readers free, `cancelled_at_a_recovery_lock` in the same file cancels a `kernel.read` with no `as_of` (a page, a read by ids, a gated read) while its tip statement waits at a WAL recovery lock; each ends the same way. | unaudited |
+| [`each_read_route_runs_its_work_as_one_unit_of_its_request`][k-read-unit] | A page, a read by ids, a lookup and a gated read each submit one unit to their request's runner; a served gated read runs its gate and its page as that one unit. | unaudited |
 | [`blocking_work_panic_payload_is_redacted_from_process_stderr`][t-stderr-work] | A child process panicking inside `run_blocking` writes the fixed diagnostic and not the payload to stderr. | unaudited |
 | [Physical-work shutdown ownership][t-host-work] | Held blocking work prevents handler shutdown/drop and successor admission after fatal close; release permits deferred cleanup. | unaudited |
 | [Secondary-runtime shutdown][t-secondary-work] | Stopping the submitting runtime drops the observer, but request and route tokens remain held until physical work is released. | unaudited |
@@ -166,8 +168,9 @@ The ingress observer captures the semaphore, not the request charge, and exposes
 no mutation. This closes the former ingress visibility gap; shared-memory
 status equality remains a separate regression observation. No allocator-RSS
 bound, power-loss test, full-cap paged/slow-disk duration measurement, or
-exhaustive pending-result cancellation matrix is supplied. Kernel-route blocking
-work remains outside the request ledger and redaction guard.
+exhaustive pending-result cancellation matrix is supplied. Work submitted through
+`kernel_routes::blocking` remains outside the request ledger and redaction guard;
+`kernel.read` and `kernel.chain` run their store work inside both.
 
 Source ordering places the first permit acquisition before snapshot `begin` on
 both unit-backed lanes, so an aborted semaphore waiter cannot invalidate Ready.
@@ -271,6 +274,8 @@ that every duration, fault, or recovery path has been tested.
 [u-host-cancel]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L427
 [u-panic]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L465
 [u-child]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L496
+[k-read-cancel]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L108
+[k-read-unit]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L217
 [u-failure]: ../../../crates/daemon/src/transform_unit/tests.rs#L917
 [u-meter]: ../../../crates/daemon/src/metered_decode.rs#L1488
 [u-meter-spent]: ../../../crates/daemon/src/metered_decode.rs#L1531
@@ -458,7 +463,7 @@ Production guards go to
 above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
-[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L383-L550
+[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L479-L610
 [injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1669
 [revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1741
 [dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1977
@@ -516,7 +521,7 @@ that no related check exists anywhere in the repository.
 [identity-test]: ../../../crates/memory-store/src/lib.rs#L16042
 [json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
 [trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
-[served-columns]: ../../../crates/kernel/src/admission.rs#L4407
+[served-columns]: ../../../crates/kernel/src/admission.rs#L4487
 [cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1366
 [project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1803
 [historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1875

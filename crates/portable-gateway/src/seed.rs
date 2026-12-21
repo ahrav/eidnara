@@ -149,7 +149,8 @@ impl fmt::Display for SeedError {
 /// The commit carries the memory tool's producer and domain, the statement's source kind and lineage, its
 /// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root, the
 /// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
-/// is kept in the store of the project the daemon admitted, and the repeat reaches that store under the same root
+/// is kept in the daemon's one store under the scope of the project the daemon admitted, and the repeat reaches that
+/// scope under the same root
 /// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
 /// first write. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
 /// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
@@ -186,7 +187,7 @@ async fn seed_on(
     config: &GatewayConfig,
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
-    open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
     if let SeedStatement::Correct { predecessor, .. } = statement
         && predecessor.revision >= MAX_REVISION
@@ -345,9 +346,10 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
 /// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
-/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. A fresh commit
-/// (`replayed` false) holds a token that names `object_id`, the statement's memory, which the daemon lists for
-/// every write it makes. One that folded the
+/// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
+/// `object_id`, the statement's memory, whether the receipt is a fresh commit's or a replay's: the daemon lists it
+/// for every write it makes and again in the replay of that write, so a receipt whose tokens name another memory,
+/// or none, is not this statement's write. One that folded the
 /// predecessor into a live decision (`merged` a filled array, or a member that is no array) kept that decision's
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
@@ -368,12 +370,10 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         && replayed.is_some()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
-            !tokens.is_empty()
-                && tokens
-                    .iter()
-                    .all(|token| token["known_as_of"].as_u64() == sequence)
-                && (replayed == Some(true)
-                    || tokens.iter().any(|token| token["object_id"] == object_id))
+            tokens
+                .iter()
+                .all(|token| token["known_as_of"].as_u64() == sequence)
+                && tokens.iter().any(|token| token["object_id"] == object_id)
         });
     let folded = match &answer["merged"] {
         Value::Null => None,
@@ -547,11 +547,17 @@ mod tests {
             other_token,
             unparsed_seq,
             no_tokens,
-            // A fresh commit names the statement's memory: one that names another is not that write.
+            // A commit names the statement's memory, fresh or replayed: one that names another is not that write,
+            // and neither is a replay whose one token names another memory or names none.
             committed(
                 json!(false),
                 json!([{"object_id": "mem_b", "known_as_of": 7}]),
             ),
+            committed(
+                json!(true),
+                json!([{"object_id": "mem_b", "known_as_of": 7}]),
+            ),
+            committed(json!(true), json!([{"known_as_of": 7}])),
             // A receipt with no sequence shows no commit, also where no `known_as_of` stands beside it.
             json!({
                 "state": {"kind": "available"},
@@ -728,7 +734,8 @@ impl SeedLine {
     /// of the connection, inside its handshake deadline, is the latch's read: where it fails, or the publication it
     /// read names another setup socket than the one of that runtime directory, nothing is dialed and the statement
     /// is rejected with `seeding_publication_foreign`; otherwise the client dials what that same read names, and a
-    /// dial that fails is refused with `daemon_unreachable`.
+    /// dial that fails is refused with `daemon_unreachable`. The mode connects once: a connect that a running daemon
+    /// answers with no connection is refused with `daemon_unreachable` at once, with none of [`seed`]'s retry.
     pub async fn seed(
         &self,
         config: &GatewayConfig,
@@ -789,7 +796,7 @@ impl SeedLine {
             &statement,
             async |root: &Path, session: &str| {
                 let connected = Client::connect_accepting(config.connection_file(), accept).await;
-                Route::opened(connected.map_err(|_| Unreachable)?, root, session).await
+                Route::opened(connected.map_err(|_| Unreachable::Down)?, root, session).await
             },
         )
         .await;

@@ -4,6 +4,12 @@
 //! A case names its workspaces, memories, gateways and directories by case-local names and never holds a key,
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
+//!
+//! A case holds at most four gateways bound at once, so that a real build runs it: the daemon serves five
+//! connections, each bound gateway holds one and each seeded statement opens one for its commit. A case that needs
+//! more gateways closes one before it binds the next. The loader does not check this bound yet. A real build takes
+//! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
+//! host's whole argument budget with the provider's environment.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -157,7 +163,9 @@ pub struct FindCall {
     pub deadline_ms: u32,
     /// Records the host owns. After the case's first accepted Bind, the Find must be answered where the case's
     /// Bind answers list `candidates` for a source it asks and for each entry's source, and refused elsewhere.
-    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails.
+    /// The flag is no capability a case needs: where the build takes none, a case that expects results fails. A
+    /// candidate decodes as the contract crate's `Candidate`, so a case file whose candidate holds more fields than
+    /// the contract's bound does not load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<Candidate>>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
@@ -936,14 +944,24 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
-            BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
-                return Err("directory_unresolved comes before daemon_unreachable".into());
+            BindExpect::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy) if unresolved => {
+                return Err(
+                    "directory_unresolved comes before daemon_unreachable and daemon_busy".into(),
+                );
             }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());
             }
             BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
                 return Err("reserved_path_present refuses an unmapped workspace alone".into());
+            }
+            BindExpect::Bound { .. } | BindExpect::Refused(Refusal::DaemonBusy)
+                if declared.unavailable =>
+            {
+                return Err(
+                    "a Bind that passes the checks ahead of an unavailable store is refused with daemon_unreachable"
+                        .into(),
+                );
             }
             _ => {}
         }

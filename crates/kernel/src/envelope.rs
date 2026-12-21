@@ -1195,22 +1195,7 @@ impl KernelStore {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            read(&mut Preview {
-                incarnation,
-                envelope: Envelope {
-                    tx,
-                    commit_seq: tip + 1,
-                    changes: Vec::new(),
-                    admission_ordinal: 0,
-                    admission_latest: HashMap::new(),
-                    descriptor_objects: HashMap::new(),
-                    causality_objects: HashMap::new(),
-                    local_file_objects: HashMap::new(),
-                    accepted_decisions: HashMap::new(),
-                    receipt_redaction: None,
-                    poisoned: None,
-                },
-            })
+            read(&mut Preview::at_tip(tx, tip, incarnation))
         })
     }
 
@@ -2317,6 +2302,94 @@ fn domain_name_is_redacted(tx: &Transaction<'_>, object_id: &str) -> Result<bool
     .map_err(map_sqlite)
 }
 
+/// How a snapshot read takes its pooled reader and whether a budget bounds it.
+#[derive(Clone, Copy)]
+pub(super) enum SnapshotReader<'b> {
+    /// The plain reader lock; nothing bounds the wait or the statements.
+    Pooled,
+    /// The wait for a free reader ends at the budget's deadline or interrupt.
+    Waited(&'b crate::applicability::EvalBudget),
+    /// The wait and every statement end there: the reader's progress handler asks the budget as the
+    /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
+    /// `LimitedConnection::new`): the snapshot's first statement, which takes its read lock, is tried again at
+    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries. A later
+    /// statement that meets a busy lock is not tried again and answers at once what its read maps a busy lock
+    /// to: [`KernelError::Busy`] from the reads that map SQLite's errors by kind, and [`KernelError::Io`] from
+    /// the outbox lag's statements, which map every SQL error to it.
+    Limited(&'b crate::applicability::EvalBudget),
+}
+
+impl KernelStore {
+    /// [`Self::read_snapshot`] on the reader `reader` names. A wait or statement the budget stops answers
+    /// [`KernelError::Deadline`], whatever error `read` mapped a stopped statement to; a stopped statement rolls its
+    /// transaction back, and the reader returns to the pool with its settings restored.
+    pub(super) fn read_snapshot_with<T>(
+        &self,
+        requested: i64,
+        reader: SnapshotReader<'_>,
+        read: impl FnOnce(&Transaction<'_>, i64) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        let budget = match reader {
+            SnapshotReader::Pooled => return self.read_snapshot(requested, read),
+            SnapshotReader::Waited(budget) => {
+                return self.read_snapshot_within_budget(requested, budget, read);
+            }
+            SnapshotReader::Limited(budget) => budget,
+        };
+        if requested < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let limit = budget.acquire_limit();
+        let mut reader = self.reader_with_limit(&limit)?;
+        let tx = reader.transaction(TransactionBehavior::Deferred)?;
+        let tip = tx.retry_busy(|| crate::slice::snapshot_tip(&tx, requested))?;
+        let result = read(&tx, tip);
+        let result = limit.check().and(result)?;
+        tx.commit()?;
+        Ok((tip, result))
+    }
+
+    /// [`Self::preview`] under `budget` in place of a deadline for the reader: the wait for a pooled reader and
+    /// each statement `read` runs end at the budget's deadline or interrupt with [`KernelError::Deadline`].
+    pub fn preview_within_budget<T>(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        // `read` runs while the limited reader is held, so the incarnation read here is the snapshot's.
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
+            read(&mut Preview::at_tip(tx, tip, self.incarnation()))
+        })
+    }
+}
+
+impl<'tx> Preview<'tx> {
+    /// An empty envelope over `tx`, numbered as the commit after `tip`, in the history `incarnation`, which the
+    /// caller reads while it holds the reader `tx` runs on.
+    fn at_tip(
+        tx: &'tx Transaction<'tx>,
+        tip: i64,
+        incarnation: crate::CommitReadIncarnation,
+    ) -> Self {
+        Self {
+            incarnation,
+            envelope: Envelope {
+                tx,
+                commit_seq: tip + 1,
+                changes: Vec::new(),
+                admission_ordinal: 0,
+                admission_latest: HashMap::new(),
+                descriptor_objects: HashMap::new(),
+                causality_objects: HashMap::new(),
+                local_file_objects: HashMap::new(),
+                accepted_decisions: HashMap::new(),
+                receipt_redaction: None,
+                poisoned: None,
+            },
+        }
+    }
+}
+
 /// A staging request after identity checks, redaction, and provenance encoding.
 pub(super) struct RedactedCandidate {
     pub(super) extraction_run_id: String,
@@ -2723,6 +2796,19 @@ fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(),
     tx.pragma_update(None, "user_version", user_version)
         .map_err(map_sqlite)?;
     tx.commit().map_err(map_sqlite)
+}
+
+impl KernelStore {
+    /// [`Self::tip_within_budget`] on the limited reader: the statement's wait at a busy SQLite lock ends at the
+    /// budget's deadline or interrupt too, with [`KernelError::Deadline`], where the plain reader's busy wait
+    /// runs its five seconds out. A lock that outlasts the reader's own busy timeout answers [`KernelError::Busy`].
+    pub fn snapshot_tip_within_budget(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<i64, KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |_, _| Ok(()))
+            .map(|(tip, ())| tip)
+    }
 }
 
 #[cfg(test)]

@@ -60,14 +60,23 @@
 //!
 //! A Find that sends a call through [`Wire`] needs such a runtime too, as each call's time limit is a Tokio timer.
 //!
-//! Each Bind and each [`seed`] call takes one of the daemon's connections from its authenticated connect, ahead of
-//! the route's open, and a bound gateway keeps it until [`Gateway::close`] or its drop. Closing a bound gateway,
-//! dropping one, and the return of a seed start the connection's end, which the daemon completes on its own side
-//! afterwards. A Bind or a seed that is dropped before it returns is not among them: the internal client's connect
-//! can then leave the daemon's connection taken. The daemon
-//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness, so a
-//! Bind or a seed that finds them all taken, also one sent right after another's close, is refused with
-//! `daemon_unreachable`.
+//! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
+//! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
+//! drop. Closing a bound gateway, dropping one, the return of a Bind refused behind its connect, and the return of
+//! a seed start the connection's end, which the daemon completes on its own side
+//! afterwards. So does a Bind or a seed that is dropped before it returns: the internal client's connect, dropped
+//! at any of its suspensions, retires what it set up, and so does the client it returned, in its drop, so the daemon
+//! releases the connection. The daemon
+//! admits a bounded number of connections, shared with the plugins' clients and retiring none for idleness. A Bind
+//! or a [`seed`] call whose connect the internal client answers `setup_failed`, as it does as a rule while the
+//! daemon has no connection to give, and also where this process fails to set the connection up behind the daemon's
+//! grant (an event descriptor, the bridge thread, the ring's attach), starts the connect again after a pause while
+//! [`BUSY_WINDOW`] has not passed since its first attempt started. It returns `daemon_busy` where every attempt that
+//! started inside the window was busy, and `daemon_unreachable` at once for an attempt that fails otherwise; an
+//! attempt that started inside the window and is given a connection goes on to the route's open, also where it
+//! ends behind the window. [`SeedLine::seed`] connects once: a connect that fails before the publication it read
+//! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
+//! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
 //! # Identity
 //!
@@ -135,7 +144,7 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 
@@ -410,7 +419,7 @@ impl<D: Daemon> Gateway<D> {
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
     /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
-    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable`.
+    /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
     /// serving, and an unbound gateway stays open to another Bind.

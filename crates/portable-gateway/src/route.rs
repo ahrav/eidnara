@@ -31,9 +31,38 @@ const SURFACE: &str = "explicit_search";
 /// The host's error codes that the wire defines as answered before any dispatch.
 const NOT_DISPATCHED: [&str; 2] = ["host.server_busy", "host.unknown_channel"];
 
-/// The route could not be opened: no daemon answered at the connection file, or it refused the route.
+/// The route could not be opened. Each failed attempt is judged alone: a connect by the internal client's failure
+/// code, and a route's open by its failure alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unreachable;
+pub enum Unreachable {
+    /// The connect failed with `setup_failed`, which the internal client makes behind the daemon's authentication:
+    /// as a rule, a running daemon that gave the connect no connection, in release 1 because every connection of
+    /// the daemon is in use or its rings' charge is not yet refunded; the client also makes the code for some local
+    /// setup failures, which read as busy too. A route's open, as Bind and the seeding function make it, tries the
+    /// connect again inside [`BUSY_WINDOW`].
+    Busy,
+    /// Every other failure: no daemon answered at the connection file, the connect failed with another code, known
+    /// or not, or the daemon did not open the route, which the internal client retries itself and whose last error
+    /// does not show whether the cause passes by itself. No attempt follows.
+    Down,
+}
+
+/// The time from the first connect of a route's open within which a further connect may start after one that
+/// failed with [`Unreachable::Busy`], attempts and pauses both counted. An attempt that starts inside it runs to its
+/// own answer.
+pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
+
+/// The pause between two connects of one route's open.
+const PAUSE: Duration = Duration::from_millis(5);
+
+/// The failure of a connect whose internal client answered `code`.
+fn connect_failed(code: &str) -> Unreachable {
+    if code == "setup_failed" {
+        Unreachable::Busy
+    } else {
+        Unreachable::Down
+    }
+}
 
 /// A call that gave no page or chain answer. The variant says what became of the connection, which is what Find
 /// needs to know: `Answered` where it stands, `Unanswered` where it ended.
@@ -181,7 +210,7 @@ impl Daemon for Wire {
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
         let client = Client::connect(&self.connection_file)
             .await
-            .map_err(|_| Unreachable)?;
+            .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
     }
 
@@ -243,7 +272,12 @@ pub struct Route {
 }
 
 /// Opens a route through `daemon` with the root and the session `identity`'s request derives. It answers Bind's
-/// refusals for the identity first, then `daemon_unreachable` when the route does not open.
+/// refusals for the identity first, then `daemon_busy` or `daemon_unreachable` when the route does not open.
+///
+/// A connect that the daemon refuses with [`Unreachable::Busy`] is tried again after a pause on a timer, as long as
+/// [`BUSY_WINDOW`] has not passed since the first attempt started, and answers `daemon_busy` once it has; an attempt
+/// that fails otherwise answers `daemon_unreachable` at once. A failed attempt leaves no route, and no attempt
+/// starts a daemon.
 ///
 /// The identity is derived once more behind the daemon's resolution, and the route is dropped, which ends it, and
 /// refused where it no longer stands: for an unmapped workspace while anything stands at the reserved path, and for
@@ -260,11 +294,13 @@ pub(crate) async fn open<D: Daemon>(
     .await
 }
 
-/// [`open`] with `open_route` in place of a daemon's open.
+/// [`open`] with `open_route` in place of a daemon's open. Each attempt calls a clone of `open_route`: a bound of
+/// `AsyncFn` in its place leaves the future of a caller such as [`seed`](crate::seed) failing the `Send` check of
+/// the daemon's tests.
 pub(crate) async fn open_with<R>(
     config: &GatewayConfig,
     identity: &Identity<'_>,
-    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable>,
+    open_route: impl AsyncFnOnce(&Path, &str) -> Result<R, Unreachable> + Clone,
 ) -> Result<(R, PathBuf), Refusal> {
     let derive = || {
         identity.check_reserved(config)?;
@@ -272,9 +308,20 @@ pub(crate) async fn open_with<R>(
     };
     let project_root = derive()?;
     let session = identity.session();
-    let route = open_route(&project_root, &session)
-        .await
-        .map_err(|Unreachable| Refusal::DaemonUnreachable)?;
+    let started = tokio::time::Instant::now();
+    let route = loop {
+        match open_route.clone()(&project_root, &session).await {
+            Ok(route) => break route,
+            Err(Unreachable::Down) => return Err(Refusal::DaemonUnreachable),
+            Err(Unreachable::Busy) => {
+                let paused = tokio::time::Instant::now() + PAUSE;
+                tokio::time::sleep_until(paused.min(started + BUSY_WINDOW)).await;
+            }
+        }
+        if started.elapsed() >= BUSY_WINDOW {
+            return Err(Refusal::DaemonBusy);
+        }
+    };
     config.between_resolutions();
     match derive() {
         Ok(root) if root.as_os_str() == project_root.as_os_str() => Ok((route, project_root)),
@@ -314,7 +361,7 @@ impl Route {
             }),
             Err(_) => {
                 let _ = client.close().await;
-                Err(Unreachable)
+                Err(Unreachable::Down)
             }
         }
     }
@@ -377,7 +424,40 @@ fn failure_of(outcome: SendOutcome, code: &str) -> Failure {
 
 #[cfg(test)]
 mod tests {
-    use super::{CallFailed, Failure, SendOutcome, failure_of};
+    use std::collections::VecDeque;
+    use std::path::Path;
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use portable_contract::{BindRequest, Refusal};
+    use tokio::time::Instant;
+
+    use super::{
+        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
+        connect_failed, failure_of, open,
+    };
+    use crate::GatewayConfig;
+    use crate::identity::Identity;
+
+    /// Each code the internal client's connect answers, and one it does not define: only `setup_failed`, which the
+    /// client makes behind the daemon's authentication, is a daemon that gave no connection.
+    #[test]
+    fn a_connect_is_busy_only_where_the_client_answers_setup_failed() {
+        let cases = [
+            ("setup_failed", Unreachable::Busy),
+            ("handshake_timeout", Unreachable::Down),
+            ("discovery_failed", Unreachable::Down),
+            ("discovery_replaced", Unreachable::Down),
+            ("discovery_insecure", Unreachable::Down),
+            ("dial_failed", Unreachable::Down),
+            ("authentication_failed", Unreachable::Down),
+            ("connection_retired", Unreachable::Down),
+            ("a_code_the_client_does_not_define", Unreachable::Down),
+        ];
+        for (code, failure) in cases {
+            assert_eq!(connect_failed(code), failure, "{code}");
+        }
+    }
 
     #[test]
     fn only_an_unsent_or_undispatched_request_took_no_effect() {
@@ -422,5 +502,162 @@ mod tests {
         }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
+    }
+
+    /// A daemon double for route opens. Each `script` entry specifies the delay and result for one route open
+    /// attempt. `Refusing` records attempt starts on Tokio's paused test clock.
+    struct Refusing {
+        script: Mutex<VecDeque<(Duration, Result<(), Unreachable>)>>,
+        starts: Mutex<Vec<Instant>>,
+    }
+
+    impl Refusing {
+        /// Attempts that fail as `failures` give, each at once.
+        fn new(failures: impl IntoIterator<Item = Unreachable>) -> Self {
+            Self::timed(
+                failures
+                    .into_iter()
+                    .map(|failure| (Duration::ZERO, Err(failure))),
+            )
+        }
+
+        fn timed(script: impl IntoIterator<Item = (Duration, Result<(), Unreachable>)>) -> Self {
+            Self {
+                script: Mutex::new(script.into_iter().collect()),
+                starts: Mutex::new(Vec::new()),
+            }
+        }
+
+        /// Bind's route open for an unmapped workspace, and the attempts it made.
+        async fn open_unmapped(&self) -> (Result<(), Refusal>, usize) {
+            let request = BindRequest {
+                request_id: "b-1".to_owned(),
+                versions: vec![1],
+                workspace: "ws-alpha".to_owned(),
+                principal: "p-1".to_owned(),
+                host_session: "s-1".to_owned(),
+                sources: vec!["memory".to_owned()],
+                operations: vec!["find".to_owned()],
+                directory: None,
+                existing_project: false,
+            };
+            let identity = Identity::of(&request).ok().unwrap();
+            let config = GatewayConfig::new("/no/connection/file");
+            let opened = open(self, &config, &identity).await.map(|_| ());
+            (opened, self.starts.lock().unwrap().len())
+        }
+
+        /// `schedule` returns the open result, millisecond offsets from the first attempt's start, and elapsed
+        /// milliseconds for `open_unmapped`.
+        async fn schedule(&self) -> (Result<(), Refusal>, Vec<u128>, u128) {
+            let started = Instant::now();
+            let (opened, _) = self.open_unmapped().await;
+            let answered = started.elapsed().as_millis();
+            let starts = self.starts.lock().unwrap();
+            let after = starts.iter().map(|start| (*start - starts[0]).as_millis());
+            (opened, after.collect(), answered)
+        }
+    }
+
+    impl Daemon for Refusing {
+        type Route = ();
+
+        async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+            self.starts.lock().unwrap().push(Instant::now());
+            let next = self.script.lock().unwrap().pop_front();
+            let (takes, answer) = next.unwrap_or((Duration::ZERO, Ok(())));
+            // An attempt of no duration answers without yielding, so only the route's open can yield between two.
+            if !takes.is_zero() {
+                tokio::time::sleep(takes).await;
+            }
+            answer
+        }
+
+        async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+            unreachable!("the open alone is tried")
+        }
+
+        async fn chain(&self, _: &(), _: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
+            unreachable!("the open alone is tried")
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn bind_tries_a_busy_connect_again_inside_the_window_alone() {
+        use Unreachable::{Busy, Down};
+        let ms = Duration::from_millis;
+        let (busy, unreachable) = (Err(Refusal::DaemonBusy), Err(Refusal::DaemonUnreachable));
+        let always_busy = (0..12).map(|attempt| attempt * 5).collect::<Vec<_>>();
+        // `starts` and `answered` measure milliseconds from the first attempt.
+        #[rustfmt::skip]
+        let cases = [
+            (Refusing::new([Busy, Busy]), Ok(()), vec![0, 5, 10], 10),
+            (Refusing::new([Busy, Down, Busy]), unreachable, vec![0, 5], 5),
+            (Refusing::new([Down]), unreachable, vec![0], 0),
+            (Refusing::new([Busy; 1000]), busy, always_busy, 60),
+            (Refusing::timed([(ms(25), Err(Busy)); 10]), busy, vec![0, 30], 60),
+            (Refusing::timed([(ms(27), Err(Busy)), (ms(25), Err(Busy))]), busy, vec![0, 32], 60),
+            (Refusing::timed([(ms(29), Err(Busy)); 2]), busy, vec![0, 34], 63),
+            (Refusing::timed([(ms(54), Err(Busy))]), Ok(()), vec![0, 59], 59),
+            (Refusing::timed([(ms(55), Err(Busy))]), busy, vec![0], 60),
+            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Ok(()))]), Ok(()), vec![0, 5], 85),
+            (Refusing::timed([(ms(0), Err(Busy)), (ms(80), Err(Down))]), unreachable, vec![0, 5], 85),
+        ];
+        for (daemon, outcome, starts, answered) in cases {
+            assert_eq!(daemon.schedule().await, (outcome, starts, answered));
+        }
+    }
+
+    /// The 5 ms retry pause lets `ticking` finish its 1 ms sleep before `open_unmapped` returns.
+    #[tokio::test(start_paused = true)]
+    async fn the_pause_between_two_attempts_yields_to_the_runtime() {
+        let ticked = std::cell::Cell::new(false);
+        let daemon = Refusing::new([Unreachable::Busy, Unreachable::Busy]);
+        let opening = async { (daemon.open_unmapped().await, ticked.get()) };
+        let ticking = async {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            ticked.set(true);
+        };
+        let ((opened, seen), ()) = tokio::join!(opening, ticking);
+        assert_eq!(opened, (Ok(()), 3));
+        assert!(seen, "no task ran during the pauses");
+    }
+
+    #[test]
+    fn the_contract_document_states_the_window_and_the_pause() {
+        use host_runtime::{
+            CLIENT_HANDSHAKE_TIMEOUT, CLIENT_ROUTE_OPEN_TIMEOUT, CLIENT_SHUTDOWN_TIMEOUT,
+        };
+        let document = include_str!("../../../docs/portable-contract.md");
+        let seconds = |bound: Duration| {
+            assert_eq!(
+                bound.subsec_nanos(),
+                0,
+                "the document states {bound:?} in whole seconds"
+            );
+            bound.as_secs()
+        };
+        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        for stated in [
+            format!(
+                "after a pause of {} ms while {} ms have not passed since its first attempt started",
+                PAUSE.as_millis(),
+                BUSY_WINDOW.as_millis()
+            ),
+            format!(
+                "bounds at {} s for a connect",
+                seconds(CLIENT_HANDSHAKE_TIMEOUT)
+            ),
+            format!(
+                "route, which the internal client bounds at {} s",
+                seconds(CLIENT_ROUTE_OPEN_TIMEOUT)
+            ),
+            format!(
+                "close, which the internal client bounds at {} s",
+                seconds(CLIENT_SHUTDOWN_TIMEOUT)
+            ),
+        ] {
+            assert!(joined.contains(&stated), "the document states {stated:?}");
+        }
     }
 }
