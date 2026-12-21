@@ -67,16 +67,19 @@ impl Build {
 
     /// A provider over this crate's binary, given the data root through its link.
     fn provider(&self) -> BuildProvider {
+        BuildProvider::new(self.launch(), &self.scratch.path().join("link")).expect("the provider")
+    }
+
+    fn launch(&self) -> Launch {
         let payload = self.scratch.path().join("payload");
-        let launch = Launch {
+        Launch {
             launcher: BIN.into(),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
             env: vec![
                 ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
                 ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
             ],
-        };
-        BuildProvider::new(launch, &self.scratch.path().join("link")).expect("the provider")
+        }
     }
 
     /// The lifecycle state `status` reads under the data root.
@@ -197,12 +200,12 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     );
 }
 
-/// The conformance crate's reference client, built here, since a test run of this crate alone builds no example of
-/// another package.
-fn reference_client() -> PathBuf {
+/// The conformance crate's example `name`, such as the reference client, built here, since a test run of this crate
+/// alone builds no example of another package.
+fn example(name: &str) -> PathBuf {
     let output = Command::new(env!("CARGO"))
         .args(["build", "--locked", "-p", "portable-conformance"])
-        .args(["--example", "reference_client", "--message-format=json"])
+        .args(["--example", name, "--message-format=json"])
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .output()
         .expect("cargo runs");
@@ -211,11 +214,10 @@ fn reference_client() -> PathBuf {
     (printed.lines())
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .find(|message| {
-            message["reason"] == "compiler-artifact"
-                && message["target"]["name"] == "reference_client"
+            message["reason"] == "compiler-artifact" && message["target"]["name"] == name
         })
         .and_then(|message| message["executable"].as_str().map(PathBuf::from))
-        .expect("cargo names the reference client's executable")
+        .expect("cargo names the example's executable")
 }
 
 /// Runs the reference client against the gateway of `eidnara-host` under `data_root` and returns its exit code
@@ -247,7 +249,7 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// past the contract's bound.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
-    let client = reference_client();
+    let client = example("reference_client");
     let build = Build::new();
     let mut provider = build.provider();
     provider.open(None).expect("the build starts");
@@ -2046,6 +2048,16 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
         Fault::FindReadsStaleAsCurrent,
     ];
     assert_eq!(uncaught, expected, "the faults no case catches");
+    // The case with values out of range is one that catches a client that reads a Read's refusal as unavailable.
+    let catching = faulty::caught_by(
+        &at_interface,
+        &reports,
+        Fault::ReadReadsARefusalAsUnavailable,
+    );
+    assert!(
+        catching.contains(&faulty::case_name("out-of-range.json")),
+        "{catching:?}"
+    );
     // The suite's own word passes the run under one more, which the comparison alone catches.
     let expected = [
         Fault::BindAllowsItsFirstSourceAlone,
@@ -2054,4 +2066,69 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
         Fault::FindReadsStaleAsCurrent,
     ];
     assert_eq!(passing, expected, "the faults under which the run passes");
+}
+
+/// CF1 through a client that is a program in a gateway's place on a real build, with no change to the provider: the
+/// build provider is given a launcher of the test's own, a shell script that runs `gateway` in its serving mode
+/// behind the conformance crate's example `client_filter` and every other command, `gateway --seed` among them, on
+/// the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
+/// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
+/// count worked by hand from the case files: of the 340 Bind, Find and Read steps, the six cases not served stop
+/// behind their first Bind and leave 54 unsent (31 of the `stale` cases, 9 of the cautions file and 14 of the hide
+/// file); of the 286 lines left, the 14 with a member the contract does not define and the 6 of `out-of-range.json`
+/// out of range are refused by the filter itself; and of the 266 that go to its client, the three steps of
+/// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
+/// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
+/// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
+/// check holds. The report's build identity is the launcher's digest.
+#[test]
+fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in_a_gateway_s_place()
+{
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let at_interface = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(at_interface.passed, "the run at the interface passes");
+    let build = Build::new();
+    let (launcher, log) = (
+        build.scratch.path().join("launcher"),
+        build.scratch.path().join("filter.log"),
+    );
+    let filter = example("client_filter");
+    let script = r#"#!/bin/sh
+if [ "$1" = gateway ] && [ "$2" != --seed ]; then
+  exec "$LAUNCHED_FILTER" "$LAUNCHED_HOST" "$@"
+fi
+exec "$LAUNCHED_HOST" "$@"
+"#;
+    std::fs::write(&launcher, script).expect("the launcher");
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o700))
+        .expect("the launcher's mode");
+    let mut launch = build.launch();
+    launch.launcher = launcher;
+    launch.env.extend([
+        ("LAUNCHED_HOST".into(), BIN.into()),
+        ("LAUNCHED_FILTER".into(), filter.into_os_string()),
+        ("CLIENT_FILTER_LOG".into(), log.clone().into_os_string()),
+    ]);
+    let mut provider =
+        BuildProvider::new(launch, &build.scratch.path().join("link")).expect("the provider");
+    let through = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    assert!(through.passed, "the run through the filter passes");
+    assert_eq!(
+        comparison(&at_interface, &through),
+        Vec::<String>::new(),
+        "cases whose results differ"
+    );
+    assert_eq!(
+        through.build,
+        format!("{:x}", sha2::Sha256::digest(script.as_bytes()))
+    );
+    let words = std::fs::read_to_string(&log).expect("the filter's log");
+    let count = |word: &str| words.lines().filter(|line| *line == word).count();
+    let counted = (count("client"), count("itself"), count("unavailable"));
+    assert_eq!(counted, (263, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 286, "one word for each line sent");
 }
