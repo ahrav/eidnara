@@ -764,26 +764,31 @@ mod tests {
     /// part of the line short of its end leaves the reader no further read.
     #[test]
     fn the_discard_reads_no_more_behind_a_latch_set_inside_the_line() {
-        let closed = Arc::new(AtomicBool::new(false));
-        let mut source = LatchOnLineEnd {
-            chunks: [
-                vec![b'x'; MAX_LINE_BYTES],
-                b"x".to_vec(),
-                b"x\n".to_vec(),
-                b"next\n".to_vec(),
-            ]
-            .into(),
-            served: 0,
-            closed: Arc::clone(&closed),
-            behind_latch: 0,
-        };
-        let (sender, events) = mpsc::sync_channel(4);
-        read_lines(&mut source, &EndOnExit(sender, closed));
-        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
-        assert!(matches!(events.try_recv(), Ok(Event::End)));
-        // The control: the source counts a read that does start behind the latch.
-        source.fill_buf().unwrap();
-        assert_eq!(source.behind_latch, 1);
+        // If the latch closes during the bounded read, `discard_line` must check it before its first read.
+        for lead in [vec![], vec![Vec::new()]] {
+            let closed = Arc::new(AtomicBool::new(false));
+            let mut source = LatchOnLineEnd {
+                chunks: lead
+                    .into_iter()
+                    .chain([
+                        vec![b'x'; MAX_LINE_BYTES],
+                        b"x".to_vec(),
+                        b"x\n".to_vec(),
+                        b"next\n".to_vec(),
+                    ])
+                    .collect(),
+                served: 0,
+                closed: Arc::clone(&closed),
+                behind_latch: 0,
+            };
+            let (sender, events) = mpsc::sync_channel(4);
+            read_lines(&mut source, &EndOnExit(sender, closed));
+            assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+            assert!(matches!(events.try_recv(), Ok(Event::End)));
+            // The control: the source counts a read that does start behind the latch.
+            source.fill_buf().unwrap();
+            assert_eq!(source.behind_latch, 1);
+        }
     }
 
     /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
