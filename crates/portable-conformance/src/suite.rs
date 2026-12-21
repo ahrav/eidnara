@@ -22,7 +22,9 @@ use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
     ReadCall, ReadWord, Step, load_cases, source_name,
 };
-use crate::provider::{MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored};
+use crate::provider::{
+    Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
+};
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
 /// send the handle the close ended.
@@ -44,8 +46,9 @@ pub struct Report {
     /// The revision of the host the run served, as the caller passed it in.
     pub host_revision: String,
     pub cases: Vec<CaseReport>,
-    /// Every case that was not served, with the first capability it lacks: the one it names, else the first that
-    /// its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
+    /// Every case that was not served, with the first capability it lacks: the one it names, then Find on
+    /// `CAUTIONED_SOURCE` where it states a caution or hides a memory, else the first that its Finds and then its
+    /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run lists a capability that the case's own
     /// Bind answer lacked. Any of them fails the run.
@@ -194,6 +197,12 @@ struct Remembered {
     latest: u64,
     /// Every revision the put and the corrections returned, which no later correction gives again.
     issued: Vec<u64>,
+    /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
+    caution: Option<Caution>,
+    /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
+    gone: bool,
+    /// Whether a hide named the memory, which no source then returns.
+    hidden: bool,
 }
 
 fn failed(error: ProviderError) -> String {
@@ -346,6 +355,9 @@ impl Run<'_> {
                     first: revision,
                     latest: revision,
                     issued: vec![revision],
+                    caution: None,
+                    gone: false,
+                    hidden: false,
                 };
                 state.memories.insert(put.memory.clone(), remembered);
             }
@@ -369,17 +381,38 @@ impl Run<'_> {
                 }
                 memory.latest = revision;
                 memory.issued.push(revision);
+                memory.caution = None;
                 let content = &mut memory.memory.content;
                 content.summary.clone_from(&correct.summary);
                 content.rationale.clone_from(&correct.rationale);
             }
             Step::Retire(retire) => {
-                let memory = &state.memories[&retire.memory];
+                let memory = state.memories.get_mut(&retire.memory).expect("checked");
                 let statement = Statement::Retire {
                     key: memory.key.clone(),
                     revision: memory.latest,
                 };
                 self.provider.seed(&statement).map_err(failed)?;
+                memory.gone = true;
+            }
+            Step::Caution(caution) => {
+                let memory = state.memories.get_mut(&caution.memory).expect("checked");
+                let statement = Statement::Caution {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                    caution: caution.caution,
+                };
+                self.provider.seed(&statement).map_err(failed)?;
+                memory.caution = Some(caution.caution);
+            }
+            Step::Hide(hide) => {
+                let memory = state.memories.get_mut(&hide.memory).expect("checked");
+                let statement = Statement::Hide {
+                    key: memory.key.clone(),
+                    revision: memory.latest,
+                };
+                self.provider.seed(&statement).map_err(failed)?;
+                (memory.gone, memory.hidden) = (true, true);
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
@@ -688,13 +721,20 @@ impl Run<'_> {
                 );
             }
         }
-        // A memory's own key in the memory source's results lies in a workspace the binding reaches.
+        // The memory source may return a memory's own key only while the memory remains visible and the binding
+        // reaches its workspace, and no source returns the key of a memory the case has hidden.
         if let FindBody::Found { results, .. } = &answer.body {
             let reached = |memory: &Remembered| state.reaches(&find.gateway, memory);
-            let memories = || state.memories.values().filter(|memory| !reached(memory));
-            let own = |result: &FindResult| memories().any(|memory| memory.key == result.key);
-            if (results.iter()).any(|result| result.source == MEMORY_SOURCE && own(result)) {
-                return Err("a result lies in a workspace the binding does not reach".into());
+            let own = |result: &FindResult| {
+                let memory = result.source == MEMORY_SOURCE;
+                let barred = |m: &Remembered| m.hidden || memory && (m.gone || !reached(m));
+                (state.memories.values()).any(|m| m.key == result.key && barred(m))
+            };
+            if results.iter().any(own) {
+                return Err(
+                    "a result is hidden or retired, or lies in a workspace the binding does not reach"
+                        .into(),
+                );
             }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
@@ -811,6 +851,32 @@ fn found(
         return Err(format!(
             "{memory:?} is not found under its current key and revision"
         ));
+    }
+    for (memory, word) in &expect.labels {
+        let Some(at) = state.rank(results, memory) else {
+            return Err(format!(
+                "{memory:?} is not found under its current key and revision"
+            ));
+        };
+        if results[at].label != word.label() {
+            return Err(format!(
+                "{memory:?} is found with another label than {}",
+                serde_json::json!(word)
+            ));
+        }
+    }
+    // A memory under a stated caution carries its word in each memory-source result of its key, whatever the case
+    // states of it.
+    let cautioned = |result: &FindResult| {
+        (state.memories.values()).any(|memory| {
+            memory.key == result.key
+                && memory
+                    .caution
+                    .is_some_and(|caution| result.label != Some(caution.label()))
+        })
+    };
+    if (results.iter()).any(|result| result.source == MEMORY_SOURCE && cautioned(result)) {
+        return Err("a memory under a stated caution is found with another label".into());
     }
     let found_under_its_key = |memory: &str| {
         let key = &state.memories[memory].key;
@@ -965,9 +1031,9 @@ fn read_met(
     };
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
-            if !state.reaches(&read.gateway, memory) =>
+            if memory.gone || !state.reaches(&read.gateway, memory) =>
         {
-            return Err("a memory of a workspace the binding does not reach reads as an unwritten key, neither content nor changed".into());
+            return Err("a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, neither content nor changed".into());
         }
         (ReadOutcome::Content { .. }, Some(memory)) if request.revision != memory.latest => {
             return Err("the content's revision is not the memory's latest".into());
@@ -1008,8 +1074,16 @@ fn read_met(
             Some(remembered),
         ) => {
             let memory = &remembered.memory;
+            // A stated label, and the memory's stated caution, each hold the provenance's label.
+            let stated = expect
+                .label
+                .is_some_and(|word| provenance.label != word.label());
+            let cautioned = (remembered.caution)
+                .is_some_and(|caution| provenance.label != Some(caution.label()));
             if *content != memory.content {
                 Err("the content is not the memory's text".into())
+            } else if stated || cautioned {
+                Err("the provenance's label is not the one the memory is served with".into())
             } else if provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
             } else if provenance.lineage != memory.lineage {

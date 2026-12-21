@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { describe, expect, it, setSystemTime } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RetainedCapture, RustPassLine } from "../rust-harness";
+import type { RetainedCapture, RustPassLine, RustTestHarness } from "../rust-harness";
 import { parseRustPassLine } from "../rust-harness";
 import type { ScriptSource } from "../rust-runner/hermetic-host";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "./corpus";
@@ -13,6 +14,7 @@ import {
     planSeed,
     publishedOf,
     reviewedTiers,
+    seedSource,
     servedTier,
     stageOf,
 } from "./delivery";
@@ -255,6 +257,72 @@ describe("compression fidelity delivery judgment", () => {
         });
         expect(rows[1]?.parts[0]?.data).not.toHaveProperty("id");
         expect(rows[3]?.parts[0]?.data).toMatchObject({ type: "text" });
+    });
+
+    // In the failing runs of the C4 hint test the second aging step seeded 60 one-part rows. The
+    // newest of them is created 178 ms after the session's newest message and completes at 180.
+    // A seed that resolved with the clock at or before those stamps would let the next prompt
+    // sort no later than the seeded rows.
+    it("resolves a seed only once the clock has passed the newest seeded row", async () => {
+        const latest = 1_800_000_000_000;
+        const root = mkdtempSync(join(tmpdir(), "cf-seed-"));
+        const dataDir = join(root, "data");
+        mkdirSync(join(dataDir, "opencode"), { recursive: true });
+        const db = new Database(join(dataDir, "opencode", "opencode.db"));
+        try {
+            const columns =
+                "session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT";
+            db.exec(`CREATE TABLE message (id TEXT PRIMARY KEY, ${columns})`);
+            db.exec(`CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, ${columns})`);
+            const turn = db.prepare(
+                "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, 'ses_a', ?, ?, ?)",
+            );
+            turn.run("msg_user", latest - 1, latest - 1, '{"role":"user"}');
+            turn.run("msg_assistant", latest, latest, '{"role":"assistant"}');
+            const source: ScriptSource = {
+                corpusSha256: COMPRESSION_FIDELITY_CORPUS_SHA256,
+                case: "fixture",
+                scenario: "fixture",
+                source: "aging",
+                leakProbes: [],
+                memoryExamples: [],
+                messages: Array.from({ length: 60 }, (_, k) => ({
+                    info: { role: k % 2 === 0 ? ("user" as const) : ("assistant" as const) },
+                    parts: [{ id: `part-${k}`, type: "text", text: `aging ${k}` }],
+                })),
+            };
+            // SAFETY: a seed reads only the data directory of its harness.
+            const harness = { env: { dataDir } } as unknown as RustTestHarness;
+            // The mocked clock does not tick: it stands at the newest row's creation stamp until
+            // the test moves it, however long the insert takes.
+            setSystemTime(new Date(latest + 178));
+            const seeded = seedSource(harness, "ses_a", source).then(() => "resolved");
+            const held = await Promise.race([seeded, Bun.sleep(20).then(() => "waiting")]);
+            // What OpenCode orders by is the creation time in each row's data; the plugin orders
+            // by the column.
+            const stored = db
+                .prepare(
+                    "SELECT COUNT(*) AS rows, MAX(time_created) AS created, MAX(json_extract(data, '$.time.created')) AS data_created, MAX(time_updated) AS completed FROM message WHERE id NOT IN ('msg_user', 'msg_assistant')",
+                )
+                .get();
+            expect(stored).toEqual({
+                rows: 60,
+                created: latest + 178,
+                data_created: latest + 178,
+                completed: latest + 180,
+            });
+            expect(held).toBe("waiting");
+            setSystemTime(new Date(latest + 180));
+            expect(await Promise.race([seeded, Bun.sleep(20).then(() => "waiting")])).toBe(
+                "waiting",
+            );
+            setSystemTime(new Date(latest + 181));
+            expect(await seeded).toBe("resolved");
+        } finally {
+            setSystemTime();
+            db.close();
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it("reads the published counter and rejects a status without one", () => {

@@ -261,7 +261,7 @@ Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain
 Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:7500-7516`. Status unaudited.
+in-module `admission.rs:8240-8256`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.

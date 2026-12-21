@@ -11,13 +11,13 @@
 //! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
 //! host's whole argument budget with the provider's environment.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, Candidate, Coverage, FindRequest, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
+    BindRequest, Candidate, Coverage, FindRequest, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadRequest, Refusal, SourceReport,
     decode_request, expired,
 };
@@ -25,7 +25,7 @@ use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::provider::{BIND_FIELDS, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
@@ -35,8 +35,43 @@ pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
 
+/// The source whose Find a case needs where it states a caution or hides a memory: a provider that lists it serves
+/// both statements.
+pub const CAUTIONED_SOURCE: &str = "cautioned";
+
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
+
+/// The refusal of Finds joined across a write of a memory they find, which changes its entry.
+const ACROSS: &str = "a Find equals or is a prefix of an answer that found its memory at another revision, label or \
+                      visibility";
+
+/// The refusal of Finds joined across a caution or a hide where an answer may hold a memory it does not name.
+const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution or a hide, unless each Find's count \
+                       names every memory it finds";
+
+/// A hide can change which rows a bounded scan reaches.
+const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound";
+
+/// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
+/// caution or a hide marks it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    Correct,
+    Retire,
+    Caution,
+    Hide,
+}
+
+impl Write {
+    /// Whether the write is a caution or a hide.
+    fn marks(self) -> bool {
+        match self {
+            Self::Correct | Self::Retire => false,
+            Self::Caution | Self::Hide => true,
+        }
+    }
+}
 
 /// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
 const LAPSED_BY_MS: u64 = 1_000_000_000_000;
@@ -54,7 +89,8 @@ pub struct Case {
     /// for a source, which is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
-    /// case that needs none always runs.
+    /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
+    /// [`CAUTIONED_SOURCE`], next after the capability it names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
     /// The most rows of a binding's memory one Find reads, set through the provider when the case opens. A provider
@@ -83,6 +119,8 @@ pub enum Step {
     Put(PutStatement),
     Correct(CorrectStatement),
     Retire(RetireStatement),
+    Caution(CautionStatement),
+    Hide(HideStatement),
     Store(StoreState),
     Bind(BindCall),
     Find(FindCall),
@@ -132,6 +170,27 @@ pub struct CorrectStatement {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RetireStatement {
+    pub memory: String,
+}
+
+/// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
+/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and ahead of the loss
+/// of the store. Each accepted Find in a join across a caution must count every matching memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CautionStatement {
+    pub memory: String,
+    /// The case file's `label` member accepts `outdated` or `disputed`.
+    #[serde(rename = "label")]
+    pub caution: Caution,
+}
+
+/// A memory no binding sees again: a Find leaves it out, and a Read of its pair answers as an unwritten key does.
+/// Liveness rules treat hidden memories as retired. Each accepted Find in a join across a hide must count every
+/// matching memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HideStatement {
     pub memory: String,
 }
 
@@ -213,6 +272,10 @@ pub struct FindExpect {
     /// Memories none of whose stored keys is among the memory source's result keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
+    /// Memories each found as `includes` asks, with this label: the caution stated of it, or `inferred` or `none`
+    /// for a memory with no stated caution, which of the two the provider's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, LabelWord>,
     /// Pairs of memories among the memory source's results, the first ranked ahead of the second.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub before: Vec<(String, String)>,
@@ -279,6 +342,9 @@ pub struct ReadExpect {
     /// whose latest key and revision it names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<String>,
+    /// With `content`, the label of the memory's provenance, held as a Find's `labels` holds one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<LabelWord>,
     /// An earlier Read whose answer this one equals in every field but the request id. The Reads so joined meet
     /// their expectations together, and where they name a memory each ran when it had had as many corrections.
     /// Their keys may differ: a Read of the unwritten key can equal one of a retired memory.
@@ -296,6 +362,31 @@ pub enum ReadWord {
     Missing,
     Denied,
     Unavailable,
+}
+
+/// A label a case expects; `none` is an answer with no label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelWord {
+    Inferred,
+    Outdated,
+    Disputed,
+    /// An answer with no label, written `none`.
+    #[serde(rename = "none")]
+    Unlabelled,
+}
+
+impl LabelWord {
+    /// The label an answer carries for this word.
+    #[must_use]
+    pub fn label(self) -> Option<Label> {
+        match self {
+            Self::Inferred => Some(Label::Inferred),
+            Self::Outdated => Some(Label::Outdated),
+            Self::Disputed => Some(Label::Disputed),
+            Self::Unlabelled => None,
+        }
+    }
 }
 
 /// The end of a gateway that a call started and no close ended (`check_refuses_each_case_no_answer_can_meet`).
@@ -451,6 +542,9 @@ struct Declared {
     /// How many corrections each corrected memory has had.
     corrected: HashMap<String, usize>,
     retired: HashSet<String>,
+    hidden: HashSet<String>,
+    /// The caution stated of each memory since its latest correction.
+    cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
     gateways: HashSet<String>,
@@ -467,8 +561,10 @@ struct Declared {
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     step: usize,
-    /// The step of each correction and retirement, with its memory and whether it retired it.
-    writes: Vec<(usize, String, bool)>,
+    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    writes: Vec<(usize, String, Write)>,
+    /// Whether the case states a scan bound.
+    bounded: bool,
     /// The steps that put the store behind on `memory`, each taking a copy of the records as they stand.
     behind: Vec<usize>,
     puts: HashMap<String, usize>,
@@ -484,19 +580,56 @@ struct Declared {
     bound_versions: Vec<(Vec<u32>, Option<u32>)>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
-    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then those
-    /// of its calls.
+    /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then Find on
+    /// `CAUTIONED_SOURCE` where the case states a caution or a hide, then those of its calls.
     needed: Vec<Needed>,
 }
 
 impl Declared {
-    /// A memory that was put and not retired.
+    /// A memory that was put and neither retired nor hidden.
     fn live(&self, memory: &str) -> Result<(), String> {
         known(&self.memories, memory)?;
         if self.retired.contains(memory) {
             return Err(format!("{memory:?} is retired"));
         }
+        if self.hidden.contains(memory) {
+            return Err(format!("{memory:?} is hidden"));
+        }
         Ok(())
+    }
+
+    /// Refuses a label no provider answers for the memory: another word than its stated caution, or a caution word
+    /// where none is stated.
+    fn labelled(&self, memory: &str, word: LabelWord) -> Result<(), String> {
+        match self.cautions.get(memory) {
+            Some(caution) if word.label() != Some(caution.label()) => Err(format!(
+                "{memory:?} is served with its stated caution, so its label is that word"
+            )),
+            None if !matches!(word, LabelWord::Inferred | LabelWord::Unlabelled) => Err(format!(
+                "{memory:?} is under no stated caution, so its label is inferred or none"
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// A caution or hide must follow the `Bind` that classes the case and target a live memory.
+    fn mark(&mut self, memory: &str, write: Write) -> Result<(), String> {
+        if !self.classed {
+            return Err("a caution or a hide follows the Bind that classes the case".into());
+        }
+        self.live(memory)?;
+        self.writes.push((self.step, memory.to_owned(), write));
+        let cautioned = Needed {
+            source: CAUTIONED_SOURCE.into(),
+            operation: Operation::Find,
+        };
+        union(&mut self.needed, &[cautioned]);
+        Ok(())
+    }
+
+    /// Each write that follows the step, with its step, its memory and what it does.
+    fn writes_after(&self, step: usize) -> impl Iterator<Item = &(usize, String, Write)> + Clone {
+        (self.writes.iter()).filter(move |(at, ..)| *at > step)
     }
 
     fn served(&self, memory: &str) -> Result<(), String> {
@@ -650,7 +783,6 @@ impl Declared {
         Ok(())
     }
 
-    /// `bounds` rejects the component if, after propagation, any class has `lo > hi`.
     fn bounds(&self, component: &[usize], reports: &[SourceReport]) -> Result<(), String> {
         let finds = &self.equal_finds;
         let members = || {
@@ -668,9 +800,14 @@ impl Declared {
             held.lo = expect.count.unwrap_or(0).max(held.must.len());
             held.hi = expect.count.unwrap_or(limit).min(limit);
             held.out = expect.excludes.iter().collect();
+            held.labels = expect
+                .labels
+                .iter()
+                .map(|(memory, word)| (memory, *word))
+                .collect();
             held.before = expect.before.iter().collect();
         }
-        let mut edges: Vec<_> = members()
+        let edges: Vec<_> = members()
             .filter_map(|(class, m)| {
                 let longer = finds.class[m.call.expect.prefix_of.as_ref()?];
                 Some((class, longer, m.call.limit as usize))
@@ -679,20 +816,23 @@ impl Declared {
         // For prefixes A and B of the same answer, A is a prefix of B when A's limit is at most B's.
         let next =
             |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
+        // Sibling links, found until no pair of prefixes of one answer adds another.
+        let mut siblings: Vec<(usize, usize, usize)> = Vec::new();
         loop {
-            let mut sorted = edges.clone();
+            let known: Vec<_> = edges.iter().chain(&siblings).copied().collect();
+            let mut sorted = known.clone();
             sorted.sort_by_key(|&(_, of, limit)| (of, limit));
-            let siblings = sorted.windows(2).filter(|pair| next(pair));
-            let siblings = siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2));
-            let fresh: Vec<_> = siblings.filter(|edge| !edges.contains(edge)).collect();
+            let found = sorted.windows(2).filter(|pair| next(pair));
+            let found = found.map(|pair| (pair[0].0, pair[1].0, pair[0].2));
+            let fresh: Vec<_> = found.filter(|edge| !known.contains(edge)).collect();
             if fresh.is_empty() {
                 break;
             }
-            edges.extend(fresh);
+            siblings.extend(fresh);
         }
         let mut moved = true;
         while std::mem::take(&mut moved) {
-            for &(prefix, of, limit) in &edges {
+            for &(prefix, of, limit) in edges.iter().chain(&siblings) {
                 let (mut short, mut long) = (facts[&prefix].clone(), facts[&of].clone());
                 short.lo = short.lo.max(long.lo.min(limit));
                 short.hi = short.hi.min(long.hi).min(limit);
@@ -723,6 +863,18 @@ impl Declared {
                     }
                     if let Some(only) = held.only.as_ref().filter(|only| only.len() <= held.lo) {
                         held.must.extend(only);
+                    }
+                }
+                // A memory both ends hold is one entry of both answers, so it carries one label.
+                for &memory in &short.must {
+                    let words = (short.labels.get(memory), long.labels.get(memory));
+                    match words {
+                        (Some(one), Some(other)) if one != other => return refuse(CLASH),
+                        (Some(&word), _) | (_, Some(&word)) => {
+                            short.labels.insert(memory, word);
+                            long.labels.insert(memory, word);
+                        }
+                        (None, None) => {}
                     }
                 }
                 moved |= short != facts[&prefix] || long != facts[&of];
@@ -782,8 +934,19 @@ impl Declared {
                 });
             }
         }
-        // The prefix and longer answer must agree on the revision of each shared memory.
-        // A memory of the longer answer that the prefix cannot hold ranks past the prefix's cut.
+        // A caution or a hide between the ends of a direct link may change an entry the shorter end holds: a memory it
+        // names, or, where its count does not name all it finds, one its answer may be drawn from: the longer end's
+        // named ones where that end's count names all, else any the component names. A caution of a memory the
+        // shorter end excludes changes none of its entries, since a caution moves no memory in the ranking; a hide may
+        // move the memory out of its window. A correction or a retirement takes #1386's rule above it. A write between
+        // two siblings lies between the later one and the Find both are prefixes of, which is earlier, so sibling links
+        // take the shared checks alone. The prefix and longer answer agree on the revision of each shared memory, and a
+        // memory of the longer answer that the prefix cannot hold ranks past the prefix's cut.
+        let full = |facts: &Facts| facts.hi <= facts.must.len();
+        let component_named: BTreeSet<&String> = (facts.values())
+            .flat_map(|held| held.must.iter().copied())
+            .collect();
+        let direct = edges.len();
         let current = |r: &SourceReport| {
             let (Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) =
                 &r.coverage
@@ -792,7 +955,22 @@ impl Declared {
             };
             r.source == MEMORY_SOURCE && *freshness == portable_contract::Freshness::Current
         };
-        for &(prefix, of, limit) in &edges {
+        // The run holds each memory a Find states to its latest revision. A Find behind a copy of `memory` is answered
+        // from the copy, which lacks that revision of a memory put or corrected between the copy and the Find, so no
+        // provider that answers from a copy passes a case with such a Find. A caution changes no key or revision, so
+        // it makes no copy stale.
+        let copy = |step: usize| self.behind.iter().filter(|&&at| at < step).max();
+        let moves = || {
+            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
+            let stales = (self.writes.iter()).filter(|(.., write)| *write != Write::Caution);
+            puts.chain(stales.map(|(at, memory, _)| (*at, memory)))
+        };
+        let unmet = finds.held.iter().flat_map(|class| &class.calls).any(|m| {
+            let (stated, taken) = (m.call.expect.found(), copy(m.step));
+            let since = |at| taken.is_some_and(|&taken| (taken..m.step).contains(&at));
+            moves().any(|(at, memory)| since(at) && stated.contains(memory))
+        });
+        for (index, &(prefix, of, limit)) in edges.iter().chain(&siblings).enumerate() {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
                 at.clone().into_iter().flatten().min(),
@@ -800,30 +978,31 @@ impl Declared {
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
             // Both Finds read one copy of `memory` that predates each correction between them where no report is stated
-            // current and the copy was taken ahead of the span and is stale by a write that each call's binding
-            // reaches. A retirement hides its memory from the copy.
+            // current, the copy was taken ahead of the span and is stale by a write that each call's binding reaches,
+            // and each Find of the case states what its copy holds. A retirement or a hide takes its memory out of the
+            // copy, and a caution stays a change of both answers' entries.
             let both = || {
                 [prefix, of]
                     .into_iter()
                     .flat_map(|class| finds.held[class].calls.iter())
             };
-            let taken = self.behind.iter().filter(|&&at| at < span.start).max();
+            let taken = copy(span.start);
             let lags = |(at, memory): (usize, &String)| {
                 taken.is_some_and(|&taken| (taken..span.start).contains(&at))
                     && both().all(|m| self.reaches(m.grant.as_ref(), memory).is_ok())
             };
-            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
-            let copied = !reports.iter().any(current)
+            let copied = !unmet
+                && !reports.iter().any(current)
                 && !self.behind.iter().any(|at| span.contains(at))
-                && (puts.chain(self.writes.iter().map(|(at, memory, _)| (*at, memory)))).any(lags);
+                && moves().any(lags);
             let written = |memory: &&String| {
-                (self.writes.iter()).any(|(at, w, retired)| {
-                    w == *memory && span.contains(at) && (*retired || !copied)
+                (self.writes.iter()).any(|(at, w, write)| {
+                    w == *memory && span.contains(at) && (*write != Write::Correct || !copied)
                 })
             };
             let (short, long) = (&facts[&prefix], &facts[&of]);
             if short.must.intersection(&long.must).any(&written) {
-                return refuse("a Find equals an answer that found its memory at another revision");
+                return refuse(ACROSS);
             }
             let calls = || finds.held[prefix].calls.iter();
             let barred = |memory: &&String| {
@@ -834,6 +1013,40 @@ impl Declared {
             let past = long.hi.saturating_sub(limit);
             if long.must.iter().filter(|memory| barred(memory)).count() > past {
                 return refuse(CLASH);
+            }
+            if index >= direct {
+                continue;
+            }
+            let mut between = (self.writes.iter()).filter(|(at, ..)| span.contains(at));
+            let drawn = if full(long) {
+                &long.must
+            } else {
+                &component_named
+            };
+            let held = |memory: &String, write: &Write| {
+                let excluded = *write == Write::Caution && short.out.contains(memory);
+                write.marks()
+                    && !excluded
+                    && (short.must.contains(memory) || (!full(short) && drawn.contains(memory)))
+            };
+            if between
+                .clone()
+                .any(|(_, memory, write)| held(memory, write))
+            {
+                return refuse(ACROSS);
+            }
+            // An answer of an end whose count does not name all it finds may hold a memory marked in between; a hide
+            // may also take one out of an earlier answer, so each end's count names all it finds.
+            let unnamed = |write: &Write| match write {
+                Write::Correct | Write::Retire => false,
+                Write::Caution => !(short.only.is_some() && long.only.is_some()),
+                Write::Hide => !(full(short) && full(long)),
+            };
+            if between.clone().any(|(.., write)| unnamed(write)) {
+                return refuse(UNNAMED);
+            }
+            if self.bounded && between.any(|(.., write)| *write == Write::Hide) {
+                return refuse(BOUNDED);
             }
         }
         Ok(())
@@ -883,6 +1096,7 @@ impl Case {
     fn walk(&self) -> Result<Vec<Needed>, String> {
         let mut declared = Declared {
             needed: self.capability.iter().cloned().collect(),
+            bounded: self.scan_bound.is_some(),
             ..Declared::default()
         };
         for (index, step) in self.steps.iter().enumerate() {
@@ -918,9 +1132,15 @@ impl Case {
     }
 
     fn check_step(&self, step: &Step, declared: &mut Declared) -> Result<(), String> {
-        let write = matches!(step, Step::Put(_) | Step::Correct(_) | Step::Retire(_));
+        let write = matches!(
+            step,
+            Step::Put(_) | Step::Correct(_) | Step::Retire(_) | Step::Caution(_) | Step::Hide(_)
+        );
         if write && declared.unavailable {
-            return Err("no put, correction or retirement follows the loss of the store".into());
+            return Err(
+                "no put, correction, retirement, caution or hide follows the loss of the store"
+                    .into(),
+            );
         }
         match step {
             Step::Workspace(statement) => {
@@ -981,15 +1201,24 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone(), false));
+                (declared.writes).push((declared.step, correct.memory.clone(), Write::Correct));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
+                declared.cautions.remove(&correct.memory);
                 declared.text(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone(), true));
+                (declared.writes).push((declared.step, retire.memory.clone(), Write::Retire));
                 declared.retired.insert(retire.memory.clone());
+            }
+            Step::Caution(caution) => {
+                declared.mark(&caution.memory, Write::Caution)?;
+                (declared.cautions).insert(caution.memory.clone(), caution.caution);
+            }
+            Step::Hide(hide) => {
+                declared.mark(&hide.memory, Write::Hide)?;
+                declared.hidden.insert(hide.memory.clone());
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
             Step::Store(StoreState::Behind { source }) => {
@@ -1041,6 +1270,13 @@ impl Case {
                 let held = &class.expect;
                 let found = held.found();
                 let reply = find.reply();
+                // A class answers a refusal where the form of any of its calls forces one. An unnamed memory it finds
+                // may be the one a caution or a hide changed, unless its count names every memory it finds.
+                let answers_refusal = held.refused.is_some()
+                    || reply == Some(true)
+                    || (class.calls.iter()).any(|member| member.call.reply() == Some(true));
+                let most = held.count.unwrap_or(usize::MAX).min(class.limit as usize);
+                let names_all = most <= found.len() || answers_refusal;
                 // Where the class needs a found answer, every call of it is answered, to one list of sources.
                 let needs_found = held.expects_results()
                     || (class.calls.iter()).any(|member| member.call.expect.prefix_of.is_some());
@@ -1058,14 +1294,18 @@ impl Case {
                             "a Find equals an answer its request's form or sources rule out".into(),
                         );
                     }
-                    if found
-                        .iter()
-                        .any(|m| then.corrections(m) != declared.corrections(m))
+                    let mut after = declared.writes_after(member.step);
+                    if after.clone().any(|(_, memory, _)| found.contains(&memory)) {
+                        return Err(ACROSS.into());
+                    }
+                    if !names_all && after.clone().any(|(.., write)| write.marks()) {
+                        return Err(UNNAMED.into());
+                    }
+                    if declared.bounded
+                        && !answers_refusal
+                        && after.any(|(.., write)| *write == Write::Hide)
                     {
-                        return Err(
-                            "a Find equals an answer that found its memory at another revision"
-                                .into(),
-                        );
+                        return Err(BOUNDED.into());
                     }
                     held.as_of(then)
                         .check(call, class.limit, then)
@@ -1118,6 +1358,12 @@ impl Case {
                 };
                 let corrections =
                     |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
+                let content = class.expect.outcome == Some(ReadWord::Content);
+                let marked = |step| {
+                    (declared.writes_after(step)).any(|(_, memory, write)| {
+                        write.marks() && class.expect.memory.as_ref() == Some(memory)
+                    })
+                };
                 for member in &class.calls {
                     let (call, then) = (&member.call, member.then());
                     if clash(&call.reply(), &read.reply()) {
@@ -1126,6 +1372,11 @@ impl Case {
                     if corrections(then) != corrections(declared) {
                         return Err(
                             "a Read equals an answer of its memory at another revision".into()
+                        );
+                    }
+                    if content && marked(member.step) {
+                        return Err(
+                            "a Read equals content of its memory read before a caution or hide of it".into(),
                         );
                     }
                     class.expect.check(call, then).map_err(earlier)?;
@@ -1306,6 +1557,7 @@ impl FindExpect {
         self.count.is_some()
             || !self.includes.is_empty()
             || !self.excludes.is_empty()
+            || !self.labels.is_empty()
             || !self.before.is_empty()
             || self.sources.is_some()
             || self.prefix_of.is_some()
@@ -1315,16 +1567,15 @@ impl FindExpect {
         if self.refused.is_some() && self.expects_results() {
             return Err("a refused Find holds no results and no sources".into());
         }
-        let ranked = self
-            .before
-            .iter()
-            .flat_map(|(first, second)| [first, second]);
-        let found: Vec<&String> = self.includes.iter().chain(ranked).collect();
+        let found: Vec<&String> = self.memories().collect();
         for memory in &found {
             declared.served(memory)?;
             if declared.lapsed.contains(*memory) {
                 return Err(format!("{memory:?} has expired, so Find leaves it out"));
             }
+        }
+        for (memory, word) in &self.labels {
+            declared.labelled(memory, *word)?;
         }
         for memory in &self.excludes {
             known(&declared.memories, memory)?;
@@ -1405,7 +1656,9 @@ impl FindExpect {
     fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.count, &prior.count)
-            || clash(&self.sources, &prior.sources);
+            || clash(&self.sources, &prior.sources)
+            || (prior.labels.iter())
+                .any(|(memory, word)| clash(&self.labels.get(memory), &Some(word)));
         if clash {
             return Err("a Find expects another answer than the earlier one it equals".into());
         }
@@ -1413,19 +1666,22 @@ impl FindExpect {
         joined.refused = self.refused.or(prior.refused);
         joined.count = self.count.or(prior.count);
         joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
+        joined.labels.extend(prior.labels.clone());
         union(&mut joined.includes, &prior.includes);
         union(&mut joined.excludes, &prior.excludes);
         union(&mut joined.before, &prior.before);
         Ok(joined)
     }
 
-    /// The memories the answer holds: those it includes and those it ranks.
+    /// The memories the answer holds: those it includes, labels and ranks.
     fn found(&self) -> HashSet<&String> {
-        let ranked = self
-            .before
-            .iter()
-            .flat_map(|(first, second)| [first, second]);
-        self.includes.iter().chain(ranked).collect()
+        self.memories().collect()
+    }
+
+    /// Each memory the answer holds, in the order the expectation names them, once for each time it does.
+    fn memories(&self) -> impl Iterator<Item = &String> {
+        let ranked = (self.before.iter()).flat_map(|(first, second)| [first, second]);
+        (self.includes.iter().chain(self.labels.keys())).chain(ranked)
     }
 }
 
@@ -1560,6 +1816,18 @@ impl ReadExpect {
             }
             _ => {}
         }
+        match (self.label, self.outcome, &self.memory) {
+            (Some(word), Some(ReadWord::Content), Some(memory)) => {
+                declared.labelled(memory, word)?
+            }
+            (Some(_), _, _) => {
+                return Err(
+                    "a Read that states a label also states the outcome content and its memory"
+                        .into(),
+                );
+            }
+            (None, _, _) => {}
+        }
         declared.known_bound(read.handle_of.as_ref())?;
         let line = read.placeholder();
         meetable(&line, self.refused, self.outcome.is_some(), false)?;
@@ -1593,7 +1861,8 @@ impl ReadExpect {
     fn joined(&self, prior: &ReadExpect) -> Result<ReadExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.outcome, &prior.outcome)
-            || clash(&self.memory, &prior.memory);
+            || clash(&self.memory, &prior.memory)
+            || clash(&self.label, &prior.label);
         if clash {
             return Err("a Read expects another answer than the earlier one it equals".into());
         }
@@ -1601,6 +1870,7 @@ impl ReadExpect {
             refused: self.refused.or(prior.refused),
             outcome: self.outcome.or(prior.outcome),
             memory: self.memory.clone().or_else(|| prior.memory.clone()),
+            label: self.label.or(prior.label),
             equal_to: self.equal_to.clone(),
         })
     }
@@ -1648,6 +1918,8 @@ struct Facts<'a> {
     hi: usize,
     must: BTreeSet<&'a String>,
     out: BTreeSet<&'a String>,
+    /// The label each memory of `must` is expected with, where one is.
+    labels: BTreeMap<&'a String, LabelWord>,
     before: BTreeSet<&'a (String, String)>,
     /// `Some(only)` means every result must be a case memory in `only`.
     only: Option<BTreeSet<&'a String>>,
@@ -1700,12 +1972,13 @@ impl Declared {
         self.corrected.get(memory).map_or(0, |n| *n)
     }
 
-    /// The case as it stands, without its classes of equal calls.
+    /// The snapshot starts with empty `equal_finds`, `equal_reads`, and `writes`; the live case retains their contents.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
         let reads = std::mem::take(&mut self.equal_reads);
+        let writes = std::mem::take(&mut self.writes);
         let then = self.clone();
-        (self.equal_finds, self.equal_reads) = (finds, reads);
+        (self.equal_finds, self.equal_reads, self.writes) = (finds, reads, writes);
         then
     }
 
