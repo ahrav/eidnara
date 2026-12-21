@@ -8,6 +8,7 @@
 //! writes, and the two agree.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use kernel::{
@@ -143,13 +144,15 @@ impl Fixture {
 
     /// The entries the route of `project` would answer, and the walks the
     /// memo replayed for them. The entries are computed with no memo and with
-    /// the fixture's, in one snapshot, and must agree.
+    /// the fixture's, in one snapshot, and must agree. The snapshot is the
+    /// handler's: the limited reader's preview, with the memo taken inside it.
     fn lookup_on(&self, project: &Path, ids: &[&str], bounds: Bounds) -> (Vec<ChainEntry>, usize) {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let binding = ProjectBinding::new(project);
         let deadline = Instant::now() + Duration::from_secs(5);
+        let budget = kernel::applicability::EvalBudget::new(Some(deadline), Default::default());
         self.store
-            .preview(deadline, |preview| {
+            .preview_within_budget(&budget, |preview| {
                 let mut filter = ScopeFilter::new(&binding);
                 let walked = chain_entries(preview, &mut filter, &ids, bounds, None)?;
                 let memo = self.memo.of(&binding, preview);
@@ -194,6 +197,26 @@ impl Fixture {
             reply_bytes: PLENTY,
         };
         self.lookup_on(&self.project_a, ids, bounds).1
+    }
+
+    /// The rows the walk charges a request, up to 4,096: the least row total
+    /// at which it answers, with no memo, as it does with rows to spare.
+    fn charged(&self, project: &Path, ids: &[&str], max_hops: usize) -> usize {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let binding = ProjectBinding::new(project);
+        let bounds = Bounds { max_hops, ..LIFTED };
+        self.store
+            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                let at = |rows| {
+                    let mut filter = ScopeFilter::new(&binding);
+                    chain_entries(preview, &mut filter, &ids, Bounds { rows, ..bounds }, None)
+                };
+                let whole = at(PLENTY)?;
+                let totals: Vec<usize> = (0..4_096).collect();
+                Ok(totals.partition_point(|rows| at(*rows).unwrap() != whole))
+            })
+            .unwrap()
+            .1
     }
 }
 
@@ -1475,7 +1498,7 @@ enum Step {
     Insert {
         foreign: bool,
     },
-    /// A correction of the `of`-th newest object by a new one.
+    /// A correction of the first correctable object from the `of`-th newest on.
     Correct {
         of: usize,
         foreign: bool,
@@ -1493,8 +1516,19 @@ enum Step {
     Retire {
         of: usize,
     },
-    /// A lookup of the `ids`-th newest objects, an id never written among
-    /// them where an index is past the oldest, on project `b`'s route where
+    /// By hand, the scope `tag-<tag>` names project `b` where `away`, else `a`.
+    Move {
+        tag: usize,
+        away: bool,
+    },
+    /// An admission event, one of the kernel's from `verify` on, for the
+    /// `of`-th newest object: a live head is labeled, stale, disputed or hidden.
+    Mark {
+        of: usize,
+        event: kernel::EventKind,
+    },
+    /// A lookup of the `ids`-th newest objects, counted round the written ones,
+    /// an id never written for the twelfth, on project `b`'s route where
     /// `on_b`.
     Lookup {
         ids: Vec<usize>,
@@ -1510,24 +1544,41 @@ fn steps() -> impl proptest::strategy::Strategy<Value = Vec<Step>> {
     let bound = |tight: std::ops::Range<usize>| prop_oneof![tight, Just(PLENTY)];
     let step = prop_oneof![
         2 => (0..8u8).prop_map(|roll| Step::Insert { foreign: roll == 0 }),
-        6 => (near.clone(), 0..12u8)
+        6 => (near.clone(), 0..24u8)
             .prop_map(|(of, roll)| Step::Correct { of, foreign: roll == 0 }),
         2 => (near.clone(), near.clone()).prop_map(|(of, into)| Step::Fold { of, into }),
         1 => (near.clone(), 2..4usize).prop_map(|(of, sources)| Step::Merge { of, sources }),
+        1 => (1..3usize, 0..8u8).prop_map(|(tag, roll)| Step::Move { tag, away: roll == 0 }),
+        2 => (near.clone(), proptest::sample::select(&kernel::EventKind::ALL[7..]))
+            .prop_map(|(of, event)| Step::Mark { of, event }),
         1 => near.prop_map(|of| Step::Retire { of }),
-        6 => (
+        10 => (
             proptest::collection::vec(0..12usize, 1..6),
             bound(0..7),
             bound(0..40),
-            (0..6u8).prop_map(|roll| roll == 0)
+            (0..12u8).prop_map(|roll| roll == 0)
         )
             .prop_map(|(ids, max_hops, rows, on_b)| Step::Lookup { ids, max_hops, rows, on_b }),
     ];
-    proptest::collection::vec(step, 1..60)
+    proptest::collection::vec(step, 40..100)
+}
+
+/// The lookups of the random histories that walked with nothing replayed,
+/// and those that replayed a fact of the memo.
+static LOOKUPS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+
+/// The random histories below hold at least 2,000 lookups, a third of them or
+/// more replay a fact of the memo, and the test's output states both counts.
+#[test]
+fn with_the_memo_and_without_every_lookup_of_a_random_history_agrees() {
+    every_lookup_of_a_random_history_agrees();
+    let [walked, replayed] = [0, 1].map(|kind| LOOKUPS[kind].load(Ordering::Relaxed));
+    println!("{replayed} lookups replayed a fact of the memo and {walked} walked");
+    assert!(replayed + walked >= 2_000 && 3 * replayed >= replayed + walked);
 }
 
 proptest::proptest! {
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(96))]
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(128))]
 
     /// Over random histories of inserts, corrections, folds, merges and
     /// retirements in two projects, every lookup answers the same with the
@@ -1535,22 +1586,35 @@ proptest::proptest! {
     /// bounds and row totals small enough to decide entries, and with a memo
     /// that holds one, two or five facts of each kind, or the daemon's
     /// number. The comparison is the fixture's; a write the kernel refuses
-    /// changes nothing.
-    #[test]
-    fn with_the_memo_and_without_every_lookup_of_a_random_history_agrees(
+    /// changes nothing. Project `a`'s objects stand under three scopes in
+    /// turn, which the members of a chain and the sources of a merge
+    /// interleave; two of them stop naming the project and name it again, and
+    /// heads are labeled, stale, disputed and hidden, between lookups. Each
+    /// lookup runs at the generated row total, at the rows the walk charges
+    /// and at one row less, in an order that turns.
+    fn every_lookup_of_a_random_history_agrees(
         steps in steps(),
         capacity in proptest::sample::select(vec![1, 2, 5, MEMO_ENTRIES]),
     ) {
         let fixture = Fixture::with_memo_of(capacity);
-        let mut ids: Vec<String> = Vec::new();
+        let digest = |project: &Path| ProjectBinding::new(project).digest().to_string();
+        fixture.write("tags", |envelope| {
+            for tag in ["tag-1", "tag-2"] {
+                envelope.insert_scope(project_scope_spec(tag, &digest(&fixture.project_a)))?;
+            }
+            Ok(())
+        });
+        fixture.insert("o0", 0, &fixture.scope_a);
+        let mut ids = vec!["o0".to_string()];
         let nth = |ids: &[String], back: usize| ids.iter().rev().nth(back).cloned();
         for (revision, step) in (1..).zip(steps) {
-            let scope = |foreign| if foreign { &fixture.scope_b } else { &fixture.scope_a };
+            let local = [fixture.scope_a.as_str(), "tag-1", "tag-2"][revision as usize % 3];
+            let scope = |foreign| if foreign { fixture.scope_b.as_str() } else { local };
             let fresh = format!("o{revision}");
             let written = match step {
                 Step::Insert { foreign } => fixture
                     .try_write(|envelope| envelope.insert_decision(spec(&fresh, revision, scope(foreign))).map(drop)),
-                Step::Correct { of, foreign } => nth(&ids, of).is_some_and(|of| {
+                Step::Correct { of, foreign } => (of..of + 6).filter_map(|back| nth(&ids, back)).any(|of| {
                     fixture.try_write(|envelope| {
                         envelope.correct_decision(&of, spec(&fresh, revision, scope(foreign))).map(drop)
                     })
@@ -1578,15 +1642,37 @@ proptest::proptest! {
                     }
                     false
                 }
+                Step::Move { tag, away } => {
+                    let project = if away { &fixture.project_b } else { &fixture.project_a };
+                    let term = "UPDATE scope_term SET exact_value=?1 WHERE scope_id=?2";
+                    fixture.registry().execute(term, [digest(project), format!("tag-{tag}")]).unwrap();
+                    false
+                }
+                Step::Mark { of, event } => {
+                    let classes = (kernel::SourceClass::TrustedLocalCode, kernel::TaintClass::CurrentCode);
+                    let of = nth(&ids, of % ids.len()).unwrap();
+                    let mark = crate::kernel_route_fixtures::admission(&of, event, None, classes);
+                    fixture.try_write(|envelope| envelope.record_admission(mark).map(drop));
+                    false
+                }
                 Step::Lookup { ids: asked, max_hops, rows, on_b } => {
                     let asked: Vec<String> = asked
                         .iter()
-                        .map(|back| nth(&ids, *back).unwrap_or_else(|| "never-written".to_string()))
+                        .map(|back| nth(&ids, *back % ids.len()).filter(|_| *back < 11))
+                        .map(|id| id.unwrap_or_else(|| "never-written".to_string()))
                         .collect();
                     let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
                     let project = if on_b { &fixture.project_b } else { &fixture.project_a };
-                    let bounds = Bounds { max_hops, rows, reply_bytes: PLENTY };
-                    fixture.lookup_on(project, &asked, bounds);
+                    let charged = fixture.charged(project, &asked, max_hops);
+                    let mut totals = [rows, charged, charged.saturating_sub(1)];
+                    totals.rotate_left(revision as usize % 3);
+                    for (turn, rows) in totals.into_iter().enumerate() {
+                        let bounds = Bounds { max_hops, rows, reply_bytes: PLENTY };
+                        let replays = fixture.lookup_on(project, &asked, bounds).1;
+                        if turn == 0 {
+                            LOOKUPS[usize::from(replays > 0)].fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
                     false
                 }
             };
