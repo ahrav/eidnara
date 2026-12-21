@@ -4,12 +4,12 @@
 //! case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
 //! its gateway the command that follows its own arguments. The form writes each step's line to the program as the
 //! suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
-//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step or the close. The gateway command it hands the
-//! program is a relay, one shell line of two `cat` processes over a pair of named pipes made with `mkfifo` in a
-//! directory of the form's own inside its caller's, whose far end is the one of
+//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step or the close.
+//! The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
+//! pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
 //! [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
 //! [`Provider::bind_wait`], and a Find or a Read its deadline, the client grace and 2 s. A failure of the wrapped
-//! provider that ended the far end fails the step whose answer comes behind it, whatever line the program wrote;
+//! provider that ended the far end fails the gateway's next step, whatever the program wrote or did behind it;
 //! behind every step that fails, the gateway's program is ended, and its next step starts it anew.
 //!
 //! The form's limits:
@@ -322,15 +322,14 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         wait: Duration,
     ) -> Result<A, ProviderError> {
         let answer = (self.answer_line(gateway, line, wait)).and_then(|line| decoded(&line));
-        let Err(step_error) = answer else {
-            return answer;
-        };
         // The far end's failure is the step's, whatever the program wrote or did behind it.
-        let running = self.running.remove(gateway);
-        let failure = running
-            .as_ref()
-            .and_then(|running| held(&running.seen.failure).take());
-        Err(failure.unwrap_or(step_error))
+        let failure =
+            (self.running.get(gateway)).and_then(|running| held(&running.seen.failure).take());
+        let answer = failure.map_or(answer, Err);
+        if answer.is_err() {
+            self.running.remove(gateway);
+        }
+        answer
     }
 
     /// The answer line of the program of `gateway` to `line`. A program that has yet to open its relay's pipes has
@@ -356,12 +355,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             return Err(error("the client's program took no line"));
         }
         running.started(start_wait)?;
-        let answered = running.answers.recv_timeout(wait).ok();
-        // The far end's failure is the step's, whatever line the program wrote behind it.
-        if let Some(failure) = held(&running.seen.failure).take() {
-            return Err(failure);
-        }
-        answered.ok_or_else(|| error("the client's program wrote no answer line"))
+        (running.answers.recv_timeout(wait))
+            .map_err(|_| error("the client's program wrote no answer line"))
     }
 }
 

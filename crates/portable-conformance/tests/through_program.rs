@@ -15,8 +15,8 @@ use portable_conformance::{
     StoreState, Stored, ThroughProgram, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, decode_answer,
+    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_answer,
 };
 use serde_json::json;
 
@@ -108,28 +108,33 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 /// the bound, with an error that names it. The program sees both named pipes in a directory under the caller's,
 /// and starts its relay two seconds after its start, in a process of its own; behind the step no far end holds the
 /// wrapped provider, which comes back, and neither the pipes, nor the late process's mark, nor a file of the late
-/// relay stay in the caller's directory. A form with no bound fails this: it waits the Bind's 120 s and leaves its
-/// far end in the open of a pipe, which holds the wrapped provider. So does a form that kills the program alone,
-/// whose late process leaves its mark, and one that leaves the pipes where the late relay's redirection makes a file.
+/// relay stay in the caller's directory. A form with no bound fails this on the reason: its step waits for the late
+/// relay and fails with no answer line. So does a form that kills the program alone, whose late process leaves its
+/// mark, and one that leaves the pipes where the late relay's redirection makes a file.
 #[test]
 fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_bound() {
+    // The bound stands below the late start, and the look at the directory a margin behind that.
+    const BOUND: Duration = Duration::from_millis(900);
+    const LATE_S: u64 = 2;
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let scratch = scratch("through-program-bound");
     let seen = scratch.join("seen");
     // The program's arguments behind its script are `-c`, the relay, `sh` and the two pipes.
-    let late = r#"[ -p "$4" ] && [ -p "$5" ] && printf '%s\n' "$4" "$5" > "$SEEN"
-        (sleep 2; : > "$SEEN.late"; exec sh "$@") &
-        exec cat > /dev/null"#;
-    let program = ["sh", "-c", late].map(Into::into).to_vec();
+    let late = format!(
+        r#"[ -p "$4" ] && [ -p "$5" ] && printf '%s\n' "$4" "$5" > "$SEEN"
+        (sleep {LATE_S}; : > "$SEEN.late"; exec sh "$@") &
+        exec cat > /dev/null"#
+    );
+    let program = vec!["sh".into(), "-c".into(), late.into()];
     let env = vec![("SEEN".into(), seen.clone().into_os_string())];
     let mut provider = ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone())
-        .with_start_wait(Duration::from_millis(900));
+        .with_start_wait(BOUND);
     let began = Instant::now();
     let report = run(&mut provider, &cases[..1], HOST_REVISION);
     let took = began.elapsed();
     // `into_inner` panics while a far end still holds the wrapped provider.
     drop(provider.into_inner());
-    std::thread::sleep(Duration::from_millis(2500));
+    std::thread::sleep(Duration::from_secs(LATE_S) + Duration::from_millis(500));
     let left = entries(&scratch);
     let pipes = std::fs::read_to_string(&seen).unwrap_or_default();
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -137,8 +142,8 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let CaseResult::Fail { reason, .. } = result else {
         panic!("the case does not fail: {result:?}");
     };
-    assert!(reason.contains("within 900ms"), "{reason}");
-    let bounded = Duration::from_millis(900)..Duration::from_secs(5);
+    assert!(reason.contains(&format!("within {BOUND:?}")), "{reason}");
+    let bounded = BOUND..Duration::from_secs(LATE_S);
     assert!(bounded.contains(&took), "the step took {took:?}");
     let pipes: Vec<&str> = pipes.lines().collect();
     assert_eq!(pipes.len(), 2, "the pipes the program saw: {pipes:?}");
@@ -348,14 +353,18 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     assert!(bounded.contains(&took), "the Bind took {took:?}");
 }
 
-/// The form reads a program's answer line up to the contract's bound: behind a program that writes one byte more
-/// with no line feed and keeps its output open, the Bind fails at once with an answer that does not decode. A form
-/// that read with no bound would wait the whole Bind wait for the line's end.
+/// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`
+/// bytes with no line feed and keeps its output open, the Bind fails at once with an answer that does not decode. A
+/// form that read with no bound, or one byte past it, would wait the whole Bind wait for the line's end.
 #[test]
 fn an_answer_line_past_the_contract_s_bound_fails_its_step_at_the_bound() {
-    let long = r#"sh "$@" < /dev/null > /dev/null &
-        IFS= read -r line; head -c 16777217 /dev/zero | tr '\0' x; cat > /dev/null; exit 0"#;
-    let program = ["sh", "-c", long].map(Into::into).to_vec();
+    let kib = MAX_LINE_BYTES / 1024;
+    let long = format!(
+        r#"sh "$@" < /dev/null > /dev/null &
+        IFS= read -r line; dd if=/dev/zero bs=1024 count={kib} 2> /dev/null | tr '\0' x
+        cat > /dev/null; exit 0"#
+    );
+    let program = vec!["sh".into(), "-c".into(), long.into()];
     let wait = Duration::from_secs(3);
     let (results, took, _) = through("long", program, wait, &bind_and_close());
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
