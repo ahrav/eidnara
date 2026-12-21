@@ -1,14 +1,17 @@
 //! The release set through the contract crate's client in front of the scripted provider, beside the run at the
 //! interface, and the adapter's routes on stub clients, each test failing on the wrong adapter it names.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
+use std::thread;
 use std::time::Duration;
 
 use portable_conformance::{
-    Answers, Case, CaseClient, CaseReport, CaseResult, Opened, Provider, ProviderError, Report,
-    Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState, Stored, ThroughClient,
-    comparison, fixtures_dir, load_cases, run,
+    Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
+    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState,
+    Stored, ThroughClient, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
@@ -91,15 +94,34 @@ fn tally(calls: Arc<AtomicUsize>) -> impl Fn(Answers, Requests) -> std::io::Resu
     }
 }
 
-/// The scripted provider with a count of the Bind, Find and Read calls that reach it, a Find that fails where
-/// `fails` is set, one that panics where `panics` is set, and one that waits, at most five seconds, for a message
-/// on `held_until` where it is set.
+/// `calls` counts `bind`, `find`, and `read` attempts, including those that return an error or panic.
 struct Counted {
     inner: ScriptedProvider,
     calls: usize,
     fails: bool,
     panics: bool,
-    held_until: Option<std::sync::mpsc::Receiver<()>>,
+    held_until: Option<Receiver<()>>,
+    entered: Option<Sender<()>>,
+    opened: Option<Sender<()>>,
+    reached: HashSet<String>,
+    _dropped: OnDrop,
+}
+
+struct OnDrop(Option<Sender<thread::ThreadId>>);
+
+impl Drop for OnDrop {
+    fn drop(&mut self) {
+        if let Some(sender) = &self.0 {
+            let _ = sender.send(thread::current().id());
+        }
+    }
+}
+
+impl Counted {
+    fn called(&mut self, gateway: &str) {
+        self.calls += 1;
+        self.reached.insert(gateway.to_owned());
+    }
 }
 
 impl Provider for Counted {
@@ -108,6 +130,10 @@ impl Provider for Counted {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        if let Some(opened) = &self.opened {
+            let _ = opened.send(());
+        }
+        self.reached.clear();
         self.inner.open(scan_bound)
     }
 
@@ -124,7 +150,7 @@ impl Provider for Counted {
         gateway: &str,
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
-        self.calls += 1;
+        self.called(gateway);
         self.inner.bind(gateway, request)
     }
 
@@ -133,7 +159,10 @@ impl Provider for Counted {
         gateway: &str,
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        self.calls += 1;
+        self.called(gateway);
+        if let Some(entered) = &self.entered {
+            let _ = entered.send(());
+        }
         if let Some(release) = &self.held_until {
             let _ = release.recv_timeout(Duration::from_secs(5));
         }
@@ -149,11 +178,16 @@ impl Provider for Counted {
         gateway: &str,
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        self.calls += 1;
+        self.called(gateway);
         self.inner.read(gateway, request)
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        if !self.reached.remove(gateway) {
+            return Err(ProviderError(format!(
+                "a close of {gateway}, which no call reached"
+            )));
+        }
         self.inner.close(gateway)
     }
 }
@@ -165,6 +199,10 @@ fn counted() -> Counted {
         fails: false,
         held_until: None,
         panics: false,
+        entered: None,
+        opened: None,
+        reached: HashSet::new(),
+        _dropped: OnDrop(None),
     }
 }
 
@@ -197,12 +235,19 @@ fn find_unavailable() -> Value {
 /// `sent`, or answers the refusal itself without calling the client, fails the test.
 #[test]
 fn a_find_and_a_read_out_of_range_are_refused_by_the_client_itself_and_reach_no_provider() {
+    let long = "x".repeat(portable_contract::MAX_LINE_BYTES);
     let case = case(json!([
         {"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33, "deadline_ms": 1000,
             "expect": {"refused": "malformed_request"}}},
         {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5001,
             "expect": {"refused": "malformed_request"}}},
+        {"find": {"gateway": "g", "query": long, "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+            "expect": {"refused": "malformed_request"}}},
+        {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [0],
+            "sources": ["memory"], "operations": ["find"], "expect": {"refused": "malformed_request"}}},
+        {"close": {"gateway": "h"}},
     ]));
+    assert!(run(&mut counted(), std::slice::from_ref(&case), HOST_REVISION).passed);
     let calls = Arc::new(AtomicUsize::new(0));
     let mut provider = ThroughClient::new(counted(), tally(Arc::clone(&calls)));
     let report = run(&mut provider, &[case], HOST_REVISION);
@@ -210,11 +255,20 @@ fn a_find_and_a_read_out_of_range_are_refused_by_the_client_itself_and_reach_no_
     let inner = provider.into_inner();
     assert_eq!(report.cases[0].result, CaseResult::Pass);
     let taken: Vec<Route> = routes.steps.iter().map(|step| step.route).collect();
-    assert_eq!(taken, [Route::Sent, Route::Refused, Route::Refused]);
-    assert_eq!((routes.sent, routes.refused, routes.raw), (1, 2, 0));
+    assert_eq!(
+        taken,
+        [
+            Route::Sent,
+            Route::Refused,
+            Route::Refused,
+            Route::Refused,
+            Route::Refused
+        ]
+    );
+    assert_eq!((routes.sent, routes.refused, routes.raw), (1, 4, 0));
     assert_eq!(
         calls.load(Ordering::SeqCst),
-        3,
+        5,
         "each step reaches the client"
     );
     assert_eq!(
@@ -260,6 +314,35 @@ fn a_failure_of_the_provider_behind_the_client_s_line_fails_the_step() {
     }
 }
 
+#[test]
+fn a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_next_step() {
+    let (release, held_until) = std::sync::mpsc::channel();
+    let failing = Counted {
+        fails: true,
+        held_until: Some(held_until),
+        ..counted()
+    };
+    let make = move |answers, requests| {
+        let client = Client::new(answers, requests)?;
+        let act = Act::Releases(release.clone());
+        Ok(Stub {
+            client,
+            act,
+            first: None,
+        })
+    };
+    let mut provider = ThroughClient::new(failing, make);
+    let late = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
+        "deadline_ms": 1, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}});
+    let steps = json!([late, find_unavailable()]);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    let reason = failed_at(&report.cases[0].result, 4);
+    assert!(reason.contains("the provider failed: planted"), "{reason}");
+    assert_eq!(routes.unavailable, 1);
+}
+
 /// What a stub client does in front of the contract crate's client.
 #[derive(Clone)]
 enum Act {
@@ -267,12 +350,18 @@ enum Act {
     OtherId,
     /// Delivers each Find's answer under the request id it was given.
     Stamp,
+    /// Delivers each Find's answer under the case's request id `conformance-2`.
+    CaseId,
+    /// Signals the receiver before calling `self.client.find` at each Find that follows an earlier Find.
+    Releases(Sender<()>),
     /// Returns this outcome of its own to each Bind and writes no line.
     Own(BindReply),
     /// Answers each Find itself and writes no line.
     Silent,
     /// Sends its first Find, and answers each later one with that Find's answer and no line.
     Replay,
+    /// Sends each Find, and answers each later one with the first Find's answer.
+    ReplayWriting,
     /// Writes each Find twice and delivers the second answer.
     Twice,
     /// Answers each Find and each Read with its own `unavailable` and writes no line.
@@ -305,6 +394,20 @@ impl CaseClient for Stub {
         match self.act {
             Act::OtherId => relabel(self.client.find(request), "another"),
             Act::Stamp => relabel(self.client.find(request), &given),
+            Act::CaseId => relabel(self.client.find(request), "conformance-2"),
+            Act::Releases(ref release) => {
+                if self.first.is_some() {
+                    let _ = release.send(());
+                }
+                self.first = Some(FindAnswer {
+                    request_id: None,
+                    body: FindBody::Found {
+                        results: Vec::new(),
+                        sources: Vec::new(),
+                    },
+                });
+                self.client.find(request)
+            }
             Act::Silent => Reply::Answer(FindAnswer {
                 request_id: None,
                 body: FindBody::Found {
@@ -322,6 +425,17 @@ impl CaseClient for Stub {
                     reply
                 }
             },
+            Act::ReplayWriting => {
+                let reply = self.client.find(request);
+                match (&self.first, &reply) {
+                    (Some(first), _) => Reply::Answer(first.clone()),
+                    (None, Reply::Answer(answer)) => {
+                        self.first = Some(answer.clone());
+                        reply
+                    }
+                    (None, Reply::Unavailable) => reply,
+                }
+            }
             Act::Twice => {
                 let _ = self.client.find(request.clone());
                 self.client.find(request)
@@ -387,6 +501,19 @@ fn an_answer_under_the_id_the_client_was_given_fails_the_case() {
     let (result, _) = through_stub(Act::Stamp, json!([find_victor()]));
     let reason = failed_at(&result, 3);
     assert!(reason.contains("request id is Some(\"\")"), "{reason}");
+    let refused = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
+        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
+    let (result, _) = through_stub(Act::Stamp, json!([refused]));
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("request id is Some(\"\")"), "{reason}");
+}
+
+#[test]
+fn an_unpaired_answer_under_the_case_s_own_id_fails_the_step() {
+    let (result, routes) = through_stub(Act::CaseId, json!([find_victor()]));
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("the case's request id"), "{reason}");
+    assert_eq!(routes.left, Vec::<String>::new());
 }
 
 /// Each of Bind's three outcomes of the client's own fails the step with an error that names it. An adapter that
@@ -416,7 +543,9 @@ fn each_of_bind_s_outcomes_of_the_client_s_own_fails_the_step_and_names_it() {
 /// and lists nothing fails the test.
 #[test]
 fn a_client_that_writes_no_line_for_a_sent_step_is_listed_off_its_route() {
-    let (_, routes) = through_stub(Act::Silent, json!([find_victor()]));
+    let (result, routes) = through_stub(Act::Silent, json!([find_victor()]));
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("request id is None"), "{reason}");
     assert_eq!(
         routes.left,
         [
@@ -434,6 +563,11 @@ fn an_earlier_answer_delivered_with_no_line_fails_the_case() {
     let reason = failed_at(&result, 4);
     assert!(reason.contains("the answer's request id is"), "{reason}");
     assert_eq!(routes.left.len(), 1, "{:?}", routes.left);
+    let steps = json!([find_victor(), find_victor()]);
+    let (result, routes) = through_stub(Act::ReplayWriting, steps);
+    let reason = failed_at(&result, 4);
+    assert!(reason.contains("the answer's request id is"), "{reason}");
+    assert_eq!(routes.left, Vec::<String>::new());
 }
 
 /// A client that writes two lines for one step is listed as off its route, where the case alone passes. An adapter
@@ -457,7 +591,12 @@ fn a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route() {
 fn the_client_s_own_unavailable_becomes_a_provider_s_answer_and_is_counted() {
     let read = json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
         "expect": {"outcome": "unavailable"}}});
-    let (result, routes) = through_stub(Act::Unavailable, json!([find_unavailable(), read]));
+    let bind = json!({"bind": {"gateway": "d", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}});
+    let find = json!({"find": {"gateway": "d", "query": "victor", "sources": ["memory", "derived"], "limit": 5,
+        "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"},
+        {"source": "derived", "outcome": "unavailable"}]}}});
+    let (result, routes) = through_stub(Act::Unavailable, json!([bind, find, read]));
     assert_eq!(result, CaseResult::Pass);
     assert_eq!(routes.unavailable, 2);
     assert_eq!(routes.left, Vec::<String>::new());
@@ -500,6 +639,15 @@ fn the_comparison_names_a_differing_case_and_each_case_out_of_place() {
     );
     let swapped = report(&[("b", CaseResult::Pass), ("a", CaseResult::Pass)]);
     assert_eq!(comparison(&both, &swapped), ["a", "b"]);
+    let mut listed = both.clone();
+    let capability = serde_json::from_value(json!({"source": "derived", "operation": "find"}));
+    let capability = capability.expect("a capability");
+    let case = "b".to_owned();
+    listed
+        .listed_but_not_served
+        .push(NotServed { case, capability });
+    assert_eq!(comparison(&both, &listed), ["b"]);
+    assert_eq!(comparison(&listed, &both), ["b"]);
 }
 
 /// One writer of request lines that a client and the stub beside it share.
@@ -516,15 +664,16 @@ impl std::io::Write for Shared {
     }
 }
 
-/// The contract crate's client beside a stub that writes each Find's line itself through the same writer, under a
-/// request id of its own: where `abandons` is set, twice, answered at once with the stub's own `unavailable`, so the
-/// client gives both lines up; else once, followed by a Find of the client's at a limit in range, whose answer
-/// shows that the far end has read the stub's line, and then the client's own call. Its drop is sent on `dropped`.
+/// `Beside` injects Find lines into the contract client's request stream using request ID `beside`. When
+/// `request.limit <= 32`, `Beside` writes `copies` lines, waits for a message on `entered`, and returns
+/// `Reply::Unavailable`; otherwise `Beside` writes one line and delegates the original request to
+/// `self.client.find`. Dropping `Beside` signals the held provider through `dropped`.
 struct Beside {
     client: Client,
     requests: Shared,
-    abandons: bool,
-    dropped: std::sync::mpsc::Sender<()>,
+    copies: usize,
+    entered: Arc<std::sync::Mutex<Receiver<()>>>,
+    dropped: Sender<()>,
 }
 
 impl Drop for Beside {
@@ -546,18 +695,18 @@ impl CaseClient for Beside {
         });
         let mut line = serde_json::to_vec(&line).expect("a request encodes");
         line.push(b'\n');
-        for _ in 0..if self.abandons { 2 } else { 1 } {
+        let refused = request.limit > 32;
+        for _ in 0..if refused { 1 } else { self.copies } {
             std::io::Write::write_all(&mut self.requests, &line).expect("the line is written");
         }
-        if self.abandons {
-            Reply::Unavailable
-        } else {
-            let _ = self.client.find(FindRequest {
-                limit: 5,
-                ..request.clone()
-            });
-            self.client.find(request)
+        if refused {
+            return self.client.find(request);
         }
+        let entered = self.entered.lock().expect("the receiver");
+        entered
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the provider enters the first Find");
+        Reply::Unavailable
     }
 
     fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
@@ -565,26 +714,32 @@ impl CaseClient for Beside {
     }
 }
 
-/// The function that makes a [`Beside`] over each gateway's pipes, and the receiver of their drops.
 fn beside(
-    abandons: bool,
+    copies: usize,
 ) -> (
+    Counted,
     impl Fn(Answers, Requests) -> std::io::Result<Beside>,
-    std::sync::mpsc::Receiver<()>,
 ) {
     let (dropped, drops) = std::sync::mpsc::channel();
+    let (enters, entered) = std::sync::mpsc::channel();
+    let entered = Arc::new(std::sync::Mutex::new(entered));
     let make = move |answers: Answers, requests: Requests| {
         let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
         let client = Client::new(answers, requests.clone())?;
-        let dropped = dropped.clone();
         Ok(Beside {
             client,
             requests,
-            abandons,
-            dropped,
+            copies,
+            entered: Arc::clone(&entered),
+            dropped: dropped.clone(),
         })
     };
-    (make, drops)
+    let held = Counted {
+        held_until: Some(drops),
+        entered: Some(enters),
+        ..counted()
+    };
+    (held, make)
 }
 
 /// A line a client gave up on reaches no provider once the gateway is closed: the far end, held in the first of two
@@ -593,21 +748,13 @@ fn beside(
 /// test.
 #[test]
 fn a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close() {
-    let (make, drops) = beside(true);
-    let held = Counted {
-        held_until: Some(drops),
-        ..counted()
-    };
+    let (held, make) = beside(2);
     let mut provider = ThroughClient::new(held, make);
     let steps = json!([find_unavailable(), {"close": {"gateway": "g"}}]);
     let report = run(&mut provider, &[case(steps)], HOST_REVISION);
     let inner = provider.into_inner();
     assert_eq!(report.cases[0].result, CaseResult::Pass);
-    assert!(
-        inner.calls <= 2,
-        "the Bind and at most the first Find: {}",
-        inner.calls
-    );
+    assert_eq!(inner.calls, 2, "the Bind and the first Find");
 }
 
 /// A client that writes a line the contract refuses for a refused step is listed as off its route, where the case
@@ -615,16 +762,277 @@ fn a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close()
 /// test.
 #[test]
 fn a_client_that_writes_a_line_for_a_refused_step_is_listed_off_its_route() {
-    let (make, _drops) = beside(false);
-    let mut provider = ThroughClient::new(ScriptedProvider::new(), make);
+    let (held, make) = beside(1);
+    let mut provider = ThroughClient::new(held, make);
     let find = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
         "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
-    let report = run(&mut provider, &[case(json!([find]))], HOST_REVISION);
+    let report = run(
+        &mut provider,
+        &[case(json!([find_unavailable(), find]))],
+        HOST_REVISION,
+    );
     let routes = provider.routes().clone();
-    drop(provider.into_inner());
+    let inner = provider.into_inner();
     assert_eq!(report.cases[0].result, CaseResult::Pass);
     assert_eq!(
         routes.left,
-        ["step 2 of the run, a find of case 1: the client wrote a line the contract refuses"]
+        [
+            "step 3 of the run, a find of case 1: the client wrote a line for a request the contract refuses"
+        ]
     );
+    assert_eq!(inner.calls, 2, "the Bind and the first Find");
+}
+
+fn line_of(request: portable_contract::Request) -> Vec<u8> {
+    let mut line = serde_json::to_vec(&request).expect("a request encodes");
+    line.push(b'\n');
+    line
+}
+
+struct Wire {
+    answers: Answers,
+    requests: Requests,
+    long: bool,
+    answers_read: Arc<std::sync::Mutex<Vec<Value>>>,
+}
+
+impl Wire {
+    fn exchange<T: portable_contract::Answer>(
+        &mut self,
+        request: portable_contract::Request,
+        lines: usize,
+    ) -> T {
+        self.requests
+            .write_all(&line_of(request))
+            .expect("the line is written");
+        let mut last = Vec::new();
+        for _ in 0..lines {
+            last.clear();
+            self.answers
+                .read_until(b'\n', &mut last)
+                .expect("an answer line");
+            let value = serde_json::from_slice(&last).expect("an answer line is JSON");
+            self.answers_read.lock().expect("the answers").push(value);
+        }
+        portable_contract::decode_answer(&last).expect("the last answer decodes")
+    }
+}
+
+impl CaseClient for Wire {
+    fn bind(&mut self, request: BindRequest, _: Duration) -> BindReply {
+        let request_id = "w".to_owned();
+        let bind = BindRequest {
+            request_id,
+            ..request
+        };
+        BindReply::Answer(self.exchange(portable_contract::Request::Bind(bind), 1))
+    }
+
+    fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
+        if self.long {
+            let mut long = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
+            long.push(b'\n');
+            self.requests
+                .write_all(&long)
+                .expect("the long line is written");
+        }
+        let request_id = "w".to_owned();
+        let find = FindRequest {
+            request_id,
+            ..request
+        };
+        let lines = if self.long { 2 } else { 1 };
+        Reply::Answer(self.exchange(portable_contract::Request::Find(find), lines))
+    }
+
+    fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
+        let request_id = "w".to_owned();
+        let read = ReadRequest {
+            request_id,
+            ..request
+        };
+        Reply::Answer(self.exchange(portable_contract::Request::Read(read), 1))
+    }
+}
+
+fn through_wire(long: bool, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
+    let answers_read = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let read = Arc::clone(&answers_read);
+    let make = move |answers, requests| {
+        let answers_read = Arc::clone(&read);
+        Ok(Wire {
+            answers,
+            requests,
+            long,
+            answers_read,
+        })
+    };
+    let mut provider = ThroughClient::new(counted(), make);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    let calls = provider.into_inner().calls;
+    let answers_read = answers_read.lock().expect("the answers").clone();
+    (report.cases[0].result.clone(), routes, calls, answers_read)
+}
+
+#[test]
+fn the_far_end_answers_a_refused_line_as_a_provider_does() {
+    let find = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
+        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
+    let (result, routes, calls, answers_read) = through_wire(false, json!([find]));
+    assert_eq!(result, CaseResult::Pass);
+    assert_eq!(
+        answers_read[1],
+        json!({"request_id": "w", "refusal": "malformed_request"})
+    );
+    assert_eq!(
+        routes.left,
+        [
+            "step 2 of the run, a find of case 1: the client wrote a line for a request the contract refuses"
+        ]
+    );
+    assert_eq!(calls, 1, "the Bind alone reaches the wrapped provider");
+}
+
+#[test]
+fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
+    let (result, routes, calls, answers_read) = through_wire(true, json!([find_victor()]));
+    assert_eq!(result, CaseResult::Pass);
+    assert_eq!(answers_read[1], json!({"refusal": "malformed_request"}));
+    assert_eq!(answers_read.len(), 3);
+    assert_eq!(
+        routes.left,
+        [
+            "step 2 of the run, a find of case 1: the client wrote more than one line for one request"
+        ]
+    );
+    assert_eq!(calls, 2, "the Bind and the Find");
+}
+
+fn bind_line(request_id: &str) -> Vec<u8> {
+    line_of(portable_contract::Request::Bind(BindRequest {
+        request_id: request_id.to_owned(),
+        versions: vec![1],
+        workspace: "a".to_owned(),
+        principal: "p".to_owned(),
+        host_session: "s".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: vec!["find".to_owned()],
+        directory: None,
+        existing_project: false,
+    }))
+}
+
+#[test]
+fn a_client_whose_making_fails_leaves_no_line_to_a_later_case() {
+    let (opened, opens) = std::sync::mpsc::channel();
+    let opens = std::sync::Mutex::new(Some(opens));
+    let make = move |answers, mut requests: Requests| {
+        let Some(opens) = opens.lock().expect("the opens").take() else {
+            return Client::new(answers, requests);
+        };
+        thread::spawn(move || {
+            for _ in 0..2 {
+                opens.recv().expect("an open");
+            }
+            let _ = requests.write_all(&bind_line("stale"));
+        });
+        Err(std::io::Error::other("planted"))
+    };
+    let held = Counted {
+        opened: Some(opened),
+        ..counted()
+    };
+    let mut provider = ThroughClient::new(held, make);
+    let report = run(
+        &mut provider,
+        &[case(json!([])), case(json!([]))],
+        HOST_REVISION,
+    );
+    let inner = provider.into_inner();
+    let reason = failed_at(&report.cases[0].result, 2);
+    assert!(reason.contains("planted"), "{reason}");
+    assert_eq!(report.cases[1].result, CaseResult::Pass);
+    assert_eq!(inner.calls, 1, "the second case's Bind alone");
+}
+
+#[test]
+fn a_line_written_outside_any_step_is_listed() {
+    let make = |answers, mut requests: Requests| {
+        requests.write_all(&bind_line("early"))?;
+        Client::new(answers, requests)
+    };
+    let mut provider = ThroughClient::new(counted(), make);
+    let _ = run(&mut provider, &[case(json!([]))], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    assert_eq!(
+        routes.left,
+        [
+            "step 1 of the run, a bind of case 1: the client wrote a line outside any step, ahead of this one"
+        ]
+    );
+}
+
+#[test]
+fn dropping_the_adapter_drops_the_provider_on_the_dropping_thread() {
+    let (sender, dropped) = std::sync::mpsc::channel();
+    let held = Counted {
+        _dropped: OnDrop(Some(sender)),
+        ..counted()
+    };
+    let mut provider = ThroughClient::new(held, Client::new);
+    assert!(
+        run(
+            &mut provider,
+            &[case(json!([find_victor()]))],
+            HOST_REVISION
+        )
+        .passed
+    );
+    drop(provider);
+    assert_eq!(dropped.try_recv(), Ok(thread::current().id()));
+}
+
+#[test]
+fn a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut provider = ThroughClient::new(counted(), tally(Arc::clone(&calls)));
+    provider.open(None).expect("a store");
+    for (request_id, limit) in [
+        (String::new(), 5),
+        ("i".repeat(129), 5),
+        (String::new(), 33),
+    ] {
+        let request = FindRequest {
+            request_id,
+            handle: NO_BINDING.to_owned(),
+            query: "victor".to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit,
+            deadline_ms: 1000,
+            candidates: None,
+        };
+        let extra = serde_json::Map::new();
+        let answer = provider.find("g", &Sent { request, extra });
+        let answer = answer.expect("the provider answers");
+        assert_eq!(answer.request_id, None);
+        assert!(matches!(answer.body, FindBody::Refused { .. }));
+    }
+    let routes = provider.routes().clone();
+    let inner = provider.into_inner();
+    assert_eq!((routes.sent, routes.refused, routes.raw), (0, 1, 2));
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "the client's calls");
+    assert_eq!(inner.calls, 2, "the provider's calls");
+}
+
+#[test]
+fn the_next_open_retires_a_client_that_its_case_left_open() {
+    let (held, make) = beside(2);
+    let mut provider = ThroughClient::new(held, make);
+    let cases = [case(json!([find_unavailable()])), case(json!([]))];
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    let inner = provider.into_inner();
+    assert!(report.passed, "{report:?}");
+    assert_eq!(inner.calls, 3, "each case's Bind and the first Find");
 }
