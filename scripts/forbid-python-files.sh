@@ -9,9 +9,8 @@
 # the line: it also refuses a first line that starts another program and holds
 # the word behind it, in a path or an argument, and the cure is another path or
 # spelling. A Rust inner attribute passes: it begins `#![`.
-# No pattern here reads a source line, so text that mentions Python or starts
-# an interpreter passes; review holds the rule that no tool or script starts
-# one.
+# No pattern here reads a source line: text that mentions Python or starts an
+# interpreter passes, and review holds the rule that no tool or script starts one.
 # It reads the index, so CI and the pre-commit hook apply one rule to one
 # list. It has no allow-list and no setting.
 #
@@ -54,9 +53,8 @@ cd "$GIT_WORK_TREE"
 # line, binary ones too. `sed` and `grep -c` read to the end: a reader that
 # stops early breaks the pipe of a large blob or a long line, and that is a
 # failed read. So is a count that is no number: an empty count is no refusal.
-# Both passes hand on names that end in a NUL byte, and the last
-# loop prints one line a name, with a newline inside a name as `\n`: no name
-# reads as two lines, and a name that is a newline alone is not lost.
+# Both passes hand on names that end in a NUL byte, and the last loop prints a
+# line a name, a newline inside it as `\n`: no name is two lines, or none.
 offenders=$(
   {
     git ls-files -z | { grep -z -i -E -e '\.(py|pyi|pyw|ipynb)$' || [ $? -eq 1 ]; } &&

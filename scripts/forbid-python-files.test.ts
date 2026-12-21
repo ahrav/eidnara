@@ -33,12 +33,7 @@ function track(name: string | Buffer, content = "plain text\n"): void {
     git(["update-index", "-z", "--index-info"], Buffer.concat([Buffer.from(`100644 ${blob}\t`), path, Buffer.from([0])]));
 }
 
-interface Run {
-    script?: string;
-    args?: string[];
-    cwd?: string;
-    env?: Record<string, string>;
-}
+type Run = { script?: string; args?: string[]; cwd?: string; env?: Record<string, string> };
 
 function run({ script = GUARD, args = [], cwd = repo, env }: Run = {}): { status: number | null; stderr: string } {
     const result = spawnSync("bash", [script, ...args], { cwd, encoding: "utf8", env: isolated(env) });
@@ -62,13 +57,11 @@ afterEach(() => {
     rmSync(repo, { recursive: true, force: true });
 });
 
-test.each(["tools/gen.py", "stubs/api.pyi", "win.pyw", "notebooks/plot.ipynb", "Tools/GEN.PY"])(
-    "refuses a tracked file named %s",
-    (name) => {
-        track(name);
-        expectRefused(`${name}\n`);
-    },
-);
+const NAMES = ["tools/gen.py", "stubs/api.pyi", "win.pyw", "notebooks/plot.ipynb", "Tools/GEN.PY"];
+test.each(NAMES)("refuses a tracked file named %s", (name) => {
+    track(name);
+    expectRefused(`${name}\n`);
+});
 
 test.each([
     ["env and a version", "#!/usr/bin/env python3\n"],
@@ -125,15 +118,6 @@ test("refuses a path that is committed in a clean checkout", () => {
     expectRefused("tools/gen.py\n", { script: ENTRY });
 });
 
-test("names every offender of both passes", () => {
-    track("tools/gen.py");
-    track("stubs/api.pyi");
-    track("bin/tool", "#!/usr/bin/env python3\n");
-    const { status, stderr } = run();
-    expect(status).toBe(1);
-    for (const line of ["tools/gen.py", "stubs/api.pyi", "bin/tool"]) expect(stderr.split("\n")).toContain(line);
-});
-
 // Each tool fails alone, with a status no caller reads as a match. The search
 // fails behind its output, so its candidate reaches the first-line read and is
 // named before the run exits 2.
@@ -188,17 +172,12 @@ test("refuses a first line that a replace ref hides", () => {
     expectRefused("bin/tool\n");
 });
 
-test("scans the whole index from a subdirectory", () => {
-    mkdirSync(join(repo, "sub"));
-    track("tools/gen.py");
-    expectRefused("tools/gen.py\n", { cwd: join(repo, "sub") });
-});
-
 // Git reads a relative GIT_INDEX_FILE from the root, as it exports one to a hook.
-test("reads a caller's index under its relative GIT_DIR and GIT_WORK_TREE", () => {
+test("scans the caller's whole index from a subdirectory, under a relative GIT_DIR and GIT_WORK_TREE too", () => {
     mkdirSync(join(repo, "sub"));
     copyFileSync(join(repo, ".git", "index"), join(repo, ".git", "clean-index"));
     track("tools/gen.py");
+    expectRefused("tools/gen.py\n", { cwd: join(repo, "sub") });
     const caller = { cwd: join(repo, "sub"), env: { GIT_DIR: "../.git", GIT_WORK_TREE: ".." } };
     expectRefused("tools/gen.py\n", caller);
     const clean = { ...caller, env: { ...caller.env, GIT_INDEX_FILE: ".git/clean-index" } };
@@ -246,10 +225,13 @@ test("a caller's GIT_INDEX_FILE reaches neither the fixture nor the guard", () =
 });
 
 for (const args of [[], ["--staged"]]) {
-    test(`the gate and hook entry refuses in the guard's words (${args.join(" ") || "no flag"})`, () => {
+    test(`the gate and hook entry names every offender in the guard's words (${args.join(" ") || "no flag"})`, () => {
         track("tools/gen.py");
+        track("stubs/api.pyi");
+        track("bin/tool", "#!/usr/bin/env python3\n");
         const direct = run();
         expect(direct.status).toBe(1);
+        for (const line of ["tools/gen.py", "stubs/api.pyi", "bin/tool"]) expect(direct.stderr.split("\n")).toContain(line);
         expect(run({ script: ENTRY, args })).toEqual(direct);
     });
 }
