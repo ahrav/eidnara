@@ -416,7 +416,9 @@ impl Worker {
                     .status
                     .set_closed(ActivationState::from(closed), reason.clone())
                 {
-                    eprintln!("daemon: memory_reviewer activation gate closed: {reason}");
+                    host_runtime::stderr_line(format!(
+                        "daemon: memory_reviewer activation gate closed: {reason}"
+                    ));
                 }
             }
         }
