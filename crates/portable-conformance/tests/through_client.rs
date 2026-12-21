@@ -1036,6 +1036,101 @@ fn a_line_written_outside_any_step_is_listed() {
     );
 }
 
+/// A line a client writes behind a step is listed when its gateway is closed, and so is a line it leaves with no
+/// line feed, a short one, which a gateway serves when its input ends, and one over the bound: the function that
+/// makes the client of the case's second gateway writes on the writer of the first, which handed the first
+/// gateway's Bind on in two parts. Where a step of the first gateway follows, here one the client refuses itself
+/// with no line, that step lists the unended line; where no close follows, the next case's open does. An adapter
+/// that looks for a line outside a step only ahead of the next step or only at a close, one that counts a line at
+/// its line feed alone, one that keeps a line for unended once its line feed came, and one that looks ahead of a
+/// step at the count of lines alone, each fails the test.
+#[test]
+fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() {
+    let at_close = "the client of gateway g in case 1: a line written outside any step";
+    let ahead = "step 3 of the run, a find of case 1: the client wrote a line outside any step, ahead of this one";
+    let close = json!({"close": {"gateway": "g"}});
+    let mut unended = bind_line("late");
+    unended.pop();
+    let over = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
+    for (late, rest, listed) in [
+        (bind_line("late"), vec![close.clone()], at_close),
+        (unended.clone(), vec![close.clone()], at_close),
+        (over, vec![close.clone()], at_close),
+        (unended.clone(), vec![find_refused(), close], ahead),
+        (unended, Vec::new(), at_close),
+    ] {
+        let bytes = late.len();
+        let first = std::sync::Mutex::new((0, None::<Shared>));
+        let make = move |answers, requests: Requests| {
+            let whole = usize::MAX;
+            let requests: Requests = Box::new(Halves { requests, whole });
+            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+            let mut first = first.lock().expect("the first");
+            first.0 += 1;
+            match (first.0, first.1.take()) {
+                (1, _) => first.1 = Some(requests.clone()),
+                (_, Some(mut earlier)) => std::io::Write::write_all(&mut earlier, &late)?,
+                _ => {}
+            }
+            Client::new(answers, requests)
+        };
+        let mut provider = ThroughClient::new(counted(), make);
+        let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
+            "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+        let mut steps = vec![bind];
+        steps.extend(rest);
+        let cases = [case(Value::Array(steps)), case(json!([]))];
+        let report = run(&mut provider, &cases, HOST_REVISION);
+        let routes = provider.routes().clone();
+        drop(provider.into_inner());
+        assert!(report.passed, "{bytes} bytes: {report:?}");
+        assert_eq!(routes.left, [listed], "a late write of {bytes} bytes");
+    }
+}
+
+/// A writer that hands each buffer on in two parts; behind its first `whole` buffers it hands on the first part
+/// alone and fails.
+struct Halves {
+    requests: Requests,
+    whole: usize,
+}
+
+impl std::io::Write for Halves {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let (head, tail) = bytes.split_at(bytes.len() / 2);
+        self.requests.write_all(head)?;
+        self.whole = (self.whole.checked_sub(1)).ok_or_else(|| std::io::Error::other("planted"))?;
+        self.requests.write_all(tail)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.requests.flush()
+    }
+}
+
+/// A line the client hands to its writer in two parts is one line, and its step stays on its route up to the
+/// gateway's close. A line whose second part the writer never took was begun inside its step, so the client's own
+/// `unavailable` for that step stands and nothing is listed at the close. An adapter that counts the client's
+/// writes for lines, and one that lists at the close every line left unended, each fails the test.
+#[test]
+fn a_line_the_client_writes_in_two_parts_is_one_line() {
+    for (whole, find, unavailable) in [(usize::MAX, find_victor(), 0), (1, find_unavailable(), 1)] {
+        let make = move |answers, requests| Client::new(answers, Halves { requests, whole });
+        let mut provider = ThroughClient::new(counted(), make);
+        let steps = json!([find, {"close": {"gateway": "g"}}]);
+        let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+        let routes = provider.routes().clone();
+        drop(provider.into_inner());
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{whole}");
+        assert_eq!(
+            (routes.sent, routes.unavailable, routes.left),
+            (2, unavailable, Vec::new()),
+            "{whole} lines handed on whole"
+        );
+    }
+}
+
 /// The client is given the wrapped provider's wait for a Bind's answer, and the adapter reports that wait as its
 /// own; a provider that states none has the 120 s of the ticket. An adapter that gives every client the default,
 /// or reports it, fails the test.
