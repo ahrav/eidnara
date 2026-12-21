@@ -127,6 +127,7 @@ mod read;
 mod route;
 mod seed;
 mod serve;
+mod weigh;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -511,7 +512,8 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
+    /// `received`, orders those that hold a term of the query by the weight of the terms they hold among the rows
+    /// ranked (a prototype; the reference function counts the terms), cuts at the limit, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before

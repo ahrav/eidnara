@@ -3043,3 +3043,86 @@ fn every_code_the_client_ends_a_connection_with_reads_as_ended() {
         assert_eq!(CallFailed::of_code(code), CallFailed::Answered, "{code}");
     }
 }
+
+/// Prototype: a term's weight is taken among every row the scan ranked, on all of its pages, and the rows the scan
+/// keeps while it reads lose no result, so the order is of the rows and the query alone, however the pages cut them.
+/// Of twelve rows the four newest hold `bb`, the next holds `aa`, the next holds neither, and the six oldest hold
+/// `aa`. Over the twelve, 12 / 4 is 3, one doubling, so `bb` weighs 2, and 12 / 7 is 1, so `aa` weighs 1: the four
+/// `bb` rows lead, newest first. Over the six newest alone `aa` would weigh 3 (6 / 1 is 6, two doublings) against 1
+/// for `bb` (6 / 4 is 1), so a scan that cut its rows at the limit behind a first page of six would hold `m-76` and
+/// `m-80` at limit 2 and answer `m-76` in the second place.
+#[tokio::test]
+async fn a_terms_weight_is_of_every_page_and_the_kept_rows_lose_no_result() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let rows = || {
+        let texts = ["bb", "bb", "BB", "bb", "aa", "zz"].into_iter();
+        texts
+            .chain(std::iter::repeat_n("aa", 6))
+            .zip((69..=80).rev())
+            .map(|(text, seq)| memory(seq, &format!("m-{seq}"), text))
+            .collect::<Vec<_>>()
+    };
+    let ranked = ["m-80", "m-79", "m-78", "m-77", "m-76", "m-74", "m-73"];
+    for first_page in [6, 3, 12] {
+        for limit in [2, 5, 7] {
+            let (ranked, mut rows) = (&ranked[..limit], rows());
+            let rest = rows.split_off(first_page);
+            let mut steps = vec![read(100, page(rows, !rest.is_empty()))];
+            if !rest.is_empty() {
+                steps.push(read(100, page(rest, false)));
+            }
+            steps.extend([lookup(100, ranked), heads(0, ranked)]);
+            fixture.script(steps);
+            let limit = u32::try_from(limit).unwrap();
+            let found = fixture
+                .find(&find_request(&handle, "aa bb", limit, 1000))
+                .await;
+            let results = ranked.iter().map(|id| result(id)).collect();
+            assert_eq!(
+                found,
+                answer(results, complete()),
+                "limit {limit} behind a first page of {first_page}"
+            );
+            fixture.calls();
+        }
+    }
+}
+
+/// Prototype: a row the scan does not rank weighs nothing. Four rows are ranked: two hold `bb`, one holds `aa` and
+/// one holds neither, so `aa` weighs 3 (4 / 1 is 4, two doublings), `bb` weighs 2 (4 / 2 is 2, one doubling), and
+/// the `aa` row leads the two newer `bb` rows. Four more rows hold `aa` and are not ranked: a row of another
+/// domain, a row whose revision passes 2^53-1, an expired rejected approach and a row the surface hides. Counted
+/// with the ranked rows, any of them would bring `aa` to the weight of `bb` or below it (5 / 2 is 2), and the
+/// newer `bb` rows would lead.
+#[tokio::test]
+async fn a_row_the_scan_does_not_rank_moves_no_weight() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    let over_range = i64::try_from(MAX_REVISION + 1).unwrap();
+    let mut hidden = memory(75, "h-75", "aa");
+    hidden["visibility"] = json!("hidden");
+    hidden["labeled"] = json!(false);
+    let ranked = ["m-70", "m-80", "m-78"];
+    fixture.script(vec![
+        read(
+            100,
+            page(
+                vec![
+                    memory(80, "m-80", "bb"),
+                    row(79, "o-79", "other", Some(("DECISION", "aa")), 1),
+                    memory(78, "m-78", "bb"),
+                    row(77, "r-77", "memory", Some(("DECISION", "aa")), over_range),
+                    rejected(76, "x-76", "aa", NOW_MS),
+                    hidden,
+                    memory(70, "m-70", "aa"),
+                    memory(60, "m-60", "zz"),
+                ],
+                false,
+            ),
+        ),
+        lookup(100, &ranked),
+        heads(0, &ranked),
+    ]);
+    let found = fixture.find(&find_request(&handle, "aa bb", 3, 1000)).await;
+    let results = ranked.iter().map(|id| result(id)).collect();
+    assert_eq!(found, answer(results, complete()));
+}

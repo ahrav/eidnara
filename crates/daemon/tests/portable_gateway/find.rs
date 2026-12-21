@@ -847,3 +847,34 @@ async fn at_limit_1_a_record_hidden_after_the_cut_leaves_no_result() {
     );
     assert_eq!(stage.find(1, None).await, absent, "hidden throughout");
 }
+
+/// Prototype: a term weighs by how few of the ranked rows hold it. Of five rows, four hold `the` and `of` and one
+/// holds `kiwi`: 5 / 4 is 1, so `the` and `of` weigh 1 each, and 5 / 1 is 5, which holds two doublings, so `kiwi`
+/// weighs 3. The oldest row, which holds `kiwi` alone, weighs 3 and leads the four that weigh 2, newest first. The
+/// reference function counts two terms against one and answers the newest row at limit 1, and the oldest row last.
+#[tokio::test]
+async fn a_term_one_row_holds_outweighs_two_terms_that_most_rows_hold() {
+    let daemon = Daemon::start().await;
+    let texts = [
+        "kiwi orchard",
+        "shape of the plan",
+        "rest of the list",
+        "end of the road",
+        "top of the hill",
+    ];
+    let mut written = Vec::new();
+    for (index, text) in texts.into_iter().enumerate() {
+        written.push(seeded(&daemon, "ws-alpha", &put(&format!("row-{index}"), text)).await);
+    }
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let rare_first = [0, 4, 3, 2, 1].map(|index| result(&written[index].object_id, 1));
+    let all = find(&gateway, &find_request(&handle, "the kiwi of", 5)).await;
+    assert_eq!(decoded(&all), found(rare_first.to_vec(), complete()));
+    let first = find(&gateway, &find_request(&handle, "the kiwi of", 1)).await;
+    assert_eq!(decoded(&first), found(rare_first[..1].to_vec(), complete()));
+    // One term alone: every row that holds it weighs the same, and the order is the reference function's.
+    let newest_first = [4, 3, 2, 1].map(|index| result(&written[index].object_id, 1));
+    let one_term = find(&gateway, &find_request(&handle, "of", 5)).await;
+    assert_eq!(decoded(&one_term), found(newest_first.to_vec(), complete()));
+}

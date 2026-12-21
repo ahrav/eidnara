@@ -1,22 +1,24 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
-//! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key and its label, with
+//! the terms' weights among the rows the scan ranked ([`crate::weigh`], a prototype), the order by weight, the cut
+//! at the limit, a chain lookup that maps each result to its key and its label, with
 //! further lookups for the ids one left `unresolved` behind its first id, at most one lookup for each result in all,
 //! and a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares
 //! the decoded answers, the rule of the rows the contract serves and the budgeted calls.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
     MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, expired,
-    matched_terms, query_terms, rank_counted,
+    query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::route::{CallFailed, Daemon, NextPage, Rows};
+use crate::weigh::{self, Counts, Held};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
@@ -238,17 +240,19 @@ fn partial(gap: Gap) -> Coverage {
     }
 }
 
-/// A memory the scan keeps: what ranks it, and what its result carries.
+/// A memory the scan keeps: what orders it, and what its result carries.
 struct Memory {
-    /// How many of the query's terms its summary, a line feed and its rationale contain.
-    matched: usize,
+    /// The query's terms that its summary, a line feed and its rationale contain; none until the scan keeps it.
+    held: Held,
     recency: u64,
     object_id: String,
     revision: u64,
 }
 
 impl Memory {
-    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
+    /// The memory of a row the scan ranks that has not expired, whether or not it holds a term of the query, with
+    /// the terms it holds marked in `held`.
+    fn of(row: Row, terms: &[String], unix_ms: u64, held: &mut [u64]) -> Option<Self> {
         if !row.ranks() {
             return None;
         }
@@ -264,13 +268,13 @@ impl Memory {
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
-        let matched = matched_terms(terms, &text);
+        weigh::hold(terms, &text, held);
         let mut object_id = row.object.object_id;
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
         object_id.truncate(object_id.floor_char_boundary(KEY_BYTES.1 + 4));
-        (matched > 0).then_some(Self {
-            matched,
+        Some(Self {
+            held: Held::default(),
             recency: row.object.created_commit_seq,
             object_id,
             revision,
@@ -278,12 +282,13 @@ impl Memory {
     }
 }
 
-/// The best `limit` of `memories`, in rank order.
-fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
+/// The best `limit` of `memories`, in rank order: by the weight of the terms each holds under `weights`, more
+/// first, then as the reference function orders two entries of one count.
+fn best(limit: usize, memories: Vec<Memory>, weights: &[u64]) -> Vec<Memory> {
     let counted: Vec<Counted<'_>> = memories
         .iter()
         .map(|memory| Counted {
-            matched: memory.matched,
+            matched: usize::try_from(weigh::weight(weights, &memory.held)).unwrap_or(usize::MAX),
             recency: memory.recency,
             id: memory.object_id.as_bytes(),
         })
@@ -294,6 +299,23 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .into_iter()
         .filter_map(|position| slots[position].take())
         .collect()
+}
+
+/// Whether the scan keeps one more memory that holds `held`: fewer than `limit` kept memories hold the same terms.
+/// Memories that hold the same terms weigh the same under any weights, and rows arrive in the order that breaks a
+/// tie of weights, so a memory behind `limit` kept ones that hold its terms is no result of any cut at `limit`.
+fn room(holding: &mut HashMap<Held, usize>, held: &[u64], limit: usize) -> bool {
+    match holding.get_mut(held) {
+        Some(kept) if *kept >= limit => false,
+        Some(kept) => {
+            *kept += 1;
+            true
+        }
+        None => {
+            holding.insert(held.into(), 1);
+            true
+        }
+    }
 }
 
 /// The time a Find or a Read has left at the clock's present instant, and the gateway's mark of a lost daemon.
@@ -347,6 +369,10 @@ impl<'a> Budget<'a> {
 ///
 /// Coverage is `complete` only when the last page read was not truncated, and `partial` with the first cause met
 /// otherwise; a first page that is not read, and a daemon lost at a call whatever time is left, answer `unavailable`.
+/// The scan counts, for each term, the ranked rows that hold it, and keeps the rows that hold a term, at most `limit`
+/// for each set of terms held; when it stops, the counts give each term its weight ([`Counts::weights`]), and the
+/// kept rows are ordered by the weight of the terms they hold and cut at the limit. A scan that stops early weighs
+/// the terms among the rows it ranked.
 /// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
@@ -375,6 +401,9 @@ pub(crate) async fn search<D: Daemon>(
     }
     let limit = usize::try_from(request.limit).unwrap_or(usize::MAX);
     let mut kept: Vec<Memory> = Vec::new();
+    let mut counts = Counts::of(terms.len());
+    let mut holding: HashMap<Held, usize> = HashMap::new();
+    let mut held = vec![0u64; terms.len().div_ceil(64)];
     let mut memories_read = 0usize;
     let mut cursor: Option<NextPage> = None;
     let mut read_ids: HashSet<String> = HashSet::new();
@@ -418,9 +447,16 @@ pub(crate) async fn search<D: Daemon>(
                 }
                 memories_read += 1;
             }
-            kept.extend(Memory::of(row, &terms, received.unix_ms));
+            if let Some(memory) = Memory::of(row, &terms, received.unix_ms, &mut held) {
+                counts.count(&held);
+                if held.iter().any(|&word| word != 0) && room(&mut holding, &held, limit) {
+                    kept.push(Memory {
+                        held: held.as_slice().into(),
+                        ..memory
+                    });
+                }
+            }
         }
-        kept = best(limit, kept);
         if bound_met {
             break Some(Gap::ScanBound);
         }
@@ -435,6 +471,7 @@ pub(crate) async fn search<D: Daemon>(
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    let mut kept = best(limit, kept, &counts.weights());
     // A kept row whose id the gateway does not name has no lookup to give its key: the row may be the head of a
     // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
     let ranked = kept.len();
