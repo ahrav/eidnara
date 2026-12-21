@@ -3456,6 +3456,7 @@ impl KernelStore {
     /// reads the decisions' commit index and passes over a decision of a scope the term cannot match before its
     /// payload is read. The served read keeps a decision only under a scope that can match the term, so either
     /// way the candidates hold every decision it would serve whose payload `keeps` admits.
+    #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
         requested: i64,

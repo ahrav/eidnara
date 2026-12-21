@@ -107,7 +107,7 @@ fn summary(index: usize) -> String {
         "note {index:06}: the release checklist of the storage engine, its page cache under load and the \
          order of its writes"
     );
-    if index % 2 == 0 {
+    if index.is_multiple_of(2) {
         text.push_str(" manyterm");
     }
     match index % 10 {
@@ -358,7 +358,10 @@ async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
     let others = setting("H47_OTHER_ROWS", 512);
     let runs = setting("H47_RUNS", 2);
     let plain_only = setting("H47_PLAIN_ONLY", 0) == 1;
-    assert!(count >= 2_048 && count % COMMIT_ROWS == 0, "{count} rows");
+    assert!(
+        count >= 2_048 && count.is_multiple_of(COMMIT_ROWS),
+        "{count} rows"
+    );
     let alpha_root = Path::new(ALPHA_ROOT);
     let daemon = Daemon::start().await;
     let seeding = Instant::now();

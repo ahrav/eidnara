@@ -55,7 +55,7 @@ fn project_scope(scope_id: &str, project: &str) -> ScopeSpec {
 fn scope_of(commit: usize, row: usize, second: bool) -> Option<&'static str> {
     match (commit + row) % 7 {
         0 => None,
-        1 | 2 | 3 => Some("scope-a"),
+        1..=3 => Some("scope-a"),
         4 if second => Some("scope-a2"),
         4 => Some("scope-a"),
         _ => Some("scope-b"),
@@ -75,10 +75,7 @@ fn object_id(commit: usize, row: usize) -> String {
 
 /// A store of [`COMMITS`] commits behind its domain and scopes, and each decision's creating commit sequence, id,
 /// scope and whether it holds the needle, in the order written.
-fn store(
-    root: &std::path::Path,
-    second: bool,
-) -> (KernelStore, Vec<(i64, String, Option<&'static str>, bool)>) {
+fn store(root: &std::path::Path, second: bool) -> (KernelStore, Vec<Row>) {
     let store = KernelStore::open(root).unwrap();
     store
         .commit(intent("domain"), |envelope| {
@@ -134,18 +131,27 @@ fn store(
             .unwrap();
         let created = store.tip().unwrap();
         for row in 0..COMMIT_ROWS {
-            written.push((
+            written.push(Row {
                 created,
-                object_id(commit, row),
-                scope_of(commit, row, second),
-                holds_needle(commit, row),
-            ));
+                object_id: object_id(commit, row),
+                scope: scope_of(commit, row, second),
+                needle: holds_needle(commit, row),
+            });
         }
     }
     (store, written)
 }
 
-type Written = [(i64, String, Option<&'static str>, bool)];
+/// One decision a store was written with: its creating commit sequence, its id, its scope and whether it holds the
+/// needle.
+struct Row {
+    created: i64,
+    object_id: String,
+    scope: Option<&'static str>,
+    needle: bool,
+}
+
+type Written = [Row];
 
 /// The decisions of `written` created at or before `as_of` that hold the needle under a scope `kept` admits, in
 /// serving order: the newer commit first, then the lower id.
@@ -156,8 +162,8 @@ fn expected(
 ) -> Vec<(i64, String)> {
     let mut rows: Vec<(i64, String)> = written
         .iter()
-        .filter(|(created, _, scope, needle)| *created <= as_of && *needle && kept(*scope))
-        .map(|(created, id, ..)| (*created, id.clone()))
+        .filter(|row| row.created <= as_of && row.needle && kept(row.scope))
+        .map(|row| (row.created, row.object_id.clone()))
         .collect();
     rows.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
     rows
@@ -187,7 +193,7 @@ fn the_candidates_are_the_scopes_decisions_that_hold_the_needle_in_serving_order
         let root = tempfile::tempdir().unwrap();
         let (store, written) = store(root.path(), second);
         let tip = store.tip().unwrap();
-        let middle = written[5 * COMMIT_ROWS].0;
+        let middle = written[5 * COMMIT_ROWS].created;
         for as_of in [tip, middle] {
             let found = store
                 .matching_decisions_within_budget(
@@ -205,7 +211,7 @@ fn the_candidates_are_the_scopes_decisions_that_hold_the_needle_in_serving_order
             assert_eq!(found.ids, expected(&written, as_of, of_alpha));
             let tested = written
                 .iter()
-                .filter(|(created, _, scope, _)| *created <= as_of && of_alpha(*scope))
+                .filter(|row| row.created <= as_of && of_alpha(row.scope))
                 .count();
             assert_eq!(
                 found.scanned, tested as u64,
