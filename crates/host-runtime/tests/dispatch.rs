@@ -1437,6 +1437,65 @@ async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
     host.shutdown().await.expect("the host stops");
 }
 
+/// E4 at the second place that writes the answer: a `host.shutdown` that finds the stop committed
+/// is answered while a handler holds a reservation of every egress byte through blocking work.
+/// The stop's drain cancels a handler that waits, as the one of the test above, and frees its
+/// reservation, so only work it cannot cancel keeps the budget spent behind the commit; the drain
+/// waits for that work before it fences the read loops, so the second request is read. A
+/// committed request's answer charged to the egress budget waits for that work and fails here.
+#[tokio::test]
+async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egress_budget() {
+    let host = TestHost::start().await;
+    let release = ReleaseOnDrop(&host.handler);
+    let mut holder = host.client().await;
+    let (channel, epoch) = holder
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "egress-hold")
+        .await
+        .expect("route");
+    // `bytes + HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty.
+    let corr = holder.next_corr();
+    holder
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &mode_body(serde_json::json!({
+                "mode": "reserve_then_blocking_hold",
+                "bytes": 64 * 1024 * 1024
+            })),
+        )
+        .await
+        .expect("send maximum response request");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while host.handler.blocking_started() < 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the blocking work never took the maximum reservation"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let mut first = host.client().await;
+    let mut second = host.client().await;
+    let shutdown = serde_json::json!({"op": "host.shutdown"});
+    for (requester, client) in [("first", &mut first), ("second", &mut second)] {
+        let stop = client.control(&shutdown).await.expect("send shutdown");
+        let (_, response) = client
+            .frames_until_corr(stop, Duration::from_secs(2))
+            .await
+            .unwrap_or_else(|error| {
+                panic!("the {requester} shutdown answer waits for ordinary egress: {error}")
+            });
+        assert_eq!(response.ty, TY_RESPONSE);
+        assert_eq!(response.json()["op"], "host.shutdown");
+    }
+
+    drop(release);
+    host.shutdown().await.expect("the host stops");
+}
+
 #[tokio::test]
 async fn closing_a_route_settles_its_admitted_work() {
     let host = TestHost::start().await;

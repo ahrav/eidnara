@@ -563,6 +563,32 @@ impl HostHandler for TestHandler {
                     binary: false,
                 }
             }
+            // An output reservation held through blocking work, which a cancellation does not end
+            // as it ends a wait: the reservation stands until `release_blocking`.
+            "reserve_then_blocking_hold" => {
+                let len = request["bytes"].as_u64().unwrap_or(1) as usize;
+                let Ok(body) = ctx.reserve_output(len).await else {
+                    return output_error();
+                };
+                let gate = Arc::clone(&self.inner.blocking_gate);
+                let started = Arc::clone(&self.inner.blocking_started);
+                let held = ctx.run_blocking(move || {
+                    started.fetch_add(1, Ordering::SeqCst);
+                    let (lock, ready) = &*gate;
+                    let mut released = lock.lock().expect("blocking gate lock");
+                    while !*released {
+                        released = ready.wait(released).expect("blocking gate lock");
+                    }
+                    body
+                });
+                match held.await {
+                    Ok(body) => RequestOutcome::Response {
+                        body,
+                        binary: false,
+                    },
+                    Err(_) => RequestOutcome::error("internal_error", "blocking work failed"),
+                }
+            }
             "oversize_response" => {
                 let _ = ctx.reserve_output(64 * 1024 * 1024 + 1).await;
                 output_error()
