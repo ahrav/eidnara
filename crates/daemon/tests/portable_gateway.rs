@@ -9,6 +9,8 @@
 
 mod support;
 
+#[path = "portable_gateway/find.rs"]
+mod find;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
 
@@ -102,21 +104,25 @@ impl Daemon {
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
     async fn row(&self, root: &Path, object_id: &str) -> Option<Value> {
-        let read = self.read(root, object_id).await;
+        let read = self.read(root, Some(&[object_id])).await;
         read["rows"].as_array().unwrap().first().cloned()
     }
 
     /// The store's tip, the sequence of its latest commit, as a read reports it.
     async fn tip(&self) -> i64 {
-        let read = self.read(Path::new(ALPHA_ROOT), "no-such-object").await;
+        let read = self
+            .read(Path::new(ALPHA_ROOT), Some(&["no-such-object"]))
+            .await;
         read["tip"].as_i64().expect("a read reports the tip")
     }
 
-    /// A read of `object_id` through a route at `root`.
-    async fn read(&self, root: &Path, object_id: &str) -> Value {
+    /// A read through a route at `root` of the rows `object_ids`, or of the surface's first page with none.
+    async fn read(&self, root: &Path, object_ids: Option<&[&str]>) -> Value {
         let route = self.route(root, "opencode", "reader").await;
         let mut request = read_request(root, "reader", "explicit_search", None);
-        request["object_ids"] = json!([object_id]);
+        if let Some(object_ids) = object_ids {
+            request["object_ids"] = json!(object_ids);
+        }
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         assert_eq!(read["state"]["kind"], "available", "{read}");
@@ -126,25 +132,45 @@ impl Daemon {
     /// Writes one memory through a plugin's route at `root`, as the memory tool does.
     async fn plugin_put(&self, root: &Path, object_id: &str) {
         let route = self.route(root, "opencode", "plugin-session").await;
-        self.commit(route, root, "plugin-session", object_id).await;
+        self.commit_memory(route, root, "plugin-session", object_id)
+            .await;
         self.client.close_route(route).await.expect("route closes");
     }
 
     /// Writes the memory `object_id` through `route` at `root`, as the memory tool does.
-    async fn commit(&self, route: ClientRoute, root: &Path, session: &str, object_id: &str) {
-        let operation = json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("dec-{object_id}"),
-            "object_id": object_id,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": "written by a plugin", "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-        }});
-        let mut request = commit_request(root, session, object_id, vec![operation], vec![]);
+    async fn commit_memory(&self, route: ClientRoute, root: &Path, session: &str, object_id: &str) {
+        let operation = insert_decision(object_id, "written by a plugin", json!({}));
+        self.commit_through(route, root, session, object_id, vec![operation])
+            .await;
+    }
+
+    /// Commits `operations` under `key` through a plugin's route at `root` and answers the daemon's answer.
+    async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
+        let route = self.route(root, "opencode", "plugin-session").await;
+        let answer = self
+            .commit_through(route, root, "plugin-session", key, operations)
+            .await;
+        self.client.close_route(route).await.expect("route closes");
+        answer
+    }
+
+    /// Commits `operations` under `key` through `route` at `root` as the memory tool does, with a digest of the
+    /// operations, and checks that the daemon took it.
+    async fn commit_through(
+        &self,
+        route: ClientRoute,
+        root: &Path,
+        session: &str,
+        key: &str,
+        operations: Vec<Value>,
+    ) -> Value {
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let mut request = commit_request(root, session, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
         let answer = request_json(&self.client, route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        answer
     }
 
     /// The object id and scope id of each row a read through `route` at `root` serves.
@@ -232,6 +258,23 @@ impl Daemon {
             }
         }
     }
+}
+
+/// Fields in `extra` override matching fields in the spec.
+fn insert_decision(object_id: &str, summary: &str, extra: Value) -> Value {
+    let mut spec = json!({
+        "decision_id": format!("dec-{object_id}"),
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    });
+    spec.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    json!({"op": "insert_decision", "spec": spec})
 }
 
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
@@ -730,7 +773,7 @@ async fn a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity() {
 
     let before = daemon.route(&spelled, HARNESS, "before").await;
     daemon
-        .commit(before, &spelled, "before", "memory-before")
+        .commit_memory(before, &spelled, "before", "memory-before")
         .await;
     let kept = [("memory-before".to_owned(), scope_of(&spelled))];
     assert_eq!(daemon.served(before, &spelled, "before").await, kept);
@@ -740,7 +783,7 @@ async fn a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity() {
     let after = daemon.route(&spelled, HARNESS, "after").await;
     assert_eq!(daemon.served(after, &spelled, "after").await, []);
     daemon
-        .commit(after, &spelled, "after", "memory-after")
+        .commit_memory(after, &spelled, "after", "memory-after")
         .await;
     let taken = [("memory-after".to_owned(), scope_of(&directory))];
     assert_eq!(daemon.served(after, &spelled, "after").await, taken);
