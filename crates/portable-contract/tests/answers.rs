@@ -901,9 +901,9 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
 #[test]
 fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list() {
     // The `operations`-only and `source`-only entries test each member's requirement apart; the whole entry is the
-    // control.
+    // control. The empty entry lacks both members: a reader that expects a name behind each `{` refuses its line.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{},{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
     assert_eq!(
         capabilities(bound),

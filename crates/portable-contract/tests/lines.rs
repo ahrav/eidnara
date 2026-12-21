@@ -98,6 +98,11 @@ fn a_string_reads_as_json_reads_it_and_an_unread_one_is_weighed_by_its_form_alon
         r"\ud83d\ude00",
         r"\uD83D\uDE00",
         r"\udbff\udfff",
+        // Each hex digit of the upper case, and the first of the pairs: a reader that refuses `A`, `B`, `C` or `F`
+        // of the upper case, or a pair at its lowest leading or trailing surrogate, reads every other text here
+        // as JSON does.
+        r"\uABCD\u00EF",
+        r"\ud800\udc00",
         "\u{e9}\u{20ac}\u{1f600}\u{7f}",
         // A surrogate with no partner, in each place one can stand.
         r"\ud800",
