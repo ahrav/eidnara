@@ -847,3 +847,81 @@ async fn unit_sized_limits_stop_serving_a_grown_store_and_the_status_names_the_b
     );
     daemon.shutdown().await;
 }
+
+/// From the outside seat h27 (attack, hardening): what the fused search and the lifecycle status answer for a
+/// memory committed behind a latched artifact store.
+///
+/// The family is built and caught up, and a memory committed then is ranked. One ingest then fails at its file
+/// sync, the kernel's own test fault for a storage failure other than a full device, which latches the artifact
+/// store: every later ingest is refused with `IngestionFailClosed`, so the claim-source runner publishes no
+/// descriptor for a later memory. A second memory is committed, and the slice loop gets four idle periods.
+///
+/// A reader is told the truth in either of two ways: the search ranks the second memory, or the status does not
+/// read caught up (admission refused, a lag above zero, or a `blocked` reason). The test holds the daemon to one
+/// of them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not() {
+    let _clock = CLOCK.lock().await;
+    let (daemon, route, _scope) = daemon_with(fixture_manifest).await;
+    let ranked_within = |index: u64, limit: Duration| {
+        let daemon = &daemon;
+        async move {
+            let started = Instant::now();
+            loop {
+                let answer = query(daemon, &marker(index)).await;
+                if answer.as_ref().is_ok_and(|answer| ranks(answer, index)) {
+                    return Ok(started.elapsed());
+                }
+                if started.elapsed() >= limit {
+                    return Err(answer);
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        }
+    };
+    remember(&daemon, 1).await;
+    let first = ranked_within(1, Duration::from_secs(60)).await;
+    println!("the memory committed before the latch is ranked: {first:?}");
+    assert!(first.is_ok(), "the memory before the latch was not ranked");
+
+    let kernel = daemon.store();
+    let failed = kernel.ingest_artifact_with_fault_for_test(
+        evidence("latch", "latch"),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    let refused = kernel.ingest_exact_artifact(evidence("behind", "behind"));
+    println!("the faulted ingest: {failed:?}; the next ingest: {refused:?}");
+    assert!(
+        failed.is_err() && refused.is_err(),
+        "the artifact store did not latch"
+    );
+
+    remember(&daemon, 2).await;
+    let second = ranked_within(2, 4 * SLICE_IDLE).await;
+    let observed = status(&daemon, route).await;
+    let still = query(&daemon, &marker(1)).await;
+    // What the search answered for the second memory's own word: the route's terminal, or the memories it ranked.
+    let second = second.map_err(|answer| match answer {
+        Ok(answer) => format!(
+            "fused, degraded {}, ranking {:?}",
+            answer["degraded"],
+            (answer["entries"].as_array().into_iter().flatten())
+                .filter_map(|entry| entry["canonical"]["decision_object_id"].as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+        ),
+        Err(terminal) => terminal,
+    });
+    println!("the memory committed behind the latch, four idle periods on: {second:?}");
+    println!("the status then: {observed}");
+    println!(
+        "the first memory is still ranked: {}",
+        still.is_ok_and(|answer| ranks(&answer, 1))
+    );
+    let said = !caught_up(&observed) || observed["progress"]["blocked"] != Value::Null;
+    daemon.shutdown().await;
+    assert!(
+        second.is_ok() || said,
+        "the search does not rank the memory committed behind the latch ({second:?}), and the status reads caught \
+         up with no blocked reason: {observed}"
+    );
+}
