@@ -50,8 +50,10 @@
 //! leaves with no line feed are a line of that step, whether they begin a line or add to one left unended: a second
 //! line behind the one line of a sent step, and a line for a refused step. When the client returns only its own
 //! outcome for a step, [`Routes`] omits that step from the list, also where the client began the step's one line
-//! and did not end it. The adapter closes a gateway on the wrapped provider only where a call of the provider
-//! reached that gateway.
+//! and did not end it. The list assumes that the write of a sent step's line is not still blocked when the request's
+//! wait ends: a line that the client's writer hands on behind the client's own outcome for its step is counted
+//! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
+//! provider only where a call of the provider reached that gateway.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
 //! the suite and what it judges, and a step out of range holds the client to its rule and says nothing of the
