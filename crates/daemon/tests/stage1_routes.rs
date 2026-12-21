@@ -4,9 +4,16 @@
 mod support;
 
 use serde_json::json;
+use storage::log_sync_fault::{fail_log_syncs, install_log_sync_faults};
 use support::kernel_daemon::{
     KernelDaemon, insert_decision, object_ids, retire_decision, state_kind, state_reason,
 };
+
+fn install_faults() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes
+    // stand under the built-in names for the life of each test process.
+    unsafe { install_log_sync_faults() }
+}
 
 #[tokio::test]
 async fn a_commit_retried_with_the_same_intent_replays_one_receipt_from_the_store() {
@@ -118,5 +125,91 @@ async fn a_read_answers_a_batch_of_object_ids_in_one_call() {
 
     let whole = daemon.read("explicit_search", None, None).await;
     assert_eq!(object_ids(&whole).len(), 3);
+    daemon.shutdown().await;
+}
+
+/// B's failed sync leaves appended frames in the kernel log while `explicit_search` still returns
+/// A alone.
+async fn refuse_b(daemon: &KernelDaemon) -> (serde_json::Value, String) {
+    let first = daemon.commit("create-a", vec![insert_decision(1)]).await;
+    assert_eq!(state_kind(&first), "available");
+    let before = daemon.read_text("explicit_search").await;
+    let baseline: serde_json::Value = serde_json::from_str(&before).unwrap();
+    assert_eq!(state_kind(&baseline), "available", "{baseline}");
+    assert_eq!(object_ids(&baseline), ["decision-object-1"]);
+
+    let log_path = daemon.kernel_log();
+    let log_before = std::fs::read(&log_path).unwrap();
+    assert!(!log_before.is_empty(), "A stands in the log before B");
+    let fault = fail_log_syncs(log_path.parent().unwrap(), 1);
+    let refused = daemon.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&refused), "unavailable", "{refused}");
+    assert_eq!(state_reason(&refused), Some("store_unavailable"));
+    assert_eq!(fault.failed(), 1, "the refused commit's sync failed");
+    let log = std::fs::read(&log_path).unwrap();
+    assert!(
+        log.len() > log_before.len() && log.starts_with(&log_before),
+        "the refused frames follow the log's last commit"
+    );
+    assert_eq!(daemon.read_text("explicit_search").await, before);
+    assert!(
+        std::fs::read(&log_path).unwrap() == log,
+        "the read leaves the refused frames as the refusal left them"
+    );
+    (first, before)
+}
+
+/// The restart recovers from the exact log bytes the orderly shutdown preserved, B's refused frames
+/// among them. The restarted daemon reads A alone, byte for byte as before B, and writes B, sent
+/// again, as a fresh commit.
+#[tokio::test]
+async fn a_commit_refused_at_a_failed_log_sync_is_absent_after_a_restart() {
+    install_faults();
+    let daemon = KernelDaemon::start().await;
+    let (first, before) = refuse_b(&daemon).await;
+    let log_path = daemon.kernel_log();
+    let log = std::fs::read(&log_path).unwrap();
+    let data = daemon.shutdown_keeping_data().await;
+    assert!(
+        std::fs::read(&log_path).unwrap() == log,
+        "the log the restart recovers from is whole"
+    );
+
+    let restarted = KernelDaemon::start_in(data, None).await;
+    assert_eq!(
+        restarted.read_text("explicit_search").await,
+        before,
+        "the read after the restart is the read before the refused commit"
+    );
+    let resent = restarted.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&resent), "available", "{resent}");
+    assert_eq!(resent["receipt"]["replayed"], false);
+    let a = first["receipt"]["commit_seq"].as_i64().unwrap();
+    assert_eq!(resent["receipt"]["commit_seq"], a + 1);
+    let read = restarted.read("explicit_search", None, None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    restarted.shutdown().await;
+}
+
+/// A failed log sync leaves A's successor sequence available for B's retry on the same daemon.
+#[tokio::test]
+async fn a_commit_refused_at_a_failed_log_sync_is_a_new_commit_when_sent_again_to_the_same_daemon()
+{
+    install_faults();
+    let daemon = KernelDaemon::start().await;
+    let (first, _) = refuse_b(&daemon).await;
+    let resent = daemon.commit("create-b", vec![insert_decision(2)]).await;
+    assert_eq!(state_kind(&resent), "available", "{resent}");
+    assert_eq!(resent["receipt"]["replayed"], false);
+    let a = first["receipt"]["commit_seq"].as_i64().unwrap();
+    assert_eq!(resent["receipt"]["commit_seq"], a + 1);
+    let read = daemon.read("explicit_search", None, None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
     daemon.shutdown().await;
 }
