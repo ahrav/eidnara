@@ -1,12 +1,15 @@
-//! Case files that the loader admits today and that no provider which answers within its deadline passes. Each
-//! file under `tests/cases/loads-unmeetable` is the smallest form of one one-edit mutant of a release case file
-//! that loads and that the scripted provider fails; the test fails until the check refuses each (ticket #1463).
+//! Case files that the loader admits today and that no provider passes. Each file under
+//! `tests/cases/loads-unmeetable` is the smallest form of one one-edit mutant of a release case file that loads and
+//! that the scripted provider fails; the test fails until the check refuses each (ticket #1463).
 //!
-//! Two forms. A call states `unavailable` while no step of the case loses the store: a provider answers so only
-//! where its deadline ends, which the contract lets it, so the form is unmeetable for every provider that answers
-//! in time. And a Read states `missing`, by its own word or by the answer it equals, for the key of a live, served
-//! memory that its binding reaches: at a revision ahead, at the first pair of a corrected memory, through a
-//! binding of the memory's mapped directory, and by `equal_to` a Read of the unwritten key.
+//! One form, in four spellings: a Read states `missing`, by its own word or by the answer it equals, for the key of
+//! a live, served memory that its binding reaches: at a revision ahead, at the first pair of a corrected memory,
+//! through a binding of the memory's mapped directory, and by `equal_to` a Read of the unwritten key. Its latest
+//! pair in the binding's own workspace is line 10 of issue #1392.
+//!
+//! A call that states `unavailable` while no step loses the store is no such case and has no file here: behind a
+//! client, a provider that answers after the call's deadline and the client's grace passes it, since the client
+//! answers `unavailable` itself.
 
 use std::path::Path;
 
@@ -29,14 +32,14 @@ fn on_the_scripted_provider(case: &Case) -> String {
 }
 
 #[test]
-fn the_check_refuses_each_case_that_no_provider_answering_in_time_passes() {
+fn the_check_refuses_each_read_that_states_missing_for_a_live_served_memory_in_reach() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/loads-unmeetable");
     let mut files: Vec<_> = std::fs::read_dir(&dir)
         .expect("the directory of the cases")
         .map(|entry| entry.expect("an entry").path())
         .collect();
     files.sort();
-    assert_eq!(files.len(), 7, "the seven cases stand in {}", dir.display());
+    assert_eq!(files.len(), 4, "the four cases stand in {}", dir.display());
     let mut loaded = Vec::new();
     for file in files {
         let text = std::fs::read_to_string(&file).expect("a case file");
