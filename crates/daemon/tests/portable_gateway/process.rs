@@ -753,8 +753,9 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     assert_eq!(output.status.code(), Some(3), "{output:?}");
 
     // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
-    // start, and the seeding mode's status for it is 1. The serving mode prints that reason alone, also with no
-    // data root: the notice of a missing data directory is a line of the log, which did not start.
+    // start, and the seeding mode's status for it is 1. Each mode prints that reason as its one line, also the
+    // serving mode with no data root: the notice of a missing data directory is a line of the log, which did not
+    // start. The runtime library's panic text stands beside it.
     for (args, data_root, status) in [
         (&[][..], Some(root.path()), 3),
         (&[], None, 3),
@@ -775,7 +776,12 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         assert_eq!(output.status.code(), Some(status), "{output:?}");
         assert!(output.stdout.is_empty(), "{output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("runtime construction failed"), "{stderr}");
+        let own: Vec<&str> = stderr
+            .lines()
+            .filter(|line| line.starts_with("eidnara-host"))
+            .collect();
+        let reason = "eidnara-host gateway: tokio runtime construction failed";
+        assert_eq!(own, [reason], "{stderr}");
         assert!(!stderr.contains("ws-starved"), "{stderr}");
         assert!(!stderr.contains("no data directory"), "{stderr}");
     }
