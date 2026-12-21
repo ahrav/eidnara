@@ -82,9 +82,6 @@ fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_t
     assert!(!stale.is_empty(), "a case expects stale");
     assert_eq!(tagged, stale, "the cases that name the derived source");
     // The cases that state a caution or hide a memory are the cautions file and the hide file.
-    let marks = |case: &Case| {
-        (case.steps.iter()).any(|step| matches!(step, Step::Caution(_) | Step::Hide(_)))
-    };
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
         .map(|case| case.name)
@@ -124,6 +121,10 @@ fn on_a_provider_that_lists_memory_alone_the_stale_cases_the_cautions_file_and_t
 fn named_in(file: &str) -> String {
     let text = std::fs::read(fixtures_dir().join(file)).expect("the case file reads");
     (serde_json::from_slice::<Case>(&text).expect("the case file decodes")).name
+}
+
+fn marks(case: &Case) -> bool {
+    (case.steps.iter()).any(|step| matches!(step, Step::Caution(_) | Step::Hide(_)))
 }
 
 fn cautioned_find() -> Needed {
@@ -203,8 +204,9 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
             .collect()
     };
     // Every word but `stale` is reached by a case that a build without the derived source serves.
-    let (derived, served): (Vec<Case>, Vec<Case>) =
+    let (derived, rest): (Vec<Case>, Vec<Case>) =
         (fixtures().into_iter()).partition(|case| case.capability == Some(derived_find()));
+    let served: Vec<Case> = rest.into_iter().filter(|case| !marks(case)).collect();
     let stale = Coverage::Complete {
         freshness: Freshness::Stale,
     };
@@ -327,13 +329,14 @@ fn seed(provider: &mut ScriptedProvider, statement: Statement) -> Stored {
 }
 
 fn bind(provider: &mut ScriptedProvider, operations: &[&str], versions: Vec<u32>) -> BindBody {
-    bind_on(provider, "g", "bind", operations, versions).body
+    bind_on(provider, "g", "bind", &["memory"], operations, versions).body
 }
 
 fn bind_on(
     provider: &mut ScriptedProvider,
     gateway: &str,
     request_id: &str,
+    sources: &[&str],
     operations: &[&str],
     versions: Vec<u32>,
 ) -> BindAnswer {
@@ -343,7 +346,7 @@ fn bind_on(
         workspace: "a".into(),
         principal: "p".into(),
         host_session: "s".into(),
-        sources: vec!["memory".into()],
+        sources: sources.iter().map(|&source| source.into()).collect(),
         operations: operations
             .iter()
             .map(|&operation| operation.into())
@@ -362,11 +365,21 @@ fn handle(provider: &mut ScriptedProvider) -> String {
 }
 
 fn find(provider: &mut ScriptedProvider, handle: &str, query: &str, limit: u32) -> FindAnswer {
+    find_on(provider, handle, "memory", query, limit)
+}
+
+fn find_on(
+    provider: &mut ScriptedProvider,
+    handle: &str,
+    source: &str,
+    query: &str,
+    limit: u32,
+) -> FindAnswer {
     let request = FindRequest {
         request_id: format!("find-{limit}"),
         handle: handle.into(),
         query: query.into(),
-        sources: vec!["memory".into()],
+        sources: vec![source.into()],
         limit,
         deadline_ms: 1000,
         candidates: None,
@@ -494,6 +507,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
             &mut provider,
             &format!("h{gateway}"),
             "bind",
+            &["memory"],
             &["find"],
             vec![1],
         )
@@ -744,7 +758,7 @@ fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
         refusal: Refusal::MalformedRequest,
     };
     assert_eq!((answer.request_id, answer.body), (None, refused));
-    let answer = bind_on(&mut provider, "h", "", &["find"], vec![1]);
+    let answer = bind_on(&mut provider, "h", "", &["memory"], &["find"], vec![1]);
     let refused = BindBody::Refused {
         refusal: Refusal::MalformedRequest,
         versions: None,
@@ -776,50 +790,22 @@ fn a_provider_built_without_the_cautioned_source_refuses_a_caution_and_a_hide() 
     }
 }
 
-/// The key, revision and label of each result of a Find of `kilo` on one source.
-fn labelled_on(
+fn found_on(
     provider: &mut ScriptedProvider,
     handle: &str,
     source: &str,
+    query: &str,
     limit: u32,
-) -> Vec<(String, String, u64, Option<Label>)> {
-    let request = FindRequest {
-        request_id: "find".into(),
-        handle: handle.into(),
-        query: "kilo".into(),
-        sources: vec![source.into()],
-        limit,
-        deadline_ms: 1000,
-        candidates: None,
-    };
-    match (provider.find("g", &sent(request)))
-        .expect("the call completes")
-        .body
-    {
-        FindBody::Found { results, .. } => (results.into_iter())
-            .map(|result| (result.source, result.key, result.revision, result.label))
-            .collect(),
+) -> (Vec<FindResult>, Vec<SourceReport>) {
+    match find_on(provider, handle, source, query, limit).body {
+        FindBody::Found { results, sources } => (results, sources),
         refused => panic!("{refused:?}"),
     }
 }
 
 /// A binding on gateway `g` of workspace `a` that allows Find on these sources.
 fn handle_on(provider: &mut ScriptedProvider, sources: &[&str]) -> String {
-    let request = BindRequest {
-        request_id: "bind".into(),
-        versions: vec![1],
-        workspace: "a".into(),
-        principal: "p".into(),
-        host_session: "s".into(),
-        sources: sources.iter().map(|&source| source.into()).collect(),
-        operations: vec!["find".into()],
-        directory: None,
-        existing_project: false,
-    };
-    match (provider.bind("g", &sent(request)))
-        .expect("the call completes")
-        .body
-    {
+    match bind_on(provider, "g", "bind", sources, &["find"], vec![1]).body {
         BindBody::Bound { handle, .. } => handle,
         refused => panic!("{refused:?}"),
     }
@@ -847,22 +833,20 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
     ];
     for source in ["memory", CAUTIONED_SOURCE] {
         let expected: Vec<_> = (ranked.iter())
-            .map(|(stored, label)| {
-                (
-                    source.to_owned(),
-                    stored.key.clone(),
-                    stored.revision,
-                    Some(*label),
-                )
+            .map(|(stored, label)| FindResult {
+                source: source.to_owned(),
+                key: stored.key.clone(),
+                revision: stored.revision,
+                label: Some(*label),
             })
             .collect();
         assert_eq!(
-            labelled_on(&mut provider, &handle, source, 5),
+            found_on(&mut provider, &handle, source, "kilo", 5).0,
             expected,
             "{source}"
         );
         assert_eq!(
-            labelled_on(&mut provider, &handle, source, 2),
+            found_on(&mut provider, &handle, source, "kilo", 2).0,
             expected[..2],
             "{source}"
         );
@@ -870,7 +854,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
 }
 
 #[test]
-fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_behind_keeps_its_label() {
+fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_s_label() {
     let text = r#"{"name": "t", "capability": {"source": "derived", "operation": "find"}, "steps": [
       {"workspace": {"name": "a"}},
       {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "kilo", "rationale": "r",
@@ -886,30 +870,129 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_behind_keeps_its_la
     let case: Case = serde_json::from_str(text).expect("the case decodes");
     let report = run(&mut ScriptedProvider::new(), &[case], HOST_REVISION);
     assert_eq!(report.cases[0].result, CaseResult::Pass);
-    // The copy holds the memory as it stood, so its result carries no caution: a check of every source fails.
-    let mut provider = opened();
-    let stored = put(&mut provider, "a", "kilo");
-    let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
     let behind = StoreState::Behind {
         source: DERIVED_SOURCE.into(),
     };
-    provider.set_store(&behind).expect("the copy falls behind");
-    let caution = Statement::Caution {
+    let caution = |stored: &Stored| Statement::Caution {
         key: stored.key.clone(),
         revision: stored.revision,
         caution: Caution::Outdated,
     };
-    provider.seed(&caution).expect("the caution applies");
-    let copied = labelled_on(&mut provider, &handle, DERIVED_SOURCE, 5);
+    let copied = |stored: &Stored, label, freshness| {
+        let result = FindResult {
+            source: DERIVED_SOURCE.to_owned(),
+            key: stored.key.clone(),
+            revision: stored.revision,
+            label: Some(label),
+        };
+        let coverage = Coverage::Complete { freshness };
+        let source = DERIVED_SOURCE.to_owned();
+        (vec![result], vec![SourceReport { source, coverage }])
+    };
+    // The derived result reflects a caution applied after the copy falls behind, and the copy reports current.
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "kilo");
+    let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
+    provider.set_store(&behind).expect("the copy falls behind");
+    provider
+        .seed(&caution(&stored))
+        .expect("the caution applies");
     assert_eq!(
-        copied,
-        [(
-            DERIVED_SOURCE.to_owned(),
-            stored.key,
-            stored.revision,
-            Some(Label::Inferred)
-        )]
+        found_on(&mut provider, &handle, DERIVED_SOURCE, "kilo", 5),
+        copied(&stored, Label::Outdated, Freshness::Current)
     );
+    // After a correction behind the copy, the derived result retains the copied key and revision, takes the inferred
+    // label of the corrected record, and the copy reports stale.
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "kilo");
+    provider
+        .seed(&caution(&stored))
+        .expect("the caution applies");
+    let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
+    provider.set_store(&behind).expect("the copy falls behind");
+    seed(
+        &mut provider,
+        correct(&stored, "a correction behind the copy"),
+    );
+    assert_eq!(
+        found_on(&mut provider, &handle, DERIVED_SOURCE, "kilo", 5),
+        copied(&stored, Label::Inferred, Freshness::Stale)
+    );
+}
+
+#[test]
+fn a_copy_behind_fills_the_place_of_a_retired_record_with_the_next_record_it_copied() {
+    let mut provider = opened();
+    let rationale = |age: &str| format!("{age} memory the derived state copies");
+    let older = put_content(
+        &mut provider,
+        "a",
+        "DECISION",
+        "romeo",
+        &rationale("an older"),
+    );
+    let newer = put_content(
+        &mut provider,
+        "a",
+        "DECISION",
+        "romeo",
+        &rationale("a newer"),
+    );
+    let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
+    let hit = |stored: &Stored, freshness| {
+        let result = FindResult {
+            source: DERIVED_SOURCE.to_owned(),
+            key: stored.key.clone(),
+            revision: stored.revision,
+            label: Some(Label::Inferred),
+        };
+        let coverage = Coverage::Complete { freshness };
+        let source = DERIVED_SOURCE.to_owned();
+        (vec![result], vec![SourceReport { source, coverage }])
+    };
+    let refill = |provider: &mut ScriptedProvider| {
+        found_on(provider, &handle, DERIVED_SOURCE, "romeo older", 1)
+    };
+    assert_eq!(refill(&mut provider), hit(&older, Freshness::Current));
+    let behind = StoreState::Behind {
+        source: DERIVED_SOURCE.into(),
+    };
+    provider.set_store(&behind).expect("the copy falls behind");
+    let retire = |stored: &Stored| Statement::Retire {
+        key: stored.key.clone(),
+        revision: stored.revision,
+    };
+    provider
+        .seed(&retire(&older))
+        .expect("the retirement applies");
+    assert_eq!(refill(&mut provider), hit(&newer, Freshness::Stale));
+    let mut provider = ScriptedProvider::new();
+    provider.open(Some(2)).expect("a store opens");
+    let workspace = Statement::Workspace {
+        workspace: "a".into(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).expect("the workspace applies");
+    let stored: Vec<Stored> = (0..3).map(|_| put(&mut provider, "a", "tango")).collect();
+    let handle = handle_on(&mut provider, &["memory", DERIVED_SOURCE]);
+    provider.set_store(&behind).expect("the copy falls behind");
+    provider
+        .seed(&retire(&stored[2]))
+        .expect("the retirement applies");
+    let (results, sources) = found_on(&mut provider, &handle, DERIVED_SOURCE, "tango", 5);
+    let pairs: Vec<_> = (results.iter())
+        .map(|result| (result.key.clone(), result.revision))
+        .collect();
+    let expected: Vec<_> = (stored[..2].iter().rev())
+        .map(|stored| (stored.key.clone(), stored.revision))
+        .collect();
+    assert_eq!(pairs, expected);
+    let stale = Coverage::Complete {
+        freshness: Freshness::Stale,
+    };
+    assert_eq!(sources[0].coverage, stale);
 }
 
 /// A rule of the contract that [`Broken`] breaks.
@@ -921,8 +1004,14 @@ enum Rule {
     NoLabel,
     /// A hide that hides nothing, so the memory is still found and read.
     FindsHidden,
+    /// Find and Read still return the memory after retirement.
+    KeepsRetired,
     /// A hide served on Find alone, so a Read of the hidden pair still answers its content.
     ReadsHidden,
+    /// A Read of a hidden key at a different revision answers `changed`.
+    ChangedHidden,
+    /// A caution or hide applies to gateways bound when the statement arrives.
+    MarksOpenBindings,
     /// A `changed` answer that names the revision before the memory's latest.
     ChangedBetween,
     /// A gateway bound again that serves the workspace of its first binding.
@@ -960,9 +1049,13 @@ struct Broken {
     revisions: HashMap<String, Vec<u64>>,
     /// The first Bind request of each gateway.
     first: HashMap<String, BindRequest>,
-    /// Each memory a put stored, by key, and the keys a hide named.
+    /// Each memory a put stored, by key, and the revision of each key a hide named.
     memories: HashMap<String, Memory>,
-    hidden: HashSet<String>,
+    hidden: HashMap<String, u64>,
+    /// The number of each gateway's latest Bind, counted over the store's Binds.
+    bindings: HashMap<String, usize>,
+    /// Each key's latest caution or hide captures the bound `(gateway, Bind number)` pairs.
+    marked_for: HashMap<String, HashSet<(String, usize)>>,
 }
 
 impl Broken {
@@ -973,13 +1066,27 @@ impl Broken {
             revisions: HashMap::new(),
             first: HashMap::new(),
             memories: HashMap::new(),
-            hidden: HashSet::new(),
+            hidden: HashMap::new(),
+            bindings: HashMap::new(),
+            marked_for: HashMap::new(),
         }
     }
 
-    fn label(&self, label: Option<Label>) -> Option<Label> {
+    /// Under `MarksOpenBindings`, `unmarked` identifies gateways outside the binding snapshot taken by the key's
+    /// latest caution or hide.
+    fn unmarked(&self, gateway: &str, key: &str) -> bool {
+        let binding = (
+            gateway.to_owned(),
+            self.bindings.get(gateway).copied().unwrap_or(0),
+        );
+        self.rule == Rule::MarksOpenBindings
+            && (self.marked_for.get(key)).is_some_and(|bound| !bound.contains(&binding))
+    }
+
+    fn label(&self, gateway: &str, key: &str, label: Option<Label>) -> Option<Label> {
         match self.rule {
             Rule::FixedLabel => Some(Label::Inferred),
+            _ if self.unmarked(gateway, key) => Some(Label::Inferred),
             Rule::NoLabel => None,
             _ => label,
         }
@@ -996,11 +1103,18 @@ impl Provider for Broken {
         self.first.clear();
         self.memories.clear();
         self.hidden.clear();
+        self.bindings.clear();
+        self.marked_for.clear();
         self.inner.open(scan_bound)
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
-        if self.rule == Rule::FindsHidden && matches!(statement, Statement::Hide { .. }) {
+        let ignored = match statement {
+            Statement::Hide { .. } => self.rule == Rule::FindsHidden,
+            Statement::Retire { .. } => self.rule == Rule::KeepsRetired,
+            _ => false,
+        };
+        if ignored {
             return Ok(None);
         }
         let stored = self.inner.seed(statement)?;
@@ -1014,8 +1128,14 @@ impl Provider for Broken {
             (Statement::Put { memory, .. }, Some(Stored { key, .. })) => {
                 self.memories.insert(key.clone(), memory.clone());
             }
-            (Statement::Hide { key, .. }, _) => {
-                self.hidden.insert(key.clone());
+            (Statement::Hide { key, revision }, _) => {
+                self.hidden.insert(key.clone(), *revision);
+                let bound = self.bindings.clone().into_iter().collect();
+                self.marked_for.insert(key.clone(), bound);
+            }
+            (Statement::Caution { key, .. }, _) => {
+                let bound = self.bindings.clone().into_iter().collect();
+                self.marked_for.insert(key.clone(), bound);
             }
             _ => {}
         }
@@ -1045,6 +1165,8 @@ impl Provider for Broken {
             }
         }
         let mut answer = self.inner.bind(gateway, &sent)?;
+        let number = self.bindings.values().max().map_or(1, |latest| latest + 1);
+        self.bindings.insert(gateway.into(), number);
         if let BindBody::Bound { scope, .. } = &mut answer.body {
             scope.workspace = asked;
         }
@@ -1066,7 +1188,7 @@ impl Provider for Broken {
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
             for result in results {
-                result.label = self.label(result.label);
+                result.label = self.label(gateway, &result.key, result.label);
             }
         }
         Ok(answer)
@@ -1082,8 +1204,9 @@ impl Provider for Broken {
             sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
         let request = &sent.request;
-        if self.rule == Rule::ReadsHidden
-            && self.hidden.contains(&request.key)
+        let unmarked = self.unmarked(gateway, &request.key);
+        if (self.rule == Rule::ReadsHidden || unmarked)
+            && self.hidden.contains_key(&request.key)
             && let Some(memory) = self.memories.get(&request.key)
         {
             let outcome = ReadOutcome::Content {
@@ -1102,10 +1225,19 @@ impl Provider for Broken {
             );
             return Ok(ReadAnswer { request_id, body });
         }
+        if self.rule == Rule::ChangedHidden
+            && let Some(&revision) = self.hidden.get(&request.key)
+            && revision != request.revision
+        {
+            let key = request.key.clone();
+            let body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+            let request_id = Some(request.request_id.clone());
+            return Ok(ReadAnswer { request_id, body });
+        }
         let mut answer = self.inner.read(gateway, &sent)?;
         match &mut answer.body {
             ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
-                provenance.label = self.label(provenance.label);
+                provenance.label = self.label(gateway, &request.key, provenance.label);
             }
             ReadBody::Answered(ReadOutcome::Changed { key, revision })
                 if self.rule == Rule::ChangedBetween =>
@@ -1140,12 +1272,30 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             3,
             "with another label",
         ),
-        (Rule::FindsHidden, "hide.json", 6, "\"kept\" is not found"),
+        (Rule::FindsHidden, "hide.json", 7, "a result is hidden"),
         (
             Rule::ReadsHidden,
             "hide.json",
-            9,
-            "differs from the answer of",
+            10,
+            "hidden, retired or of a workspace",
+        ),
+        (
+            Rule::ChangedHidden,
+            "hide.json",
+            12,
+            "hidden, retired or of a workspace",
+        ),
+        (
+            Rule::MarksOpenBindings,
+            "hide.json",
+            17,
+            "hidden, retired or of a workspace",
+        ),
+        (
+            Rule::MarksOpenBindings,
+            "label-cautioned.json",
+            16,
+            "with another label",
         ),
         (
             Rule::ChangedBetween,
@@ -1215,5 +1365,58 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
                 "{rule:?}"
             );
         }
+    }
+}
+
+#[test]
+fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_states_nothing_of_it()
+{
+    let text = r#"{"name": "t", "capability": {"source": "memory", "operation": "read"}, "steps": [
+      {"workspace": {"name": "a"}},
+      {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "kept"}},
+      {"put": {"memory": "hidden", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "hidden"}},
+      {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+      {"hide": {"memory": "hidden"}},
+      {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 1, "deadline_ms": 1000,
+        "expect": {"count": 1}}},
+      {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000,
+        "name": "x", "expect": {}}},
+      {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "hidden"}, "deadline_ms": 1000,
+        "expect": {"equal_to": "x"}}}]}"#;
+    let retired = text.replace(r#"{"hide": "#, r#"{"retire": "#);
+    let held = [
+        (text, Rule::FindsHidden, 5, "a result is hidden"),
+        (
+            text,
+            Rule::ReadsHidden,
+            6,
+            "hidden, retired or of a workspace",
+        ),
+        (
+            text,
+            Rule::ChangedHidden,
+            7,
+            "hidden, retired or of a workspace",
+        ),
+        (
+            &retired,
+            Rule::KeepsRetired,
+            5,
+            "a result is hidden or retired",
+        ),
+    ];
+    for (text, rule, step, words) in held {
+        let case: Case = serde_json::from_str(text).expect("the case decodes");
+        let cases = std::slice::from_ref(&case);
+        let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
+        assert_eq!(report.cases[0].result, CaseResult::Pass);
+        let result = &run(&mut Broken::new(rule), cases, HOST_REVISION).cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
+            "{rule:?}: {result:?}"
+        );
     }
 }

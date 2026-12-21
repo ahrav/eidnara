@@ -127,6 +127,8 @@ pub enum Fault {
     /// A bounded scan that reads the rows in the reverse of the order they were put, which a correction does not
     /// move.
     ReversedList,
+    /// A bounded scan that ranks every visible row by the terms it matches and then cuts the ranking at the bound.
+    RanksBeforeBound,
 }
 
 pub struct Stub {
@@ -783,6 +785,13 @@ impl Stub {
             visible.reverse();
         } else if !self.is(Fault::OldOrder) {
             visible.sort_by_key(|(_, row)| std::cmp::Reverse(row.written));
+        }
+        if self.is(Fault::RanksBeforeBound) {
+            let matched = |row: &Row| {
+                let summary = &row.memory.content.summary;
+                terms.iter().filter(|term| summary.contains(**term)).count()
+            };
+            visible.sort_by_key(|(_, row)| std::cmp::Reverse(matched(row)));
         }
         let bound = match self.scan_bound {
             Some(bound) if !self.is(Fault::Unbounded) => (bound as usize).min(visible.len()),

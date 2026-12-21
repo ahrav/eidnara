@@ -529,11 +529,12 @@ impl Provider for ScriptedProvider {
             .into_iter()
             .map(|position| {
                 let (source, row) = scanned[position];
+                let record = (self.store.rows.iter()).find(|record| record.key == row.key);
                 FindResult {
                     source: source.to_owned(),
                     key: row.key.clone(),
                     revision: row.revision,
-                    label: Some(row.label()),
+                    label: Some(record.unwrap_or(row).label()),
                 }
             })
             .collect();

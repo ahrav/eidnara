@@ -3,8 +3,8 @@
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "old", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as outdated", "writer": "agent:pi", "lineage": "old"}},
-    {"put": {"memory": "doubted", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as disputed", "writer": "agent:opencode", "lineage": "doubted"}},
+    {"put": {"memory": "old", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as outdated", "writer": "assistant", "lineage": "old"}},
+    {"put": {"memory": "doubted", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves as disputed", "writer": "user", "lineage": "doubted"}},
     {"put": {"memory": "plain", "workspace": "a", "category": "DECISION", "summary": "whiskey", "rationale": "a memory the store serves with no caution", "writer": "assistant", "lineage": "plain"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"caution": {"memory": "old", "label": "outdated"}},
@@ -23,6 +23,14 @@
       "labels": {"old": "inferred", "doubted": "disputed", "plain": "inferred"},
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
-    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "old"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "old", "label": "inferred"}}}
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "old"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "old", "label": "inferred"}}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "whiskey", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 3,
+      "labels": {"old": "inferred", "doubted": "disputed", "plain": "inferred"},
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "doubted"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "doubted", "label": "disputed"}}}
   ]
 }

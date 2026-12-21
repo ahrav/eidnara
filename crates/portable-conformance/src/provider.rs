@@ -177,7 +177,8 @@ pub enum StoreState {
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
     /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
-    /// gap; a copied record corrected since is still found, by the copy's text. Freshness is a comparison made at
+    /// gap; Find matches corrected records by their copied text and returns each match with the label the store
+    /// assigns at response time. Freshness is a comparison made at
     /// each Find whose query holds a term: the answer says `stale` where the binding's own visible records differ
     /// from the copy at that Find, and `current` where they are equal. A Find with no term reads no record and
     /// answers `current`.

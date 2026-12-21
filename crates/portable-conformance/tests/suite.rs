@@ -54,6 +54,17 @@ fn derived_find() -> Needed {
     }
 }
 
+fn cautioned_find() -> Needed {
+    Needed {
+        source: CAUTIONED_SOURCE.into(),
+        operation: Operation::Find,
+    }
+}
+
+fn cautioned(_bind: usize) -> Vec<Capability> {
+    vec![capability("memory"), capability(CAUTIONED_SOURCE)]
+}
+
 #[test]
 fn one_sample_case_passes_one_fails_and_one_is_not_served() {
     let report = sample_run(&mut Stub::new(memory_only));
@@ -1719,13 +1730,18 @@ fn a_bounded_scan_reads_the_rows_latest_write_first() {
         matches!(&result, CaseResult::Fail { step: Some(10), reason } if reason.contains("is not found")),
         "{result:?}"
     );
+    // The scan filters rows by binding scope, then applies the bound before ranking matches.
+    for fault in [Fault::RanksBeforeBound, Fault::Leaky] {
+        let result = alone(&mut faulty(fault), &bounded);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(8), .. }),
+            "{fault:?}: {result:?}"
+        );
+    }
 }
 
 #[test]
 fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_label() {
-    fn cautioned(_bind: usize) -> Vec<Capability> {
-        vec![capability("memory"), capability(CAUTIONED_SOURCE)]
-    }
     let failed_at = |result: &CaseResult, at: usize| matches!(result, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains("label"));
     // `none` holds a memory with no stated caution to an answer with no label.
     let latest = r#"{"latest": "m"}"#;
@@ -1763,6 +1779,7 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
     let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;
     let unstated = [
         find_of("g", r#"["memory"]"#, 5, r#""expect": {"includes": ["m"]}"#),
+        find_of("g", r#"["memory"]"#, 5, r#""expect": {"count": 1}"#),
         read_of(
             "g",
             "memory",
@@ -1790,13 +1807,65 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
         // A build that lists `memory` alone is sent no caution: the case is not served at its Bind.
         let mut narrow = Stub::new(memory_only);
         narrow.fails = Some("caution");
-        let capability = Needed {
-            source: CAUTIONED_SOURCE.into(),
-            operation: Operation::Find,
-        };
         assert_eq!(
             alone(&mut narrow, &case),
-            CaseResult::NotServed { capability }
+            CaseResult::NotServed {
+                capability: cautioned_find()
+            }
+        );
+    }
+}
+
+#[test]
+fn a_memory_a_find_labels_is_found_under_its_current_pair() {
+    let find = find_of(
+        "g",
+        r#"["memory"]"#,
+        5,
+        r#""expect": {"labels": {"m": "inferred"}}"#,
+    );
+    let labelled = with_memory(&format!(", {BIND}{find}"));
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &labelled),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::ResultsAhead), &labelled);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("is not found under its current key and revision")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_caution_or_a_hide_names_the_latest_pair_and_fails_its_case_where_the_provider_fails() {
+    let correct = r#", {"correct": {"memory": "m", "summary": "q", "rationale": "r2"}}"#;
+    let marks = [
+        (
+            "caution",
+            r#", {"caution": {"memory": "m", "label": "disputed"}}"#,
+            r#"{"labels": {"m": "disputed"}}"#,
+        ),
+        (
+            "hide",
+            r#", {"hide": {"memory": "m"}}"#,
+            r#"{"count": 0, "excludes": ["m"]}"#,
+        ),
+    ];
+    for (call, statement, expect) in marks {
+        let find = find_of("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#));
+        let case = with_memory(&format!("{correct}, {BIND}{statement}{find}"));
+        assert_eq!(
+            alone(&mut Stub::new(cautioned), &case),
+            CaseResult::Pass,
+            "{call}"
+        );
+        let mut stub = Stub::new(cautioned);
+        stub.fails = Some(call);
+        let result = alone(&mut stub, &case);
+        let broke = format!("the stub's {call} broke");
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains(&broke)),
+            "{call}: {result:?}"
         );
     }
 }
@@ -1807,12 +1876,8 @@ fn the_need_for_find_on_the_cautioned_source_stands_next_after_the_named_one_ahe
     let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;
     let find = find_of("g", r#"["derived"]"#, 5, r#""expect": {"count": 1}"#);
     let case = with_memory(&format!(", {bind}{caution}{find}"));
-    let cautioned = Needed {
-        source: CAUTIONED_SOURCE.into(),
-        operation: Operation::Find,
-    };
     let not_served = CaseResult::NotServed {
-        capability: cautioned,
+        capability: cautioned_find(),
     };
     assert_eq!(alone(&mut Stub::new(memory_only), &case), not_served);
     // The capability the case names stays first.
