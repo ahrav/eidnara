@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { MOCK_MODEL_ID, openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
@@ -129,9 +128,9 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
         const sessions = db
             .query<{ id: string }, [string]>(
-                "SELECT id FROM session WHERE directory = ? AND parent_id IS NULL",
+                "SELECT id FROM session WHERE id != ? AND parent_id IS NULL AND title != 'eidnara-memory-capture'",
             )
-            .all(realpathSync(h.env.workdir));
+            .all(typedSession);
         db.close();
         expect(sessions).toHaveLength(1);
         const runSession = sessions[0]?.id ?? "";
