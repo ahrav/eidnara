@@ -14416,3 +14416,496 @@ async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
     assert!(!block.contains(&stated(SENTENCE)), "{block}");
     assert!(block.contains(&stated(TYPED_RULE)), "{block}");
 }
+
+/// The route channel the portable gateway's seam binds.
+const GATEWAY: u16 = 41;
+
+/// The portable gateway's seam over this handler: a route's open binds the
+/// root and the session the gateway derived, with the harness `cli`, and a
+/// read and a chain lookup are the handler's own `kernel.read` of the
+/// explicit-search surface and `kernel.chain`, with the members the
+/// gateway's client sends.
+struct InProcess<'a> {
+    handler: &'a Handler,
+}
+
+impl InProcess<'_> {
+    async fn call(&self, route: &(PathBuf, String), method: &str, members: Value) -> Vec<u8> {
+        let mut request = json!({
+            "method": method,
+            "session_id": route.1,
+            "project_root": route.0.to_string_lossy(),
+        });
+        for (name, value) in members.as_object().unwrap() {
+            request[name] = value.clone();
+        }
+        let answer = body(
+            self.handler
+                .dispatch_value_for_test(test_route(GATEWAY), request)
+                .await,
+        );
+        serde_json::to_vec(&answer).unwrap()
+    }
+}
+
+impl portable_gateway::Daemon for InProcess<'_> {
+    type Route = (PathBuf, String);
+
+    async fn open(
+        &self,
+        root: &Path,
+        session: &str,
+    ) -> Result<Self::Route, portable_gateway::Unreachable> {
+        self.handler.bind_route(
+            test_route(GATEWAY),
+            SessionBinding {
+                config: capture_config(),
+                ..binding_with_harness(root.to_str().unwrap(), "cli", session)
+            },
+        );
+        Ok((root.to_path_buf(), session.to_owned()))
+    }
+
+    async fn read(
+        &self,
+        route: &Self::Route,
+        rows: portable_gateway::Rows<'_>,
+        _limit: Duration,
+    ) -> Result<Vec<u8>, portable_gateway::CallFailed> {
+        let mut members = json!({"surface": "explicit_search", "gated": false});
+        match rows {
+            portable_gateway::Rows::Tip => {}
+            portable_gateway::Rows::Next(next) => {
+                members["as_of"] = json!(next.as_of);
+                members["before"] = json!({
+                    "created_commit_seq": next.created_commit_seq,
+                    "object_id": next.object_id,
+                });
+            }
+            portable_gateway::Rows::Objects { ids, as_of } => {
+                members["object_ids"] = json!(ids);
+                if let Some(as_of) = as_of {
+                    members["as_of"] = json!(as_of);
+                }
+            }
+        }
+        Ok(self.call(route, "kernel.read", members).await)
+    }
+
+    async fn chain(
+        &self,
+        route: &Self::Route,
+        ids: &[&str],
+        _limit: Duration,
+    ) -> Result<Vec<u8>, portable_gateway::CallFailed> {
+        Ok(self.call(route, "kernel.chain", json!({"ids": ids})).await)
+    }
+}
+
+/// Captures [`PNPM`] in `s1` as the user's own statement and returns the
+/// memory's object id.
+async fn state_pnpm(handler: &Handler, project: &Path) -> String {
+    capture(handler, FIRST, "s1", &[("m1", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    memory_rows(handler, project)
+        .into_iter()
+        .find(|row| row.1 == stated(PNPM))
+        .expect("the statement is stored")
+        .0
+}
+
+/// A portable gateway over `handler`, bound with the statement that maps its
+/// workspace to the project at `project`, and the binding's handle.
+async fn bound_gateway<'a>(
+    handler: &'a Handler,
+    scratch: &Path,
+    project: &Path,
+) -> (portable_gateway::Gateway<InProcess<'a>>, String) {
+    let config = portable_gateway::GatewayConfig::new(scratch.join("no-connection-file"))
+        .with_home(Some(scratch.join("home")))
+        .with_reserved_probe(scratch.join("no-reserved-path"));
+    let mut gateway = portable_gateway::Gateway::with_daemon(config, InProcess { handler });
+    let bind = portable_contract::BindRequest {
+        request_id: "b-1".to_owned(),
+        versions: vec![1],
+        workspace: "ws-1".to_owned(),
+        principal: "p-1".to_owned(),
+        host_session: "hs-1".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: vec!["find".to_owned(), "read".to_owned()],
+        directory: Some(project.to_str().unwrap().to_owned()),
+        existing_project: true,
+    };
+    let bound = serde_json::to_value(gateway.bind(&bind).await).unwrap();
+    let handle = bound["handle"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{bound}"))
+        .to_owned();
+    (gateway, handle)
+}
+
+/// The answer line of a Find for the statement's words, as JSON.
+async fn found(gateway: &portable_gateway::Gateway<InProcess<'_>>, handle: &str) -> Value {
+    let request = portable_contract::FindRequest {
+        request_id: "f-1".to_owned(),
+        handle: handle.to_owned(),
+        query: "pnpm installs".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 8,
+        deadline_ms: 5_000,
+        candidates: None,
+    };
+    let answer = gateway
+        .find(&request, portable_gateway::Received::now())
+        .await;
+    serde_json::to_value(answer).unwrap()
+}
+
+/// The answer line of a Read of `key` at revision 1, as JSON.
+async fn read_answer(
+    gateway: &portable_gateway::Gateway<InProcess<'_>>,
+    handle: &str,
+    key: &str,
+) -> Value {
+    let request = portable_contract::ReadRequest {
+        request_id: "r-1".to_owned(),
+        handle: handle.to_owned(),
+        source: "memory".to_owned(),
+        key: key.to_owned(),
+        revision: 1,
+        deadline_ms: 5_000,
+    };
+    let answer = gateway.read(&request, std::time::Instant::now()).await;
+    serde_json::to_value(answer).unwrap()
+}
+
+/// A Find's answer that holds `results` and a complete, current report.
+fn find_answer(results: Value) -> Value {
+    json!({
+        "request_id": "f-1",
+        "results": results,
+        "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}],
+    })
+}
+
+/// A dispute of `key` with the smallest evidence the route passes: a path
+/// and an object id of the reference's form. The project directory of these
+/// tests holds no repository and no file `a`.
+fn dispute_of(key: &str, event: &str) -> Value {
+    json!({
+        "op": "disposition",
+        "object_id": key,
+        "event": event,
+        "evidence_ref": {"path": "a", "git_object_id": "0".repeat(40)},
+    })
+}
+
+/// Sends `operation` through `kernel.commit` as session `s1` under the
+/// source kind `assistant`, the kind the memory tool's writes and its
+/// `dispute` action carry, as a preview or as a commit.
+async fn as_the_memory_tool(
+    handler: &Handler,
+    project: &Path,
+    key: &str,
+    operation: Value,
+    preview: bool,
+) -> Value {
+    let mut request =
+        kernel_route_fixtures::commit_request(project, "s1", key, vec![operation], Vec::new());
+    assert_eq!(request["source_kind"], "assistant");
+    if preview {
+        request["preview"] = json!(true);
+    }
+    body(
+        handler
+            .dispatch_value_for_test(test_route(FIRST), request)
+            .await,
+    )
+}
+
+/// The block a new session is served, when it is served one.
+async fn next_block(handler: &Handler) -> Option<String> {
+    project_memory_block(&serve(handler, THIRD, "s3").await)
+}
+
+/// A witness of a fault, which passes while the fault stands. A memory that
+/// capture approved as the user's own statement is refused a retirement and
+/// a supersession under the memory tool's source kind
+/// ([`the_host_memory_tool_cannot_retire_a_user_statement`]). A
+/// `contradict` under that same source kind, citing a path and an object id
+/// that no repository holds, is applied: its preview reports the change and
+/// denies nothing, and the statement then leaves the block, the
+/// explicit-search surface, the portable contract's Find, which reports
+/// `complete`, and its Read, which answers `missing`, the word that tells a
+/// host to drop the key. The statement record that approves it stays live.
+/// The user saying it again writes the statement under another key: the
+/// extractor is shown no stored memory. No event of the route returns the
+/// hidden memory to the block. A later `mark_disputed` moves it to explicit
+/// search as a labeled row, which the Kernel admits since the approval the
+/// memory rests on still stands.
+///
+/// A build that guards the disposition as it guards the retirement answers
+/// the preview and the commit `invalid` with `admission_policy` and leaves
+/// every read below as it stood before.
+#[tokio::test]
+async fn a_contradiction_under_the_memory_tools_source_kind_hides_a_user_statement_it_may_not_retire()
+ {
+    let (handler, _store, scratch, project) = delivery_handler(capture_config()).await;
+    let key = state_pnpm(&handler, &project).await;
+    let (gateway, handle) = bound_gateway(&handler, scratch.path(), &project).await;
+    let line = format!("{key}: {}", stated(PNPM));
+    let served = find_answer(json!([{"source": "memory", "key": key, "revision": 1}]));
+
+    let block = next_block(&handler)
+        .await
+        .expect("the statement is delivered");
+    assert!(block.contains(&line), "{block}");
+    assert_eq!(found(&gateway, &handle).await, served);
+    let read = read_answer(&gateway, &handle, &key).await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(read["content"]["summary"], stated(PNPM), "{read}");
+    assert_eq!(read["provenance"].get("label"), None, "{read}");
+
+    // The neighbours: the same caller may neither retire nor replace it.
+    let retire = json!({"op": "retire_decision", "object_id": key});
+    let refused = as_the_memory_tool(&handler, &project, "retire", retire, false).await;
+    assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+    let replace = json!({"op": "supersede_decision", "replaced_object_id": key, "spec": {
+        "decision_id": "dec-replaced",
+        "object_id": "mem-replaced",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "Use npm for installs.", "rationale": ""},
+        "source_id": "memory_capture",
+        "source_revision": 2,
+    }});
+    let refused = as_the_memory_tool(&handler, &project, "replace", replace, false).await;
+    assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+    assert_eq!(found(&gateway, &handle).await, served);
+
+    let contradict = dispute_of(&key, "contradict");
+    let previewed =
+        as_the_memory_tool(&handler, &project, "contradict", contradict.clone(), true).await;
+    assert_eq!(previewed["state"]["kind"], "available", "{previewed}");
+    assert_eq!(
+        previewed["previews"][0],
+        json!({
+            "object_id": key,
+            "event": "contradict",
+            "outcome": "deny",
+            "previous_disposition": "active",
+            "disposition": "contradicted",
+            "denied": false,
+            "current": {"auto_inject": "visible", "auto_search": "visible", "explicit_search": "visible"},
+            "projected": {"auto_inject": "hidden", "auto_search": "hidden", "explicit_search": "hidden"},
+            "visibility_changes": true,
+        })
+    );
+    let applied = as_the_memory_tool(&handler, &project, "contradict", contradict, false).await;
+    assert_eq!(applied["state"]["kind"], "available", "{applied}");
+    assert_eq!(
+        applied["dispositions"][0],
+        json!({
+            "object_id": key,
+            "event": "contradict",
+            "outcome": "deny",
+            "previous_disposition": "active",
+            "disposition": "contradicted",
+            "denied": false,
+        })
+    );
+
+    assert_eq!(next_block(&handler).await, None);
+    assert_eq!(explicit_search(&handler, (THIRD, "s3"), &project).await, []);
+    assert_eq!(found(&gateway, &handle).await, find_answer(json!([])));
+    let missing = json!({"request_id": "r-1", "outcome": "missing"});
+    assert_eq!(read_answer(&gateway, &handle, &key).await, missing);
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(PNPM)],
+        "the user's approval of the hidden memory stays live"
+    );
+
+    // The user says it again in another session.
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m9", "user", PNPM)],
+        |_, existing| {
+            assert_eq!(
+                existing,
+                [] as [Value; 0],
+                "the extractor is shown no memory"
+            );
+            vec![fact(PNPM)]
+        },
+    )
+    .await;
+    let rows = memory_rows(&handler, &project);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let again = &rows[0].0;
+    assert_ne!(*again, key);
+    let block = next_block(&handler)
+        .await
+        .expect("the restatement is delivered");
+    assert!(
+        block.contains(&format!("{again}: {}", stated(PNPM))) && !block.contains(&key),
+        "{block}"
+    );
+    assert_eq!(
+        found(&gateway, &handle).await,
+        find_answer(json!([{"source": "memory", "key": again, "revision": 1}]))
+    );
+    assert_eq!(read_answer(&gateway, &handle, &key).await, missing);
+
+    // A dispute of the hidden memory is a relaxation, and the route applies it.
+    let dispute = dispute_of(&key, "mark_disputed");
+    let relaxed = as_the_memory_tool(&handler, &project, "relax", dispute, false).await;
+    assert_eq!(
+        relaxed["dispositions"][0],
+        json!({
+            "object_id": key,
+            "event": "mark_disputed",
+            "outcome": "deny",
+            "previous_disposition": "contradicted",
+            "disposition": "disputed",
+            "denied": false,
+        })
+    );
+    let block = next_block(&handler)
+        .await
+        .expect("the restatement stays delivered");
+    assert!(!block.contains(&key), "{block}");
+    assert_eq!(
+        found(&gateway, &handle).await,
+        find_answer(json!([
+            {"source": "memory", "key": again, "revision": 1},
+            {"source": "memory", "key": key, "revision": 1, "label": "disputed"},
+        ]))
+    );
+}
+
+/// A witness of a fault, which passes while the fault stands. A
+/// `mark_disputed` under the memory tool's source kind, with the same
+/// evidence, takes the user's statement out of the block and leaves it on
+/// explicit search as a labeled row: Find and Read answer it `disputed`, the
+/// one word of an answer the provider vouches for. Capture then shows the
+/// statement to its extractor as no statement of the user's, and the user
+/// saying it again writes a second memory, which is delivered beside the
+/// disputed one on explicit search.
+///
+/// A build that guards the disposition answers it as the test above says,
+/// or records it denied with the disposition `active` kept, the form a
+/// dispute against a more restrictive prior already has.
+#[tokio::test]
+async fn a_dispute_under_the_memory_tools_source_kind_takes_a_user_statement_out_of_the_block_and_labels_it()
+ {
+    let (handler, _store, scratch, project) = delivery_handler(capture_config()).await;
+    let key = state_pnpm(&handler, &project).await;
+    let (gateway, handle) = bound_gateway(&handler, scratch.path(), &project).await;
+    assert!(next_block(&handler).await.is_some());
+
+    let dispute = dispute_of(&key, "mark_disputed");
+    let previewed = as_the_memory_tool(&handler, &project, "dispute", dispute.clone(), true).await;
+    assert_eq!(previewed["previews"][0]["denied"], false, "{previewed}");
+    assert_eq!(
+        previewed["previews"][0]["projected"],
+        json!({"auto_inject": "hidden", "auto_search": "hidden", "explicit_search": "labeled"}),
+        "{previewed}"
+    );
+    let applied = as_the_memory_tool(&handler, &project, "dispute", dispute, false).await;
+    assert_eq!(applied["state"]["kind"], "available", "{applied}");
+    assert_eq!(applied["dispositions"][0]["denied"], false, "{applied}");
+    assert_eq!(
+        applied["dispositions"][0]["disposition"], "disputed",
+        "{applied}"
+    );
+
+    assert_eq!(next_block(&handler).await, None);
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(PNPM), "labeled".to_string())]
+    );
+    let labeled = json!({"source": "memory", "key": key, "revision": 1, "label": "disputed"});
+    assert_eq!(
+        found(&gateway, &handle).await,
+        find_answer(json!([labeled]))
+    );
+    let read = read_answer(&gateway, &handle, &key).await;
+    assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(read["content"]["summary"], stated(PNPM), "{read}");
+    assert_eq!(read["provenance"]["label"], "disputed", "{read}");
+
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m9", "user", PNPM)],
+        |_, existing| {
+            assert_eq!(existing.len(), 1, "{existing:?}");
+            assert_eq!(existing[0]["content"], stated(PNPM));
+            assert_eq!(
+                existing[0]["user_statement"], false,
+                "the disputed statement is shown as no statement of the user's"
+            );
+            vec![fact(PNPM)]
+        },
+    )
+    .await;
+    let again = memory_rows(&handler, &project)
+        .into_iter()
+        .find(|row| row.0 != key)
+        .expect("the restatement is a second memory")
+        .0;
+    let block = next_block(&handler)
+        .await
+        .expect("the restatement is delivered");
+    assert!(
+        block.contains(&format!("{again}: {}", stated(PNPM))) && !block.contains(&key),
+        "{block}"
+    );
+    assert_eq!(
+        found(&gateway, &handle).await,
+        find_answer(json!([{"source": "memory", "key": again, "revision": 1}, labeled]))
+    );
+}
+
+/// A witness of a fault, which passes while the fault stands. The route's
+/// three other events cite nothing, and each is applied to the user's
+/// statement under the memory tool's source kind: `explicit_reject` and
+/// `quarantine` hide it from explicit search as `contradict` does, and
+/// `mark_stale` leaves it there labeled. Each takes it out of the block.
+#[tokio::test]
+async fn the_events_that_cite_nothing_take_a_user_statement_out_of_the_block_under_that_source_kind()
+ {
+    for (event, disposition, searched) in [
+        ("explicit_reject", "rejected", None),
+        ("quarantine", "quarantined", None),
+        ("mark_stale", "stale", Some("labeled")),
+    ] {
+        let (handler, _store, _scratch, project) = delivery_handler(capture_config()).await;
+        let key = state_pnpm(&handler, &project).await;
+        assert!(next_block(&handler).await.is_some(), "{event}");
+        let operation = json!({"op": "disposition", "object_id": key, "event": event});
+        let applied = as_the_memory_tool(&handler, &project, event, operation, false).await;
+        assert_eq!(applied["state"]["kind"], "available", "{applied}");
+        assert_eq!(applied["dispositions"][0]["denied"], false, "{applied}");
+        assert_eq!(
+            applied["dispositions"][0]["disposition"], disposition,
+            "{applied}"
+        );
+        assert_eq!(next_block(&handler).await, None, "{event}");
+        let rows: Vec<(String, String)> = searched
+            .map(|visibility| (stated(PNPM), visibility.to_string()))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            rows,
+            "{event}"
+        );
+    }
+}
