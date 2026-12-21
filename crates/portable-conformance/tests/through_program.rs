@@ -1063,7 +1063,9 @@ fn a_directory_given_through_a_link_holds_its_pipes_at_the_resolved_path() {
 }
 
 /// The 256 MiB line exceeds the filter's 128 MiB data limit, so the filter must discard oversized input
-/// incrementally to refuse it once and reach the next request.
+/// incrementally to refuse it once and reach the next request. That request holds `MAX_LINE_BYTES` with its line
+/// feed, the longest the contract takes, padded with spaces, and it and the request behind it are both served: a
+/// filter that took a line of the bound's length for a cut one, with no look at its end, drops the request behind.
 #[test]
 fn the_filter_refuses_an_over_long_line_once_and_serves_the_next() {
     let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
@@ -1078,9 +1080,15 @@ fn the_filter_refuses_an_over_long_line_once_and_serves_the_next() {
         .expect("the filter starts");
     let mut input = filter.stdin.take().expect("standard input is piped");
     let chunk = vec![b'x'; 1 << 20];
+    let longest = serde_json::to_string(&find("f-1")).expect("a request encodes");
+    let longest = format!(
+        "{longest}{}",
+        " ".repeat(MAX_LINE_BYTES - 1 - longest.len())
+    );
     let next = serde_json::to_string(&find("f-2")).expect("a request encodes");
     let sent = ((0..256).try_for_each(|_| input.write_all(&chunk)))
         .and_then(|()| writeln!(input))
+        .and_then(|()| writeln!(input, "{longest}"))
         .and_then(|()| writeln!(input, "{next}"));
     drop(input);
     let output = BufReader::new(filter.stdout.take().expect("standard output is piped"));
@@ -1089,11 +1097,15 @@ fn the_filter_refuses_an_over_long_line_once_and_serves_the_next() {
         .collect();
     let status = filter.wait().expect("the filter exits");
     assert!(sent.is_ok(), "the filter took its input: {sent:?}");
-    let [refusal, answer] = answers.as_slice() else {
+    let [refusal, longest, answer] = answers.as_slice() else {
         panic!("{} answers", answers.len());
     };
     let refusal = serde_json::from_slice::<serde_json::Value>(refusal).ok();
     assert_eq!(refusal, Some(json!({"refusal": "malformed_request"})));
+    assert_eq!(
+        decode_answer::<FindAnswer>(longest),
+        Some(refused_find("f-1"))
+    );
     assert_eq!(
         decode_answer::<FindAnswer>(answer),
         Some(refused_find("f-2"))
