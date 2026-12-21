@@ -485,10 +485,31 @@ fn position(row: &VisibleRow) -> ServingPosition<'_> {
     }
 }
 
-fn payload_bytes(rows: &[ChunkRow]) -> u64 {
+/// The bytes of row text a chunk counts for `rows`, from the rows' own fields: each object's id, kind, domain, source
+/// kind and lineage, its scope, and each decision's kind and payload. Every decision of `rows` holds its
+/// content, as the rows of an unbounded read do.
+fn text_bytes(rows: &[ChunkRow]) -> u64 {
     rows.iter()
-        .filter_map(|entry| entry.decision.as_ref())
-        .map(|decision| decision.payload_bytes)
+        .map(|entry| {
+            let object = &entry.row.object;
+            let registry = [
+                Some(&object.object_id),
+                Some(&object.object_kind),
+                Some(&object.domain_id),
+                Some(&object.source_kind),
+                Some(&object.source_id),
+                entry.row.scope_id.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|text| text.len() as u64)
+            .sum::<u64>();
+            registry
+                + entry.decision.as_ref().map_or(0, |decision| {
+                    let content = decision.content.as_ref().expect("a held decision");
+                    decision.payload_bytes + content.decision_kind.len() as u64
+                })
+        })
         .sum()
 }
 
@@ -807,8 +828,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
     );
 }
 
-/// A payload budget ends the chunk at the first commit boundary where the rows' payload bytes pass it. The
-/// payloads the chunk holds stay within the budget, and every decision keeps its payload size.
+/// A budget ends the chunk at the first commit boundary where the rows' text passes it. The payloads the chunk
+/// holds stay within the budget, and every decision keeps its payload size.
 #[test]
 fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_it_holds() {
     let directory = tempfile::tempdir().unwrap();
@@ -829,7 +850,7 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             .unwrap()
     };
     let all = read(None, u64::MAX);
-    let total = payload_bytes(&all.rows);
+    let total = text_bytes(&all.rows);
     let commit_of = |entry: &ChunkRow| entry.row.object.created_commit_seq;
     for budget in [0, 1, total / 7, total / 2] {
         let chunk = read(None, budget);
@@ -840,7 +861,10 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             "budget {budget}"
         );
         let last_commit = commit_of(chunk.rows.last().unwrap());
-        assert!(payload_bytes(&chunk.rows) > budget, "budget {budget}");
+        assert!(
+            text_bytes(&all.rows[..chunk.rows.len()]) > budget,
+            "budget {budget}"
+        );
         let before_last_commit: Vec<ChunkRow> = chunk
             .rows
             .iter()
@@ -848,7 +872,7 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             .cloned()
             .collect();
         assert!(
-            payload_bytes(&before_last_commit) <= budget,
+            text_bytes(&all.rows[..before_last_commit.len()]) <= budget,
             "budget {budget}: the chunk read past the commit that passed the budget"
         );
         assert!(
@@ -900,12 +924,34 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
     assert_eq!(read(None, total).rows, all.rows);
 }
 
-/// A chunk after a position inside a commit spends its payload budget on the rows it returns: with a budget of
-/// exactly their payload bytes it holds every one of their payloads, as the unbounded read does.
+/// A chunk after a position inside a commit spends its budget on the rows it returns: with a budget of exactly
+/// their text bytes it holds every one of their payloads, as the unbounded read does.
 #[test]
 fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
     let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 40, 300, 4);
+    let store = KernelStore::open(directory.path()).unwrap();
+    // An older commit holds `a`; a newer one holds `b-1` and `b-2`, which the statement reads in that commit ahead of
+    // `a`. The payload of `b-1` fits the budget below beside the payload of `b-2`, but passes the row text of `b-2`
+    // and `a` beside their payloads, so a chunk that spent its budget on the position's own payload would leave the
+    // payload of `a` unheld.
+    for (key, objects) in [("older", &["a"][..]), ("newer", &["b-1", "b-2"][..])] {
+        store
+            .commit(intent(key), |envelope| {
+                if key == "older" {
+                    envelope.insert_domain(domain(MEMORY))?;
+                }
+                for object in objects {
+                    let mut spec = decision(object, MEMORY, "preference");
+                    if *object == "b-1" {
+                        spec.payload.summary = "s".repeat(60);
+                    }
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(explicit(object))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
     let tip = store.tip().unwrap();
     let read = |after: Option<ServingPosition<'_>>, budget: u64| {
         store
@@ -922,17 +968,17 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
             .unwrap()
     };
     let all = read(None, u64::MAX).rows;
-    let inside_a_commit = all
-        .windows(2)
-        .position(|pair| {
-            pair[0].row.object.created_commit_seq == pair[1].row.object.created_commit_seq
-                && pair[0].decision.is_some()
-        })
-        .expect("a commit holds a decision ahead of another row");
-    let rest = &all[inside_a_commit + 1..];
-    let budget = payload_bytes(rest);
-    assert!(budget > 0);
-    let chunk = read(Some(position(&all[inside_a_commit].row)), budget);
+    let ids: Vec<&str> = all
+        .iter()
+        .map(|entry| entry.row.object.object_id.as_str())
+        .collect();
+    assert_eq!(ids, ["b-1", "b-2", "a"]);
+    let rest = &all[1..];
+    let budget = text_bytes(rest);
+    let payload = |entry: &ChunkRow| entry.decision.as_ref().unwrap().payload_bytes;
+    let slack = budget - payload(&all[1]) - payload(&all[2]);
+    assert!(payload(&all[0]) > slack && payload(&all[0]) + payload(&all[1]) <= budget);
+    let chunk = read(Some(position(&all[0].row)), budget);
     assert!(chunk.exhausted);
     assert_eq!(chunk.rows, rest);
 }

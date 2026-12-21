@@ -538,8 +538,9 @@ function followsCursor(position: ScanPosition, row: ReadRow): boolean {
 
 /**
  * The default scan reads up to sixteen pages at the first page's snapshot. A page holds at most
- * 8,192 rows and 8 MiB of row bytes, so sixteen pages cover 131,072 memories (a project that keeps
- * 100 memories a day for more than three years) and transfer at most 128 MiB.
+ * 8,192 rows and 8 MiB of row bytes, or one heavier row alone (under 31 MiB), so sixteen full pages
+ * cover 131,072 memories (a project that keeps 100 memories a day for more than three years) and
+ * transfer at most 128 MiB; sixteen pages of one heavier row each transfer under 496 MiB.
  */
 const MAX_SNAPSHOT_SCAN_PAGES = 16;
 
