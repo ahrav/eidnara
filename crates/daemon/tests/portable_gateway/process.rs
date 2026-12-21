@@ -626,12 +626,13 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
 }
 
 /// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
-/// the request id `r-1`, and then exits 0.
+/// the request id `r-1`, and then exits 0 with no answer line left unread.
 async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -> Value {
     let mut process = started(daemon, &[]).await;
     let handle = handle_of(&process.exchange(bind), "b-1");
     let answer = process.exchange(&read("r-1", &handle, key, revision));
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
     answer
 }
 
