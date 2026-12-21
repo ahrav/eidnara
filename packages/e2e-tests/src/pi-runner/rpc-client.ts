@@ -429,7 +429,7 @@ export class PiRpcClient {
                 "--extension",
                 this.env.pluginDir,
                 "--no-skills",
-                "--no-prompt-templates",
+                ...(this.options.promptTemplates ? ["--approve"] : ["--no-prompt-templates"]),
                 "--no-themes",
                 ...(this.options.bedrock
                     ? ["--model", `amazon-bedrock/${this.options.bedrock.model}`]

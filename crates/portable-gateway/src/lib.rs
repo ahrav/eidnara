@@ -409,8 +409,9 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
-    /// in serving order, and stops with the gap `scan_bound` at the next one; rows of other kinds and rows past the
-    /// contract's bounds do not count. The bound is no promise about time.
+    /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
+    /// hold every term of the query and that next row is of an older commit than each of them; rows of other kinds and
+    /// rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -512,7 +513,9 @@ impl<D: Daemon> Gateway<D> {
     ///
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
+    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, reads no further page
+    /// once it holds `limit` rows that each hold every term of the query and the last row of the page it read is of an
+    /// older commit than each of them, takes each result's
     /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
