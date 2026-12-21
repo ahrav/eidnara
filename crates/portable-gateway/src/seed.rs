@@ -348,7 +348,8 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
-/// answers a commit and its replay. It holds at least one token: every result the daemon can read names what it
+/// answers a commit and its replay, and each token's `object_id` a string, as every token the daemon makes holds
+/// one. It holds at least one token: every result the daemon can read names what it
 /// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
 /// `object_id`, the statement's memory, whether the receipt is a fresh commit's or a replay's: the daemon lists it
 /// for every write it makes and again in the replay of that write, so a receipt whose tokens name another memory,
@@ -373,10 +374,9 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         && replayed.is_some()
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
-            tokens
-                .iter()
-                .all(|token| token["known_as_of"].as_u64() == sequence)
-                && tokens.iter().any(|token| token["object_id"] == object_id)
+            tokens.iter().all(|token| {
+                token["known_as_of"].as_u64() == sequence && token["object_id"].is_string()
+            }) && tokens.iter().any(|token| token["object_id"] == object_id)
         });
     let folded = match &answer["merged"] {
         Value::Null => None,
@@ -561,6 +561,19 @@ mod tests {
                 json!([{"object_id": "mem_b", "known_as_of": 7}]),
             ),
             committed(json!(true), json!([{"known_as_of": 7}])),
+            // Every token names a memory: one with no `object_id`, or with one that is no string, beside the token
+            // of the statement's memory is no answer the daemon makes, which a check of that one token alone takes.
+            committed(
+                json!(false),
+                json!([{"object_id": "mem_a", "known_as_of": 7}, {"known_as_of": 7}]),
+            ),
+            committed(
+                json!(true),
+                json!([
+                    {"object_id": 7, "known_as_of": 7},
+                    {"object_id": "mem_a", "known_as_of": 7},
+                ]),
+            ),
             // A receipt with no sequence shows no commit, also where no `known_as_of` stands beside it.
             json!({
                 "state": {"kind": "available"},
