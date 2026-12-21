@@ -80,8 +80,8 @@ fn entries(dir: &Path) -> Vec<String> {
 /// and Read steps, the 14 with a member the contract does not define and the 6 of `out-of-range.json` with a limit
 /// or a deadline out of its range are lines the contract's decoding refuses, which the program refuses itself;
 /// the other 320 go through its client, and the scripted provider answers each of them, so no line is answered by
-/// the client's own `unavailable`. Behind the run and the provider's drop, the caller's directory holds the log
-/// alone: no named pipe stays.
+/// the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
+/// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
 fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on_the_scripted_provider()
  {
@@ -107,6 +107,7 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
         Vec::<String>::new(),
         "cases whose results differ"
     );
+    assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
     assert_eq!(counted, (320, 20, 0), "the filter's lines");
@@ -172,9 +173,20 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     assert_eq!(left, ["seen"], "what stays in the caller's directory");
 }
 
-/// The scripted provider, which fails every Find and Read with [`FAILED`] and waits its second field for a Bind's
-/// answer.
-struct Failing(ScriptedProvider, Duration);
+/// The scripted provider, which fails every Find and Read with [`FAILED`], waits its second field for a Bind's
+/// answer, lists in its third each Bind and each close it takes, and holds each Find and each Read for its fourth
+/// before it fails it.
+struct Failing(ScriptedProvider, Duration, Vec<&'static str>, Duration);
+
+/// A [`Failing`] with `bind_wait` that holds no call.
+fn failing(bind_wait: Duration) -> Failing {
+    Failing(
+        ScriptedProvider::new(),
+        bind_wait,
+        Vec::new(),
+        Duration::ZERO,
+    )
+}
 
 const FAILED: &str = "a Find or a Read the provider fails";
 
@@ -200,18 +212,22 @@ impl Provider for Failing {
         gateway: &str,
         request: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
+        self.2.push("bind");
         self.0.bind(gateway, request)
     }
 
     fn find(&mut self, _: &str, _: &Sent<FindRequest>) -> Result<FindAnswer, ProviderError> {
+        std::thread::sleep(self.3);
         Err(ProviderError(FAILED.to_owned()))
     }
 
     fn read(&mut self, _: &str, _: &Sent<ReadRequest>) -> Result<ReadAnswer, ProviderError> {
+        std::thread::sleep(self.3);
         Err(ProviderError(FAILED.to_owned()))
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.2.push("close");
         self.0.close(gateway)
     }
 
@@ -247,14 +263,10 @@ fn a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_
     let asked =
         |case: &Case| (case.steps.iter()).any(|step| matches!(step, Step::Find(_) | Step::Read(_)));
     let unbounded = Duration::from_secs(120);
-    let direct = run(
-        &mut Failing(ScriptedProvider::new(), unbounded),
-        &cases,
-        HOST_REVISION,
-    );
+    let direct = run(&mut failing(unbounded), &cases, HOST_REVISION);
     let scratch = scratch("through-program-failing");
     let filter = vec![client_filter().into_os_string()];
-    let failing = Failing(ScriptedProvider::new(), unbounded);
+    let failing = failing(unbounded);
     let mut provider = ThroughProgram::new(failing, filter, Vec::new(), scratch.clone());
     let through = run(&mut provider, &cases, HOST_REVISION);
     drop(provider.into_inner());
@@ -331,7 +343,7 @@ fn through(
     cases: &[Case],
 ) -> (Vec<CaseResult>, Duration, Vec<String>) {
     let scratch = scratch(&format!("through-program-{name}"));
-    let failing = Failing(ScriptedProvider::new(), bind_wait);
+    let failing = failing(bind_wait);
     let mut provider = ThroughProgram::new(failing, program, Vec::new(), scratch.clone());
     let began = Instant::now();
     let report = run(&mut provider, cases, HOST_REVISION);
@@ -349,7 +361,9 @@ fn through(
 /// A gateway's close ends its program, which exits with 0, and removes its named pipes. A program that breaks a
 /// rule of the form fails the step where it does, and leaves no pipe either: one whose answer holds a member the
 /// contract does not define fails the Bind, and one that ends with 3, or writes a line behind its last answer,
-/// fails the close. A form that let any of them through, or removed the pipes only at the next `open`, fails this.
+/// fails the close. So does a program whose helper writes that line a second behind the program's exit, which the
+/// wait for the output's end alone reads, and one whose helper holds the output open past the close's 10 s. A form
+/// that let any of them through, or removed the pipes only at the next `open`, fails this.
 #[test]
 fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_its_step() {
     let filter = client_filter().into_os_string();
@@ -371,6 +385,14 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
             r#""$0" "$@"; yes '{"refusal":"malformed_request"}' | head -n 100000"#,
             (2, "wrote a line no step asked for"),
         ),
+        (
+            r#""$0" "$@"; ( sleep 1; printf '%s\n' '{"refusal":"malformed_request"}' ) &"#,
+            (2, "wrote a line no step asked for"),
+        ),
+        (
+            r#""$0" "$@"; sleep 13 2> /dev/null &"#,
+            (2, "output stayed open behind its exit"),
+        ),
     ];
     for (script, (at, said)) in broken {
         let program = vec!["sh".into(), "-c".into(), script.into(), filter.clone()];
@@ -384,10 +406,111 @@ fn a_close_removes_the_pipes_and_a_program_that_breaks_the_form_s_rules_fails_it
     }
 }
 
+/// Runs `cases` through `program` with `env` on the scripted provider, and returns each case's result and each Bind
+/// and each close the wrapped provider took.
+fn calls(
+    name: &str,
+    program: Vec<std::ffi::OsString>,
+    env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
+    cases: &[Case],
+) -> (Vec<CaseResult>, Vec<&'static str>) {
+    let scratch = scratch(&format!("through-program-{name}"));
+    let failing = failing(Duration::from_secs(120));
+    let mut provider = ThroughProgram::new(failing, program, env, scratch.clone());
+    let report = run(&mut provider, cases, HOST_REVISION);
+    let Failing(_, _, calls, _) = provider.into_inner();
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let results = report.cases.into_iter().map(|case| case.result).collect();
+    (results, calls)
+}
+
+/// A close reaches the wrapped provider only where a line of the program's client reached it: behind a Bind that the
+/// filter refuses itself the wrapped provider takes no close, and behind a Bind it served, one. A form that
+/// forwarded every close fails the first; the second shows that the list sees a close.
+#[test]
+fn a_close_reaches_the_wrapped_provider_only_behind_a_line_that_reached_it() {
+    let refused = json!({"name": "a bind the program refuses and a close", "steps": [
+        {"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "extra": {"harness": "cli"},
+            "expect": {"refused": "malformed_request"}}},
+        {"close": {"gateway": "g"}}
+    ]});
+    let refused: Vec<Case> = vec![serde_json::from_value(refused).expect("a case")];
+    let filter = vec![client_filter().into_os_string()];
+    let unreached = calls("unreached", filter.clone(), Vec::new(), &refused);
+    assert_eq!(unreached, (vec![CaseResult::Pass], Vec::new()));
+    let reached = calls("reached", filter, Vec::new(), &bind_and_close());
+    assert_eq!(reached, (vec![CaseResult::Pass], vec!["bind", "close"]));
+}
+
+/// A line that reaches the far end behind its program's end reaches no provider. A helper of the program holds the
+/// requests' pipe open past the gateway's close, waits until the program is gone and a second more, by when the
+/// close has retired the far end, writes a Bind line into the pipe, and marks `SEEN` where the pipe took the line.
+/// The wrapped provider takes the case's one Bind and its close; a form that ended a program without retiring its
+/// far end would hand it the late Bind too.
+#[test]
+fn a_line_behind_its_program_s_end_reaches_no_provider() {
+    let late = r#"( exec 3> "$6"; while kill -0 "$$" 2> /dev/null; do sleep 1; done; sleep 1
+        printf '%s\n' "$LATE" >&3 && : > "$SEEN" ) > /dev/null 2>&1 &
+        exec "$0" "$@""#;
+    let line = serde_json::to_string(&Request::Bind(bind("late"))).expect("a request encodes");
+    let marks = scratch("through-program-late-line-seen");
+    let seen = marks.join("seen");
+    let filter = client_filter().into_os_string();
+    let program = vec!["sh".into(), "-c".into(), late.into(), filter];
+    let env = vec![
+        ("LATE".into(), line.into()),
+        ("SEEN".into(), seen.clone().into_os_string()),
+    ];
+    let ran = calls("late-line", program, env, &bind_and_close());
+    // The helper marks `SEEN` behind its write, which ends the far end and so the close.
+    let until = Instant::now() + Duration::from_secs(5);
+    while !seen.exists() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let written = seen.exists();
+    std::fs::remove_dir_all(&marks).expect("the scratch directory goes");
+    assert!(written, "the pipe took the late line");
+    assert_eq!(ran, (vec![CaseResult::Pass], vec!["bind", "close"]));
+}
+
+/// Ending a program waits for its far end to leave the wrapped provider. The provider holds a Find of a 3000 ms
+/// deadline for 6 s, past the `unavailable` that the filter writes for its client 3.25 s after the client took the
+/// Find, which the Find returns; `into_inner` then returns the provider once the call has ended. A form that ended
+/// the program without that wait would panic there on a far end that still serves.
+#[test]
+fn the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step() {
+    let scratch = scratch("through-program-outlasts");
+    let hold = Duration::from_secs(6);
+    let mut holding = failing(Duration::from_secs(120));
+    holding.3 = hold;
+    let filter = vec![client_filter().into_os_string()];
+    let mut provider = ThroughProgram::new(holding, filter, Vec::new(), scratch.clone());
+    let Request::Find(mut request) = find("f-1") else {
+        panic!("a Find");
+    };
+    request.deadline_ms = 3000;
+    let sent = Sent {
+        request,
+        extra: serde_json::Map::new(),
+    };
+    let began = Instant::now();
+    let answer = provider.find("g", &sent);
+    let answered = began.elapsed();
+    drop(provider.into_inner());
+    let back = began.elapsed();
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!(answer.ok(), Some(unavailable_find("f-1")));
+    assert!(answered < hold, "the Find returned at {answered:?}");
+    assert!(back >= hold, "the provider came back at {back:?}");
+}
+
 /// A Bind waits the wrapped provider's `bind_wait` for the program's answer, here 3 s, behind a program that
 /// starts its relay and never answers: a form that waited a bound of its own, the 10 s start wait or the default
 /// 120 s, fails this. The program's shell holds its output open, also where `sh` runs its last command in its own
-/// place.
+/// place. The form names the same wait as its own `bind_wait`, to a client that stands around it; a form that kept
+/// the interface's default of 120 s fails that.
 #[test]
 fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
     let silent = r#"sh "$@" < /dev/null > /dev/null & cat > /dev/null; exit 0"#;
@@ -409,6 +532,9 @@ fn a_bind_waits_the_wrapped_provider_s_bind_wait_for_the_program_s_answer() {
         Vec::<String>::new(),
         "what stays behind the failed step"
     );
+    let failing = failing(wait);
+    let form = ThroughProgram::new(failing, Vec::new(), Vec::new(), PathBuf::new());
+    assert_eq!(form.bind_wait(), wait, "the form's own Bind wait");
 }
 
 /// The form reads a program's answer line up to the contract's bound: behind a program that writes `MAX_LINE_BYTES`
@@ -504,37 +630,117 @@ fn a_program_that_floods_its_output_waits_on_it() {
     assert!(!marked, "the program wrote all its lines");
 }
 
+/// The start wait is the bound it names: behind a bound of 3 s, a program that starts the filter, and with it the
+/// relay, 5 s after its own start fails its Bind with the bound in the error. A form that waited twice the bound it
+/// names would find the relay open at 5 s and pass the Bind.
+#[test]
+fn a_program_that_starts_its_gateway_command_behind_the_bound_fails_its_step() {
+    const BOUND: Duration = Duration::from_secs(3);
+    let scratch = scratch("through-program-late");
+    let late = r#"sleep 5; exec "$0" "$@""#;
+    let filter = client_filter().into_os_string();
+    let program = vec!["sh".into(), "-c".into(), late.into(), filter];
+    let scripted = ScriptedProvider::new();
+    let mut provider =
+        ThroughProgram::new(scripted, program, Vec::new(), scratch.clone()).with_start_wait(BOUND);
+    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    drop(provider.into_inner());
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let result = &report.cases[0].result;
+    let CaseResult::Fail { step, reason } = result else {
+        panic!("the case does not fail: {result:?}");
+    };
+    let bound = reason.contains(&format!("within {BOUND:?}"));
+    assert_eq!((*step, bound), (Some(1), true), "{reason}");
+}
+
+/// A line of the program's that has reached the form ahead of a step's line fails that step. The program answers
+/// its first line with two lines; the first Bind takes one, and the second Bind, half a second later so that the
+/// other line has arrived, fails with the line no step asked for. A form that took the held line as the second
+/// Bind's answer would return it.
+#[test]
+fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
+    let twice = r#"sh "$@" < /dev/null > /dev/null &
+        IFS= read -r line; printf '%s\n' '{"refusal":"malformed_request"}' '{"refusal":"malformed_request"}'
+        exec cat > /dev/null"#;
+    let scratch = scratch("through-program-ahead");
+    let program = ["sh", "-c", twice].map(Into::into).to_vec();
+    let scripted = ScriptedProvider::new();
+    let mut provider = ThroughProgram::new(scripted, program, Vec::new(), scratch.clone());
+    let sent = Sent {
+        request: bind("b-1"),
+        extra: serde_json::Map::new(),
+    };
+    let first = provider.bind("g", &sent);
+    std::thread::sleep(Duration::from_millis(500));
+    let second = provider.bind("g", &sent);
+    drop(provider.into_inner());
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert!(first.is_ok(), "the first Bind: {first:?}");
+    let Err(ProviderError(reason)) = second else {
+        panic!("the second Bind is answered: {second:?}");
+    };
+    assert!(
+        reason.contains("wrote a line no step asked for"),
+        "{reason}"
+    );
+}
+
+/// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads
+/// its Bind's answer with spaces to that length, and the Bind behind it is answered too. A form that read one byte
+/// fewer would take the line with no line feed as its program's last and give the second Bind no answer.
+#[test]
+fn an_answer_line_of_the_contract_s_longest_is_read_whole() {
+    let longest = MAX_LINE_BYTES - 1;
+    let padded = format!(
+        r#""$0" "$@" | {{ IFS= read -r line; pad=$(({longest} - ${{#line}})); printf '%s' "$line"
+        dd if=/dev/zero bs=1024 count=$((pad / 1024)) 2> /dev/null | tr '\0' ' '
+        dd if=/dev/zero bs=1 count=$((pad % 1024)) 2> /dev/null | tr '\0' ' '; echo; exec cat; }}"#
+    );
+    let filter = client_filter().into_os_string();
+    let program = vec!["sh".into(), "-c".into(), padded.into(), filter];
+    let again = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory"], "operations": ["find", "read"],
+        "expect": {"refused": "already_bound"}}});
+    let wait = Duration::from_secs(30);
+    let (results, _, _) = through("longest", program, wait, &bind_and(again));
+    assert_eq!(results, [CaseResult::Pass]);
+}
+
 fn bind_and_find(deadline_ms: u32) -> Vec<Case> {
     let expect = if deadline_ms > 5000 {
         json!({"refused": "malformed_request"})
     } else {
         json!({"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]})
     };
-    let case = json!({"name": "a bind and a find", "steps": [
+    bind_and(
+        json!({"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": deadline_ms,
+            "expect": expect}}),
+    )
+}
+
+/// A case of one Bind on a gateway `g` and the step `then` behind it.
+fn bind_and(then: serde_json::Value) -> Vec<Case> {
+    let case = json!({"name": "a bind and a step behind it", "steps": [
         {"workspace": {"name": "a"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
             "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-        {"find": {"gateway": "g", "query": "india", "sources": ["memory"], "limit": 5, "deadline_ms": deadline_ms,
-            "expect": expect}}
+        then
     ]});
     vec![serde_json::from_value(case).expect("a case")]
 }
 
-/// The wrapper forwards only the Bind request and its reply, so the harness times out waiting for the Find reply.
-fn silent_find(deadline_ms: u32) -> Duration {
+/// The wrapper forwards only the Bind request and its reply, so the harness times out waiting for the reply of the
+/// step behind the Bind in `cases`.
+fn silent_step(name: &str, cases: Vec<Case>) -> Duration {
     let script = r#"{ IFS= read -r line; printf '%s\n' "$line"; exec sleep 60; } | sh "$@" |
         { IFS= read -r line; printf '%s\n' "$line"; exec cat > /dev/null; }"#;
     let program = vec!["sh".into(), "-c".into(), script.into()];
     let (sender, ran) = std::sync::mpsc::channel();
+    let name = format!("silent-{name}");
     std::thread::spawn(move || {
-        let name = format!("silent-find-{deadline_ms}");
         let bind_wait = Duration::from_secs(120);
-        let _ = sender.send(through(
-            &name,
-            program,
-            bind_wait,
-            &bind_and_find(deadline_ms),
-        ));
+        let _ = sender.send(through(&name, program, bind_wait, &cases));
     });
     let (results, took, left) = (ran.recv_timeout(Duration::from_secs(30))).expect("the run ends");
     let [CaseResult::Fail { step, reason }] = results.as_slice() else {
@@ -553,17 +759,33 @@ fn silent_find(deadline_ms: u32) -> Duration {
 /// A Find of a 1000 ms deadline waits 3.25 s: the deadline, the client grace of 250 ms and 2 s.
 #[test]
 fn a_find_waits_its_deadline_the_client_grace_and_2_s() {
-    let (took, wait) = (silent_find(1000), Duration::from_millis(3250));
+    let took = silent_step("find-1000", bind_and_find(1000));
+    let wait = Duration::from_millis(3250);
     assert!(
         (wait..wait + Duration::from_secs(3)).contains(&took),
         "the Find took {took:?}"
     );
 }
 
+/// A Read of a 1000 ms deadline waits the same 3.25 s; a form that gave a Read its deadline alone would fail it
+/// after 1 s.
+#[test]
+fn a_read_waits_its_deadline_the_client_grace_and_2_s() {
+    let read = json!({"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000,
+        "expect": {"outcome": "missing"}}});
+    let took = silent_step("read-1000", bind_and(read));
+    let wait = Duration::from_millis(3250);
+    assert!(
+        (wait..wait + Duration::from_secs(3)).contains(&took),
+        "the Read took {took:?}"
+    );
+}
+
 /// The contract's longest deadline is 5000 ms, so `u32::MAX` waits 7.25 s.
 #[test]
 fn a_find_with_a_deadline_past_the_contract_s_range_waits_as_the_longest() {
-    let (took, wait) = (silent_find(u32::MAX), Duration::from_millis(7250));
+    let took = silent_step("find-longest", bind_and_find(u32::MAX));
+    let wait = Duration::from_millis(7250);
     assert!(
         (wait..wait + Duration::from_secs(3)).contains(&took),
         "the Find took {took:?}"
@@ -620,6 +842,33 @@ fn each_start_of_a_program_has_a_directory_of_pipes_of_its_own() {
     assert_eq!(left, ["seen"], "what stays in the caller's directory");
 }
 
+/// The pipes stand at the resolved path of the caller's directory: given the directory through a symbolic link, the
+/// program is handed a pipe under the directory the link names. A form that checked the resolved path and made its
+/// pipes under the link's would hand the program the link's path, which follows the link wherever it is pointed
+/// next.
+#[test]
+fn a_directory_given_through_a_link_holds_its_pipes_at_the_resolved_path() {
+    let scratch = scratch("through-program-link");
+    let (real, link) = (scratch.join("real"), scratch.join("link"));
+    let seen = scratch.join("seen");
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(&real)
+        .expect("a directory");
+    std::os::unix::fs::symlink(&real, &link).expect("a link");
+    let record = r#"printf '%s\n' "$5" > "$SEEN"; exec "$0" "$@""#;
+    let filter = client_filter().into_os_string();
+    let program = vec!["sh".into(), "-c".into(), record.into(), filter];
+    let env = vec![("SEEN".into(), seen.clone().into_os_string())];
+    let mut provider = ThroughProgram::new(ScriptedProvider::new(), program, env, link);
+    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+    drop(provider.into_inner());
+    let pipe = std::fs::read_to_string(&seen).unwrap_or_default();
+    let resolved = std::fs::canonicalize(&real).expect("the directory resolves");
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert!(report.passed, "the case passes");
+    assert!(Path::new(pipe.trim_end()).starts_with(&resolved), "{pipe}");
+}
+
 /// The 256 MiB line exceeds the filter's 128 MiB data limit, so the filter must discard oversized input
 /// incrementally to refuse it once and reach the next request.
 #[test]
@@ -673,6 +922,38 @@ fn the_filter_exits_with_1_where_its_input_fails_to_read() {
     assert_eq!(status.code(), Some(1));
 }
 
+/// The filter's exits outside its gateway's end: 2 where no gateway is named, 1 where the gateway does not start,
+/// and 1 where an answer cannot be written, here to an output whose reader has left ahead of four Finds. A filter
+/// that served on behind a failed write would exit with 0 at the end of its input.
+#[test]
+fn the_filter_exits_with_2_on_a_usage_error_and_with_1_where_its_gateway_or_its_output_fails() {
+    let code = |filter: &mut Command| {
+        let quiet = (filter.stdin(Stdio::null())).stdout(Stdio::null());
+        let status = quiet.stderr(Stdio::null()).status();
+        status.expect("the filter runs").code()
+    };
+    assert_eq!(code(&mut Command::new(client_filter())), Some(2));
+    let none = client_filter().join("none");
+    assert_eq!(code(Command::new(client_filter()).arg(none)), Some(1));
+    let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
+    let mut filter = Command::new(client_filter())
+        .args(["sh", "-c", &gateway])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the filter starts");
+    drop(filter.stdout.take());
+    let mut input = filter.stdin.take().expect("standard input is piped");
+    for id in ["f-1", "f-2", "f-3", "f-4"] {
+        let line = serde_json::to_string(&find(id)).expect("a request encodes");
+        // The filter takes no more lines once it has ended.
+        let _ = writeln!(input, "{line}");
+    }
+    drop(input);
+    let status = filter.wait().expect("the filter exits");
+    assert_eq!(status.code(), Some(1));
+}
+
 /// A gateway's answer to each line it reads: a refusal under the line's request id, which a client delivers.
 const REFUSE: &str = r#"id=$(printf '%s\n' "$line" | sed 's/.*"request_id":"\([^"]*\)".*/\1/'); printf '{"request_id":"%s","refusal":"malformed_request"}\n' "$id""#;
 
@@ -697,6 +978,20 @@ fn read(id: &str) -> Request {
         revision: 1,
         deadline_ms: 1000,
     })
+}
+
+fn bind(id: &str) -> BindRequest {
+    BindRequest {
+        request_id: id.to_owned(),
+        versions: vec![1],
+        workspace: "w".to_owned(),
+        principal: "p".to_owned(),
+        host_session: "s".to_owned(),
+        sources: vec!["memory".to_owned()],
+        operations: vec!["find".to_owned()],
+        directory: None,
+        existing_project: false,
+    }
 }
 
 /// Runs the filter with the shell line `gateway` as its gateway over `requests`, each as one line, and returns its
@@ -818,17 +1113,22 @@ fn the_filter_exits_with_1_behind_a_gateway_that_exits_with_another_status() {
 /// no answer, as a gateway ends; a filter that served on behind it would answer the Find behind the Bind.
 #[test]
 fn the_filter_ends_with_1_and_no_answer_at_a_bind_its_client_returns_no_answer_for() {
-    let bind = Request::Bind(BindRequest {
-        request_id: "b-1".to_owned(),
-        versions: vec![1],
-        workspace: "w".to_owned(),
-        principal: "p".to_owned(),
-        host_session: "s".to_owned(),
-        sources: vec!["memory".to_owned()],
-        operations: vec!["find".to_owned()],
-        directory: None,
-        existing_project: false,
-    });
-    let (answers, code, words) = filtered("no-answer", "exit 0", &[bind, find("f-2")]);
+    let requests = [Request::Bind(bind("b-1")), find("f-2")];
+    let (answers, code, words) = filtered("no-answer", "exit 0", &requests);
     assert_eq!((answers.len(), code, words.len()), (0, Some(1), 0));
+}
+
+/// The filter waits longer for a Bind's answer than the 10 s it gives its gateway to end: behind a gateway that
+/// answers a Bind after 11 s, the answer is written under the line's id. A filter that gave a Bind 10 s, or 120 ms
+/// for 120 s, ends with 1 and no answer. The 120 s themselves are not waited here.
+#[test]
+fn the_filter_waits_longer_than_10_s_for_a_bind_s_answer() {
+    let gateway = format!("while IFS= read -r line; do sleep 11; {REFUSE}; done");
+    let (answers, code, words) = filtered("slow-bind", &gateway, &[Request::Bind(bind("b-1"))]);
+    let answers: Vec<Option<serde_json::Value>> = (answers.iter())
+        .map(|line| serde_json::from_slice(line).ok())
+        .collect();
+    let refused = json!({"request_id": "b-1", "refusal": "malformed_request"});
+    assert_eq!(answers, [Some(refused)]);
+    assert_eq!((code, words), (Some(0), vec!["client".to_owned()]));
 }
