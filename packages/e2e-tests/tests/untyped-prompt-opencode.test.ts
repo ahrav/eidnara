@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
 import { MOCK_MODEL_ID, openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
@@ -19,7 +20,7 @@ const QUESTION = "Why does the export job fail?";
 const TYPED = "Use port 4321 for the staging deploys of this project.";
 /** What a person types later on the run's session through that client. */
 const TYPED_LATER = "Keep the export job's retries at three.";
-/** The mock model's answer to every request. */
+/** The mock model's answer to every request; it forms no extraction, so each queued row keeps its text. */
 const ANSWER = "Done.";
 
 describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => {
@@ -128,18 +129,25 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
         const sessions = db
             .query<{ id: string }, [string]>(
-                "SELECT id FROM session WHERE id != ? AND parent_id IS NULL",
+                "SELECT id FROM session WHERE directory = ? AND parent_id IS NULL",
             )
-            .all(typedSession);
+            .all(realpathSync(h.env.workdir));
         db.close();
         expect(sessions).toHaveLength(1);
         const runSession = sessions[0]?.id ?? "";
         // The run offered its own answer: capture still takes assistant text in a `run`.
-        expect(
-            captureJobs(h.env.dataDir).filter(
-                (job) => job.session_id === runSession && job.role === "assistant",
-            ),
-        ).toEqual([{ session_id: runSession, role: "assistant", text: ANSWER }]);
+        const answers = await waitFor(
+            "the run's answer",
+            () => {
+                const jobs = captureJobs(h.env.dataDir).filter(
+                    (job) => job.session_id === runSession && job.role === "assistant",
+                );
+                return jobs.length > 0 ? jobs : undefined;
+            },
+            10_000,
+            () => JSON.stringify(captureJobs(h.env.dataDir)),
+        );
+        expect(answers).toEqual([{ session_id: runSession, role: "assistant", text: ANSWER }]);
         const stored = (await h.client.session.messages({ path: { id: runSession } }))
             .data as Array<{ info: { role: string }; parts: Array<Record<string, unknown>> }>;
         const prompt = stored.filter((message) => message.info.role === "user");
