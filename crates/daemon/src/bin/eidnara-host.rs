@@ -1526,11 +1526,25 @@ fn running_generation_matches(
     let store = GenerationStore::open_probe(None)
         .map_err(|error| generation_failure(&error).1)?
         .ok_or(invalid)?;
-    let validated = store
-        .validate(running)
+    generation_staged_from(&store, running, expected)
+}
+
+/// Checks that generation `digest` was staged from payload manifest digest `expected`.
+///
+/// The check reads the generation's manifest, whose bytes hash to `digest`, and opens none of the files it lists.
+/// Each launch validates every file of the generation it starts, and the local-embeddings component the daemon
+/// loads after launch checks its staged files against the manifest's sha256 (`local_embeddings_from_manifest`).
+/// A staged file changed after launch fails the next launch, and a demand against the running daemon succeeds.
+fn generation_staged_from(
+    store: &GenerationStore,
+    digest: &str,
+    expected: &str,
+) -> Result<(), &'static str> {
+    let manifest = store
+        .manifest(digest)
         .map_err(|error| generation_failure(&error).1)?;
-    if validated.manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
-        return Err(invalid);
+    if manifest.source_payload_manifest_sha256.as_deref() != Some(expected) {
+        return Err("native_payload_invalid");
     }
     Ok(())
 }
@@ -2382,6 +2396,65 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// A demand against a running generation reads the generation's manifest alone: a staged file changed after
+    /// the launch still passes the demand check, and the full validation each launch runs refuses it.
+    #[test]
+    fn a_demand_reads_the_running_generation_manifest_alone() {
+        let store_root = tempfile::tempdir().expect("store root");
+        let sources = tempfile::tempdir().expect("sources");
+        let model = sources.path().join("model");
+        std::fs::write(&model, b"model-v1").expect("model");
+        let expected = "c".repeat(64);
+        let store = GenerationStore::open(Some(store_root.path())).expect("store");
+        let digest = store
+            .stage_and_promote(
+                &[SourceSpec {
+                    rel_path: "payload/model/model.onnx".to_owned(),
+                    source: model,
+                    executable: false,
+                    expected_size: None,
+                    expected_sha256: None,
+                }],
+                &StageMeta {
+                    target: "linux-x64-gnu".to_owned(),
+                    release_contract_sha256: "a".repeat(64),
+                    inputs_lock_sha256: "b".repeat(64),
+                    source_payload_manifest_sha256: expected.clone(),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("stage");
+        assert_eq!(generation_staged_from(&store, &digest, &expected), Ok(()));
+        assert_eq!(
+            generation_staged_from(&store, &digest, &"d".repeat(64)),
+            Err("native_payload_invalid"),
+            "a generation staged from another payload manifest is refused"
+        );
+        assert_eq!(
+            generation_staged_from(&store, &"e".repeat(64), &expected),
+            Err("native_payload_invalid"),
+            "a record naming no staged generation is refused"
+        );
+
+        let staged = store
+            .root()
+            .join(host_runtime::generation::GENERATIONS_DIR_NAME)
+            .join(&digest)
+            .join("payload/model/model.onnx");
+        std::fs::set_permissions(&staged, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .expect("chmod");
+        std::fs::write(&staged, b"model-v2").expect("corrupt the staged file");
+        assert_eq!(
+            generation_staged_from(&store, &digest, &expected),
+            Ok(()),
+            "a demand against the running daemon still succeeds"
+        );
+        assert!(
+            store.validate(&digest).is_err(),
+            "the next launch's validation refuses the changed file"
+        );
+    }
 
     #[test]
     fn phase_cap_override_only_widens() {
