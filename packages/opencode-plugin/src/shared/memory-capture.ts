@@ -241,11 +241,11 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 
 /**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
- * counts only where it is `false`, which says nobody typed the message, or a command line: the
- * line of a known command, `/<name>` and, after a space, its arguments, is returned as the typed
- * text; `false`, or a line of that shape that names no known command (one this instance may not
- * know), is `null`, which offers nothing; any other value is `undefined`, which leaves the
- * part's stored text offered.
+ * counts only where it is `false`, which says nobody typed the message, or a command line:
+ * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
+ * - `false`, or a line of that shape that names no known command (one this instance may not
+ *   know), is `null`, which offers nothing for the message;
+ * - any other value is `undefined`, which leaves the part's stored text offered.
  */
 function typedMark(
     value: unknown,
