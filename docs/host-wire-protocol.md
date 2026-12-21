@@ -1776,11 +1776,17 @@ sentences of a plain-prose paragraph, or is a quotation a statement reading
 or a change reading judged to stand alone that lies in text the user wrote: it holds a letter or
 digit, and every occurrence of it in the message lies outside every code
 fence, every block from a line holding only a markup tag through the last
-line closing that tag, every closing tag line outside such a block, and
+line closing that tag, every block from a line that opens like a markup tag
+(without its edge whitespace it begins with `<`, a tag name, and whitespace
+or `>`, and the rest of the line is not read) through the last line closing
+that name below it, whose own lines are still read so that a fence or a block
+opening inside it runs to its own end, every closing tag line outside such a
+block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message. A line is one markup element when its first tag and its last
+the message; a line that only opens like a tag, with no line closing its name
+below it, opens nothing and stays prose. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
 whole sentence is the user's statement whichever request named it. A
@@ -1799,8 +1805,9 @@ number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
 (closed by a run of the opener's character at least as long), each block a
-line holding only a markup tag opens through the last line closing that tag
-(such as `<context_researcher-augmentation>`), every paragraph holding a list
+line holding only a markup tag or a line opening like one opens through the
+last line closing that tag (such as `<context_researcher-augmentation>`, or
+`<file name="PATH">` whatever the path holds), every paragraph holding a list
 item (a line whose first word is a bullet, one character that is no letter
 or digit such as `-`, `*`, `+`, `•`, or a dash; an ordinal, digits or numeric
 letters of any script closed by `.` or `)` or wrapped in parentheses, or one
