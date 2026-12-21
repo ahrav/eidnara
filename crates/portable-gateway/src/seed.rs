@@ -528,16 +528,19 @@ mod tests {
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
             );
         }
-        // A reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word.
-        for reason in [
-            "the store said no, try later".to_owned(),
-            "a".repeat(10_000),
-        ] {
-            let answer = json!({"state": {"kind": "conflict", "reason": reason}});
-            assert_eq!(
-                outcome_of(Ok(answer)),
-                Err(SeedError::Rejected("conflict: reason_withheld".to_owned()))
-            );
+        // A reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word, for an
+        // `invalid` state as for a `conflict`.
+        for kind in ["conflict", "invalid"] {
+            for reason in [
+                "the store said no, try later".to_owned(),
+                "a".repeat(10_000),
+            ] {
+                let answer = json!({"state": {"kind": kind, "reason": reason}});
+                assert_eq!(
+                    outcome_of(Ok(answer)),
+                    Err(SeedError::Rejected(format!("{kind}: reason_withheld")))
+                );
+            }
         }
         // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of ASCII lower-case
         // letters, digits, `_`, `.` and `-`.
