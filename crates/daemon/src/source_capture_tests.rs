@@ -1418,10 +1418,13 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
         );
         assert_eq!(admitted(&project, &handler), [class.as_str()]);
         assert_eq!(report(&handler)["adapter_refused"], 0);
-        // The member enters neither the request digest nor the unit's identity, which keys the memo: the unit is skipped or replays, and no identity conflicts.
+        // The member enters neither the request digest nor the unit's identity, which keys the memo: the memo knows the unit of the second pass and skips it, the Kernel is not asked, and no identity conflicts.
         let count = |name: &str| report(&handler)[name].as_u64().unwrap();
         assert_eq!(count("units_identity_conflict"), 0);
-        assert!(count("units_memo_skipped") + count("units_replayed") >= 1);
+        assert_eq!(
+            (count("units_memo_skipped"), count("units_replayed")),
+            (1, 0)
+        );
         if first.is_none() {
             for member in [json!(true), json!("/release v2"), Value::Null] {
                 pass(&handler, pi_request(&rows(Some(member)), "base-3")).await;
@@ -1445,6 +1448,11 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
         responses[0], responses[2],
         "the record changes nothing outside the kept rows"
     );
+    // A second pass holds the first pass's output, whose row differs from the submitted one in the member alone: the kept row is still the row submitted.
+    for (second, member) in [(1, Some(json!(false))), (3, None)] {
+        let kept = applied(&mut responses[second]).unwrap();
+        assert_eq!(kept[2], rows(member)[0], "pass {second}");
+    }
 }
 
 /// C2: the memo keys and digests a job builds are copies the budget charges. A window whose adapter copies fit the remaining budget but whose keys do not ends resident short and publishes nothing.
