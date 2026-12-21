@@ -1756,9 +1756,9 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         SourceClass::UntrustedRepoText,
         TaintClass::RepoUntrustedText,
     );
-    let units = |message: Value| opencode_units(&opencode_session(), &message).unwrap();
+    let opencode = |message: Value| opencode_units(&opencode_session(), &message).unwrap();
     let marked = |id: &str, created: u64, mark: Value| {
-        units(opencode_user_marked(
+        opencode(opencode_user_marked(
             id,
             created,
             &[(&format!("the stored text of {id}"), Some(mark))],
@@ -1767,7 +1767,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
     // Each fixture names the admission classes of its units in unit order, independently of the role the adapter read.
     let records = [
         (
-            units(opencode_user("msg_u", "please run the audit", 100)),
+            opencode(opencode_user("msg_u", "please run the audit", 100)),
             vec![USER],
         ),
         // The plugin's record on a user message: a command line or `false` says nobody typed the stored text; any other value is no record.
@@ -1796,7 +1796,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         (marked("msg_inner", 124, json!("see /release")), vec![USER]),
         // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
         (
-            units(opencode_user_marked(
+            opencode(opencode_user_marked(
                 "msg_mixed",
                 117,
                 &[
@@ -1807,7 +1807,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             vec![UNTYPED, UNTYPED],
         ),
         (
-            units(opencode_user_marked(
+            opencode(opencode_user_marked(
                 "msg_mixed_first",
                 122,
                 &[
@@ -1819,7 +1819,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         ),
         // A part whose flag is present and not `false` is not the message's own, as the plugin reads it: it is no unit, and its record is not read.
         (
-            units(json!({
+            opencode(json!({
                 "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
                 "parts": [
                     { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
@@ -1831,7 +1831,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         ),
         // A flag that is present and `false` leaves the part the message's own, and its record is read.
         (
-            units(json!({
+            opencode(json!({
                 "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
                 "parts": [
                     { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
@@ -1841,7 +1841,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             vec![UNTYPED],
         ),
         (
-            units(opencode_assistant("msg_a", 5000)),
+            opencode(opencode_assistant("msg_a", 5000)),
             vec![ASSISTANT, TOOL, TOOL, ASSISTANT],
         ),
         (
