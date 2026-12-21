@@ -60,16 +60,41 @@ export function piTypedRecordData(entry: string, text: string | null): PiTypedRe
     return text === null ? { entry } : { entry, text };
 }
 
+/** A Pi record's user entry and its typed text, `undefined` for an entry that is no record. */
+export function piTypedRecord(value: unknown): { entry: string; text: string | null } | undefined {
+    const entry = record(value);
+    if (entry?.type !== "custom" || entry.customType !== TYPED_RECORD) return undefined;
+    const data = record(entry.data);
+    return typeof data?.entry === "string"
+        ? { entry: data.entry, text: typedText(data.text) }
+        : undefined;
+}
+
 /** The typed text each Pi record names, by the id of the user entry it belongs to. */
 function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> {
     const records = new Map<string, string | null>();
     for (const value of entries) {
-        const entry = record(value);
-        if (entry?.type !== "custom" || entry.customType !== TYPED_RECORD) continue;
-        const data = record(entry.data);
-        if (typeof data?.entry === "string") records.set(data.entry, typedText(data.text));
+        const typed = piTypedRecord(value);
+        if (typed) records.set(typed.entry, typed.text);
     }
     return records;
+}
+
+/**
+ * What a Pi user entry offers as what the user typed, the one rule of the checkpoint and of the
+ * transform's row: the text `typed` paired with the entry in this process, else the text of the
+ * latest record `recorded` gives for it, else `stored`; `null` offers nothing.
+ */
+export function piUserOffer(
+    entryId: string,
+    stored: string,
+    typed: ((entryId: string) => string | null | undefined) | undefined,
+    recorded: (entryId: string) => string | null | undefined,
+): string | null {
+    const paired = typed?.(entryId);
+    if (paired !== undefined) return paired;
+    const text = recorded(entryId);
+    return text === undefined ? stored : text;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -170,14 +195,11 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const text = message.role === "user" ? userOffer(entry.id, stored) : stored;
+        const text =
+            message.role === "user"
+                ? piUserOffer(entry.id, stored, options.typed, (id) => records.get(id))
+                : stored;
         if (text?.trim()) yield { id: entry.id, role: message.role, text };
-    }
-    /** The pairing kept in this process outranks a record, which outranks the stored text. */
-    function userOffer(id: string, stored: string): string | null | undefined {
-        const paired = options.typed?.(id);
-        if (paired !== undefined) return paired;
-        return records.has(id) ? records.get(id) : stored;
     }
 }
 

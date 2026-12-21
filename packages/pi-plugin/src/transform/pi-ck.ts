@@ -23,6 +23,11 @@ export interface PiRow {
     readonly type?: string;
     /** The session entry's `parentId`, present beside `type`. */
     readonly parentId?: string | null;
+    /**
+     * `false` on the row of a user message entry whose offer, as memory capture reads it, is not
+     * the stored text: the user did not type it. Absent where the plugin holds no such record.
+     */
+    readonly userTyped?: false;
     readonly message: Record<string, unknown>;
 }
 

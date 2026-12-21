@@ -755,7 +755,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return branch;
     }
-    const piTransform = createPiTransform({ moduleClient, branchOf });
+    const piTransform = createPiTransform({ moduleClient, branchOf, typedFor });
     // Sessions whose latest context pass served daemon messages under fold authority, the only
     // passes that tag blocks; any other turn's answer streams and saves as written.
     const taggedSessions = new Set<string>();
