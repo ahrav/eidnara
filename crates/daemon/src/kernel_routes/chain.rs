@@ -9,14 +9,24 @@
 //! returns its row. A resolved entry also reads the explicit-search surface's
 //! verdict on its head, at the same state, and names the head's caution where
 //! that surface serves the head with a label.
+//!
+//! The route keeps a memo of where earlier walks led (`ChainMemo`), in the
+//! daemon's memory alone, so a walk that reaches an object an earlier walk
+//! started from takes that walk's result in place of its hops. The memo holds
+//! ids and counts and nothing of a head's state: each request loads the head
+//! it names and reads its revision, its liveness and its caution at its own
+//! state. A jump is charged the hops and the rows of the walk it stands for,
+//! so a request's entries are the plain walk's, under every bound.
 
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use context_core::redaction::reject_secret_text;
 use host_runtime::RouteHandle;
 use kernel::{
-    Disposition, Envelope, KernelError, ObjectState, SupersessionPredecessors, Surface,
-    SurfaceVisibility,
+    CommitReadIncarnation, Disposition, Envelope, KernelError, ObjectState,
+    SupersessionPredecessors, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -99,6 +109,209 @@ pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 
 
 /// How long the route waits for a pooled reader.
 const READER_WAIT: Duration = Duration::from_secs(5);
+
+/// Jumps the memo holds before the one remembered first leaves.
+const MEMO_JUMPS: usize = 16_384;
+
+/// The bytes of an id a jump may hold, the most a key of the portable contract
+/// has; a walk from or to a longer id is walked again each time.
+const MEMO_ID_BYTES: usize = 512;
+
+/// The scope ids a jump may rest on; a walk that rests on more is walked again
+/// each time. A chain the commit route wrote rests on one, its project's.
+const MEMO_SCOPES: usize = 4;
+
+/// The bytes of one scope id a jump may hold; a project's scope id has 72.
+const MEMO_SCOPE_BYTES: usize = 128;
+
+/// Where a walk that ran to its end led and what it charged, for the walk
+/// that next reaches its start.
+#[derive(Debug, Clone)]
+struct Jump {
+    /// Backward, the first id the walk ended at. Forward, the object the walk
+    /// ended at, which had no link then.
+    to: String,
+    /// The hops from the start to `to`, one at least.
+    hops: usize,
+    /// The rows of the request's total the hops charged. Forward, one for each
+    /// hop, the load of the object it steps onto. Backward, what the walk
+    /// charged behind its start's own predecessor read: for each hop the load
+    /// of the object it steps onto and that object's predecessor read, and at
+    /// the end the loads of a merge's predecessors.
+    rows: usize,
+    /// The scope id of each object the hops rest on: `to`, each object
+    /// between, and each predecessor of a merge a backward walk ended at.
+    scopes: Arc<[String]>,
+}
+
+/// The walks' memo: for one incarnation of the store, where the forward and
+/// the backward walk from an object led.
+///
+/// A jump holds what neither the registry nor the kernel's writers take back.
+/// The registry's triggers refuse a deleted row and a changed link or commit
+/// sequence, so the hops forward from an object with a link stand, and so does
+/// the one object that a commit superseded into the object it created. A
+/// writer links a row only to a row that is live then, so the rows that link
+/// to an object stand once it is invalidated, and every object a backward
+/// walk steps onto is invalidated: its predecessor read charges the same rows
+/// at each walk.
+///
+/// What does change is read at each use. The rows that link to a walk's start
+/// are read and charged as they stand, since a live start can gain a fold. The
+/// object a forward jump leads to is loaded, and the walk goes on from it
+/// where it has gained a link. A scope's terms are the store's to change, so
+/// a walk takes a jump only where the request's scope filter accepts each
+/// scope id the jump rests on. A walk charges a jump's rows and hops to the
+/// request as the hops themselves would, and a jump that passes a bound stops
+/// the walk as that bound stops the plain one, so the entries of a request are
+/// the plain walk's whatever the memo holds.
+///
+/// The memo belongs to the store in the coordinator's slot and is emptied when
+/// the slot changes hands. A request that reads another incarnation than the
+/// memo's, as a start or a restore leaves behind, empties it before its first
+/// walk.
+#[derive(Debug, Default)]
+pub(crate) struct ChainMemo {
+    incarnation: Option<CommitReadIncarnation>,
+    /// The forward and the backward jumps by start id, at the index of their
+    /// [`Direction`].
+    jumps: [HashMap<String, Jump>; 2],
+    /// The start of each jump held, in the order first remembered.
+    order: VecDeque<(Direction, String)>,
+    /// How many jumps walks have taken, so a test can tell a walk that took
+    /// one from a walk that read each hop.
+    #[cfg(test)]
+    taken: usize,
+}
+
+impl ChainMemo {
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Holds `jump` as the walk from `object_id`; a later walk from the same
+    /// start replaces it and keeps its place in the order.
+    fn remember(&mut self, direction: Direction, object_id: &str, jump: Jump) {
+        if self.jumps[direction as usize]
+            .insert(object_id.to_owned(), jump)
+            .is_some()
+        {
+            return;
+        }
+        self.order.push_back((direction, object_id.to_owned()));
+        while self.order.len() > MEMO_JUMPS {
+            let Some((direction, object_id)) = self.order.pop_front() else {
+                break;
+            };
+            self.jumps[direction as usize].remove(&object_id);
+        }
+    }
+
+    /// The jumps held and the jumps taken so far.
+    #[cfg(test)]
+    pub(crate) fn held_and_taken(&self) -> (usize, usize) {
+        (self.order.len(), self.taken)
+    }
+}
+
+/// One request's use of the store's memo.
+pub(crate) struct Recall<'a> {
+    memo: &'a Mutex<ChainMemo>,
+}
+
+impl<'a> Recall<'a> {
+    /// The memo for a request that reads `incarnation`, emptied first where
+    /// it holds another incarnation's jumps. The caller holds its reader from
+    /// before this call to its last read, so no restore comes between the two.
+    pub(crate) fn of(memo: &'a Mutex<ChainMemo>, incarnation: CommitReadIncarnation) -> Self {
+        let mut held = Self::lock(memo);
+        if held.incarnation != Some(incarnation) {
+            held.clear();
+            held.incarnation = Some(incarnation);
+        }
+        Self { memo }
+    }
+
+    /// A panic under the guard leaves whole jumps behind, since each change is
+    /// one insert or one removal, so the memo stays usable.
+    fn lock(memo: &Mutex<ChainMemo>) -> MutexGuard<'_, ChainMemo> {
+        memo.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The jump held from `object_id` for a walk `hops` hops from its start,
+    /// where the request's filter accepts each scope id it rests on and its
+    /// hops and rows fit `bounds`. The filter's verdicts are the request's
+    /// own, so a jump one project's walk left is no jump for a request of a
+    /// project that may not see an object it rests on.
+    ///
+    /// A jump whose rows alone pass what the request has left stops the walk
+    /// as spent, and one whose hops alone pass the hop bound stops it at that
+    /// bound: the hops it stands for charge those rows and take those hops,
+    /// so the plain walk stops the same way, somewhere along them. Where both
+    /// pass, the jump is not taken and the walk goes on hop by hop, so the
+    /// bound it meets first decides.
+    fn jump(
+        &self,
+        envelope: &Envelope<'_>,
+        filter: &mut ScopeFilter,
+        direction: Direction,
+        object_id: &str,
+        hops: usize,
+        bounds: &Bounds,
+    ) -> Result<Option<Jump>, Stop> {
+        let held = Self::lock(self.memo).jumps[direction as usize]
+            .get(object_id)
+            .cloned();
+        let Some(jump) = held else {
+            return Ok(None);
+        };
+        for scope_id in jump.scopes.iter() {
+            let accepted = filter.matches(Some(scope_id), &mut |scope_id| {
+                envelope.scope_terms(scope_id)
+            })?;
+            if !accepted {
+                return Ok(None);
+            }
+        }
+        let within_hops = hops.saturating_add(jump.hops) <= bounds.max_hops;
+        match (within_hops, jump.rows <= bounds.rows) {
+            (true, true) => {
+                #[cfg(test)]
+                {
+                    Self::lock(self.memo).taken += 1;
+                }
+                Ok(Some(jump))
+            }
+            (true, false) => Err(Stop::Spent),
+            (false, true) => Err(Stop::HopBound),
+            (false, false) => Ok(None),
+        }
+    }
+
+    /// Holds `jump` as the walk from `object_id`, where its ids and scope ids
+    /// are within the memo's bounds.
+    fn remember(&self, direction: Direction, object_id: &str, jump: Jump) {
+        let held = object_id.len() <= MEMO_ID_BYTES
+            && jump.to.len() <= MEMO_ID_BYTES
+            && jump.scopes.len() <= MEMO_SCOPES
+            && jump
+                .scopes
+                .iter()
+                .all(|scope| scope.len() <= MEMO_SCOPE_BYTES);
+        if held {
+            Self::lock(self.memo).remember(direction, object_id, jump);
+        }
+    }
+}
+
+/// Adds `scope_id` to the scope ids a walk rests on, once.
+fn rest_on(rested: &mut Vec<String>, scope_id: Option<&String>) {
+    if let Some(scope_id) = scope_id
+        && !rested.contains(scope_id)
+    {
+        rested.push(scope_id.clone());
+    }
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -236,7 +449,7 @@ impl From<KernelError> for Stop {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Direction {
     /// Along the supersession link, to the object that has none.
     Forward,
@@ -276,43 +489,137 @@ fn in_project(
     }
 }
 
-/// Walks from `start` in `direction` to the walk's end. Each object the walk
-/// steps onto, and each predecessor of a merge a backward step meets, is
-/// scope-tested, and its load is one row of the request's total.
-fn walk(
+/// Walks forward from `start` ([`Direction::Forward`]) to the object that has
+/// no link. Each object the walk steps onto is scope-tested, and its load is
+/// one row of the request's total. Where `recall` holds the walk from an
+/// object reached, the walk charges that walk's hops and rows and loads the
+/// object it ended at, as the last of those rows, then goes on from it.
+fn head_of(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
+    recall: Option<&Recall<'_>>,
     start: ObjectState,
-    direction: Direction,
 ) -> Result<ObjectState, Stop> {
+    let start_id = start.object.object_id.clone();
+    let mut rested = Vec::new();
     let mut current = start;
-    let mut hops = 0;
-    loop {
-        let next = match direction {
-            Direction::Forward => current.object.superseded_by.clone(),
-            Direction::Backward => sole_predecessor(envelope, filter, bounds, &current)?,
+    let mut hops: usize = 0;
+    while let Some(next) = current.object.superseded_by.clone() {
+        let held = match recall {
+            Some(recall) => {
+                let from = &current.object.object_id;
+                recall.jump(envelope, filter, Direction::Forward, from, hops, bounds)?
+            }
+            None => None,
         };
-        let Some(next) = next else {
-            return Ok(current);
+        let next = match held {
+            Some(jump) => {
+                hops += jump.hops;
+                bounds.rows -= jump.rows - 1;
+                for scope_id in jump.scopes.iter() {
+                    rest_on(&mut rested, Some(scope_id));
+                }
+                jump.to
+            }
+            None => {
+                if hops == bounds.max_hops {
+                    return Err(Stop::HopBound);
+                }
+                hops += 1;
+                next
+            }
         };
+        current = member(envelope, filter, bounds, &next)?;
+        rest_on(&mut rested, current.scope_id.as_ref());
+    }
+    if let Some(recall) = recall
+        && hops > 0
+    {
+        let jump = Jump {
+            to: current.object.object_id.clone(),
+            hops,
+            rows: hops,
+            scopes: rested.into(),
+        };
+        recall.remember(Direction::Forward, &start_id, jump);
+    }
+    Ok(current)
+}
+
+/// Walks backward from `start` ([`Direction::Backward`]) and answers the id
+/// the walk ends at: `start`'s first id. Each object the walk steps onto, and
+/// each predecessor of a merge it ends at, is scope-tested, and its load is
+/// one row of the request's total. The rows that link to each object reached
+/// are read and charged first, the start's among them. Where `recall` then
+/// holds the walk from that object, the walk charges that walk's hops and
+/// rows and ends at its first id.
+fn first_id_of(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    bounds: &mut Bounds,
+    recall: Option<&Recall<'_>>,
+    start: ObjectState,
+) -> Result<String, Stop> {
+    let start_id = start.object.object_id.clone();
+    let mut rested = Vec::new();
+    let mut current = start;
+    let mut hops: usize = 0;
+    // The rows the request had left once the start's own predecessors were read.
+    let mut left_behind_start = None;
+    let first_id = loop {
+        let Some(next) = sole_predecessor(envelope, filter, bounds, &current, &mut rested)? else {
+            break current.object.object_id;
+        };
+        left_behind_start.get_or_insert(bounds.rows);
+        let held = match recall {
+            Some(recall) => {
+                let from = &current.object.object_id;
+                recall.jump(envelope, filter, Direction::Backward, from, hops, bounds)?
+            }
+            None => None,
+        };
+        if let Some(jump) = held {
+            bounds.rows -= jump.rows;
+            if hops == 0 {
+                return Ok(jump.to);
+            }
+            hops += jump.hops;
+            for scope_id in jump.scopes.iter() {
+                rest_on(&mut rested, Some(scope_id));
+            }
+            break jump.to;
+        }
         if hops == bounds.max_hops {
             return Err(Stop::HopBound);
         }
         hops += 1;
         current = member(envelope, filter, bounds, &next)?;
+        rest_on(&mut rested, current.scope_id.as_ref());
+    };
+    if let (Some(recall), Some(left)) = (recall, left_behind_start) {
+        let jump = Jump {
+            to: first_id.clone(),
+            hops,
+            rows: left - bounds.rows,
+            scopes: rested.into(),
+        };
+        recall.remember(Direction::Backward, &start_id, jump);
     }
+    Ok(first_id)
 }
 
 /// The one object superseded into `current` by the commit that created it,
 /// or `None` where that commit superseded none or several. The predecessors
 /// of a merge end the walk, and each is loaded, counted and scope-tested
-/// first, since the first id rests on each of them.
+/// first, since the first id rests on each of them; `rested` gains the scope
+/// id of each.
 fn sole_predecessor(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
     current: &ObjectState,
+    rested: &mut Vec<String>,
 ) -> Result<Option<String>, Stop> {
     let SupersessionPredecessors::Read(mut predecessors) = envelope.supersession_predecessors(
         &current.object.object_id,
@@ -326,7 +633,8 @@ fn sole_predecessor(
         return Ok(predecessors.pop());
     }
     for object_id in &predecessors {
-        member(envelope, filter, bounds, object_id)?;
+        let predecessor = member(envelope, filter, bounds, object_id)?;
+        rest_on(rested, predecessor.scope_id.as_ref());
     }
     Ok(None)
 }
@@ -348,19 +656,16 @@ fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
+    recall: Option<&Recall<'_>>,
     named: ObjectState,
 ) -> Result<ChainEntry, Stop> {
-    let head = walk(envelope, filter, bounds, named.clone(), Direction::Forward)?;
+    let head = head_of(envelope, filter, bounds, recall, named.clone())?;
     let same = head.object.object_id == named.object.object_id;
-    let first_id = walk(envelope, filter, bounds, named, Direction::Backward)?
-        .object
-        .object_id;
+    let first_id = first_id_of(envelope, filter, bounds, recall, named)?;
     let head_first_id = if same {
         first_id.clone()
     } else {
-        walk(envelope, filter, bounds, head.clone(), Direction::Backward)?
-            .object
-            .object_id
+        first_id_of(envelope, filter, bounds, recall, head.clone())?
     };
     let caution = head_caution(envelope, &head)?;
     Ok(ChainEntry::Resolved {
@@ -375,12 +680,14 @@ fn resolve(
 
 /// The entries of `ids` in request order. Each id's scope test comes before
 /// any walk, also once the row total or the reply's byte cap is spent, so a
-/// foreign id answers `absent` wherever it stands in the request.
+/// foreign id answers `absent` wherever it stands in the request. With
+/// `recall`, a walk takes the jumps the memo holds and leaves its own.
 pub(crate) fn chain_entries(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     ids: &[String],
     mut bounds: Bounds,
+    recall: Option<&Recall<'_>>,
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut spent = false;
     ids.iter()
@@ -391,7 +698,7 @@ pub(crate) fn chain_entries(
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry = resolve(envelope, filter, &mut bounds, named).and_then(|entry| {
+            let entry = resolve(envelope, filter, &mut bounds, recall, named).and_then(|entry| {
                 let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
                 bounds.reply_bytes = bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
                 Ok(entry)
@@ -428,6 +735,7 @@ impl HandlerCore {
         }
         let store = scope.store;
         let project = scope.project;
+        let coordinator = self.kernel.clone();
         let result = blocking(move || {
             let mut filter = ScopeFilter::new(&project);
             let bounds = Bounds {
@@ -436,7 +744,8 @@ impl HandlerCore {
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                chain_entries(preview, &mut filter, &parsed.ids, bounds)
+                let recall = Recall::of(coordinator.chain_memo(), store.incarnation());
+                chain_entries(preview, &mut filter, &parsed.ids, bounds, Some(&recall))
             })
         })
         .await;

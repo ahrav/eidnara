@@ -8599,6 +8599,82 @@ async fn a_retired_memory_resolves_to_a_head_that_is_not_live() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The route's memo holds where walks led and nothing of a head. Two lookups
+/// of a revised memory answer alike, the second behind the first's walks.
+/// Then the head is marked stale, which writes no link of the chain, and its
+/// caution reads `outdated`; it is revised again, and the earlier head leads
+/// on to the new one at its revision, with a candidate's caution; and the new
+/// head is retired, which writes no link either, and reads as not live with
+/// no caution. A memo that held an entry, a head's caution or its liveness
+/// would answer one of the three as the lookup before it, and a memo that
+/// answered a remembered head would not reach the second revision.
+#[tokio::test]
+async fn a_lookup_behind_earlier_lookups_reads_the_head_as_it_stands() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let first = "decision-object-1";
+    let ids = [first, "decision-object-2"];
+    let entry = candidate(first, "decision-object-2", first, 2);
+    for _ in 0..2 {
+        assert_eq!(daemon.chain(&ids).await["chains"], json!([entry, entry]));
+    }
+
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-2", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    let mut outdated = resolved(first, "decision-object-2", first, 2, true);
+    outdated["caution"] = json!("outdated");
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([outdated, outdated])
+    );
+
+    let revised = daemon
+        .commit(
+            "revise-again",
+            vec![supersede_decision(2, decision_spec(3))],
+            vec![],
+        )
+        .await;
+    assert_state(&revised, "available", None);
+    let ids = [first, "decision-object-2", "decision-object-3"];
+    let moved = candidate(first, "decision-object-3", first, 3);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([moved, moved, moved])
+    );
+
+    let retired = daemon
+        .commit(
+            "retire",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-3"})],
+            vec![],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let gone = resolved(first, "decision-object-3", first, 3, false);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([gone, gone, gone])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// An id inside another project's chain answers exactly as an id never
 /// written, and resolves on its own project's route (IS2).
 #[tokio::test]

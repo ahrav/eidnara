@@ -2,14 +2,19 @@
 //! short chains, the scope test of the head's walk and of a merge's
 //! predecessors, the request's row total and the reply's byte cap with exact
 //! counts, the method's promise at bounds scaled down from the route's, the
-//! row total as the one bound of a walk, and the caution's mapping.
+//! row total as the one bound of a walk, and the caution's mapping; and the
+//! walks' memo, held to the plain walk's entries.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
+use kernel::{
+    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, ScopeSpec, ScopeTermSpec,
+    Sensitivity, SurfaceVisibility,
+};
 
-use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
+use super::{Bounds, Caution, ChainEntry, ChainMemo, MEMO_JUMPS, Recall, caution, chain_entries};
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
@@ -18,13 +23,16 @@ use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
 
-/// A store holding the scopes of two projects, `a` and `b`.
+/// A store holding the scopes of two projects, `a` and `b`, and the memo a
+/// route would keep for it.
 struct Fixture {
     dir: tempfile::TempDir,
     store: KernelStore,
     project_a: PathBuf,
+    project_b: PathBuf,
     scope_a: String,
     scope_b: String,
+    memo: Mutex<ChainMemo>,
 }
 
 fn spec(object_id: &str, revision: i64, scope_id: &str) -> DecisionSpec {
@@ -66,8 +74,10 @@ impl Fixture {
             dir,
             store,
             project_a,
+            project_b,
             scope_a: scopes.0,
             scope_b: scopes.1,
+            memo: Mutex::default(),
         }
     }
 
@@ -108,15 +118,113 @@ impl Fixture {
     }
 
     fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
+        self.entries(&self.project_a, ids, bounds, false)
+    }
+
+    /// The entries the route of the project at `project` would answer under
+    /// `bounds`: with the plain walk, or with the fixture's memo where
+    /// `recalling`.
+    fn entries(
+        &self,
+        project: &Path,
+        ids: &[&str],
+        bounds: Bounds,
+        recalling: bool,
+    ) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
-        let mut filter = ScopeFilter::new(&ProjectBinding::new(Path::new(&self.project_a)));
+        let mut filter = ScopeFilter::new(&ProjectBinding::new(project));
         let deadline = Instant::now() + Duration::from_secs(5);
         self.store
             .preview(deadline, |preview| {
-                chain_entries(preview, &mut filter, &ids, bounds)
+                let recall = recalling.then(|| Recall::of(&self.memo, self.store.incarnation()));
+                chain_entries(preview, &mut filter, &ids, bounds, recall.as_ref())
             })
             .unwrap()
             .1
+    }
+
+    /// The entries project `a`'s route would answer with the memo, under
+    /// `max_hops` and `rows`.
+    fn recalled(&self, ids: &[&str], max_hops: usize, rows: usize) -> Vec<ChainEntry> {
+        let bounds = Bounds {
+            max_hops,
+            rows,
+            reply_bytes: PLENTY,
+        };
+        self.entries(&self.project_a, ids, bounds, true)
+    }
+
+    /// How many jumps the memo holds and how many its walks have taken.
+    fn held_and_taken(&self) -> (usize, usize) {
+        self.memo.lock().unwrap().held_and_taken()
+    }
+
+    /// Closes the store and opens it again, as a start of the daemon does;
+    /// with `saved`, over the files [`Fixture::saved`] copied. A store
+    /// elsewhere stands in while the directory is closed.
+    fn reopened(&mut self, saved: Option<&Path>) {
+        let root = self.dir.path().join("kernel");
+        let elsewhere = tempfile::tempdir().unwrap();
+        self.store = KernelStore::open(elsewhere.path().join("kernel")).unwrap();
+        if let Some(saved) = saved {
+            std::fs::remove_dir_all(&root).unwrap();
+            copy_directory(saved, &root);
+        }
+        self.store = KernelStore::open(&root).unwrap();
+    }
+
+    /// A copy of the store's files as they stand, taken while it is closed.
+    fn saved(&mut self, name: &str) -> PathBuf {
+        let root = self.dir.path().join("kernel");
+        let copy = self.dir.path().join(name);
+        let elsewhere = tempfile::tempdir().unwrap();
+        self.store = KernelStore::open(elsewhere.path().join("kernel")).unwrap();
+        copy_directory(&root, &copy);
+        self.store = KernelStore::open(&root).unwrap();
+        copy
+    }
+
+    /// A scope whose rows both projects may see: its `project` term is the set
+    /// of the two digests.
+    fn scope_of_both(&self) -> String {
+        let digest = |project: &Path| ProjectBinding::new(project).digest().to_string();
+        let scope_id = "scope-of-both".to_string();
+        let spec = ScopeSpec {
+            scope_id: scope_id.clone(),
+            object_id: scope_id.clone(),
+            domain_id: DOMAIN.to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: scope_id.clone(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+            terms: vec![ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec![digest(&self.project_a), digest(&self.project_b)]),
+                ..ScopeTermSpec::default()
+            }],
+        };
+        self.write(&scope_id, |envelope| {
+            envelope.insert_scope(spec)?;
+            Ok(())
+        });
+        scope_id
+    }
+}
+
+/// Copies the directory `from` to `to` with each directory's and file's mode,
+/// which the store's open checks.
+fn copy_directory(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    std::fs::set_permissions(to, std::fs::metadata(from).unwrap().permissions()).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_directory(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
     }
 }
 
@@ -829,4 +937,590 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
         [ChainEntry::Unresolved]
     );
+}
+
+/// A head not live, as a retirement leaves it.
+fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
+    ChainEntry::Resolved {
+        first_id: first_id.to_string(),
+        head_id: head_id.to_string(),
+        head_first_id: head_first_id.to_string(),
+        head_revision: revision,
+        head_live: false,
+        caution: None,
+    }
+}
+
+/// The memo against row totals and hop bounds worked by hand, on the chain
+/// `c0 -> c1 -> c2 -> c3`. The plain walk charges the head six rows, a link
+/// row and a load for each link, and the first id nine, a load for each link
+/// forward and the head's six. A walk that takes a jump is charged the same:
+/// each id resolves at its total and not one row under it, and a hop bound of
+/// two stops the head's walk of three hops. A memo that charged a jump nothing
+/// would resolve under the total, and one that counted a jump as no hop would
+/// resolve under the bound. The two stops are held apart by `z`, asked behind
+/// the head: a spent total leaves it `unresolved` and the hop bound does not,
+/// with the memo as without it.
+///
+/// Then what a jump may not answer by itself. A correction `c3 -> c4` between
+/// two lookups moves the head: the remembered walk from `c0` leads to `c3`,
+/// which is loaded and has a link now. A fold of `g` into the live `c4` adds a
+/// row that links to the walk's start, which the head's walk reads and is
+/// charged each time: a memo that kept the start's own read would resolve one
+/// row under the total. A retirement of `c4` is no link of the chain, and the
+/// head reads as not live.
+#[test]
+fn a_walk_that_takes_a_jump_is_charged_and_stopped_as_the_plain_walk_is() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    three_links(&fixture);
+    let entry = resolved("c0", "c3", "c0", 4);
+    for (id, rows) in [("c3", 6), ("c0", 9)] {
+        assert_eq!(
+            fixture.lookup(&[id], 8, rows),
+            std::slice::from_ref(&entry),
+            "{id}"
+        );
+        assert_eq!(
+            fixture.lookup(&[id], 8, rows - 1),
+            [ChainEntry::Unresolved],
+            "{id}"
+        );
+    }
+    assert_eq!(
+        fixture.recalled(&["c3"], 8, 6),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(fixture.held_and_taken(), (1, 0), "the head's walk is held");
+    assert_eq!(
+        fixture.recalled(&["c3"], 8, 6),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(fixture.held_and_taken(), (1, 1), "and taken");
+    fixture.insert("z", 9, scope);
+    let behind = resolved("z", "z", "z", 9);
+    for recalling in [false, true] {
+        let entries = |max_hops, rows| {
+            let bounds = Bounds {
+                max_hops,
+                rows,
+                reply_bytes: PLENTY,
+            };
+            fixture.entries(&fixture.project_a, &["c3", "z"], bounds, recalling)
+        };
+        assert_eq!(
+            entries(8, 5),
+            [ChainEntry::Unresolved, ChainEntry::Unresolved],
+            "a spent total holds the rest of the request"
+        );
+        assert_eq!(
+            entries(2, PLENTY),
+            [ChainEntry::Unresolved, behind.clone()],
+            "a walk stopped at the hop bound holds nothing behind it"
+        );
+    }
+    assert_eq!(
+        fixture.held_and_taken(),
+        (1, 1),
+        "a stopped walk takes no jump"
+    );
+    assert_eq!(
+        fixture.recalled(&["c3"], 3, PLENTY),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(fixture.held_and_taken(), (1, 2));
+    assert_eq!(
+        fixture.recalled(&["c0"], 8, 9),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(
+        fixture.held_and_taken(),
+        (2, 3),
+        "the head's backward walk is taken behind the first id's hops forward, which are held"
+    );
+    assert_eq!(
+        fixture.recalled(&["c0"], 8, 9),
+        std::slice::from_ref(&entry)
+    );
+    assert_eq!(fixture.held_and_taken(), (2, 5), "forward and backward");
+    assert_eq!(fixture.recalled(&["c0"], 8, 8), [ChainEntry::Unresolved]);
+    assert_eq!(
+        fixture.recalled(&["c0"], 2, PLENTY),
+        [ChainEntry::Unresolved]
+    );
+
+    fixture.correct("c3", "c4", 5, scope);
+    let moved = resolved("c0", "c4", "c0", 5);
+    for (id, rows) in [("c4", 8), ("c0", 12), ("c3", 15)] {
+        assert_eq!(
+            fixture.lookup(&[id], 8, rows),
+            std::slice::from_ref(&moved),
+            "{id}"
+        );
+        assert_eq!(
+            fixture.recalled(&[id], 8, rows),
+            std::slice::from_ref(&moved),
+            "{id}"
+        );
+        assert_eq!(
+            fixture.recalled(&[id], 8, rows - 1),
+            [ChainEntry::Unresolved],
+            "{id}"
+        );
+    }
+
+    fixture.insert("g", 1, scope);
+    fixture.correct("g", "c4", 5, scope);
+    for (id, rows) in [("c4", 9), ("g", 10), ("c0", 13)] {
+        assert_eq!(fixture.lookup(&[id], 8, rows - 1), [ChainEntry::Unresolved]);
+        assert_eq!(
+            fixture.recalled(&[id], 8, rows - 1),
+            [ChainEntry::Unresolved],
+            "{id}"
+        );
+        let first_id = if id == "g" { "g" } else { "c0" };
+        let folded = resolved(first_id, "c4", "c0", 5);
+        assert_eq!(fixture.recalled(&[id], 8, rows), [folded], "{id}");
+    }
+
+    fixture.write("retire-c4", |envelope| {
+        envelope.retire_decision("c4")?;
+        Ok(())
+    });
+    let gone = retired("c0", "c4", "c0", 5);
+    assert_eq!(
+        fixture.lookup(&["c0", "c4"], 8, PLENTY),
+        [gone.clone(), gone.clone()]
+    );
+    assert_eq!(
+        fixture.recalled(&["c0", "c4"], 8, PLENTY),
+        [gone.clone(), gone]
+    );
+}
+
+/// A walk one project left is no jump for a project that may not see a record
+/// it rests on. `p` is project `b`'s; `q`, the survivor `s` that the two are
+/// merged into and its correction `s1` lie in a scope both projects may see.
+/// Project `b` sees each of them, so `s1` resolves there and its walk is held.
+/// Project `a` passes `s1` and `s`, and the merge behind `s` rests on `p`: its
+/// walk answers `absent` with the memo as without it, and the held walk is
+/// taken by project `b` alone. A memo that carried the walk across would
+/// answer project `a` with `s` as the first id.
+#[test]
+fn a_held_walk_is_no_jump_for_a_project_that_may_not_see_what_it_rests_on() {
+    let fixture = Fixture::new();
+    let both = fixture.scope_of_both();
+    fixture.insert("p", 1, &fixture.scope_b);
+    fixture.insert("q", 1, &both);
+    fixture.write("merge-s", |envelope| {
+        for source in ["p", "q"] {
+            envelope.correct_decision(source, spec("s", 2, &both))?;
+        }
+        Ok(())
+    });
+    fixture.correct("s", "s1", 3, &both);
+    let bounds = || Bounds {
+        max_hops: 4,
+        rows: PLENTY,
+        reply_bytes: PLENTY,
+    };
+    let (a, b) = (&fixture.project_a, &fixture.project_b);
+    let seen = [resolved("s", "s1", "s", 3)];
+    assert_eq!(fixture.entries(b, &["s1"], bounds(), false), seen);
+    assert_eq!(fixture.entries(b, &["s1"], bounds(), true), seen);
+    assert_eq!(fixture.held_and_taken(), (1, 0));
+    assert_eq!(
+        fixture.entries(a, &["s1", "s", "q"], bounds(), false),
+        [ChainEntry::Absent, ChainEntry::Absent, ChainEntry::Absent],
+        "project a passes s1, s and q, and each one's walks rest on p"
+    );
+    assert_eq!(
+        fixture.entries(a, &["s1"], bounds(), true),
+        [ChainEntry::Absent]
+    );
+    assert_eq!(fixture.held_and_taken(), (1, 0));
+    assert_eq!(fixture.entries(b, &["s1"], bounds(), true), seen);
+    assert_eq!(fixture.held_and_taken(), (1, 1));
+}
+
+/// A start of the daemon begins with an empty memo. The store is copied at
+/// `c0 -> c1 -> c2 -> c3`, then `c3` is corrected into `c4` and the walks of
+/// `c0` and `c4` are held. The store opened again over the copy holds no `c4`,
+/// as a store does whose last commit did not survive its process, and `c3` is
+/// corrected into `d4` there. The first lookup empties the memo, since the
+/// store's incarnation is another, and `c0` leads to `d4`. A memo that kept
+/// its walks would load `c4`, which the store never held, and answer `absent`.
+#[test]
+fn a_store_opened_again_starts_with_an_empty_memo() {
+    let mut fixture = Fixture::new();
+    let scope = fixture.scope_a.clone();
+    three_links(&fixture);
+    let copy = fixture.saved("kernel-at-c3");
+    fixture.correct("c3", "c4", 5, &scope);
+    let before = resolved("c0", "c4", "c0", 5);
+    assert_eq!(
+        fixture.recalled(&["c0", "c4"], 8, PLENTY),
+        [before.clone(), before]
+    );
+    assert_eq!(fixture.held_and_taken().0, 2);
+
+    fixture.reopened(Some(&copy));
+    fixture.correct("c3", "d4", 5, &scope);
+    let after = resolved("c0", "d4", "c0", 5);
+    assert_eq!(
+        fixture.recalled(&["c0", "c4"], 8, PLENTY),
+        [after.clone(), ChainEntry::Absent]
+    );
+    assert_eq!(
+        fixture.held_and_taken(),
+        (2, 0),
+        "the walks of c0 and d4 over the store opened again, and none taken"
+    );
+    assert_eq!(fixture.lookup(&["c0"], 8, PLENTY), [after]);
+}
+
+/// A record of a generated history: the revision and the scope it was written
+/// with, and whether it is live.
+#[derive(Clone)]
+struct Written {
+    id: String,
+    revision: i64,
+    scope: String,
+    live: bool,
+}
+
+/// Draws of the xorshift family, so a seed names its history.
+struct Draws(u64);
+
+impl Draws {
+    fn below(&mut self, bound: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % bound as u64) as usize
+    }
+
+    fn pick<'a, T>(&mut self, of: &'a [T]) -> &'a T {
+        &of[self.below(of.len())]
+    }
+}
+
+/// What the lookups of the generated histories reached, so the test fails
+/// where a history stops reaching a case it stands for.
+#[derive(Debug, Default)]
+struct Reached {
+    lookups: usize,
+    /// Entries whose head is another object than the id asked.
+    led_on: usize,
+    /// Entries whose head is not live.
+    not_live: usize,
+    /// `absent` entries of an id the history wrote.
+    refused: usize,
+    unresolved: usize,
+    /// Entries project `b`'s route resolved.
+    resolved_for_b: usize,
+    /// Jumps taken.
+    taken: usize,
+    starts: usize,
+    /// Starts over an earlier copy of the store.
+    returns: usize,
+}
+
+impl Reached {
+    fn count(&mut self, ids: &[String], entries: &[ChainEntry], written: &[Written], for_b: bool) {
+        self.lookups += 1;
+        for (id, entry) in ids.iter().zip(entries) {
+            match entry {
+                ChainEntry::Resolved {
+                    head_id, head_live, ..
+                } => {
+                    self.led_on += usize::from(head_id != id);
+                    self.not_live += usize::from(!head_live);
+                    self.resolved_for_b += usize::from(for_b);
+                }
+                ChainEntry::Absent => {
+                    self.refused += usize::from(written.iter().any(|row| &row.id == id));
+                }
+                ChainEntry::Unresolved => self.unresolved += 1,
+            }
+        }
+    }
+}
+
+impl Fixture {
+    /// Whether the commit of `work` under `key` was admitted.
+    fn wrote(
+        &self,
+        key: &str,
+        work: impl FnOnce(&mut Envelope<'_>) -> Result<(), KernelError>,
+    ) -> bool {
+        self.store
+            .commit(intent(key), |envelope| {
+                work(envelope)?;
+                Ok(String::new())
+            })
+            .is_ok()
+    }
+
+    /// Both routes' entries of `ids` under the bounds, with the memo and
+    /// without: the two must be equal.
+    fn held_to_the_plain_walk(
+        &self,
+        for_b: bool,
+        ids: &[String],
+        (max_hops, rows, reply_bytes): (usize, usize, usize),
+        context: &str,
+    ) -> Vec<ChainEntry> {
+        let project = if for_b {
+            &self.project_b
+        } else {
+            &self.project_a
+        };
+        let names: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let bounds = || Bounds {
+            max_hops,
+            rows,
+            reply_bytes,
+        };
+        let plain = self.entries(project, &names, bounds(), false);
+        let recalled = self.entries(project, &names, bounds(), true);
+        assert_eq!(
+            recalled,
+            plain,
+            "{context}: {ids:?} for project {} under {max_hops} hops, {rows} rows and {reply_bytes} bytes",
+            if for_b { "b" } else { "a" }
+        );
+        plain
+    }
+}
+
+/// One generated history of `steps` steps on a fresh store: records written
+/// in project `a`'s scope, in project `b`'s and in a scope both may see;
+/// corrections, some into another scope; folds into a live record; merges of
+/// two or three; retirements; starts of the store, some over an earlier copy
+/// of its files; and between them lookups by either project under hop bounds,
+/// row totals and byte caps small and large. Each lookup's entries with the
+/// memo are held to the plain walk's, and at the end each record's, asked
+/// alone by each project.
+fn generated_history(seed: u64, steps: usize, reached: &mut Reached) {
+    let mut fixture = Fixture::new();
+    let scopes = [
+        fixture.scope_a.clone(),
+        fixture.scope_b.clone(),
+        fixture.scope_of_both(),
+    ];
+    let mut draws = Draws(seed);
+    let mut written: Vec<Written> = Vec::new();
+    let mut copy: Option<(PathBuf, Vec<Written>)> = None;
+    for step in 0..steps {
+        let key = format!("{seed:x}-{step}");
+        let fresh = format!("r{step}");
+        let live: Vec<usize> = (0..written.len()).filter(|&at| written[at].live).collect();
+        let scope = match draws.below(20) {
+            0..13 => scopes[0].clone(),
+            13..16 => scopes[1].clone(),
+            _ => scopes[2].clone(),
+        };
+        let revision = i64::try_from(step).unwrap() + 1;
+        let row = |id: &str, scope: &str| Written {
+            id: id.to_string(),
+            revision,
+            scope: scope.to_string(),
+            live: true,
+        };
+        match draws.below(100) {
+            0..18 => {
+                if fixture.wrote(&key, |envelope| {
+                    envelope.insert_decision(spec(&fresh, revision, &scope))?;
+                    Ok(())
+                }) {
+                    written.push(row(&fresh, &scope));
+                }
+            }
+            18..50 if !live.is_empty() => {
+                let replaced = *draws.pick(&live);
+                let scope = if draws.below(20) < 19 {
+                    written[replaced].scope.clone()
+                } else {
+                    scope
+                };
+                if fixture.wrote(&key, |envelope| {
+                    let successor = spec(&fresh, revision, &scope);
+                    envelope.correct_decision(&written[replaced].id, successor)?;
+                    Ok(())
+                }) {
+                    written[replaced].live = false;
+                    written.push(row(&fresh, &scope));
+                }
+            }
+            50..58 if live.len() > 1 => {
+                let (folded, survivor) = (*draws.pick(&live), *draws.pick(&live));
+                let into = written[survivor].clone();
+                if folded != survivor
+                    && fixture.wrote(&key, |envelope| {
+                        let survivor = spec(&into.id, into.revision, &into.scope);
+                        envelope.correct_decision(&written[folded].id, survivor)?;
+                        Ok(())
+                    })
+                {
+                    written[folded].live = false;
+                }
+            }
+            58..65 if live.len() > 2 => {
+                let mut merged: Vec<usize> = (0..2 + draws.below(2))
+                    .map(|_| *draws.pick(&live))
+                    .collect();
+                merged.sort_unstable();
+                merged.dedup();
+                if merged.len() > 1
+                    && fixture.wrote(&key, |envelope| {
+                        for &source in &merged {
+                            let survivor = spec(&fresh, revision, &scope);
+                            envelope.correct_decision(&written[source].id, survivor)?;
+                        }
+                        Ok(())
+                    })
+                {
+                    for source in merged {
+                        written[source].live = false;
+                    }
+                    written.push(row(&fresh, &scope));
+                }
+            }
+            65..70 if !live.is_empty() => {
+                let retired = *draws.pick(&live);
+                if fixture.wrote(&key, |envelope| {
+                    envelope.retire_decision(&written[retired].id)?;
+                    Ok(())
+                }) {
+                    written[retired].live = false;
+                }
+            }
+            70..73 => {
+                reached.taken += fixture.held_and_taken().1;
+                reached.starts += 1;
+                fixture.reopened(None);
+            }
+            73..76 => {
+                reached.taken += fixture.held_and_taken().1;
+                reached.starts += 1;
+                match copy.take() {
+                    Some((files, rows)) => {
+                        fixture.reopened(Some(&files));
+                        written = rows;
+                        reached.returns += 1;
+                    }
+                    None => copy = Some((fixture.saved(&format!("copy-{step}")), written.clone())),
+                }
+            }
+            _ if !written.is_empty() => {
+                let ids: Vec<String> = (0..1 + draws.below(4))
+                    .map(|_| match draws.below(8) {
+                        0 => format!("never-{}", draws.below(4)),
+                        _ => draws.pick(&written).id.clone(),
+                    })
+                    .collect();
+                let for_b = draws.below(10) >= 7;
+                let bounds = (
+                    *draws.pick(&[1, 2, 3, 5, PLENTY, PLENTY]),
+                    *draws.pick(&[0, 1, 2, 3, 5, 8, 13, PLENTY, PLENTY, PLENTY, PLENTY, PLENTY]),
+                    *draws.pick(&[150, 400, PLENTY, PLENTY, PLENTY]),
+                );
+                let context = format!("seed {seed:#x}, step {step}");
+                let entries = fixture.held_to_the_plain_walk(for_b, &ids, bounds, &context);
+                reached.count(&ids, &entries, &written, for_b);
+            }
+            _ => {}
+        }
+    }
+    for row in &written {
+        for for_b in [false, true] {
+            let ids = [row.id.clone()];
+            let context = format!("seed {seed:#x}, at its end");
+            let entries =
+                fixture.held_to_the_plain_walk(for_b, &ids, (PLENTY, PLENTY, PLENTY), &context);
+            reached.count(&ids, &entries, &written, for_b);
+        }
+    }
+    reached.taken += fixture.held_and_taken().1;
+}
+
+/// The memo changes no entry: on generated histories every lookup answers with
+/// the memo what the plain walk answers at the same state and under the same
+/// bounds. The counts hold the histories to the cases they stand for: heads
+/// that a correction, a fold or a merge moved; heads a retirement left not
+/// live; ids a project may not resolve; walks a bound stopped; project `b`'s
+/// own entries; starts, some of them over an earlier copy of the store; and
+/// jumps taken.
+#[test]
+fn on_generated_histories_the_memo_answers_what_the_plain_walk_answers() {
+    let mut reached = Reached::default();
+    for seed in [
+        0x9E37_79B9_7F4A_7C15,
+        0xD1B5_4A32_D192_ED03,
+        0x2545_F491_4F6C_DD1D,
+    ] {
+        generated_history(seed, 600, &mut reached);
+    }
+    let enough = reached.lookups >= 1_000
+        && reached.led_on >= 200
+        && reached.not_live >= 100
+        && reached.refused >= 300
+        && reached.unresolved >= 200
+        && reached.resolved_for_b >= 30
+        && reached.taken >= 300
+        && reached.starts >= 50
+        && reached.returns >= 10;
+    assert!(enough, "{reached:?}");
+}
+
+/// The memo holds [`MEMO_JUMPS`] jumps and no more, and the one held first
+/// leaves first. Sixteen records over the bound are each corrected once, and
+/// each head's walk is held as it is asked. The memo then holds its bound: the
+/// first sixteen heads' walks have left, so the first head is walked again and
+/// the last head's walk is taken. A memo with no bound would hold every walk
+/// and take the first head's.
+#[test]
+fn the_memo_holds_its_bound_of_jumps_and_the_first_held_leaves_first() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    let records = MEMO_JUMPS + 16;
+    fixture.write("first-versions", |envelope| {
+        for record in 0..records {
+            envelope.insert_decision(spec(&format!("e{record}"), 1, scope))?;
+        }
+        Ok(())
+    });
+    fixture.write("corrections", |envelope| {
+        for record in 0..records {
+            let head = spec(&format!("f{record}"), 2, scope);
+            envelope.correct_decision(&format!("e{record}"), head)?;
+        }
+        Ok(())
+    });
+    let heads: Vec<String> = (0..records).map(|record| format!("f{record}")).collect();
+    for asked in heads.chunks(64) {
+        let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
+        let entries = fixture.recalled(&asked, 4, PLENTY);
+        assert!(
+            entries
+                .iter()
+                .all(|entry| matches!(entry, ChainEntry::Resolved { .. }))
+        );
+    }
+    assert_eq!(fixture.held_and_taken(), (MEMO_JUMPS, 0));
+    let last = records - 1;
+    assert_eq!(
+        fixture.recalled(&["f0", &format!("f{last}")], 4, PLENTY),
+        [
+            resolved("e0", "f0", "e0", 2),
+            resolved(
+                &format!("e{last}"),
+                &format!("f{last}"),
+                &format!("e{last}"),
+                2
+            )
+        ]
+    );
+    assert_eq!(fixture.held_and_taken(), (MEMO_JUMPS, 1));
 }

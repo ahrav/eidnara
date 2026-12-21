@@ -132,6 +132,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// Derived from the store in the slot, so it is emptied whenever the slot
     /// changes hands.
     eligibility_cache: Mutex<eligibility::VerdictCache>,
+    /// Derived from the store in the slot as well, and emptied with the
+    /// verdict cache.
+    chain_memo: Mutex<chain::ChainMemo>,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.
     uploads: Mutex<ingest::UploadCoordinator>,
@@ -153,6 +156,7 @@ impl KernelOpenCoordinator {
             slot: Mutex::new(None),
             health: health::KernelHealthProjection::new(),
             eligibility_cache: Mutex::new(eligibility::VerdictCache::default()),
+            chain_memo: Mutex::new(chain::ChainMemo::default()),
             uploads: Mutex::new(ingest::UploadCoordinator::default()),
             background_sampler: AtomicBool::new(true),
             expected: AtomicBool::new(true),
@@ -203,6 +207,19 @@ impl KernelOpenCoordinator {
         self.eligibility_cache
             .lock()
             .expect("eligibility cache mutex")
+    }
+
+    /// The memo of `kernel.chain`'s walks; a request reads and fills it
+    /// through [`chain::Recall`].
+    pub(crate) fn chain_memo(&self) -> &Mutex<chain::ChainMemo> {
+        &self.chain_memo
+    }
+
+    fn clear_chain_memo(&self) {
+        self.chain_memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
     }
 
     /// The last published health block; reads one atomic pointer.
@@ -283,6 +300,7 @@ impl KernelOpenCoordinator {
     /// facts.
     fn install(&self, store: KernelStore) {
         self.eligibility_cache().clear();
+        self.clear_chain_memo();
         self.uploads().clear();
         let mut slot = self.slot.lock().expect("kernel store slot mutex");
         *slot = Some(Arc::new(store));
@@ -299,6 +317,7 @@ impl KernelOpenCoordinator {
             .store(Phase::unavailable(kind) as u8, Ordering::Release);
         *slot = None;
         self.eligibility_cache().clear();
+        self.clear_chain_memo();
         self.uploads().clear();
         self.publish_phase();
     }
