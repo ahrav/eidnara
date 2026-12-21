@@ -1,14 +1,6 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { spawnSync } from "node:child_process";
-import {
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    realpathSync,
-    rmSync,
-    symlinkSync,
-    writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
@@ -257,7 +249,7 @@ describe("eval-ab", () => {
         const bin = join(root, "bin");
         mkdirSync(bin);
         symlinkSync(join(nodeBin.ok ? nodeBin.root : "", "node"), join(bin, "node"));
-        symlinkSync(realpathSync("/bin/sh"), join(bin, "sh"));
+        symlinkSync("/bin/sh", join(bin, "sh"));
         const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
