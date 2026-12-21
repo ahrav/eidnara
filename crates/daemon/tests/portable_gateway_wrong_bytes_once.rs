@@ -5,8 +5,8 @@
 //! request again. That holds while the store is at fault. Here the fault ends: the kernel's log holds zeros in
 //! place of its pages for the length of one Find, as a device that answers wrong bytes once would give them, and
 //! is then whole again, byte for byte. The Find inside that moment answers `unavailable`, which is right, with no
-//! cause. A pooled connection keeps a page of wrong bytes it read until the store changes, so on a kernel that kept
-//! the connection every Find after it answers `unavailable` as well, on every gateway and for every workspace of
+//! cause. A pooled connection keeps a page of wrong bytes it read until the store changes or the page leaves its
+//! cache, so on a kernel that kept the connection every Find after it answers `unavailable` as well, on every gateway and for every workspace of
 //! the daemon, while each Read answers `content`, until a commit changes the store or the daemon starts anew. The
 //! kernel replaces a connection that met an error of the corrupt class before its next use, so the next Find is
 //! `complete`.
@@ -350,6 +350,10 @@ fn find_serves_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes() {
         finds.last(),
         reads.last(),
     );
+    assert!(
+        reads.iter().all(|read| read == "content"),
+        "a Read over the whole log answered other than its content: {reads:?}"
+    );
 }
 
 /// The commit while the log holds zeros is refused with an unknown outcome, as an unavailable store refuses it. Once
@@ -390,9 +394,16 @@ fn a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_by
          and Read {read:?}"
     );
 
+    let before = seed_commits(&cold.log);
     let again = sent(cold.state.path(), INSIDE.0, INSIDE.1).unwrap_or_else(|words| {
         panic!("the statement refused inside the fault was refused again: {words}")
     });
+    let written = seed_commits(&cold.log);
+    assert_eq!(
+        written.len(),
+        before.len() + 1,
+        "the statement sent again behind the fault was not written as one commit"
+    );
     let replayed = sent(cold.state.path(), INSIDE.0, INSIDE.1).unwrap_or_else(|words| {
         panic!("the statement written behind the fault did not replay: {words}")
     });
@@ -400,6 +411,30 @@ fn a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_by
         replayed, again,
         "the third send of the statement wrote another memory in place of replaying the second"
     );
+    assert_eq!(
+        seed_commits(&cold.log),
+        written,
+        "the third send of the statement wrote a commit in place of replaying the second"
+    );
+}
+
+/// The sequences of the commits the seeding mode caused, read from the kernel's store beside `log` on a read-only
+/// connection of the test's own.
+fn seed_commits(log: &Path) -> Vec<i64> {
+    let store = rusqlite::Connection::open_with_flags(
+        log.with_file_name("kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .expect("the kernel's store opens");
+    let mut commits = store
+        .prepare(
+            "SELECT commit_seq FROM commit_log WHERE cause = 'portable_seed' ORDER BY commit_seq",
+        )
+        .expect("the commit log is read");
+    let sequences = commits.query_map([], |row| row.get(0));
+    sequences
+        .and_then(Iterator::collect)
+        .expect("the commit log's rows")
 }
 
 /// The decisions the chain route's test commits before the cold start, and the two whose chains it asks.
@@ -476,10 +511,13 @@ async fn the_chain_route_answers_its_chains_again_once_the_log_is_whole() {
             behind["state"]["kind"], "available",
             "lookup {reader}: {behind}"
         );
-        assert_eq!(
-            behind["chains"].as_array().map(Vec::len),
-            Some(CHAIN_IDS.len()),
-            "lookup {reader} over the whole log: {behind}"
+        let chains = behind["chains"].as_array().map_or(&[][..], Vec::as_slice);
+        let its_own = |(chain, id): (&Value, &str)| {
+            chain["state"] == "resolved" && chain["first_id"] == id && chain["head_id"] == id
+        };
+        assert!(
+            chains.len() == CHAIN_IDS.len() && chains.iter().zip(CHAIN_IDS).all(its_own),
+            "lookup {reader} over the whole log did not answer each decision's own chain, in order: {behind}"
         );
     }
 }
