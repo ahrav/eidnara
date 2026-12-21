@@ -2638,7 +2638,7 @@ mod tests {
         let (prepared, _peer, _leases, (egress, mut spent), sent) = writer_held_by_its_peer(
             &transport,
             bound,
-            8,
+            HELD_QUEUE_FRAMES as u64,
             false,
             ByteBudget::new(1 << 20),
             Duration::from_secs(30),
@@ -2680,8 +2680,8 @@ mod tests {
     /// each frame taken lets a newer one into the pending set, which stays full, and the writer
     /// retires at the bound of the oldest frame it still holds while another connection waits. A
     /// full set that counted its newest frame keeps this reader until its admission queue is empty
-    /// and the answer that holds the budget has stood the bound, eight periods later; the margin
-    /// is seven of them.
+    /// and the answer that holds the budget has stood the bound, one period for each frame of the
+    /// queue's depth later; the margin is one period less.
     #[tokio::test]
     async fn a_full_writer_read_one_frame_in_each_period_is_retired_by_its_oldest_frame() {
         let bound = Duration::from_millis(500);
@@ -2733,7 +2733,7 @@ mod tests {
             "retired after {at:?}, before the bound {bound:?}"
         );
         assert!(
-            at < bound + period * 7,
+            at < bound + period * (HELD_QUEUE_FRAMES as u32 - 1),
             "retired {at:?} behind its oldest frame, past the bound and its margin"
         );
         waiter.abort();

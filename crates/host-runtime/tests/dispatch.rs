@@ -1442,9 +1442,10 @@ async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
 /// The stop's drain cancels a handler that waits, as the one of the test above, and frees its
 /// reservation, so only work it cannot cancel keeps the budget spent behind the commit; the drain
 /// waits for that work before it fences the read loops, so the second request is read. A refused
-/// `route.open` behind the first answer shows the stop committed, so the second request takes the
-/// committed branch. A committed request's answer charged to the egress budget waits for the
-/// blocking work and fails here.
+/// `route.open` behind the first answer shows that the answer's write hook ran, which sets the
+/// drain and commits the stop in one call, so the second request takes the committed branch. A
+/// committed request's answer charged to the egress budget waits for the blocking work and fails
+/// here.
 #[tokio::test]
 async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egress_budget() {
     let host = TestHost::start().await;
@@ -1469,7 +1470,7 @@ async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egr
                 .route_open(LINKED_MODULE_ID, ROOT, "opencode", "behind-the-commit")
                 .await,
             Err("target_unavailable".to_owned()),
-            "the stop is committed behind the {requester} answer"
+            "the write hook of the {requester} answer's stop has run"
         );
     }
 

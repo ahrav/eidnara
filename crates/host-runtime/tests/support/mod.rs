@@ -134,8 +134,7 @@ struct Inner {
     block_runtime_drop: AtomicBool,
     runtime_drop_started: AtomicBool,
     runtime_drop_gate: (Mutex<bool>, Condvar),
-    /// The `blocking_hold` and `blocking_hold_egress` closures wait on this gate from their
-    /// blocking thread.
+    /// The closures of the `blocking_hold` family wait on this gate from their blocking thread.
     blocking_gate: Arc<(Mutex<bool>, Condvar)>,
     blocking_started: Arc<AtomicUsize>,
     /// Incremented when the `blocking_hold` closure's captured charge is dropped.
@@ -210,7 +209,7 @@ impl TestHandler {
         }
     }
 
-    /// How many `blocking_hold` and `blocking_hold_egress` closures have started on their thread.
+    /// How many closures of the `blocking_hold` family have started on their thread.
     pub fn blocking_started(&self) -> usize {
         self.inner.blocking_started.load(Ordering::SeqCst)
     }
@@ -230,7 +229,7 @@ impl TestHandler {
         self.inner.blocking_refused.load(Ordering::SeqCst)
     }
 
-    /// Lets every held `blocking_hold` and `blocking_hold_egress` closure finish.
+    /// Lets every held closure of the `blocking_hold` family finish.
     pub fn release_blocking(&self) {
         let (lock, ready) = &*self.inner.blocking_gate;
         *lock.lock().expect("blocking gate lock") = true;
