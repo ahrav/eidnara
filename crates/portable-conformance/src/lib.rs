@@ -14,6 +14,13 @@
 //! refused or that source `denied`. The first accepted Bind answer of the case classes it: the case is not
 //! served exactly when that answer's capabilities lack one it needs. A run fails when one of its Bind answers
 //! lists a capability that a case not served lacked.
+//!
+//! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
+//! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
+//! provider serves. With a client between, the check a provider over a process makes on each answer line no longer
+//! stands between the suite and what it judges, and a step out of range holds the client, not the provider. So a
+//! run through a client is a second run beside the run at the interface, and [`comparison`] names the cases whose
+//! results differ; a client is asked for both runs, on the scripted provider and on a real build.
 
 #![forbid(unsafe_code)]
 
@@ -23,6 +30,7 @@ mod case;
 mod provider;
 mod scripted;
 mod suite;
+mod through_client;
 
 use std::path::{Path, PathBuf};
 
@@ -39,6 +47,9 @@ pub use provider::{
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
+};
+pub use through_client::{
+    Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, comparison,
 };
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
