@@ -9,6 +9,9 @@
 
 mod support;
 
+#[path = "portable_gateway/scripted.rs"]
+mod scripted;
+
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
@@ -1466,6 +1469,7 @@ fn the_gateway_depends_on_no_logging_crate() {
         "host-runtime",
         "portable-contract",
         "portable-gateway",
+        "serde",
         "serde_json",
         "sha2",
         "subtle",

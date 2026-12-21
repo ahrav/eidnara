@@ -7,18 +7,15 @@ use portable_contract::{BindRequest, MAX_REVISION, Refusal};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::GatewayConfig;
 use crate::identity::{Identity, tagged_digest};
-use crate::route::{Failure, Route};
+use crate::route::{self, Failure, Route, Wire};
+use crate::{AVAILABLE, GatewayConfig, MEMORY_DOMAIN};
 
 /// The producer of every seeded commit, as the plugins' kernel client writes.
 const PRODUCER: &str = "plugin";
 
 /// The source kind of every seeded commit, as the memory tool writes.
 const SOURCE_KIND: &str = "assistant";
-
-/// The kernel domain of every memory the tool writes.
-const DOMAIN: &str = "memory";
 
 /// The lineage every memory the tool writes names.
 const LINEAGE: &str = "eidnara_memory";
@@ -119,7 +116,8 @@ pub async fn seed(
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
     let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
-    let route = Route::open(config, &identity)
+    let wire = Wire::new(config.connection_file());
+    let (route, _) = route::open(&wire, config, &identity)
         .await
         .map_err(SeedError::Refused)?;
     let commit = commit_of(
@@ -208,7 +206,7 @@ fn decision(key: &str, category: &str, text: &str, revision: u64) -> (Value, Wri
     let spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
-        "domain_id": DOMAIN,
+        "domain_id": MEMORY_DOMAIN,
         "decision_kind": category,
         "payload": {"summary": text, "rationale": ""},
         "source_id": LINEAGE,
@@ -251,21 +249,17 @@ fn request_digest(writer: &str, operations: &Value) -> String {
 async fn send(route: &Route, commit: &Commit, writer: &str) -> Result<(), SeedError> {
     let operations = json!([commit.operation]);
     let request_digest = request_digest(writer, &operations);
-    let body = json!({
-        "method": "kernel.commit",
-        "session_id": route.session(),
-        "project_root": route.project_root().to_string_lossy(),
-        "intent": {
-            "producer": PRODUCER,
-            "operation_key": commit.key,
-            "request_digest": request_digest,
-            "actor": writer,
-            "cause": CAUSE,
-        },
-        "tokens": [],
-        "operations": operations,
-        "source_kind": SOURCE_KIND,
+    let mut body = route.body("kernel.commit");
+    body["intent"] = json!({
+        "producer": PRODUCER,
+        "operation_key": commit.key,
+        "request_digest": request_digest,
+        "actor": writer,
+        "cause": CAUSE,
     });
+    body["tokens"] = json!([]);
+    body["operations"] = operations;
+    body["source_kind"] = json!(SOURCE_KIND);
     outcome_of(route.request(&body).await, &commit.written.object_id)
 }
 
@@ -312,10 +306,10 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         .iter()
         .all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {
-        (Some("available"), _) if folded == Some(true) => {
+        (Some(AVAILABLE), _) if folded == Some(true) => {
             Err(SeedError::Unknown("merged".to_owned()))
         }
-        (Some("available"), _) if confirmed && folded == Some(false) => Ok(()),
+        (Some(AVAILABLE), _) if confirmed && folded == Some(false) => Ok(()),
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>
         {
