@@ -3809,10 +3809,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         } else if tag_name(line).is_some() {
             index
         } else if let Some((at, closer)) = wrapper(index) {
-            if opened_to <= index
-                && !is_tag_element(lines[index].1)
-                && !lines[index].1[..at].trim().is_empty()
-            {
+            if opened_to <= index && !is_tag_element(lines[index].1) {
                 opened_at[index] = at;
             }
             if closer >= opened_to {
