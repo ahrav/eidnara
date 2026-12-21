@@ -3754,8 +3754,9 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // A line outside every fence and tag pair that opens like a tag for a
     // name ([`opening_like`]) a later line closes, and is no tag line, opens
     // a block from its first such `<` through the last line closing a name
-    // the line opens like that; text ahead of the `<` on its line is not
-    // filled (`opened_at`). The reading goes on inside such a block line by
+    // the line opens like that; text ahead of the `<` on a line that no
+    // earlier block covers and that is no tag element is not filled
+    // (`opened_at`). The reading goes on inside such a block line by
     // line, so a fence or a block that starts inside it runs to its own end.
     // `opened_to` is one past the last line these blocks left out: they fill
     // only lines past it, each at most once, and one that ends inside an
@@ -3794,7 +3795,10 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         } else if tag_name(line).is_some() {
             index
         } else if let Some((at, closer)) = wrapper(index) {
-            if opened_to <= index && !lines[index].1[..at].trim().is_empty() {
+            if opened_to <= index
+                && !is_tag_element(lines[index].1)
+                && !lines[index].1[..at].trim().is_empty()
+            {
                 opened_at[index] = at;
             }
             if closer >= opened_to {
@@ -3856,7 +3860,13 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
-        let unclosed = inline_code_spans(text, range, &mut code_spans);
+        // A joined line directly below keeps the text ahead of its `<` the
+        // user's, so a backtick there can close this block's span.
+        let scan_to = match opened_at.get(index) {
+            Some(&ahead) if ahead > 0 => lines[index].0 + ahead,
+            _ => range.1,
+        };
+        let unclosed = inline_code_spans(text, (range.0, scan_to), &mut code_spans);
         let structured = bordered
             || block.iter().any(|(_, line)| {
                 let start = line.trim_start();
@@ -7790,6 +7800,18 @@ mod tests {
                 "Keep a Vec<String> of the rows.\n\nShip on Tuesdays.",
                 "Keep a Vec<String> of the rows.",
                 true,
+            ),
+            // A backtick ahead of a joined wrapper's `<` closes the span the
+            // line above opens, and with none there the span stays unclosed.
+            (
+                "Run `cargo\ntest`<file name=\"/work/a.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                true,
+            ),
+            (
+                "Run `cargo\ntest<file name=\"/work/a.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                false,
             ),
             (
                 "We should never\nuse force push on main.",
@@ -15286,6 +15308,18 @@ mod tests {
                 "Squash first.",
                 false,
             ),
+            // A line that is one tag element is filled from its first byte,
+            // whichever `<` on it opens a block.
+            (
+                "<note>Always rebase before merging. <b>x</note>\nok\n</b>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>Always rebase before merging. <b>x</note>\nSquash first.\n</b>\nok go",
+                "Squash first.",
+                false,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15370,6 +15404,7 @@ mod tests {
             "<note>x</note>",
             "Squash first.<file name=\"a>b\">",
             "Vec<String> x.<file name=\"a>b\">",
+            "<note>x <file name=\"a>b\"></note>",
             "Squash first.",
             "",
         ];
