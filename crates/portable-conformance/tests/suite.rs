@@ -1763,7 +1763,7 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
             latest,
             r#""expect": {"outcome": "content", "memory": "m"}"#,
         ),
-        // A Read of the memory's own key that states no outcome, and one that equals it.
+        // A named Read of the memory's own key that states no outcome, which a later Read compares with.
         format!(
             "{}{}",
             read_of("g", "memory", latest, r#""name": "x", "expect": {}"#),

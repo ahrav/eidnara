@@ -37,8 +37,25 @@ pub const CAUTIONED_SOURCE: &str = "cautioned";
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
 /// The refusal of Finds joined across a write of a memory they find, which changes its entry.
-const ACROSS: &str =
-    "a Find equals an answer that found its memory at another revision, label or visibility";
+const ACROSS: &str = "a Find equals or is a prefix of an answer that found its memory at another revision, label or \
+                      visibility";
+
+/// The refusal of Finds joined across a caution or a hide where an answer may hold a memory it does not name.
+const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution or a hide, so its count names \
+                       every memory it finds";
+
+/// The refusal of Finds joined across a hide where a scan bound is stated: the hide changes the rows it reaches.
+const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound, which changes \
+                       the rows the scan reaches";
+
+/// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
+/// caution or a hide marks it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    Change,
+    Caution,
+    Hide,
+}
 
 /// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
 const LAPSED_BY_MS: u64 = 1_000_000_000_000;
@@ -521,9 +538,10 @@ struct Declared {
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     step: usize,
-    /// The step of each correction, retirement, caution and hide, with its memory and whether it is a caution or a
-    /// hide.
-    writes: Vec<(usize, String, bool)>,
+    /// The step of each correction, retirement, caution and hide, with its memory and what it does to it.
+    writes: Vec<(usize, String, Write)>,
+    /// Whether the case states a scan bound.
+    bounded: bool,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -569,21 +587,18 @@ impl Declared {
     }
 
     /// Holds a caution or a hide of the memory, which stands behind the Bind that classes the case.
-    fn mark(&mut self, memory: &str) -> Result<(), String> {
+    fn mark(&mut self, memory: &str, write: Write) -> Result<(), String> {
         if !self.classed {
             return Err("a caution or a hide follows the Bind that classes the case".into());
         }
         self.live(memory)?;
-        self.writes.push((self.step, memory.to_owned(), true));
+        self.writes.push((self.step, memory.to_owned(), write));
         Ok(())
     }
 
-    /// Whether a write of the memory, or of any memory where it is `None`, follows the step: of any kind, or a
-    /// caution or a hide alone where `marks` asks it.
-    fn written_since(&self, step: usize, memory: Option<&str>, marks: bool) -> bool {
-        (self.writes.iter()).any(|(at, written, mark)| {
-            *at > step && memory.is_none_or(|memory| written == memory) && (*mark || !marks)
-        })
+    /// Each write that follows the step, with its step, its memory and what it does.
+    fn writes_after(&self, step: usize) -> impl Iterator<Item = &(usize, String, Write)> + Clone {
+        (self.writes.iter()).filter(move |(at, ..)| *at > step)
     }
 
     fn served(&self, memory: &str) -> Result<(), String> {
@@ -859,6 +874,16 @@ impl Declared {
             if shared.any(|memory| written(memory)) {
                 return refuse(ACROSS);
             }
+            // An answer of an end whose count does not name all it finds may hold a memory marked in between.
+            let between = || (self.writes.iter()).filter(|(at, ..)| span.contains(at));
+            if between().any(|(.., write)| *write != Write::Change)
+                && !(facts[&prefix].pure && facts[&of].pure)
+            {
+                return refuse(UNNAMED);
+            }
+            if self.bounded && between().any(|(.., write)| *write == Write::Hide) {
+                return refuse(BOUNDED);
+            }
         }
         Ok(())
     }
@@ -916,6 +941,7 @@ impl Case {
         }
         let mut declared = Declared {
             needed,
+            bounded: self.scan_bound.is_some(),
             ..Declared::default()
         };
         for (index, step) in self.steps.iter().enumerate() {
@@ -1019,7 +1045,7 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
-                (declared.writes).push((declared.step, correct.memory.clone(), false));
+                (declared.writes).push((declared.step, correct.memory.clone(), Write::Change));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
                 declared.cautions.remove(&correct.memory);
@@ -1027,15 +1053,15 @@ impl Case {
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
-                (declared.writes).push((declared.step, retire.memory.clone(), false));
+                (declared.writes).push((declared.step, retire.memory.clone(), Write::Change));
                 declared.retired.insert(retire.memory.clone());
             }
             Step::Caution(caution) => {
-                declared.mark(&caution.memory)?;
+                declared.mark(&caution.memory, Write::Caution)?;
                 (declared.cautions).insert(caution.memory.clone(), caution.caution);
             }
             Step::Hide(hide) => {
-                declared.mark(&hide.memory)?;
+                declared.mark(&hide.memory, Write::Hide)?;
                 declared.hidden.insert(hide.memory.clone());
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
@@ -1102,16 +1128,21 @@ impl Case {
                             "a Find equals an answer its request's form or sources rule out".into(),
                         );
                     }
-                    let since = |memory, marks| declared.written_since(member.step, memory, marks);
-                    if found.iter().any(|memory| since(Some(memory), false)) {
+                    let mut after = declared.writes_after(member.step);
+                    if after.clone().any(|(_, memory, _)| found.contains(&memory)) {
                         return Err(ACROSS.into());
                     }
                     // An unnamed memory the class finds may be the one a caution or a hide changed.
-                    let named = held.count == Some(found.len()) || held.refused.is_some();
-                    if since(None, true) && !named {
-                        return Err("a Find equals an answer across a caution or a hide of a memory it may find, \
-                                    so its count names every memory it finds"
-                            .into());
+                    let refused = held.refused.is_some() || reply == Some(true);
+                    let names_all = held.count == Some(found.len()) || refused;
+                    if !names_all && after.clone().any(|(.., write)| *write != Write::Change) {
+                        return Err(UNNAMED.into());
+                    }
+                    if declared.bounded
+                        && !refused
+                        && after.any(|(.., write)| *write == Write::Hide)
+                    {
+                        return Err(BOUNDED.into());
                     }
                     held.as_of(then)
                         .check(call, class.limit, then)
@@ -1166,8 +1197,9 @@ impl Case {
                     |at: &Declared| Some(at.corrections(class.expect.memory.as_ref()?));
                 let content = class.expect.outcome == Some(ReadWord::Content);
                 let marked = |step| {
-                    (class.expect.memory.as_deref())
-                        .is_some_and(|memory| declared.written_since(step, Some(memory), true))
+                    (declared.writes_after(step)).any(|(_, memory, write)| {
+                        *write != Write::Change && class.expect.memory.as_ref() == Some(memory)
+                    })
                 };
                 for member in &class.calls {
                     let (call, then) = (&member.call, member.then());

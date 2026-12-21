@@ -782,7 +782,7 @@ fn labelled_on(
     handle: &str,
     source: &str,
     limit: u32,
-) -> Vec<(String, u64, Option<Label>)> {
+) -> Vec<(String, String, u64, Option<Label>)> {
     let request = FindRequest {
         request_id: "find".into(),
         handle: handle.into(),
@@ -797,7 +797,7 @@ fn labelled_on(
         .body
     {
         FindBody::Found { results, .. } => (results.into_iter())
-            .map(|result| (result.key, result.revision, result.label))
+            .map(|result| (result.source, result.key, result.revision, result.label))
             .collect(),
         refused => panic!("{refused:?}"),
     }
@@ -828,28 +828,42 @@ fn handle_on(provider: &mut ScriptedProvider, sources: &[&str]) -> String {
 #[test]
 fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_binding_s_memory() {
     let mut provider = opened();
-    let older = put(&mut provider, "a", "kilo");
-    let newer = put(&mut provider, "a", "kilo");
+    let oldest = put(&mut provider, "a", "kilo");
+    let middle = put(&mut provider, "a", "kilo");
+    let newest = put(&mut provider, "a", "kilo");
+    put(&mut provider, "b", "kilo");
     let caution = Statement::Caution {
-        key: older.key.clone(),
-        revision: older.revision,
+        key: middle.key.clone(),
+        revision: middle.revision,
         caution: Caution::Outdated,
     };
     provider.seed(&caution).expect("the caution applies");
     let handle = handle_on(&mut provider, &["memory", CAUTIONED_SOURCE]);
-    let expected = vec![
-        (newer.key, newer.revision, Some(Label::Inferred)),
-        (older.key, older.revision, Some(Label::Outdated)),
+    // Newest first, as with no caution: a caution that moved its memory either way would reorder these.
+    let ranked = [
+        (newest, Label::Inferred),
+        (middle, Label::Outdated),
+        (oldest, Label::Inferred),
     ];
     for source in ["memory", CAUTIONED_SOURCE] {
+        let expected: Vec<_> = (ranked.iter())
+            .map(|(stored, label)| {
+                (
+                    source.to_owned(),
+                    stored.key.clone(),
+                    stored.revision,
+                    Some(*label),
+                )
+            })
+            .collect();
         assert_eq!(
             labelled_on(&mut provider, &handle, source, 5),
             expected,
             "{source}"
         );
         assert_eq!(
-            labelled_on(&mut provider, &handle, source, 1),
-            expected[..1],
+            labelled_on(&mut provider, &handle, source, 2),
+            expected[..2],
             "{source}"
         );
     }
@@ -889,7 +903,12 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_behind_keeps_its_la
     let copied = labelled_on(&mut provider, &handle, DERIVED_SOURCE, 5);
     assert_eq!(
         copied,
-        [(stored.key, stored.revision, Some(Label::Inferred))]
+        [(
+            DERIVED_SOURCE.to_owned(),
+            stored.key,
+            stored.revision,
+            Some(Label::Inferred)
+        )]
     );
 }
 
@@ -908,12 +927,29 @@ enum Rule {
     ChangedBetween,
     /// A gateway bound again that serves the workspace of its first binding.
     RebindsFirst,
-    /// Where nothing is clamped: a Find's limit outside its range served at the nearest bound.
-    ClampsLimit,
-    /// A Find's deadline outside its range served at the nearest bound.
-    ClampsFindDeadline,
-    /// A Read's deadline outside its range served at the nearest bound.
-    ClampsReadDeadline,
+    /// Where nothing is clamped: a Find's limit past this end of its range served at that end.
+    ClampsLimit(End),
+    /// A Find's deadline past this end of its range served at that end.
+    ClampsFindDeadline(End),
+    /// A Read's deadline past this end of its range served at that end.
+    ClampsReadDeadline(End),
+}
+
+/// An end of a value's range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    Low,
+    High,
+}
+
+impl End {
+    /// The value served at this end of the range, where it lies past it.
+    fn clamp(self, value: u32, (low, high): (u32, u32)) -> u32 {
+        match self {
+            Self::Low => value.max(low),
+            Self::High => value.min(high),
+        }
+    }
 }
 
 /// The scripted provider breaking one rule.
@@ -1021,12 +1057,11 @@ impl Provider for Broken {
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let mut sent = sent.clone();
-        if self.rule == Rule::ClampsLimit {
-            sent.request.limit = sent.request.limit.clamp(LIMIT.0, LIMIT.1);
+        if let Rule::ClampsLimit(end) = self.rule {
+            sent.request.limit = end.clamp(sent.request.limit, LIMIT);
         }
-        if self.rule == Rule::ClampsFindDeadline {
-            let deadline = sent.request.deadline_ms;
-            sent.request.deadline_ms = deadline.clamp(DEADLINE_MS.0, DEADLINE_MS.1);
+        if let Rule::ClampsFindDeadline(end) = self.rule {
+            sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
@@ -1043,9 +1078,8 @@ impl Provider for Broken {
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let mut sent = sent.clone();
-        if self.rule == Rule::ClampsReadDeadline {
-            let deadline = sent.request.deadline_ms;
-            sent.request.deadline_ms = deadline.clamp(DEADLINE_MS.0, DEADLINE_MS.1);
+        if let Rule::ClampsReadDeadline(end) = self.rule {
+            sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
         let request = &sent.request;
         if self.rule == Rule::ReadsHidden
@@ -1126,21 +1160,39 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             "the binding does not reach",
         ),
         (
-            Rule::ClampsLimit,
+            Rule::ClampsLimit(End::High),
             "out-of-range.json",
             3,
             "a malformed Find is answered",
         ),
         (
-            Rule::ClampsFindDeadline,
+            Rule::ClampsLimit(End::Low),
+            "out-of-range.json",
+            4,
+            "a malformed Find is answered",
+        ),
+        (
+            Rule::ClampsFindDeadline(End::High),
             "out-of-range.json",
             5,
             "a malformed Find is answered",
         ),
         (
-            Rule::ClampsReadDeadline,
+            Rule::ClampsFindDeadline(End::Low),
+            "out-of-range.json",
+            6,
+            "a malformed Find is answered",
+        ),
+        (
+            Rule::ClampsReadDeadline(End::High),
             "out-of-range.json",
             7,
+            "a malformed Read is answered",
+        ),
+        (
+            Rule::ClampsReadDeadline(End::Low),
+            "out-of-range.json",
+            8,
             "a malformed Read is answered",
         ),
     ];

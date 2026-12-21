@@ -839,7 +839,8 @@ fn found(
             && results[at].label != word.label()
         {
             return Err(format!(
-                "{memory:?} is found with another label than {word:?}"
+                "{memory:?} is found with another label than {}",
+                serde_json::json!(word)
             ));
         }
     }
