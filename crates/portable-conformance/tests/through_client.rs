@@ -795,6 +795,38 @@ fn bytes_added_outside_any_step_to_a_line_left_unended_are_listed() {
     }
 }
 
+/// A byte a client adds to a line it had left unended over the line bound is listed like any other. The function
+/// that makes the client of the case's second gateway writes the bound and one byte on the writer of the first,
+/// outside any step and with no line feed, and the Find the first client then refuses itself adds one byte more.
+/// An adapter that records the length of the line it keeps, which ends at the bound and one byte, and not the
+/// length of each part, lists the write outside any step alone and fails the test.
+#[test]
+fn a_byte_added_to_a_line_left_unended_over_the_line_bound_is_listed() {
+    let first = std::sync::Mutex::new(None::<Shared>);
+    let make = move |answers, requests: Requests| {
+        let made = trails(false)(answers, requests)?;
+        let mut first = first.lock().expect("the first");
+        let over = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
+        match first.take() {
+            Some(mut first) => std::io::Write::write_all(&mut first, &over)?,
+            None => *first = Some(made.requests.clone()),
+        }
+        Ok(made)
+    };
+    let mut provider = ThroughClient::new(counted(), make);
+    let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+    let steps = json!([bind, find_refused()]);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    assert!(report.passed, "{report:?}");
+    let of = |left: &str| format!("step 3 of the run, a find of case 1: {left}");
+    let ahead = "the client wrote a line outside any step, ahead of this one";
+    let refused = "the client wrote a line for a request the contract refuses";
+    assert_eq!(routes.left, [of(ahead), of(refused)]);
+}
+
 /// The client's own `unavailable` to a Find and a Read becomes the answer a provider gives under the case's id,
 /// every source the Find asked `unavailable`, and is counted. An adapter that builds the answer under no id, with
 /// no source, or counts nothing, fails the test.
