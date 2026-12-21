@@ -250,8 +250,13 @@ mod tests {
                 );
                 &case["root"]
             } else {
+                // The case compares the gateway's answer alone, and a missing `crate` reads as null, a refusal:
+                // both members must stand.
                 assert!(
-                    case["why"].is_string() && case["plugin"] != case["crate"],
+                    case.get("plugin").is_some()
+                        && case.get("crate").is_some()
+                        && case["why"].is_string()
+                        && case["plugin"] != case["crate"],
                     "{case}"
                 );
                 &case["crate"]

@@ -502,6 +502,27 @@ mod tests {
         }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
+        for (outcome, code, expected) in [
+            (
+                SendOutcome::NotSent,
+                "writer_queue_full",
+                CallFailed::Answered,
+            ),
+            (
+                SendOutcome::Terminal,
+                "host.server_busy",
+                CallFailed::Answered,
+            ),
+            (
+                SendOutcome::Terminal,
+                "host.unknown_channel",
+                CallFailed::Unanswered,
+            ),
+        ] {
+            let failure = failure_of(outcome, code);
+            assert!(matches!(failure, Failure::NoEffect(_)), "{code}");
+            assert_eq!(CallFailed::from(failure), expected, "{code}");
+        }
     }
 
     /// A daemon double for route opens. Each `script` entry specifies the delay and result for one route open
