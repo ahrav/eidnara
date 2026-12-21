@@ -1,6 +1,6 @@
 //! A stub provider for the suite's own tests: it keeps statements in memory and answers Bind, Find and Read by
-//! the contract's rules, closely enough for the sample cases. The keys, handles and revisions it issues are
-//! recorded, so a test can show that no case file holds one.
+//! the contract's rules, closely enough for the sample cases. A bounded scan reads the rows latest write first. The
+//! keys, handles and revisions it issues are recorded, so a test can show that no case file holds one.
 
 use std::collections::HashMap;
 
@@ -116,6 +116,8 @@ pub enum Fault {
     IgnoresGrant,
     DeniesGranted,
     DropsRefusalIds,
+    /// A bounded scan that reads the rows in the order they were put, not latest write first.
+    OldOrder,
 }
 
 pub struct Stub {
@@ -137,6 +139,8 @@ pub struct Stub {
     scan_bound: Option<u32>,
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
+    /// How many puts and corrections the store has applied.
+    writes: u64,
     gateways: HashMap<String, Binding>,
     unavailable: bool,
     behind: Option<String>,
@@ -150,6 +154,8 @@ struct Row {
     put_revision: u64,
     memory: Memory,
     live: bool,
+    /// The sequence number of the row's latest put or correction.
+    written: u64,
 }
 
 struct Binding {
@@ -178,6 +184,7 @@ impl Stub {
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
+            writes: 0,
             gateways: HashMap::new(),
             unavailable: false,
             behind: None,
@@ -187,6 +194,11 @@ impl Stub {
 
     fn is(&self, fault: Fault) -> bool {
         self.fault == Some(fault)
+    }
+
+    fn write(&mut self) -> u64 {
+        self.writes += 1;
+        self.writes
     }
 
     fn called(&mut self, call: &'static str) -> Result<(), ProviderError> {
@@ -284,6 +296,7 @@ impl Provider for Stub {
         self.scan_bound = scan_bound;
         self.scopes.clear();
         self.rows.clear();
+        self.writes = 0;
         self.gateways.clear();
         self.unresolved.clear();
         self.unavailable = false;
@@ -316,6 +329,7 @@ impl Provider for Stub {
                     _ => self.key(),
                 };
                 let revision = self.revision();
+                let written = self.write();
                 self.rows.push(Row {
                     scope: self.scopes[workspace].clone(),
                     key: key.clone(),
@@ -323,6 +337,7 @@ impl Provider for Stub {
                     put_revision: revision,
                     memory: memory.clone(),
                     live: true,
+                    written,
                 });
                 Ok((!self.is(Fault::StoresNoPair)).then_some(Stored { key, revision }))
             }
@@ -341,8 +356,10 @@ impl Provider for Stub {
                     Some(Fault::ReusesRevision) if put_revision != *held => put_revision,
                     _ => self.revision(),
                 };
+                let written = self.write();
                 let row = self.row(key, *held)?;
                 row.revision = revision;
+                row.written = written;
                 row.memory.content.summary.clone_from(summary);
                 row.memory.content.rationale.clone_from(rationale);
                 if rekeys {
@@ -718,7 +735,7 @@ impl Stub {
         if self.unavailable && !self.is(Fault::ResultsWhenLost) {
             return Coverage::Unavailable;
         }
-        let visible: Vec<(usize, &Row)> = self
+        let mut visible: Vec<(usize, &Row)> = self
             .rows
             .iter()
             .enumerate()
@@ -727,6 +744,9 @@ impl Stub {
                     && (row.live || self.is(Fault::FindsRetired))
             })
             .collect();
+        if !self.is(Fault::OldOrder) {
+            visible.sort_by_key(|(_, row)| std::cmp::Reverse(row.written));
+        }
         let bound = match self.scan_bound {
             Some(bound) if !self.is(Fault::Unbounded) => (bound as usize).min(visible.len()),
             _ => visible.len(),

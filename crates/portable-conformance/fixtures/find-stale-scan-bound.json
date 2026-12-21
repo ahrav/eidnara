@@ -4,9 +4,9 @@
   "scan_bound": 2,
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory inside the bound that holds the term", "writer": "assistant", "lineage": "one"}},
-    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a second memory inside the bound that holds the term", "writer": "user", "lineage": "two"}},
-    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory beyond the bound that holds the term", "writer": "assistant", "lineage": "three"}},
+    {"put": {"memory": "one", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "the oldest memory, which lies beyond the bound, that holds the term", "writer": "assistant", "lineage": "one"}},
+    {"put": {"memory": "two", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "a memory inside the bound that holds the term", "writer": "user", "lineage": "two"}},
+    {"put": {"memory": "three", "workspace": "a", "category": "DECISION", "summary": "tango", "rationale": "the latest memory, a second inside the bound, that holds the term", "writer": "assistant", "lineage": "three"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "tango", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,

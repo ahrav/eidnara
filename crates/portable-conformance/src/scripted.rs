@@ -7,6 +7,7 @@
 //! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
 //! holds outlives the process.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -62,10 +63,10 @@ struct Row {
     owner: Owner,
     key: String,
     revision: u64,
-    /// The store-wide sequence number of the row's latest write. It orders recency in the ranking alone, and no
-    /// answer carries it, so a write to a memory with another owner shifts no key, revision or answer of a
-    /// binding. Workspaces mapped to one project share its memory, so the owner and not the workspace keeps
-    /// two memories apart.
+    /// The store-wide sequence number of the row's latest write. It orders recency in the ranking and the rows a
+    /// bounded scan reads, latest first, and no answer carries it, so a write to a memory with another owner
+    /// shifts no key, revision or answer of a binding. Workspaces mapped to one project share its memory, so the
+    /// owner and not the workspace keeps two memories apart.
     written: u64,
     memory: Memory,
     live: bool,
@@ -146,7 +147,7 @@ impl ScriptedProvider {
         self.store.writes
     }
 
-    /// The source's coverage, and the binding's rows of the source read up to the scan bound.
+    /// The source's coverage, and the binding's rows of the source read up to the scan bound, latest write first.
     fn scan(&self, binding: &Binding, source: &str, query: &str) -> (Coverage, Vec<&Row>) {
         // A query with no term matches nothing, so the scan reads no row and compares none: the report is
         // `complete` and `current`, also for a copy that is behind.
@@ -182,12 +183,15 @@ impl ScriptedProvider {
                 .collect()
         });
         let rows = behind.unwrap_or(&self.store.rows);
-        let mut visible = rows.iter().filter(|row| {
-            row.visible_to(&binding.owner)
-                && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
-        });
-        let read = visible.by_ref().take(self.store.scan_bound).collect();
-        let coverage = if visible.next().is_some() {
+        let mut visible: Vec<&Row> = (rows.iter())
+            .filter(|row| {
+                row.visible_to(&binding.owner)
+                    && (now_visible.as_ref()).is_none_or(|keys| keys.contains(row.key.as_str()))
+            })
+            .collect();
+        visible.sort_by_key(|row| Reverse(row.written));
+        let coverage = if visible.len() > self.store.scan_bound {
+            visible.truncate(self.store.scan_bound);
             Coverage::Partial {
                 gap: Gap::ScanBound,
                 freshness,
@@ -195,7 +199,7 @@ impl ScriptedProvider {
         } else {
             Coverage::Complete { freshness }
         };
-        (coverage, read)
+        (coverage, visible)
     }
 
     fn row(&mut self, key: &str, revision: u64) -> Result<&mut Row, ProviderError> {

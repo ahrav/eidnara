@@ -6,7 +6,7 @@ mod stub;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    Case, CaseResult, Needed, NotServed, Report, Sent, Step, load_cases, run, run_dir,
+    Case, CaseResult, Needed, NotServed, Report, Sent, Step, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     Candidate, Capability, FindRequest, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION,
@@ -330,11 +330,14 @@ fn a_case_catches_a_provider_that_stops_at_the_limit_answers_off_its_pair_or_reu
     let bind = BIND;
     let put = |memory: &str| put_as(memory, "q");
     let find = r#""gateway": "g", "query": "q", "sources": ["memory"], "deadline_ms": 1000"#;
+    // The oldest memory holds both terms and ranks first, so a scan that stops at the limit, reading latest
+    // write first, leaves it out of the shorter answer.
+    let both = find.replace(r#""q""#, r#""q x""#);
     let prefix = format!(
         r#"{{"name": "prefix", "steps": [{{"workspace": {{"name": "a"}}}}, {}, {}, {}, {bind},
-          {{"find": {{{find}, "limit": 3, "name": "all", "expect": {{"count": 3}}}}}},
-          {{"find": {{{find}, "limit": 2, "expect": {{"prefix_of": "all"}}}}}}]}}"#,
-        put("m1"),
+          {{"find": {{{both}, "limit": 3, "name": "all", "expect": {{"count": 3}}}}}},
+          {{"find": {{{both}, "limit": 2, "expect": {{"prefix_of": "all"}}}}}}]}}"#,
+        put_as("m1", "q x"),
         put("m2"),
         put("m3")
     );
@@ -1342,7 +1345,9 @@ fn a_case_whose_joined_calls_force_a_source_denied_needs_it_not_and_passes_on_me
 
 #[test]
 fn an_answer_that_another_workspace_moves_differs_from_the_answer_it_equals() {
-    let put_far = put_as("far", "q").replace(r#""workspace": "a""#, r#""workspace": "b""#);
+    // The other workspace's memory matches no term, so a leak of it changes the answer only by taking a place
+    // in the scan, which the comparison with the earlier answer sees.
+    let put_far = put_as("far", "z").replace(r#""workspace": "a""#, r#""workspace": "b""#);
     let far = format!(r#"{{"workspace": {{"name": "b"}}}}, {put_far}"#);
     let find = |rest: &str| find_of("g", r#"["memory"]"#, 5, rest);
     let finds = with_memory(&format!(
@@ -1694,4 +1699,18 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
         "{result:?}"
     );
     assert_eq!(alone(&mut wrong_text, &latest("derived")), CaseResult::Pass);
+}
+
+#[test]
+fn a_bounded_scan_reads_the_rows_latest_write_first() {
+    let bounded = std::fs::read_to_string(fixtures_dir().join("find-scan-bound.json")).unwrap();
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &bounded),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::OldOrder), &bounded);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(8), reason } if reason.contains("is not found")),
+        "{result:?}"
+    );
 }

@@ -13,7 +13,8 @@
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "oscar papa", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 2,
-      "excludes": ["theirs-one", "theirs-two"],
+      "includes": ["two", "three"],
+      "excludes": ["one", "theirs-one", "theirs-two"],
       "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
     }}}
   ]
