@@ -1749,6 +1749,29 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         };
         base("", &calls)
     };
+    let shared = |second: &str| {
+        let third = OTHER.replace(r#""memory": "other""#, r#""memory": "third""#);
+        let calls = format!(
+            "{OTHER}{third}{}{}{CORRECT}{}{}",
+            named(
+                "g",
+                one,
+                5,
+                "a",
+                r#"{"count": 2, "includes": ["kept", "other"]}"#
+            ),
+            named("g", one, 1, "p", r#"{"prefix_of": "a"}"#),
+            named(
+                "g",
+                one,
+                5,
+                "b",
+                &format!(r#"{{"count": 2, "includes": {second}}}"#)
+            ),
+            of("g", one, 1, r#"{"equal_to": "p", "prefix_of": "b"}"#)
+        );
+        base("", &calls)
+    };
     let siblings = |second: &str| {
         let calls = format!(
             "{OTHER}{}{}{}",
@@ -1834,6 +1857,8 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (written(RETIRE, false), None),
         (siblings("other"), Some(CLASH)),
         (siblings("kept"), None),
+        (shared(r#"["kept", "third"]"#), Some(REVISION)),
+        (shared(r#"["other", "third"]"#), None),
         (
             base(
                 "",

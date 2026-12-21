@@ -668,15 +668,20 @@ impl Declared {
                 }
                 long.must.extend(&short.must);
                 short.out.extend(&long.out);
-                short.pure |= long.pure;
+                short.only = among(&short.only, &long.only);
                 if long.hi <= limit {
                     short.must.extend(&long.must);
                     long.out.extend(&short.out);
-                    long.pure |= short.pure;
+                    long.only = among(&long.only, &short.only);
                 }
                 for held in [&mut short, &mut long] {
                     held.lo = held.lo.max(held.must.len());
-                    held.pure |= held.hi <= held.must.len();
+                    if held.hi <= held.must.len() && held.only.is_none() {
+                        held.only = Some(held.must.clone());
+                    }
+                    if let Some(only) = held.only.as_ref().filter(|only| only.len() <= held.lo) {
+                        held.must.extend(only);
+                    }
                 }
                 moved |= short != facts[&prefix] || long != facts[&of];
                 facts.insert(prefix, short);
@@ -698,7 +703,9 @@ impl Declared {
         }
         for (class, member) in members() {
             let held = &facts[&class];
-            if held.lo > held.hi || held.must.iter().any(|memory| held.out.contains(memory)) {
+            let only = |only: &BTreeSet<_>| held.lo > only.len() || !held.must.is_subset(only);
+            let crossed = held.only.as_ref().is_some_and(only);
+            if held.lo > held.hi || held.must.iter().any(|m| held.out.contains(m)) || crossed {
                 return refuse(CLASH);
             }
             for memory in &held.must {
@@ -717,7 +724,7 @@ impl Declared {
             let mut entries = member.call.candidates.iter().flatten();
             let gives =
                 member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
-            let memory = held.pure || !held.must.is_empty();
+            let memory = held.only.is_some() || !held.must.is_empty();
             if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
                     true => "a Find of an unavailable store finds no memory",
@@ -1538,7 +1545,18 @@ struct Facts<'a> {
     hi: usize,
     must: BTreeSet<&'a String>,
     out: BTreeSet<&'a String>,
-    pure: bool,
+    /// `Some(only)` means every result must be a case memory in `only`.
+    only: Option<BTreeSet<&'a String>>,
+}
+
+fn among<'a>(
+    one: &Option<BTreeSet<&'a String>>,
+    other: &Option<BTreeSet<&'a String>>,
+) -> Option<BTreeSet<&'a String>> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one & other),
+        _ => one.clone().or_else(|| other.clone()),
+    }
 }
 
 impl<C> Member<C> {
