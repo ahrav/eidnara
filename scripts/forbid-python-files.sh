@@ -26,12 +26,13 @@ SHEBANG='^#![[:space:]]*/.*(python|pypy)'
 
 # `git grep` exits 1 on no match. It reports a blob it cannot read on stderr and
 # still exits 0 or 1, so any word on stderr is a failure too. A caller's tracing
-# writes there as well, so the search runs with every trace variable at 0.
+# writes there as well, so the search runs with every trace variable at 0. It
+# stays in this index, whatever a caller's `submodule.recurse` says.
 search() {
   local status=0 errors name
   { errors=$(
     for name in $(compgen -e GIT_TRACE); do export "$name=0"; done
-    git grep --cached --no-color -E "$@" 2>&1 >&3
+    git grep --cached --no-color --no-recurse-submodules -E "$@" 2>&1 >&3
   ) || status=$?; } 3>&1
   [ "$status" -le 1 ] && [ -z "$errors" ] || { printf '%s\n' "$errors" >&2; return 2; }
 }

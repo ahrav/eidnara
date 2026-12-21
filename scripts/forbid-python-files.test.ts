@@ -158,6 +158,18 @@ test("passes a tree with no Python under a caller's Git tracing", () => {
     expect(run({ env: { GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE2: "1" } }).status).toBe(0);
 });
 
+// Under `submodule.recurse` the search enters a submodule's index, whose paths this index does not hold.
+test("reads this repository's index alone under a caller's submodule.recurse", () => {
+    git(["init", "-q", "sub"]);
+    const blob = git(["-C", "sub", "hash-object", "-w", "--stdin"], "#!/usr/bin/env python3\n");
+    git(["-C", "sub", "update-index", "--add", "--cacheinfo", `100644,${blob},bin/tool`]);
+    git(["update-index", "--add", "--cacheinfo", `160000,${blob},sub`]);
+    track(".gitmodules", `[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n`);
+    git(["config", "submodule.sub.url", "./sub"]);
+    git(["config", "submodule.recurse", "true"]);
+    expect(run()).toEqual({ status: 0, stderr: "" });
+});
+
 test("scans the whole index from a subdirectory", () => {
     mkdirSync(join(repo, "sub"));
     track("tools/gen.py");
