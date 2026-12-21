@@ -786,6 +786,8 @@ impl Declared {
         let next =
             |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
         let siblings = sorted.windows(2).filter(|pair| next(pair));
+        // A write between two siblings lies between the later one and the Find both are prefixes of, which is earlier.
+        let direct = edges.len();
         edges.extend(siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2)));
         let mut moved = true;
         while std::mem::take(&mut moved) {
@@ -870,7 +872,10 @@ impl Declared {
             }
         }
         // A write between the ends of an edge of a memory the longer end holds may change an entry both hold.
-        for &(prefix, of, _) in &edges {
+        let component_named: BTreeSet<&String> = (facts.values())
+            .flat_map(|held| held.must.iter().copied())
+            .collect();
+        for &(prefix, of, _) in &edges[..direct] {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
                 at.clone().into_iter().flatten().min(),
@@ -881,9 +886,10 @@ impl Declared {
             let (short, long) = (&facts[&prefix], &facts[&of]);
             // Whether an end's count, after propagation along the links, names every memory it finds.
             let full = |facts: &Facts| facts.hi <= facts.must.len();
-            // A memory the shorter end holds, or one the longer holds where the shorter does not name all it finds.
+            // A memory the shorter end holds, or, where the shorter does not name all it finds, one a class along its
+            // links names, from which its answer may be drawn.
             let held = |memory: &String| {
-                short.must.contains(memory) || (long.must.contains(memory) && !full(short))
+                short.must.contains(memory) || (component_named.contains(memory) && !full(short))
             };
             if between.clone().any(|(_, memory, _)| held(memory)) {
                 return refuse(ACROSS);
@@ -1128,9 +1134,13 @@ impl Case {
                 let held = &class.expect;
                 let found = held.found();
                 let reply = find.reply();
-                // A class answers a refusal where the form of any of its calls forces one.
-                let forced_refused = reply == Some(true)
+                // A class answers a refusal where the form of any of its calls forces one. An unnamed memory it finds
+                // may be the one a caution or a hide changed, unless its count names every memory it finds.
+                let refused = held.refused.is_some()
+                    || reply == Some(true)
                     || (class.calls.iter()).any(|member| member.call.reply() == Some(true));
+                let most = held.count.unwrap_or(usize::MAX).min(class.limit as usize);
+                let names_all = most <= found.len() || refused;
                 // Where the class needs a found answer, every call of it is answered, to one list of sources.
                 let needs_found = held.expects_results()
                     || (class.calls.iter()).any(|member| member.call.expect.prefix_of.is_some());
@@ -1152,10 +1162,6 @@ impl Case {
                     if after.clone().any(|(_, memory, _)| found.contains(&memory)) {
                         return Err(ACROSS.into());
                     }
-                    // An unnamed memory the class finds may be the one a caution or a hide changed.
-                    let refused = held.refused.is_some() || forced_refused;
-                    let most = held.count.unwrap_or(usize::MAX).min(class.limit as usize);
-                    let names_all = most <= found.len() || refused;
                     if !names_all && after.clone().any(|(.., write)| write.marks()) {
                         return Err(UNNAMED.into());
                     }
@@ -1768,8 +1774,7 @@ struct Facts<'a> {
     out: BTreeSet<&'a String>,
     /// The label each memory of `must` is expected with, where one is.
     labels: BTreeMap<&'a String, LabelWord>,
-    /// Every result is a memory of `must`: the class's own count names all it finds, or it holds no more than a class
-    /// along its links whose count does.
+    /// Every result is a memory of `must`, or of the `must` of a class along its links whose count names all it finds.
     pure: bool,
 }
 

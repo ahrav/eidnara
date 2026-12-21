@@ -2473,6 +2473,65 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ])),
             None,
         ),
+        (
+            steps(&[
+                OTHER,
+                &find(33, r#""name": "x", "expect": {}"#),
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+                &caution_of("other"),
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                &find(5, r#""name": "x", "expect": {}"#)
+                    .replace("\"deadline_ms\": 100", "\"deadline_ms\": 5001"),
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+                hide,
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+            ]),
+            None,
+        ),
+        (
+            bounded(steps(&[
+                &find(5, &format!(r#"{CANDIDATE}, "name": "x", "expect": {{}}"#)),
+                hide,
+                &find(0, r#""expect": {"equal_to": "x"}"#),
+            ])),
+            None,
+        ),
+        // A memory a class two links away names, cautioned between the ends of a link whose ends name none.
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
+                ),
+                &find(2, r#""name": "mid", "expect": {"prefix_of": "all"}"#),
+                &caution_of("other"),
+                &find(1, r#""expect": {"prefix_of": "mid"}"#),
+            ]),
+            Some(ACROSS),
+        ),
+        // A hide between two prefixes of one Find lies between the later and that Find, whose counts name all.
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &OTHER.replace("other", "fourth"),
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
+                ),
+                &find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
+                r#", {"hide": {"memory": "fourth"}}"#,
+                &find(4, r#""expect": {"prefix_of": "all", "count": 3}"#),
+            ]),
+            None,
+        ),
         // A correction of a memory the longer end names, between the ends, may change the shorter's entry.
         (
             steps(&[
