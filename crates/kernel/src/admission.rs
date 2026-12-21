@@ -3203,7 +3203,18 @@ fn decided_row(
 /// vectors as rows arrive.
 const CHUNK_ROWS_RESERVED: usize = 1 << 14;
 
+#[cfg(feature = "test-support")]
+thread_local! {
+    static DOMAIN_READS_BY_COMMITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl KernelStore {
+    /// Returns and resets the number of domain reads this thread read by a scope's commits.
+    #[cfg(feature = "test-support")]
+    pub fn take_domain_reads_by_commits_for_test() -> usize {
+        DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
+    }
+
     /// Serving reads must use this filtered view; `known_as_of` remains an audit/replay view.
     ///
     /// An object serves only after it has its own committed decision.
@@ -3400,6 +3411,8 @@ impl KernelStore {
                 (ServedSelection::DomainDecisions(domain_id), Some(scopes))
                     if domain_scope_rows_are_few(tx, scopes, domain_id)? =>
                 {
+                    #[cfg(feature = "test-support")]
+                    DOMAIN_READS_BY_COMMITS.with(|count| count.set(count.get() + 1));
                     (
                         ServedSelection::ScopedDomainDecisions(domain_id, scopes),
                         None,

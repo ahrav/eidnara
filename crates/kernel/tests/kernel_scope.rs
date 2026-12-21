@@ -1668,7 +1668,9 @@ fn a_domain_read_keeps_the_decisions_of_a_scope_whose_project_term_is_unreadable
 /// decisions with no scope, artifacts registered as decisions (registry objects of kind `decision` with no row
 /// of `decisions`), two domains with decisions and one with none, retirements, corrections and a decision
 /// event. Half the rows are admitted as observed code, so both surfaces serve rows; the test prints how many
-/// served rows each surface compared and fails where a surface compared none.
+/// served rows each surface compared and fails where a surface compared none. It counts the domain reads that
+/// took a scope's commits and those through the index, and fails where either way was never taken, or the
+/// commits never for the domain with no decision, which holds 64 scopes of another project to that end.
 #[test]
 fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
     use kernel::{
@@ -1686,6 +1688,8 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
     ];
     const SURFACES: [Surface; 2] = [Surface::ExplicitSearch, Surface::AutoInject];
     let mut compared = [0_usize; 2];
+    // The domain reads by a scope's commits, those through the index, and the first kind of the domain `empty`.
+    let mut ways = [0_usize; 3];
     let mut differing: Vec<String> = Vec::new();
     for seed in 0..10_u64 {
         // A linear congruential generator: the stores differ by seed and repeat exactly.
@@ -1735,6 +1739,11 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                 let mut bare = project_scope("bare", "unused");
                 bare.terms[0].dimension = "region".to_string();
                 envelope.insert_scope(bare)?;
+                for spare in 0..64 {
+                    let spare = project_scope(&format!("spare-{spare}"), "unused");
+                    let domain_id = "empty".to_string();
+                    envelope.insert_scope(ScopeSpec { domain_id, ..spare })?;
+                }
                 Ok(String::new())
             })
             .unwrap();
@@ -1862,6 +1871,10 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                                 surface, requested, domain_id, term, &budget,
                             )
                             .unwrap();
+                        let by_commits = KernelStore::take_domain_reads_by_commits_for_test();
+                        ways[0] += by_commits;
+                        ways[1] += 2 - by_commits;
+                        ways[2] += if domain_id == "empty" { by_commits } else { 0 };
                         *compared += expected.len();
                         let ids = |rows: &[&VisibleRow]| -> Vec<String> {
                             rows.iter()
@@ -1884,10 +1897,12 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
     }
     let differ = differing.len();
     println!(
-        "served rows compared on {SURFACES:?}: {compared:?}; comparisons that differ: {differ}"
+        "served rows compared on {SURFACES:?}: {compared:?}; comparisons that differ: {differ}; domain \
+         reads by a scope's commits, through the index, and by commits of `empty`: {ways:?}"
     );
     assert!(differing.is_empty(), "{}", differing.join("\n"));
     assert!(compared.iter().all(|rows| *rows > 0), "{compared:?}");
+    assert!(ways.iter().all(|reads| *reads > 0), "{ways:?}");
 }
 
 #[test]
