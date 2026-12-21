@@ -1426,8 +1426,12 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
             (1, 0)
         );
         if first.is_none() {
-            for member in [json!(true), json!("/release v2"), Value::Null] {
-                pass(&handler, pi_request(&rows(Some(member)), "base-3")).await;
+            let members = [json!(true), json!("/release v2"), Value::Null];
+            for (index, member) in members.into_iter().enumerate() {
+                // An entry the store has not seen: a unit read from the refused row would be admitted, and the memo could not skip it.
+                let mut refused = rows(Some(member));
+                refused[0]["id"] = json!(format!("pi-refused-{index}"));
+                pass(&handler, pi_request(&refused, "base-3")).await;
                 settle(&handler).await;
             }
             assert_eq!(report(&handler)["adapter_refused"], 3);

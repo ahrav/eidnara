@@ -3487,10 +3487,10 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
                 "{}: {adapted:?}",
                 row["id"]
             );
-            // The plugin's record on a user row marks every unit of that row, and no other.
+            // The plugin's record on a user row marks every unit of that row, and no other; the marked row holds text, so it has units to mark.
             if let Ok(units) = &adapted {
                 let marked = row.get("userTyped") == Some(&json!(false));
-                marked_rows += usize::from(marked);
+                marked_rows += usize::from(marked && !units.is_empty());
                 assert!(
                     units.iter().all(|unit| unit.not_typed == marked),
                     "{}",
