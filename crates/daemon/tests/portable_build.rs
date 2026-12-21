@@ -378,6 +378,41 @@ read -r l"#
         .status()
         .expect("the reference client runs");
     assert_eq!(status.code(), Some(1), "a failed write: {status:?}");
+    // A write that fails behind the first ends the client at 1 as well, and ends the round trip there. The same peer
+    // holds its answer `held` until `head` has taken the lines ahead of it and ended, so the client writes that
+    // answer's line to a pipe with no reader. A client that checks its first write alone ends at 0 behind the Read
+    // it follows, and one that goes on behind the Find's failed write sends a Read: the peer then reads three lines.
+    for (held, lines_read) in [(2, 2), (3, 3)] {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let (go, lines) = (scratch.path().join("go"), scratch.path().join("lines"));
+        let holding = format!(
+            r#"answers=0
+echo() {{ answers=$((answers+1)); [ "$answers" = "$HELD" ] && while [ ! -e "$GO" ]; do sleep 0.01; done; command echo "$@"; }}
+read() {{ command read "$@" && command echo "$l" >> "$LINES"; }}
+{changed}"#
+        );
+        let mut reader = Command::new("head")
+            .args(["-n", &(held - 1).to_string()])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("head runs");
+        let pipe = reader.stdin.take().expect("the reader's input");
+        let mut running = Command::new(&client)
+            .args([workspace, "lantern", "sh", "-c", &holding])
+            .env("HELD", held.to_string())
+            .env("GO", &go)
+            .env("LINES", &lines)
+            .stdout(pipe)
+            .spawn()
+            .expect("the reference client runs");
+        reader.wait().expect("the reader ends");
+        std::fs::write(&go, b"").expect("the peer is let go");
+        let status = running.wait().expect("the reference client ends");
+        assert_eq!(status.code(), Some(1), "a failed write of line {held}");
+        let read = std::fs::read_to_string(&lines).expect("the lines the peer read");
+        assert_eq!(read.lines().count(), lines_read, "line {held}: {read}");
+    }
     // A peer that answers every Read `changed`, five times at most: the client follows three times, so it sends
     // four Reads, prints their four answers behind Bind's and Find's, and exits with 1.
     let always = format!(
@@ -422,15 +457,18 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         .output()
         .expect("the reference client runs");
     assert_eq!(usage.status.code(), Some(2), "a usage error: {usage:?}");
-    // A workspace outside UTF-8 is a usage error too, ahead of any line, where the peer above would bind it.
+    // A workspace or a query outside UTF-8 is a usage error too, ahead of any line, where the peer above would bind
+    // the one and answer the other; a client that converts either with a replacement character goes on to send it.
     let outside = std::ffi::OsStr::from_bytes(b"ws-\xff");
-    let usage = Command::new(&client)
-        .arg(outside)
-        .args(["lantern", "sh", "-c", &changed])
-        .output()
-        .expect("the reference client runs");
-    assert_eq!(usage.status.code(), Some(2), "{usage:?}");
-    assert!(usage.stdout.is_empty(), "{usage:?}");
+    for arguments in [[outside, "lantern".as_ref()], [workspace.as_ref(), outside]] {
+        let usage = Command::new(&client)
+            .args(arguments)
+            .args(["sh", "-c", &changed])
+            .output()
+            .expect("the reference client runs");
+        assert_eq!(usage.status.code(), Some(2), "{usage:?}");
+        assert!(usage.stdout.is_empty(), "{usage:?}");
+    }
     // `REFERENCE_BIND_WAIT` exceeds the sum of the gateway's busy window and the internal client's time limits for
     // connecting, opening the route, and closing.
     let stated_bounds = portable_gateway::BUSY_WINDOW

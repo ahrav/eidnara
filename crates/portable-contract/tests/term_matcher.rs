@@ -7,7 +7,8 @@
 //! place a term ends and not each term once; one that marks a state only where a term of its own ends (`bc`
 //! inside `abcx` beside the term `abcd`), and one that looks for a shorter term one suffix away and no further
 //! (`bc` inside `xabc`); one that counts one shorter term behind the state's own and no further (`xabc`, `abc`
-//! and `bc` inside `xabc`); one that folds a text's bytes where the reference lowers its characters (`É`, `İ`, a
+//! and `bc` inside `xabc`), or any fixed count of them (up to eight suffixes of one text); one that folds a text's
+//! bytes where the reference lowers its characters (`É`, `İ`, a
 //! final `Σ`), and one that folds none; and one whose set of terms met holds 64 terms.
 
 use portable_contract::{TermMatcher, matched_terms, query_terms};
@@ -62,6 +63,13 @@ fn terms_that_end_at_one_byte_each_count() {
     // Three terms end at one byte, each a suffix of the one before: a count that follows one shorter term and no
     // further counts two.
     assert_eq!(agree("xabc abc bc", "xabc"), 3);
+    // The same for one to eight terms that end at the text's last byte, its suffixes of two bytes and more: each
+    // is in the text, so each counts, and a count that follows a fixed number of shorter terms stops short of one.
+    let text = "ihgfedcba";
+    for count in 1..=8 {
+        let suffixes: Vec<&str> = (0..count).map(|start| &text[start..]).collect();
+        assert_eq!(agree(&suffixes.join(" "), text), count, "{suffixes:?}");
+    }
 }
 
 #[test]
