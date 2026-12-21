@@ -1320,13 +1320,15 @@ fn a_refusal_on_a_bound_gateway_is_its_answer_and_keeps_the_binding() {
     let mut provider = recorded.provider(&[("GATEWAY", "quit")]);
     provider.open(None).expect("the launcher starts");
     provider.bind("g", &request()).expect("the first Bind");
+    // The second Bind meets the gateway's end only once the gateway has exited: sent sooner, it is a line the
+    // gateway never answers, whose failure another branch names.
+    recorded.exited();
     let ended = provider.bind("g", &request()).err();
-    assert!(
-        ended
-            .as_ref()
-            .is_some_and(|error| error.0.contains("ended before")),
-        "{ended:?}"
+    assert_eq!(
+        ended.map(|error| error.0).as_deref(),
+        Some("the gateway ended before its input closed")
     );
+    assert_eq!(gateways(&recorded), 1, "no gateway replaces it");
 }
 
 /// A close fails for a gateway that ends with another status than 0 or 1, also a close of a gateway the case left
