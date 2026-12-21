@@ -52,7 +52,8 @@ cd "$GIT_WORK_TREE"
 # turns it into exit 2. The first-line pass reads only blobs that hold such a
 # line, binary ones too. `sed` and `grep -c` read to the end: a reader that
 # stops early breaks the pipe of a large blob or a long line, and that is a
-# failed read. Both passes hand on names that end in a NUL byte, and the last
+# failed read. So is a count that is no number: an empty count is no refusal.
+# Both passes hand on names that end in a NUL byte, and the last
 # loop prints one line a name, with a newline inside a name as `\n`: no name
 # reads as two lines, and a name that is a newline alone is not lost.
 offenders=$(
@@ -61,7 +62,7 @@ offenders=$(
       search -a -l -z -i -e "$SHEBANG" |
       while IFS= read -r -d '' file; do
         count=$(git cat-file blob ":0:$file" | sed -n 1p | { grep -c -i -E -e "$SHEBANG" || [ $? -eq 1 ]; }) || exit 2
-        [ "$count" -eq 0 ] || printf '%s\0' "$file"
+        case "$count" in 0) ;; [1-9]*) printf '%s\0' "$file" ;; *) exit 2 ;; esac
       done
   } | while IFS= read -r -d '' file; do printf '%s\n' "${file//$'\n'/\\n}"; done
 )

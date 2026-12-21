@@ -135,6 +135,8 @@ test("names every offender of both passes", () => {
 test.each([
     ["grep", "exit 3"],
     ["sed", "exit 3"],
+    // The first-line read gets no count, with a status that reads as no match.
+    ["grep -c", `case " $* " in *" -c "*) exit 1 ;; esac\nexec "${Bun.which("grep")}" "$@"`],
     ["git grep", `[ "$1" = grep ] && exit 3\nexec ${Bun.which("git")} "$@"`],
 ])("exits 2 where %s fails, alone and through the entry", (tool, body) => {
     mkdirSync(join(repo, "shim"));
