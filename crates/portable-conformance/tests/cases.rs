@@ -2934,12 +2934,12 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
         (across_hide(&equal, false), None),
         (
             across_hide(&equal, true),
-            Some("across a hide under a scan bound"),
+            Some("a retirement or a correction under a scan bound"),
         ),
         (across_hide(&to_prefix, false), None),
         (
             across_hide(&to_prefix, true),
-            Some("across a hide under a scan bound"),
+            Some("a retirement or a correction under a scan bound"),
         ),
         (
             steps(&[

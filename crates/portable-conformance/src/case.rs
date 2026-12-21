@@ -53,12 +53,20 @@ const ACROSS: &str = "a Find equals or is a prefix of an answer that found its m
 const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution, a hide, a retirement or a correction of a \
                        memory it may find and does not name, unless its count names every memory it finds";
 
-/// A hide can change which rows a bounded scan reaches.
-const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound";
+/// A hide, a retirement or a correction can change which rows a bounded scan reaches.
+const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide, a retirement or a correction under a \
+                       scan bound";
 
 /// The refusal of a memory a Find states that its answer cannot hold at the memory's latest revision.
 const POOL: &str = "is stated where the Find's answer cannot hold it at its latest revision: the copy its source \
                     answers from lacks it, holds it at another revision, or the binding no longer sees it";
+
+/// The refusal of a count above the memories a Find's pool, or joined Finds' pools, hold.
+const POOLED: &str = "a Find's count passes the memories its pool holds";
+
+/// The refusal of joined Reads by the key of a memory written between them.
+const LATER: &str =
+    "a Read equals an answer of the memory its key names, made before a write of it";
 
 /// The refusal of a report whose freshness the copy and the records the binding sees decide otherwise.
 const STALE: &str = "a report says stale exactly where the copy its source answers from differs from the binding's \
@@ -189,7 +197,8 @@ pub struct RetireStatement {
 /// of the store. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
 /// refused; and a caution, a hide, a retirement or a correction between two joined Finds that read a row, of a memory a
 /// joined binding reaches that neither names, is refused unless the shorter answer's count names every memory it finds,
-/// excludes the memory, or holds only memories that a sibling or the longer answer leave it, the memory not among them.
+/// holds only memories that a sibling or the longer answer leave it, the memory not among them, or, for a caution,
+/// excludes the memory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CautionStatement {
@@ -201,8 +210,9 @@ pub struct CautionStatement {
 
 /// A memory no binding sees again: a Find leaves it out, and a Read of its pair answers as an unwritten key does.
 /// Liveness rules treat hidden memories as retired. A memory that joined Finds both hold is in both pools, so a hide of
-/// it between them is refused; a hide of a memory neither names is refused as a caution is, and under a scan bound a
-/// hide between joined Finds that read a row, of a memory a joined binding reaches, is refused whatever they name.
+/// it between them is refused; a hide of a memory neither names is refused as a caution is, but where the shorter
+/// answer excludes it, and under a scan bound a hide, a retirement or a correction between joined Finds that read a
+/// row, of a memory a joined binding reaches, is refused whatever they name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HideStatement {
@@ -813,6 +823,11 @@ impl Declared {
         Ok(())
     }
 
+    /// Judges one component of Finds joined by `equal_to` and `prefix_of` behind the walk: it carries each class's
+    /// count, memories, exclusions and order along every link, then holds each call to its own reach and sources, to
+    /// its pool (rules 1 and 2 of the loader's rule of which records a Find reads), the reports to their freshness
+    /// (rule 3), the memories joined answers hold to one entry and the prefix's cut (rule 4), and the writes between
+    /// joined calls to what their answers name (rule 5, left open).
     fn bounds(&self, component: &[usize], reports: &[SourceReport]) -> Result<(), String> {
         let finds = &self.equal_finds;
         let members = || {
@@ -1011,7 +1026,7 @@ impl Declared {
                 return refuse("a Find holds more memories than its scan bound reads");
             }
             if capacity(member, &held.out).is_some_and(|most| held.lo > most) {
-                return refuse("a Find's count passes the memories its pool holds");
+                return refuse(POOLED);
             }
             if held.lo > held.hi {
                 return refuse(CLASH);
@@ -1080,19 +1095,23 @@ impl Declared {
                 return refuse(ACROSS);
             }
         }
-        // Joined answers hold only memories that have one entry in all their pools, but those they exclude.
+        // Joined answers of Finds that ask `memory` alone hold only memories with one entry in all their pools, but those
+        // they exclude.
         let drawn = |classes: &[usize], out: &BTreeSet<&String>| {
             let mut calls = classes
                 .iter()
                 .flat_map(|&class| finds.held[class].calls.iter());
-            let counted = calls.all(|m| capacity(m, out).is_some());
+            let counted = calls.all(|m| {
+                let memory = m.call.sources.iter().all(|source| source == MEMORY_SOURCE);
+                memory && capacity(m, out).is_some()
+            });
             let held = |memory: &&String| !out.contains(memory) && one(classes, memory);
             counted.then(|| self.memories.iter().filter(held).count())
         };
         for &class in component {
             let held = &facts[&class];
             if drawn(&[class], &held.out).is_some_and(|most| held.lo > most) {
-                return refuse("a Find's count passes the memories its pool holds");
+                return refuse(POOLED);
             }
         }
         for &(prefix, of, limit) in edges.iter().chain(&siblings) {
@@ -1120,11 +1139,18 @@ impl Declared {
             if past.len() > long.hi.saturating_sub(limit) {
                 return refuse(CLASH);
             }
+            // Where a memory ranks past the cut, the longer answer holds more results than the prefix's limit, and the
+            // prefix holds that many, each of the memories joined answers may both hold and none that ranks past.
+            let window = |most: usize| most < limit;
+            let unplaced = &out | &past;
+            if !past.is_empty() && drawn(&[prefix, of], &unplaced).is_some_and(window) {
+                return refuse(CLASH);
+            }
         }
         // Left open: a write between two joined Finds that read a row, of a memory a joined binding reaches, may change
-        // an entry of an answer that does not name every memory it finds: one the shorter end neither names nor
-        // excludes and, where a sibling or a longer answer leaves it only some memories, one of those. Under a scan
-        // bound a hide can also change which rows the scan reaches.
+        // an entry of an answer that does not name every memory it finds: one the shorter end does not name, but one it
+        // excludes across a caution, and, where a sibling or a longer answer leaves it only some memories, one of
+        // those. Under a scan bound a hide, a retirement or a correction can also change which rows the scan reaches.
         let full = |facts: &Facts| facts.hi <= facts.must.len();
         let mut pairs = Vec::new();
         for &class in component {
@@ -1176,7 +1202,7 @@ impl Declared {
                 if open(memory, write) {
                     return refuse(UNNAMED);
                 }
-                if self.scan_bound.is_some() && *write == Write::Hide {
+                if self.scan_bound.is_some() && *write != Write::Caution {
                     return refuse(BOUNDED);
                 }
             }
@@ -1520,7 +1546,7 @@ impl Case {
                     keyed.is_some() && member.call.keyed() == keyed && moved(member.step)
                 };
                 if class.calls.iter().any(|member| across(&member)) {
-                    return Err("a Read equals an answer of the memory its key names, made before a write of it".into());
+                    return Err(LATER.into());
                 }
                 compared(&mut declared.reads, equal_to)?;
                 let empty = read.expect == ReadExpect::default();
@@ -2241,13 +2267,16 @@ impl Declared {
         self.memories.iter().filter_map(seen).collect()
     }
 
-    /// The word a Find's report gives a source it searches where the case decides it: `current` for a query with no
-    /// term, which reads no record, the loss of the store, and else, on `memory` or on a source the case has put
-    /// behind, `stale` exactly where the copy differs from the records the binding sees. A caution changes no key or
-    /// revision, and a write to a memory that neither state shows changes no record of them.
+    /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
+    /// which reads no record, none for another query with no term of the scripted provider's, since which parts of a
+    /// query count as terms is a provider's, the loss of the store, and else, on `memory` or on a source the case has
+    /// put behind, `stale` exactly where the copy differs from the records the binding sees. A caution changes no key
+    /// or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
-        if query_terms(&member.call.query).is_empty() {
+        if member.call.query.is_empty() {
             return Some(Word::Fresh(Freshness::Current));
+        } else if query_terms(&member.call.query).is_empty() {
+            return None;
         }
         let view = self.view(source, member.step);
         if view == member.step && source != MEMORY_SOURCE {

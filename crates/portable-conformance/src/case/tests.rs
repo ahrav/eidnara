@@ -14,7 +14,7 @@ use portable_contract::{
 };
 use serde_json::{Value, json};
 
-use super::{BOUNDED, CLASH, Case, MEMORY_SOURCE, POOL, STALE, UNNAMED};
+use super::{ACROSS, BOUNDED, CLASH, Case, LATER, MEMORY_SOURCE, POOL, POOLED, STALE, UNNAMED};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -229,14 +229,23 @@ enum Verdict {
     Refused(&'static str),
     /// The loader refuses it as a join it cannot judge, and loads the twin, which the provider passes.
     Open(Value),
+    /// The loader loads it, and the scripted provider, which answers in time, fails it: a provider in front of which a
+    /// client answers for itself passes it.
+    Loaded,
 }
 
-/// The loader's verdict on a case, and the provider's result for it run unchecked.
+/// The loader's verdict on a case, and the provider's result for it: run as the suite runs it where the loader loads
+/// it, and unchecked where the loader refuses it.
 fn judged(case: &Value) -> (Result<(), String>, CaseResult) {
     let case: Case = serde_json::from_value(case.clone()).expect("a case of the table decodes");
-    let report = run_unchecked(&mut Reference::new(), std::slice::from_ref(&case), "t");
+    let (cases, checked) = (std::slice::from_ref(&case), case.check());
+    let mut reference = Reference::new();
+    let report = match &checked {
+        Ok(()) => crate::suite::run(&mut reference, cases, "t"),
+        Err(_) => run_unchecked(&mut reference, cases, "t"),
+    };
     (
-        case.check(),
+        checked,
         report
             .cases
             .into_iter()
@@ -254,6 +263,7 @@ fn wrong(name: &str, case: &Value, verdict: &Verdict) -> Option<String> {
         Verdict::Loads => loaded.is_ok() && run == CaseResult::Pass,
         Verdict::Refused(words) => refused(words) && matches!(run, CaseResult::Fail { .. }),
         Verdict::Open(twin) => refused(UNNAMED) && judged(twin) == (Ok(()), CaseResult::Pass),
+        Verdict::Loaded => loaded.is_ok() && matches!(run, CaseResult::Fail { .. }),
     };
     (!held).then(|| format!("{name}: the loader gives {loaded:?}, the provider {run:?}"))
 }
@@ -276,11 +286,6 @@ fn bounded(mut case: Value, bound: u32) -> Value {
     case["scan_bound"] = bound.into();
     case
 }
-
-const POOLED: &str = "a Find's count passes the memories its pool holds";
-const ACROSS: &str = "found its memory at another revision, label or visibility";
-const LATER: &str =
-    "a Read equals an answer of the memory its key names, made before a write of it";
 
 type Row = (&'static str, Value, Verdict);
 
@@ -412,7 +417,22 @@ fn report_rows() -> Vec<Row> {
     on_derived[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
     let mut on_derived = case(on_derived);
     on_derived["capability"]["source"] = DERIVED_SOURCE.into();
+    // A Find of `memory` and of `derived` behind its copy counts a result of each source for one memory.
+    let mut both = steps(&[
+        json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+        find(5, json!({"expect": {"count": 2}})),
+    ]);
+    both[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    both[4]["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let mut both = case(both);
+    both["capability"]["source"] = DERIVED_SOURCE.into();
     vec![
+        // Rejects a pool of `memory` alone counted against a Find that also searches a source put behind.
+        (
+            "rule 2: a Find of memory and of a source put behind counts each source's pool",
+            both,
+            Loads,
+        ),
         (
             "rule 3 (F1, 1406 N1): a put retired behind the copy leaves it current, stated stale",
             case(steps(&[
@@ -496,6 +516,7 @@ fn report_rows() -> Vec<Row> {
             on_derived,
             Refused(STALE),
         ),
+        // Rejects a loader that counts a caution as a change of the records it compares.
         (
             "rule 3 (F7): a caution changes no key or revision, so the copy stays current across it",
             case(steps(&[
@@ -508,6 +529,7 @@ fn report_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        // Rejects a loader that compares every record of the store, and not the binding's own.
         (
             "rule 3 (F7): a write to a memory of a workspace the binding does not reach leaves the copy current",
             case(steps(&[
@@ -698,6 +720,7 @@ fn join_rows() -> Vec<Row> {
             ])),
             Refused(CLASH),
         ),
+        // Rejects a loader that refuses every write of a memory the longer answer names.
         (
             "rule 4 (F7): a memory the longer answer names, cautioned between, ranks past the prefix's cut",
             case(steps(&[
@@ -707,6 +730,43 @@ fn join_rows() -> Vec<Row> {
                 joined(1, prefix.clone()),
             ])),
             Loads,
+        ),
+        // Rejects a loader that follows the longer answer's order one step past a memory the prefix cannot hold.
+        (
+            "rule 4: a memory the prefix cannot hold ranks past its cut with every memory ranked behind it",
+            case(steps(&[
+                put("alpha", 2),
+                put("beta", 1),
+                named(
+                    "l",
+                    3,
+                    json!({"count": 3, "before": [["kept", "alpha"], ["alpha", "beta"]]}),
+                ),
+                joined(1, excluded.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4: the same where a third memory ranks first",
+            case(steps(&[
+                put("other", 2),
+                put("third", 3),
+                named("l", 3, json!({"count": 3, "before": [["kept", "other"]]})),
+                joined(1, excluded.clone()),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that holds the prefix's cut to the room behind it alone, and not to the memories it holds.
+        (
+            "rule 4: a prefix whose window no memory both answers may hold can fill",
+            case(steps(&[
+                put("other", 2),
+                put("third", 1),
+                named("l", 3, json!({"includes": ["kept"]})),
+                correct("kept", 3),
+                joined(2, json!({"prefix_of": "l", "excludes": ["other"]})),
+            ])),
+            Refused(CLASH),
         ),
     ]
 }
@@ -751,10 +811,19 @@ fn read_rows() -> Vec<Row> {
             Refused(LATER),
         ),
         (
+            "1406 R7: the first pair of a memory never corrected, across a caution",
+            case(joined(
+                &json!({"first": "kept"}),
+                caution("kept", "outdated"),
+            )),
+            Refused(LATER),
+        ),
+        (
             "1406 R7: the same across a correction",
             case(joined(&latest, correct("kept", 3))),
             Refused(LATER),
         ),
+        // Rejects a loader that refuses a caution between any two Reads of the memory's key.
         (
             "F7: Reads of a revision ahead of the memory's join across a caution, which `changed` does not carry",
             case(joined(
@@ -798,6 +867,89 @@ fn read_rows() -> Vec<Row> {
                 find(5, json!({"expect": {"includes": ["other"]}})),
             ])),
             Refused("passes a bound of the contract"),
+        ),
+    ]
+}
+
+/// Two forms an outside seat's mutants of the case files found: `unavailable` with no loss of the store ahead of the
+/// call, and `missing` for a live memory the binding reaches and sees at a pair other than its latest.
+fn seat_rows() -> Vec<Row> {
+    use Verdict::{Loaded, Refused};
+    let kept = json!({"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee",
+        "rationale": "a memory that stays", "writer": "assistant", "lineage": "kept"}});
+    let read = |key: Value, outcome: &str| {
+        json!({"read": {"gateway": "g", "source": "memory", "key": key, "deadline_ms": 1000,
+            "expect": {"outcome": outcome}}})
+    };
+    let seat = |head: &[Value], call: Value| {
+        let mut steps = vec![json!({"workspace": {"name": "a"}}), kept.clone()];
+        steps.extend(head.iter().cloned());
+        steps.extend([bind(), call]);
+        case(steps)
+    };
+    let corrected = json!({"correct": {"memory": "kept", "summary": "yankee", "rationale": "a corrected text"}});
+    let reports = json!({"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]});
+    let mapped = {
+        let project = |name: &str| json!({"workspace": {"name": name, "directory": "project", "existing_project": true}});
+        let mut bound = bind();
+        bound["bind"]["workspace"] = "c".into();
+        case(vec![
+            project("a"),
+            project("c"),
+            kept.clone(),
+            bound,
+            read(json!({"latest": "kept"}), "missing"),
+        ])
+    };
+    const MISSING: &str = "so a Read of its key is not missing";
+    // Each loads: behind a client whose deadline ended or whose gateway ended, a healthy store's Read or Find is
+    // answered `unavailable`, which the crate's runs through a client hold (`tests/through_client.rs`).
+    vec![
+        (
+            "unavailable for the unwritten key, no loss ahead, which a client's own deadline answers",
+            seat(&[], read(json!("unwritten"), "unavailable")),
+            Loaded,
+        ),
+        (
+            "unavailable for a live memory never corrected at its latest pair, no loss ahead, as a client answers it",
+            seat(&[], read(json!({"latest": "kept"}), "unavailable")),
+            Loaded,
+        ),
+        (
+            "a report on memory unavailable for a Find with a term, no loss ahead, as an ended gateway answers it",
+            seat(&[], find_of("yankee", 5, json!({ "expect": reports }))),
+            Loaded,
+        ),
+        (
+            "missing for a live memory at a revision ahead of its latest",
+            seat(&[], read(json!({"ahead": "kept"}), "missing")),
+            Refused(MISSING),
+        ),
+        (
+            "missing for a corrected memory at its first pair",
+            seat(
+                std::slice::from_ref(&corrected),
+                read(json!({"first": "kept"}), "missing"),
+            ),
+            Refused(MISSING),
+        ),
+        (
+            "missing for a memory a second workspace of the project reaches",
+            mapped,
+            Refused(MISSING),
+        ),
+        (
+            "a Read of a live memory's latest pair, equal to a Read of the unwritten key that expects missing",
+            case(vec![
+                json!({"workspace": {"name": "a"}}),
+                kept.clone(),
+                bind(),
+                json!({"read": {"gateway": "g", "name": "unwritten", "source": "memory", "key": "unwritten",
+                    "deadline_ms": 1000, "expect": {"outcome": "missing"}}}),
+                json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
+                    "expect": {"equal_to": "unwritten"}}}),
+            ]),
+            Refused(MISSING),
         ),
     ]
 }
@@ -868,6 +1020,12 @@ fn open_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        // Rejects a loader that counts a put between joined Finds as a write of rule 5.
+        (
+            "rule 5: a put between joined Finds loads",
+            across(kept.clone(), put("fourth", 0)),
+            Loads,
+        ),
         (
             "rule 5 (1406 R6, C8): a count that a later member of the class states names every memory",
             case(steps(&[
@@ -936,6 +1094,34 @@ fn open_rows() -> Vec<Row> {
             ),
             Refused(BOUNDED),
         ),
+        (
+            "the same across a retirement",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    correct("kept", 3),
+                    named("x", 5, all.clone()),
+                    retire("other"),
+                    joined(5, json!({"equal_to": "x"})),
+                ])),
+                1,
+            ),
+            Refused(BOUNDED),
+        ),
+        (
+            "the same across a correction, which moves the memory into the rows the scan reads",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    correct("kept", 3),
+                    named("x", 5, all.clone()),
+                    correct("other", 2),
+                    joined(5, json!({"equal_to": "x"})),
+                ])),
+                1,
+            ),
+            Refused(BOUNDED),
+        ),
     ]
 }
 
@@ -947,6 +1133,7 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         join_rows(),
         read_rows(),
         open_rows(),
+        seat_rows(),
     ]
     .into_iter()
     .flatten()
@@ -1315,29 +1502,37 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
         let passes = |(found, met): &([Facts; 2], bool)| {
             *met && (0..2).all(|find| holds(&expect[find], &found[find]))
         };
+        // The reckoning holds to the run's own verdict with the chosen texts and with another choice of them.
+        let other = seeded.below(TEXTS.len());
+        for texts in [chosen, other] {
+            let case = rendered(&events, texts, Some([&expect[0], &expect[1]]));
+            let run = judged(&case).1 == CaseResult::Pass;
+            assert_eq!(run, passes(&answers[texts]), "the reckoning of {case}");
+        }
         let case = rendered(&events, chosen, Some([&expect[0], &expect[1]]));
-        let (verdict, run) = judged(&case);
-        assert_eq!(
-            run == CaseResult::Pass,
-            passes(&answers[chosen]),
-            "the reckoning of {case}"
-        );
-        let met = |(found, _): &&([Facts; 2], bool)| {
-            (0..2).all(|find| holds(&expect[find], &found[find]))
+        let verdict = judged(&case).0;
+        // A join left open stands across a write of a memory between the two Finds.
+        let longer = events
+            .iter()
+            .position(|event| matches!(event, Event::Longer(_)));
+        let write = |event: &Event| {
+            matches!(
+                event,
+                Event::Correct(_) | Event::Caution(_) | Event::Retire(_) | Event::Hide(_)
+            )
         };
-        let mut texts = answers.iter().filter(met);
         let held = match &verdict {
             Ok(()) => {
                 loaded += 1;
-                texts.any(passes)
+                answers.iter().any(passes)
             }
             Err(reason) if reason.contains(UNNAMED) => {
                 open += 1;
-                true
+                events[longer.expect("a longer Find")..].iter().any(write)
             }
             Err(_) => {
                 refused += 1;
-                !texts.any(passes)
+                !answers.iter().any(passes)
             }
         };
         if !held {
@@ -1351,4 +1546,6 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
         wrong.len(),
         wrong.join("\n")
     );
+    // A loader that leaves every join open, or refuses every case, holds no case of the run to the reference.
+    assert!(loaded * 100 >= CASES * 40 && refused * 100 >= CASES * 20 && open * 10 <= CASES);
 }
