@@ -185,13 +185,6 @@ impl Provider for Planted {
             Defect::DirectoryMaps if asked.directory.is_some() => {
                 sent.request.existing_project = true
             }
-            Defect::RebindKeepsFirst => {
-                if let Some(first) = self.first_bind.get(gateway) {
-                    sent.request.workspace.clone_from(&first.workspace);
-                    sent.request.directory.clone_from(&first.directory);
-                    sent.request.existing_project = first.existing_project;
-                }
-            }
             Defect::RefusedBindBinds if self.refused.contains(gateway) => {
                 let body = BindBody::Refused {
                     refusal: Refusal::AlreadyBound,
@@ -205,6 +198,17 @@ impl Provider for Planted {
             _ => {}
         }
         let mut answer = self.inner.bind(gateway, &sent)?;
+        if self.defect == Defect::RebindKeepsFirst
+            && matches!(answer.body, BindBody::Bound { .. })
+            && let Some(first) = self.first_bind.get(gateway)
+        {
+            let mut again = sent.clone();
+            again.request.workspace.clone_from(&first.workspace);
+            again.request.directory.clone_from(&first.directory);
+            again.request.existing_project = first.existing_project;
+            self.inner.close(gateway)?;
+            answer = self.inner.bind(gateway, &again)?;
+        }
         match &mut answer.body {
             BindBody::Bound { handle, scope, .. } => {
                 self.handles.insert(handle.clone(), gateway.to_owned());
@@ -641,7 +645,8 @@ const STATES: [State; 17] = [
             && answer["bound"].is_object()
     }),
     ("a narrow Bind bound", |(step, answer), _| {
-        matches!(step, Step::Bind(bind) if bind.sources != ["memory"] || bind.operations.len() < 2)
+        matches!(step, Step::Bind(bind) if !bind.sources.iter().any(|source| source == "memory")
+            || bind.operations.len() < 2)
             && answer["bound"].is_object()
     }),
     ("a Read of an unwritten key missing", |(step, answer), _| {
