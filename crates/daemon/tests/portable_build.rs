@@ -235,11 +235,13 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
 /// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2. An answer that holds a word the client does not
-/// know prints no line and is named on standard error: a Bind refused with such a word exits with 1, and a Read's
-/// content under such a scope ends the round trip at 0. A standard output that takes no write exits with 1, and a
-/// workspace outside UTF-8 with 2 and no line. The constant the client waits by for a Bind's answer is past the
-/// contract's bound.
+/// answers with no content exit with 1, and a usage error with 2. An answer that holds a refusal, gap or scope word
+/// the client does not know is one it cannot encode: it prints no line for it and says so on standard error in one
+/// fixed sentence, which does not hold the word. A Bind refused with such a word exits with 1, and a Read's
+/// content under such a scope ends the round trip at 0. A standard output that takes no write, the first or a later
+/// one, exits with 1 and ends the round trip, and a
+/// workspace or a query outside UTF-8 with 2 and no line. The constant the client waits by for a Bind's answer is
+/// past the contract's bound.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
     let client = reference_client();
@@ -346,8 +348,9 @@ read -r l"#
         4,
         "{output:?}"
     );
-    // A Read whose content holds a scope word of a later build is content all the same: the client names the word
-    // it cannot encode on standard error in place of the Read's line and ends the round trip at 0.
+    // A Read whose content holds a scope word of a later build is content all the same: the client says on standard
+    // error, in its fixed sentence, that it cannot encode the answer, in place of the Read's line, and ends the
+    // round trip at 0.
     let later = format!(
         r#"{bound}
 read -r l; echo '{{"request_id":"c3","outcome":"content","revision":5,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"a_scope_of_a_later_build"}}}}'
@@ -881,7 +884,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), refuses the Bind of the
-/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or never reads (`deaf`); or
+/// first gateway it starts `daemon_unreachable` and binds in every later one (`again`), or reads nothing for 30 s,
+/// then reads one line and ends with status 0 with no answer (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
@@ -1375,7 +1379,8 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
 
-    // A gateway that never reads its input, sent a line past the pipe's buffer, fails the Find in time too.
+    // A gateway that reads nothing of its input for 30 s, sent a line past the pipe's buffer, fails the Find in time
+    // too.
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "deaf")]);
     provider.open(None).expect("the launcher starts");

@@ -688,7 +688,7 @@ mod tests {
     }
 
     /// A source that serves its chunks one at a time, sets the latch while it serves its second chunk, and counts the
-    /// reads that start once the latch is set. The two discard tests make the second chunk a part of the long first
+    /// reads that start once the latch is set. The discard tests make the second chunk a part of the long first
     /// line or its end.
     struct LatchOnLineEnd {
         chunks: std::collections::VecDeque<Vec<u8>>,
