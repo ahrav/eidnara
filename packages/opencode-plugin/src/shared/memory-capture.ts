@@ -62,9 +62,9 @@ export function piTypedRecordData(entry: string, text: string | null): PiTypedRe
 
 /** A Pi record's user entry and its typed text, `undefined` for an entry that is no record. */
 export function piTypedRecord(value: unknown): { entry: string; text: string | null } | undefined {
-    const entry = record(value);
-    if (entry?.type !== "custom" || entry.customType !== TYPED_RECORD) return undefined;
-    const data = record(entry.data);
+    const custom = record(value);
+    if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
+    const data = record(custom.data);
     return typeof data?.entry === "string"
         ? { entry: data.entry, text: typedText(data.text) }
         : undefined;
@@ -82,19 +82,17 @@ function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> 
 
 /**
  * What a Pi user entry offers as what the user typed, the one rule of the checkpoint and of the
- * transform's row: the text `typed` paired with the entry in this process, else the text of the
- * latest record `recorded` gives for it, else `stored`; `null` offers nothing.
+ * transform's row: the text `paired` with the entry in this process, else the text of the latest
+ * record that names it, `recorded`, else `stored`. For `paired` and `recorded` a string offers,
+ * `null` offers nothing and `undefined` is none; the result `null` offers nothing.
  */
 export function piUserOffer(
-    entryId: string,
     stored: string,
-    typed: ((entryId: string) => string | null | undefined) | undefined,
-    recorded: (entryId: string) => string | null | undefined,
+    paired: string | null | undefined,
+    recorded: string | null | undefined,
 ): string | null {
-    const paired = typed?.(entryId);
     if (paired !== undefined) return paired;
-    const text = recorded(entryId);
-    return text === undefined ? stored : text;
+    return recorded === undefined ? stored : recorded;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -197,7 +195,7 @@ export function* piCaptureMessages(
         const stored = piMessageText(message);
         const text =
             message.role === "user"
-                ? piUserOffer(entry.id, stored, options.typed, (id) => records.get(id))
+                ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id))
                 : stored;
         if (text?.trim()) yield { id: entry.id, role: message.role, text };
     }

@@ -4248,6 +4248,8 @@ async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() 
         !block.contains(&stated(body)),
         "the body's sentence is delivered under no user's line: {block}"
     );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.

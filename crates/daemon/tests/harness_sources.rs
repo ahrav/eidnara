@@ -1211,14 +1211,15 @@ fn pi_reads_only_false_beside_a_user_message_as_the_record() {
     );
     let bare = pi_units(&pi_session(), &pi_user("pi-u1", "hello", 100)).unwrap();
     let marked = with(pi_user("pi-u1", "hello", 100), json!(false)).unwrap();
-    assert_eq!(
-        (marked.len(), marked[0].not_typed, bare[0].not_typed),
-        (1, true, false)
-    );
-    assert_eq!(
-        (identity_of(&marked[0]), &marked[0].role, &marked[0].text),
-        (identity_of(&bare[0]), &bare[0].role, &bare[0].text)
-    );
+    let expected: Vec<SourceUnit> = bare
+        .iter()
+        .map(|unit| SourceUnit {
+            not_typed: true,
+            ..unit.clone()
+        })
+        .collect();
+    assert_eq!((bare.len(), bare[0].not_typed), (1, false));
+    assert_eq!(marked, expected, "the record changes no other field");
 }
 
 #[test]

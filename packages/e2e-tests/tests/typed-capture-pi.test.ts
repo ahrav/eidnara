@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { waitFor } from "../src/harness-primitives";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
@@ -164,28 +165,30 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         // The transform's row of the expanded entry carried the plugin's record, so source
         // capture admits the stored body as text nobody vouches for, not as the user's words.
         const expandedId = String(expanded?.id);
-        let classes: (string | null)[] = [];
+        // A probe that fails is tried again, and its last error joins the diagnostics.
         let lastError = "none";
-        const captured = Date.now() + 120_000;
-        while (classes.length === 0 && Date.now() < captured) {
-            try {
-                await stack?.settledSourceCapture(10_000);
-                classes = ((await stack?.liveSourceDescriptors()) ?? [])
-                    .filter(
-                        (descriptor) =>
-                            descriptor.class === "messages" &&
-                            descriptor.identity.message_id === expandedId,
-                    )
-                    .map((descriptor) => descriptor.sourceClass);
-            } catch (error) {
-                lastError = String(error);
-            }
-            if (classes.length === 0) await Bun.sleep(250);
-        }
-        expect(
-            classes.length,
-            `the body's units were retained (last error: ${lastError})`,
-        ).toBeGreaterThan(0);
+        const classes = await waitFor(
+            "the expanded entry's units retained by source capture",
+            async () => {
+                lastError = "none";
+                try {
+                    await stack?.settledSourceCapture(10_000);
+                    const found = ((await stack?.liveSourceDescriptors()) ?? [])
+                        .filter(
+                            (descriptor) =>
+                                descriptor.class === "messages" &&
+                                descriptor.identity.message_id === expandedId,
+                        )
+                        .map((descriptor) => descriptor.sourceClass);
+                    return found.length > 0 ? found : undefined;
+                } catch (error) {
+                    lastError = String(error);
+                    return undefined;
+                }
+            },
+            120_000,
+            () => `last probe error: ${lastError}`,
+        );
         expect(classes).toEqual(classes.map(() => "untrusted_repo_text"));
     }, 300_000);
 });

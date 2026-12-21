@@ -1397,12 +1397,14 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         const manager = SessionManager.inMemory("/project");
         const expanded = manager.appendMessage(user(BODY));
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, "/release v2"));
-        manager.appendMessage(assistant("drafted"));
+        const drafted = manager.appendMessage(assistant("drafted"));
+        // A record that names an assistant entry, as another extension could write, marks nothing.
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(drafted, "not typed"));
         const extension = manager.appendMessage(user("an extension's message"));
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(extension, null));
         manager.appendMessage(assistant("noted"));
         const typed = manager.appendMessage(user("please update the changelog"));
-        return { manager, expanded, extension, typed };
+        return { manager, expanded, drafted, extension, typed };
     }
     type Typed = (entryId: string) => string | null | undefined;
     async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
@@ -1439,15 +1441,17 @@ describe("Pi user rows carry the plugin's record that the user did not type them
     }
 
     it("marks the rows of an expanded entry and an extension's entry from the records a new adapter reads on the branch", async () => {
-        const { manager, expanded, extension, typed } = session();
+        const { manager, expanded, drafted, extension, typed } = session();
         const { rows, wire } = await sent(manager);
         const byId = new Map(rows.map((row) => [row.id, row]));
-        expect([expanded, extension, typed].map((id) => byId.get(id)?.userTyped)).toEqual([
+        expect([expanded, extension, typed, drafted].map((id) => byId.get(id)?.userTyped)).toEqual([
             false,
             false,
             undefined,
+            undefined,
         ]);
         expect("userTyped" in (byId.get(typed) as PiRow)).toBe(false);
+        expect("userTyped" in (byId.get(drafted) as PiRow)).toBe(false);
         for (const id of [expanded, extension, typed]) {
             const stored = (manager.getEntry(id) as unknown as { message: Json }).message;
             expect(byId.get(id)?.message).toEqual(stored);

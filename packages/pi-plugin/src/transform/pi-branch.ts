@@ -128,7 +128,7 @@ export class PiBranchIndex {
      * The typed text of the latest record on the branch naming user entry `id`, as the checkpoint
      * reads the records among its entries: a string, `null` for no text, `undefined` for no record.
      */
-    typedRecord(id: string): string | null | undefined {
+    recordedText(id: string): string | null | undefined {
         return this.typed.latest(id);
     }
 

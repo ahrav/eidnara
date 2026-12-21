@@ -1413,6 +1413,10 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
         );
         assert_eq!(admitted(&project, &handler), [class.as_str()]);
         assert_eq!(report(&handler)["adapter_refused"], 0);
+        // The member is no part of the unit's digest or memo key: the unit is skipped or replays, and no identity conflicts.
+        let count = |name: &str| report(&handler)[name].as_u64().unwrap();
+        assert_eq!(count("units_identity_conflict"), 0);
+        assert!(count("units_memo_skipped") + count("units_replayed") >= 1);
         if first.is_none() {
             for member in [json!(true), json!("/release v2"), Value::Null] {
                 pass(&handler, pi_request(&rows(Some(member)), "base-3")).await;

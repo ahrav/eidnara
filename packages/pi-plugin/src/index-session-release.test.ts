@@ -1470,6 +1470,50 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("marks the transform's row of a paired entry whose record is not yet written", async () => {
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        call.mockImplementation(async (input) => {
+            const body = JSON.parse(JSON.stringify(input.body ?? {}));
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method === "transform") {
+                rows.push(...body.native_messages);
+                throw new Error("no reply");
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const pi = registrations.pi as unknown as Record<string, unknown>;
+            // The record stays unwritten, so only the pairing this process holds can mark the row.
+            pi.appendEntry = () => {
+                throw new Error("EIO");
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v1", source: "interactive" },
+                ctx,
+            );
+            const expanded = userEntry("expanded", "The template's body.");
+            branch.push(expanded);
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [structuredClone(expanded.message)] },
+                ctx,
+            );
+            expect(branch.some((entry) => (entry as { type: string }).type === "custom")).toBe(
+                false,
+            );
+            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
+                { id: "expanded", userTyped: false },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("keeps the records after a failed write in order, tried once a pairing, until one is written", async () => {
         const { call } = captureCalls();
         try {

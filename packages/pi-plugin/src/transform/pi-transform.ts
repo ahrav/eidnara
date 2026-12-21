@@ -247,7 +247,11 @@ export interface PiTransformOptions {
     moduleClient: RustModeModuleClient;
     branchOf: (sessionId: string) => PiBranchIndex;
     captureAdmission?: TransformCaptureAdmission;
-    /** The texts this process paired with a session's user entries, as the checkpoint reads them. */
+    /**
+     * The texts this process paired with a session's user entries, as the checkpoint reads them.
+     * Without it a row reads the branch's records alone, so a pairing that outranks a record, or
+     * a record not yet written, does not reach the row.
+     */
     typedFor?: (sessionId: string) => (entryId: string) => string | null | undefined;
 }
 
@@ -284,7 +288,7 @@ export function createPiTransform(options: PiTransformOptions) {
         // A user row's member reads the entry as the checkpoint does, the records from the index.
         const typed = options.typedFor?.(inputs.sessionId);
         const userOffer = (entryId: string, stored: string) =>
-            piUserOffer(entryId, stored, typed, (id) => branch.typedRecord(id));
+            piUserOffer(stored, typed?.(entryId), branch.recordedText(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
