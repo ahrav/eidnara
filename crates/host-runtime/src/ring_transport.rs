@@ -855,9 +855,9 @@ async fn run_endpoint(
             );
             return;
         }
-        // The one place this loop retires under the stall rule, behind the pump above: the park's
-        // stall wake returns here, and sustained inbound traffic, which keeps the loop from the
-        // park, is read here on each pass.
+        // Where this loop reads the stall rule, behind the pump above: the park's stall wake
+        // returns here, and sustained inbound traffic, which keeps the loop from the park, is read
+        // here on each pass. The ingress-budget wait reads it in place and hands its close back.
         if held
             .as_ref()
             .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
@@ -1128,8 +1128,9 @@ async fn receive_one(
 }
 
 /// Receives one peer frame. Its wait for the ingress budget retires the generation under the stall
-/// rule `held`, as the endpoint's own park does. The wait for the receiver does not: the endpoint
-/// publishes nothing while it waits there, so frames it holds then are no peer's stall.
+/// rule `held`, read behind a pump as the endpoint's loop reads it. The wait for the receiver does
+/// not: the endpoint publishes nothing while it waits there, so frames it holds then are no
+/// peer's stall.
 #[allow(clippy::too_many_arguments)]
 async fn receive_one_held(
     rings: &DuplexRing,
@@ -3231,6 +3232,98 @@ mod tests {
             "the peer's return published the blocked ticket during the budget wait"
         );
         assert!(!publisher.has_pending());
+        drop(held);
+    }
+
+    /// A stall wake reads the rule behind a pump. The peer returns a block once its frame is past
+    /// the bound, the test drains the return's doorbell before the endpoint's reactor sees it, as
+    /// where a return's bit is published and its doorbell not yet rung, and another connection's
+    /// wait then begins: the wake publishes the frame into the returned room and retires nothing.
+    /// A wake that retired on the frame's age as read before the wait closes this peer and fails
+    /// here.
+    #[tokio::test]
+    async fn a_stall_wake_publishes_into_returned_room_before_it_reads_the_rule() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let mut held = exhaust_smallest_class(&rings.first, &consumer);
+        let egress = ByteBudget::new(2);
+        let mut publisher = Publisher::new(
+            &rings.first,
+            8,
+            Duration::from_secs(30),
+            PublishObservers::default(),
+        );
+        let mut blocked = frame(FrameType::StreamData, 7, 1, b"blocked");
+        blocked.charge = egress.try_charge(2).expect("the budget's bytes");
+        publisher.push(blocked);
+        publisher.pump(&rings.first).expect("blocked pump");
+        let bound = Duration::from_millis(100);
+        let mut watch = Some(StallWatch {
+            begun: egress.wait_begun(),
+            writer: 0,
+            egress: egress.clone(),
+            bound,
+        });
+        // The peer commits a request whose one byte the ingress budget cannot grant.
+        let header = EnvelopeHeader {
+            len: 1,
+            ty: FrameType::Request,
+            flags: Flags::new(false, Priority::Interactive, false),
+            channel: 7,
+            epoch: 1,
+            corr: 1,
+        };
+        let mut reservation = rings.second.try_reserve(1, header.encode()).unwrap();
+        reservation.write(&[7]).unwrap();
+        reservation.commit(1).unwrap();
+        let (_sender, mut queue) =
+            frame_sender(1, CancellationToken::new(), Duration::from_secs(1));
+        let (inbound, _received) = mpsc::channel(1);
+        let ingress = ByteBudget::new(1);
+        let _held_byte = ingress.try_charge(1).expect("hold the only byte");
+        let capacity = capacity_fd(&rings);
+        let (root, read_cancel) = (CancellationToken::new(), CancellationToken::new());
+        let (result, waiter) = {
+            let receive = receive_one_held(
+                &rings,
+                &mut queue,
+                &mut publisher,
+                &capacity,
+                &inbound,
+                &ingress,
+                Duration::from_millis(800),
+                &mut watch,
+                &root,
+                &read_cancel,
+            );
+            tokio::pin!(receive);
+            assert!(
+                tokio::time::timeout(bound * 2, &mut receive).await.is_err(),
+                "with nobody waiting the frame stands past the bound"
+            );
+            let returned = held.pop().unwrap();
+            std::thread::spawn(move || drop(returned)).join().unwrap();
+            // No await stands between the return and this drain, so the reactor reads no doorbell.
+            rings
+                .first
+                .complete_capacity_wait()
+                .expect("the return's doorbell drains");
+            let waiter = tokio::spawn({
+                let egress = egress.clone();
+                async move { egress.charge_for(1, u64::MAX).await }
+            });
+            (receive.await, waiter)
+        };
+        assert!(
+            matches!(result, Err(ReadClose::Overloaded)),
+            "the wake retires nothing, and the wait ends at the ingress deadline: {result:?}"
+        );
+        assert!(!publisher.has_pending(), "the wake published the frame");
+        let granted = tokio::time::timeout(Duration::from_secs(2), waiter).await;
+        assert!(
+            matches!(granted, Ok(Ok(Some(_)))),
+            "the published frame's bytes reach the waiter"
+        );
         drop(held);
     }
 
