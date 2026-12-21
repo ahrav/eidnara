@@ -871,18 +871,17 @@ fn copy_of_s(fixture: &Fixture, object_id: &str) {
 fn a_head_whose_id_the_redactor_flags_is_disputed() {
     let fixture = Fixture::new();
     fixture.insert("s", 1, &fixture.scope_a);
-    let flagged = FLAGGED;
-    copy_of_s(&fixture, flagged);
+    copy_of_s(&fixture, FLAGGED);
     let disputed = ChainEntry::Resolved {
-        first_id: flagged.to_string(),
-        head_id: flagged.to_string(),
-        head_first_id: flagged.to_string(),
+        first_id: FLAGGED.to_string(),
+        head_id: FLAGGED.to_string(),
+        head_first_id: FLAGGED.to_string(),
         head_revision: 1,
         head_live: true,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
-        fixture.lookup(&["s", flagged], 4, PLENTY),
+        fixture.lookup(&["s", FLAGGED], 4, PLENTY),
         [resolved("s", "s", "s", 1), disputed.clone()]
     );
     let bounds = |reply_bytes| Bounds {
@@ -891,11 +890,11 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         reply_bytes,
     };
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len())),
         [disputed]
     );
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len() - 1)),
         [ChainEntry::Unresolved]
     );
 }
