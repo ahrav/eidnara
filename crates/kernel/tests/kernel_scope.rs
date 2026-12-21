@@ -1080,6 +1080,20 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         domain_read(newest, "elsewhere", "solo"),
         ["e-branch-1", "e-none-1", "e-none-2", "e-solo-1"]
     );
+    // More scopes can match `one` than a read lists, its four and 509 more: a chunk of the nine stored rows that
+    // name one is read by their commits as before, each chunk of the read, and not by the walk, which would
+    // serve the rows of no scope and fail on `d-none-2`.
+    Connection::open(directory.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF;
+             WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<509)
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT 'more-'||n,0,'project','exact','one' FROM numbered",
+        )
+        .unwrap();
+    assert_eq!(ids(&read(tip, "one", 9)), by_commits);
+    assert_eq!(read_within(tip, "one", 9, 1).1, 4);
 }
 
 /// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set

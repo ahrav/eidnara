@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "02f0a95d0c9a256f6a1519dac767aeeb5ff451123541cd95af1701ceb633e029";
+    "60941ba583aba1fac941a3f2ad7f9a02b47a518a4e69bdaa504c0cbcc079d7a4";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -3308,14 +3308,15 @@ impl KernelStore {
                 // the term as one list; a continuation of a walk needs none.
                 let scopes = match (scope, scope_commits) {
                     (Some(term), None | Some(true)) => {
-                        Some(matching_scopes(tx, term).map_err(map_sqlite)?)
+                        matching_scopes(tx, term).map_err(map_sqlite)?
                     }
                     _ => None,
                 };
-                let scope = match (&scopes, scope_commits) {
-                    (Some(scopes), Some(true)) => ChunkScope::Commits(scopes),
-                    (Some(scopes), None) if scope_rows_are_few(tx, scopes, min_rows)? => {
-                        ChunkScope::Commits(scopes)
+                let scopes = scopes.as_ref();
+                let scope = match (scope, scope_commits) {
+                    (Some(term), Some(true)) => ChunkScope::Commits(term, scopes),
+                    (Some(term), None) if scope_rows_are_few(tx, term, scopes, min_rows)? => {
+                        ChunkScope::Commits(term, scopes)
                     }
                     _ => ChunkScope::Walk(scope),
                 };
@@ -3328,7 +3329,7 @@ impl KernelStore {
                     payload_budget,
                     scope,
                 )?;
-                Ok((matches!(scope, ChunkScope::Commits(_)), chunk))
+                Ok((matches!(scope, ChunkScope::Commits(..)), chunk))
             })?;
         Ok(VisibleChunk {
             known_as_of: requested,
@@ -3723,9 +3724,9 @@ fn visible_row(
 enum ChunkScope<'a> {
     /// Every commit, newest first. With a term, rows whose scope cannot match it are left out.
     Walk(Option<ScopeTermFilter<'a>>),
-    /// The commits that created a decision or an observation of one of the listed scopes, a JSON array of the
-    /// ids of the scopes that can match the read's term.
-    Commits(&'a MatchingScopes),
+    /// The commits that created a decision or an observation of a scope that can match the term: one of the
+    /// listed scopes, a JSON array of their ids, or with no list one the statement finds by the term.
+    Commits(ScopeTermFilter<'a>, Option<&'a MatchingScopes>),
 }
 
 /// The visible rows of `surface` that follow `after` in serving order in the commits `scope` visits, as its form
@@ -3746,7 +3747,7 @@ fn served_chunk(
     let newest = after.map_or(requested, |after| after.created_commit_seq);
     let (selection, term) = match scope {
         ChunkScope::Walk(term) => (ServedSelection::Page(newest), term),
-        ChunkScope::Commits(scopes) => (ServedSelection::ScopedPage(newest, scopes), None),
+        ChunkScope::Commits(term, list) => (ServedSelection::ScopedPage(newest, list), Some(term)),
     };
     // Drafts are finished in batches so that one approval lookup covers every commit of a batch. Returns the
     // payload bytes of the rows the batch adds.
@@ -3891,8 +3892,8 @@ pub(crate) enum ServedSelection<'a> {
     /// alone. The statement seeks those commits in the registry's commit index, so its cost follows the rows of
     /// those commits and not the decisions and observations of other scopes in other commits. A read lists the
     /// scopes that can match its term with [`matching_scopes`]; a scope whose term the prefilter keeps unjudged,
-    /// such as a range, is among them.
-    ScopedPage(i64, &'a MatchingScopes),
+    /// such as a range, is among them. With no list the statement finds those scopes by the bound scope term.
+    ScopedPage(i64, Option<&'a MatchingScopes>),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
     /// The decision objects of one domain, bound as `:domain_id`.
@@ -4176,8 +4177,7 @@ fn matching_scopes_sql() -> String {
 /// SQLite wrote. The ids are not decoded here, so a stored id that is no UTF-8 reaches the statements as it is
 /// stored. A read decodes the id of a scope where its statement returns a row of that scope that some outcome
 /// of the approval check could make visible on the read's surface, whether or not the row is served in the end.
-/// The list is one SQLite value: scopes whose ids together pass SQLite's length limit for a value fail the page
-/// read that lists them; a domain read lists at most [`MOST_KEPT_SCOPES`].
+/// The list is one SQLite value; [`matching_scopes`] and [`kept_scopes`] say what a read does where none holds them.
 #[derive(Debug)]
 pub(crate) struct MatchingScopes(Vec<u8>);
 
@@ -4191,18 +4191,29 @@ impl rusqlite::ToSql for MatchingScopes {
 
 /// The scopes that can match `scope`, as one list. A read by a scope's commits lists them once and binds the
 /// list as `:matching_scopes` to each statement that counts their rows or reads by their commits, so those
-/// statements scan no scope term. A walk keeps its own scan of the scope terms.
+/// statements scan no scope term. `None` leaves them the scan of the scope terms that a walk keeps: where more
+/// than [`MOST_KEPT_SCOPES`] scopes can match, which the listing finds at one more, where it stops, and where
+/// the list passes SQLite's length limit for a value.
 fn matching_scopes(
     tx: &Transaction<'_>,
     scope: ScopeTermFilter<'_>,
-) -> rusqlite::Result<MatchingScopes> {
+) -> rusqlite::Result<Option<MatchingScopes>> {
     static MATCHING_SQL: LazyLock<String> = LazyLock::new(|| {
         format!(
-            "SELECT json_group_array(scope_id),0 FROM ({})",
-            matching_scopes_sql()
+            "SELECT json_group_array(scope_id),COUNT(*) FROM ({} LIMIT {})",
+            matching_scopes_sql(),
+            MOST_KEPT_SCOPES + 1
         )
     });
-    listed_scopes(tx, &MATCHING_SQL, scope).map(|(scopes, _)| scopes)
+    match listed_scopes(tx, &MATCHING_SQL, scope) {
+        Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
+        Err(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The most scopes a domain read lists. A store that holds more scopes whose decisions the scope prefilter can
@@ -4323,19 +4334,27 @@ const STORE_ROWS_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM object_registry
 /// registered (decisions, observations, scopes, domains and the rest), at the snapshot or after it.
 fn scope_rows_are_few(
     tx: &Transaction<'_>,
-    scopes: &MatchingScopes,
+    term: ScopeTermFilter<'_>,
+    scopes: Option<&MatchingScopes>,
     min_rows: usize,
 ) -> Result<bool, KernelError> {
     let min_rows = i64::try_from(min_rows).unwrap_or(i64::MAX);
     let limit = min_rows.saturating_add(1);
+    // With no list the counts find the scopes by the term, in the list's place.
+    let dimension = term.dimension.as_str();
+    let by_term =
+        rusqlite::named_params! { ":scope_dimension": dimension, ":scope_value": term.value };
+    let listed = rusqlite::named_params! { ":matching_scopes": scopes };
+    let scopes_sql = scopes.map_or_else(matching_scopes_sql, |_| BOUND_SCOPES_SQL.into());
     let named: i64 = tx
         .query_row_cached(
             &format!(
                 "SELECT {} + {}",
                 scope_rows_sql("decisions", limit),
                 scope_rows_sql("observations", limit)
-            ),
-            rusqlite::named_params! { ":matching_scopes": scopes },
+            )
+            .replace(BOUND_SCOPES_SQL, &scopes_sql),
+            if scopes.is_some() { listed } else { by_term },
             |row| row.get(0),
         )
         .map_err(map_sqlite)?;
@@ -4468,7 +4487,10 @@ fn served_query<T>(
         LazyLock::new(|| served_classes_sql(ServedSelection::Page(0)));
     static NO_SCOPES: MatchingScopes = MatchingScopes(Vec::new());
     static SCOPED_PAGE_SQL: LazyLock<String> =
-        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedPage(0, &NO_SCOPES)));
+        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedPage(0, Some(&NO_SCOPES))));
+    // The scoped page with the scopes the bound term can match in the list's place, as a walk finds them.
+    static TERM_PAGE_SQL: LazyLock<String> =
+        LazyLock::new(|| SCOPED_PAGE_SQL.replace(BOUND_SCOPES_SQL, &matching_scopes_sql()));
     static DOMAIN_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::DomainDecisions("")));
     static SCOPED_DOMAIN_SQL: LazyLock<String> = LazyLock::new(|| {
@@ -4478,7 +4500,8 @@ fn served_query<T>(
         ServedSelection::Named(_) => NAMED_SQL.as_str(),
         ServedSelection::All => ALL_SQL.as_str(),
         ServedSelection::Page(_) => PAGE_SQL.as_str(),
-        ServedSelection::ScopedPage(..) => SCOPED_PAGE_SQL.as_str(),
+        ServedSelection::ScopedPage(_, Some(_)) => SCOPED_PAGE_SQL.as_str(),
+        ServedSelection::ScopedPage(_, None) => TERM_PAGE_SQL.as_str(),
         ServedSelection::DomainDecisions(_) => DOMAIN_SQL.as_str(),
         ServedSelection::ScopedDomainDecisions(..) => SCOPED_DOMAIN_SQL.as_str(),
     };
@@ -4517,13 +4540,14 @@ fn served_query<T>(
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
-        ServedSelection::Page(created_at_or_before) => &[
+        ServedSelection::Page(created_at_or_before)
+        | ServedSelection::ScopedPage(created_at_or_before, None) => &[
             (":governing_as_of", &requested),
             (":created_at_or_before", created_at_or_before),
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
-        ServedSelection::ScopedPage(created_at_or_before, scopes) => &[
+        ServedSelection::ScopedPage(created_at_or_before, Some(scopes)) => &[
             (":governing_as_of", &requested),
             (":created_at_or_before", created_at_or_before),
             (":matching_scopes", *scopes),
@@ -6923,7 +6947,10 @@ mod tests {
         };
         let plan = || {
             plan_of(
-                &served_classes_sql(ServedSelection::ScopedPage(0, &MatchingScopes(Vec::new()))),
+                &served_classes_sql(ServedSelection::ScopedPage(
+                    0,
+                    Some(&MatchingScopes(Vec::new())),
+                )),
                 rusqlite::named_params! {
                     ":governing_as_of": 1_i64,
                     ":created_at_or_before": 1_i64,
@@ -7143,13 +7170,16 @@ mod tests {
         assert_eq!(listed, [11, 12, 13]);
     }
 
-    /// The scopes a domain read lists are bounded and its listing's failures are told apart: 512 scopes the
-    /// prefilter can keep are listed, and one more sends the read through the domain's index, as a stored set
-    /// the listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back
-    /// on every failure would answer it through the index. The listing stops at the scope past the bound: with
-    /// 4,096 such scopes it takes the VM steps it takes with 513, where one with no limit lists them all.
+    /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
+    /// scopes the prefilter can keep, and one more sends it through the domain's index, as a stored set the
+    /// listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back on
+    /// every failure would answer it through the index. A page read lists 512 scopes that can match and none
+    /// past them, and a set it cannot evaluate fails its listing. Where the list passes SQLite's length limit
+    /// for a value, lowered here on the store's readers, the listing answers none as well and the page's chunk
+    /// is read, by the commits, where a read with the list alone failed. Each listing stops at the scope past
+    /// the bound: with 4,096 scopes it takes the VM steps it takes with 513, where one with no limit lists all.
     #[test]
-    fn a_domain_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover() {
+    fn a_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover() {
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         let connection = fixture_rows(
@@ -7162,8 +7192,8 @@ mod tests {
             value: "one",
         };
         let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-        // The number of scopes the listing lists, and the listing's steps in `steps`.
-        let kept = |interrupted: bool| {
+        // The number of scopes the page's listing lists, or the domain's, and the listing's steps in `steps`.
+        let listed = |page: bool, interrupted: bool| {
             let counter = std::sync::Arc::clone(&steps);
             steps.store(0, Ordering::Relaxed);
             let step = move || {
@@ -7173,41 +7203,68 @@ mod tests {
             store
                 .read_snapshot(store.tip().unwrap(), |tx, _| {
                     tx.progress_handler(1, Some(step)).map_err(map_sqlite)?;
-                    let kept = kept_scopes(tx, term);
+                    let listed = match page {
+                        true => matching_scopes(tx, term).map_err(map_sqlite),
+                        false => kept_scopes(tx, term),
+                    };
                     tx.progress_handler(0, None::<fn() -> bool>)
                         .map_err(map_sqlite)?;
                     let ids = |scopes: MatchingScopes| {
                         serde_json::from_slice::<Vec<String>>(&scopes.0).map(|ids| ids.len())
                     };
-                    Ok(kept?.map(ids).transpose().unwrap())
+                    Ok(listed?.map(ids).transpose().unwrap())
                 })
-                .map(|(_, kept)| kept)
+                .map(|(_, listed)| listed)
         };
-        assert_eq!(kept(false), Ok(Some(1)));
-        assert!(kept(true).is_err());
+        assert_eq!(listed(false, false), Ok(Some(1)));
+        assert!(listed(false, true).is_err());
         let run = |sql: &str| connection.execute_batch(sql).unwrap();
         run(
             "UPDATE scope_term SET operator='set',set_values=CAST('not json' AS BLOB)
              WHERE scope_id='set'",
         );
-        assert_eq!(kept(false), Ok(None));
+        assert_eq!(listed(false, false), Ok(None));
+        assert!(listed(true, false).is_err());
         run("UPDATE scope_term SET set_values=NULL WHERE scope_id='set'");
-        let bare = |first: i64, last: i64| {
-            run(&format!(
-                "WITH RECURSIVE numbered(n) AS (SELECT {first} UNION ALL
-                                               SELECT n+1 FROM numbered WHERE n<{last})
-                 INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
-                 SELECT 'bare-'||n,'bare-object-'||n,'memory',1,'normal' FROM numbered"
-            ));
-        };
-        bare(2, MOST_KEPT_SCOPES);
-        assert_eq!(kept(false), Ok(Some(512)));
-        bare(MOST_KEPT_SCOPES + 1, MOST_KEPT_SCOPES + 1);
-        assert_eq!(kept(false), Ok(None));
-        let past_the_bound = steps.load(Ordering::Relaxed);
-        bare(MOST_KEPT_SCOPES + 2, 8 * MOST_KEPT_SCOPES);
-        assert_eq!(kept(false), Ok(None));
-        assert!(steps.load(Ordering::Relaxed) <= past_the_bound + 8);
+        let bare =
+            "INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+                    SELECT 'bare-'||n,'bare-object-'||n,'memory',1,'normal'";
+        let matching = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                        SELECT 'match-'||n,0,'project','exact','one'";
+        for (page, insert) in [(false, bare), (true, matching)] {
+            let rows = |first: i64, last: i64| {
+                run(&format!(
+                    "WITH RECURSIVE numbered(n) AS (SELECT {first} UNION ALL
+                                                   SELECT n+1 FROM numbered WHERE n<{last})
+                     {insert} FROM numbered"
+                ));
+            };
+            rows(2, MOST_KEPT_SCOPES);
+            assert_eq!(listed(page, false), Ok(Some(512)));
+            rows(MOST_KEPT_SCOPES + 1, MOST_KEPT_SCOPES + 1);
+            assert_eq!(listed(page, false), Ok(None));
+            let past_the_bound = steps.load(Ordering::Relaxed);
+            rows(MOST_KEPT_SCOPES + 2, 8 * MOST_KEPT_SCOPES);
+            assert_eq!(listed(page, false), Ok(None));
+            assert!(steps.load(Ordering::Relaxed) <= past_the_bound + 8);
+        }
+        for reader in &store.readers {
+            let reader = reader.lock().unwrap();
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            reader.set_limit(limit, 4096).unwrap();
+        }
+        assert_eq!(listed(true, false), Ok(None));
+        let chunk = store.visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            0,
+            None,
+            1,
+            0,
+            Some(term),
+            None,
+            None,
+        );
+        assert_eq!(chunk.map(|chunk| chunk.scope_commits), Ok(true));
     }
 
     /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half
@@ -7487,11 +7544,8 @@ mod tests {
         };
         // The rule as a chunk runs it: the scopes that can match the term, listed once, and the count over them.
         let few = |tx: &Transaction<'_>, term: ScopeTermFilter<'_>, min_rows: usize| {
-            scope_rows_are_few(
-                tx,
-                &matching_scopes(tx, term).map_err(map_sqlite)?,
-                min_rows,
-            )
+            let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
+            scope_rows_are_few(tx, term, scopes.as_ref(), min_rows)
         };
         let rule = |tx: &Transaction<'_>| {
             if by_commits {
@@ -7510,7 +7564,7 @@ mod tests {
                 usize::MAX,
                 u64::MAX,
                 if by_commits {
-                    ChunkScope::Commits(&scopes)
+                    ChunkScope::Commits(term, scopes.as_ref())
                 } else {
                     ChunkScope::Walk(Some(term))
                 },
