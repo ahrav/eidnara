@@ -148,7 +148,8 @@ into a failure of the qualification file.
 
 Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`. The
 payload suites (`payload-fused-search`, `payload-gateway-memory`) are the exception: they skip
-only while `EIDNARA_E2E_PAYLOAD_DIR` is unset, and once it is set a missing payload, OpenCode or
+only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an empty value names no payload and skips
+them as an unset one does), and once it names a directory a missing payload, OpenCode or
 Pi fails them.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
