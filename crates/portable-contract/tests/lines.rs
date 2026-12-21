@@ -192,16 +192,31 @@ fn an_escaped_spelling_of_a_member_s_name_is_that_name() {
     // The two spellings are one member, which a line holds once.
     let twice = plain.replace(r#""revision":1"#, r#""revision":1,"k\u0065y":"k""#);
     assert_eq!(decoded::<ReadAnswer>(twice.as_bytes()), None, "{twice}");
-    // A name that an escape makes longer than a defined one, and one as long as a defined one, are no member
-    // the answer reads.
+    // A name that an escape makes longer than a defined one, one as long as a defined one, and the empty name
+    // are no member the answer reads.
     let others = plain.replace(
         r#""revision":1"#,
-        r#""revision":1,"key\u0030":2,"k\u0065z":3"#,
+        r#""revision":1,"key\u0030":2,"k\u0065z":3,"":4"#,
     );
     assert_eq!(
         decoded::<ReadAnswer>(others.as_bytes()),
         changed,
         "{others}"
+    );
+}
+
+#[test]
+fn an_escaped_spelling_of_a_report_s_outcome_is_that_outcome() {
+    // A decoder that compares the outcome's bytes on the line reads the escaped spelling as a word it does not
+    // know, and so reads a complete report as unavailable.
+    let plain = r#"{"request_id":"r-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}"#;
+    let complete = decoded::<FindAnswer>(plain.as_bytes());
+    assert!(complete.is_some());
+    let spelled = plain.replace(r#""complete""#, r#""comp\u006cete""#);
+    assert_eq!(
+        decoded::<FindAnswer>(spelled.as_bytes()),
+        complete,
+        "{spelled}"
     );
 }
 
