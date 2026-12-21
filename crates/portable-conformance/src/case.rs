@@ -601,8 +601,22 @@ impl Declared {
             let allowed = |m: &Member<ReadCall>| m.allows(&m.call.source, operation);
             let served =
                 |m: &Member<ReadCall>| allowed(m) && self.serves(&m.call.source, operation);
-            let memory =
-                |lost: bool| members().any(|m| m.lost == lost && m.call.source == MEMORY_SOURCE);
+            // Ahead of the loss a Read of `memory` answers `unavailable` past the bound on corrections alone: for the
+            // key of a memory its binding reaches that was corrected when the Read ran.
+            let past = |m: &Member<ReadCall>| {
+                let (KeyRef::First(of) | KeyRef::Latest(of) | KeyRef::Ahead(of)) = &m.call.key
+                else {
+                    return false;
+                };
+                let moved = |then: &Declared| {
+                    then.corrections(of) > 0 && then.reaches(m.grant.as_ref(), of).is_ok()
+                };
+                m.then.as_ref().is_some_and(moved)
+            };
+            let memory = |lost: bool| {
+                let held = |m: &Member<ReadCall>| m.lost == lost && m.call.source == MEMORY_SOURCE;
+                members().any(|m| held(m) && (lost || !past(m)))
+            };
             if !members().all(|member| member.call.reply() == Some(false)) {
                 continue;
             } else if class.expect.outcome == Some(ReadWord::Denied) || !members().all(allowed) {

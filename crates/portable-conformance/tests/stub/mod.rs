@@ -94,6 +94,8 @@ pub enum Fault {
     ServesClosed,
     /// No fault: a handle, each key and the served versions of a refusal at the most the contract allows.
     AtBounds,
+    /// No fault: a bound of no correction, so the key of a corrected memory of the binding reads `unavailable`.
+    FollowsNoCorrection,
     EmptyKey,
     EmptyHandle,
     LongHandle,
@@ -603,6 +605,16 @@ impl Provider for Stub {
                 if self.is(Fault::UnavailableForeign)
                     && (self.rows.iter()).any(|row| {
                         row.key == request.key && row.live && row.scope != binding.scope
+                    }) =>
+            {
+                ReadOutcome::Unavailable
+            }
+            Some(binding)
+                if self.is(Fault::FollowsNoCorrection)
+                    && (self.rows.iter()).any(|row| {
+                        row.key == request.key
+                            && row.scope == binding.scope
+                            && row.revision != row.put_revision
                     }) =>
             {
                 ReadOutcome::Unavailable

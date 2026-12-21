@@ -1724,3 +1724,21 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
     );
     assert_eq!(alone(&mut wrong_text, &latest("derived")), CaseResult::Pass);
 }
+
+#[test]
+fn reads_of_a_corrected_memory_across_the_loss_pass_on_a_provider_that_follows_no_correction() {
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let read = |rest: &str| read_of("g", "memory", r#"{"first": "m"}"#, rest);
+    let case = with_memory(&format!(
+        r#"{correct}, {BIND}{}, {{"store": "unavailable"}}{}"#,
+        read(r#""name": "x", "expect": {"outcome": "unavailable"}"#),
+        read(r#""expect": {"equal_to": "x"}"#)
+    ));
+    let mut bounded = faulty(Fault::FollowsNoCorrection);
+    assert_eq!(alone(&mut bounded, &case), CaseResult::Pass);
+    let result = alone(&mut Stub::new(memory_only), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("not Unavailable")),
+        "{result:?}"
+    );
+}
