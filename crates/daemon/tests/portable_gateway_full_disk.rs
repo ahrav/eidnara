@@ -66,9 +66,17 @@ struct Daemon {
 
 impl Daemon {
     /// Starts a daemon on the state root under `scratch` and waits until its stores are open, through a client of
-    /// the test's own that is closed again, so the daemon's connections are all free for gateways.
-    async fn start_in(scratch: tempfile::TempDir) -> Self {
+    /// the test's own that is closed again, so the daemon's connections are all free for gateways. The fault holds
+    /// on the state root, or with `temporary` on a directory of its own that the daemon is given as the directory
+    /// of its temporary files (`SQLITE_TMPDIR`) and on nothing else.
+    async fn start_in(scratch: tempfile::TempDir, temporary: bool, ready: bool) -> Self {
         let root = scratch.path().join("state");
+        let faulted = if temporary {
+            scratch.path().join("temporary")
+        } else {
+            root.clone()
+        };
+        let _ = std::fs::create_dir(&faulted);
         let _ = std::fs::create_dir(&root);
         let _ = std::fs::create_dir(scratch.path().join("home"));
         let _ = std::fs::create_dir(scratch.path().join("config-home"));
@@ -79,26 +87,31 @@ impl Daemon {
             storage_fault_library(scratch.path())
         };
         let path = |name: &str| scratch.path().join(name).to_str().unwrap().to_owned();
-        let fixture = Launch::at(root.clone())
+        let mut launch = Launch::at(root.clone())
             .config_home(&scratch.path().join("config-home"))
             .env("LD_PRELOAD", library.to_str().unwrap())
             .env("EIDNARA_TEST_FAULT_FLAG", &path("fault"))
             .env("EIDNARA_TEST_FAULT_LOG", &path("fault.log"))
-            .env("EIDNARA_TEST_FAULT_ROOT", root.to_str().unwrap())
-            .start();
-        let client = fixture.client().await;
-        let route = fixture
-            .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
-            .await;
-        wait_for_store(&client, route, "readiness").await;
-        client.close().await.expect("the readiness client closes");
+            .env("EIDNARA_TEST_FAULT_ROOT", faulted.to_str().unwrap());
+        if temporary {
+            launch = launch.env("SQLITE_TMPDIR", faulted.to_str().unwrap());
+        }
+        let fixture = launch.start();
+        if ready {
+            let client = fixture.client().await;
+            let route = fixture
+                .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+                .await;
+            wait_for_store(&client, route, "readiness").await;
+            client.close().await.expect("the readiness client closes");
+        }
         // The daemon releases a closed connection a moment after the close returns.
         tokio::time::sleep(Duration::from_secs(1)).await;
         Self { fixture, scratch }
     }
 
     async fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("scratch directory")).await
+        Self::start_in(tempfile::tempdir().expect("scratch directory"), false, true).await
     }
 
     fn config(&self) -> GatewayConfig {
@@ -116,19 +129,36 @@ impl Daemon {
         }
     }
 
-    /// The calls the library refused so far, each as its call and its file's name, with how often it came.
+    /// The calls the library refused so far, each as its call and its file's directory and name, with how often it
+    /// came. A file unlinked while open reads with ` (deleted)` behind its name.
     fn refused(&self) -> BTreeMap<String, usize> {
         let log =
             std::fs::read_to_string(self.scratch.path().join("fault.log")).unwrap_or_default();
         let mut calls = BTreeMap::new();
         for line in log.lines() {
             let (call, path) = line.split_once(' ').unwrap_or((line, ""));
-            let name = Path::new(path).file_name().unwrap_or_default();
-            *calls
-                .entry(format!("{call} {}", name.to_string_lossy()))
-                .or_default() += 1;
+            let path = Path::new(path);
+            let parent = path.parent().and_then(Path::file_name).unwrap_or_default();
+            let name = path.file_name().unwrap_or_default();
+            let file = format!("{}/{}", parent.to_string_lossy(), name.to_string_lossy());
+            *calls.entry(format!("{call} {file}")).or_default() += 1;
         }
         calls
+    }
+
+    /// Ends the daemon, by its own shutdown or with SIGKILL, and answers its scratch directory, which holds the
+    /// state root.
+    fn ended(self, killed: bool) -> tempfile::TempDir {
+        let Self {
+            mut fixture,
+            scratch,
+        } = self;
+        if killed {
+            fixture.kill();
+        } else {
+            fixture.shutdown();
+        }
+        scratch
     }
 
     /// Whether the fixture process still runs.
@@ -375,4 +405,211 @@ async fn reads_hold_while_every_write_under_the_state_root_fails_with_eio() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reads_hold_while_every_sync_under_the_state_root_fails() {
     reads_hold_through("fsync").await;
+}
+
+/// The unmapped workspace `ws-alpha` as the daemon knows it: the root a gateway's Bind of it opens its route at.
+fn alpha_root() -> PathBuf {
+    portable_gateway::unmapped_root("ws-alpha")
+}
+
+/// Commits `count` memories from `first` on, each in a commit of its own, through a route as a plugin opens one
+/// at the workspace's root. Their text holds no term of the tests' Find.
+async fn commit_memories(daemon: &Daemon, first: usize, count: usize) {
+    use daemon::kernel_route_fixtures::{commit_request, route_identity, sha256_hex};
+    let root = alpha_root();
+    let client = daemon.fixture.client().await;
+    let target = host_runtime::RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = client
+        .open_route(target, route_identity(&root, "opencode", "bulk"))
+        .await
+        .expect("route opens");
+    for index in first..first + count {
+        let id = format!("bulk-{index:07}");
+        let operations = vec![json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("dec-{id}"),
+            "object_id": id,
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": format!("bulk {index}"), "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }})];
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let mut request = commit_request(&root, "bulk", &id, operations, vec![]);
+        request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
+        let answer = support::direct_host::request_json(&client, route, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    client.close().await.expect("the client closes");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+}
+
+/// A daemon whose data root is healthy and whose directory of temporary files is full: every write to a file
+/// there fails with `ENOSPC`. The workspace grows by commits of one memory each, in steps; at each step the test
+/// asks a Find without the fault and with it. A Find changes no record, so each must answer the three memories
+/// seeded first, `complete`. `H27_COMMITS` and `H27_STEP` set the commits in all and in each step.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_find_holds_while_the_daemons_temporary_directory_is_full() {
+    let number = |name: &str, default: usize| {
+        std::env::var(name)
+            .ok()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(default)
+    };
+    let (total, step) = (number("H27_COMMITS", 20_000), number("H27_STEP", 10_000));
+    let daemon =
+        Daemon::start_in(tempfile::tempdir().expect("scratch directory"), true, true).await;
+    let mut kept = Vec::new();
+    for name in ["one", "two", "three"] {
+        kept.push(
+            put(&daemon, name, &format!("alpha {name}"))
+                .await
+                .expect("seeded"),
+        );
+    }
+    let (gateway, handle) = bind(&daemon, "ws-alpha").await.expect("bound");
+    let mut faults = Vec::new();
+    let mut committed = 0;
+    loop {
+        let started = Instant::now();
+        let healthy = find(&gateway, &handle).await;
+        let took = started.elapsed();
+        daemon.fault(Some("enospc-all"));
+        let full = find(&gateway, &handle).await;
+        daemon.fault(None);
+        let word = |answer: &Value| {
+            answer["sources"][0]["outcome"]
+                .as_str()
+                .unwrap_or("?")
+                .to_owned()
+        };
+        let count = |answer: &Value| answer["results"].as_array().map_or(0, Vec::len);
+        println!(
+            "{committed} commits: healthy {} with {} results in {took:?}; temporary directory full: {} with {} \
+             results; refused calls so far: {:?}",
+            word(&healthy),
+            count(&healthy),
+            word(&full),
+            count(&full),
+            daemon.refused()
+        );
+        // The fault held through the second Find alone, so a refused call is a write that Find made the daemon make.
+        let refused = daemon.refused();
+        if !refused.is_empty() || (word(&healthy) == "complete" && full != healthy) {
+            faults.push(format!(
+                "at {committed} commits a Find answered {full} where it answered {healthy} before the fault, \
+                 and the daemon's refused writes are {refused:?}"
+            ));
+        }
+        if committed >= total || !faults.is_empty() {
+            break;
+        }
+        let started = Instant::now();
+        commit_memories(&daemon, committed, step).await;
+        committed += step;
+        println!("committed {step} more in {:?}", started.elapsed());
+    }
+    gateway.close().await;
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// A daemon started while its state root is full, over a store that holds three memories and that the daemon
+/// before it closed by its own shutdown, or left behind a SIGKILL. The test asks a new binding for the memories
+/// while the fault holds, again once it is lifted, and again behind a further shutdown and start, and prints the
+/// calls the library refused, which are the writes the start made.
+async fn a_start_on_a_full_root(
+    word: &str,
+    killed: bool,
+) -> (Value, Value, Value, Value, BTreeMap<String, usize>) {
+    let daemon = Daemon::start().await;
+    let mut kept = Vec::new();
+    for name in ["one", "two", "three"] {
+        kept.push(
+            put(&daemon, name, &format!("alpha {name}"))
+                .await
+                .expect("seeded"),
+        );
+    }
+    let before = answers_of_a_new_binding(&daemon, "ws-alpha", &kept).await;
+    let scratch = daemon.ended(killed);
+    std::fs::write(scratch.path().join("fault"), word).expect("the flag is written");
+    let _ = std::fs::remove_file(scratch.path().join("fault.log"));
+    let daemon = Daemon::start_in(scratch, false, false).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let during = answers_of_a_new_binding(&daemon, "ws-alpha", &kept).await;
+    let refused = daemon.refused();
+    daemon.fault(None);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    let lifted = answers_of_a_new_binding(&daemon, "ws-alpha", &kept).await;
+    let daemon = Daemon::start_in(daemon.ended(true), false, true).await;
+    let restarted = answers_of_a_new_binding(&daemon, "ws-alpha", &kept).await;
+    let brief = |answers: &Value| {
+        let reads: Vec<&str> = (answers["reads"].as_array().into_iter().flatten())
+            .map(|read| read["outcome"].as_str().unwrap_or("?"))
+            .collect();
+        format!(
+            "bind {}, find {} with {} results, reads {reads:?}",
+            answers["bind"],
+            answers["find"]["sources"][0]["outcome"],
+            keys(answers).len()
+        )
+    };
+    println!("[{word}, killed: {killed}] before: {}", brief(&before));
+    println!(
+        "[{word}, killed: {killed}] started on the full root: {}",
+        brief(&during)
+    );
+    println!(
+        "[{word}, killed: {killed}] the same daemon, the fault lifted: {}",
+        brief(&lifted)
+    );
+    println!(
+        "[{word}, killed: {killed}] behind a further start: {}",
+        brief(&restarted)
+    );
+    println!(
+        "[{word}, killed: {killed}] writes the start on the full root was refused: {refused:#?}"
+    );
+    (before, during, lifted, restarted, refused)
+}
+
+/// The contract's stated limit, with its cause on a full root: a daemon whose store did not open when it started
+/// binds, and answers every Find and Read that reads the store `unavailable` until it is started again, also
+/// once the fault is lifted. What this adds is which write the start was refused. Under each fault, behind a
+/// clean close and behind a kill, every refused call names a file of the memory store (`store.db` with its log
+/// and its log's index, there and in the copy the start inspects, and the store's lease), which no Find or Read
+/// reads; the kernel store, which they do read, is not reached.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_daemon_started_on_a_full_root_serves_no_read_until_it_is_started_again() {
+    for word in ["enospc", "enospc-all", "eio"] {
+        for killed in [false, true] {
+            let (before, during, lifted, restarted, refused) =
+                a_start_on_a_full_root(word, killed).await;
+            let unserved = |answers: &Value| {
+                answers["bind"] == Value::Null
+                    && answers["find"]["sources"][0]["outcome"] == "unavailable"
+                    && (answers["reads"].as_array().into_iter().flatten())
+                        .all(|read| read["outcome"] == "unavailable")
+            };
+            assert!(unserved(&during), "[{word}, killed: {killed}] {during}");
+            assert!(unserved(&lifted), "[{word}, killed: {killed}] {lifted}");
+            assert_eq!(restarted, before, "[{word}, killed: {killed}]");
+            let of_the_memory_store = |call: &String| {
+                // The memory store is `store.db` with its log and its log's index, in `context` and in the copy the
+                // start inspects, and its lease stands in `context`; the kernel store is `kernel.sqlite` in
+                // `context/kernel`, with its lease in `leases`.
+                let file = call.split(' ').nth(1).unwrap_or_default();
+                let (directory, name) = file.split_once('/').unwrap_or_default();
+                name.starts_with("store.db") || (directory == "context" && name.ends_with(".lease"))
+            };
+            assert!(
+                !refused.is_empty() && refused.keys().all(of_the_memory_store),
+                "[{word}, killed: {killed}] {refused:?}"
+            );
+        }
+    }
 }
