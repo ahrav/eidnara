@@ -163,7 +163,7 @@ consistently.
 
 ## Gaps queued
 
-- **G1.** Read `commit.rs:917-1060` and `slice/write.rs:1114-1126`.
+- **G1.** Read `commit.rs:926-1069` and `slice/write.rs:1114-1126`.
   Write one route test: in one envelope, `insert_decision` citing
   evidence that only project B cites, then a dispute citing it. Record
   the result. An owner then decides whether visibility means "already

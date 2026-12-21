@@ -112,7 +112,8 @@ pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
     Envelope, KnownAsOf, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, Preview,
     RemediationTarget, RepositoryProvenance, Sensitivity, StagingCandidateRow,
-    StagingCandidateSpec, SupersessionPredecessors, TokenCheck, TokenConflict,
+    StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors, SupersessionRow,
+    TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};

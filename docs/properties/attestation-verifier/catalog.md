@@ -452,7 +452,7 @@ Guarantee: A plugin replacement carries the route's `source_kind`, so replacing 
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1002`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2708`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1011`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs:2708`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
