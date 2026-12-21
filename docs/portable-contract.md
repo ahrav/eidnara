@@ -815,8 +815,10 @@ Release 1 pins one build of this product. That build's gateway serves:
   page it read is of an older commit than each of them; where its scan bound stops it inside a page, the record
   it compares is the first one the bound leaves unranked. No record it has not ranked can then change the ranked
   cut, so it vouches for that cut under the coverage rule, also where records lie past its scan bound, and it
-  reads on where a record of the same commit as one of them could follow. This is this build's way to vouch and
-  no rule for another provider. The report follows the coverage rule and the rule of the first cause under what
+  reads on where a record of the same commit as one of them could follow. A page that the store cuts short and
+  that holds no row leaves the scan no row to read on from: the scan ends there, on its first page too, and the
+  report is `partial` with `read_interrupted`, beside the results the scan held. This is this build's way to vouch
+  and no rule for another provider. The report follows the coverage rule and the rule of the first cause under what
   Find promises, which the build applies after it has resolved the results' keys and checked their visibility for
   the answer;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
