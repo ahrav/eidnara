@@ -1131,6 +1131,195 @@ async fn a_control_rejection_settles_while_ordinary_egress_is_exhausted() {
     host.shutdown_gracefully().await;
 }
 
+/// Bytes of each answer a client is owed while it stands still: two of them fill the 8 MiB class
+/// of its ring, and ten hold the shared egress budget of one largest frame.
+const OWED_ANSWER_BYTES: u64 = 6 * 1024 * 1024;
+
+/// Answers a client asks for before it stands still: more than its ring and the egress budget
+/// take together, so the rest wait on the budget ahead of any later charge.
+const OWED_ANSWERS: usize = 16;
+
+/// Opens a route on `client` and asks for [`OWED_ANSWERS`] answers of [`OWED_ANSWER_BYTES`]
+/// without reading them, then lets the handlers send. Returns once two answers have landed in
+/// the client's ring and ten more hold the egress budget, with the rest of its charges waiting
+/// on the budget ahead of any later charge.
+async fn owe_answers_unread(host: &TestHost, client: &mut RawClient, session: &str) -> Vec<u64> {
+    let (channel, epoch) = client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
+        .await
+        .expect("route");
+    let mut corrs = Vec::with_capacity(OWED_ANSWERS);
+    for _ in 0..OWED_ANSWERS {
+        let corr = client.next_corr();
+        client
+            .send_frame(
+                TY_REQUEST,
+                FLAGS_INTERACTIVE,
+                channel,
+                epoch,
+                corr,
+                &mode_body(serde_json::json!({
+                    "mode": "reserve_then_await_completion",
+                    "bytes": OWED_ANSWER_BYTES
+                })),
+            )
+            .await
+            .expect("send a large answer's request");
+        corrs.push(corr);
+    }
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while host.handler.output_reservation_count() < 10 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the egress budget takes ten answers"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for _ in 0..OWED_ANSWERS {
+        host.handler.release_completion();
+    }
+    // Two answers publish into the client's ring and return their bytes to two more charges.
+    while host.handler.output_reservation_count() < 12 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the client's ring takes two answers"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    corrs
+}
+
+/// Opens a route of `client` for [`send_echo`]. A route opens on channel 0, whose answer is charged
+/// to the egress budget too, so a test opens its routes before any client holds that budget.
+async fn open(client: &mut RawClient, session: &str) -> (u16, u32) {
+    client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
+        .await
+        .expect("route")
+}
+
+/// Sends one echo request on `route` of `client`.
+async fn send_echo(client: &mut RawClient, (channel, epoch): (u16, u32)) -> u64 {
+    let corr = client.next_corr();
+    client
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &support::echo_body("beside"),
+        )
+        .await
+        .expect("send echo");
+    corr
+}
+
+/// E1, E2: beside a client that stands still with more answers owed than its ring takes, another
+/// client's answer arrives within the stall bound and one retirement, the still client is closed,
+/// and the other's connection stands and is served again. The frame deadline is far past the
+/// bound, so a host that retires at the frame deadline alone fails here, and one that closes the
+/// waiter fails on its second answer.
+#[tokio::test]
+async fn a_client_standing_still_with_answers_owed_is_closed_while_another_is_served() {
+    let bound = Duration::from_millis(300);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut still = host.client().await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    owe_answers_unread(&host, &mut still, "still").await;
+
+    let asked = tokio::time::Instant::now();
+    let corr = send_echo(&mut other, beside).await;
+    let (_, answer) = other
+        .frames_until_corr(corr, BUDGET)
+        .await
+        .expect("the other client's answer arrives");
+    let waited = asked.elapsed();
+    assert_eq!(answer.ty, TY_RESPONSE);
+    assert!(
+        waited < bound + Duration::from_secs(2),
+        "the answer waited {waited:?} behind the still client, past the bound and its margin"
+    );
+    // The still client reads what its ring held, and then the end of its connection.
+    let mut answered = 0;
+    let closed = loop {
+        match still.frame_within(BUDGET).await {
+            Ok(frame) => answered += usize::from(frame.ty == TY_RESPONSE),
+            Err(error) => break !error.starts_with("timed out"),
+        }
+    };
+    assert!(closed, "the client that holds the budget unread is closed");
+    assert!(
+        answered < OWED_ANSWERS,
+        "the closed client had {answered} answers"
+    );
+
+    let route = open(&mut other, "again").await;
+    let again = send_echo(&mut other, route).await;
+    let (_, answer) = other
+        .frames_until_corr(again, BUDGET)
+        .await
+        .expect("the other client's connection stands");
+    assert_eq!(answer.ty, TY_RESPONSE);
+
+    host.shutdown_gracefully().await;
+}
+
+/// E3: a client that stops reading for less than the stall bound, while another client's answer
+/// waits behind its own, keeps its connection and every call, and the other answer is served
+/// after them. A host that retired a reader at a pause shorter than the bound, or on a clock
+/// that reads only the wait, fails here.
+#[tokio::test]
+async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
+    let bound = Duration::from_secs(3);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut slow = host.client().await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    let again = open(&mut slow, "again").await;
+    let paused = tokio::time::Instant::now();
+    let mut owed: HashSet<u64> = owe_answers_unread(&host, &mut slow, "slow")
+        .await
+        .into_iter()
+        .collect();
+
+    let corr = send_echo(&mut other, beside).await;
+    // The pause: the slow client reads nothing for a time under the bound.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(paused.elapsed() < bound, "the pause stays under the bound");
+
+    while !owed.is_empty() {
+        let frame = slow
+            .frame_within(BUDGET)
+            .await
+            .expect("every owed answer arrives");
+        assert_eq!(frame.ty, TY_RESPONSE, "each call is answered: {frame:?}");
+        assert!(owed.remove(&frame.corr), "one answer for each call");
+    }
+    let (_, answer) = other
+        .frames_until_corr(corr, BUDGET)
+        .await
+        .expect("the other client's answer follows");
+    assert_eq!(answer.ty, TY_RESPONSE);
+    let again = send_echo(&mut slow, again).await;
+    let (_, answer) = slow
+        .frames_until_corr(again, BUDGET)
+        .await
+        .expect("the paused client's connection stands");
+    assert_eq!(answer.ty, TY_RESPONSE);
+
+    host.shutdown_gracefully().await;
+}
+
 #[tokio::test]
 async fn closing_a_route_settles_its_admitted_work() {
     let host = TestHost::start().await;

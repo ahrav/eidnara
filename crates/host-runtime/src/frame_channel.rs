@@ -8,6 +8,7 @@
 //! decoder sees them; nothing exposes a slice over the shared mapping.
 
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use tokio::sync::mpsc;
@@ -200,6 +201,8 @@ type AdmissionGate = Arc<RwLock<()>>;
 
 #[derive(Clone)]
 pub struct FrameSender {
+    /// Names this writer's charges among the waits of the shared egress budget.
+    id: u64,
     tx: mpsc::Sender<OutboundFrame>,
     retired: CancellationToken,
     generation: CancellationToken,
@@ -263,6 +266,10 @@ impl FrameSender {
     pub fn is_retired(&self) -> bool {
         self.retired.is_cancelled()
     }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,7 +315,9 @@ pub(crate) fn frame_sender(
     let discard = CancellationToken::new();
     let finish = CancellationToken::new();
     let admission: AdmissionGate = Arc::new(RwLock::new(()));
+    static WRITERS: AtomicU64 = AtomicU64::new(0);
     let sender = FrameSender {
+        id: WRITERS.fetch_add(1, Ordering::Relaxed),
         tx,
         retired: retired.clone(),
         generation: generation.clone(),

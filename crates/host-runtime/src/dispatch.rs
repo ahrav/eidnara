@@ -164,13 +164,14 @@ fn error_body_len(code: &str, message: &str, retry_after_ms: Option<u64>) -> usi
 }
 
 /// The caller must acquire egress capacity before building an error terminal body.
-/// `charge_frame_or_cancel` charges `bytes` or cancels the generation.
+/// `charge_frame_or_cancel` charges `bytes` or cancels the generation. It is the one place a
+/// frame's charge waits, and the wait is recorded under the generation's writer.
 ///
 /// `None` means cancellation won or egress admission exceeded the writer deadline.
 ///
 /// `also_cancelled` is the request-scoped cancellation token.
 ///
-async fn charge_frame_or_cancel(
+pub(crate) async fn charge_frame_or_cancel(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
     bytes: u32,
@@ -187,7 +188,7 @@ async fn charge_frame_or_cancel(
         biased;
         () = request_cancelled => None,
         () = generation.token.cancelled() => None,
-        charge = timeout_at(deadline, budget.charge(bytes)) => match charge {
+        charge = timeout_at(deadline, budget.charge_for(bytes, generation.writer.id())) => match charge {
             Ok(Some(charge)) => Some(charge),
             // `None` means the frame exceeds the budget's capacity and no release can ever admit it.
             Ok(None) | Err(_) => {

@@ -239,6 +239,9 @@ pub struct HostTiming {
     /// The host retires a peer that stops reading instead of allowing it to pin shared egress budget indefinitely.
     /// budget indefinitely.
     pub frame_deadline: Duration,
+    /// A writer whose oldest unwritten frame has stood this long while a charge of another
+    /// connection waits on the shared egress budget is retired as its holder (protocol §7.6).
+    pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.
     /// A wait step that a suspension wakes more than 1 s late charges the callback's poll CPU time,
@@ -258,6 +261,7 @@ impl Default for HostTiming {
         Self {
             auth_deadline: Duration::from_secs(2),
             frame_deadline: Duration::from_secs(30),
+            stall_bound: Duration::from_secs(2),
             lifecycle_callback_deadline: Duration::from_secs(30),
             route_close_budget: Duration::from_secs(5),
             transport_setup_deadline: Duration::from_secs(2),
@@ -369,6 +373,7 @@ impl HostConfig {
         let durations = [
             ("auth_deadline", self.timing.auth_deadline),
             ("frame_deadline", self.timing.frame_deadline),
+            ("stall_bound", self.timing.stall_bound),
             (
                 "lifecycle_callback_deadline",
                 self.timing.lifecycle_callback_deadline,

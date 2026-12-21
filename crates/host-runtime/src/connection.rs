@@ -143,8 +143,13 @@ pub async fn run_connection<H: HostHandler>(
     let ingress = shared.ingress_budget.clone();
     let queue_frames = shared.limits.writer_queue_frames;
     let frame_deadline = shared.timing.frame_deadline;
-    let mut prepared =
-        tokio::task::spawn_blocking(move || ring.prepare(ingress, queue_frames, frame_deadline));
+    let held = crate::ring_transport::HeldEgress {
+        egress: shared.egress_budget.clone(),
+        bound: shared.timing.stall_bound,
+    };
+    let mut prepared = tokio::task::spawn_blocking(move || {
+        ring.prepare_held(ingress, queue_frames, frame_deadline, Some(held))
+    });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
     // A dropped `CancellationToken` does not cancel `root`; late completion
     // discards `sender` and cancels `root`.
@@ -729,17 +734,10 @@ async fn reserve_catalog_frame(
 ) -> Result<OutboundFrame, ()> {
     let frame_bytes = body.len().checked_add(HEADER_LEN).ok_or(())?;
     let charged_bytes = u32::try_from(frame_bytes).map_err(|_| ())?;
-    let charge = tokio::select! {
-        biased;
-        () = generation.token.cancelled() => return Err(()),
-        charge = timeout_at(deadline, budget.charge(charged_bytes)) => match charge {
-            Ok(Some(charge)) => charge,
-            Ok(None) | Err(_) => {
-                generation.token.cancel();
-                return Err(());
-            }
-        },
-    };
+    let charge =
+        crate::dispatch::charge_frame_or_cancel(budget, generation, charged_bytes, deadline, None)
+            .await
+            .ok_or(())?;
     if generation.token.is_cancelled() {
         return Err(());
     }
