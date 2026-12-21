@@ -857,7 +857,7 @@ async fn run_endpoint(
         // here on each pass as well.
         if held
             .as_ref()
-            .is_some_and(|watch| watch.due(holding_since(Some(watch), &publisher)))
+            .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&watch.egress)))
         {
             fail(
                 &mut inbound,
@@ -1079,14 +1079,12 @@ fn fail(
 // Teardown must not depend on the receiver draining: a full channel under `discard` or `root` cancellation yields instead of blocking the endpoint.
 /// Hands `event` to the receiver. `pending_deadline` is the earliest deadline of a ticket the
 /// publisher still holds, if any: the delivery wait can outlast it while the receiver is not
-/// draining, and a ticket past its deadline retires the generation from here as well, as does
-/// the stall rule `held` for a frame admitted at `holding`.
+/// draining, and a ticket past its deadline retires the generation from here as well.
 async fn deliver(
     inbound: &InboundSender,
     queue: &SenderQueue,
     root: &CancellationToken,
     pending_deadline: Option<Instant>,
-    (held, holding): (Option<&mut StallWatch>, Option<StdInstant>),
     event: Result<InboundEvent, ReadClose>,
 ) -> Result<(), ReadClose> {
     tokio::select! {
@@ -1097,7 +1095,6 @@ async fn deliver(
         () = tokio::time::sleep_until(pending_deadline.unwrap_or_else(Instant::now)), if pending_deadline.is_some() => {
             Err(ReadClose::Corrupt("shared-memory publish failed"))
         }
-        () = held_beside_waiters(held, holding) => Err(ReadClose::Corrupt(HELD_EGRESS)),
     }
 }
 
@@ -1130,8 +1127,9 @@ async fn receive_one(
     .await
 }
 
-/// Receives one peer frame. Its waits for the ingress budget and for the receiver retire the
-/// generation under the stall rule `held`, as the endpoint's own park does.
+/// Receives one peer frame. Its wait for the ingress budget retires the generation under the stall
+/// rule `held`, as the endpoint's own park does. The wait for the receiver does not: the endpoint
+/// publishes nothing while it waits there, so frames it holds then are no peer's stall.
 #[allow(clippy::too_many_arguments)]
 async fn receive_one_held(
     rings: &DuplexRing,
@@ -1159,7 +1157,6 @@ async fn receive_one_held(
         lease
             .release()
             .map_err(|_| ReadClose::Corrupt("shared-memory completion failed"))?;
-        let holding = holding_since(held.as_ref(), publisher);
         deliver(
             inbound,
             queue,
@@ -1167,7 +1164,6 @@ async fn receive_one_held(
             publisher
                 .has_pending()
                 .then(|| publisher.earliest_deadline()),
-            (held.as_mut(), holding),
             Ok(InboundEvent::Rejected(RejectedFrame { corr: header.corr })),
         )
         .await?;
@@ -1245,7 +1241,6 @@ async fn receive_one_held(
     };
     // The lease travels with the frame; the private copy happens where the request's work
     // ledgers can join it, and the block returns from there.
-    let holding = holding_since(held.as_ref(), publisher);
     deliver(
         inbound,
         queue,
@@ -1253,7 +1248,6 @@ async fn receive_one_held(
         publisher
             .has_pending()
             .then(|| publisher.earliest_deadline()),
-        (held.as_mut(), holding),
         Ok(InboundEvent::Frame(InboundFrame::new(
             header, lease, charge,
         ))),
@@ -1441,11 +1435,16 @@ impl Publisher {
     /// When the oldest pending frame whose charge holds bytes of `budget` was admitted, by the
     /// clock it carries: taking a frame does not start that clock again for the frames behind it.
     /// Pending frames stand in admission order, so the first that draws on `budget` is the oldest.
+    /// A full publisher counts its oldest frame of any charge, since frames queued behind it can
+    /// hold bytes of `budget` it cannot see.
     fn oldest_drawing_on(&self, budget: &ByteBudget) -> Option<StdInstant> {
-        self.pending
-            .iter()
-            .find(|pending| pending.frame.charge.draws_on(budget))
-            .and_then(|pending| pending.deadline.checked_sub(self.frame_deadline))
+        let mut pending = self.pending.iter();
+        if self.can_accept() {
+            pending.find(|pending| pending.frame.charge.draws_on(budget))
+        } else {
+            pending.next()
+        }
+        .and_then(|pending| pending.deadline.checked_sub(self.frame_deadline))
     }
 
     fn earliest_deadline(&self) -> Instant {
@@ -2197,17 +2196,19 @@ mod tests {
         assert_eq!(goodbye.ty, FrameType::Goodbye);
     }
 
-    /// A writer under [`HeldEgress`] with `bound`, whose peer holds every block of the smallest
-    /// ordinary class and then `behind` more frames wait unwritten in the publisher, admitted
-    /// together, each holding one byte of the egress budget when `charged`. Returns the prepared
-    /// ring, the peer, its held leases, the egress budget with every byte charged, and the
-    /// instant the frames behind were sent.
+    /// A writer under [`HeldEgress`] with `bound` and `frame_deadline`, whose peer holds every
+    /// block of the smallest ordinary class and then `behind` more frames wait unwritten in the
+    /// publisher, admitted together, each holding one byte of the egress budget when `charged`
+    /// and else one byte of another budget, as a terminal's charge on the terminal reserve does.
+    /// Returns the prepared ring, the peer, its held leases, the egress budget with every byte
+    /// charged, and the instant the frames behind were sent.
     async fn writer_held_by_its_peer(
         transport: &RingTransport,
         bound: Duration,
         behind: u64,
         charged: bool,
         ingress: ByteBudget,
+        frame_deadline: Duration,
     ) -> (
         PreparedRing,
         RingClientEndpoint,
@@ -2225,7 +2226,7 @@ mod tests {
             bound,
         };
         let prepared = transport
-            .prepare_held(ingress, 8, Duration::from_secs(30), Some(held))
+            .prepare_held(ingress, 8, frame_deadline, Some(held))
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(
             &prepared.descriptor,
@@ -2262,25 +2263,34 @@ mod tests {
             }
         }
         let sent = tokio::time::Instant::now();
+        let terminal = ByteBudget::new(16);
         for corr in 0..behind {
             let mut held = frame(FrameType::StreamData, 7, 100 + corr, b"held");
-            if charged {
-                held.charge = egress.try_charge(1).expect("a byte for the frame");
-            }
+            held.charge = if charged { &egress } else { &terminal }
+                .try_charge(1)
+                .expect("a byte for the frame");
             prepared.sender.send(held).await.expect("held frame admits");
         }
         (prepared, peer, leases, (egress, spent), sent)
     }
 
     /// E1, E2: a writer whose oldest unwritten frame has stood for the stall bound while a
-    /// charge of another connection waits is retired then, and not before. A rule that retired
-    /// at the frame deadline alone, or at once, fails here.
+    /// charge of another connection waits is retired then, and not before; a frame taken later
+    /// does not set its clock. A rule that retired at the frame deadline alone, at once, or by
+    /// the newest frame's age fails here.
     #[tokio::test]
     async fn a_writer_retires_at_the_stall_bound_while_another_connection_waits() {
-        let bound = Duration::from_millis(400);
+        let bound = Duration::from_secs(1);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, _peer, _leases, (egress, _spent), sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ByteBudget::new(1 << 20)).await;
+        let (prepared, _peer, _leases, (egress, mut spent), sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            1,
+            true,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
         let PreparedRing {
             sender,
             mut receiver,
@@ -2293,6 +2303,10 @@ mod tests {
             let egress = egress.clone();
             async move { egress.charge_for(1, other).await }
         });
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        let mut later = frame(FrameType::StreamData, 7, 200, b"later");
+        later.charge = spent.split(1).expect("a byte for the later frame");
+        sender.send(later).await.expect("later frame admits");
         let closed = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
             .await
             .expect("the holder is retired well before the frame deadline");
@@ -2306,8 +2320,8 @@ mod tests {
             "retired after {at:?}, before the bound {bound:?}"
         );
         assert!(
-            at < bound + Duration::from_secs(1),
-            "retired {at:?} behind its frames, past the bound and its margin"
+            at < bound + Duration::from_millis(500),
+            "retired {at:?} behind its oldest frame, past the bound and its margin"
         );
         assert!(sender.is_retired());
         waiter.abort();
@@ -2321,8 +2335,15 @@ mod tests {
     async fn a_writer_is_not_retired_for_its_own_connections_wait() {
         let bound = Duration::from_millis(200);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, _peer, _leases, (egress, _spent), _sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ByteBudget::new(1 << 20)).await;
+        let (prepared, _peer, _leases, (egress, _spent), _sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            1,
+            true,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
         let PreparedRing {
             sender,
             mut receiver,
@@ -2355,10 +2376,17 @@ mod tests {
     /// the second.
     #[tokio::test]
     async fn a_writer_with_no_wait_behind_it_keeps_its_frame_deadline_until_a_wait_begins() {
-        let bound = Duration::from_millis(200);
+        let bound = Duration::from_secs(1);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, _peer, _leases, (egress, _spent), _sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ByteBudget::new(1 << 20)).await;
+        let (prepared, _peer, _leases, (egress, _spent), _sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            1,
+            true,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
         let PreparedRing {
             sender,
             mut receiver,
@@ -2367,7 +2395,7 @@ mod tests {
         } = prepared;
         let io = tokio::spawn(io);
         assert!(
-            tokio::time::timeout(bound * 4, receiver.recv())
+            tokio::time::timeout(bound + Duration::from_millis(200), receiver.recv())
                 .await
                 .is_err(),
             "a writer behind which nobody waits is not retired"
@@ -2392,6 +2420,45 @@ mod tests {
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
     }
 
+    /// E2: a writer behind which nobody waits is retired by its frame deadline and not by the
+    /// stall rule, however long past the bound its frames stand. A rule that retired any holder
+    /// some bounds on with nobody waiting fails here.
+    #[tokio::test]
+    async fn a_writer_with_nobody_waiting_retires_at_its_frame_deadline() {
+        let bound = Duration::from_millis(200);
+        let frame_deadline = Duration::from_millis(1_500);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        let (prepared, _peer, _leases, _egress, sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            1,
+            true,
+            ByteBudget::new(1 << 20),
+            frame_deadline,
+        )
+        .await;
+        let PreparedRing {
+            mut receiver, io, ..
+        } = prepared;
+        let io = tokio::spawn(io);
+        let closed = tokio::time::timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("the frame deadline retires the writer");
+        assert!(
+            matches!(
+                closed,
+                Err(ReadClose::Corrupt("shared-memory publish failed"))
+            ),
+            "the frame deadline, not the stall rule, retires the writer"
+        );
+        assert!(
+            sent.elapsed() >= frame_deadline,
+            "retired {:?} behind its frame, before its deadline",
+            sent.elapsed()
+        );
+        let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
+    }
+
     /// A reader that takes one frame in each period shorter than the bound does not reset the
     /// clock of the frames behind: they were admitted together, and the writer retires at the
     /// bound of that clock while another connection waits. A clock that started again at each
@@ -2401,8 +2468,15 @@ mod tests {
         let bound = Duration::from_millis(500);
         let period = Duration::from_millis(100);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, peer, mut leases, (egress, _spent), sent) =
-            writer_held_by_its_peer(&transport, bound, 8, true, ByteBudget::new(1 << 20)).await;
+        let (prepared, peer, mut leases, (egress, _spent), sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            8,
+            true,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
         let PreparedRing {
             sender,
             mut receiver,
@@ -2441,7 +2515,10 @@ mod tests {
         .expect("the frames' own clock retires the reader at the bound");
         let at = sent.elapsed();
         assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
-        assert!(taken >= 1, "the reader took frames while it was held");
+        assert!(
+            taken >= 3,
+            "the reader took a frame in each period: {taken}"
+        );
         assert!(
             at >= bound,
             "retired after {at:?}, before the bound {bound:?}"
@@ -2461,8 +2538,15 @@ mod tests {
     async fn a_writer_whose_unwritten_frames_hold_no_egress_is_not_retired() {
         let bound = Duration::from_millis(200);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        let (prepared, _peer, _leases, (egress, _spent), _sent) =
-            writer_held_by_its_peer(&transport, bound, 1, false, ByteBudget::new(1 << 20)).await;
+        let (prepared, _peer, _leases, (egress, _spent), _sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            1,
+            false,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
         let PreparedRing {
             sender,
             mut receiver,
@@ -2498,7 +2582,8 @@ mod tests {
         let ingress = ByteBudget::new(1);
         let _ingress_spent = ingress.try_charge(1).expect("the ingress byte is free");
         let (prepared, peer, _leases, (egress, _spent), sent) =
-            writer_held_by_its_peer(&transport, bound, 1, true, ingress).await;
+            writer_held_by_its_peer(&transport, bound, 1, true, ingress, Duration::from_secs(30))
+                .await;
         let PreparedRing {
             sender,
             mut receiver,

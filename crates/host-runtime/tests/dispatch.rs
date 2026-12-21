@@ -1268,7 +1268,7 @@ async fn beside_a_still_client(status: bool) {
     let waited = asked.elapsed();
     assert_eq!(answer.ty, TY_RESPONSE);
     assert!(
-        waited < bound + Duration::from_secs(2),
+        waited < bound + Duration::from_secs(1),
         "the answer waited {waited:?} behind the still client, past the bound and its margin"
     );
     // The still client reads what its ring held, and then the end of its connection.
@@ -1321,6 +1321,13 @@ async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
     assert!(
         released.elapsed() < bound,
         "the pause stays under the bound"
+    );
+    assert!(
+        other
+            .frame_within(Duration::from_millis(100))
+            .await
+            .is_err(),
+        "the other answer waits behind the paused client's own"
     );
 
     while !owed.is_empty() {

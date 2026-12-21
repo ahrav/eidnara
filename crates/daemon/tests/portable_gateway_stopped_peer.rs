@@ -37,7 +37,8 @@ const MARGIN: Duration = Duration::from_millis(1_500);
 /// How long the test asks beside the stopped peer: a few seconds past the bound.
 const WATCH: Duration = Duration::from_secs(8);
 
-/// Every request's deadline: above the bound and its margin, within the contract's 5,000 ms.
+/// Every request's deadline: above the bound and its margin, within the contract's 5,000 ms. Beside two
+/// stopped peers the time allowed passes it, so there the contract's cap is the bound a round meets.
 const DEADLINE_MS: u32 = 5_000;
 
 /// The child process of the test below; see [`ask_and_stop`].
