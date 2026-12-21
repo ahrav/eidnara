@@ -243,8 +243,8 @@ pub struct HostTiming {
     /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
     /// full, of any charge) has stood this long while a charge of another connection waits on the
     /// shared egress budget is retired as its holder (protocol §7.6). Under such a wait this, and
-    /// not `frame_deadline`, is the time a peer has to take a frame, so it stays above the time a
-    /// supported client needs for one largest frame. A value at or above `frame_deadline` has no
+    /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
+    /// a supported client needs for one largest frame. A value above `frame_deadline` has no
     /// effect: the frame deadline retires the writer first.
     pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
