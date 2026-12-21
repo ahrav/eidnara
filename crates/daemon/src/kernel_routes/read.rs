@@ -1191,4 +1191,77 @@ mod tests {
             assert_eq!(&read.decisions[id].payload.summary, id);
         }
     }
+
+    /// A memory whose kind, summary and rationale each hold the store's bound of 512 KiB is a record the kernel
+    /// admits, in control bytes as in plain ones, and the portable contract bounds its three texts at the same
+    /// figure. A page serves it: the project's first page holds its row and goes on behind it, and a read of its
+    /// id holds it. An encoding that takes a page's first row back out where that row alone passes the byte budget
+    /// serves the memory on no page: each read answers no row and `truncated`, so a reader that goes on from a
+    /// page's last row never passes it and never reaches the older memory behind it.
+    #[test]
+    fn a_page_serves_a_memory_the_kernel_admits_whatever_its_json_weighs() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
+            memory_decision_spec,
+        };
+        use kernel::{EventKind, SourceClass, TaintClass};
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        // One control byte takes six bytes of JSON, so the three texts take 9,437,190 bytes, past the page's 8 MiB.
+        let heavy = "\u{1}".repeat(512 * 1024);
+        for (object_id, text) in [("older", "an ordinary memory"), ("heavy", heavy.as_str())] {
+            store
+                .commit(intent(object_id), |envelope| {
+                    ensure_domain(envelope, MEMORY_DOMAIN)?;
+                    let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
+                    let mut spec =
+                        memory_decision_spec(object_id, &scope_id, "PROJECT_RULES", text);
+                    if object_id == "heavy" {
+                        spec.decision_kind = text.to_owned();
+                        spec.payload.rationale = text.to_owned();
+                    }
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(admission(
+                        object_id,
+                        EventKind::Other,
+                        None,
+                        (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                    ))?;
+                    Ok(String::new())
+                })
+                .unwrap();
+        }
+        // The ids of the rows a page's body holds, and its `truncated`.
+        let served = |page: &Page| -> (Vec<String>, bool) {
+            let body: Value = serde_json::from_slice(&encode_page(page, false).unwrap()).unwrap();
+            let ids = body["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
+                .collect();
+            (ids, body["truncated"] == true)
+        };
+        let first = newest_page(&store, &project, Surface::ExplicitSearch, None, None).unwrap();
+        let ids = ["heavy".to_string()];
+        let by_id: Page = read_visible(
+            &store,
+            &project,
+            Surface::ExplicitSearch,
+            None,
+            RowSelection::Objects(&ids),
+        )
+        .unwrap()
+        .into();
+        assert_eq!(
+            (served(&first), served(&by_id)),
+            (
+                (vec!["heavy".to_owned()], true),
+                (vec!["heavy".to_owned()], false)
+            ),
+            "the project's first page, then the read of the heavy memory by its id"
+        );
+    }
 }
