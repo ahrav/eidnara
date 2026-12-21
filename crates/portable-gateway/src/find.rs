@@ -440,7 +440,7 @@ pub(crate) async fn search<D: Daemon>(
     // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
     let ranked = kept.len();
     kept.retain(|memory| named(&memory.object_id));
-    let gap = gap.or((kept.len() < ranked).then(|| budget.gap()));
+    let gap = gap.or_else(|| (kept.len() < ranked).then(|| budget.gap()));
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };

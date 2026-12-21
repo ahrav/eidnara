@@ -605,8 +605,8 @@ impl Seam for Counting {
 }
 
 /// PC4, PC5: a source outside the binding, an operation outside it and an unknown handle answer `denied` with no
-/// call to the daemon, also with a spent budget; a Read whose budget is spent answers `unavailable` with no call; once the daemon is lost,
-/// a stored key and an unwritten key both answer `unavailable`, never `missing`.
+/// call to the daemon, also with a spent budget; a Read whose budget is spent answers `unavailable` with no
+/// call; once the daemon is lost, a stored key and an unwritten key both answer `unavailable`, never `missing`.
 #[tokio::test]
 async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable() {
     let mut daemon = Daemon::start().await;

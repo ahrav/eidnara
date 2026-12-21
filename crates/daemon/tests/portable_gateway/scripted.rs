@@ -982,7 +982,8 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         None,
         page(vec![], true),
         Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}})),
-        // An `invalid` state for another reason than the root's refusal is a failed page, not a lost daemon.
+        // An `invalid` state for another reason than the root's refusal is a failed page, answered `partial` with
+        // `read_interrupted`.
         Some(json!({"state": {"kind": "invalid", "reason": "not_found"}})),
         edited(vec![memory(8, "m-8", "alpha")], |body| {
             body["state"]["kind"] = json!("unavailable")
@@ -1186,14 +1187,13 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.calls();
 
     // For an unrecognized chain state, `find` sends one chain lookup, omits the affected id, and reports partial
-    // coverage with `read_interrupted`. The state stands second, behind the lookup's first id, where an
-    // `unresolved` one would be asked again: it is not.
-    let mut pending = chains(&["m-4", "unresolved"]);
-    pending.as_mut().unwrap()["chains"][1] = json!({"state": "pending"});
-    let pending_rows = vec![memory(4, "m-4", "alpha"), memory(3, "busy", "alpha")];
+    // coverage with `read_interrupted`. The state stands second, behind the lookup's first id, where only an
+    // `unresolved` state is asked again; this one is answered from the first lookup.
+    let mut pending = first();
+    pending.body.as_mut().unwrap()["chains"][1] = json!({"state": "pending"});
     fixture.script(vec![
-        read(0, page(pending_rows, false)),
-        chain(0, pending).asking(&["m-4", "busy"]),
+        read(0, page(busy(), false)),
+        pending,
         heads(0, &["m-4"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
@@ -1471,7 +1471,8 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
         assert_eq!(fixture.calls().len(), 1, "{deadline_ms} ms");
     }
     // A matching row whose id is longer than a key is dropped ahead of the lookup, and the gap for it comes from
-    // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`.
+    // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
+    // the fifth reading and the check behind the keys the sixth, so at 6 ms time is left at both.
     let unnamed = "u".repeat(513);
     for (deadline_ms, gap) in [(4, "deadline"), (6, "read_interrupted")] {
         fixture.script(vec![read(
@@ -2887,32 +2888,29 @@ async fn rows_past_the_contract_bounds_are_no_result() {
     }
     fixture.calls();
     let first = memory(9, &past_id, "alpha");
-    fixture.script(vec![read(0, page(vec![first.clone()], false))]);
+    fixture.script(vec![read(0, page(vec![first], false))]);
     let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1, "the row is named in no call");
     let behind = [memory(8, "m-8", "alpha"), memory(7, "m-7", "alpha")];
-    fixture.script(vec![
-        read(0, page([vec![first], behind.to_vec()].concat(), false)),
-        lookup(0, &["m-8"]),
-        heads(0, &["m-8"]),
-    ]);
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let second = vec![result("m-8")];
-    assert_eq!(found, answer(second, partial("read_interrupted")));
-    fixture.calls();
-    // An empty id is shorter than a key: the row is left out ahead of the lookup, and the lookup and the read of the
-    // heads name the row below it alone.
-    let empty_above = vec![memory(9, "", "alpha"), memory(8, "m-8", "alpha")];
-    fixture.script(vec![
-        read(0, page(empty_above, false)),
-        lookup(0, &["m-8"]),
-        heads(0, &["m-8"]),
-    ]);
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let named = vec![result("m-8")];
-    assert_eq!(found, answer(named, partial("read_interrupted")));
-    assert_eq!(fixture.calls().len(), 3, "the empty id is named in no call");
+    // An id longer than a key, and an empty id, which is shorter: the row is left out ahead of the lookup, and the
+    // lookup and the read of the heads name the row below it alone.
+    for id in [past_id.as_str(), ""] {
+        let above = memory(9, id, "alpha");
+        fixture.script(vec![
+            read(0, page([vec![above], behind.to_vec()].concat(), false)),
+            lookup(0, &["m-8"]),
+            heads(0, &["m-8"]),
+        ]);
+        let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+        let second = vec![result("m-8")];
+        assert_eq!(found, answer(second, partial("read_interrupted")), "{id}");
+        assert_eq!(
+            fixture.calls().len(),
+            3,
+            "the id {id:?} is named in no call"
+        );
+    }
 
     let mut hidden_head = memory(SCANNED, "m-5", "alpha");
     hidden_head["visibility"] = json!("hidden");
@@ -3022,13 +3020,19 @@ async fn answers_that_break_the_scans_rules_are_no_answers() {
         vec![one(), key(), late(head())],
         // A late body that refuses the root is no answer either: the budget's end is weighed first.
         vec![first(), late(read(0, refusing()))],
-        vec![one(), late(chain(0, refusing()))],
+        vec![
+            one(),
+            late(Step {
+                body: refusing(),
+                ..key()
+            }),
+        ],
         vec![
             one(),
             key(),
             late(Step {
-                kind: Kind::Heads,
-                ..read(0, refusing())
+                body: refusing(),
+                ..head()
             }),
         ],
         vec![just_in_time(one())],
