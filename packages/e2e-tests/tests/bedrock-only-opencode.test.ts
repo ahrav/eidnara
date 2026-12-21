@@ -269,6 +269,7 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         const descriptors = await waitFor(
             "the command's text units retained by source capture",
             async () => {
+                lastError = "none";
                 try {
                     await host.settledSourceCapture(10_000);
                     const rows = await host.liveSourceDescriptors();

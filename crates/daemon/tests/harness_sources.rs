@@ -1756,103 +1756,92 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         SourceClass::UntrustedRepoText,
         TaintClass::RepoUntrustedText,
     );
+    let units = |message: Value| opencode_units(&opencode_session(), &message).unwrap();
     let marked = |id: &str, created: u64, mark: Value| {
-        opencode_units(
-            &opencode_session(),
-            &opencode_user_marked(
-                id,
-                created,
-                &[(&format!("the stored text of {id}"), Some(mark))],
-            ),
-        )
-        .unwrap()
+        units(opencode_user_marked(
+            id,
+            created,
+            &[(&format!("the stored text of {id}"), Some(mark))],
+        ))
     };
     // Each fixture names the admission classes of its units in unit order, independently of the role the adapter read.
     let records = [
         (
-            opencode_units(
-                &opencode_session(),
-                &opencode_user("msg_u", "please run the audit", 100),
-            )
-            .unwrap(),
+            units(opencode_user("msg_u", "please run the audit", 100)),
             vec![USER],
         ),
         // The plugin's record on a user message: a command line or `false` says nobody typed the stored text; any other value is no record.
         (marked("msg_cmd", 110, json!("/release v2")), vec![UNTYPED]),
         (marked("msg_false", 111, json!(false)), vec![UNTYPED]),
-        (marked("msg_sentence", 112, json!("a plain sentence")), vec![USER]),
+        (
+            marked("msg_sentence", 112, json!("a plain sentence")),
+            vec![USER],
+        ),
         (marked("msg_true", 113, json!(true)), vec![USER]),
         (marked("msg_number", 114, json!(3)), vec![USER]),
         // The shape is read by JavaScript's white space, the plugin's: U+0085 is none of it and U+FEFF is.
-        (marked("msg_nel", 115, json!("/\u{85}release")), vec![UNTYPED]),
-        (marked("msg_bom", 116, json!("/\u{FEFF}release")), vec![USER]),
+        (
+            marked("msg_nel", 115, json!("/\u{85}release")),
+            vec![UNTYPED],
+        ),
+        (
+            marked("msg_bom", 116, json!("/\u{FEFF}release")),
+            vec![USER],
+        ),
         // A slash alone, or a slash and white space, is no command line.
         (marked("msg_slash", 120, json!("/")), vec![USER]),
         (marked("msg_space", 121, json!("/ release")), vec![USER]),
+        // The slash begins the string: one after white space or within a sentence is no record.
+        (marked("msg_lead", 123, json!(" /release v2")), vec![USER]),
+        (marked("msg_inner", 124, json!("see /release")), vec![USER]),
         // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
         (
-            opencode_units(
-                &opencode_session(),
-                &opencode_user_marked(
-                    "msg_mixed",
-                    117,
-                    &[
-                        ("a part with no record", None),
-                        ("the command's body", Some(json!("/release v2"))),
-                    ],
-                ),
-            )
-            .unwrap(),
+            units(opencode_user_marked(
+                "msg_mixed",
+                117,
+                &[
+                    ("a part with no record", None),
+                    ("the command's body", Some(json!("/release v2"))),
+                ],
+            )),
             vec![UNTYPED, UNTYPED],
         ),
         (
-            opencode_units(
-                &opencode_session(),
-                &opencode_user_marked(
-                    "msg_mixed_first",
-                    122,
-                    &[
-                        ("a command's body", Some(json!("/release v2"))),
-                        ("the next part, with no record", None),
-                    ],
-                ),
-            )
-            .unwrap(),
+            units(opencode_user_marked(
+                "msg_mixed_first",
+                122,
+                &[
+                    ("a command's body", Some(json!("/release v2"))),
+                    ("the next part, with no record", None),
+                ],
+            )),
             vec![UNTYPED, UNTYPED],
         ),
         // A part whose flag is present and not `false` is not the message's own, as the plugin reads it: it is no unit, and its record is not read.
         (
-            opencode_units(
-                &opencode_session(),
-                &json!({
-                    "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
-                    "parts": [
-                        { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
-                        { "type": "text", "text": "set aside", "ignored": "yes" },
-                        { "type": "text", "text": "typed" },
-                    ],
-                }),
-            )
-            .unwrap(),
+            units(json!({
+                "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
+                "parts": [
+                    { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside", "ignored": "yes" },
+                    { "type": "text", "text": "typed" },
+                ],
+            })),
             vec![USER],
         ),
         // A flag that is present and `false` leaves the part the message's own, and its record is read.
         (
-            opencode_units(
-                &opencode_session(),
-                &json!({
-                    "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
-                    "parts": [
-                        { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
-                          "metadata": { "eidnara-typed": "/release v2" } },
-                    ],
-                }),
-            )
-            .unwrap(),
+            units(json!({
+                "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
+                "parts": [
+                    { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
+                      "metadata": { "eidnara-typed": "/release v2" } },
+                ],
+            })),
             vec![UNTYPED],
         ),
         (
-            opencode_units(&opencode_session(), &opencode_assistant("msg_a", 5000)).unwrap(),
+            units(opencode_assistant("msg_a", 5000)),
             vec![ASSISTANT, TOOL, TOOL, ASSISTANT],
         ),
         (
@@ -1922,7 +1911,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (20, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (22, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1992,6 +1981,8 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_cmd".to_string(), "0".to_string()),
             ("msg_false".to_string(), "0".to_string()),
             ("msg_flagged".to_string(), "2".to_string()),
+            ("msg_inner".to_string(), "0".to_string()),
+            ("msg_lead".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "1".to_string()),
             ("msg_mixed_first".to_string(), "0".to_string()),
