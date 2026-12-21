@@ -476,23 +476,57 @@ fn edited<T>(rows: Vec<Value>, edit: impl FnOnce(&mut Value) -> T) -> Option<Val
     body
 }
 
+/// The answer of `kernel.chain` for `ids`: a resolved entry's live head has the caution `inferred`, as a memory
+/// the memory tool writes has, below verified; a head that is not live has none, as the route answers it.
 fn chains(ids: &[&str]) -> Option<Value> {
     let chains: Vec<Value> = ids
         .iter()
         .map(|id| match *id {
             "absent" => json!({"state": "absent"}),
             "unresolved" => json!({"state": "unresolved"}),
-            id => json!({
-                "state": "resolved",
-                "first_id": first_id(id),
-                "head_id": if id == "moved" { "moved-head" } else { id },
-                "head_first_id": format!("head-first-{id}"),
-                "head_revision": 1,
-                "head_live": id != "dead",
-            }),
+            id => resolved_entry(
+                &first_id(id),
+                if id == "moved" { "moved-head" } else { id },
+                &format!("head-first-{id}"),
+                1,
+                id != "dead",
+            ),
         })
         .collect();
     Some(json!({"chains": chains, "state": {"kind": "available"}}))
+}
+
+fn resolved_entry(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    live: bool,
+) -> Value {
+    let mut entry = json!({
+        "state": "resolved",
+        "first_id": first_id,
+        "head_id": head_id,
+        "head_first_id": head_first_id,
+        "head_revision": revision,
+        "head_live": live,
+    });
+    if live {
+        entry["caution"] = json!("inferred");
+    }
+    entry
+}
+
+/// `step`, a lookup, with the caution of its entry at `position` set to `caution`, or taken out where it is `None`.
+fn with_caution(mut step: Step, position: usize, caution: Option<&str>) -> Step {
+    let entry = step.body.as_mut().unwrap()["chains"][position]
+        .as_object_mut()
+        .unwrap();
+    match caution {
+        Some(word) => entry.insert("caution".to_owned(), json!(word)),
+        None => entry.remove("caution"),
+    };
+    step
 }
 
 fn first_id(id: &str) -> String {
@@ -604,7 +638,7 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
                 false,
             ),
         ),
-        lookup(100, &ranked),
+        with_caution(lookup(100, &ranked), 3, None),
         served,
     ]);
     let found = fixture
@@ -1074,7 +1108,8 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.calls();
 
     // A first lookup of 400 ms leaves 600 ms, less than twice its time: no second lookup is sent, and the row the
-    // first resolved is answered. One of 300 ms leaves 700 ms, and the second is sent.
+    // first resolved is answered. One of 300 ms leaves 700 ms, and the second is sent; the retried id takes the
+    // second lookup's word.
     let slow = |took_ms| Step {
         took: limit_ms(took_ms),
         ..first()
@@ -1090,12 +1125,13 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
     fixture.script(vec![
         read(0, page(busy(), false)),
         slow(300),
-        lookup(0, &["busy"]),
+        with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
         heads(0, &["m-4", "busy"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let both = vec![result("m-4"), result("busy")];
-    assert_eq!(found, answer(both, complete()));
+    let mut retried = result("busy");
+    retried["label"] = json!("outdated");
+    assert_eq!(found, answer(vec![result("m-4"), retried], complete()));
     fixture.calls();
     // The reserve is the longest lookup's time: after one of 300 ms, a second of 101 ms leaves 599 ms, and no third
     // lookup is sent. A first lookup read just in time leaves no time for a second: the budget's end is the cause.
@@ -1520,6 +1556,8 @@ async fn heads_past_one_answer_are_read_again() {
         ]
     };
     let ids = ["m-3", "m-2", "m-1"];
+    let mut worded = with_caution(lookup(0, &ids), 0, Some("disputed"));
+    worded = with_caution(worded, 1, Some("outdated"));
     // The tip stands at 93, past the scan's snapshot of 90: later reads are pinned to the first heads answer.
     let tip = |mut step: Step| {
         step.body.as_mut().unwrap()["known_as_of"] = json!(93);
@@ -1527,14 +1565,17 @@ async fn heads_past_one_answer_are_read_again() {
     };
     fixture.script(vec![
         read(0, page(rows(), false)),
-        lookup(0, &ids),
+        worded,
         tip(heads_page(&["m-1"], true).asking(&ids)),
         tip(heads_page(&["m-3"], true).asking(&["m-3", "m-2"])),
         tip(heads_page(&["m-2"], false).asking(&["m-2"])),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 3, 1000)).await;
     let results: Vec<Value> = ids.iter().map(|id| result(id)).collect();
-    assert_eq!(found, answer(results.clone(), complete()));
+    let mut labeled = results.clone();
+    labeled[0]["label"] = json!("disputed");
+    labeled[1]["label"] = json!("outdated");
+    assert_eq!(found, answer(labeled, complete()));
     let calls = fixture.calls();
     assert_eq!(calls[2], Call::Heads(head_ids(&ids), None, limit_ms(1000)));
     assert_eq!(
@@ -1937,17 +1978,11 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's
-/// first id is `key`.
+/// first id is `key`; a live head's caution is `inferred`, and a head that is not live has none, as the route
+/// answers it.
 fn chain_to(head_id: &str, key: &str, revision: i64, live: bool) -> Option<Value> {
     Some(json!({
-        "chains": [{
-            "state": "resolved",
-            "first_id": "asked",
-            "head_id": head_id,
-            "head_first_id": key,
-            "head_revision": revision,
-            "head_live": live,
-        }],
+        "chains": [resolved_entry("asked", head_id, key, revision, live)],
         "state": {"kind": "available"},
     }))
 }
@@ -2264,7 +2299,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
     at_bound["visibility"] = json!("visible");
     at_bound["decision"]["payload"]["summary"] = json!("t".repeat(512 * 1024));
     fixture.script(vec![
-        chain(0, chain_to("h-1", "current", 3, true)),
+        with_caution(chain(0, chain_to("h-1", "current", 3, true)), 0, None),
         head_rows(vec![at_bound]),
     ]);
     let read = fixture
@@ -2277,7 +2312,7 @@ async fn a_read_compares_only_after_the_head_is_read() {
     assert_eq!(
         read["provenance"].get("label"),
         None,
-        "an unlabeled row has none"
+        "a head the lookup gives no caution has none"
     );
 }
 
@@ -2423,13 +2458,21 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
                 took: limit_ms(300),
                 ..head_rows(vec![])
             },
-            chain(second_lookup_ms, chain_to("h-2", "k", 1, true)),
+            with_caution(
+                chain(second_lookup_ms, chain_to("h-2", "k", 1, true)),
+                0,
+                Some("disputed"),
+            ),
             head_rows(vec![head("h-2", 1)]),
         ]
     };
     fixture.script(retried(0));
     let read = fixture.read(&read_request(&handle, "k", 1, 1000)).await;
     assert_eq!(read["outcome"], "content", "{read}");
+    assert_eq!(
+        read["provenance"]["label"], "disputed",
+        "the moved head takes the caution of the lookup that resolved it"
+    );
     assert_eq!(
         fixture.calls(),
         [
@@ -2650,23 +2693,82 @@ async fn a_read_that_cannot_answer_is_unavailable() {
     assert_eq!(fixture.calls(), [], "no call is sent with no time left");
 }
 
-/// The tip read determines the result's mark even when the scanned row carries a different mark, where the head's mark
-/// and its `labeled` flag agree.
+/// The label is the word the chain lookup gave the head, whatever mark the scanned row carries: a row scanned with
+/// the labeled mark whose lookup gives no caution, and whose head the tip serves with no labeled mark, has no label,
+/// and a head served with no labeled mark is labeled `disputed` or `outdated` as its lookup says. A caution word the
+/// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
+/// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
+/// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
+/// `unavailable`, whatever revision the request names, and sends no further call. A
+/// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
+/// head it leaves its result out.
 #[tokio::test]
-async fn a_result_carries_the_mark_served_at_the_tip() {
+async fn a_result_carries_the_caution_its_lookup_gave() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
-    let ids = ["m-2", "m-1"];
+    let ids = ["m-4", "m-3", "m-2", "m-1"];
     let mut served = heads(0, &ids);
-    served.body.as_mut().unwrap()["rows"][0] = unlabeled(memory(SCANNED, "m-2", "the head"));
+    served.body.as_mut().unwrap()["rows"][0] = unlabeled(memory(SCANNED, "m-4", "the head"));
+    served.body.as_mut().unwrap()["rows"][1] = unlabeled(memory(SCANNED, "m-3", "the head"));
+    served.body.as_mut().unwrap()["rows"][2] = unlabeled(memory(SCANNED, "m-2", "the head"));
     let scanned = vec![
+        memory(4, "m-4", "alpha"),
+        unlabeled(memory(3, "m-3", "alpha")),
         memory(2, "m-2", "alpha"),
         unlabeled(memory(1, "m-1", "alpha")),
     ];
-    fixture.script(vec![read(0, page(scanned, false)), lookup(0, &ids), served]);
+    let mut worded = with_caution(lookup(0, &ids), 0, None);
+    worded = with_caution(worded, 1, Some("disputed"));
+    worded = with_caution(worded, 2, Some("outdated"));
+    worded = with_caution(worded, 3, Some("superseded"));
+    fixture.script(vec![read(0, page(scanned, false)), worded, served]);
+    let found = fixture.find(&find_request(&handle, "alpha", 4, 1000)).await;
+    let labeled = |id: &str, label: &str| json!({"source": "memory", "key": first_id(id), "revision": 1, "label": label});
+    let plain = json!({"source": "memory", "key": "first-m-4", "revision": 1});
+    let results = vec![
+        plain,
+        labeled("m-3", "disputed"),
+        labeled("m-2", "outdated"),
+        labeled("m-1", "disputed"),
+    ];
+    assert_eq!(found, answer(results, complete()));
+
+    let ids = ["m-2", "m-1"];
+    let scanned = vec![memory(2, "m-2", "alpha"), memory(1, "m-1", "alpha")];
+    fixture.script(vec![
+        read(0, page(scanned, false)),
+        with_caution(lookup(0, &ids), 0, None),
+        heads(0, &ids),
+    ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    let plain = json!({"source": "memory", "key": "first-m-2", "revision": 1});
-    assert_eq!(found, answer(vec![plain, result("m-1")], complete()));
+    assert_eq!(
+        found,
+        answer(vec![result("m-1")], partial("read_interrupted"))
+    );
+
+    for (caution, label) in [(None, None), (Some("outdated"), Some("outdated"))] {
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, caution),
+            head_rows(vec![unlabeled(head("h-1", 7))]),
+        ]);
+        let read = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+        assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(
+            read["provenance"].get("label").and_then(Value::as_str),
+            label,
+            "{caution:?}"
+        );
+    }
+    for revision in [7, 6] {
+        fixture.script(vec![
+            with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+            head_rows(vec![head("h-1", 7)]),
+        ]);
+        let read = fixture
+            .read(&read_request(&handle, "k", revision, 1000))
+            .await;
+        assert_eq!(read["outcome"], "unavailable", "{read}");
+    }
     fixture.calls();
 
     // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head

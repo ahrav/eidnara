@@ -502,8 +502,15 @@ fn candidates_are_bounded_and_belong_to_a_requested_source() {
     refused_with_id(&with(&entry("", "0", r#"["f"]"#)));
     refused_with_id(&with(&entry(&"k".repeat(513), "0", r#"["f"]"#)));
     refused_with_id(&with(&entry("n-1", "9007199254740992", r#"["f"]"#)));
-    for revision in ["-0", "1.0", "1e1"] {
-        refused_with_id(&with(&entry("n-1", revision, r#"["f"]"#)));
+    for revision in ["-0", "1.0", "1e1", r#""0""#, "null"] {
+        let line = with(&entry("n-1", revision, r#"["f"]"#));
+        refused_with_id(&line);
+        // The derive refuses each by its JSON type, so the refusal does not rest on the check of the encoded form
+        // alone: a derive that read a quoted number or `null` as a revision would pass the line above.
+        assert!(
+            serde_json::from_str::<Request>(&line).is_err(),
+            "the derive reads {revision} as a revision"
+        );
     }
     decoded(&with(&entry(
         &"k".repeat(512),
@@ -655,5 +662,156 @@ fn white_space_and_a_carriage_return_before_the_line_feed_are_allowed() {
             Ok(read.clone()),
             "{line:?}"
         );
+    }
+}
+
+/// Counts the bytes the allocator hands out on a thread that asks for it, so a test can bound what one decode
+/// builds; every other allocation passes through uncounted.
+struct Counting;
+
+thread_local! {
+    static COUNTED: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+// SAFETY: each call passes its arguments to the system allocator unchanged, and the count allocates nothing.
+unsafe impl std::alloc::GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
+        let _ = COUNTED.try_with(|counted| {
+            if let Some(bytes) = counted.get() {
+                counted.set(Some(bytes + layout.size()));
+            }
+        });
+        // SAFETY: the layout the caller gave `GlobalAlloc::alloc`.
+        unsafe { std::alloc::System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
+        // SAFETY: `ptr` came from `alloc` above, which the system allocator served with this layout.
+        unsafe { std::alloc::System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// The bytes `decode` allocates on this thread, and its answer.
+fn allocated<T>(decode: impl FnOnce() -> T) -> (usize, T) {
+    COUNTED.with(|counted| counted.set(Some(0)));
+    let answer = decode();
+    let bytes = COUNTED.with(|counted| counted.replace(None)).unwrap();
+    (bytes, answer)
+}
+
+/// A bounded list of a request: its limit, the line that holds the given entries in its place, and the entry `i`
+/// of a list that would pass every other check.
+type Bounded = (usize, Box<dyn Fn(&str) -> String>, fn(usize) -> String);
+
+/// Each list that the range check bounds.
+fn bounded_lists() -> Vec<Bounded> {
+    use portable_contract::{MAX_CANDIDATE_FIELDS, MAX_CANDIDATES, MAX_LIST_ENTRIES};
+    let bind = |versions: &str, sources: &str, operations: &str| {
+        format!(
+            r#"{{"bind":{{"request_id":"r-1","versions":[{versions}],"workspace":"w","principal":"p","host_session":"s","sources":[{sources}],"operations":[{operations}]}}}}"#
+        )
+    };
+    let candidates = |entries: &str| {
+        find(&format!(
+            r#""query":"q","sources":["s"],"limit":1,"deadline_ms":10,"candidates":[{entries}]"#
+        ))
+    };
+    let number = |i: usize| (i + 1).to_string();
+    let word = |i: usize| format!("\"w{i}\"");
+    let candidate = |i: usize| format!(r#"{{"source":"s","key":"k{i}","revision":0,"fields":[]}}"#);
+    let field = |_: usize| "\"f\"".to_owned();
+    vec![
+        (
+            MAX_LIST_ENTRIES,
+            Box::new(move |e: &str| bind(e, r#""memory""#, r#""find""#)),
+            number,
+        ),
+        (
+            MAX_LIST_ENTRIES,
+            Box::new(move |e: &str| bind("1", e, r#""find""#)),
+            word,
+        ),
+        (
+            MAX_LIST_ENTRIES,
+            Box::new(move |e: &str| bind("1", r#""memory""#, e)),
+            word,
+        ),
+        (
+            MAX_LIST_ENTRIES,
+            Box::new(|e: &str| {
+                find(&format!(
+                    r#""query":"q","sources":[{e}],"limit":1,"deadline_ms":10"#
+                ))
+            }),
+            word,
+        ),
+        (MAX_CANDIDATES, Box::new(candidates), candidate),
+        (
+            MAX_CANDIDATE_FIELDS,
+            Box::new(move |e: &str| {
+                candidates(&format!(
+                    r#"{{"source":"s","key":"k","revision":0,"fields":[{e}]}}"#
+                ))
+            }),
+            field,
+        ),
+    ]
+}
+
+/// Each bounded list decodes at its limit and is refused one entry past it, and a line of some megabytes of
+/// entries is refused without building them: the decode allocates less than a mebibyte, where a decoder that
+/// builds the list whole and checks its length afterwards allocates tens of mebibytes.
+#[test]
+fn a_bounded_list_ends_its_decode_at_the_first_entry_past_its_limit() {
+    for (limit, line, entry) in bounded_lists() {
+        let entries = |count: usize| (0..count).map(entry).collect::<Vec<_>>().join(",");
+        decoded(&line(&entries(limit)));
+        refused_with_id(&line(&entries(limit + 1)));
+        // Derived deserialization enforces each list's bound.
+        assert!(serde_json::from_str::<Request>(&line(&entries(limit))).is_ok());
+        assert!(
+            serde_json::from_str::<Request>(&line(&entries(limit + 1))).is_err(),
+            "the derive refuses {} entries",
+            limit + 1
+        );
+        // The first entry again and again: the line stays some megabytes, below the line bound.
+        let first = entry(0);
+        let many = line(&vec![first.as_str(); 4_000_000 / (first.len() + 1)].join(","));
+        let (bytes, answer) = allocated(|| decode_request(many.as_bytes()));
+        assert_eq!(
+            answer.map_err(|refusal| refusal.request_id),
+            Err(Some("r-1".to_owned()))
+        );
+        assert!(
+            bytes < 1 << 20,
+            "a refused decode of {} bytes allocated {bytes}",
+            many.len()
+        );
+        // Both inputs have a trailing entry after the first excess entry, where `decode_request` stops.
+        let past = line(&vec![first.as_str(); limit + 2].join(","));
+        let (one_past, _) = allocated(|| decode_request(past.as_bytes()));
+        assert_eq!(
+            bytes, one_past,
+            "the decode stopped at the first entry past {limit}"
+        );
+        // `decode_request` allocates the same number of bytes whether the first excess entry is a 1-byte or 1-MiB
+        // string.
+        let held = |text: &str| {
+            let prefix = vec![first.as_str(); limit].join(",");
+            line(&format!("{prefix},\"{text}\",{first}"))
+        };
+        let (small, large) = (held("x"), held(&"x".repeat(1 << 20)));
+        let (small_bytes, small_answer) = allocated(|| decode_request(small.as_bytes()));
+        let (large_bytes, large_answer) = allocated(|| decode_request(large.as_bytes()));
+        for answer in [small_answer, large_answer] {
+            assert_eq!(
+                answer.map_err(|refusal| refusal.request_id),
+                Err(Some("r-1".to_owned()))
+            );
+        }
+        assert_eq!(small_bytes, large_bytes, "the entry past {limit} was built");
     }
 }

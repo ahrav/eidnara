@@ -19,6 +19,7 @@ pub mod gateway_process;
 pub mod git_repo;
 pub mod glibc;
 pub mod host_ingest;
+pub mod in_process_host;
 pub mod kernel_daemon;
 pub mod memory_reviewer_corpus;
 pub mod memory_reviewer_forms;

@@ -303,15 +303,13 @@ export function encodeOpenCodeWindowToCk(
 ): ReturnType<typeof encodeOpenCodeMessagesToCk> {
     const positions: number[] = [];
     const kept = messages.filter(
-        (message, i) => !isRawCompactionSummaryInfo(infoOf(message)) && positions.push(i + 1),
+        (message, i) => !isRawCompactionSummaryMessage(message) && positions.push(i + 1),
     );
     return encodeOpenCodeMessagesToCk(kept, positions);
 }
 
-function infoOf(message: unknown): unknown {
-    return message !== null && typeof message === "object"
-        ? (message as Record<string, unknown>).info
-        : undefined;
+function isRawCompactionSummaryMessage(message: unknown): boolean {
+    return isRecord(message) && isRawCompactionSummaryInfo(message.info);
 }
 
 /**

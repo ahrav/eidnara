@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{
     ALPHA_ROOT, ALPHA_SESSION, BETA_ROOT, Daemon, ScriptedHost, bind_request, handle_of,
-    insert_decision,
+    insert_decision, seeded,
 };
 
 /// A put as the memory tool writes one, by `agent:test`.
@@ -28,19 +28,6 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
         memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     }
-}
-
-/// Seeds `statement` in the unmapped workspace `workspace` through the daemon's resend helper, and waits until the
-/// daemon has ended the seed's connection, so the call that follows finds that connection released.
-async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
-    let ended = daemon.ended_connections().await;
-    let request = bind_request("s", &[1], workspace, "p-1");
-    let written = daemon
-        .admitted(&daemon.config(), &request, statement)
-        .await
-        .expect("seeded");
-    daemon.await_ended_connections(ended + 1).await;
-    written
 }
 
 fn read_request(request_id: &str, handle: &str, key: &str, revision: u64) -> ReadRequest {
@@ -90,7 +77,8 @@ async fn bound(daemon: &Daemon, workspace: &str) -> (Gateway, String) {
 }
 
 /// The content answer of a memory decision `row` as the daemon serves it, at `revision`, built from the row's
-/// own members: its text, its lineage and source kind, and its label.
+/// own members: its text, its lineage and source kind; and the label `inferred` where the row is served labeled, the
+/// caution of every labeled memory these tests write, which none of them marks stale or disputed.
 fn content_of(row: &Value, revision: u64) -> Value {
     let mut provenance = json!({
         "source_kind": row["object"]["source_kind"],

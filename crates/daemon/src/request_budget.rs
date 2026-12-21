@@ -129,7 +129,7 @@ pub struct RequestBudget {
 }
 
 impl RequestBudget {
-    /// `remaining_ms` is the caller's own remaining duration from the request body, clamped to the route's approved `ceiling`.
+    /// `remaining_ms` is the caller's own remaining duration from the request body (or a route's own named horizon), clamped to the route's approved `ceiling`.
     /// The deadline starts when `derive` runs, excluding prior host admission time, and no `Instant` crosses a process.
     pub fn derive(
         cancel: CancelSignal,
