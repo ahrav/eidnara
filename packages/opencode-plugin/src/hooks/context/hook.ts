@@ -691,8 +691,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         agentBySession,
     });
     // The process's own command, read once. In OpenCode 1.19.6 a `run` hosts its own server and
-    // posts the prompt of its command line; the terminal client's server, a worker thread, reads
-    // no command word.
+    // posts the prompt of its command line, joined to any piped input, as the user's message,
+    // which nobody typed; the terminal client's server, a worker thread, reads no command word.
     const untypedRun = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) === "run";
 
     const eventHook = createEventHook({
@@ -721,9 +721,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
-            // `opencode run` hosts its own server and sends its prompt, joined to any piped input,
-            // as the user's message, which nobody typed. The mark is written whether capture is on
-            // or not, so a client opened later on the session offers the same nothing.
+            // The mark is written whether capture is on or not, so a client opened later on the
+            // session offers the same nothing.
             const parts = untypedRun ? readOwnDataProperty(output, "parts") : undefined;
             if (Array.isArray(parts)) markOpenCodeUntypedParts(parts);
             return chatMessage(input, output);

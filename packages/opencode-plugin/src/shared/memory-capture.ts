@@ -191,13 +191,10 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
 }
 
 /**
- * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A message
- * whose text part carries the mark `command.execute.before` set offers the line the user typed in
- * place of the command's body, once for the message. The server takes a posted part's metadata
- * as it stands, so a mark counts only where it is `false`, which says nobody typed the message,
- * or holds a command line of a command in `commands`: a slash, the name, and its arguments. A
- * part's `false`, or a mark of a command line's shape that names no such command, offers nothing
- * for its message; any other value leaves the part's stored text offered.
+ * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A user
+ * message offers what each of its text parts' marks says, as `typedMark` reads them: the line the
+ * user typed in place of a command's body, once for the message, or nothing; a message with no
+ * mark that counts offers its stored text.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
@@ -223,9 +220,10 @@ export function* openCodeCaptureMessages(
                 : [];
         // One part's `false`, or line of an unknown command, offers nothing, whatever the other
         // parts hold.
-        const typed = marks.includes(null) ? null : marks.find((line) => line !== undefined);
-        const text = typed === undefined ? parts.map((part) => part.text).join("\n") : typed;
-        if (text?.trim()) yield { id: info.id, role: info.role, text };
+        if (marks.includes(null)) continue;
+        const text =
+            marks.find((line) => line !== undefined) ?? parts.map((part) => part.text).join("\n");
+        if (text.trim()) yield { id: info.id, role: info.role, text };
     }
 }
 
@@ -242,10 +240,12 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 }
 
 /**
- * The mark's value where it is the line of a known command, `/<name>` and, after a space, its
- * arguments; `null` where it is `false`, or has a command line's shape and names no known
- * command, the shape the adapter writes, for a command this instance may not know; `undefined`
- * for any other value.
+ * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
+ * counts only where it is `false`, which says nobody typed the message, or a command line: the
+ * line of a known command, `/<name>` and, after a space, its arguments, is returned as the typed
+ * text; `false`, or a line of that shape that names no known command (one this instance may not
+ * know), is `null`, which offers nothing; any other value is `undefined`, which leaves the
+ * part's stored text offered.
  */
 function typedMark(
     value: unknown,

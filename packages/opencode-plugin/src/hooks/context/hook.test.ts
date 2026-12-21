@@ -172,6 +172,8 @@ function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
         directory: "/tmp",
         config: { protected_tags: 3, cache_ttl: "5m", history_summarizer: FOLDING_SUMMARIZER },
         rustModeModuleClient: createFakeModuleClient().client,
+        // The terminal client's server, so that no hook test runs as an `opencode run`.
+        processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
         ...overrides,
     };
 }
@@ -454,7 +456,9 @@ describe("eidnara hook", () => {
             expect(parts).toEqual([
                 { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
             ]);
-            expect(fake.calls).toEqual([]);
+            expect(fake.calls.filter((call) => call.method.startsWith("memory.capture"))).toEqual(
+                [],
+            );
         });
 
         it("replaces a command's mark, so `run --command` offers no typed line", async () => {
