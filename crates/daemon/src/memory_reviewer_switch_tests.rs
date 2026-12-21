@@ -186,13 +186,19 @@ impl Rig {
 
     /// Offers one Pi session row to source capture once the last window has settled.
     async fn publish_row(&self, session: &str, row: Value) {
+        self.publish_window(SerializerProfile::Pi, session, vec![row])
+            .await;
+    }
+
+    /// Offers `window`, native records of `profile`, to source capture once the last window has settled, as a pass of `session` does.
+    async fn publish_window(&self, profile: SerializerProfile, session: &str, window: Vec<Value>) {
         self.settle_capture().await;
         self.handler
             .capture_after_response(source_capture::Offer {
-                profile: SerializerProfile::Pi,
+                profile,
                 session_id: session.to_owned(),
                 project: kernel_routes::ProjectBinding::new(&self.project),
-                window: vec![Arc::new(row)],
+                window: window.into_iter().map(Arc::new).collect(),
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
@@ -1033,6 +1039,46 @@ async fn whose_message_it_is_decides_whether_it_is_evidence() {
         memories.iter().all(|(text, _)| *text != reported),
         "{memories:?}"
     );
+}
+
+/// A stored OpenCode user message of session `id`'s text `text`, written at `at_ms`; `typed` is the plugin's record on its text part, the line the user typed for a command whose body OpenCode stored.
+fn opencode_user(session: &str, id: &str, at_ms: u64, text: &str, typed: Option<&str>) -> Value {
+    let mut part = json!({ "type": "text", "text": text });
+    if let Some(typed) = typed {
+        part["metadata"] = json!({ "eidnara-typed": typed });
+    }
+    json!({
+        "info": { "id": id, "sessionID": session, "role": "user", "time": { "created": at_ms } },
+        "parts": [part],
+    })
+}
+
+/// A command's body is no evidence against a statement of the user: the body OpenCode stored for a command the user ran, whose record names the typed line, starts no review of the statement and sends no request, where the same words typed by the user bring it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_is_no_evidence_against_the_users_statement() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "cmd-1",
+            1_700_000_000_000,
+            TUESDAY,
+            Some("/release v2"),
+        )],
+    )
+    .await;
+    rig.settle_capture().await;
+    assert_eq!(rig.drain().await, 0, "the body changes no user statement");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+
+    rig.user_says_later("later-1", 1_700_000_100_000, TUESDAY)
+        .await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
+    assert_eq!(rig.attempts().len(), 1);
 }
 
 /// In `contest` a `revise` of a fact the assistant reported writes nothing: the proposal says part of the fact still holds, so the row keeps its text and its place on search and the review hold ends. A `retire` of the same fact on the user's later message disputes it, and so does a `revise` of a note, which carries no writer's label.
@@ -4091,6 +4137,49 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
         sent,
         "the receipt in the Kernel keeps a restarted worker from reading the session again"
     );
+}
+
+/// A command's body is not the user's message: at a session's end the change reading lists the message the user typed and not the body OpenCode stored for the command the user ran, whose record names the typed line. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
+    let rig = thursday_stated().await;
+    let body = "Branches are cut on Tuesdays from now on.";
+    let typed = "Please update the changelog as well.";
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![
+            opencode_user("s2", "cmd-1", 1_700_000_000_000, body, Some("/release v2")),
+            opencode_user("s2", "typed-1", 1_700_000_001_000, typed, None),
+        ],
+    )
+    .await;
+    rig.settle_capture().await;
+    // The body is the session's oldest message, so a reading that lists it names it `m1`.
+    rig.answers(&[&change("s1", "replaced", "m1", body, "user", "high")]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+    let listed: Vec<&Value> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(listed, [typed], "the typed message alone");
+
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the rule is still delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(body)),
+        "the body's sentence is delivered under no user's line: {block}"
+    );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.

@@ -403,6 +403,23 @@ fn opencode_user(id: &str, text: &str, created: u64) -> Value {
     })
 }
 
+/// An OpenCode user record whose text parts are `parts`, each part carrying, where `Some`, the value under the plugin's `eidnara-typed` key of its `metadata`.
+fn opencode_user_marked(id: &str, created: u64, parts: &[(&str, Option<Value>)]) -> Value {
+    let parts: Vec<Value> = parts
+        .iter()
+        .map(|(text, mark)| match mark {
+            Some(mark) => {
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-typed": mark } })
+            }
+            None => json!({ "type": "text", "text": text }),
+        })
+        .collect();
+    json!({
+        "info": { "id": id, "sessionID": SESSION, "role": "user", "time": { "created": created } },
+        "parts": parts,
+    })
+}
+
 fn pi_user(id: &str, text: &str, stamp: u64) -> Value {
     json!({ "type": "message", "id": id, "parentId": null, "timestamp": "2026-04-27T10:32:43.588Z",
             "message": { "role": "user", "content": text, "timestamp": stamp } })
@@ -1735,12 +1752,67 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         SourceClass::TrustedToolResult,
         TaintClass::ToolUntrustedOutput,
     );
+    const UNTYPED: (SourceClass, TaintClass) = (
+        SourceClass::UntrustedRepoText,
+        TaintClass::RepoUntrustedText,
+    );
+    let marked = |id: &str, created: u64, mark: Value| {
+        opencode_units(
+            &opencode_session(),
+            &opencode_user_marked(
+                id,
+                created,
+                &[(&format!("the stored text of {id}"), Some(mark))],
+            ),
+        )
+        .unwrap()
+    };
     // Each fixture names the admission classes of its units in unit order, independently of the role the adapter read.
     let records = [
         (
             opencode_units(
                 &opencode_session(),
                 &opencode_user("msg_u", "please run the audit", 100),
+            )
+            .unwrap(),
+            vec![USER],
+        ),
+        // The plugin's record on a user message: a command line or `false` says nobody typed the stored text; any other value is no record.
+        (marked("msg_cmd", 110, json!("/release v2")), vec![UNTYPED]),
+        (marked("msg_false", 111, json!(false)), vec![UNTYPED]),
+        (marked("msg_sentence", 112, json!("a plain sentence")), vec![USER]),
+        (marked("msg_true", 113, json!(true)), vec![USER]),
+        (marked("msg_number", 114, json!(3)), vec![USER]),
+        // The shape is read by JavaScript's white space, the plugin's: U+0085 is none of it and U+FEFF is.
+        (marked("msg_nel", 115, json!("/\u{85}release")), vec![UNTYPED]),
+        (marked("msg_bom", 116, json!("/\u{FEFF}release")), vec![USER]),
+        // The record is read for the message: one marked part leaves none of its text the user's.
+        (
+            opencode_units(
+                &opencode_session(),
+                &opencode_user_marked(
+                    "msg_mixed",
+                    117,
+                    &[
+                        ("the command's body", Some(json!("/release v2"))),
+                        ("a part with no record", None),
+                    ],
+                ),
+            )
+            .unwrap(),
+            vec![UNTYPED, UNTYPED],
+        ),
+        // A part whose flag is present and not `false` is not the message's own, as the plugin reads it: it is no unit, and its record is not read.
+        (
+            opencode_units(
+                &opencode_session(),
+                &json!({
+                    "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
+                    "parts": [
+                        { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
+                        { "type": "text", "text": "typed" },
+                    ],
+                }),
             )
             .unwrap(),
             vec![USER],
@@ -1816,7 +1888,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (5, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (15, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1882,6 +1954,16 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         vec![
             ("msg_a".to_string(), "2".to_string()),
             ("msg_a".to_string(), "5".to_string()),
+            ("msg_bom".to_string(), "0".to_string()),
+            ("msg_cmd".to_string(), "0".to_string()),
+            ("msg_false".to_string(), "0".to_string()),
+            ("msg_flagged".to_string(), "1".to_string()),
+            ("msg_mixed".to_string(), "0".to_string()),
+            ("msg_mixed".to_string(), "1".to_string()),
+            ("msg_nel".to_string(), "0".to_string()),
+            ("msg_number".to_string(), "0".to_string()),
+            ("msg_sentence".to_string(), "0".to_string()),
+            ("msg_true".to_string(), "0".to_string()),
             ("msg_u".to_string(), "0".to_string()),
             ("pi-a1".to_string(), "1".to_string()),
             ("pi-u1".to_string(), "0".to_string()),
@@ -2039,6 +2121,55 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         "the counter sees the leak"
     );
     assert_eq!(pending_now.len(), expected_messages.len() + 1);
+}
+
+/// A unit of a marked message that a daemon before the record published as explicit user text replays when it is offered again: the record is no part of the unit's identity, role, or request digest, so the offer conflicts with nothing, retains nothing, and leaves the Kernel's admission row with the class it was recorded under.
+#[test]
+fn a_marked_unit_published_before_the_record_replays_with_its_class() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let publisher = corpus.publisher();
+    const BODY: &str = "Cut release branches from main every Tuesday.";
+    // The base tree reads no record, so it published the marked part as it publishes a part with none.
+    let before = opencode_units(&opencode_session(), &opencode_user("msg_cmd", BODY, 100)).unwrap();
+    let first = publisher.publish(&before[0], NOW).unwrap();
+    assert!(!first.replayed);
+    let marked = opencode_units(
+        &opencode_session(),
+        &opencode_user_marked("msg_cmd", 100, &[(BODY, Some(json!("/release v2")))]),
+    )
+    .unwrap();
+    let tip = corpus.tip();
+    let again = publisher.publish(&marked[0], NOW).unwrap();
+    assert!(again.replayed, "the offer replays from the receipt");
+    assert_eq!(
+        (again.object_id.as_str(), again.evidence_object_id.as_str()),
+        (first.object_id.as_str(), first.evidence_object_id.as_str())
+    );
+    assert_eq!(corpus.tip(), tip, "the replay commits nothing");
+    let kernel_db = Connection::open_with_flags(
+        dir.path().join("kernel/kernel.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let admissions: Vec<(String, String)> = kernel_db
+        .prepare(
+            "SELECT source_class,taint_class FROM admission_decisions WHERE subject_object_id=?1",
+        )
+        .unwrap()
+        .query_map([&first.object_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        admissions,
+        vec![(
+            SourceClass::ExplicitUser.as_str().to_owned(),
+            TaintClass::UserExplicit.as_str().to_owned(),
+        )],
+        "the Kernel's row keeps the class the unit was recorded under"
+    );
 }
 
 #[path = "../src/compression_fidelity_corpus.rs"]
@@ -3027,6 +3158,7 @@ fn document_unit(path: &str, revision: &str, text: &str) -> SourceUnit {
         representation: Representation::Text,
         text: text.to_string(),
         role: "document".to_string(),
+        not_typed: false,
         outcome: None,
     }
 }
@@ -3094,6 +3226,7 @@ fn repository_documents_keep_their_own_evidence_beside_an_equal_commit_message()
         representation: Representation::CommitMessage,
         text: text.to_string(),
         role: "commit".to_string(),
+        not_typed: false,
         outcome: None,
     };
     let units = [commit, document_unit("NOTES.md", "1", text)];
