@@ -13,11 +13,12 @@
 //! written; `status` reads `running`; the daemon does not exit; behind the shortage a Bind binds, a seeding
 //! statement is written, and every acknowledged memory reads `content`, before and after a restart.
 //!
-//! What stays, and the test fails on it: a memory committed just ahead of the shortage has its source publication
-//! (the claim sources' artifact ingest) inside it. That ingest is refused at the create of its temporary file,
-//! having written nothing, and the artifact store latches: no memory committed from then on is published, the one
-//! behind the shortage among them, the log says `claim sources blocked` with `IngestionFailClosed` once, and
-//! `status` goes on reading `running` and `healthy`. A restart publishes them all.
+//! What the test holds last: a memory committed just ahead of the shortage has its source publication (the claim
+//! sources' artifact ingest) inside it, where that ingest is refused at the create of its temporary file, having
+//! written nothing; within 30 s of the shortage's end that memory and one committed behind the shortage are
+//! published. At the commit that added this file they were not: the artifact store latched at the refused ingest,
+//! no memory committed from then on was published, the log said `claim sources blocked` with
+//! `IngestionFailClosed` once, `status` went on reading `running` and `healthy`, and a restart published them all.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 //! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign.

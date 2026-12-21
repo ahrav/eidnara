@@ -1,7 +1,7 @@
 //! Content-addressed artifact types, limits, layout, and fail-closed state.
 //!
-//! Payload limits are byte counts. The store latches non-capacity storage
-//! failures with release/acquire ordering so later ingestion fails closed.
+//! Payload limits are byte counts. The store latches non-capacity storage failures, a
+//! call refused for lack of a descriptor apart, so later ingestion fails closed.
 
 mod deletion;
 pub(super) mod gc;
@@ -649,7 +649,7 @@ impl KernelStore {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
             StorageError::Other(_) => {
-                self.latch_cas_failure();
+                (self.cas_failed).fetch_or(!error.out_of_descriptors(), Ordering::AcqRel);
                 ArtifactError::new(non_capacity_kind)
             }
         }

@@ -2,16 +2,16 @@
 //!
 //! An ingest that the operating system refuses a descriptor for (`EMFILE` at the create of its temporary file) has
 //! written nothing: no temporary file, no reservation, no object. The store answers it `IngestionFailClosed`,
-//! which is right for that call. It also latches: `classify_io` reads every failure but `ENOSPC` and `EDQUOT` as a
-//! storage failure that leaves the store in doubt, so every ingest after it is refused with the same word for the
-//! life of the opened store, though descriptors are free again and nothing on disk differs from the store a moment
-//! before the refusal. In the daemon that is every source publication until a restart.
+//! which is right for that call, and the test holds the store to take the next ingest once descriptors are free.
+//! At the commit that added this file the store latched there: `classify_io` reads every failure but `ENOSPC` and
+//! `EDQUOT` as one that leaves the store in doubt, so every ingest after it was refused with the same word for the
+//! life of the opened store, though nothing on disk differed from the store a moment before the refusal. In the
+//! daemon that was every source publication until a restart.
 //!
 //! The shortage is the process's own soft `RLIMIT_NOFILE`, lowered to the lowest descriptor number the process
 //! does not hold and raised back, so the file holds one test and nothing else runs beside it in its process.
 //!
-//! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign. The test
-//! fails on the ingest behind the shortage.
+//! Found by the outside seat `outside-attack-faults` (h50) of the portable memory interface campaign.
 
 #![cfg(all(feature = "test-support", target_os = "linux"))]
 #![forbid(unsafe_code)]
