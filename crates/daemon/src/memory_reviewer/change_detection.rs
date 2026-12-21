@@ -368,6 +368,8 @@ pub struct SessionMessage {
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
+    /// The text before its cut, where it was cut: a read holds it alone, and [`action`] reads it to ask whose words a sentence is, so a wrapped file whose closing line stands past the cut stays a file. A request's window holds at most three cut messages, each at most 4 MiB before its cut.
+    pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
 }
@@ -714,12 +716,13 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of the message or end where the message was cut.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of the message before its cut or end where the message was cut.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
-    let whole = memory_capture::states_whole_sentences(&message.text, &finding.sentence)
+    let uncut = message.uncut.as_deref().unwrap_or(&message.text);
+    let whole = memory_capture::states_whole_sentences(uncut, &finding.sentence)
         && !(message.cut && ends_at_cut(&message.text, &finding.sentence));
     match finding.effect {
         Effect::Narrowed => Action::Contest,
@@ -1283,10 +1286,10 @@ fn messages_of(
             continue;
         }
         let cut = text.len() > MAX_ONE_MESSAGE_BYTES;
-        if cut {
-            let at = text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES);
-            text.truncate(at);
-        }
+        let uncut = cut.then(|| {
+            let head = text[..text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES)].to_owned();
+            std::mem::replace(&mut text, head)
+        });
         let size = encoded_size(kept.len(), &text, written_ms);
         if size > MAX_MESSAGE_BYTES {
             // An entry no window holds, as a cut text whose escapes pass the window: no later pass could send it either.
@@ -1315,6 +1318,7 @@ fn messages_of(
                 published_seq,
                 text,
                 cut,
+                uncut,
                 covered: !pending,
             },
         ));
@@ -2201,6 +2205,7 @@ mod tests {
             published_seq: seq,
             text: text.to_string(),
             cut: false,
+            uncut: None,
             covered: false,
         }
     }
