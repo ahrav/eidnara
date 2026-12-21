@@ -186,12 +186,33 @@ pub trait Daemon: Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wire {
     connection_file: PathBuf,
+    /// Prototype: whether a scan's `kernel.read` asks for the memory domain's decisions alone, and in which form. It
+    /// is read once from the environment variable `EIDNARA_PROTOTYPE_MEMORY_ROWS`, so one build measures every
+    /// form: unset for the whole surface, `query` for the selection in the kernel query, and any other value for
+    /// the selection behind the kernel's chunks.
+    memory_rows: Option<bool>,
+    /// Prototype: the rows a scan's first page asks for, each later page asking twice the page before it up to the
+    /// read route's 8,192; read once from `EIDNARA_PROTOTYPE_PAGE_ROWS`, and unset for the route's own page.
+    first_page_rows: Option<usize>,
 }
+
+/// Prototype: the rows the next page of the scan in hand asks for. A gateway process holds one binding and works
+/// one request at a time, so one scan runs at a time.
+static NEXT_PAGE_ROWS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The most rows one page of the daemon's read holds.
+const ROUTE_PAGE_ROWS: usize = 8_192;
 
 impl Wire {
     pub(crate) fn new(connection_file: &Path) -> Self {
         Self {
             connection_file: connection_file.to_path_buf(),
+            memory_rows: std::env::var_os("EIDNARA_PROTOTYPE_MEMORY_ROWS")
+                .map(|form| form == "query"),
+            first_page_rows: std::env::var("EIDNARA_PROTOTYPE_PAGE_ROWS")
+                .ok()
+                .and_then(|rows| rows.parse().ok())
+                .filter(|rows| (1..=ROUTE_PAGE_ROWS).contains(rows)),
         }
     }
 
@@ -223,6 +244,25 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
+        if let Some(in_query) = self
+            .memory_rows
+            .filter(|_| !matches!(rows, Rows::Objects { .. }))
+        {
+            body["decisions_of"] = json!(crate::MEMORY_DOMAIN);
+            body["in_query"] = json!(in_query);
+        }
+        if let Some(first) = self.first_page_rows {
+            use std::sync::atomic::Ordering;
+            let asked = match rows {
+                Rows::Tip => Some(first),
+                Rows::Next(_) => Some(NEXT_PAGE_ROWS.load(Ordering::Relaxed).max(first)),
+                Rows::Objects { .. } => None,
+            };
+            if let Some(asked) = asked {
+                NEXT_PAGE_ROWS.store((asked * 2).min(ROUTE_PAGE_ROWS), Ordering::Relaxed);
+                body["max_rows"] = json!(asked);
+            }
+        }
         match rows {
             Rows::Tip => {}
             Rows::Next(next) => {

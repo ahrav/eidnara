@@ -49,6 +49,20 @@ pub(crate) struct ReadRequest {
     /// Whether the serving policy judges freshness before rows are returned.
     #[serde(default)]
     gated: bool,
+    /// Prototype: serves only the decision objects of this domain. A row of another kind or of another domain is
+    /// left out before the row cap applies, so a page holds only rows a memory search can rank; `None` serves the
+    /// whole surface. An unfiltered read alone takes it.
+    #[serde(default)]
+    decisions_of: Option<String>,
+    /// Prototype: with `decisions_of`, whether the selection is matched in the kernel query, through the read the
+    /// in-daemon consumers use (`RowSelection::DomainDecisions`), which reads every decision of the domain for each
+    /// page; `false` filters behind the kernel's chunks of the whole surface.
+    #[serde(default)]
+    in_query: bool,
+    /// Prototype: the most rows the page holds, at most [`MAX_READ_ROWS`], which an absent member means; a caller
+    /// that asks a small first page learns sooner whether its rows settle its search.
+    #[serde(default)]
+    max_rows: Option<usize>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -288,12 +302,15 @@ const MIN_CHUNK_PAYLOAD_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 /// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
 /// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
 /// further. The decision read behind the chunks bounds its wait alone: it runs on the plain connection and ends within its busy timeout.
+#[allow(clippy::too_many_arguments)] // The page's position, selection and size travel with the read's budget.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
     surface: Surface,
     as_of: Option<i64>,
     before: Option<ReadCursor>,
+    decisions_of: Option<&str>,
+    max_rows: usize,
     budget: &EvalBudget,
 ) -> Result<Page, KernelError> {
     let requested = match as_of {
@@ -321,7 +338,7 @@ fn newest_page(
             surface,
             requested,
             position.map(ReadCursor::position),
-            (MAX_READ_ROWS + 1 - rows).max(MIN_CHUNK_ROWS),
+            (max_rows + 1 - rows).max(MIN_CHUNK_ROWS),
             (MAX_READ_ROW_BYTES as u64 - payload_bytes).max(MIN_CHUNK_PAYLOAD_BYTES),
             Some(scope),
             scope_commits,
@@ -342,7 +359,7 @@ fn newest_page(
     // walked where its first chunk read by the commits would visit every other project's rows after the position,
     // and would meet rows of other writers that the first chunk's form leaves out.
     let scope_commits = Some(chunk.scope_commits);
-    rows.reserve(chunk.rows.len().min(MAX_READ_ROWS));
+    rows.reserve(chunk.rows.len().min(max_rows));
     let truncated = 'page: loop {
         let last = chunk.rows.last().map(|entry| ReadCursor {
             created_commit_seq: entry.row.object.created_commit_seq,
@@ -352,7 +369,14 @@ fn newest_page(
             if !filter.matches(row.scope_id.as_deref(), &mut terms)? {
                 continue;
             }
-            if rows.len() == MAX_READ_ROWS {
+            // Prototype: the selection is applied here, behind the kernel's chunk, where the in-daemon readers
+            // apply theirs in the kernel query (`RowSelection::DomainDecisions`).
+            if decisions_of.is_some_and(|domain| {
+                row.object.object_kind != "decision" || row.object.domain_id != domain
+            }) {
+                continue;
+            }
+            if rows.len() == max_rows {
                 break 'page true;
             }
             let mut content = None;
@@ -763,6 +787,11 @@ impl HandlerCore {
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
+        let decisions_of = parsed.decisions_of;
+        let in_query = parsed.in_query;
+        let max_rows = parsed
+            .max_rows
+            .map_or(MAX_READ_ROWS, |rows| rows.clamp(1, MAX_READ_ROWS));
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
             if let Some((now_ms, unserved)) = gate {
@@ -783,10 +812,10 @@ impl HandlerCore {
                 }
             }
             // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
-            let page = match object_ids.as_deref() {
-                Some(ids) => {
+            let caps = (max_rows, MAX_READ_ROW_BYTES);
+            let page = match (object_ids.as_deref(), decisions_of.as_deref()) {
+                (Some(ids), _) => {
                     let selection = RowSelection::Objects(ids);
-                    let caps = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
                     read_visible_page(
                         &store,
                         &project,
@@ -799,7 +828,27 @@ impl HandlerCore {
                     )
                     .map(Page::from)
                 }
-                None => newest_page(&store, &project, surface, as_of, before, budget),
+                (None, Some(domain)) if in_query => read_visible_page(
+                    &store,
+                    &project,
+                    surface,
+                    as_of,
+                    RowSelection::DomainDecisions(domain),
+                    before.as_ref(),
+                    caps,
+                    Some(budget),
+                )
+                .map(Page::from),
+                (None, decisions_of) => newest_page(
+                    &store,
+                    &project,
+                    surface,
+                    as_of,
+                    before,
+                    decisions_of,
+                    max_rows,
+                    budget,
+                ),
             };
             match page.map(|page| encode_page(&page, gated)) {
                 // The body's bytes are fixed here, so the transport writes them into the frame at publication.
