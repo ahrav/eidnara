@@ -671,7 +671,12 @@ fn check_refuses_each_find_and_read_expectation_no_answer_can_meet() {
             "d".repeat(255)
         ),
         denied,
-        find(r#"{"count": 5}"#),
+        format!(
+            "{other}{third}{}{}{}",
+            put("fourth", "s", "l"),
+            put("fifth", "s", "l"),
+            find(r#"{"count": 5}"#)
+        ),
         find(r#"{"refused": "malformed_request"}"#)
             .replace(r#""expect""#, &format!("{candidates}\"expect\"")),
     ];
@@ -743,6 +748,7 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
     };
     let all = find("all", 5, r#"{"count": 3}"#);
     let other = OTHER;
+    let third = OTHER.replace("other", "third");
     let denied = r#"{"count": 0, "sources": [{"source": "memory", "outcome": "denied"}]}"#;
     let complete = r#"{"count": 3, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}"#;
     #[rustfmt::skip]
@@ -774,7 +780,7 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
     }
     let accepted = [
         format!(
-            "{all}{}",
+            "{other}{third}{all}{}",
             find("x", 2, r#"{"count": 2, "prefix_of": "all"}"#)
         ),
         ahead(r#"{"outcome": "changed", "memory": "kept"}"#),
@@ -790,7 +796,7 @@ fn check_refuses_a_prefix_or_a_read_ahead_that_no_answer_can_meet() {
             find("x", 2, r#"{"count": 1, "prefix_of": "all"}"#)
         ),
         format!(
-            "{all}{}{}",
+            "{other}{third}{all}{}{}",
             find("short", 3, r#"{"equal_to": "all"}"#),
             find("x", 4, r#"{"prefix_of": "all"}"#)
         ),
@@ -872,7 +878,16 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
     let denied =
         case_refusal(&gated(r#"{"outcome": "denied"}"#)).expect("a served Read is not denied");
     assert!(denied.contains("is not denied"), "{denied}");
-    assert_eq!(case_refusal(&gated(r#"{"outcome": "missing"}"#)), None);
+    // The unwritten key is missing; a live memory's own key, which the binding reaches, is not.
+    let unwritten =
+        gated(r#"{"outcome": "missing"}"#).replace(r#"{"latest": "kept"}"#, r#""unwritten""#);
+    assert_eq!(case_refusal(&unwritten), None);
+    let live =
+        case_refusal(&gated(r#"{"outcome": "missing"}"#)).expect("a live memory is not missing");
+    assert!(
+        live.contains("so a Read of its key is not missing"),
+        "{live}"
+    );
 }
 
 fn case_refusal(text: &str) -> Option<String> {
@@ -1017,17 +1032,18 @@ fn a_case_file_in_another_form_than_its_own_or_with_a_member_twice_is_refused() 
             r#""outcome": "bogus", "outcome": "complete""#,
             1,
         ),
+        // A member written twice is refused as a repeat in either order: a loader that decodes the case ahead of the
+        // check for repeats refuses this one for its unknown word instead.
+        base.replacen(
+            r#""outcome": "complete""#,
+            r#""outcome": "complete", "outcome": "bogus""#,
+            1,
+        ),
     ];
     for text in twice {
         let error = load_text("form-twice", &text).unwrap_err();
         assert!(error.reason.contains("twice"), "{text}: {error}");
     }
-    let reversed = base.replacen(
-        r#""outcome": "complete""#,
-        r#""outcome": "complete", "outcome": "bogus""#,
-        1,
-    );
-    assert!(load_text("form-twice", &reversed).is_err());
 }
 
 /// Holds each row: one with a reason is refused with a reason that holds those words, one without loads. The
@@ -1472,7 +1488,8 @@ fn l8_a_prefix_holds_the_first_results_of_its_longer_find() {
         base(
             "",
             &format!(
-                "{OTHER}{all}{}",
+                "{OTHER}{}{all}{}",
+                OTHER.replace("other", "third"),
                 find(2, &format!(r#""expect": {{"prefix_of": "all", {short}}}"#))
             ),
         )
@@ -1492,7 +1509,8 @@ fn l8_a_prefix_holds_the_first_results_of_its_longer_find() {
         base(
             "",
             &format!(
-                "{top}{mid}{}",
+                "{OTHER}{}{top}{mid}{}",
+                OTHER.replace("other", "third"),
                 find(2, &format!(r#""expect": {{"prefix_of": "mid", {low}}}"#))
             ),
         )
@@ -1809,6 +1827,10 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
     const STEPS: &str = "another answer than the Find it is a prefix of: the Finds at steps 4, 5";
     const TWO: &str = r#"{"count": 2, "includes": ["kept", "other"]}"#;
     const REVISION: &str = "found its memory at another revision";
+    const POOLED: &str = "a Find's count passes the memories its pool holds";
+    const FRESH: &str =
+        "a report says stale exactly where the copy its source answers from differs";
+    const STATED: &str = "is stated where the Find's answer cannot hold it at its latest revision";
     const RETIRE: &str = r#", {"retire": {"memory": "kept"}}"#;
     const CORRECT: &str =
         r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
@@ -2046,7 +2068,9 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         base("", &format!("{all}{}", of("g", one, 2, short)))
     };
     // `kept`, `other`, the steps `ahead`, a longer Find stated `word` on `memory`, the steps `between` and a prefix
-    // of it. Where `ahead` puts `memory` behind and then puts `lag`, both Finds read one stale copy of `memory`.
+    // of it. Where `ahead` puts `memory` behind and then puts `lag`, both Finds read one stale copy of `memory`. These
+    // rows ask a query that holds a term, which reads the copy, where the query `s` reads no record and is current.
+    let termed = |text: String| text.replace(r#""query": "s""#, r#""query": "sierra""#);
     let copied = |ahead: &str, between: &str, word: &str, ranked: bool| {
         let (limit, longer, short) = match ranked {
             true => (3, r#""before": [["kept", "other"]]"#, "includes"),
@@ -2060,7 +2084,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             named("g", one, limit, "all", &longer),
             of("g", one, limit - 1, &short)
         );
-        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+        termed(base(r#"{"source": "memory", "operation": "find"}"#, &calls))
     };
     let (lag, behind) = (
         third.replace("third", "lag"),
@@ -2078,7 +2102,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             named("g", one, 2, "all", &format!("{{{longer}{STALE}}}")),
             of("g", one, 1, &short)
         );
-        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+        termed(base(r#"{"source": "memory", "operation": "find"}"#, &calls))
     };
     let (holds, alone) = (
         r#", "includes": ["kept"]"#,
@@ -2093,13 +2117,16 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             named("g", one, 2, "mid", r#"{"prefix_of": "top"}"#),
             of("g", one, 1, &format!(r#"{{"prefix_of": "mid"{holds}}}"#))
         );
-        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+        termed(base(r#"{"source": "memory", "operation": "find"}"#, &calls))
     };
     // The tail form and, behind its prefix, the steps `again` and a Find joined to neither Find that states `kept`.
     let apart = |again: &str| {
         let tail = copied(&copy, CORRECT, "stale", false);
         let find = of("g", one, 5, r#"{"includes": ["kept"]}"#);
-        format!("{}{again}{find}]}}", tail.strip_suffix("]}").unwrap())
+        termed(format!(
+            "{}{again}{find}]}}",
+            tail.strip_suffix("]}").unwrap()
+        ))
     };
     let near = |text: String| text.replace(&on("k", "n"), &on("k", "a"));
     rows(&[
@@ -2160,7 +2187,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             ),
             Some(LOSS),
         ),
-        (written(RETIRE, true), Some(REVISION)),
+        (written(RETIRE, true), Some(CLASH)),
         (written(CORRECT, true), Some(REVISION)),
         (written(RETIRE, false), None),
         (siblings("other"), Some(CLASH)),
@@ -2207,7 +2234,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             base(
                 "",
                 &format!(
-                    "{}{}{}",
+                    "{OTHER}{third}{}{}{}",
                     named("g", one, 5, "all", "{}"),
                     of("g", one, 2, r#"{"prefix_of": "all", "count": 1}"#),
                     of("g", one, 3, r#"{"prefix_of": "all", "count": 2}"#)
@@ -2239,7 +2266,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         ),
         // The longer answer's two memories, which the prefix's binding does not reach, rank past its cut, where one
         // result alone does.
-        (cut("k"), Some(CLASH)),
+        (cut("k"), Some(FAR)),
         (cut("g"), None),
         (narrowed(r#""excludes": ["kept"]"#), Some(CLASH)),
         (narrowed(r#""includes": ["kept"]"#), None),
@@ -2251,23 +2278,26 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (deep(3, r#"["kept", "other"]"#, 1), None),
         (deep(3, r#"["kept", "other"]"#, 2), Some(CLASH)),
         (deep(4, r#"["kept", "other"]"#, 2), None),
-        (squeezed(r#"["other", "third"]"#), Some(CLASH)),
+        (squeezed(r#"["other", "third"]"#), Some(POOLED)),
         (squeezed(r#"["other"]"#), None),
-        (twins("other"), Some(CLASH)),
+        (twins("other"), Some(REVISION)),
         (twins("kept"), None),
         (hollow(""), Some(EMPTY)),
         (hollow("s"), None),
-        // A correction between a prefix and its longer Find, both read from one copy of `memory` that predates it.
+        // A correction between a prefix and its longer Find, both read from one copy of `memory` that predates it,
+        // where both copies are stale: without the step `behind` neither Find reads a copy, and its stated `stale` is
+        // refused.
         (copied(&copy, CORRECT, "stale", false), None),
-        (copied(&lag, CORRECT, "stale", false), Some(CLASH)),
+        (copied(&lag, CORRECT, "stale", false), Some(FRESH)),
         (copied(&copy, CORRECT, "stale", true), None),
-        (copied(&lag, CORRECT, "stale", true), Some(REVISION)),
-        // The first Find is current where nothing is written behind the copy, or where its report is stated so.
+        (copied(&lag, CORRECT, "stale", true), Some(FRESH)),
+        // The first Find is current where nothing the binding sees is written behind the copy, so its stated `stale`
+        // is refused, and so is a stated `current` where the copy is stale.
         (
             copied(behind, &format!("{lag}{CORRECT}"), "stale", false),
-            Some(CLASH),
+            Some(FRESH),
         ),
-        (copied(&copy, CORRECT, "current", false), Some(CLASH)),
+        (copied(&copy, CORRECT, "current", false), Some(FRESH)),
         (
             copied(
                 &format!("{}{behind}{far}", mapped("n", "p")),
@@ -2275,36 +2305,37 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
                 "stale",
                 false,
             ),
-            Some(CLASH),
+            Some(FRESH),
         ),
-        // A retirement hides the memory from the copy, and a copy taken again behind the correction holds it.
+        // A retirement takes the memory out of the prefix's pool, and a copy taken again behind the correction is
+        // current where the longer Find's copy is stale.
         (copied(&copy, RETIRE, "stale", false), Some(CLASH)),
         (
             copied(&copy, &format!("{CORRECT}{behind}"), "stale", false),
-            Some(CLASH),
+            Some(FRESH),
         ),
         // A Find behind a copy of `memory` states each memory at its latest revision, which the copy lacks where the
         // memory was corrected or put behind it. `kept` stated behind its correction: by the prefix, with the longer
         // Find stating it or not, and by the innermost of two prefix links.
         (
             stated(&copy, r#""includes": ["kept"], "#, holds),
-            Some("another revision, label or visibility: the Finds at steps 5, 7"),
+            Some(STATED),
         ),
-        (stated(&copy, "", holds), Some(REVISION)),
-        (innermost, Some(REVISION)),
+        (stated(&copy, "", holds), Some(STATED)),
+        (innermost, Some(STATED)),
         // The prefix of the ranked form ranks `kept` behind its correction.
         (
             copied(&copy, CORRECT, "stale", true).replace(
                 r#""includes": ["other"]"#,
                 r#""before": [["kept", "other"]]"#,
             ),
-            Some(REVISION),
+            Some(STATED),
         ),
         // The longer Find holds `kept` alone and states it: ahead of each correction, and behind one.
         (stated(&copy, alone, ""), None),
         (
             stated(&format!("{behind}{CORRECT}"), alone, ""),
-            Some(REVISION),
+            Some(STATED),
         ),
         // The longer Find states `lag`, which was put behind the copy.
         (
@@ -2317,7 +2348,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         ),
         // A Find joined to neither Find states `kept` behind its correction: read from the copy that both Finds
         // read, and from one taken behind the correction.
-        (apart(""), Some(CLASH)),
+        (apart(""), Some(STATED)),
         (apart(behind), None),
     ]);
 }
@@ -2598,7 +2629,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
     const STATED: &str = "served with its stated caution";
     const EQUAL: &str = "before a caution or hide of it";
     const ACROSS: &str = "found its memory at another revision, label or visibility";
-    const UNNAMED: &str = "unless each Find's count names every memory it finds";
+    const UNNAMED: &str = "a memory it may find and does not name";
+    const POOLED: &str = "a Find's count passes the memories its pool holds";
     const LABELLED: &str = "also states the outcome content and its memory";
     const JOINED: &str = "another answer than the earlier one it equals";
     let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
@@ -2743,7 +2775,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
         (labels_along(holds, &[inferred, holds, inferred]), None),
     ];
     let mut finds = vec![
-        // A prefix link across a caution or a hide, where an end's count does not name every memory it finds.
+        // A prefix link across a caution or a hide, where an end's count does not name every memory it finds; a hide
+        // that leaves the prefix's pool the one memory the longer end names leaves it naming all it finds.
         (
             steps(&[
                 OTHER,
@@ -2760,9 +2793,10 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &hide_of("other"),
                 &find(2, r#""expect": {"prefix_of": "all"}"#),
             ]),
-            Some(UNNAMED),
+            None,
         ),
-        // The longer end names every memory, so a write of one it names may change the shorter's entry.
+        // The longer end names the memory a caution marks, so its entry differs and it ranks past the prefix's cut,
+        // where the room behind the cut holds it.
         (
             steps(&[
                 OTHER,
@@ -2773,11 +2807,10 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
-            Some(ACROSS),
+            None,
         ),
-        // Both ends name every memory they find, or the link is refused across a caution or a hide: a caution of a
-        // memory the longer end does not name leaves a shorter answer drawn from the named ones as it is, and a hide
-        // needs each end's own count to name all it finds.
+        // A caution or a hide of a memory neither end names leaves the link as it is where the longer end's count
+        // names every memory it finds, which leaves the prefix only those.
         (
             steps(&[
                 OTHER,
@@ -2802,7 +2835,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &hide_of("third"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
-            Some(UNNAMED),
+            None,
         ),
         (
             steps(&[
@@ -2817,7 +2850,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // An equality across a caution or a hide of a memory the class finds, or of one whose content it reads.
+        // An equality across a caution or a hide of a memory the class finds, or of one whose content it reads; a
+        // hidden memory is no memory a later Find of the class may state.
         (
             steps(&[
                 &x(r#"{"includes": ["kept"]}"#),
@@ -2828,17 +2862,18 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
         ),
         (
             steps(&[&x(r#"{"includes": ["kept"]}"#), hide, &equal]),
-            Some(ACROSS),
+            Some("is hidden"),
         ),
         (steps(&[&x(r#"{"includes": ["kept"]}"#), &equal]), None),
-        // Across a caution or a hide of a memory it does not name, a class names every memory it finds.
+        // Across a caution or a hide of a memory it neither names nor excludes, a class names every memory it finds;
+        // a hide of a memory it names takes it out of the later Find's pool, below its count.
         (
             steps(&[
                 &x(r#"{"excludes": ["kept"]}"#),
                 &caution("outdated"),
                 &equal,
             ]),
-            Some(UNNAMED),
+            None,
         ),
         (
             steps(&[
@@ -2847,7 +2882,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("other", "disputed"),
                 &equal,
             ]),
-            Some(UNNAMED),
+            Some(POOLED),
         ),
         (
             steps(&[
@@ -2856,7 +2891,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 hide,
                 &equal,
             ]),
-            Some(UNNAMED),
+            Some(CLASH),
         ),
     ];
     // A refused Find, stated or forced by its form, holds no memory a caution or a hide can change.
@@ -2978,7 +3013,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
-            Some(ACROSS),
+            Some(UNNAMED),
         ),
         // A shorter end drawn from a longer one whose count names all holds no other memory; an excluded one, none.
         (
@@ -3025,7 +3060,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
-            Some(ACROSS),
+            None,
         ),
         (
             steps(&[
@@ -3044,8 +3079,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // A retirement of an excluded memory is #1386's rule, which counts it past the cut; a hide of one may move it
-        // out of the shorter end's window, so the link is refused across it.
+        // A retirement or a hide of a memory the prefix excludes counts it past the cut, where the longer answer has
+        // room for it.
         (
             steps(&[
                 OTHER,
@@ -3074,7 +3109,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                     r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
                 ),
             ]),
-            Some(ACROSS),
+            None,
         ),
         // A hide between two prefixes of one Find lies between the later and that Find, whose counts name all.
         (
@@ -3092,8 +3127,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // A correction of a memory the longer end names, between the ends, is #1386's rule: the memory it rewrites
-        // counts as one the shorter end cannot hold, and the longer answer has room past the cut for it.
+        // A correction of a memory the longer end names, between the ends: the memory it rewrites counts as one the
+        // shorter end cannot hold, and the longer answer has room past the cut for it.
         (
             steps(&[
                 OTHER,
@@ -3106,7 +3141,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // Where the longer end's count does not name all it finds, a caution or a hide between refuses the link.
+        // Where the shorter end's count names every memory it finds, a caution or a hide of another between leaves the
+        // link as it is.
         (
             steps(&[
                 OTHER,
@@ -3115,7 +3151,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
-            Some(UNNAMED),
+            None,
         ),
         (
             steps(&[
@@ -3125,7 +3161,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &hide_of("third"),
                 &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
-            Some(UNNAMED),
+            None,
         ),
         (
             steps(&[
