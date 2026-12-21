@@ -1257,6 +1257,7 @@ mod tests {
             artifact_usage_bytes: 0,
             artifact_cap_bytes: 0,
             artifact_warn: false,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(12_000),
             oldest_unconsumed_age_ms: Some(61_000),
             retained_outbox_rows: 0,

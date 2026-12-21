@@ -22,7 +22,7 @@ route's derivation, never from a stronger claim by the client.
 - `disposition_request` builds the admission request with the subject's
   prior classes (`commit.rs:732-733`), so the row's class columns are the
   subject's; the Kernel refuses a request whose classes differ from the
-  prior (`crates/kernel/src/admission.rs:284-290`).
+  prior (`crates/kernel/src/admission.rs:288-294`).
 - The command sends `sourceKind: "user"`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:256`).
 - The route stores `actor` and `cause` as sent; neither enters the class
@@ -46,12 +46,12 @@ All constructed, the tool arm with #1161:
 - `asserted_taint_class: user_explicit` under `assistant` and `user`:
   `class_over_declared`, nothing written; an unknown `source_kind`:
   `invalid_input` (`a_dispute_reporter_class_is_derived_and_never_asserted_up`,
-  `crates/daemon/tests/kernel_routes.rs:6025`).
+  `crates/daemon/tests/kernel_routes.rs:6027`).
 - `user` lowered to `assistant_inference`: the reason records
   `AssistantInference` (same test).
 - A command-shaped and a tool-shaped intent on one store: `user_inferred`
   and `assistant_inference`, row classes equal to the prior
-  (`kernel_routes.rs:5723`). The subject was written under `assistant`, so
+  (`kernel_routes.rs:5725`). The subject was written under `assistant`, so
   the `user` dispute constructs a reporter class that differs from the
   subject's.
 - The command sends `source_kind: "user"` on preview and commit

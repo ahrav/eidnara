@@ -405,12 +405,14 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             artifact_usage_bytes: if artifact_warn { cap - cap / 5 } else { 0 },
             artifact_cap_bytes: cap,
             artifact_warn,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(0),
             oldest_unconsumed_age_ms: None,
             retained_outbox_rows: 1,
             required_consumer_count: 1,
             lag_threshold_tripped: false,
         }),
+        latched: false,
     };
     host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
@@ -9137,7 +9139,9 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
 /// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
 /// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
 /// of 63 of the others, it resolves, and the 64th entry, which would bring
-/// the reply to 8,388,609 bytes, answers `unresolved`.
+/// the reply to 8,388,609 bytes, answers `unresolved`. The long ids are ones an
+/// earlier build admitted, before the commit bounded a decision's object id at
+/// 512 bytes.
 #[tokio::test]
 async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
     let daemon = Daemon::start().await;
@@ -9156,15 +9160,16 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
         specs[2].object_id.clone_from(&head);
         let replaced = [None, Some(first.as_str()), Some(middle.as_str())];
         for (index, (spec, replaced)) in specs.into_iter().zip(replaced).enumerate() {
-            store
-                .commit(intent(&format!("wide-{label}-{index}")), |envelope| {
+            kernel::earlier_build_ids::admit(|| {
+                store.commit(intent(&format!("wide-{label}-{index}")), |envelope| {
                     match replaced {
                         None => envelope.insert_decision(spec).map(drop)?,
                         Some(replaced) => envelope.correct_decision(replaced, spec).map(drop)?,
                     }
                     Ok(String::new())
                 })
-                .unwrap();
+            })
+            .unwrap();
         }
         (resolved(&first, &head, &first, 3, true), middle)
     };
@@ -9366,12 +9371,13 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// R1: every wait for a pooled reader that a served `kernel.read` makes is bounded by its request's budget. The
-/// kernel counts the readers taken through its plain lock, which nothing bounds. The count stands still across a
+/// R1: every reader a served `kernel.read` takes runs its statements on the limited reader, under its request's
+/// budget. The kernel counts the readers whose statements run on the plain connection, taken through its plain lock
+/// or under a budget that bounds the wait alone. The count stands still across a
 /// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
 /// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
-/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read at
-/// one of those waits moves it at every read.
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read, or one
+/// that bounds its wait alone, at one of those reads moves it at every read.
 #[tokio::test]
 async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.
@@ -9397,16 +9403,27 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     let before = plain();
     store.tip().unwrap();
     assert!(plain() > before, "a plain read moves the count");
+    let before = plain();
+    store
+        .tip_within_budget(&kernel::applicability::EvalBudget::unbounded())
+        .unwrap();
+    assert!(
+        plain() > before,
+        "a read that bounds its wait alone moves the count"
+    );
 
     let page = read_request(&daemon.project, SESSION, "explicit_search", None);
     let mut by_ids = page.clone();
     by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
     let gated = gated_read_request(&daemon.project, "explicit_search", 1);
     for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
-        // The daemon's facts sampler reads through the plain lock once in thirty seconds, so one of two reads
-        // runs clear of it.
+        // This fixture turns the facts sampler off. One pass of the memory reviewer's lifecycle takes the plain lock
+        // several times and can span reads in a row; its passes stand five seconds apart at the least, so the reads go
+        // on until one runs clear of a pass, for twice that at the most. A route that takes a plain reader moves the
+        // count at every read.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut moved = Vec::new();
-        for _ in 0..2 {
+        while !moved.contains(&0) && std::time::Instant::now() < deadline {
             let before = plain();
             let read = daemon.call(daemon.route, request.clone()).await;
             assert_state(&read, "available", None);
@@ -9428,7 +9445,9 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
         }
         assert!(
             moved.contains(&0),
-            "{name}: readers taken through the plain lock at each read: {moved:?}"
+            "{name}: readers off the limited reader at each of {} reads, the first {:?}",
+            moved.len(),
+            &moved[..moved.len().min(8)]
         );
     }
     daemon.handler.shutdown().await.unwrap();
@@ -9677,5 +9696,59 @@ async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() 
         .await;
     assert_state(&response, "unavailable", Some("store_unavailable"));
     assert!(response.get("chains").is_none(), "{response}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
+/// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
+/// daemon read `false` before the fault, also with the capacity warning raised on its sampled facts. A member set by
+/// the capacity warning, or cleared by a later sample, fails, and so does a latch that changes the health status.
+#[tokio::test]
+async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    assert_matches_fixture(
+        &sanitized_kernel_block(&healthy),
+        &fixture["healthy"],
+        "healthy",
+    );
+    // The block's member is the latch alone: the store's own facts with the capacity warning raised still read false.
+    let mut warned = store.facts(now_ms()).unwrap();
+    warned.artifact_budget.warn = true;
+    let block = daemon::kernel_routes::health::KernelFactsBlock::from_facts(&warned);
+    assert!(block.artifact_warn, "the block carries the warning");
+    assert!(!block.artifact_ingestion_fail_closed);
+
+    let failed = store.ingest_artifact_with_fault_for_test(
+        ingest_request("latch", b"latch", kernel::Sensitivity::Normal),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    assert!(failed.is_err(), "the faulted ingest fails");
+    for _ in 0..2 {
+        daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        let latched = daemon.handler.health().await;
+        // The latch does not itself degrade `health`: the fixture's block holds the lag flag false, so the status
+        // is the one this daemon reported before the fault.
+        assert_eq!(
+            latched.status, healthy.status,
+            "the latch alone changes no health status"
+        );
+        assert_matches_fixture(
+            &sanitized_kernel_block(&latched),
+            &fixture["kernel_ingestion_fail_closed"],
+            "kernel_ingestion_fail_closed",
+        );
+    }
     daemon.handler.shutdown().await.unwrap();
 }

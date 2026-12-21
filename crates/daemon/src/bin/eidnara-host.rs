@@ -32,8 +32,8 @@ use daemon::release_contract;
 use host_runtime::generation::{GenerationError, GenerationStore, SourceSpec, StageMeta};
 use host_runtime::model_execution::aws_helper;
 use host_runtime::{
-    Client, InstanceError, LifecycleProbe, LifecycleState, LifecycleTransactionLock,
-    NamespaceAnchor, ProbeFreshness, SendOutcome,
+    Client, ConnectionInfo, InstanceError, LifecycleProbe, LifecycleState,
+    LifecycleTransactionLock, NamespaceAnchor, ProbeFreshness, SendOutcome,
 };
 
 // Lifecycle deadlines.
@@ -54,6 +54,9 @@ const REPROBE_INTERVAL: Duration = Duration::from_millis(100);
 /// Expiry after a proven handshake does not change the authentication verdict.
 /// The handshake settles the authentication verdict before close grace begins.
 const CLOSE_GRACE: Duration = Duration::from_millis(500);
+/// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
+/// The close after the call takes up to [`CLOSE_GRACE`] more.
+const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
 /// The launcher anchors its own aggregate before it spawns this process and kills the process at that deadline.
@@ -157,7 +160,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         "native_payload_invalid" => Some("reinstall_eidnara"),
         "native_payload_missing" => Some("install_native_payload"),
         "insufficient_storage" => Some("free_storage"),
-        "native_probe_unavailable" => Some("run_daemon_restart"),
+        "native_probe_unavailable" | "kernel_ingestion_fail_closed" => Some("run_daemon_restart"),
         "wedged"
         | "publication_invalid"
         | "publication_stale"
@@ -182,6 +185,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
         // Mirrors `warn_remediations` in `RELEASE_CONTRACT_JSON`.
         "kernel_capacity_warn" => Some("inspect_storage"),
         "kernel_lagging" => Some("inspect_kernel_projector"),
+        "host_status_unobserved" => Some("inspect_daemon_process"),
         _ => None,
     }
 }
@@ -299,6 +303,8 @@ enum Command {
     InputLockDigest,
     BuildProfile,
     Status,
+    /// The lifecycle observation alone, with no connection; the plugins' policy launches it and asks `host.status` itself.
+    Probe,
     Start {
         payload_dir: Option<PathBuf>,
         payload_manifest_digest: Option<String>,
@@ -635,7 +641,7 @@ fn gateway_error(reason: &str) {
     let _ = writeln!(std::io::stderr(), "eidnara-host gateway: {reason}");
 }
 
-const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is an alias of status)";
+const USAGE: &str = "usage: eidnara-host <serve|start|stop|restart|status|probe|release-info|input-lock-digest|build-profile> [--payload-dir <dir> --payload-manifest-digest <sha256>] | install-search-admission <runtime-manifest.json> <campaign-evidence.json> | search <status|rebuild|disable|recover --authorization <ref>|abandon --operator <id> --reason <text>> | gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) | --version (probe is the lifecycle observation alone; status also asks a running daemon's host.status once)";
 
 /// Parses the arguments of `gateway`. A refusal names no argument, since a seeding statement holds memory text.
 fn parse_gateway(args: &[&str]) -> Result<GatewayMode, String> {
@@ -732,7 +738,8 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
         "release-info" => Ok(Command::ReleaseInfo),
         "input-lock-digest" => Ok(Command::InputLockDigest),
         "build-profile" => Ok(Command::BuildProfile),
-        "status" | "probe" => Ok(Command::Status),
+        "status" => Ok(Command::Status),
+        "probe" => Ok(Command::Probe),
         "start" => Ok(Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -838,8 +845,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes: [`Runtime::new`]'s, with a panic of its builder read as
-    /// a build that failed. The other commands build theirs with [`Runtime::new`], whose panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
+    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()
@@ -911,6 +918,31 @@ impl Runtime {
             }
         })
     }
+
+    /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
+    /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
+    /// no usable reply before `deadline`, or where discovery read another daemon's id than `daemon`, the probe's.
+    /// A reply that lacks the member reads as no latch. After the call the client
+    /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
+    fn kernel_latched(&self, publication: &Path, daemon: u128, deadline: Instant) -> Option<bool> {
+        let path = publication.to_path_buf();
+        self.inner.block_on(async move {
+            let deadline = tokio::time::Instant::from_std(deadline);
+            let judged = |info: &ConnectionInfo| u128::from_be_bytes(info.daemon_id) == daemon;
+            let client = tokio::time::timeout_at(deadline, Client::connect_accepting(&path, judged))
+                .await
+                .ok()?
+                .ok()?;
+            let status = tokio::time::timeout_at(deadline, client.host_status()).await;
+            let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
+            let metrics = status.ok()?.ok()?.metrics;
+            Some(
+                metrics["components"]["context"]["metrics"]["kernel"]
+                    ["artifact_ingestion_fail_closed"]
+                    == serde_json::Value::Bool(true),
+            )
+        })
+    }
 }
 
 /// The publication daemon version is unauthenticated: the daemon wrote it, but no handshake proved it.
@@ -970,18 +1002,23 @@ fn daemon_version_compatible(daemon_ver: &str) -> bool {
 /// A running incarnation outside that range is `incompatible_daemon`.
 /// Proof stays null and the result carries no readiness object. `versions.daemon` is unauthenticated publication diagnostics.
 fn cmd_probe() -> DaemonResult {
+    probed().0
+}
+
+/// [`cmd_probe`]'s result, and the id of the daemon whose publication it judged.
+fn probed() -> (DaemonResult, Option<String>) {
     let command = "status";
     let observed = match probe() {
         Ok(observed) => observed,
         Err(error) => {
             let (state, reason) = instance_failure(&error);
-            return DaemonResult::new(command, false, state, reason);
+            return (DaemonResult::new(command, false, state, reason), None);
         }
     };
     let (ok, reason) = probe_verdict(&observed);
     let mut result = DaemonResult::new(command, ok, probe_state(observed.state), reason);
     result.versions.daemon = publication_daemon_ver(&observed);
-    result
+    (result, observed.publication.map(|judged| judged.daemon_id))
 }
 
 fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
@@ -997,6 +1034,58 @@ fn probe_verdict(observed: &LifecycleProbe) -> (bool, &'static str) {
         LifecycleState::Stopping => (false, "stopping"),
         LifecycleState::Wedged => (false, "wedged"),
     }
+}
+
+// -------------------------------------------------------------------------
+// status
+// -------------------------------------------------------------------------
+
+/// The latched artifact store's reason, failing: the store refuses each new ingest until a restart.
+const KERNEL_INGESTION_FAIL_CLOSED: &str = "kernel_ingestion_fail_closed";
+/// The reason of a `host.status` query that got no usable reply inside [`STATUS_QUERY_BOUND`]; not failing.
+const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
+
+/// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
+/// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
+/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
+/// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
+/// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
+/// does not hold the result: the process exits behind its one line. The query dials only the daemon whose publication
+/// the probe judged: where discovery reads a successor's, the query has no usable reply and the verdict stays the probe's.
+fn cmd_status() -> DaemonResult {
+    let (mut result, id) = probed();
+    if !result.ok || result.state != "running" {
+        return result;
+    }
+    // A test's gate between the probe and the query: a FIFO that this variable names is read to its end first.
+    #[cfg(feature = "test-support")]
+    if let Some(gate) = std::env::var_os("EIDNARA_STATUS_QUERY_GATE") {
+        let _ = std::fs::read(gate);
+    }
+    let observed = publication_path().ok().and_then(|publication| {
+        let id = u128::from_str_radix(&id?, 16).ok()?;
+        let runtime = Runtime::for_gateway().ok()?;
+        let latched = runtime.kernel_latched(&publication, id, Instant::now() + STATUS_QUERY_BOUND);
+        runtime.inner.shutdown_background();
+        latched
+    });
+    let (id, status, reason) = match observed {
+        Some(false) => return result,
+        Some(true) => {
+            result.ok = false;
+            result.reason = KERNEL_INGESTION_FAIL_CLOSED;
+            result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
+            ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
+        }
+        None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
+    };
+    result.checks.push(Check {
+        id,
+        status,
+        reason,
+        remediation: remediation_for(reason),
+    });
+    result
 }
 
 // -------------------------------------------------------------------------
@@ -2346,7 +2435,8 @@ fn real_main() -> i32 {
             );
             0
         }
-        Command::Status => emit(cmd_probe()),
+        Command::Status => emit(cmd_status()),
+        Command::Probe => emit(cmd_probe()),
         Command::Start {
             payload_dir,
             payload_manifest_digest,
@@ -2726,10 +2816,12 @@ mod tests {
             "starting",
             "storage_unavailable",
             "kernel_unavailable",
+            "kernel_ingestion_fail_closed",
             "local_embeddings_degraded",
             "not_running",
             "kernel_capacity_warn",
             "kernel_lagging",
+            "host_status_unobserved",
         ];
         let mapped: BTreeSet<String> = arms
             .iter()
@@ -2866,7 +2958,7 @@ mod tests {
             })
         ));
         assert!(matches!(parse_args(&os(&["status"])), Ok(Command::Status)));
-        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Status)));
+        assert!(matches!(parse_args(&os(&["probe"])), Ok(Command::Probe)));
         assert!(matches!(
             parse_args(&os(&["--version"])),
             Ok(Command::Version)

@@ -10,6 +10,7 @@ import {
     type TransformBoundary,
     type TransformPassOutcome,
 } from "@eidnara/opencode/hooks/context/transform-session-client";
+import { piMessageText, piUserOffer } from "@eidnara/opencode/shared/memory-capture";
 
 import type { PiBranchIndex, PiBranchReader } from "./pi-branch";
 import { isPiRole, PI_RESERVED_ID_PREFIX, type PiRow, piRowSize } from "./pi-ck";
@@ -71,23 +72,31 @@ function entryIdFor(entry: SessionEntry | undefined, message: Json): string | nu
  * message alone. For a message entry, `type` and `parentId` identify a match between the
  * handler's message and the stored message: `allowance` admits both and their JSON
  * serializations match, which {@link sameJsonText} decides from the two values.
- * The allowance bounds the comparison's work.
+ * The allowance bounds the comparison's work. The row of a matched user message carries
+ * `userTyped: false` where `userOffer`, given the entry's id and stored text, offers anything
+ * other than that text.
  */
 export function entryRow(
     id: string,
     message: Json,
     reader: PiBranchReader,
     allowance: ReferenceableAllowance,
+    userOffer?: (entryId: string, stored: string) => string | null,
 ): PiRow {
     const entryId = rowEntry(id)?.entryId;
     const entry = entryId === undefined ? undefined : reader.getEntry(entryId);
     if (!entry) return { id, message };
+    const row = { id, type: entry.type, parentId: entry.parentId ?? null };
     if (entry.type === "message") {
-        const stored = (entry as unknown as Json).message;
+        const stored = (entry as unknown as Json).message as Json | undefined;
         const matches = allowance.admits(message, stored) && sameJsonText(message, stored);
         if (!matches) return { id, message };
+        if (stored?.role === "user" && userOffer) {
+            const text = piMessageText(stored);
+            if (userOffer(entry.id, text) !== text) return { ...row, userTyped: false, message };
+        }
     }
-    return { id, type: entry.type, parentId: entry.parentId ?? null, message };
+    return { ...row, message };
 }
 
 function isMessageEntry(entry: SessionEntry | undefined, role: string): boolean {
@@ -238,6 +247,14 @@ export interface PiTransformOptions {
     moduleClient: RustModeModuleClient;
     branchOf: (sessionId: string) => PiBranchIndex;
     captureAdmission?: TransformCaptureAdmission;
+    /**
+     * The texts this process paired with a session's user entries, as the checkpoint reads them.
+     * Without it a row reads the branch's records alone, so a pairing that outranks a record, or
+     * a record not yet written, does not reach the row.
+     */
+    typedFor?: (sessionId: string) => (entryId: string) => string | null | undefined;
+    /** `false` on a host that pairs no typed input, as OMP: its rows carry no `userTyped`. */
+    marksUserRows?: boolean;
 }
 
 /** The latest compaction entry on `branch`, read through `reader`. */
@@ -262,6 +279,8 @@ export function createPiTransform(options: PiTransformOptions) {
         const branchEntriesVisited = branch.sync(inputs.reader);
         const hostLength = inputs.messages.length;
         const coldLead = inputs.messages[0]?.role === "compactionSummary" ? 1 : 0;
+        // If options.typedFor throws, the pass exits before admission.admit acquires the session lease.
+        const typed = options.typedFor?.(inputs.sessionId);
         const admitted = admission.admit(inputs.sessionId);
         if ("declined" in admitted) return { branchEntriesVisited, entriesAligned: 0 };
         declined.add(inputs.sessionId);
@@ -270,6 +289,11 @@ export function createPiTransform(options: PiTransformOptions) {
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
+        const userOffer =
+            options.marksUserRows === false
+                ? undefined
+                : (entryId: string, stored: string) =>
+                      piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
@@ -278,7 +302,7 @@ export function createPiTransform(options: PiTransformOptions) {
                     const id = alignment.idAt(index);
                     const message = inputs.messages[index] as Json;
                     if (id === undefined || !isPiRole(message.role)) return undefined;
-                    row = entryRow(id, message, inputs.reader, allowance);
+                    row = entryRow(id, message, inputs.reader, allowance, userOffer);
                     slotRows.set(index, row);
                 }
                 window.push(row);

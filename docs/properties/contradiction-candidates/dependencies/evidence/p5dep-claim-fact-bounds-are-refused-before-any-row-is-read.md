@@ -21,7 +21,7 @@ Lenses: resource boundaries; protocol contracts.
   NotADecision, MalformedRequiredField, IncarnationMismatch, Kernel}`.
 - `claim_facts.rs:240-257` `claim_facts_at_within_budget`: `let limit =
   budget.acquire_limit(); limit.run(|| self.claim_facts_inner(..))`.
-  `AcquireLimit::run` (`open.rs:1745-1751`) calls `check()` first, so an
+  `AcquireLimit::run` (`open.rs:1752-1758`) calls `check()` first, so an
   exhausted budget returns `Deadline` before `claim_facts_inner`.
 - `claim_facts.rs:301-333` `claim_facts_inner`: `check_claim_bounds` at
   `:309`, `requested < 0` at `:310`, `reader_with_limit` at `:313` (first
@@ -37,14 +37,14 @@ Lenses: resource boundaries; protocol contracts.
   proposition_id, scope_id, anchor_id, evidence_id }`: identifiers only.
 - `crates/kernel/src/slice/mod.rs:25-28` `DecisionPayload { summary,
   rationale }` lives on `DecisionRow`, returned by
-  `decisions_for_objects_as_of[_within_budget]` (`slice/read.rs:221-243`)
+  `decisions_for_objects_as_of[_within_budget]` (`slice/read.rs:221-245`)
   and inside `PagedDecision.decision` from `decision_page_within_budget`.
 - Tests: `crates/kernel/tests/kernel_claim_facts.rs:466-540+`
   (`TooManyClaims` with two ids under `max_claims = 1`, `DuplicateClaim`,
   `NotADecision`, `FutureSnapshot`, oversized causal payload);
   `crates/retrieval/tests/claims.rs:993-1014` exhausted budget before read.
 - `test-support` counter: `controlled_acquisitions_for_test`
-  (`open.rs:1852-1854`) increments per limited acquisition, so "zero
+  (`open.rs:1859-1861`) increments per limited acquisition, so "zero
   acquisitions before refusal" is observable.
 
 ## Failure scenario
@@ -73,7 +73,7 @@ Reader acquisition is the only wait; the bound check precedes it.
 ### Q: D1. Which API supplies decision summary text for P5?
 
 - Sources examined: `claim_facts.rs:85-156`, `slice/mod.rs:25-28`,
-  `slice/read.rs:126-243`, `kernel_routes/read.rs:556-571`.
+  `slice/read.rs:126-245`, `kernel_routes/read.rs:582-600`.
 - Findings: `ClaimFacts` has no text. `DecisionRow.payload.summary` is
   returned by `decisions_for_objects_as_of` (unbudgeted),
   `decisions_for_objects_as_of_within_budget` (reader-wait budget), and

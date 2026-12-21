@@ -50,7 +50,7 @@ used has that requirement.
   the waiter's own generation always releases it. A fresh change future is built
   each pass at `:650`, so no completed future is re-awaited.
 - The stuck-permit cost is real: the request task holds `_pending_permit` at
-  `crates/host-runtime/src/connection.rs:725-726` for the whole wait.
+  `crates/host-runtime/src/connection.rs:757-758` for the whole wait.
 - Existing check: `lifecycle.rs:1989-2001`,
   `an_enabled_change_future_survives_a_pre_poll_notification`, pins the
   create-enable-check-notify sequence with a one-second timeout. Its doc comment

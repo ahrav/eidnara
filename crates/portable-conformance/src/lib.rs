@@ -2,7 +2,8 @@
 //!
 //! A case file states setup statements, Bind, Find and Read calls and the answers it expects, by case-local
 //! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
-//! with an unknown statement, an unknown field or word, or an expectation that no answer can meet. The suite
+//! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
+//! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
 //! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
@@ -23,6 +24,16 @@
 //! stands between the suite and what it judges, and a step out of range holds the client, not the provider. So a
 //! run through a client is a second run beside the run at the interface, and [`comparison`] names the cases whose
 //! results differ; a client is asked for both runs, on the scripted provider and on a real build.
+//!
+//! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
+//! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
+//! behind a launcher of [`BuildProvider`]. Its limits, in its documentation: Unix hosts (`sh`, `cat`, `mkfifo`,
+//! `kill`); the lines the contract's decoding refuses are the program's own, so they reach no provider; nothing
+//! checks the request id it uses inside, or the lines it writes to its gateway, which [`ThroughClient`] lists for a
+//! client it holds; the wait for its gateway command is bounded; and in a gateway's place the
+//! build identity is the launcher's digest, and the program ends as a gateway ends, with 0 at the end of its input
+//! and 1 behind a lost daemon. Like [`ThroughClient`]'s client, the program's client measures each Find or Read
+//! deadline from relay hand-off, including the full duration of the wrapped provider's call.
 
 #![forbid(unsafe_code)]
 
@@ -33,6 +44,8 @@ mod provider;
 mod scripted;
 mod suite;
 mod through_client;
+#[cfg(unix)]
+mod through_program;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -55,6 +68,8 @@ pub use suite::{
 pub use through_client::{
     Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, comparison,
 };
+#[cfg(unix)]
+pub use through_program::ThroughProgram;
 
 /// How long the reference client waits for a Bind's answer. The contract lets a Bind of the release's build take
 /// the gateway's window of 60 ms and the internal client's bounds for a connect, a route's opening and a close,

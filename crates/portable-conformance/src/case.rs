@@ -7,7 +7,7 @@
 //!
 //! A case holds at most four gateways bound at once, so that a real build runs it: the daemon serves five
 //! connections, each bound gateway holds one and each seeded statement opens one for its commit. A case that needs
-//! more gateways closes one before it binds the next. The loader does not check this bound yet. A real build takes
+//! more gateways closes one before it binds the next, and the loader refuses one that does not. A real build takes
 //! each seeded statement as arguments of one command, cut at 131,071 bytes each, so a statement must also fit the
 //! host's whole argument budget with the provider's environment.
 
@@ -31,6 +31,9 @@ use crate::suite::REQUEST_IDS;
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
 pub(crate) const MAX_DIRECTORY_NAME_BYTES: usize = 255;
+
+/// The most gateways a case holds bound at once.
+const MAX_BOUND_GATEWAYS: usize = 4;
 
 /// The source of every memory a case puts.
 pub(crate) const MEMORY_SOURCE: &str = "memory";
@@ -1680,6 +1683,11 @@ impl BindCall {
                 operations: self.operations.clone(),
             };
             declared.bound.insert(self.gateway.clone(), grant);
+            if declared.bound.len() > MAX_BOUND_GATEWAYS {
+                return Err(format!(
+                    "a case holds at most {MAX_BOUND_GATEWAYS} gateways bound at once"
+                ));
+            }
             declared.classed = true;
             (declared.bound_versions).push((self.versions.clone(), version));
         } else if self.expect == BindExpect::Refused(Refusal::UnsupportedVersion) {
