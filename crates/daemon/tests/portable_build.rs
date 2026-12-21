@@ -1757,6 +1757,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
     provider.stop().expect("the daemon stops");
     assert!(direct.passed, "the run at the interface passes");
     let (through, routes) = through_client(&cases);
+    assert!(through.passed, "the run through the client passes");
     assert_eq!(
         comparison(&direct, &through),
         Vec::<String>::new(),

@@ -8,7 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindReply, BindRequest, Client, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
+    BindReply, BindRequest, Candidate, Client, FindRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Reply,
 };
 
 fn read_request(deadline_ms: u32) -> ReadRequest {
@@ -188,4 +189,40 @@ fn closing_a_client_over_two_pipes_closes_its_writer() {
         .recv_timeout(Duration::from_secs(5))
         .expect("the far end reads the end of its input");
     assert_eq!(read.unwrap(), Vec::<u8>::new(), "no line is written");
+}
+
+/// A close ends the gateway's input also where the client's writer waits to report a written line behind an unread
+/// answer: a Read gone late fills the event slot with its late answer while a Find too large for the pipe gone late
+/// too is still being written, and the child, which leaves at the end of its input, reports its own exit. A close
+/// that leaves that writer blocked holds the input open, kills the child at the wait's end and reports no status.
+#[test]
+fn closing_the_client_ends_the_input_behind_a_writer_that_waits_on_an_unread_answer() {
+    let script = r#"IFS= read -r line
+sleep 1
+printf '{}\n'
+while IFS= read -r line; do :; done
+exit 7
+"#;
+    let mut client = Client::spawn(Command::new("sh").args(["-c", script])).unwrap();
+    assert_eq!(client.read(read_request(1)), Reply::Unavailable);
+    let candidate = |number: u64| Candidate {
+        source: "memory".to_owned(),
+        key: format!("k-{number}"),
+        revision: number,
+        fields: vec!["x".repeat(4000)],
+    };
+    let find = FindRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        query: "x".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 5,
+        deadline_ms: 1,
+        candidates: Some((0..32).map(candidate).collect()),
+    };
+    assert_eq!(client.find(find), Reply::Unavailable);
+    // The child answers the Read, which fills the event slot, and then reads the Find's 128 KB.
+    thread::sleep(Duration::from_millis(1500));
+    let status = client.close(Duration::from_secs(5));
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
 }

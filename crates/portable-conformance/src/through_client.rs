@@ -23,9 +23,10 @@
 //! The client's own `unavailable` to a Find or a Read becomes the answer a provider gives, with every source the
 //! Find asked reported `unavailable`; a Bind the client returns no answer for fails its step with an error that
 //! names the client's outcome. A failure of the wrapped provider, a panic in it among them, fails the step where it
-//! ends the far end ahead of the client's own outcome, and the gateway's next step where it comes behind. A far end
-//! serves no line once its client is dropped, at a `close`, at the next `open` or with the provider, so a line a
-//! client gave up on reaches no later case. [`Routes`] records each step's route, counts the steps by route and
+//! ends the far end ahead of the client's own outcome, and the gateway's next Bind, Find or Read where it comes
+//! behind; a `close` or the case's end drops it, and the comparison with the run at the interface names the case. A
+//! far end serves no line once its client is dropped, at a `close`, at the next `open` or with the provider, so a
+//! line a client gave up on reaches no later case. [`Routes`] records each step's route, counts the steps by route and
 //! lists each step where a client that waits for each line's answer did not do what its route asks; a step the
 //! client answers with an outcome of its own and no line is not listed.
 //!
@@ -64,7 +65,9 @@ pub type Requests = Box<dyn Write + Send>;
 /// answer or the client's own outcome.
 ///
 /// An answer the client delivers carries the request id of the line it wrote for that call, as the gateway
-/// answered it, and the client drops its writer when it is dropped, so that the far end leaves.
+/// answered it, and the client drops its writer when it is dropped, so that the far end leaves. Each request comes
+/// with an empty request id, outside `REQUEST_ID_BYTES`, so the client sets an id of its own ahead of any check of
+/// the request.
 pub trait CaseClient {
     /// Sends a Bind and waits at most `wait` for its answer.
     fn bind(&mut self, request: BindRequest, wait: Duration) -> BindReply;
@@ -187,7 +190,7 @@ impl Routes {
 pub(crate) struct Seen {
     /// How many lines the client wrote.
     pub(crate) lines: AtomicU64,
-    /// The request id of the last line the client wrote that decoded.
+    /// The request id of the last line the client wrote; none where that line does not decode.
     pub(crate) last_id: Mutex<Option<String>>,
     /// Why the far end stopped serving, where the wrapped provider failed a call or panicked in it.
     pub(crate) failure: Mutex<Option<ProviderError>>,

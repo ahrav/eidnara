@@ -307,14 +307,12 @@ impl Client {
     /// already ended its gateway. The latch is set ahead of the close of the writer's queue, as when the client
     /// ends a gateway, so no line is written behind the call.
     pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
-        self.closed.store(true, Ordering::SeqCst);
-        // The writer thread ends with its queue and closes the gateway's input.
-        self.lines = None;
-        let mut child = self.child.take()?;
+        let child = self.child.take();
+        // The latch, the close of the writer's queue, which closes the gateway's input, and the event slot's release.
+        self.end();
+        let mut child = child?;
         let until = Instant::now().checked_add(wait);
         loop {
-            // A writer blocked on the full event slot would hold the gateway's input open.
-            while self.events.try_recv().is_ok() {}
             match child.try_wait() {
                 Ok(Some(status)) => return Some(status),
                 Ok(None) if until.is_none_or(|until| Instant::now() < until) => {
