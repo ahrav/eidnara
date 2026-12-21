@@ -6,7 +6,7 @@
 //! budgeted calls.
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
@@ -28,6 +28,36 @@ pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 const PAGE_ROWS: usize = 8_192;
 
 const DECISION: &str = "decision";
+
+/// Prototype: what the scan of the last Find read from the daemon, for the gateway's log. A Find that reads no page
+/// leaves every count at zero. The counts are of the binding's own project and enter no answer.
+#[derive(Debug, Default)]
+pub(crate) struct Scanned {
+    /// Pages of `kernel.read` the scan was answered.
+    pages: AtomicU64,
+    /// Rows those pages held, of every kind and domain.
+    rows: AtomicU64,
+    /// Rows the scan ranked: the memory decisions among them that the contract serves.
+    ranked: AtomicU64,
+    /// Bytes of those pages' bodies.
+    bytes: AtomicU64,
+}
+
+impl Scanned {
+    fn reset(&self) {
+        for count in [&self.pages, &self.rows, &self.ranked, &self.bytes] {
+            count.store(0, Ordering::Relaxed);
+        }
+    }
+
+    /// The counts as `[pages, rows, ranked, bytes]`, or `None` where the last Find read no page; the counts are
+    /// then zero for the next answer.
+    pub(crate) fn take(&self) -> Option<[u64; 4]> {
+        let counts = [&self.pages, &self.rows, &self.ranked, &self.bytes]
+            .map(|count| count.swap(0, Ordering::Relaxed));
+        (counts[0] > 0).then_some(counts)
+    }
+}
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired.
@@ -380,8 +410,9 @@ pub(crate) async fn search<D: Daemon>(
     lost: &AtomicBool,
     request: &FindRequest,
     received: Received,
-    scan_bound: usize,
+    (scan_bound, scanned): (usize, &Scanned),
 ) -> (Vec<FindResult>, Coverage) {
+    scanned.reset();
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
     };
@@ -406,9 +437,16 @@ pub(crate) async fn search<D: Daemon>(
     let mut snapshot = None;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+        let Ok((page, bytes)) = sized_page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
+        if let Some(page) = &page {
+            scanned.pages.fetch_add(1, Ordering::Relaxed);
+            scanned
+                .rows
+                .fetch_add(page.rows.len() as u64, Ordering::Relaxed);
+            scanned.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+        }
         let page = page.filter(|page| {
             let mut on_page = HashSet::new();
             page.follows(cursor.as_ref())
@@ -443,6 +481,7 @@ pub(crate) async fn search<D: Daemon>(
                     break;
                 }
                 memories_read += 1;
+                scanned.ranked.fetch_add(1, Ordering::Relaxed);
                 kept.extend(Memory::of(row, &terms, received.unix_ms));
             }
         }
@@ -493,12 +532,25 @@ pub(crate) async fn page<D: Daemon>(
     budget: &Budget<'_>,
     rows: Rows<'_>,
 ) -> Result<Option<Page>, Lost> {
+    sized_page(daemon, route, budget, rows)
+        .await
+        .map(|(page, _)| page)
+}
+
+/// [`page`], with the bytes of the answer's body, which are 0 where the call gave none.
+async fn sized_page<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    rows: Rows<'_>,
+) -> Result<(Option<Page>, usize), Lost> {
     let left = budget.left();
     if left.is_zero() {
-        return Ok(None);
+        return Ok((None, 0));
     }
     let answer = daemon.read(route, rows, left).await;
-    decoded(budget, answer, Page::well_formed)
+    let bytes = answer.as_ref().map_or(0, Vec::len);
+    decoded(budget, answer, Page::well_formed).map(|page| (page, bytes))
 }
 
 /// A call's answer decoded and kept where `keep` holds, as [`page`] reads one; [`Lost`] for a call whose root the

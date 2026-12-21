@@ -347,6 +347,8 @@ pub struct Gateway<D: Daemon = Wire> {
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
+    /// Prototype: what the last Find's scan read, which [`serve`] logs.
+    scanned: find::Scanned,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -386,6 +388,7 @@ impl<D: Daemon> Gateway<D> {
             scan_bound: DEFAULT_SCAN_BOUND,
             binding: None,
             lost: AtomicBool::new(false),
+            scanned: find::Scanned::default(),
         }
     }
 
@@ -553,7 +556,7 @@ impl<D: Daemon> Gateway<D> {
                     &self.lost,
                     request,
                     received,
-                    self.scan_bound,
+                    (self.scan_bound, &self.scanned),
                 )
                 .await
             }

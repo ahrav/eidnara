@@ -68,6 +68,7 @@ pub async fn serve<D: Daemon>(
         output.write_all(&answered.line)?;
         output.flush()?;
         let took = (gateway.clock)().saturating_duration_since(received.at);
+        let scanned = gateway.scanned.take();
         note(
             &mut log,
             &Note {
@@ -75,6 +76,10 @@ pub async fn serve<D: Daemon>(
                 request_id: answered.request_id.as_deref(),
                 outcome: Some(&answered.outcome),
                 duration_us: Some(u64::try_from(took.as_micros()).unwrap_or(u64::MAX)),
+                pages: scanned.map(|counts| counts[0]),
+                rows: scanned.map(|counts| counts[1]),
+                ranked: scanned.map(|counts| counts[2]),
+                page_bytes: scanned.map(|counts| counts[3]),
             },
         );
     }
@@ -199,6 +204,16 @@ struct Note<'a> {
     outcome: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duration_us: Option<u64>,
+    /// Prototype: for a Find whose scan read a page, the pages of `kernel.read` it was answered, the rows they
+    /// held, the rows among them the scan ranked, and the bytes of the pages' bodies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pages: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rows: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ranked: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page_bytes: Option<u64>,
 }
 
 impl<'a> Note<'a> {
@@ -208,6 +223,10 @@ impl<'a> Note<'a> {
             request_id: None,
             outcome: None,
             duration_us: None,
+            pages: None,
+            rows: None,
+            ranked: None,
+            page_bytes: None,
         }
     }
 }
