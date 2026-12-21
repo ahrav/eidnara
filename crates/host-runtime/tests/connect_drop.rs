@@ -140,9 +140,12 @@ fn a_connect_dropped_at_each_suspension_returns_its_connection() {
     let mut longest_probe = Duration::ZERO;
     loop {
         // Each run gets a host of its own, so the probe waits on that run's
-        // connection alone.
+        // connection alone. One handshake permit, held past the probe's budget
+        // by a setup socket a drop left open, holds the probe out.
         let host = host_runtime.block_on(TestHost::start_with(|config| {
             config.limits.max_connections = 1;
+            config.limits.max_handshakes = 1;
+            config.timing.auth_deadline = 2 * PROBE_BUDGET;
             config.timing.transport_setup_deadline = 2 * PROBE_BUDGET;
         }));
         let path = host.publication_path();
