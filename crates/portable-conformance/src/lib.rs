@@ -2,7 +2,8 @@
 //!
 //! A case file states setup statements, Bind, Find and Read calls and the answers it expects, by case-local
 //! names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
-//! with an unknown statement, an unknown field or word, or an expectation that no answer can meet. The suite
+//! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
+//! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
 //! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
