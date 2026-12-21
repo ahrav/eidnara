@@ -357,11 +357,12 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's word,
 /// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
-/// and then fail to read it, and so does every other answer.
+/// and then fail to read it, and so does every other answer. A reason and a failed call's code are kept where they
+/// are a word, as [`worded`] says, and stand as `reason_withheld` otherwise.
 fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
-        Failure::NoEffect(code) => SeedError::Rejected(code),
-        Failure::Unknown(code) => SeedError::Unknown(code),
+        Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
+        Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
     let sequence = answer["receipt"]["commit_seq"].as_u64();
@@ -392,13 +393,24 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>
         {
-            Err(SeedError::Rejected(format!("{kind}: {reason}")))
+            Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))))
         }
-        (Some("unavailable"), Some(reason)) => {
-            Err(SeedError::Unknown(format!("unavailable: {reason}")))
-        }
+        (Some("unavailable"), Some(reason)) => Err(SeedError::Unknown(format!(
+            "unavailable: {}",
+            worded(reason)
+        ))),
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
+}
+
+/// `text` where it is a word: at most 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
+/// which the daemon may have written free-form, is `reason_withheld`, so a seeding outcome prints none of it.
+fn worded(text: &str) -> String {
+    let word = text.len() <= 64
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
+    if word { text } else { "reason_withheld" }.to_owned()
 }
 
 #[cfg(test)]
@@ -514,6 +526,17 @@ mod tests {
             assert_eq!(
                 outcome_of(Ok(answer)),
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
+            );
+        }
+        // R10: a reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word.
+        for reason in [
+            "the store said no, try later".to_owned(),
+            "a".repeat(10_000),
+        ] {
+            let answer = json!({"state": {"kind": "conflict", "reason": reason}});
+            assert_eq!(
+                outcome_of(Ok(answer)),
+                Err(SeedError::Rejected("conflict: reason_withheld".to_owned()))
             );
         }
         // A member that is null carries nothing.
