@@ -9211,8 +9211,8 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
     let gated = gated_read_request(&daemon.project, "explicit_search", 1);
     for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
-        // The daemon's facts sampler reads through the plain lock once in thirty seconds, so one of two reads
-        // runs clear of it.
+        // This fixture turns the facts sampler off; the memory reviewer's lifecycle reads through the plain lock at
+        // each of its passes, five seconds apart at the least, so one of two reads runs clear of it.
         let mut moved = Vec::new();
         for _ in 0..2 {
             let before = plain();

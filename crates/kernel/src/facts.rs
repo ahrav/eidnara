@@ -159,7 +159,8 @@ impl KernelStore {
     /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding); [`KernelError::Deadline`] for a budget that runs
     /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the
     /// tip's statement at the snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's
-    /// busy timeout and [`KernelError::Io`] for another failure of that statement.
+    /// busy timeout and [`KernelError::Io`] for another failure of that statement; and, from the watermark read,
+    /// which maps SQLite's errors by kind, [`KernelError::Busy`], [`KernelError::Conflict`] or [`KernelError::Io`].
     pub fn outbox_lag_excluding_within_budget(
         &self,
         now_ms: i64,
