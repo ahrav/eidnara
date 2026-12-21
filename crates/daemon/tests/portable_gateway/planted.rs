@@ -92,8 +92,8 @@ type Member = (&'static str, &'static str, Value, &'static str);
 /// The members of an answer that no defect of the twelve changes, each with a value the scripted provider never
 /// gives there (for a correction's revision, the one it gives a put). In a place, `*` takes each entry of a list
 /// and `member=word` goes on only in an object whose member is that word. The answer of a put and of a correction
-/// is the stored pair. The comparison holds each member whose row fails with the answers, so a comparison that
-/// leaves one out passes that row's planted copy; the runner's bounds hold each whose row fails with a provider's
+/// is the stored pair. The comparison holds each member whose row fails with the answers, and the test rejects a
+/// comparison that leaves one out; the runner's bounds hold each whose row fails with a provider's
 /// error: the request id an answer echoes, both ends of a handle's and of a key's length, a revision's range, and
 /// one key for one memory, which every put under one key breaks at the second. A key's length is changed in a
 /// correction's pair, since every put under one key out of its bounds fails at the second put also where the
@@ -117,10 +117,17 @@ fn members() -> Vec<Member> {
         ),
         ("bind", "version", json!(2), ANSWERS),
         ("bind", "capabilities", json!([]), ANSWERS),
+        ("bind", "capabilities/*/source", another(), ANSWERS),
         (
             "bind",
             "capabilities/*/operations",
             json!(["find"]),
+            ANSWERS,
+        ),
+        (
+            "bind",
+            "capabilities/*",
+            json!({"source": "memory", "operations": ["find", "read"], "candidates": true}),
             ANSWERS,
         ),
         ("bind", "scope/workspace", another(), ANSWERS),
@@ -130,6 +137,8 @@ fn members() -> Vec<Member> {
         ("find", "results/*/source", another(), ANSWERS),
         ("find", "results/*/revision", json!(1), ANSWERS),
         ("find", "results/*/label", json!("outdated"), ANSWERS),
+        ("find", "sources/*/source", another(), ANSWERS),
+        ("find", "sources/*/gap", json!("deadline"), ANSWERS),
         ("find", "sources/*/freshness", json!("stale"), ANSWERS),
         ("read", "request_id", another(), ERROR),
         ("read", "outcome=content/revision", json!(1), ANSWERS),
