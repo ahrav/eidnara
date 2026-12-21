@@ -106,7 +106,7 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 
 /// A program that does not start its gateway command within the form's bound fails its gateway's first step at
 /// the bound, with an error that names it. The program sees both named pipes in a directory under the caller's,
-/// and starts its relay two seconds after its start, in a process of its own; behind the step no far end holds the
+/// and starts its relay three seconds after its start, in a process of its own; behind the step no far end holds the
 /// wrapped provider, which comes back, and neither the pipes, nor the late process's mark, nor a file of the late
 /// relay stay in the caller's directory. A form with no bound fails this on the reason: its step waits for the late
 /// relay and fails with no answer line. So does a form that kills the program alone, whose late process leaves its
@@ -115,7 +115,7 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_bound() {
     // The bound stands below the late start, and the look at the directory a margin behind that.
     const BOUND: Duration = Duration::from_millis(900);
-    const LATE_S: u64 = 2;
+    const LATE_S: u64 = 3;
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let scratch = scratch("through-program-bound");
     let seen = scratch.join("seen");

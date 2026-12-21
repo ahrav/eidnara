@@ -9,8 +9,9 @@
 //! pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
 //! [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
 //! [`Provider::bind_wait`], and a Find or a Read its deadline, the client grace and 2 s. A failure of the wrapped
-//! provider that ended the far end fails the gateway's next step, whatever the program wrote or did behind it;
-//! behind every step that fails, the gateway's program is ended, and its next step starts it anew.
+//! provider that ended the far end fails the first step to end behind it, the running one among them, whatever the
+//! program wrote or did; a close discards one behind the last answer. Behind every step that fails, the gateway's
+//! program is ended, and its next step starts it anew.
 //!
 //! The form's limits:
 //!
