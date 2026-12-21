@@ -97,7 +97,7 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
-    /// The harness's record inside the message says nobody typed its text ([`opencode_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    /// The harness's record inside the message says nobody typed its text ([`opencode_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
     pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
