@@ -16,12 +16,16 @@ mod conformance;
 mod find;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/planted.rs"]
+mod planted;
 #[path = "portable_gateway/process.rs"]
 mod process;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]
 mod scripted;
+#[path = "portable_gateway/sequences.rs"]
+mod sequences;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;

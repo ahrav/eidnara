@@ -10,6 +10,9 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
+#[path = "portable_gateway/sequences.rs"]
+mod sequences;
+
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -18,7 +21,8 @@ use std::time::Instant;
 
 use portable_conformance::{
     BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
-    ProviderError, Sent, Statement, StoreState, fixtures_dir, load_cases, run, run_dir,
+    ProviderError, ScriptedProvider, Sent, Statement, StoreState, fixtures_dir, load_cases, run,
+    run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Coverage, FindAnswer, FindBody,
@@ -191,6 +195,31 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         after.filter(|case| case.result == CaseResult::Pass).count() > 0,
         "a case behind the outage"
     );
+}
+
+/// The lane of generated sequences on a real build: the sequence of each seed of `0..SEQUENCES` runs on the scripted
+/// provider built without its derived source, which lists the capabilities the build lists, and on one real-build
+/// provider for the run, under a data root of the test's own, and the two answer every step alike. The count and
+/// the wall time are printed, and no daemon is left behind the run.
+#[test]
+fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() {
+    let build = Build::new();
+    let mut real = build.provider();
+    let began = Instant::now();
+    for seed in 0..sequences::SEQUENCES {
+        let mut scripted = ScriptedProvider::memory_only();
+        if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
+            panic!("{difference}");
+        }
+    }
+    real.stop()
+        .expect("the last sequence's gateways close and the daemon stops");
+    println!(
+        "{} generated sequences ran alike on the scripted provider and a real build in {:.1} s",
+        sequences::SEQUENCES,
+        began.elapsed().as_secs_f64()
+    );
+    assert_eq!(build.state(), "stopped", "the lane left its daemon running");
 }
 
 /// The conformance crate's reference client, built here, since a test run of this crate alone builds no example of
