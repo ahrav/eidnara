@@ -859,7 +859,9 @@ async fn unit_sized_limits_stop_serving_a_grown_store_and_the_status_names_the_b
 /// read caught up (admission refused, a lag above zero, or a `blocked` reason). The test holds the daemon to one
 /// of them, and behind the latch to the second: `progress.blocked` is a text that names the claim-source slice and
 /// holds the kernel's first failure in its words, as the log's line for that slice does, through the lifecycle
-/// slices that ran meanwhile.
+/// slices that ran meanwhile. The reason is the last claim-source slice's: once the runner is paused its slice
+/// reports nothing, and `blocked` is null again. The slice loop keeps the reason in one assignment for every end
+/// of a slice; the test reaches it through the paused runner, since a latched store unblocks only on a restart.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not() {
     let _clock = CLOCK.lock().await;
@@ -959,6 +961,18 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         );
         gated.push(read["state"]["kind"].clone());
     }
+    // The reason is the last claim-source slice's: with the runner paused its slice reports nothing, and `blocked`
+    // is asked for up to four idle periods.
+    daemon.handler().pause_claim_sources_for_test();
+    let paused = Instant::now();
+    let dropped = loop {
+        let blocked = status(&daemon, route).await["progress"]["blocked"].clone();
+        if blocked == Value::Null || paused.elapsed() >= 4 * SLICE_IDLE {
+            break blocked;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    println!("with the claim-source runner paused `blocked` reads: {dropped}");
     let cause = kernel
         .artifact_latch_cause()
         .expect("the failed sync names the first failure")
@@ -988,5 +1002,10 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         gated,
         [json!("stale"), json!("abstained")],
         "the gated reads 75 s behind the commit"
+    );
+    assert_eq!(
+        dropped,
+        Value::Null,
+        "a claim-source slice that reported nothing left the earlier reason standing"
     );
 }
