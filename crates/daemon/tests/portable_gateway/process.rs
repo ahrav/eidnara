@@ -3,106 +3,22 @@
 //! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
 //! and the crates that depend on the internal client.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::Write as _;
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Output, Stdio};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::process::{Command, ExitStatus, Output, Stdio};
+use std::time::Duration;
 
 use base64::Engine as _;
 use portable_contract::MAX_LINE_BYTES;
 use serde_json::{Value, json};
 
 use super::Daemon;
+use crate::support::gateway_process::{
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
+    text,
+};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
-
-/// The longest a test waits for one answer or for an exit.
-const WAIT: Duration = Duration::from_secs(60);
-
-/// One `eidnara-host gateway` process under the fixture daemon's data root.
-struct Process {
-    child: Child,
-    input: Option<ChildStdin>,
-    answers: mpsc::Receiver<String>,
-    stderr: tempfile::NamedTempFile,
-}
-
-impl Process {
-    fn start(daemon: &Daemon, args: &[&str]) -> Self {
-        let stderr = tempfile::NamedTempFile::new().expect("a file for standard error");
-        let mut child = gateway_command(daemon.fixture.root(), args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(stderr.reopen().expect("standard error's file"))
-            .spawn()
-            .expect("eidnara-host gateway starts");
-        let output = child.stdout.take().expect("standard output");
-        let (sender, answers) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let Ok(line) = line else { break };
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let input = child.stdin.take();
-        Self {
-            child,
-            input,
-            answers,
-            stderr,
-        }
-    }
-
-    fn send(&mut self, line: &[u8]) {
-        let input = self.input.as_mut().expect("the input is open");
-        input.write_all(line).expect("a request line is written");
-        input.write_all(b"\n").expect("a line feed is written");
-        input.flush().expect("the input is flushed");
-    }
-
-    fn answer(&self) -> Value {
-        let line = self
-            .answers
-            .recv_timeout(WAIT)
-            .expect("an answer line arrives");
-        serde_json::from_str(&line).expect("an answer line is JSON")
-    }
-
-    fn exchange(&mut self, request: &Value) -> Value {
-        self.send(request.to_string().as_bytes());
-        self.answer()
-    }
-
-    /// Closes the input and waits for the exit: the status, the answer lines no call took, and standard error.
-    fn finish(mut self) -> (i32, Vec<String>, String) {
-        drop(self.input.take());
-        let deadline = Instant::now() + WAIT;
-        let status = loop {
-            if let Some(status) = self.child.try_wait().expect("the process's status") {
-                break status;
-            }
-            assert!(Instant::now() < deadline, "the process never exited");
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let left: Vec<String> = self.answers.iter().collect();
-        let stderr = std::fs::read_to_string(self.stderr.path()).expect("standard error reads");
-        (status.code().expect("an exit code"), left, stderr)
-    }
-}
-
-/// `eidnara-host gateway` with `args` under `data_root`, in an environment that holds nothing else.
-fn gateway_command(data_root: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(BIN);
-    command
-        .arg("gateway")
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", data_root);
-    command
-}
 
 /// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
 fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
@@ -127,17 +43,6 @@ fn place_marker(daemon: &Daemon) {
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
 }
 
-/// A put of `summary` under `name` in `workspace`, as the memory tool writes one.
-fn put(workspace: &str, name: &str, summary: &str) -> String {
-    json!({"workspace": workspace, "write": {"put": {"name": name, "memory": text(summary)}}})
-        .to_string()
-}
-
-fn text(summary: &str) -> Value {
-    json!({"category": "FACT", "summary": summary, "rationale": "", "source_kind": "assistant",
-        "lineage": "eidnara_memory"})
-}
-
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
 async fn seeded(daemon: &Daemon, statement: &str) -> Value {
@@ -154,31 +59,7 @@ async fn seeded(daemon: &Daemon, statement: &str) -> Value {
 /// A gateway process on `daemon`, started once only the test's own connection is held.
 async fn started(daemon: &Daemon, args: &[&str]) -> Process {
     daemon.await_live_connections(1).await;
-    Process::start(daemon, args)
-}
-
-fn bind(request_id: &str, workspace: &str) -> Value {
-    json!({"bind": {"request_id": request_id, "versions": [1], "workspace": workspace, "principal": "p-1",
-        "host_session": "s-1", "sources": ["memory"], "operations": ["find", "read"]}})
-}
-
-fn find(request_id: &str, handle: &str, query: &str) -> Value {
-    json!({"find": {"request_id": request_id, "handle": handle, "query": query, "sources": ["memory"],
-        "limit": 8, "deadline_ms": 5000}})
-}
-
-fn read(request_id: &str, handle: &str, key: &str, revision: u64) -> Value {
-    json!({"read": {"request_id": request_id, "handle": handle, "source": "memory", "key": key,
-        "revision": revision, "deadline_ms": 5000}})
-}
-
-/// The handle of a bound answer to the request `request_id`.
-fn handle_of(answer: &Value, request_id: &str) -> String {
-    assert_eq!(answer["request_id"], request_id, "{answer}");
-    answer["handle"]
-        .as_str()
-        .unwrap_or_else(|| panic!("Bind was refused: {answer}"))
-        .to_owned()
+    Process::start(daemon.fixture.root(), args)
 }
 
 /// A Find's answer with nothing found and `report` for the memory source.
@@ -191,7 +72,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// the store's tip stands where the seeding left it (I3). Neither the seeding run's
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
-/// reads past one matching row.
+/// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
+/// session as before it, so the session committed nothing.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -220,8 +102,8 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     )
     .await;
     let other = other["object_id"].as_str().expect("an object id");
-    let tip = daemon.tip().await;
 
+    let tip = daemon.tip().await;
     let mut process = started(&daemon, &[]).await;
     let handle = handle_of(&process.exchange(&bind("b-1", workspace)), "b-1");
     let found = process.exchange(&find("f-1", &handle, query));
@@ -253,7 +135,8 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
-    assert_eq!(daemon.tip().await, tip, "the serving mode wrote");
+    daemon.await_live_connections(1).await;
+    assert_eq!(daemon.tip().await, tip, "the gateway's session committed");
 
     let notes: Vec<Value> = stderr
         .lines()
@@ -293,19 +176,25 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
         String::from_utf8_lossy(&seeding.stderr).into_owned(),
         stderr,
     ];
-    for log in &logs {
-        for secret in daemon_key.iter().map(String::as_str).chain([
-            handle.as_str(),
-            query,
-            summary,
-            "lantern",
-            &key,
-            other,
-            workspace,
-        ]) {
+    for (which, log) in ["the seeding run's", "the session's"].iter().zip(&logs) {
+        for (position, secret) in daemon_key
+            .iter()
+            .map(String::as_str)
+            .chain([
+                handle.as_str(),
+                query,
+                summary,
+                "lantern",
+                &key,
+                other,
+                workspace,
+            ])
+            .enumerate()
+        {
+            // The message names the value by its position alone: the value may be the daemon key.
             assert!(
                 !log.contains(secret),
-                "standard error holds {secret}: {log}"
+                "{which} standard error holds secret {position} of the list"
             );
         }
     }
@@ -349,19 +238,7 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
         process.answer(),
         json!({"request_id": "r-lost", "outcome": "unavailable"})
     );
-    let deadline = Instant::now() + WAIT;
-    while process
-        .child
-        .try_wait()
-        .expect("the process's status")
-        .is_none()
-    {
-        assert!(
-            Instant::now() < deadline,
-            "the process waited for input behind the loss"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    process.wait_for_exit("the process waited for input behind the loss");
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
     assert!(stderr.contains("daemon_lost"), "{stderr}");
@@ -399,7 +276,8 @@ async fn lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving
         process.exchange(&read("r-1", &handle, "k", 1)),
         json!({"request_id": "r-1", "outcome": "missing"})
     );
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
 /// ID1: two processes answer equal Bind requests with different handles, and each denies the other's handle.
@@ -408,7 +286,7 @@ async fn a_handle_of_one_process_is_denied_by_another() {
     let daemon = Daemon::start().await;
     let mut first = started(&daemon, &[]).await;
     let first_handle = handle_of(&first.exchange(&bind("b-1", "ws-shared")), "b-1");
-    let mut second = Process::start(&daemon, &[]);
+    let mut second = Process::start(daemon.fixture.root(), &[]);
     let second_handle = handle_of(&second.exchange(&bind("b-1", "ws-shared")), "b-1");
     assert_ne!(first_handle, second_handle);
     assert_eq!(
@@ -426,7 +304,11 @@ async fn a_handle_of_one_process_is_denied_by_another() {
             json!({"source": "memory", "outcome": "complete", "freshness": "current"})
         )
     );
-    assert_eq!((first.finish().0, second.finish().0), (0, 0));
+    let (first, second) = (first.finish(), second.finish());
+    assert_eq!(
+        ((first.0, first.1), (second.0, second.1)),
+        ((0, Vec::<String>::new()), (0, Vec::<String>::new()))
+    );
 }
 
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
@@ -628,7 +510,50 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let big_key = big_written["object_id"].as_str().unwrap();
     let content = process.exchange(&read("r-4", &handle, big_key, 1));
     assert_eq!(content["content"]["summary"], big.as_str());
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// The driver returns no standard error past its bound as whole: a child that writes more than 1 MiB there and exits
+/// 0 fails `finish`, whose message names the bound and quotes the log's 16 KiB tail alone, not the whole log. The
+/// log's last 16 KiB are `b` behind a head of `a`, so a message that quoted the log's start fails.
+#[test]
+fn a_standard_error_past_the_drivers_bound_fails_finish() {
+    let mut command = Command::new("sh");
+    let log =
+        "head -c 1083616 /dev/zero | tr '\\0' a >&2; head -c 16384 /dev/zero | tr '\\0' b >&2";
+    command.args(["-c", log]);
+    let process = Process::spawn(command);
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process.finish()))
+        .expect_err("finish returned a log past its bound");
+    let message = failure
+        .downcast_ref::<String>()
+        .expect("a formatted panic message");
+    let prefix = "standard error passed 1048576 bytes; its tail: ";
+    assert!(
+        message.starts_with(prefix),
+        "{}",
+        &message[..message.len().min(200)]
+    );
+    assert_eq!(
+        message.len(),
+        prefix.len() + 16 * 1024,
+        "the message holds more than the bound and the 16 KiB tail"
+    );
+    assert!(message[prefix.len()..].bytes().all(|byte| byte == b'b'));
+}
+
+/// The driver's `Drop` asks for no signal behind a child that has exited or that the process no longer has, since
+/// the process id may name another process by then; it asks for one for a child that still runs and where the
+/// status was not read for another reason.
+#[test]
+fn the_drivers_drop_signals_only_a_child_that_may_still_run() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let unread = |code| Err(std::io::Error::from_raw_os_error(code));
+    assert!(!signals_child(&Ok(Some(ExitStatus::from_raw(0)))));
+    assert!(!signals_child(&unread(libc::ECHILD)));
+    assert!(signals_child(&Ok(None)));
+    assert!(signals_child(&unread(libc::EINTR)));
 }
 
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
@@ -704,12 +629,13 @@ async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() 
 }
 
 /// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
-/// the request id `r-1`, and then exits 0.
+/// the request id `r-1`, and then exits 0 with no answer line left unread.
 async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -> Value {
     let mut process = started(daemon, &[]).await;
     let handle = handle_of(&process.exchange(bind), "b-1");
     let answer = process.exchange(&read("r-1", &handle, key, revision));
-    assert_eq!(process.finish().0, 0);
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
     answer
 }
 

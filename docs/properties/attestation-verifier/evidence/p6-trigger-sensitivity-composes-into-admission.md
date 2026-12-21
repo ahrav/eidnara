@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`validate_trigger` (`crates/kernel/src/admission.rs:2807`) returns the observation's class folded with its backing evidence's class. `record_admission` (`:998`) passes `facts.sensitivity.max(trigger_sensitivity)` to the evaluator after the call at `:1662`. `surface_visibility` (`:4221`) hides `Sensitive` on `AutoInject` and `AutoSearch`.
+`validate_trigger` (`crates/kernel/src/admission.rs:2871`) returns the observation's class folded with its backing evidence's class. `record_admission` (`:1062`) passes `facts.sensitivity.max(trigger_sensitivity)` to the evaluator after the call at `:1726`. `surface_visibility` (`:4803`) hides `Sensitive` on `AutoInject` and `AutoSearch`.
 
 ## Failure scenario
 

@@ -1,5 +1,5 @@
-//! The crate's constants hold the values the document states, and the crate depends on `serde` and
-//! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
+//! The crate's constants hold the values the document states, the document's refusal tables hold the crate's words,
+//! and the crate depends on `serde` and `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
 #[test]
 fn each_bound_holds_the_documents_value() {
@@ -42,6 +42,27 @@ fn grouped(number: u64) -> String {
     text
 }
 
+/// `stated` counts rows whose first cell names `field` and whose third cell starts with `bound`. The match ends at the
+/// cell boundary or before a space, `:`, `;`, or `, `, so a comma-grouped number such as `1 to 32,000` does not match
+/// `1 to 32`.
+fn stated(document: &str, field: &str, bound: &str) -> usize {
+    let name = format!("`{field}`");
+    document
+        .lines()
+        .filter(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let [_, first, _, third, ..] = cells[..] else {
+                return false;
+            };
+            let rest = third.strip_prefix(bound);
+            first == name
+                && rest.is_some_and(|rest| {
+                    rest.is_empty() || rest.starts_with([' ', ':', ';']) || rest.starts_with(", ")
+                })
+        })
+        .count()
+}
+
 #[test]
 fn the_document_states_each_bound_with_the_constants_value() {
     use portable_contract as c;
@@ -57,27 +78,34 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let most = |most: usize| format!("at most {} bytes", grouped(most as u64));
     let list = c::MAX_LIST_ENTRIES;
     assert_eq!(c::MAX_REVISION, 2_u64.pow(53) - 1);
+    // A version is a `u32`, whose ceiling the decoder's tests in `requests.rs` hold at 2^32.
+    let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
         ("request_id", bytes(id), 3),
         ("handle", bytes(handle), 3),
-        ("versions", format!("1 to {list} "), 2),
+        ("versions", format!("1 to {list}"), 2),
+        ("versions", ceiling.clone(), 1),
         ("workspace", bytes(name), 1),
         ("principal", bytes(name), 1),
         ("host_session", bytes(name), 1),
         ("sources", format!("1 to {list} distinct source names"), 2),
         ("operations", format!("1 to {list} distinct words"), 1),
-        ("directory", most(c::MAX_DIRECTORY_BYTES), 1),
+        (
+            "directory",
+            format!("an absolute path of {}", most(c::MAX_DIRECTORY_BYTES)),
+            1,
+        ),
         (
             "query",
             format!("0 to {} bytes", grouped(c::MAX_QUERY_BYTES as u64)),
             1,
         ),
-        ("limit", format!("{} to {} |", c::LIMIT.0, c::LIMIT.1), 1),
+        ("limit", format!("{} to {}", c::LIMIT.0, c::LIMIT.1), 1),
         (
             "deadline_ms",
             format!(
-                "{} to {} |",
+                "{} to {}",
                 c::DEADLINE_MS.0,
                 grouped(c::DEADLINE_MS.1.into())
             ),
@@ -102,14 +130,35 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ("source_kind", most(c::MAX_SOURCE_KIND_BYTES), 1),
         ("lineage", most(c::MAX_LINEAGE_BYTES), 1),
     ];
-    for (field, bound, count) in rows {
-        let cell = format!("| `{field}` |");
-        let stated = document
-            .lines()
-            .filter(|line| line.starts_with(&cell) && line.contains(&bound))
-            .count();
-        assert_eq!(stated, count, "rows of `{field}` that state {bound:?}");
+    for (field, bound, count) in &rows {
+        let found = stated(document, field, bound);
+        assert_eq!(found, *count, "rows of `{field}` that state {bound:?}");
     }
+    // The control: a row whose bounds cell states another bound no longer counts, also where the bound the row
+    // should state stands elsewhere on its line.
+    let limit = "| `limit` | integer | 1 to 32 | yes |";
+    assert_eq!(stated(limit, "limit", "1 to 32"), 1);
+    for other in [
+        "| `limit` | integer | 1 to 33 | yes |",
+        "| `limit` | integer | 1 to 320 | yes |",
+        "| `limit` | integer | 1 to 32,000 | yes |",
+        "| `limit` | 1 to 32 | 1 to 33 | yes |",
+        "| `limit` | integer | 0 to 32, as 1 to 32 | yes |",
+    ] {
+        assert_eq!(stated(other, "limit", "1 to 32"), 0, "{other}");
+    }
+    let deadline = "| `deadline_ms` | integer | 1 to 5,000,000 | yes |";
+    assert_eq!(
+        stated(deadline, "deadline_ms", "1 to 5,000"),
+        0,
+        "{deadline}"
+    );
+    let narrowed = document.replace("below 2^32", "below 2^31");
+    assert_eq!(
+        stated(&narrowed, "versions", &ceiling),
+        0,
+        "the ceiling's row"
+    );
     let text = c::MAX_TEXT_FIELD_BYTES as u64;
     let line = c::MAX_LINE_BYTES as u64;
     assert_eq!(
@@ -117,11 +166,14 @@ fn the_document_states_each_bound_with_the_constants_value() {
         3,
         "the document writes the number as a word"
     );
+    let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
     for phrase in [
         format!("states version {} of", c::CONTRACT_VERSION),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
+        format!("so at most {} bytes before it", grouped(line - 1)),
+        format!("holds at most {} bytes as well", grouped(line - 1)),
         format!("a grace of {} ms", c::CLIENT_GRACE_MS),
         "at most three times".to_owned(),
         format!(
@@ -129,7 +181,60 @@ fn the_document_states_each_bound_with_the_constants_value() {
             grouped(c::RELEASE_1_CORRECTIONS_BOUND.into())
         ),
     ] {
-        assert!(document.contains(&phrase), "the document holds {phrase:?}");
+        assert!(joined.contains(&phrase), "the document holds {phrase:?}");
+    }
+}
+
+/// The cells of each row of the document's table whose header row is `header`.
+fn table<'a>(document: &'a str, header: &str) -> Vec<Vec<&'a str>> {
+    let rows = document.lines().skip_while(|line| *line != header).skip(2);
+    rows.take_while(|line| line.starts_with('|'))
+        .map(|line| {
+            let cells = line.trim_matches('|').split('|');
+            cells.map(str::trim).collect()
+        })
+        .collect()
+}
+
+/// Bind's refusal table holds the seven words in the order Bind checks them, `daemon_busy` last, each a word the
+/// crate decodes, and the callers' table calls a word's action retryable in the rows of `daemon_unreachable` and
+/// `daemon_busy` and in no other row of the table, as `retryable` has it. A table that loses a word's row, and a row
+/// that loses or gains the mark, fail here; the words, their order and the two marked rows are written out from
+/// the document's own rule, not read from the crate.
+#[test]
+fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
+    use portable_contract::Refusal;
+    let document = include_str!("../../../docs/portable-contract.md");
+    let words = [
+        "`malformed_request`",
+        "`already_bound`",
+        "`unsupported_version`",
+        "`directory_unresolved`",
+        "`reserved_path_present`",
+        "`daemon_unreachable`",
+        "`daemon_busy`",
+    ];
+    let refusals = table(document, "| Refusal | When |");
+    let named: Vec<&str> = refusals.iter().map(|row| row[0]).collect();
+    assert_eq!(named, words, "the rows of Bind's refusal table");
+    let actions = table(document, "| Word | Where | What the caller does |");
+    // The rows of the whole table, in its order, whose action calls its word retryable in any case of letters; "not
+    // retryable" is no such mark.
+    let marked: Vec<&str> = actions
+        .iter()
+        .filter(|row| {
+            let action = row.last().unwrap().to_lowercase();
+            action.replace("not retryable", "").contains("retryable")
+        })
+        .map(|row| row[0])
+        .collect();
+    assert_eq!(marked, ["`daemon_unreachable`", "`daemon_busy`"]);
+    for word in words {
+        let refusal: Refusal = serde_json::from_str(&word.replace('`', "\"")).unwrap();
+        assert_ne!(refusal, Refusal::Unrecognized, "{word}");
+        let rows = actions.iter().filter(|row| row[0] == word).count();
+        assert_eq!(rows, 1, "the callers' table's rows for {word}");
+        assert_eq!(refusal.retryable(), marked.contains(&word), "{word}");
     }
 }
 
