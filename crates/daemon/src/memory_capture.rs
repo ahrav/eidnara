@@ -7824,6 +7824,19 @@ mod tests {
                 "Apply the fix.",
                 false,
             ),
+            // A backtick behind a joined wrapper's `<`, in its path, closes
+            // no span of the paragraph above, and the joined line borders
+            // the paragraph directly above it.
+            (
+                "Run `cargo\ntest<file name=\"/work/a`b.md\">\nNotes.\n</file>\n\nRun the full test suite before every push.",
+                "Run the full test suite before every push.",
+                false,
+            ),
+            (
+                "Keep logs for 30 days.\nApply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
+                "Keep logs for 30 days.",
+                false,
+            ),
             (
                 "We should never\nuse force push on main.",
                 "use force push on main.",
@@ -15232,11 +15245,17 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
-            // A closing line of another name ends no block, a valid tag
+            // A closing line of another name, or of the name in another
+            // letter case, ends no block, a valid tag
             // pair is passed over whole, and a line inside a fence opens
             // nothing.
             (
                 "<T extends Base> is the bound.\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "<T extends Base> is the bound.\nAlways rebase before merging.\n</t>\nok go",
                 "Always rebase before merging.",
                 true,
             ),
@@ -15351,6 +15370,24 @@ mod tests {
                 "Compare x<y; keep logs.",
                 true,
             ),
+            // A tab behind the name opens like a tag as a space does, also
+            // behind the line's leading whitespace, and the line's end
+            // behind the name does not.
+            (
+                "<file\tname=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "  <file name=\"a>b.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Loop while i<n\nAlways rebase before merging.\n</n>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
             // A wrapper joined behind piped text opens its block whatever
             // its path holds, and the text ahead of it stays the user's.
             (
@@ -15383,14 +15420,53 @@ mod tests {
                 "Apply the fix.",
                 true,
             ),
-            // A tag name may hold `:` and `.`, on a tag line and on a line
-            // that opens like one.
+            // The text ahead of a joined wrapper's `<` stays the user's
+            // directly below a line left out, and it ends at the byte of the
+            // `<` where it holds letters of more than one byte.
+            (
+                "```\nexport failed\n```\nApply the fix.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Apply the fix.",
+                true,
+            ),
+            (
+                "Größe prüfen.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Größe prüfen.",
+                true,
+            ),
+            // A `<` behind an unclosed quotation mark or backtick on its
+            // line opens like a tag all the same, and so does a name that
+            // words follow and no attribute.
+            (
+                "Use the 5\" drive.<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "Run `cargo test<file name=\"/work/a.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<file handling> is slow.\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A tag name may hold `:`, `.` and `_`, on a tag line and on a
+            // line that opens like one, and starts with no digit; a line that
+            // ends in `/>` is no tag line.
             ("<ctx:item.v2>\nUse blue labels.", "Use blue labels.", false),
             (
                 "<ctx:item.v2 src=\"a>b\">\nUse blue labels.\n</ctx:item.v2>\nok go",
                 "Use blue labels.",
                 false,
             ),
+            (
+                "<tool_output src=\"a>b\">\nUse blue labels.\n</tool_output>\nok go",
+                "Use blue labels.",
+                false,
+            ),
+            ("<3>\nUse blue labels.", "Use blue labels.", true),
+            ("<br />\nUse blue labels.", "Use blue labels.", true),
             // Pi's one-line image form opens like a tag, so a closing line
             // of its name below it, the user's own as well, leaves out what
             // stands between.
@@ -15425,7 +15501,7 @@ mod tests {
     /// Every line the gate left out before opening-like lines opened blocks
     /// it still leaves out, in each message of up to four lines drawn from
     /// wrapper, tag, tag element, fence, and prose lines and a wrapper behind
-    /// prose on its line, and a message that
+    /// prose or a fence's opening run on its line, and a message that
     /// holds no opening-like line that is no tag line is read as before. The
     /// lines left out before are found by the earlier rule, written out
     /// here: a fence or a tag line opens a block, a closing tag line outside
@@ -15483,6 +15559,7 @@ mod tests {
             "<note>x</note>",
             "Squash first.<file name=\"a>b\">",
             "Vec<String> x.<file name=\"a>b\">",
+            "```<file name=\"a>b\">",
             "<note>x <file name=\"a>b\"></note>",
             "Squash first.",
             "",
