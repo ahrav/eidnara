@@ -382,10 +382,12 @@ describe("capture native source adapters", () => {
             ...[user("later"), record("later", "/a"), record("later", "/b")],
             ...[user("none"), record("none", "/a"), record("none")],
             ...[user("kept"), record("kept", "/a"), record("kept", stored)],
+            ...[user("same"), record("same", stored)],
         ];
         expect([...piCaptureMessages(entries)]).toEqual([
             { id: "later", role: "user", text: "/b" },
             { id: "kept", role: "user", text: "/a" },
+            { id: "same", role: "user", text: stored },
         ]);
     });
 
