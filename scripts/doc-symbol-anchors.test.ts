@@ -170,6 +170,16 @@ describe("findSymbolAnchors", () => {
         ]);
     });
 
+    test("an anchor ends before a colon that starts no further name or line", () => {
+        // A listing writes `file.rs::item:3:` before the line's text; an anchor that was not read there would
+        // pass the check unread.
+        const read = findSymbolAnchors("pool.rs::Pool::take:3:    let brace; see pool.rs::TABLE: the table; not a.rs::b::<T> or a.rs::c:4x.\n");
+        expect(read.map(({ name, first }) => ({ name, first }))).toEqual([
+            { name: "Pool::take", first: 3 },
+            { name: "TABLE", first: undefined },
+        ]);
+    });
+
     test("the line check reads no line anchor in a symbol anchor", () => {
         expect(findAnchors("`a/pool.rs::Pool::take:3-4` and pool.rs::TABLE:2\n")).toEqual([]);
     });

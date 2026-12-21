@@ -544,7 +544,7 @@ export interface SymbolAnchor {
     last?: number;
 }
 
-const SYMBOL = /(?<![\w/.-])((?:[\w.-]+\/)*[\w.-]+\.rs)::((?:[\w@]+::)*(?:impl-)?[\w@]+!?)(?::(\d+)(?:-(\d+))?)?(?![\w:!@-]|\.\d)/g;
+const SYMBOL = /(?<![\w/.-])((?:[\w.-]+\/)*[\w.-]+\.rs)::((?:[\w@]+::)*(?:impl-)?[\w@]+!?)(?::(\d+)(?:-(\d+))?)?(?![\w!@-]|\.\d|::|:\d)/g;
 
 export function findSymbolAnchors(text: string): SymbolAnchor[] {
     const anchors: SymbolAnchor[] = [];
