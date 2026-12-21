@@ -759,7 +759,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
 /// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
-/// revision 1, `ok2` for `o-2` at revision 2, and any other word for the standard error line `SAY_<word>` holds. A
+/// revision 1, `ok2` for `o-2` at revision 2, `o-<n>/<r>` for `o-<n>` at revision `<r>`, and any other word for the
+/// standard error line `SAY_<word>` holds. A
 /// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
 /// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
 /// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
@@ -843,6 +844,7 @@ case "$1" in
     answer=$(next SEED_ANSWERS sends)
     if [ "$answer" = ok ]; then echo '{"object_id":"o-1","revision":1}'; exit 0; fi
     if [ "$answer" = ok2 ]; then echo '{"object_id":"o-2","revision":2}'; exit 0; fi
+    case "$answer" in o-*/*) echo "{\"object_id\":\"${answer%/*}\",\"revision\":${answer#*/}}"; exit 0 ;; esac
     printf 'eidnara-host gateway: seeding %s\n' "$(printenv "SAY_$answer")" >&2
     exit 1 ;;
 esac
@@ -1130,23 +1132,32 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         .count();
     assert_eq!(seeds, 2, "the stale correction sent nothing");
 
-    // A head that names another write than the one sent fails the statement: a correction's must be a new object at
-    // the next revision, a retirement's the head it retired.
+    // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
+    // correction's a new object at the next revision, a retirement's the head it retired. `None` holds the put.
     let retire = Statement::Retire {
         key: "o-1".to_owned(),
         revision: 1,
     };
     for (answers, statement, kept) in [
-        ("ok ok", correct(1), false),
-        ("ok ok2", retire.clone(), false),
-        ("ok ok", retire, true),
+        ("o-1/2", None, false),
+        ("ok ok", Some(correct(1)), false),
+        ("ok o-1/2", Some(correct(1)), false),
+        ("ok o-2/3", Some(correct(1)), false),
+        ("ok ok2", Some(retire.clone()), false),
+        ("ok ok", Some(retire), true),
     ] {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("SEED_ANSWERS", answers)]);
         provider.open(None).expect("the launcher starts");
         provider.seed(&workspace).expect("the workspace is stated");
-        provider.seed(&put).expect("the put");
-        let seeded = provider.seed(&statement);
+        let seeded = provider.seed(&put);
+        let seeded = match &statement {
+            Some(statement) => {
+                seeded.expect("the put");
+                provider.seed(statement)
+            }
+            None => seeded,
+        };
         assert_eq!(seeded.is_ok(), kept, "{answers}, {statement:?}: {seeded:?}");
         if !kept {
             assert!(
