@@ -16,8 +16,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, expired,
+    MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
+    ReadBody, ReadOutcome, ReadRequest, Refusal, expired,
 };
 
 use serde_json::Value;
@@ -85,8 +85,10 @@ struct Planted {
     refused: HashSet<String>,
     handles: HashMap<String, String>,
     /// The gateways a call started and no close ended: the wrapper refuses a close of any other, as the provider
-    /// interface says the suite sends none.
+    /// interface says the suite sends none. Of those, the gateways whose answer found the store lost: the wrapper
+    /// refuses any call on one but its close, since a gateway of release 1 exits once its daemon is lost.
     started: HashSet<String>,
+    lost: HashSet<String>,
 }
 
 impl Planted {
@@ -100,7 +102,19 @@ impl Planted {
             refused: HashSet::new(),
             handles: HashMap::new(),
             started: HashSet::new(),
+            lost: HashSet::new(),
         }
+    }
+
+    /// Starts the gateway at a call, and refuses a call on one whose answer found the store lost.
+    fn call(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        if self.lost.contains(gateway) {
+            return Err(ProviderError(format!(
+                "{gateway:?} ended behind the loss of the store"
+            )));
+        }
+        self.started.insert(gateway.to_owned());
+        Ok(())
     }
 
     /// The gateway a call goes to: the one its handle was given on, under the defect that lets a foreign handle
@@ -131,6 +145,7 @@ impl Provider for Planted {
             refused,
             handles,
             started,
+            lost,
         } = self;
         revisions.clear();
         texts.clear();
@@ -138,6 +153,7 @@ impl Provider for Planted {
         refused.clear();
         handles.clear();
         started.clear();
+        lost.clear();
         inner.open(scan_bound)
     }
 
@@ -176,7 +192,7 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
-        self.started.insert(gateway.to_owned());
+        self.call(gateway)?;
         let (mut sent, asked) = (sent.clone(), sent.request.clone());
         match self.defect {
             Defect::DirectoryMaps if asked.directory.is_some() => {
@@ -224,12 +240,18 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
-        self.started.insert(gateway.to_owned());
+        self.call(gateway)?;
         let served_by = self.served_by(gateway, &sent.request.handle);
         let mut answer = self.inner.find(&served_by, sent)?;
         let FindBody::Found { results, sources } = &mut answer.body else {
             return Ok(answer);
         };
+        if sources
+            .iter()
+            .any(|report| report.coverage == Coverage::Unavailable)
+        {
+            self.lost.insert(gateway.to_owned());
+        }
         let limit = sent.request.limit as usize;
         let text = |key: &String| self.texts.get(key).expect("a stored text");
         match self.defect {
@@ -265,9 +287,12 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
-        self.started.insert(gateway.to_owned());
+        self.call(gateway)?;
         let served_by = self.served_by(gateway, &sent.request.handle);
         let mut answer = self.inner.read(&served_by, sent)?;
+        if answer.body == ReadBody::Answered(ReadOutcome::Unavailable) {
+            self.lost.insert(gateway.to_owned());
+        }
         let asked = &sent.request;
         match (&answer.body, self.defect) {
             (ReadBody::Answered(ReadOutcome::Changed { key, .. }), Defect::ChangedOneHop) => {
@@ -302,6 +327,7 @@ impl Provider for Planted {
             )));
         }
         self.refused.remove(gateway);
+        self.lost.remove(gateway);
         self.inner.close(gateway)
     }
 }
@@ -378,7 +404,7 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     };
     let over = "x".repeat(MAX_TEXT_FIELD_BYTES + 1);
     let memory = put.memory.clone();
-    let masked: [(Step, usize); 7] = [
+    let masked = [
         (
             Step::Put(PutStatement {
                 writer: "bot".into(),
@@ -390,6 +416,21 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
             Step::Put(PutStatement {
                 summary: over.clone(),
                 ..put.clone()
+            }),
+            1,
+        ),
+        (
+            Step::Put(PutStatement {
+                lineage: "l".repeat(MAX_LINEAGE_BYTES + 1),
+                ..put.clone()
+            }),
+            1,
+        ),
+        (
+            Step::Correct(CorrectStatement {
+                memory: memory.clone(),
+                summary: over.clone(),
+                rationale: String::new(),
             }),
             1,
         ),
@@ -446,8 +487,9 @@ type Answered<'a> = (&'a Step, &'a Value);
 type State = (&'static str, fn(Answered<'_>, &Reached) -> bool);
 
 /// What the steps of a sequence before the present one did: the corrections of each memory, the memories retired,
-/// the decisions put with a past expiry line, the workspace of each memory, and the workspace each gateway is bound
-/// to.
+/// the decisions put with a past expiry line, the workspace of each memory, the workspace each gateway is bound to,
+/// the memory each workspace reaches (its own, or the existing project's at its directory), and the sequence's scan
+/// bound.
 #[derive(Default)]
 struct Reached {
     corrections: HashMap<String, usize>,
@@ -455,12 +497,21 @@ struct Reached {
     lapsed_decisions: HashSet<String>,
     homes: HashMap<String, String>,
     bindings: HashMap<String, String>,
+    owners: HashMap<String, String>,
+    scan_bound: Option<u32>,
 }
 
 impl Reached {
     /// Takes in one answered step, once the states have been read at it.
     fn after(&mut self, (step, answer): Answered<'_>) {
         match step {
+            Step::Workspace(statement) => {
+                let owner = match &statement.directory {
+                    Some(directory) if statement.existing_project => format!("project {directory}"),
+                    _ => format!("workspace {}", statement.name),
+                };
+                self.owners.insert(statement.name.clone(), owner);
+            }
             Step::Put(put) => {
                 self.homes.insert(put.memory.clone(), put.workspace.clone());
                 let lapsed = format!("Expires at: {}", EXPIRIES[0]);
@@ -488,6 +539,23 @@ impl Reached {
             && (self.bindings.get(&read.gateway))
                 .is_some_and(|workspace| self.homes.get(memory) == Some(workspace))
     }
+
+    /// Whether the Find goes through its own gateway's binding, and that binding reaches as many live memories as the
+    /// scan bound reads.
+    fn at_the_bound(&self, find: &FindCall) -> bool {
+        let owner = |workspace: &String| self.owners.get(workspace);
+        let Some(reached) = (self.bindings.get(&find.gateway)).filter(|_| find.handle_of.is_none())
+        else {
+            return false;
+        };
+        let live = (self.homes.iter())
+            .filter(|(memory, home)| {
+                !self.retired.contains(*memory) && owner(home) == owner(reached)
+            })
+            .count();
+        self.scan_bound
+            .is_some_and(|rows| live > 0 && live == rows as usize)
+    }
 }
 
 fn refused(step: &Step, answer: &Value, word: &str) -> bool {
@@ -510,12 +578,25 @@ fn reports(step: &Step, answer: &Value, holds: fn(&Value) -> bool) -> bool {
 }
 
 /// The states the lane's comparisons rest on, each read from an answer of the scripted provider.
-const STATES: [State; 15] = [
+const STATES: [State; 17] = [
     ("a Find that the scan bound cuts", |(step, answer), _| {
         reports(step, answer, |report| {
             report["outcome"] == "partial" && report["gap"] == "scan_bound"
         })
     }),
+    (
+        "a Find that reads as many rows as the scan bound, complete",
+        |(step, answer), reached| {
+            matches!(step, Step::Find(find) if reached.at_the_bound(find))
+                && reports(step, answer, |report| {
+                    report["source"] == "memory" && report["outcome"] == "complete"
+                })
+        },
+    ),
+    (
+        "a close of a gateway the runner closed behind the loss",
+        |(step, answer), _| matches!(step, Step::Close(_)) && answer == "closed already",
+    ),
     (
         "a Find that finds a decision with a past expiry line",
         |(step, answer), reached| {
@@ -574,19 +655,30 @@ const STATES: [State; 15] = [
     (
         "a Read of the first pair of a memory corrected twice changed",
         |(step, answer), reached| {
-            let twice = |read: &ReadCall, m: &String| {
-                reached.corrections.get(m) >= Some(&2) && reached.own(read, m)
+            let Step::Read(ReadCall {
+                key: KeyRef::First(memory),
+                ..
+            }) = step
+            else {
+                return false;
             };
-            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::First(m) if twice(read, m)))
-                && read_outcome(answer) == "changed"
+            reached.corrections.get(memory) >= Some(&2) && read_outcome(answer) == "changed"
         },
     ),
     (
         "a Read of a retired memory through its workspace's binding missing",
         |(step, answer), reached| {
-            let retired =
-                |read: &ReadCall, m: &String| reached.retired.contains(m) && reached.own(read, m);
-            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::Latest(m) if retired(read, m)))
+            let Step::Read(
+                read @ ReadCall {
+                    key: KeyRef::Latest(memory),
+                    ..
+                },
+            ) = step
+            else {
+                return false;
+            };
+            reached.retired.contains(memory)
+                && reached.own(read, memory)
                 && read_outcome(answer) == "missing"
         },
     ),
@@ -610,8 +702,12 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
         {
             panic!("{difference}");
         }
-        let mut before = Reached::default();
-        for answered in generate(seed).steps.iter().zip(&answers) {
+        let sequence = generate(seed);
+        let mut before = Reached {
+            scan_bound: sequence.scan_bound,
+            ..Reached::default()
+        };
+        for answered in sequence.steps.iter().zip(&answers) {
             for (at, (_, holds)) in STATES.iter().enumerate() {
                 reached[at] |= holds(answered, &before);
             }
@@ -625,9 +721,9 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
     assert!(missing.is_empty(), "the lane's seeds reach no {missing:?}");
 }
 
-/// Whether a defect can first show at a step: a call whose answer the defect's change reaches. The handle and
-/// workspace defects change a Bind's request and show at a later Find or Read, since the wrapper's Bind answer names
-/// the workspace the host asked for.
+/// Whether a defect can first show at a step: a call whose answer the defect's change reaches. The workspace defects
+/// change a Bind's request and show at a later Find or Read, since the wrapper's Bind answer names the workspace the
+/// host asked for; the handle defect changes which binding serves a Find or a Read.
 fn shows_at(defect: Defect, step: &Step) -> bool {
     match defect {
         Defect::ChangedOneHop | Defect::StaleContent | Defect::ExpiredReadsMissing => {

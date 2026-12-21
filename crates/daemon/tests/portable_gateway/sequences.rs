@@ -16,8 +16,8 @@
 //! answer that holds a provider's error fails the lane also where both providers give it. One rule of the runner
 //! stands beside the mask: behind a gateway's first `unavailable` for the lost store it closes that gateway on both
 //! providers and drops the handle it held, since a gateway of release 1 exits once its daemon is lost. A generated
-//! close of a gateway that rule ended, and that no call started again, answers as closed and reaches neither
-//! provider, which closes only a gateway that a call started and no close ended.
+//! close of a gateway that no call started since its last close, as one that rule ended, answers `closed already` and
+//! reaches neither provider, which closes only a gateway that a call started and no close ended.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -29,8 +29,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, KEY_BYTES,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
-    ReadBody, ReadOutcome, ReadRequest,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome,
+    ReadRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -65,7 +65,6 @@ pub const MASK: [Masked; 4] = [
                 [&put.category, &put.summary, &put.rationale]
                     .iter()
                     .any(|text| text.len() > MAX_TEXT_FIELD_BYTES)
-                    || put.writer.len() > MAX_SOURCE_KIND_BYTES
                     || put.lineage.len() > MAX_LINEAGE_BYTES
             }
             Step::Correct(correct) => {
@@ -438,8 +437,8 @@ struct Side<'a> {
     requests: u64,
     /// The gateway of the last call, where its answer found the store lost.
     lost_on: Option<String>,
-    /// The gateways the runner ended behind the loss that no call started again.
-    ended: HashSet<String>,
+    /// The gateways a call started and no close ended.
+    started: HashSet<String>,
 }
 
 fn failed(error: &ProviderError) -> Value {
@@ -466,7 +465,7 @@ impl<'a> Side<'a> {
             handles: HashMap::new(),
             requests: 0,
             lost_on: None,
-            ended: HashSet::new(),
+            started: HashSet::new(),
         })
     }
 
@@ -535,19 +534,12 @@ impl<'a> Side<'a> {
         }
     }
 
-    /// The runner's close behind the loss: ends the gateway and marks it ended until the next call on it.
-    fn end_behind_loss(&mut self, gateway: &str) -> Value {
-        let closed = self.close(gateway);
-        self.ended.insert(gateway.to_owned());
-        closed
-    }
-
-    /// Ends the gateway and drops its handle; a gateway the runner ended behind the loss answers as closed and the
-    /// provider is not asked again.
+    /// Ends the gateway and drops its handle; a gateway that no call started since its last close answers `closed
+    /// already`, and the provider is not asked.
     fn close(&mut self, gateway: &str) -> Value {
         self.handles.remove(gateway);
-        if self.ended.remove(gateway) {
-            return json!("closed");
+        if !self.started.remove(gateway) {
+            return json!("closed already");
         }
         match self.provider.close(gateway) {
             Ok(()) => json!("closed"),
@@ -564,7 +556,7 @@ impl Side<'_> {
         | Step::Find(FindCall { gateway, .. })
         | Step::Read(ReadCall { gateway, .. }) = step
         {
-            self.ended.remove(gateway);
+            self.started.insert(gateway.clone());
         }
         match step {
             Step::Workspace(statement) => {
@@ -898,7 +890,7 @@ pub fn compare(
         }
         // Equal answers found the store lost on both providers or on neither.
         if let Some(gateway) = sides[0].lost_on.clone() {
-            let ends = sides.each_mut().map(|side| side.end_behind_loss(&gateway));
+            let ends = sides.each_mut().map(|side| side.close(&gateway));
             if ends.iter().any(|answer| *answer != json!("closed")) {
                 let what = "the runner's close of a gateway behind the loss";
                 return Err(differ(Some(at), what, ends, &closed));
