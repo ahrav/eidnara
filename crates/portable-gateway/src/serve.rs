@@ -314,20 +314,13 @@ mod tests {
         }
         input.extend_from_slice(format!("{find}\n{read}").as_bytes());
 
-        let mut gateway = Gateway::new(GatewayConfig::new("/nonexistent/connection.json"));
+        let mut gateway = unbound();
         let (mut output, mut log) = (Vec::new(), Vec::new());
         let served = ready(serve(&mut gateway, input.as_slice(), &mut output, &mut log));
         assert_eq!(served.unwrap(), Served::Ended);
 
-        // One line feed ends the output; every piece before it is one answer, so an empty piece fails to parse.
-        let answers: Vec<Value> = output
-            .strip_suffix(b"\n")
-            .expect("the output ends with a line feed")
-            .split(|&byte| byte == b'\n')
-            .map(|line| serde_json::from_slice(line).unwrap())
-            .collect();
         assert_eq!(
-            answers,
+            values(&output),
             [
                 json!({"refusal": "malformed_request"}),
                 json!({"refusal": "malformed_request"}),

@@ -491,7 +491,6 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
-    let connection_file = publication_path().ok();
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -500,12 +499,13 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    if connection_file.is_none() {
+    let connection_file = publication_path().unwrap_or_else(|_| {
         let notice =
             b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n";
         let _ = log.write_all(notice);
-    }
-    let config = portable_gateway::GatewayConfig::new(connection_file.unwrap_or_default());
+        PathBuf::new()
+    });
+    let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());

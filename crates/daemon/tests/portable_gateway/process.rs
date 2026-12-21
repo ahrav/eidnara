@@ -680,7 +680,8 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
 }
 
 /// K9: with no data root, and with a data root that no daemon runs under, the process starts no daemon: Bind
-/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty.
+/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty. With
+/// no data root, the first line of its log is the notice that says so.
 #[test]
 fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let root = tempfile::tempdir().expect("a data root");
@@ -703,7 +704,8 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
         assert_eq!(answer, unreachable);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
+        let notice = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
+        assert_eq!(stderr.lines().next() == Some(notice), rootless, "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
         .expect("the data root")
@@ -775,7 +777,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     assert_eq!(output.status.code(), Some(101), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("panicked"), "{stderr}");
+    let in_the_runtime = stderr.contains("tokio") && stderr.contains("Too many open files");
+    assert!(stderr.contains("panicked") && in_the_runtime, "{stderr}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection

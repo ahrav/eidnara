@@ -355,10 +355,10 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
 /// `invalid` state is a rejection only where its reason is a non-empty string other than `internal` and the answer
 /// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's word,
-/// kept as a diagnostic and compared with no list of the gateway's. An
+/// kept as a diagnostic where it is a word as [`worded`] says, and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
-/// and then fail to read it, and so does every other answer. A reason and a failed call's code are kept where they
-/// are a word, as [`worded`] says, and stand as `reason_withheld` otherwise.
+/// and then fail to read it, and so does every other answer. A reason, and a failed call's code, that is no word
+/// stands as `reason_withheld`.
 fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
@@ -528,7 +528,7 @@ mod tests {
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
             );
         }
-        // R10: a reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word.
+        // A reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word.
         for reason in [
             "the store said no, try later".to_owned(),
             "a".repeat(10_000),
@@ -539,6 +539,27 @@ mod tests {
                 Err(SeedError::Rejected("conflict: reason_withheld".to_owned()))
             );
         }
+        // So is an `unavailable` reason and a failed call's code; a word is at most 64 bytes, of lower case alone.
+        let withheld = || Err(SeedError::Unknown("reason_withheld".to_owned()));
+        let sentence = json!({"state": {"kind": "unavailable", "reason": "the store said no"}});
+        let unavailable = Err(SeedError::Unknown(
+            "unavailable: reason_withheld".to_owned(),
+        ));
+        assert_eq!(outcome_of(Ok(sentence)), unavailable);
+        assert_eq!(
+            outcome_of(Err(Failure::Unknown("a b".to_owned()))),
+            withheld()
+        );
+        assert_eq!(
+            outcome_of(Err(Failure::Unknown("Busy".to_owned()))),
+            withheld()
+        );
+        assert_eq!(
+            outcome_of(Err(Failure::Unknown("a".repeat(65)))),
+            withheld()
+        );
+        let longest = Err(SeedError::Rejected("b".repeat(64)));
+        assert_eq!(outcome_of(Err(Failure::NoEffect("b".repeat(64)))), longest);
         // A member that is null carries nothing.
         let nulls = json!({
             "state": {"kind": "conflict", "reason": "superseded"},

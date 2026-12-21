@@ -8,9 +8,10 @@
 //! reads no further line. Each later request then gets no answer, and the process does not exit at the end of its
 //! input, until somebody reads the log.
 //!
-//! The lines here are Reads before any Bind, which the gateway answers `denied` from its own state, so the test
-//! needs no daemon. Found by the outside seat `outside-attack-faults` (h21) of the portable memory interface
-//! campaign; its probes and figures stand in its finding.
+//! The lines here are Reads before any Bind, which the gateway answers `denied` from its own state, and a Bind of a
+//! gateway with no data directory, which it answers `daemon_unreachable`, so the tests need no daemon. Found by the
+//! outside seat `outside-attack-faults` (h21) of the portable memory interface campaign; its probes and figures
+//! stand in its finding.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
@@ -235,13 +236,18 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         "the lines and the counts cover every answer"
     );
     assert!(counts >= 1, "no line was dropped while nobody read the log");
-    // A count is followed by an answer's line: a log that stopped writing answers at its first overflow, and counted
-    // them, would follow a count with another count or with `input_ended`.
+    // A count is followed by another count or by an answer's line: a count can take the last free slot ahead of
+    // the line it precedes, and a log that stopped writing answers at its first overflow, and counted them, would
+    // end its counts on `input_ended`.
+    let event = |line: &str| {
+        serde_json::from_str::<Value>(line).expect("a log line is JSON")["event"].clone()
+    };
     assert!(
         lines.windows(2).all(|pair| {
-            !pair[0].contains("log_lines_dropped") || pair[1].contains(r#""event":"answered""#)
+            event(&pair[0]) != "log_lines_dropped"
+                || ["log_lines_dropped", "answered"].contains(&event(&pair[1]).as_str().unwrap())
         }),
-        "a count of dropped lines is followed by no answered line"
+        "a run of counts of dropped lines is followed by no answered line"
     );
 }
 
