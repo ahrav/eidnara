@@ -55,7 +55,7 @@ const REPROBE_INTERVAL: Duration = Duration::from_millis(100);
 /// The handshake settles the authentication verdict before close grace begins.
 const CLOSE_GRACE: Duration = Duration::from_millis(500);
 /// The bound on the one `host.status` query `status` makes of a running daemon: its connect, authentication and call.
-/// The close after a reply takes up to [`CLOSE_GRACE`] more.
+/// The close after the call takes up to [`CLOSE_GRACE`] more.
 const STATUS_QUERY_BOUND: Duration = Duration::from_secs(2);
 /// `start` stops waiting for the transaction lock while this much of the aggregate remains.
 /// The reserve keeps the settle and spawn/publication/auth budgets available after a late acquisition.
@@ -918,7 +918,7 @@ impl Runtime {
 
     /// Asks `host.status` once with the publication's connection key, as [`Self::shutdown`] authenticates, and reads
     /// whether the kernel's artifact store has latched; `None` where the connect, the authentication or the call gave
-    /// no usable reply before `deadline`. A reply that lacks the member reads as no latch. After a reply the client
+    /// no usable reply before `deadline`. A reply that lacks the member reads as no latch. After the call the client
     /// closes within [`CLOSE_GRACE`], outside `deadline`. The query writes nothing.
     fn kernel_latched(&self, publication: &Path, deadline: Instant) -> Option<bool> {
         let path = publication.to_path_buf();

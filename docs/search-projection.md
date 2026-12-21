@@ -51,19 +51,22 @@ Each lifecycle slice:
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
-The first storage failure other than a full device latches the kernel's
-artifact store, and every artifact ingest is refused until the store is opened
-again, which today is a restart of the daemon. A claim-source slice that reaches
-a memory to publish while the store is latched ends blocked at that memory and
-stays blocked until then, and the fused search ranks without that memory and
-every later one. Until a slice reaches such a memory, `progress.blocked` stays
-`null` while `host.status` already carries the latch. About a minute behind the
+A storage failure other than a full device that the store's own mapping meets
+latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
+names the other latch sites), and every artifact ingest is refused until the
+store is opened again, which today is a restart of the daemon. A claim-source
+slice that reaches a memory to publish while the store is latched ends blocked
+at that memory and stays blocked until then, and the fused search ranks without
+that memory and every later one. Until a slice reaches such a memory,
+`progress.blocked` carries no claim-source reason, while `host.status` carries
+the latch from its next kernel sample, within 30 s. About a minute behind the
 first memory left unpublished, once the claim consumer's oldest unconsumed row
 passes the lag threshold, a gated `kernel.read` answers `stale` for an explicit
-search and `abstained` for automatic injection. The status's `progress.blocked` names the
-slice and, where the store's own mapping latched it, the first failure
-(Admission status), and `host.status` carries `artifact_ingestion_fail_closed`
-in its kernel block (`docs/host-wire-protocol.md`, Section 7.6).
+search and `abstained` for automatic injection. The status's `progress.blocked`
+names the slice and, where the store's own mapping latched it, the first
+failure (Admission status), and `host.status` carries
+`artifact_ingestion_fail_closed` in its kernel block
+(`docs/host-wire-protocol.md`, Section 7.6).
 
 ### Lifecycle work past the freshness limit
 
@@ -419,7 +422,7 @@ and its rebuild outcomes without parsing the log:
 | `rebuilds.recorded` | First builds and rebuilds the slice loop recorded since the daemon started. |
 | `rebuilds.completed` | Builds that reached Current since the daemon started, whoever recorded them. |
 | `rebuilds.renewed` | Renewals of a lapsed rebuild since the daemon started. |
-| `blocked` | When the last claim-source slice ended blocked, the value starts with `claim sources <reason>`, the text of that slice's log line `claim sources <reason>`; behind an artifact store that the store's own storage-error mapping latched it ends `; the artifact store latched at <place>: <error>`, the kernel's first storage failure, a place in its source and the system's words; a latch that the garbage collector, a failed reference's cleanup, or a usage count that disagrees with a walk sets adds no such ending. The lifecycle slice's reason, where one stands, follows it after `; `, so the 512-character bound cuts the lifecycle's reason first. Lifecycle slices leave the claim-source reason alone, and the next claim-source slice that does not end blocked clears it. The lifecycle slice's reason is the reason the last slice gave for leaving the record or its Current family where it was: a record that did not advance, closed admission, a blocked catch-up episode, a required rebuild, or an expired rebuild, with `; coverage: <reason>` appended when the last observation of the selected family failed, or the refusal of the recording that slice asked for. The lifecycle slice's reason before `; coverage:` is the text the log line `search lifecycle <reason>` carries, and the status value is bounded to 512 characters. The lifecycle slice's reason clears after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports `did not advance: maintenance did not drain: <reason>` when it does not. The value is `null` when neither reason stands. |
+| `blocked` | When the last claim-source slice ended blocked, the value starts with `claim sources <reason>`, the text of that slice's log line `claim sources <reason>`; behind an artifact store that the store's own storage-error mapping latched it ends `; the artifact store latched at <place>: <error>`, the kernel's first storage failure, a place in its source and the system's words; a latch that the garbage collector's object removal, a failed reference's cleanup, or a usage count that disagrees with a walk or falls below an object it unlinks sets adds no such ending. The lifecycle slice's reason, where one stands, follows it after `; `, so the 512-character bound cuts the lifecycle's reason first. Lifecycle slices leave the claim-source reason alone, and the next claim-source slice that does not end blocked clears it. The lifecycle slice's reason is the reason the last slice gave for leaving the record or its Current family where it was: a record that did not advance, closed admission, a blocked catch-up episode, a required rebuild, or an expired rebuild, with `; coverage: <reason>` appended when the last observation of the selected family failed, or the refusal of the recording that slice asked for. The lifecycle slice's reason before `; coverage:` is the text the log line `search lifecycle <reason>` carries, and the status value is bounded to 512 characters. The lifecycle slice's reason clears after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports `did not advance: maintenance did not drain: <reason>` when it does not. The value is `null` when neither reason stands. |
 
 The counters and the observation live in the daemon process and start from
 zero at each start. The slice loop logs `search lifecycle rebuild completed:

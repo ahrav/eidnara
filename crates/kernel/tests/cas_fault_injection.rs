@@ -1202,12 +1202,17 @@ fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() 
         "{cause}"
     );
     // A later failed call the store maps: a purge, which the latch does not gate, failing at its intent append.
-    store
+    let purge = store
         .delete_artifact_with_fault_for_test(
             purge_request("purge-after-latch", &handle.digest),
             ArtifactDeletionFault::IntentAppend,
         )
         .unwrap_err();
+    assert_eq!(
+        purge.kind(),
+        ArtifactErrorKind::PurgeIntent,
+        "the purge reached the mapping"
+    );
     assert_eq!(store.artifact_latch_cause(), Some(cause.as_str()));
     assert!(latched(&store));
     drop(store);
@@ -1218,7 +1223,8 @@ fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() 
 }
 
 /// A latch that no mapped failure set names no cause, also once a later failure passes the store's mapping: here the
-/// store latches behind a published object whose directory sync failed, and a purge then fails at its intent append.
+/// store latches behind the after-directory-sync test fault, which latches with no mapped failure, and a purge then
+/// fails at its intent append.
 /// A cause recorded whenever none is held, latched or not, fails here.
 #[test]
 fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
@@ -1236,12 +1242,17 @@ fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
         .unwrap_err();
     assert!(store.artifact_ingestion_fail_closed());
     assert_eq!(store.artifact_latch_cause(), None);
-    store
+    let purge = store
         .delete_artifact_with_fault_for_test(
             purge_request("purge-after-latch", &handle.digest),
             ArtifactDeletionFault::IntentAppend,
         )
         .unwrap_err();
+    assert_eq!(
+        purge.kind(),
+        ArtifactErrorKind::PurgeIntent,
+        "the purge reached the mapping"
+    );
     assert!(store.artifact_ingestion_fail_closed());
     assert_eq!(store.artifact_latch_cause(), None);
 }

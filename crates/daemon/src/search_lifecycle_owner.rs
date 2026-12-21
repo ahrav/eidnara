@@ -2514,10 +2514,12 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
         let (claims_continue, detail, blocked) = match claimed {
             Ok(Ok(None)) => (false, None, None),
             Ok(Ok(Some(report))) => {
-                // A blocked end names the first storage failure behind a latched artifact store.
+                // A blocked end names the first storage failure, where the store's own mapping latched it.
                 let blocked = match &report.end {
                     MaterializationEnd::Blocked(end) => {
-                        let latch = (owner.kernel.artifact_latch_cause())
+                        let latch = owner
+                            .kernel
+                            .artifact_latch_cause()
                             .map(|cause| format!("; the artifact store latched at {cause}"));
                         Some(format!("blocked: {end:?}{}", latch.unwrap_or_default()))
                     }
