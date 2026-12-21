@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
+use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -222,7 +223,10 @@ fn run_client(client: &Path, data_root: &Path, workspace: &str, query: &str) -> 
 /// its memory with complete coverage and reads the seeded text under the key and revision Find returned, and exits
 /// with 0; a Find with no result exits with 1 behind the two answers, and once the daemon is stopped, its Bind is
 /// refused `daemon_unreachable` and it exits with 1. Against scripted gateways, a refused Find and a Read that
-/// answers with no content exit with 1, and a usage error with 2.
+/// answers with no content exit with 1, and a usage error with 2. An answer that holds a word the client does not
+/// know prints no line and is named on standard error: a Bind refused with such a word exits with 1, and a Read's
+/// content under such a scope ends the round trip at 0. A standard output that takes no write exits with 1, and a
+/// workspace outside UTF-8 with 2 and no line. The client's wait for a Bind's answer is past the contract's bound.
 #[test]
 fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() {
     let client = reference_client();
@@ -291,6 +295,13 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         Some(1),
         "a refusal word it does not know: {output:?}"
     );
+    // It prints no line for the answer it cannot encode, and names the cause on standard error.
+    let unknown_word = "an answer holds a word this client does not know";
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(unknown_word),
+        "{output:?}"
+    );
     // On `changed`, the client reads the key at the revision Find returned, then the key at the revision the reply
     // returned; a first Read at another revision, or a follow of the moved key at an old one, reads `missing` here.
     let handle = "a".repeat(64);
@@ -322,6 +333,38 @@ read -r l"#
         4,
         "{output:?}"
     );
+    // A Read whose content holds a scope word of a later build is content all the same: the client names the word
+    // it cannot encode on standard error in place of the Read's line and ends the round trip at 0.
+    let later = format!(
+        r#"{bound}
+read -r l; echo '{{"request_id":"c3","outcome":"content","revision":5,"content":{{"category":"FACT","summary":"s","rationale":""}},"provenance":{{"source_kind":"assistant","lineage":"l","scope":"a_scope_of_a_later_build"}}}}'
+read -r l"#
+    );
+    let output = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", &later])
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).lines().count(),
+        2,
+        "{output:?}"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(unknown_word),
+        "{output:?}"
+    );
+    // A standard output that takes no write ends the client at 1, where the same peer ends it at 0 above.
+    let full = std::fs::File::options()
+        .write(true)
+        .open("/dev/full")
+        .expect("the full device");
+    let status = Command::new(&client)
+        .args([workspace, "lantern", "sh", "-c", &changed])
+        .stdout(full)
+        .status()
+        .expect("the reference client runs");
+    assert_eq!(status.code(), Some(1), "a failed write: {status:?}");
     // A peer that answers every Read `changed`, five times at most: the client follows three times, so it sends
     // four Reads, prints their four answers behind Bind's and Find's, and exits with 1.
     let always = format!(
@@ -366,6 +409,26 @@ read -r l; echo '{{"request_id":"c2","refusal":"malformed_request"}}'; read -r l
         .output()
         .expect("the reference client runs");
     assert_eq!(usage.status.code(), Some(2), "a usage error: {usage:?}");
+    // A workspace outside UTF-8 is a usage error too, ahead of any line, where the peer above would bind it.
+    let outside = std::ffi::OsStr::from_bytes(b"ws-\xff");
+    let usage = Command::new(&client)
+        .arg(outside)
+        .args(["lantern", "sh", "-c", &changed])
+        .output()
+        .expect("the reference client runs");
+    assert_eq!(usage.status.code(), Some(2), "{usage:?}");
+    assert!(usage.stdout.is_empty(), "{usage:?}");
+    // PC2: the client waits for a Bind's answer past the longest the contract lets one take: the gateway's window
+    // and the internal client's bounds for a connect, the route's opening and the close.
+    let bound_by_contract = portable_gateway::BUSY_WINDOW
+        + host_runtime::CLIENT_HANDSHAKE_TIMEOUT
+        + host_runtime::CLIENT_ROUTE_OPEN_TIMEOUT
+        + host_runtime::CLIENT_SHUTDOWN_TIMEOUT;
+    assert!(
+        portable_conformance::REFERENCE_BIND_WAIT > bound_by_contract,
+        "{:?} is no wait past {bound_by_contract:?}",
+        portable_conformance::REFERENCE_BIND_WAIT
+    );
 }
 
 /// A case of one workspace `a` with `steps` behind its statement, which a gateway `g` binds for Find and Read.

@@ -25,6 +25,7 @@ mod scripted;
 mod suite;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[cfg(unix)]
 pub use build_provider::{BuildProvider, Launch};
@@ -40,6 +41,12 @@ pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
+
+/// How long the reference client waits for a Bind's answer. The contract lets a Bind of the release's build take
+/// the gateway's window of 60 ms and the internal client's bounds for a connect, a route's opening and a close,
+/// 37.06 s together, besides the identity's resolutions; a host bounds its wait above that, and the reference client
+/// waits this long.
+pub const REFERENCE_BIND_WAIT: Duration = Duration::from_secs(60);
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].
