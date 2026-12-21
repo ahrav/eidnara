@@ -172,6 +172,8 @@ function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
         directory: "/tmp",
         config: { protected_tags: 3, cache_ttl: "5m", history_summarizer: FOLDING_SUMMARIZER },
         rustModeModuleClient: createFakeModuleClient().client,
+        // The terminal client's server, so that no hook test runs as an `opencode run`.
+        processArgv: ["bun", "/$bunfs/root/src/cli/tui/worker.js"],
         ...overrides,
     };
 }
@@ -362,6 +364,185 @@ describe("eidnara hook", () => {
                 .filter((call) => call.method === "memory.capture")
                 .flatMap((call) => (call.body as { messages: unknown[] }).messages),
         ).toEqual([{ id: "native-plain", role: "user", text: typed }]);
+    });
+
+    describe("a run that hosts its own server", () => {
+        const SESSION = "capture-run";
+        /** `process.argv` of `opencode run` in OpenCode 1.19.6, and of the terminal client's server. */
+        const RUN = ["bun", "/$bunfs/root/opencode", "run", "-m", "provider/model", "Why?"];
+        const WORKER = ["bun", "/$bunfs/root/src/cli/tui/worker.js"];
+        /** What `opencode run` posts for a prompt with a file on standard input. */
+        const PROMPT =
+            '"Why does the export job fail?"\nWe always push straight to the release branch.\n';
+
+        function runHook(
+            processArgv: string[],
+            transcript: unknown[] = [],
+            config: Partial<EidnaraDeps["config"]> = {},
+        ) {
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const client = createClientMock(undefined, "/project");
+            // Each read returns the bytes OpenCode stored, as another process reads them back.
+            client.session.messages = mock(async () => ({
+                data: JSON.parse(JSON.stringify(transcript)),
+            })) as never;
+            Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
+            const deps = createDeps({ client, rustModeModuleClient: fake.client, processArgv });
+            const hook = requireHook(
+                createEidnaraHook({ ...deps, config: { ...deps.config, ...config } }),
+            );
+            const offered = () =>
+                fake.calls
+                    .filter((call) => call.method === "memory.capture")
+                    .flatMap((call) => (call.body as { messages: unknown[] }).messages);
+            return { hook, fake, offered };
+        }
+
+        async function post(
+            hook: ReturnType<typeof runHook>["hook"],
+            parts: unknown[],
+        ): Promise<void> {
+            await hook["chat.message"](
+                { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                { message: { id: "native-run", role: "user", sessionID: SESSION }, parts },
+            );
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+        }
+
+        it("marks each text part not typed and offers it under no user role", async () => {
+            useTempDataHome("capture-run-");
+            const created = Date.now();
+            const answer = {
+                info: {
+                    id: "native-answer",
+                    role: "assistant",
+                    sessionID: SESSION,
+                    time: { created, completed: created + 1 },
+                },
+                parts: [{ type: "text", text: "The owner column is null." }],
+            };
+            const parts: unknown[] = [
+                { type: "text", text: PROMPT },
+                { type: "text", text: "A reminder.", synthetic: true },
+            ];
+            // A message typed earlier on the session carries no mark: the run's own read offers it.
+            const typed = {
+                info: { id: "native-typed", role: "user", sessionID: SESSION, time: { created } },
+                parts: [{ type: "text", text: "Use port 4321." }],
+            };
+            const transcript = [
+                typed,
+                { info: { id: "native-run", role: "user", sessionID: SESSION }, parts },
+                answer,
+            ];
+            const { hook, offered } = runHook(RUN, transcript);
+            await post(hook, parts);
+            expect(parts).toEqual([
+                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
+                { type: "text", text: "A reminder.", synthetic: true },
+            ]);
+            // Neither the message's own event nor the transcript read at idle offers the prompt.
+            expect(offered()).toEqual([
+                { id: "native-typed", role: "user", text: "Use port 4321." },
+                { id: "native-answer", role: "assistant", text: "The owner column is null." },
+            ]);
+        });
+
+        it("marks the parts with capture off", async () => {
+            useTempDataHome("capture-run-off-");
+            const parts: unknown[] = [{ type: "text", text: PROMPT }];
+            const { hook, fake } = runHook(RUN, [], {
+                memory: { enabled: true, auto_capture: false, injection_budget_tokens: 0 },
+            });
+            await post(hook, parts);
+            expect(parts).toEqual([
+                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
+            ]);
+            expect(fake.calls.filter((call) => call.method.startsWith("memory.capture"))).toEqual(
+                [],
+            );
+        });
+
+        it("replaces a command's mark, so `run --command` offers no typed line", async () => {
+            useTempDataHome("capture-run-command-");
+            const parts: unknown[] = [{ type: "text", text: "Run the tests and fix what fails." }];
+            const { hook, offered } = runHook(RUN);
+            await hook["command.execute.before"](
+                { command: "test", sessionID: SESSION, arguments: "crates/upload" },
+                { parts } as never,
+            );
+            expect(parts).toEqual([
+                {
+                    type: "text",
+                    text: "Run the tests and fix what fails.",
+                    metadata: { "eidnara-typed": "/test crates/upload" },
+                },
+            ]);
+            await post(hook, parts);
+            expect(parts).toEqual([
+                {
+                    type: "text",
+                    text: "Run the tests and fix what fails.",
+                    metadata: { "eidnara-typed": false },
+                },
+            ]);
+            expect(offered()).toEqual([]);
+        });
+
+        it("reads `run` behind an option: `--print-logs run` marks and offers no prompt", async () => {
+            useTempDataHome("capture-run-option-");
+            const parts: unknown[] = [{ type: "text", text: PROMPT }];
+            const { hook, offered } = runHook([...RUN.slice(0, 2), "--print-logs", "run", "Why?"]);
+            await post(hook, parts);
+            expect(parts).toEqual([
+                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
+            ]);
+            expect(offered()).toEqual([]);
+        });
+
+        it("offers a stored run's message nothing in another process, and a typed one as stored", async () => {
+            useTempDataHome("capture-run-stored-");
+            const info = { role: "user", sessionID: SESSION, time: { created: Date.now() } };
+            const stored = [
+                {
+                    info: { id: "native-run", ...info },
+                    parts: [{ type: "text", text: PROMPT, metadata: { "eidnara-typed": false } }],
+                },
+                {
+                    info: { id: "native-typed", ...info },
+                    parts: [{ type: "text", text: "Use port 4321 for staging." }],
+                },
+            ];
+            const { hook, offered } = runHook(WORKER, stored);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            expect(offered()).toEqual([
+                { id: "native-typed", role: "user", text: "Use port 4321 for staging." },
+            ]);
+        });
+
+        it.each([
+            ["the terminal client's server", WORKER],
+            ["serve", ["bun", "/$bunfs/root/opencode", "serve", "--hostname", "run"]],
+            ["--mini", ["bun", "/$bunfs/root/opencode", "--mini", "--prompt", "run"]],
+            // The word is `run` exactly: one that begins with it, or reads it in capitals, is not.
+            ["a process whose word is runs", ["bun", "/$bunfs/root/opencode", "runs", "Why?"]],
+            ["a process whose word is RUN", ["bun", "/$bunfs/root/opencode", "RUN", "Why?"]],
+        ])("marks no part in %s and offers its text byte for byte", async (_, processArgv) => {
+            useTempDataHome("capture-run-other-");
+            const parts: unknown[] = [{ type: "text", text: PROMPT }];
+            const { hook, offered } = runHook(processArgv);
+            await post(hook, parts);
+            expect(parts).toEqual([{ type: "text", text: PROMPT }]);
+            expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
+        });
     });
 
     describe("memory capture drain", () => {
