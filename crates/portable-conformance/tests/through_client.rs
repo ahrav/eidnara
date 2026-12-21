@@ -672,9 +672,11 @@ impl CaseClient for Trails {
 /// when its input ends: behind the one line of a sent step it is a second line, and in a refused step it is a line
 /// for a request the contract refuses. A case of one such step alone passes, and the step is listed once, with
 /// nothing more at the client's retirement. Where a second sent step follows the first, its one line ends the line
-/// left unended, and the line it leaves in turn lists it too. An adapter that counts a step's lines at their line
-/// feeds alone lists no step, and one that looks for a line left unended only where none stood at the step's start
-/// misses the second sent step; each fails the test.
+/// left unended, and the line it leaves in turn lists it too. Where a step the client refuses itself follows it, the
+/// byte that step adds to the line left unended lists that step too. An adapter that counts a step's lines at their
+/// line feeds alone lists no step, one that looks for a line left unended only where none stood at the step's start
+/// misses the second sent step, and one that records whether a line stands unended and not how many bytes it holds
+/// misses the refused step behind a sent one; each fails the test.
 #[test]
 fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step() {
     let second = "the client wrote more than one line for one request";
@@ -683,6 +685,10 @@ fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step(
         (json!([find_victor()]), vec![second]),
         (json!([find_refused()]), vec![refused]),
         (json!([find_victor(), find_victor()]), vec![second, second]),
+        (
+            json!([find_victor(), find_refused()]),
+            vec![second, refused],
+        ),
     ] {
         let make = |answers, requests: Requests| {
             let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
@@ -702,6 +708,45 @@ fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step(
             .map(|(step, left)| format!("step {step} of the run, a find of case 1: {left}"))
             .collect();
         assert_eq!(routes.left, listed);
+    }
+}
+
+/// Bytes a client adds outside any step, with no line feed, to a line it had left unended are listed like a line
+/// written there: at the gateway's next step, and at its close. The case's first Find leaves one byte unended and
+/// is listed for it, and the function that makes the client of the case's second gateway adds one byte on the
+/// writer of the first. An adapter that records whether a line stands unended, and not how many bytes it holds,
+/// lists the first Find alone and fails the test.
+#[test]
+fn bytes_added_outside_any_step_to_a_line_left_unended_are_listed() {
+    let of = |step: usize, left: &str| format!("step {step} of the run, a find of case 1: {left}");
+    let refused = "the client wrote a line for a request the contract refuses";
+    let ahead = "the client wrote a line outside any step, ahead of this one";
+    let at_close = "the client of gateway g in case 1: a line written outside any step".to_owned();
+    for (rest, listed) in [
+        (find_refused(), vec![of(4, ahead), of(4, refused)]),
+        (json!({"close": {"gateway": "g"}}), vec![at_close]),
+    ] {
+        let first = std::sync::Mutex::new(None::<Shared>);
+        let make = move |answers, requests: Requests| {
+            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+            let mut first = first.lock().expect("the first");
+            match first.take() {
+                Some(mut first) => std::io::Write::write_all(&mut first, b"{")?,
+                None => *first = Some(requests.clone()),
+            }
+            let client = Client::new(answers, requests.clone())?;
+            Ok(Trails { client, requests })
+        };
+        let mut provider = ThroughClient::new(counted(), make);
+        let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
+            "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+        let steps = json!([find_victor(), bind, rest]);
+        let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+        let routes = provider.routes().clone();
+        drop(provider.into_inner());
+        assert!(report.passed, "{report:?}");
+        let second = "the client wrote more than one line for one request";
+        assert_eq!(routes.left, [vec![of(2, second)], listed].concat());
     }
 }
 

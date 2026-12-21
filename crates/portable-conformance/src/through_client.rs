@@ -43,12 +43,13 @@
 //! that makes the client fails, so a line a client gave up on reaches only the case that wrote it. [`Routes`]
 //! records each step's route, counts the steps by route, and lists each step where the client's lines differ from
 //! the lines its route requires, and each line the client writes outside a step, a line it left with no line feed
-//! among them, which a gateway serves when its input ends. The adapter looks for a line outside a step at the
-//! gateway's next step, at its `close` and at the next `open`. A line the client begins in a step and leaves with
-//! no line feed is a line of that step: a second line behind the one line of a sent step, and a line for a refused
-//! step. When the client returns only its own outcome for a step, [`Routes`] omits that step from the list, also
-//! where the client began the step's one line and did not end it. The adapter closes a gateway on the wrapped
-//! provider only where a call of the provider reached that gateway.
+//! among them, which a gateway serves when its input ends, and each byte it adds to such a line. The adapter looks
+//! for a line outside a step at the gateway's next step, at its `close` and at the next `open`. Bytes the client
+//! writes in a step and leaves with no line feed are a line of that step, whether they begin a line or add to one
+//! left unended: a second line behind the one line of a sent step, and a line for a refused step. When the client
+//! returns only its own outcome for a step, [`Routes`] omits that step from the list, also where the client began
+//! the step's one line and did not end it. The adapter closes a gateway on the wrapped provider only where a call
+//! of the provider reached that gateway.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
 //! the suite and what it judges, and a step out of range holds the client to its rule and says nothing of the
@@ -188,9 +189,10 @@ impl Routes {
         via
     }
 
-    /// Checks the step just recorded, of `route`, for which the client wrote `lines` lines and, where `began`, the
-    /// first bytes of a further line that it left with no line feed; `own` says that the client delivered its own
-    /// outcome and no answer, which it may do with no line or with one it began and did not end.
+    /// Checks the step just recorded, of `route`, for which the client wrote `lines` lines and, where `began`, bytes
+    /// with no line feed behind them: the first of a further line, or more of a line it had left unended. `own`
+    /// says that the client delivered its own outcome and no answer, which it may do with no line or with one it
+    /// began and did not end.
     fn check(&mut self, via: &Via, lines: u64, began: bool, own: bool) {
         let left = match (via, lines) {
             (Via::Sent, 0) if own => return,
@@ -233,8 +235,8 @@ fn refused_under_any_id(line: &[u8], id: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Seen {
     /// How many lines the client wrote; the request id of the last line, `None` where that line fails to decode; and
-    /// whether bytes the client wrote stand behind its last line feed, a line it began and did not end.
-    pub(crate) written: Mutex<(u64, Option<String>, bool)>,
+    /// how many bytes the client wrote behind its last line feed, a line it began and did not end.
+    pub(crate) written: Mutex<(u64, Option<String>, usize)>,
     /// Why the far end stopped serving, where the wrapped provider failed a call or panicked in it.
     pub(crate) failure: Mutex<Option<ProviderError>>,
     /// `called` records whether the far end has handed a line to the wrapped provider.
@@ -244,8 +246,8 @@ pub(crate) struct Seen {
 }
 
 impl Seen {
-    /// How many lines the client wrote, and whether bytes stand behind the last of them.
-    fn lines(&self) -> (u64, bool) {
+    /// How many lines the client wrote, and how many bytes stand behind the last of them.
+    fn lines(&self) -> (u64, usize) {
         let written = held(&self.written);
         (written.0, written.2)
     }
@@ -391,7 +393,7 @@ struct Peer<C> {
     seen: Retired,
     client: C,
     /// What [`Seen::lines`] gave at the end of the client's last step.
-    accounted: (u64, bool),
+    accounted: (u64, usize),
 }
 
 struct Retired(Arc<Seen>);
@@ -417,12 +419,11 @@ impl Write for Counting {
                 let id = decode_request(&self.line).ok();
                 let id = id.map(|request| request.request_id().to_owned());
                 let mut written = held(&self.seen.written);
-                *written = (written.0 + 1, id, false);
+                *written = (written.0 + 1, id, 0);
                 self.line.clear();
+            } else {
+                held(&self.seen.written).2 += part.len();
             }
-        }
-        if !self.line.is_empty() {
-            held(&self.seen.written).2 = true;
         }
         self.pipe.write_all(bytes)?;
         Ok(bytes.len())
@@ -542,7 +543,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             let peer = Peer {
                 seen,
                 client,
-                accounted: (0, false),
+                accounted: (0, 0),
             };
             self.ends.peers.insert(gateway.to_owned(), peer);
         }
@@ -579,7 +580,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
         peer.accounted = (after, unended);
         let failure = held(&peer.seen.0.failure).take();
         let wrote = after - ahead.0;
-        let began = unended && (wrote > 0 || !ahead.1);
+        let began = unended > if wrote > 0 { 0 } else { ahead.1 };
         let written = last.filter(|_| wrote > 0);
         if outside {
             self.routes
