@@ -6,9 +6,8 @@
 //! so a repeated id is answered at each of its positions. An entry's walks
 //! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row. A resolved entry also reads the explicit-search surface's
-//! verdict on its head, at the same state, and names the head's caution where
-//! that surface serves the head with a label.
+//! returns its row. A resolved entry also names its head's caution, read at
+//! the same state; `head_caution` states the order of its reads.
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
 //! (`chain_memo`) and reads the links added since. Such a replay
@@ -117,20 +116,36 @@ struct ChainRequest {
 /// One requested id's answer. `Absent` is the answer for an id the registry
 /// never held, an id outside the bound project or of a row with no scope, and
 /// an id whose chain steps outside it, also through a predecessor of a merge,
-/// so no entry tells one of them from another.
+/// so no `absent` entry tells one of them from another. An id of the bound
+/// project whose chain steps outside it answers `absent` only where its walks
+/// run. The walks share the request's row budget of [`MAX_CHAIN_ROWS`], and a
+/// foreign or unwritten id draws zero rows. Such an id answers `unresolved`
+/// when the walks require more rows than the request's shared row budget
+/// allows, or when a preceding entry exceeds the row budget or the byte cap
+/// ([`chain_entries`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub(crate) enum ChainEntry {
     Absent,
     /// A walk passed its hop bound, or the request's walks passed their row
     /// total, or the reply's entries passed its byte cap; the entry carries no
-    /// chain fact. A stop of the named id's forward walk or of its own
-    /// backward walk at the hop bound stands for good, since a chain only
-    /// grows; one of the head's backward walk can end when a later fold or
+    /// chain fact. A stop of the named id's forward walk at the hop bound
+    /// stands for good, since a chain only grows, and one of its own backward
+    /// walk stands while its forward walk stays inside the project; one of the
+    /// head's backward walk can end when a later fold or
     /// merge changes what stands behind the head the id leads to. The row
     /// total's and the byte cap's causes depend on the ids before it in the
-    /// request, and stand for an id asked alone once the rows its own walks
-    /// read, or its own entry's bytes, pass the total or the cap.
+    /// request. For an id asked alone, such a stop stands where the rows of its
+    /// own walks, to its head and back to its own first id, pass the total, or
+    /// the bytes of its own first id pass the cap, and can end where the rows
+    /// or the bytes are its head's: those of the head's backward walk, and the
+    /// head's members, which change once a later commit replaces, retires or
+    /// relabels the head.
+    ///
+    /// The first walk that stops decides the entry, in the order forward, the
+    /// named id's own backward walk, the head's backward walk. If the forward
+    /// walk crosses into another project, it determines the entry as `absent`
+    /// even when a backward walk would exceed the hop bound.
     Unresolved,
     /// The id's chain. `head_first_id` is where the final head's own backward
     /// walk ends. It differs from `first_id` only where the way from the named
@@ -149,8 +164,8 @@ pub(crate) enum ChainEntry {
         /// Whether the head has no invalidating commit. Whether a read surface
         /// serves it is `kernel.read`'s.
         head_live: bool,
-        /// The head's caution, as the function `caution` maps it; left out for a head
-        /// with no caution.
+        /// The head's caution, as [`head_caution`] reads it; left out for a
+        /// head with no caution.
         #[serde(skip_serializing_if = "Option::is_none")]
         caution: Option<Caution>,
     },
@@ -193,11 +208,23 @@ pub(crate) fn caution(
     })
 }
 
-/// The caution of the head `head_id`, read at the preview's state: the
-/// surface's verdict on the head by its id alone, since the walk has
-/// scope-tested it, then the head's own admission for a labeled head alone. A
-/// head that is not live has none. Each read names the head alone and stands
-/// outside the walks' row total.
+/// The caution of the head `head_id`, read at the preview's state, in this
+/// order. A head that is not live has none. The explicit-search surface is
+/// read by the head's id alone, since the walk has scope-tested it, and that
+/// read omits every id the redactor flags. A live head whose id the redactor
+/// flags has `disputed`; the redactor flag takes precedence over
+/// `kernel.read`. If the read returns no row for any other head, that head
+/// has no caution. Unlabeled and hidden heads have no caution. A labeled head
+/// has `disputed` where the loader refuses the head's latest own admission
+/// under another policy revision or a class word this build does not know,
+/// whatever disposition that admission stores. Otherwise, [`caution`] maps the
+/// admission's word to the head's caution. Any other error of the admission's
+/// read fails the request.
+///
+/// Each read falls outside the walks' row total: none for a head that is not
+/// live, one for a head with no row or no label, and two for a labeled head.
+/// The explicit-search read runs a second statement over any approvals named
+/// by the head's latest own and lineage admissions.
 fn head_caution(
     envelope: &Envelope<'_>,
     head_id: &str,

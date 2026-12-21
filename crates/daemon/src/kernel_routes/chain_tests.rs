@@ -471,6 +471,25 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
     );
 }
 
+/// A survivor inserted and folded into by one commit is the successor that
+/// alone corrected the folded record, as Section 7.12 rests the first id on
+/// the creating commit: it takes that record's first id.
+#[test]
+fn a_fold_into_a_survivor_its_own_commit_inserts_takes_the_folded_first_id() {
+    let fixture = Fixture::new();
+    fixture.insert("g", 1, &fixture.scope_a);
+    fixture.write("t+g->t", |envelope| {
+        envelope.insert_decision(spec("t", 2, &fixture.scope_a))?;
+        envelope.correct_decision("g", spec("t", 2, &fixture.scope_a))?;
+        Ok(())
+    });
+    let entry = resolved("g", "t", "g", 2);
+    assert_eq!(
+        fixture.lookup(&["t", "g"], 4, PLENTY),
+        [entry.clone(), entry]
+    );
+}
+
 /// `c0` of `c0 -> c1 -> c2` reads six rows: two forward loads, none back
 /// from `c0`, and from `c2` back a link row and a load for each of two hops.
 /// Past the total each later id of the project answers `unresolved`, also `s`,
@@ -1832,15 +1851,12 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
 /// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
 const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
 
-/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
-/// difference between the two heads. The caution's bytes count against the
-/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
-/// its encoded length and not one byte less.
-#[test]
-fn a_head_whose_id_the_redactor_flags_is_disputed() {
-    let fixture = Fixture::new();
-    fixture.insert("s", 1, &fixture.scope_a);
-    let flagged = "AKIAQ7RSTUVWXYZ23456";
+/// An id the redactor flags as a secret, which no commit route writes.
+const FLAGGED: &str = "AKIAQ7RSTUVWXYZ23456";
+
+/// Writes the rows of `s` again under `object_id`, by hand, since the kernel's
+/// writers refuse an id the redactor flags.
+fn copy_of_s(fixture: &Fixture, object_id: &str) {
     let db = rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
         .unwrap();
     db.execute(
@@ -1850,7 +1866,7 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
          SELECT ?1,object_kind,domain_id,source_kind,source_id,source_revision,
                 created_commit_seq,invalidated_commit_seq,superseded_by,sensitivity_class
          FROM object_registry WHERE object_id='s'",
-        [flagged],
+        [object_id],
     )
     .unwrap();
     db.execute(
@@ -1861,19 +1877,30 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
                 decision_payload,created_commit_seq,invalidated_commit_seq,superseded_by,
                 sensitivity_class
          FROM decisions WHERE object_id='s'",
-        [flagged],
+        [object_id],
     )
     .unwrap();
+}
+
+/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
+/// difference between the two heads. The caution's bytes count against the
+/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
+/// its encoded length and not one byte less.
+#[test]
+fn a_head_whose_id_the_redactor_flags_is_disputed() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    copy_of_s(&fixture, FLAGGED);
     let disputed = ChainEntry::Resolved {
-        first_id: flagged.to_string(),
-        head_id: flagged.to_string(),
-        head_first_id: flagged.to_string(),
+        first_id: FLAGGED.to_string(),
+        head_id: FLAGGED.to_string(),
+        head_first_id: FLAGGED.to_string(),
         head_revision: 1,
         head_live: true,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
-        fixture.lookup(&["s", flagged], 4, PLENTY),
+        fixture.lookup(&["s", FLAGGED], 4, PLENTY),
         [resolved("s", "s", "s", 1), disputed.clone()]
     );
     let bounds = |reply_bytes| Bounds {
@@ -1882,11 +1909,36 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         reply_bytes,
     };
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len())),
         [disputed]
     );
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len() - 1)),
         [ChainEntry::Unresolved]
     );
+}
+
+/// A retired head carries no caution, also where the redactor flags its id:
+/// the route's read of the surface by the head's id names no id the redactor
+/// flags, and the head's guard for a head that
+/// is not live comes ahead of that read, where without it the head would read
+/// `disputed`. The flagged head is a copy of `s` once `s` is retired.
+#[test]
+fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    fixture.write("retire", |envelope| {
+        envelope.retire_decision("s")?;
+        Ok(())
+    });
+    copy_of_s(&fixture, FLAGGED);
+    let retired = ChainEntry::Resolved {
+        first_id: FLAGGED.to_string(),
+        head_id: FLAGGED.to_string(),
+        head_first_id: FLAGGED.to_string(),
+        head_revision: 1,
+        head_live: false,
+        caution: None,
+    };
+    assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);
 }

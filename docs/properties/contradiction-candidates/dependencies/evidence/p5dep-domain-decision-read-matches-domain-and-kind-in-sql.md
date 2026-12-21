@@ -40,7 +40,7 @@ outside the domain never fails this read." Lens: protocol contracts; C4.
   `the_domain_selection_equals_the_filtered_full_read`; `:432`
   `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`;
   `:404` `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order`;
-  in-module `admission.rs:7368-7376` reads `"memory"` after a reopen.
+  in-module `admission.rs:7500-7508` reads `"memory"` after a reopen.
 
 ## Failure scenario
 
