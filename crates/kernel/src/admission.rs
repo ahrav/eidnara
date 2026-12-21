@@ -7816,7 +7816,7 @@ mod tests {
             dimension: Dimension::Project,
             value: "one",
         };
-        let read = |tx: &Transaction<'_>| {
+        let read = |tx: &Transaction<'_>, scopes: Option<&MatchingScopes>| {
             served_chunk(
                 tx,
                 Surface::ExplicitSearch,
@@ -7824,13 +7824,15 @@ mod tests {
                 Some(after),
                 usize::MAX,
                 u64::MAX,
-                ChunkScope::Commits(term),
+                ChunkScope::Commits(term, scopes),
             )
         };
         let (_, measured) = store
             .read_snapshot(newest, |tx, _| {
+                // The scopes that can match the term, listed once as a chunk lists them, ahead of the count.
+                let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
                 // The first read warms the query path before VM-step counting begins.
-                read(tx)?;
+                read(tx, scopes.as_ref())?;
                 let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
                 let counter = std::sync::Arc::clone(&steps);
                 tx.progress_handler(
@@ -7841,7 +7843,7 @@ mod tests {
                     }),
                 )
                 .map_err(map_sqlite)?;
-                let chunk = read(tx);
+                let chunk = read(tx, scopes.as_ref());
                 tx.progress_handler(0, None::<fn() -> bool>)
                     .map_err(map_sqlite)?;
                 let (rows, _) = chunk?;
