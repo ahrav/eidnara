@@ -16,15 +16,15 @@ fn reference(query: &str, text: &str) -> usize {
     matched_terms(&query_terms(query), text)
 }
 
-/// `query` with 32 more terms, `zq00` to `zq31`, which no text of these tests holds: the count a query needs
+/// `query` with 40 more terms, `zq00` to `zq39`, which no text of these tests holds: the count a query needs
 /// for the matcher to read a text in one pass.
 fn many(query: &str) -> String {
-    let filler: Vec<String> = (0..32).map(|number| format!("zq{number:02}")).collect();
+    let filler: Vec<String> = (0..40).map(|number| format!("zq{number:02}")).collect();
     format!("{query} {}", filler.join(" "))
 }
 
 /// The count of `query` in `text`, which the matcher and the reference function agree on with the terms of
-/// `query` alone and among 32 more that the text does not hold.
+/// `query` alone and among 40 more that the text does not hold.
 #[track_caller]
 fn agree(query: &str, text: &str) -> usize {
     let matched = TermMatcher::new(query).matched(text);
@@ -151,7 +151,7 @@ fn generated_queries_and_texts_count_as_the_reference_counts() {
         [(NARROW, 24, 200), (WORDS, 16, 120), (WIDE, 24, 200)]
     {
         for case in 0..6_000 {
-            // Every second query holds 32 terms more, so both of the matcher's ways to count are held to the
+            // Every second query holds 40 terms more, so both of the matcher's ways to count are held to the
             // reference.
             let query = sequence.string(pieces, query_pieces);
             let query = if case % 2 == 0 { query } else { many(&query) };

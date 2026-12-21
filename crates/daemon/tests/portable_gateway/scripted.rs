@@ -936,15 +936,15 @@ async fn a_scan_whose_rows_are_settled_reads_no_further_page() {
         assert_eq!(fixture.calls().len(), 5, "two pages read: {case}");
     }
 
-    // A query of 33 terms, which the scan counts in one pass over a row: a newer row that holds 32 of them does not
-    // settle a scan at limit 1, and the older row that holds all 33 does, behind the second page.
-    let terms: Vec<String> = (0..33).map(|number| format!("t{number:02}")).collect();
+    // A query of 41 terms, which the scan counts in one pass over a row: a newer row that holds 40 of them does not
+    // settle a scan at limit 1, and the older row that holds all 41 does, behind the second page.
+    let terms: Vec<String> = (0..41).map(|number| format!("t{number:02}")).collect();
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.script(vec![
         read(
             0,
             page(
-                vec![memory(9, "m-9", &terms[..32].join(" ")), other(8)],
+                vec![memory(9, "m-9", &terms[..40].join(" ")), other(8)],
                 true,
             ),
         ),

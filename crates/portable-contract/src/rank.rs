@@ -139,9 +139,10 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 /// The fewest terms a [`TermMatcher`] builds its automaton for. With fewer, searching the text for each term
 /// tends to cost less than reading it once through the automaton's table, which takes a load for every byte. The
 /// count is a measured value of one x86-64 host (AMD EPYC 9R14), where the two ways cross at about 24 terms for
-/// rows of 150 bytes and at about 36 for rows of 4,000 bytes, with terms that are words of the rows' own text;
-/// other processors, texts and shares of absent terms were not measured.
-const AUTOMATON_TERMS: usize = 32;
+/// rows of 150 bytes and at about 37 for rows of 4,000 bytes, with terms that are words of the rows' own text,
+/// so that from 40 terms the automaton lost on neither; other processors, texts and shares of absent terms were
+/// not measured.
+const AUTOMATON_TERMS: usize = 40;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
 /// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII
@@ -162,7 +163,7 @@ const INLINE_WORDS: usize = 22;
 /// The [`query_terms`] of one query, ready to count the terms a text contains.
 ///
 /// [`TermMatcher::matched`] answers what [`matched_terms`] answers for the query's terms, for every text. From
-/// 32 terms up it counts them in one pass over the text, so the work of one text grows with its bytes and no
+/// 40 terms up it counts them in one pass over the text, so the work of one text grows with its bytes and no
 /// longer with the count of terms; with fewer terms, or with terms whose bytes together would pass the bound of
 /// its table, it searches as [`matched_terms`] does. A provider that ranks page by page builds the matcher once
 /// for a Find and counts each entry with it.
@@ -377,11 +378,14 @@ impl Automaton {
 mod tests {
     use super::{AUTOMATON_TERMS, MOST_TABLE_ENTRIES, TermMatcher, matched_terms, query_terms};
 
-    /// `count` distinct terms of `bytes` bytes each over the digits and `q`: twelve columns with the one of every
-    /// other byte, so a row of sixteen.
+    /// `count` distinct terms of `bytes` bytes together over the digits and `q`: twelve columns with the one of
+    /// every other byte, so a row of sixteen.
     fn query_of(count: usize, bytes: usize) -> String {
         let terms: Vec<String> = (0..count)
-            .map(|number| format!("{number:03}{}", "q".repeat(bytes - 3)))
+            .map(|number| {
+                let longer = usize::from(number < bytes % count);
+                format!("{number:03}{}", "q".repeat(bytes / count + longer - 3))
+            })
             .collect();
         terms.join(" ")
     }
@@ -390,19 +394,16 @@ mod tests {
     /// built its automaton, or built one past the table's bound, would pass every test of its counts.
     #[test]
     fn a_matcher_builds_its_automaton_from_the_switch_up_and_within_the_table_bound() {
-        let below = TermMatcher::new(&query_of(AUTOMATON_TERMS - 1, 4));
+        let below = TermMatcher::new(&query_of(AUTOMATON_TERMS - 1, 4 * (AUTOMATON_TERMS - 1)));
         assert!(below.automaton.is_none());
-        assert!(
-            TermMatcher::new(&query_of(AUTOMATON_TERMS, 4))
-                .automaton
-                .is_some()
-        );
+        let at = TermMatcher::new(&query_of(AUTOMATON_TERMS, 4 * AUTOMATON_TERMS));
+        assert!(at.automaton.is_some());
 
         // The bound is held against the start and a state for every byte of the terms, in rows of sixteen.
-        let term_bytes = MOST_TABLE_ENTRIES / 16 / AUTOMATON_TERMS;
-        let within = TermMatcher::new(&query_of(AUTOMATON_TERMS, term_bytes - 1));
+        let states = MOST_TABLE_ENTRIES / 16;
+        let within = TermMatcher::new(&query_of(AUTOMATON_TERMS, states - 1));
         assert!(within.automaton.is_some());
-        let query = query_of(AUTOMATON_TERMS, term_bytes);
+        let query = query_of(AUTOMATON_TERMS, states);
         let past = TermMatcher::new(&query);
         assert!(past.automaton.is_none());
         let terms = query_terms(&query);
