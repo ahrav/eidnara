@@ -349,7 +349,7 @@ sources because only one exists.
 [recover]: ../../../../../crates/kernel/src/open.rs#L466-L476
 [facts]: ../../../../../crates/kernel/src/facts.rs#L147
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
-[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L229
+[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L243
 [t-oracle]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L350-L382
 [t-recover-twice]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L384-L389
 [t-faults]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L426-L494

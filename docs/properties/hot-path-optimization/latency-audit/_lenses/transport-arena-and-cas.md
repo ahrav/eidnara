@@ -618,7 +618,7 @@ the kernel. Five adjacent observations, not disagreements:
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
 [latch]: ../../../../../crates/kernel/src/cas/mod.rs#L568
 [sampler]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L17-L22
-[sampler-run]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L217-L266
+[sampler-run]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L231-L281
 [busy]: ../../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
 [route-ingest]: ../../../../../crates/daemon/src/kernel_routes/ingest.rs#L577
 [wire-751]: ../../../../host-wire-protocol.md#L440

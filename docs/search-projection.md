@@ -59,7 +59,7 @@ slice that reaches a memory whose publication needs a new ingest while the store
 at that memory and stays blocked until then, and the fused search ranks without
 that memory and every later one. Until a slice reaches such a memory,
 `progress.blocked` carries no claim-source reason, while `host.status` carries
-the latch once the kernel's next sample (taken every 30 s) has succeeded and the host's next health poll (every 30 s by default) has read it; a status request forces neither. Where a search lifecycle owner runs the claim consumer, a gated `kernel.read` answers `stale` for an explicit
+the latch once the kernel's next sample (taken every 30 s) has ended, failed or not, and the host's next health poll (every 30 s by default) has read it; a status request forces neither. Where a search lifecycle owner runs the claim consumer, a gated `kernel.read` answers `stale` for an explicit
 search and `abstained` for automatic injection once that consumer's oldest unconsumed row
 is 60 s old or it trails by 10,000 published rows: about a minute behind the first memory whose row it left unconsumed, and for a memory at or before its checkpoint not at all.
 The fused search keeps answering `fused` meanwhile, and a fused answer triggers no further read; the explicit search's legacy fallback reads past a `stale` answer in the open, by an ungated read of the canonical tip that says a consumer is behind. The status's `progress.blocked`

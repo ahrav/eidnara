@@ -10,10 +10,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use daemon::kernel_route_fixtures::ingest_request;
 use host_runtime::{
     BindOutcome, CancellationToken, HealthReport, HealthStatus, HostConfig, HostHandler, InitError,
     ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity, RouteTarget,
 };
+use host_runtime::{CompositeComponent, PrimaryComponent};
 use serde_json::Value;
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -32,6 +34,10 @@ const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 /// a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
 /// of an unsupported version the latched one.
 fn fixture_block(key: &str) -> Value {
+    // A key that is a JSON object is the block itself, as a test's own daemon reported it.
+    if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
+        return block;
+    }
     if key == HOLDS_STATUS {
         return fixture_block("healthy");
     }
@@ -425,4 +431,52 @@ async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon(
         )
     );
     assert_eq!((status_code, &status), (probe_code, &probed));
+}
+
+/// L1 behind the first sample: a daemon's own store, latched by one failed file sync and sampled once, keeps the latch
+/// in its kernel block where that block goes stale and where the next sample fails on a shard the usage walk cannot
+/// open, and `status` of a host that serves either block fails. A block that drops the member with its facts fails.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_fails_on_a_latched_store_whose_sample_failed_or_went_stale() {
+    let data = tempfile::tempdir().expect("data");
+    let descriptor = daemon::dev_descriptor_at(data.path().to_str().expect("a UTF-8 path"));
+    let handler = daemon::Handler::new();
+    handler.disable_kernel_sampler_for_test();
+    let init = host_runtime::HostInit {
+        storage: Some(serde_json::json!(descriptor)),
+        ..Default::default()
+    };
+    PrimaryComponent::initialize(&handler, init).await.unwrap();
+    PrimaryComponent::activate(&handler).await.unwrap();
+    let opened = Instant::now();
+    while handler.kernel_store_for_test().is_none() {
+        assert!(opened.elapsed() < HOST_READY, "no kernel store");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let store = handler.kernel_store_for_test().expect("an open store");
+    let request = ingest_request("latch", b"latch", kernel::Sensitivity::Normal);
+    let fault = kernel::ArtifactIngestFault::FileSync;
+    let _ = store.ingest_artifact_with_fault_for_test(request, fault);
+    let member = "artifact_ingestion_fail_closed";
+    let kernel_block = async || handler.health().await.metrics.unwrap()["kernel"].clone();
+    handler.sample_kernel_health_for_test(1).await;
+    handler.expire_kernel_health_for_test();
+    let stale = kernel_block().await;
+    let shard = Path::join(data.path(), "eidnara/context/kernel/artifacts/objects/zz");
+    std::fs::create_dir(&shard).expect("shard");
+    rustix::fs::chmod(&shard, rustix::fs::Mode::empty()).expect("mode");
+    store.forget_artifact_usage_for_test();
+    handler.sample_kernel_health_for_test(2).await;
+    let failed = kernel_block().await;
+    assert_eq!(failed["sampled_at_ms"], 2, "{failed}");
+    for block in [stale, failed] {
+        assert_eq!(block["kernel_state"], "unavailable", "{block}");
+        assert_eq!(block[member], true, "{block}");
+        let host = TestHost::start(&block.to_string()).await;
+        let (code, result, _) = host.run("status");
+        let reason = Value::from("kernel_ingestion_fail_closed");
+        assert_eq!((code, &result["reason"]), (1, &reason), "{block}: {result}");
+    }
+    handler.shutdown().await.unwrap();
+    assert_eq!(kernel_block().await[member], Value::Null, "a closed store");
 }

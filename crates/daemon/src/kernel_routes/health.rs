@@ -33,6 +33,12 @@ pub struct KernelHealthBlock {
     pub sampled_at_ms: Option<i64>,
     #[serde(flatten)]
     pub facts: Option<KernelFactsBlock>,
+    /// The open store's latch where a failed or a stale sample proves it; facts carry the member themselves.
+    #[serde(
+        rename = "artifact_ingestion_fail_closed",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub latched: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -96,27 +102,30 @@ impl KernelHealthBlock {
             unavailable_reason: None,
             sampled_at_ms: Some(sampled_at_ms),
             facts: Some(facts),
+            latched: false,
         }
     }
 
     /// Health must not read a failed sample as a healthy `Ready` store.
-    fn sample_failed(sampled_at_ms: i64) -> Self {
+    fn sample_failed(sampled_at_ms: i64, latched: bool) -> Self {
         Self {
             kernel_state: KernelState::Unavailable,
             unavailable_reason: Some(UnavailableReason::StoreUnavailable),
             sampled_at_ms: Some(sampled_at_ms),
             facts: None,
+            latched,
         }
     }
 
     /// The block a reader reports in place of a stale `Ready` block: unavailable,
     /// with the stale sample time preserved so the age stays visible.
-    pub fn stale(sampled_at_ms: Option<i64>) -> Self {
+    pub fn stale(sampled_at_ms: Option<i64>, latched: bool) -> Self {
         Self {
             kernel_state: KernelState::Unavailable,
             unavailable_reason: Some(UnavailableReason::StoreUnavailable),
             sampled_at_ms,
             facts: None,
+            latched,
         }
     }
 }
@@ -147,7 +156,10 @@ impl PublishedBlock {
     /// is whether the projection applied.
     pub(crate) fn reported(&self) -> (KernelHealthBlock, bool) {
         if self.is_stale() {
-            (KernelHealthBlock::stale(self.block.sampled_at_ms), true)
+            let facts = self.block.facts.as_ref();
+            let latched = facts.is_some_and(|facts| facts.artifact_ingestion_fail_closed);
+            let stale = KernelHealthBlock::stale(self.block.sampled_at_ms, latched);
+            (stale, true)
         } else {
             (self.block.clone(), false)
         }
@@ -168,6 +180,7 @@ impl KernelHealthProjection {
                     unavailable_reason: None,
                     sampled_at_ms: None,
                     facts: None,
+                    latched: false,
                 },
                 Instant::now(),
             )),
@@ -203,6 +216,7 @@ impl KernelOpenCoordinator {
                 .then(|| self.unavailable_reason()),
             sampled_at_ms,
             facts: None,
+            latched: false,
         }
     }
 
@@ -227,6 +241,7 @@ impl KernelOpenCoordinator {
         let started = Instant::now();
         let cancel = cancel.clone();
         let unserved = self.unserved_consumers();
+        let latch = Arc::clone(&store);
         let worker = tokio::task::spawn_blocking(move || {
             store
                 .facts_unless(now_ms, unserved, &|| cancel.is_cancelled())
@@ -237,12 +252,12 @@ impl KernelOpenCoordinator {
             Ok(Ok(None)) => return false,
             Ok(Err(error)) => {
                 eprintln!("daemon: kernel facts sample failed: {error:?}");
-                KernelHealthBlock::sample_failed(now_ms)
+                KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
             // A worker panic must not end the sampler; the next tick retries.
             Err(error) => {
                 eprintln!("daemon: kernel facts sampler worker failed: {error}");
-                KernelHealthBlock::sample_failed(now_ms)
+                KernelHealthBlock::sample_failed(now_ms, latch.artifact_ingestion_fail_closed())
             }
         };
         let sampled = block.facts.is_some();

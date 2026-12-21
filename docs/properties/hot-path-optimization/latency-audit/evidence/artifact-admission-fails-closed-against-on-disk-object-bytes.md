@@ -151,7 +151,7 @@ or a refusal after an unrecovered orphan publish.
 [busy]: ../../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
 [route-ingest]: ../../../../../crates/daemon/src/kernel_routes/ingest.rs#L577
 [sampler]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L17
-[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L229
+[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L243
 [t-cap]: ../../../../../crates/kernel/tests/kernel_cas.rs#L355-L379
 [t-payload]: ../../../../../crates/kernel/tests/kernel_cas.rs#L214-L242
 [t-reclaim]: ../../../../../crates/kernel/tests/kernel_gc.rs#L535-L554

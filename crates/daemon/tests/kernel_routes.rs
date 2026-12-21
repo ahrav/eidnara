@@ -412,6 +412,7 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             required_consumer_count: 1,
             lag_threshold_tripped: false,
         }),
+        latched: false,
     };
     host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
