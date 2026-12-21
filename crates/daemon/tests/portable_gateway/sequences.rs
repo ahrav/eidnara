@@ -260,7 +260,10 @@ pub fn generate(seed: u64) -> Sequence {
         if !bound.contains_key(gateway) && bound.contains_key(other(gateway)) && rng.chance(75) {
             gateway = other(gateway);
         }
-        let handle_of = rng.chance(10).then(|| other(gateway).to_owned());
+        // Another gateway's handle goes only where that gateway holds a binding: behind the loss the runner ends a
+        // gateway the generator cannot tell of, so the draw is made and left unused there.
+        let foreign = rng.chance(10) && !lost && bound.contains_key(other(gateway));
+        let handle_of = foreign.then(|| other(gateway).to_owned());
         let live: Vec<usize> = (0..puts.len()).filter(|&at| puts[at].live).collect();
         let roll = rng.below(100);
         let both_bound = bound.contains_key(gateway) && bound.contains_key(other(gateway));
@@ -889,8 +892,7 @@ impl fmt::Display for Difference {
         write!(
             formatter,
             "the sequence as the steps of a case file, each call without its expectation and each close of the \
-             runner's behind the step it followed; the loader takes a Find or \
-             a Read whose handle_of names a gateway with no binding once that handle_of is removed:\n{case}"
+             runner's behind the step it followed:\n{case}"
         )
     }
 }

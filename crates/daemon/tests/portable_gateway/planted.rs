@@ -846,13 +846,15 @@ const STATES: [State; 17] = [
 /// The comparison holds none of the handles and keys, which differ between two stores of the scripted provider (its
 /// revisions do not, and the real-build lane holds the revisions to the sequence's names). The answers of the lane's
 /// seeds reach each state the lane compares, the rare ones among them, so that a generator that never reaches a
-/// state fails here.
+/// state fails here. And the loader takes each sequence's printed case with these answers as its expectations, so
+/// that no seed of the lane draws a Find or a Read with the handle of a gateway that holds no binding, which the
+/// loader refuses and whose denied answer no case file states.
 #[test]
 fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the_lane_compares() {
     let mut reached = [false; STATES.len()];
     for seed in 0..SEQUENCES {
         let mut inert = Planted::new(Defect::Inert);
-        let (answers, _) = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
+        let (answers, closed) = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
             .unwrap_or_else(|difference| panic!("{difference}"));
         assert!(
             inert.started.is_empty(),
@@ -860,6 +862,8 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
             inert.started
         );
         let sequence = generate(seed);
+        let printed = case_json(seed, &sequence, &closed);
+        loaded(&printed, &sequence.steps, &answers, &closed);
         let mut before = Reached {
             scan_bound: sequence.scan_bound,
             ..Reached::default()
