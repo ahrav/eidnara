@@ -153,6 +153,11 @@ test("exits 2 where git cannot read a blob it searches", () => {
     expect(stderr).toContain("data/gone.bin");
 });
 
+// A caller's tracing writes to stderr, where the search takes any word for a failed read.
+test("passes a tree with no Python under a caller's Git tracing", () => {
+    expect(run({ env: { GIT_TRACE: "1", GIT_TRACE_SETUP: "1", GIT_TRACE2: "1" } }).status).toBe(0);
+});
+
 test("scans the whole index from a subdirectory", () => {
     mkdirSync(join(repo, "sub"));
     track("tools/gen.py");
