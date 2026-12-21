@@ -6,7 +6,8 @@
 //! decision of a project "would allocate gigabytes for rows the serialization budget can never carry". A decision's
 //! kind is read beside each payload the chunk holds, and the ids and the lineage are read for every row; the store
 //! takes a kind of 512 KiB as it takes a summary of 512 KiB, so a chunk that counted the payload alone would hold
-//! every decision's kind. A lineage is bounded at the commit (8 KiB), so the kind is the field these tests weigh.
+//! every decision's kind. A decision's lineage is bounded at the commit (8 KiB), so the kind is the field these
+//! tests weigh.
 
 use kernel::{
     AdmissionEvent, AdmissionRequest, CommitIntent, DecisionPayload, DecisionSpec, Dimension,
@@ -33,7 +34,8 @@ fn intent(key: &str) -> CommitIntent {
 }
 
 /// A store with one project scope and `rows` decisions of that scope, each in a commit of its own, with `kind` as
-/// its decision kind, `summary` as its summary and its object id and `-lineage-é` as its `source_id`.
+/// its decision kind, its object id, a space and `summary` as its summary, and its object id and `-lineage-é` as
+/// its `source_id`.
 fn store_of(rows: usize, kind: &str, summary: &str) -> (tempfile::TempDir, KernelStore) {
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
@@ -155,7 +157,7 @@ fn held(chunk: &VisibleChunk) -> (usize, usize) {
 /// budget, and holds no more row text than the budget and that one commit's row.
 #[test]
 fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
-    // A payload at the page statement's inline bound of 64 KiB, less the JSON around the summary.
+    // A payload under the page statement's inline bound of 64 KiB, which the chunk therefore holds.
     let summary = "s".repeat(60 * 1024);
     let rows = 3 * PAGE_BUDGET as usize / summary.len();
     let (_directory, store) = store_of(rows, "architecture", &summary);
@@ -163,6 +165,11 @@ fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
     assert!(
         served < rows,
         "the chunk ends at its budget: {served} of {rows} rows"
+    );
+    // Each row holds 60 KiB of summary and under 256 bytes beside it, so the chunk reads on to its budget.
+    assert!(
+        served >= PAGE_BUDGET as usize / (summary.len() + 256),
+        "{served} rows"
     );
     assert!(
         bytes <= PAGE_BUDGET as usize + 64 * 1024,
@@ -172,7 +179,7 @@ fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
 
 /// The same weight in each decision's kind, a field the store bounds at 512 KiB as it bounds a summary: the chunk
 /// holds no more row text than its budget and the one commit that passes it. A chunk that counts the payload
-/// alone holds every decision's kind, three times the budget here and without a bound as the project grows.
+/// alone holds every decision's kind, three times the budget here, and more as the project grows, up to the chunk's row count.
 #[test]
 fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
     let kind = "k".repeat(FIELD_BYTES);
@@ -200,4 +207,20 @@ fn a_rows_count_is_its_stored_bytes() {
     let chunk = first_chunk(&store);
     let counts: Vec<u64> = chunk.rows.iter().map(|entry| entry.text_bytes).collect();
     assert_eq!(counts, [103]);
+}
+
+/// The same count where the chunk leaves the payload in its row: the summary of 33 KiB of `ü` takes the stored
+/// payload past the page statement's inline bound of 64 KiB, so the kind is counted without being held. The
+/// payload is 36 bytes and the summary's 67,584, and the row's other texts the 65 bytes worked above: 67,685, and
+/// 67,680 for a count of the kind's characters.
+#[test]
+fn an_unheld_rows_count_is_its_stored_bytes() {
+    let (_directory, store) = store_of(1, "ééééé", &"ü".repeat(33 * 1024));
+    let chunk = first_chunk(&store);
+    let entry = &chunk.rows[0];
+    let held = entry.decision.as_ref().unwrap().content.is_some();
+    assert_eq!(
+        (chunk.rows.len(), held, entry.text_bytes),
+        (1, false, 67_685)
+    );
 }

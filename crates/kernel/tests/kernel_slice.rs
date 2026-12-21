@@ -953,7 +953,8 @@ fn a_decision_commit_bounds_its_object_id_and_its_lineage() {
         ..decision(1)
     };
     let id_at_bound = "é".repeat(256);
-    let lineage_at_bound = "l".repeat(8192);
+    // Two-byte characters, so a bound counted in characters admits the lineage one byte past it.
+    let lineage_at_bound = "é".repeat(4096);
     let mut written = 0;
     for (index, (object_id, source_id)) in [
         (id_at_bound.clone(), "decision".to_string()),
@@ -1027,12 +1028,12 @@ fn a_decision_commit_bounds_its_object_id_and_its_lineage() {
         .unwrap();
 }
 
-/// A fact an earlier build stored past a bound, with a lineage of 8,193 bytes or an object id of 513, takes no
-/// successor of its own and receives no fold, since the replacement names the stored lineage or the stored id; the
-/// fact of the long lineage still folds into a live fact of that lineage when the request names a lineage within
-/// the bound; and both retire. A bound checked on the insert alone lets both refused corrections through, one
-/// checked only where no survivor stands lets the refused folds through, and one that also judges a stored lineage
-/// refuses the fold that commits.
+/// A fact an earlier build stored past a bound, with a lineage of 8,193 bytes or an object id of 513, keeps it: a
+/// replacement that names the stored long lineage is refused, as a successor and as a fold, and so is a fold whose
+/// replacement names the stored long id; the fact of the long lineage still folds into a live fact of that lineage
+/// when the request names a lineage within the bound; and both retire. A bound checked on the insert alone lets the
+/// three refused corrections through, one checked only where no survivor stands lets the refused folds through, and
+/// one that also judges a stored lineage refuses the fold that commits.
 #[test]
 fn a_fact_an_earlier_build_stored_past_a_bound_takes_no_successor_and_retires() {
     let directory = tempfile::tempdir().unwrap();
@@ -1098,6 +1099,13 @@ fn a_fact_an_earlier_build_stored_past_a_bound_takes_no_successor_and_retires() 
             Ok(String::new())
         })
         .unwrap();
+    // The fold linked the long lineage's fact to its survivor; both survivors retired; the short fact stands.
+    let effects = format!(
+        "SELECT COUNT(*) FROM object_registry WHERE (object_id='long-lineage' AND superseded_by='long-lineage-2')
+         OR (object_id IN ('long-lineage-2','{long_id}') AND superseded_by IS NULL AND invalidated_commit_seq > 0)
+         OR (object_id='short' AND invalidated_commit_seq IS NULL)"
+    );
+    assert_eq!(inspect_i64(directory.path(), &effects), 4);
 }
 
 #[test]

@@ -1032,6 +1032,11 @@ fn revise(
     if decision_kind == APPROVAL_DECISION_KIND {
         return changed();
     }
+    // A fact an earlier build stored past the commit's lineage bound takes no successor, so its revise no longer
+    // applies: a changed input, not a store failure the caller would retry.
+    if predecessor.object.source_id.len() > crate::slice::MAX_DECISION_LINEAGE_BYTES {
+        return changed();
+    }
     fresh(envelope, &ids.object_id)?;
     // A target at the last source revision refuses the revise as changed: the successor's revision must exceed the predecessor's.
     let Some(source_revision) = predecessor.object.source_revision.checked_add(1) else {
