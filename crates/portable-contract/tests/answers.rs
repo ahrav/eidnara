@@ -1417,9 +1417,10 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
 
 #[test]
 fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
-    // A double reads `1.0`, `1e0`, `1e1` and `-0` as integers, and a number past the width as the nearest one it
-    // holds; `1e400` is past a double's range and reads as `null`, so a decoder that reads it as the largest integer
-    // takes it.
+    // A decoder that reads a number through a double takes `1.0`, `1e0`, `1e1` and `-0` as integers, and one whose
+    // cast saturates takes a number one past the width, which a double holds exactly, as the largest of the width.
+    // `1e400` parses to no JSON value, which the decoder reads as `null`; a decoder that reads such a number as the
+    // largest integer takes it.
     let bound = |version: &str| {
         format!(
             r#"{{"request_id":"b-1","version":{version},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
