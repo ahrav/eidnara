@@ -1049,7 +1049,7 @@ fn seed_said() -> Vec<(String, String)> {
 /// send past the cap of eight, and a rejection fails at once. The binary's own standard error carries the prefix and
 /// the `SeedError` display the provider reads, which a run of the seeding mode with no daemon, and so no
 /// publication of the marked root's own, shows.
-/// A `reason_withheld` suffix resets repeat detection.
+/// A withheld word resets repeat detection, also between two sends of one kept word.
 #[test]
 fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unknown_word() {
     let root = tempfile::tempdir().expect("a data root");
@@ -1070,7 +1070,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     );
     let unreachable = ["unreachable"; 9].join(" ") + " ok";
     let withheld = ["withheld"; 9].join(" ") + " ok";
-    let rows: [(&str, Option<&str>, usize); 10] = [
+    let rows: [(&str, Option<&str>, usize); 11] = [
         (&unreachable, None, 10),
         ("x ok", None, 2),
         ("x y x ok", None, 4),
@@ -1081,6 +1081,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("withheld withheld unavailable unavailable ok", None, 5),
         (&withheld, Some("(reason_withheld)"), 9),
         ("kept kept ok", Some("(host.store.reason_withheld)"), 2),
+        ("x withheld x ok", None, 4),
     ];
     // The workspace and the one memory each provider below seeds.
     let workspace = Statement::Workspace {
