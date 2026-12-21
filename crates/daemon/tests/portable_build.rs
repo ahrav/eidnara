@@ -385,7 +385,9 @@ read -r l"#
     // holds its answer `held` until `head` has taken the lines ahead of it and ended, so the client writes that
     // answer's line to a pipe with no reader. A client that checks its first write alone ends at 0 behind the Read
     // it follows, and one that goes on behind the Find's failed write sends a Read: the peer then reads three lines.
-    for (held, lines_read) in [(2, 2), (3, 3)] {
+    // The last row fails the write of the fourth answer, the content of the Read that follows `changed`: a client
+    // that takes that content whatever its write gave ends at 0.
+    for (held, lines_read) in [(2, 2), (3, 3), (4, 4)] {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let (go, lines) = (scratch.path().join("go"), scratch.path().join("lines"));
         let holding = format!(
