@@ -350,7 +350,8 @@ impl<'a> Budget<'a> {
 /// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
-/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
+/// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup, with `deadline` where the
+/// budget is spent at that point and `read_interrupted` otherwise.
 /// Neither such a row nor one [`keys`] leaves out is replaced from below the limit.
 pub(crate) async fn search<D: Daemon>(
     daemon: &D,
@@ -439,7 +440,7 @@ pub(crate) async fn search<D: Daemon>(
     // record whose key the contract serves, so it is left out as a row whose lookup is `unresolved`.
     let ranked = kept.len();
     kept.retain(|memory| named(&memory.object_id));
-    let gap = gap.or((kept.len() < ranked).then_some(Gap::ReadInterrupted));
+    let gap = gap.or((kept.len() < ranked).then(|| budget.gap()));
     let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
         return (Vec::new(), Coverage::Unavailable);
     };
