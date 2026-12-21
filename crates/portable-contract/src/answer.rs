@@ -599,8 +599,9 @@ pub enum Gap {
     /// The deadline ended the work after at least one page was read.
     Deadline,
     /// A record that was visible to the binding in the state searched and that the scan reached could not be
-    /// resolved, a result of that state was left out under the rule of one state, or a page after the first failed,
-    /// while the store still answered, for another reason than the deadline.
+    /// resolved, a result of that state was left out under the rule of one state, a page after the first failed,
+    /// while the store still answered, for another reason than the deadline, or a page that the store cut short held
+    /// no row to read on from.
     ReadInterrupted,
     /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]

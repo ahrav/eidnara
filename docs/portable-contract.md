@@ -383,7 +383,7 @@ The gaps:
 | --- | --- |
 | `scan_bound` | the provider reached its scan bound and cannot vouch that its results equal a full read's, and no earlier cause set the source's gap |
 | `deadline` | the deadline ended the work after at least one page was read |
-| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was left out under the rule of one state; or a page after the first failed, while the store still answered, for another reason than the deadline |
+| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was left out under the rule of one state; a page after the first failed, while the store still answered, for another reason than the deadline; or a page that the store cut short held no row to read on from |
 
 Where two causes apply, the gap names the first cause the provider met.
 
@@ -600,7 +600,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
-| `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
+| `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, a page that the store keeps cutting short with no row to read on from, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
 | `current` | freshness | Rely on the results as of the state the provider searched: a search of the records themselves or of the candidates holds of that state, and derived state was not behind the source's records that the binding may see when the answer was made. |
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
