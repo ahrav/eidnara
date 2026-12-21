@@ -11,9 +11,11 @@ const ENTRY = join(import.meta.dir, "forbid-comment-markers.sh");
 let repo: string;
 
 // A hook or `git rebase --exec` exports GIT_DIR and GIT_INDEX_FILE; with them a
-// fixture's `git` would write its planted entries into the caller's index.
+// fixture's `git` would write its planted entries into the caller's index. The
+// host's Git configuration stays out of the fixture and of the guard's run too.
 function isolated(extra: Record<string, string> = {}): Record<string, string | undefined> {
-    return { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))), ...extra };
+    const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"));
+    return { ...Object.fromEntries(inherited), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...extra };
 }
 
 function git(args: string[], input?: string | Buffer): string {
@@ -111,13 +113,15 @@ test("accepts the repository's own tree, where many files mention Python", () =>
     expect(run({ cwd: join(import.meta.dir, "..") })).toEqual({ status: 0, stderr: "" });
 });
 
-// CI scans a checkout whose index equals HEAD: nothing is staged there, so a
-// guard that reads the staged diff alone passes it.
-test("refuses a path that is committed and not staged", () => {
+// CI scans a clean checkout: nothing is staged and nothing is changed there, so
+// a guard that reads a diff or the status passes it. The planted entries have
+// no file; the skip-worktree bit marks them as not checked out, which is no change.
+test("refuses a path that is committed in a clean checkout", () => {
     track("tools/gen.py");
     const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"];
     git([...identity, "commit", "-q", "--no-verify", "-m", "fixture"]);
-    git(["diff", "--cached", "--quiet"]);
+    git(["update-index", "--skip-worktree", "kept.ts", "tools/gen.py"]);
+    expect(git(["status", "--porcelain"])).toBe("");
     expectRefused("tools/gen.py\n", { script: ENTRY });
 });
 
@@ -130,14 +134,15 @@ test("names every offender of both passes", () => {
     for (const line of ["tools/gen.py", "stubs/api.pyi", "bin/tool"]) expect(stderr.split("\n")).toContain(line);
 });
 
-// Each tool fails alone, with a status no caller reads as a match, while a
-// candidate waits for its first-line read.
+// Each tool fails alone, with a status no caller reads as a match. The search
+// fails behind its output, so its candidate reaches the first-line read and is
+// named before the run exits 2.
 test.each([
     ["grep", "exit 3"],
     ["sed", "exit 3"],
     // The first-line read gets no count, with a status that reads as no match.
     ["grep -c", `case " $* " in *" -c "*) exit 1 ;; esac\nexec "${Bun.which("grep")}" "$@"`],
-    ["git grep", `[ "$1" = grep ] && exit 3\nexec ${Bun.which("git")} "$@"`],
+    ["git grep", `"${Bun.which("git")}" "$@" || exit\n[ "$1" != grep ] || exit 3`],
 ])("exits 2 where %s fails, alone and through the entry", (tool, body) => {
     mkdirSync(join(repo, "shim"));
     writeFileSync(join(repo, "shim", tool.split(" ")[0] ?? tool), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -149,7 +154,8 @@ test.each([
 });
 
 test("exits 2 where git cannot read a blob it searches", () => {
-    git(["update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},data/gone.bin`]);
+    const missing = git(["hash-object", "--stdin"], "never written\n");
+    git(["update-index", "--add", "--cacheinfo", `100644,${missing},data/gone.bin`]);
     const { status, stderr } = run();
     expect(status).toBe(2);
     expect(stderr).toContain("data/gone.bin");
