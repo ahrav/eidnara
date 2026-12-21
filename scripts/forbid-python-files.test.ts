@@ -183,6 +183,17 @@ test("scans the whole index from a subdirectory", () => {
     expectRefused("tools/gen.py\n", { cwd: join(repo, "sub") });
 });
 
+// Git reads a relative GIT_INDEX_FILE from the root, as it exports one to a hook.
+test("reads a caller's index under its relative GIT_DIR and GIT_WORK_TREE", () => {
+    mkdirSync(join(repo, "sub"));
+    copyFileSync(join(repo, ".git", "index"), join(repo, ".git", "clean-index"));
+    track("tools/gen.py");
+    const caller = { cwd: join(repo, "sub"), env: { GIT_DIR: "../.git", GIT_WORK_TREE: ".." } };
+    expectRefused("tools/gen.py\n", caller);
+    const clean = { ...caller, env: { ...caller.env, GIT_INDEX_FILE: ".git/clean-index" } };
+    expect(run(clean)).toEqual({ status: 0, stderr: "" });
+});
+
 // Under a UTF-8 locale `grep` takes a name with a byte outside UTF-8 for binary
 // data and prints no record of it.
 test("refuses a name that holds a byte outside UTF-8, under a UTF-8 locale", () => {

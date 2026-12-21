@@ -39,8 +39,13 @@ search() {
   [ "$status" -le 1 ] && [ -z "$errors" ] || { printf '%s\n' "$errors" >&2; return 2; }
 }
 
-# Every path below is relative to the repository root.
-cd "$(git rev-parse --show-toplevel)"
+# Every path below is relative to the repository root. A caller's relative
+# GIT_DIR or GIT_WORK_TREE would name another place from there, so both are
+# absolute before the `cd`; its GIT_INDEX_FILE stays as it is.
+GIT_DIR=$(git rev-parse --absolute-git-dir)
+GIT_WORK_TREE=$(git rev-parse --show-toplevel)
+export GIT_DIR GIT_WORK_TREE
+cd "$GIT_WORK_TREE"
 
 # A command substitution runs without errexit and without the ERR trap: the `&&`
 # join carries a failed pass to the assignment, where the trap turns it into
