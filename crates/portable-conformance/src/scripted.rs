@@ -5,9 +5,10 @@
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records, and
 //! [`CAUTIONED_SOURCE`], through which it serves a caution and a hide. It labels each memory with its stated caution,
 //! else `inferred`, as a build of release 1 labels a memory written through the daemon's commit.
-//! It differs from a real build where the contract is silent: its keys have another shape, and its revisions
-//! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
-//! holds outlives the process.
+//! It differs from a real build where the contract is silent: its keys have another shape, its revisions
+//! start above 1 and skip numbers, and it answers `scan_bound` whenever a visible row lies past its scan bound,
+//! where the gateway answers `complete` for results it can vouch for at the bound. It serves no write of the
+//! contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
