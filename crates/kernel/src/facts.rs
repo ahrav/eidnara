@@ -146,15 +146,51 @@ impl KernelStore {
         now_ms: i64,
         excluded: &[&str],
     ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(None, now_ms, excluded)
+    }
+
+    /// [`outbox_lag_excluding`](Self::outbox_lag_excluding) under `budget`, on the limited reader: the wait for a
+    /// pooled reader ends at the budget's deadline or interrupt, the reader's progress handler asks the budget
+    /// as the scans run, and the budget is checked once more behind the read, each with
+    /// [`KernelError::Deadline`]. The read takes its snapshot's tip first, one statement more than the plain read.
+    ///
+    /// # Errors
+    ///
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding); [`KernelError::Deadline`] for a budget that runs
+    /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the
+    /// tip's statement at the snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's
+    /// busy timeout and [`KernelError::Io`] for another failure of that statement.
+    pub fn outbox_lag_excluding_within_budget(
+        &self,
+        now_ms: i64,
+        excluded: &[&str],
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(Some(budget), now_ms, excluded)
+    }
+
+    /// The outbox lag over the consumers other than `excluded`, read on a reader taken under `budget` when one
+    /// is given and on the plain reader lock when not.
+    fn outbox_lag_with(
+        &self,
+        budget: Option<&crate::applicability::EvalBudget>,
+        now_ms: i64,
+        excluded: &[&str],
+    ) -> Result<OutboxLag, KernelError> {
         if now_ms < 0 {
             return Err(KernelError::InvalidInput);
+        }
+        let read =
+            |tx: &Transaction<'_>| outbox_lag_in(tx, &consumer_horizon(tx, excluded)?, now_ms);
+        if let Some(budget) = budget {
+            let reader = super::envelope::SnapshotReader::Limited(budget);
+            return Ok(self.read_snapshot_with(0, reader, |tx, _| read(tx))?.1);
         }
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(|_| KernelError::Io)?;
-        let consumers = consumer_horizon(&tx, excluded)?;
-        let lag = outbox_lag_in(&tx, &consumers, now_ms)?;
+        let lag = read(&tx)?;
         tx.commit().map_err(|_| KernelError::Io)?;
         Ok(lag)
     }

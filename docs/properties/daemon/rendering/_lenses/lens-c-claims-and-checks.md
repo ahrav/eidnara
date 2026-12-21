@@ -476,7 +476,7 @@ term occurrences in each at `HEAD`:
 | Binary | Lines | 4e hits | Verdict |
 | --- | --- | --- | --- |
 | `direct_host.rs` | 438 | 2 | Both are the string `"render_config"` (`:114`, `:177`), a config-identity field, not the renderer. **Out of scope** |
-| `lifecycle_cli.rs` | 635 | 6 | All six are `staged`/`start`/`stop` lifecycle words matched incidentally (`:5`, `:202`, `:211`, `:355`, `:429`, `:612`). **Out of scope** |
+| `lifecycle_cli.rs` | 635 | 6 | All six are `staged`/`start`/`stop` lifecycle words matched incidentally (lines 5, 202, 211, 355, 429 and 612 of the 635-line file at `e447c927`, not of this repository's file). **Out of scope** |
 | `prepared_output.rs` | 282 | 0 | 4d |
 | `host_adapter.rs` | 173 | 0 | — |
 | `model_execution_roundtrip.rs` | 198 | 0 | — |
