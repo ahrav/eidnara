@@ -1076,6 +1076,8 @@ enum Rule {
     ReadsHidden,
     /// A Read of a hidden key at a different revision answers `changed`.
     ChangedHidden,
+    /// A Find that names this source still returns each hidden memory on it.
+    FindsHiddenOn(&'static str),
     /// A caution or hide applies to gateways bound when the statement arrives.
     MarksOpenBindings,
     /// A `changed` answer that names the revision before the memory's latest.
@@ -1253,8 +1255,18 @@ impl Provider for Broken {
         }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
-            for result in results {
+            for result in results.iter_mut() {
                 result.label = self.label(gateway, &result.key, result.label);
+            }
+            if let Rule::FindsHiddenOn(source) = self.rule
+                && (sent.request.sources.iter()).any(|asked| asked == source)
+            {
+                results.extend(self.hidden.iter().map(|(key, revision)| FindResult {
+                    source: source.to_owned(),
+                    key: key.clone(),
+                    revision: *revision,
+                    label: Some(Label::Inferred),
+                }));
             }
         }
         Ok(answer)
@@ -1482,6 +1494,44 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
         let result = &run(&mut Broken::new(rule), cases, HOST_REVISION).cases[0].result;
         assert!(
             matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
+            "{rule:?}: {result:?}"
+        );
+    }
+}
+
+#[test]
+fn the_run_holds_a_hidden_memory_out_of_the_results_of_every_source() {
+    let behind = r#"
+      {"store": {"behind": {"source": "derived"}}},"#;
+    let text = r#"{"name": "t", "capability": {"source": "derived", "operation": "find"}, "steps": [
+      {"workspace": {"name": "a"}},
+      {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "kept"}},
+      {"put": {"memory": "hidden", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "hidden"}},
+      {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        "sources": ["memory", "cautioned", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+      {"store": {"behind": {"source": "derived"}}},
+      {"hide": {"memory": "hidden"}},
+      {"find": {"gateway": "g", "query": "yankee", "sources": ["cautioned"], "limit": 5, "deadline_ms": 1000,
+        "expect": {"excludes": ["hidden"]}}},
+      {"find": {"gateway": "g", "query": "yankee", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+        "expect": {"excludes": ["hidden"]}}}]}"#;
+    let fresh = text.replace(behind, "");
+    assert_ne!(fresh, text);
+    let held = [
+        (fresh.as_str(), Rule::FindsHiddenOn(CAUTIONED_SOURCE), 5),
+        (&fresh, Rule::FindsHiddenOn(DERIVED_SOURCE), 6),
+        (text, Rule::FindsHiddenOn(DERIVED_SOURCE), 7),
+    ];
+    for (text, rule, step) in held {
+        let case: Case = serde_json::from_str(text).expect("the case decodes");
+        let cases = std::slice::from_ref(&case);
+        let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
+        assert_eq!(report.cases[0].result, CaseResult::Pass, "{rule:?}");
+        let result = &run(&mut Broken::new(rule), cases, HOST_REVISION).cases[0].result;
+        assert!(
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("a result is hidden")),
             "{rule:?}: {result:?}"
         );
     }

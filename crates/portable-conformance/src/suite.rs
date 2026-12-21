@@ -200,6 +200,8 @@ struct Remembered {
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
     gone: bool,
+    /// Whether a hide named the memory, which no source then returns.
+    hidden: bool,
 }
 
 fn failed(error: ProviderError) -> String {
@@ -354,6 +356,7 @@ impl Run<'_> {
                     issued: vec![revision],
                     caution: None,
                     gone: false,
+                    hidden: false,
                 };
                 state.memories.insert(put.memory.clone(), remembered);
             }
@@ -408,7 +411,7 @@ impl Run<'_> {
                     revision: memory.latest,
                 };
                 self.provider.seed(&statement).map_err(failed)?;
-                memory.gone = true;
+                (memory.gone, memory.hidden) = (true, true);
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
@@ -718,12 +721,15 @@ impl Run<'_> {
             }
         }
         // The memory source may return a memory's own key only while the memory remains visible and the binding
-        // reaches its workspace.
+        // reaches its workspace, and no source returns the key of a memory the case has hidden.
         if let FindBody::Found { results, .. } = &answer.body {
             let reached = |memory: &Remembered| state.reaches(&find.gateway, memory);
-            let memories = || (state.memories.values()).filter(|m| m.gone || !reached(m));
-            let own = |result: &FindResult| memories().any(|memory| memory.key == result.key);
-            if (results.iter()).any(|result| result.source == MEMORY_SOURCE && own(result)) {
+            let own = |result: &FindResult| {
+                let memory = result.source == MEMORY_SOURCE;
+                let barred = |m: &Remembered| m.hidden || memory && (m.gone || !reached(m));
+                (state.memories.values()).any(|m| m.key == result.key && barred(m))
+            };
+            if results.iter().any(own) {
                 return Err(
                     "a result is hidden or retired, or lies in a workspace the binding does not reach"
                         .into(),
