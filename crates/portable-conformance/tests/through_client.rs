@@ -646,10 +646,49 @@ fn a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route() {
     );
 }
 
-/// The contract crate's client, which leaves the first byte of a further line on its writer behind each Find.
+/// The contract crate's client, which leaves the first byte of a further line on its writer behind each Find and,
+/// where `parting`, writes a line on it in its own drop.
 struct Trails {
     client: Client,
     requests: Shared,
+    parting: bool,
+}
+
+impl Drop for Trails {
+    fn drop(&mut self) {
+        if self.parting {
+            let _ = std::io::Write::write_all(&mut self.requests, b"{}\n");
+        }
+    }
+}
+
+/// The function that makes a [`Trails`] over each gateway's pipes.
+fn trails(parting: bool) -> impl Fn(Answers, Requests) -> std::io::Result<Trails> {
+    move |answers, requests| {
+        let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+        let client = Client::new(answers, requests.clone())?;
+        Ok(Trails {
+            client,
+            requests,
+            parting,
+        })
+    }
+}
+
+/// A line a client writes in its own drop is listed at the retirement that drops it, here its gateway's close. An
+/// adapter that looks at a client's lines ahead of the client's drop fails the test.
+#[test]
+fn a_line_the_client_writes_in_its_own_drop_is_listed() {
+    let mut provider = ThroughClient::new(counted(), trails(true));
+    let steps = json!([{"close": {"gateway": "g"}}]);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    assert!(report.passed, "{report:?}");
+    assert_eq!(
+        routes.left,
+        ["the client of gateway g in case 1: a line written outside any step"]
+    );
 }
 
 impl CaseClient for Trails {
@@ -690,14 +729,8 @@ fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step(
             vec![second, refused],
         ),
     ] {
-        let make = |answers, requests: Requests| {
-            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
-            let client = Client::new(answers, requests.clone())?;
-            Ok(Trails { client, requests })
-        };
-        let mut provider = ThroughClient::new(counted(), make);
+        let mut provider = ThroughClient::new(counted(), trails(false));
         let report = run(&mut provider, &[case(finds)], HOST_REVISION);
-        drop(provider.open(None));
         let routes = provider.routes().clone();
         drop(provider.into_inner());
         if listed.len() == 1 {
@@ -728,14 +761,13 @@ fn bytes_added_outside_any_step_to_a_line_left_unended_are_listed() {
     ] {
         let first = std::sync::Mutex::new(None::<Shared>);
         let make = move |answers, requests: Requests| {
-            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+            let made = trails(false)(answers, requests)?;
             let mut first = first.lock().expect("the first");
             match first.take() {
                 Some(mut first) => std::io::Write::write_all(&mut first, b"{")?,
-                None => *first = Some(requests.clone()),
+                None => *first = Some(made.requests.clone()),
             }
-            let client = Client::new(answers, requests.clone())?;
-            Ok(Trails { client, requests })
+            Ok(made)
         };
         let mut provider = ThroughClient::new(counted(), make);
         let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
@@ -1144,10 +1176,11 @@ fn a_line_written_outside_any_step_is_listed() {
 /// line feed, a short one, which a gateway serves when its input ends, and one over the bound: the function that
 /// makes the client of the case's second gateway writes on the writer of the first, which handed the first
 /// gateway's Bind on in two parts. Where a step of the first gateway follows, here one the client refuses itself
-/// with no line, that step lists the unended line; where no close follows, the next case's open does. An adapter
-/// that looks for a line outside a step only ahead of the next step or only at a close, one that counts a line at
-/// its line feed alone, one that keeps a line for unended once its line feed came, and one that looks ahead of a
-/// step at the count of lines alone, each fails the test.
+/// with no line, that step lists the unended line; where no close follows, the next case's open does, and where the
+/// case is the run's last, the taking of the run's routes does. An adapter that looks for a line outside a step
+/// only ahead of the next step or only at a close, one that looks at no client the run's last case left open, one
+/// that counts a line at its line feed alone, one that keeps a line for unended once its line feed came, and one
+/// that looks ahead of a step at the count of lines alone, each fails the test.
 #[test]
 fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() {
     let at_close = "the client of gateway g in case 1: a line written outside any step";
@@ -1156,12 +1189,13 @@ fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() 
     let mut unended = bind_line("late");
     unended.pop();
     let over = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
-    for (late, rest, listed) in [
-        (bind_line("late"), vec![close.clone()], at_close),
-        (unended.clone(), vec![close.clone()], at_close),
-        (over, vec![close.clone()], at_close),
-        (unended.clone(), vec![find_refused(), close], ahead),
-        (unended, Vec::new(), at_close),
+    for (late, rest, later, listed) in [
+        (bind_line("late"), vec![close.clone()], 1, at_close),
+        (unended.clone(), vec![close.clone()], 1, at_close),
+        (over, vec![close.clone()], 1, at_close),
+        (unended.clone(), vec![find_refused(), close], 1, ahead),
+        (unended.clone(), Vec::new(), 1, at_close),
+        (unended, Vec::new(), 0, at_close),
     ] {
         let bytes = late.len();
         let first = std::sync::Mutex::new((0, None::<Shared>));
@@ -1184,11 +1218,15 @@ fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() 
         let mut steps = vec![bind];
         steps.extend(rest);
         let cases = [case(Value::Array(steps)), case(json!([]))];
-        let report = run(&mut provider, &cases, HOST_REVISION);
+        let report = run(&mut provider, &cases[..=later], HOST_REVISION);
         let routes = provider.routes().clone();
         drop(provider.into_inner());
         assert!(report.passed, "{bytes} bytes: {report:?}");
-        assert_eq!(routes.left, [listed], "a late write of {bytes} bytes");
+        assert_eq!(
+            routes.left,
+            [listed],
+            "a late write of {bytes} bytes with {later} cases behind"
+        );
     }
 }
 

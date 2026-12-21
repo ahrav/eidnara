@@ -39,17 +39,18 @@
 //! own `unavailable`.
 //!
 //! A far end forwards lines to the wrapped provider during its client's lifetime only. The adapter retires the far
-//! end on the client's drop, at a `close`, at the next `open`, on the adapter's own drop, and when the function
-//! that makes the client fails, so a line a client gave up on reaches only the case that wrote it. [`Routes`]
-//! records each step's route, counts the steps by route, and lists each step where the client's lines differ from
-//! the lines its route requires, and each line the client writes outside a step, a line it left with no line feed
-//! among them, which a gateway serves when its input ends, and each byte it adds to such a line. The adapter looks
-//! for a line outside a step at the gateway's next step, at its `close` and at the next `open`. Bytes the client
-//! writes in a step and leaves with no line feed are a line of that step, whether they begin a line or add to one
-//! left unended: a second line behind the one line of a sent step, and a line for a refused step. When the client
-//! returns only its own outcome for a step, [`Routes`] omits that step from the list, also where the client began
-//! the step's one line and did not end it. The adapter closes a gateway on the wrapped provider only where a call
-//! of the provider reached that gateway.
+//! end on the client's drop, at a `close`, at the next `open`, when the run's routes are taken, on the adapter's own
+//! drop, and when the function that makes the client fails, so a line a client gave up on reaches only the case
+//! that wrote it. [`Routes`] records each step's route, counts the steps by route, and lists each step where the
+//! client's lines differ from the lines its route requires, and each line the client writes outside a step, a line
+//! it left with no line feed among them, which a gateway serves when its input ends, and each byte it adds to such
+//! a line. The adapter looks for a line outside a step at the gateway's next step and, behind the client's drop,
+//! at its `close`, at the next `open` and when the run's routes are taken. Bytes the client writes in a step and
+//! leaves with no line feed are a line of that step, whether they begin a line or add to one left unended: a second
+//! line behind the one line of a sent step, and a line for a refused step. When the client returns only its own
+//! outcome for a step, [`Routes`] omits that step from the list, also where the client began the step's one line
+//! and did not end it. The adapter closes a gateway on the wrapped provider only where a call of the provider
+//! reached that gateway.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
 //! the suite and what it judges, and a step out of range holds the client to its rule and says nothing of the
@@ -491,8 +492,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
         }
     }
 
-    /// The steps so far by route.
-    pub fn routes(&self) -> &Routes {
+    /// The steps of the run by route, for a run that has ended: it first retires every client still open, as the
+    /// next `open` does, so a line that a client of the run's last case wrote behind its last step is listed.
+    pub fn routes(&mut self) -> &Routes {
+        self.retire_open();
         &self.routes
     }
 
@@ -550,15 +553,25 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
         Ok(self.ends.peers.get_mut(gateway).expect("started"))
     }
 
+    /// Drops the client of `gateway` and then looks at its lines, so a line it writes in its own drop is listed.
     fn retire(&mut self, gateway: &str) -> Option<Arc<Seen>> {
         let peer = self.ends.peers.remove(gateway)?;
-        if peer.seen.0.lines() != peer.accounted {
+        let (seen, accounted) = (Arc::clone(&peer.seen.0), peer.accounted);
+        drop(peer);
+        if seen.lines() != accounted {
             let case = self.opens;
             (self.routes.left).push(format!(
                 "the client of gateway {gateway} in case {case}: a line written outside any step"
             ));
         }
-        Some(Arc::clone(&peer.seen.0))
+        Some(seen)
+    }
+
+    fn retire_open(&mut self) {
+        let gateways: Vec<String> = self.ends.peers.keys().cloned().collect();
+        for gateway in gateways {
+            self.retire(&gateway);
+        }
     }
 
     /// Runs `call` on the client of `gateway` for the step just routed, of `route` and the case's request id `id`,
@@ -606,10 +619,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> Provider for ThroughClient<P, 
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        let gateways: Vec<String> = self.ends.peers.keys().cloned().collect();
-        for gateway in gateways {
-            self.retire(&gateway);
-        }
+        self.retire_open();
         self.raw.clear();
         self.opens += 1;
         held(&self.inner).open(scan_bound)
