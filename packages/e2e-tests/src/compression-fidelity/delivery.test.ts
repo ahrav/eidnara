@@ -1,8 +1,9 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RetainedCapture, RustPassLine } from "../rust-harness";
+import type { RetainedCapture, RustPassLine, RustTestHarness } from "../rust-harness";
 import { parseRustPassLine } from "../rust-harness";
 import type { ScriptSource } from "../rust-runner/hermetic-host";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "./corpus";
@@ -13,6 +14,7 @@ import {
     planSeed,
     publishedOf,
     reviewedTiers,
+    seedSource,
     servedTier,
     stageOf,
 } from "./delivery";
@@ -255,6 +257,54 @@ describe("compression fidelity delivery judgment", () => {
         });
         expect(rows[1]?.parts[0]?.data).not.toHaveProperty("id");
         expect(rows[3]?.parts[0]?.data).toMatchObject({ type: "text" });
+    });
+
+    // The campaign's second aging step seeds 60 one-part rows, three milliseconds a row. A seed
+    // that returned with those rows stamped ahead of the clock would let the next prompt sort
+    // before them, and OpenCode would end that turn without a provider request.
+    it("returns from a seed once the clock has passed the newest seeded row", async () => {
+        const root = mkdtempSync(join(tmpdir(), "cf-seed-"));
+        try {
+            const dataDir = join(root, "data");
+            mkdirSync(join(dataDir, "opencode"), { recursive: true });
+            const db = new Database(join(dataDir, "opencode", "opencode.db"));
+            const columns =
+                "session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT";
+            db.exec(`CREATE TABLE message (id TEXT PRIMARY KEY, ${columns})`);
+            db.exec(`CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, ${columns})`);
+            const turn = db.prepare(
+                "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, 'ses_a', ?, ?, ?)",
+            );
+            // The session's newest message is stamped now, as a turn that has just ended is.
+            const now = Date.now();
+            turn.run("msg_user", now - 1, now - 1, '{"role":"user"}');
+            turn.run("msg_assistant", now, now, '{"role":"assistant"}');
+            const source: ScriptSource = {
+                corpusSha256: COMPRESSION_FIDELITY_CORPUS_SHA256,
+                case: "fixture",
+                scenario: "fixture",
+                source: "aging",
+                leakProbes: [],
+                memoryExamples: [],
+                messages: Array.from({ length: 60 }, (_, k) => ({
+                    info: { role: k % 2 === 0 ? ("user" as const) : ("assistant" as const) },
+                    parts: [{ id: `part-${k}`, type: "text", text: `aging ${k}` }],
+                })),
+            };
+            // SAFETY: a seed reads only the data directory of its harness.
+            const harness = { env: { dataDir } } as unknown as RustTestHarness;
+            await seedSource(harness, "ses_a", source);
+            const returnedAt = Date.now();
+            const newest = db
+                .prepare("SELECT MAX(time_created) AS at, COUNT(*) AS rows FROM message")
+                .get() as { at: number; rows: number };
+            db.close();
+            // Row k of 60 is created 1 + 3k ms after the newest message.
+            expect(newest).toEqual({ at: now + 178, rows: 62 });
+            expect(returnedAt).toBeGreaterThan(newest.at);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it("reads the published counter and rejects a status without one", () => {

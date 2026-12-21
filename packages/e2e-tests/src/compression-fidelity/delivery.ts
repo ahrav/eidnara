@@ -129,12 +129,23 @@ export function planSeed(
 /**
  * Inserts {@link planSeed}'s rows into the session after its newest message. Call after at least
  * one completed turn, which supplies the templates, and restart OpenCode before the next prompt.
+ *
+ * Returns once the clock has passed the newest row's stamp. OpenCode takes a session's last user
+ * and assistant message by creation time, so a prompt created before that stamp would not be the
+ * last user message, and its turn would end without a provider request.
  */
-export function seedSource(
+export async function seedSource(
     harness: RustTestHarness,
     sessionId: string,
     source: ScriptSource,
-): SeedRow[] {
+): Promise<SeedRow[]> {
+    const rows = insertSeed(harness, sessionId, source);
+    const newest = rows.at(-1)?.completed ?? 0;
+    while (Date.now() <= newest) await Bun.sleep(newest + 1 - Date.now());
+    return rows;
+}
+
+function insertSeed(harness: RustTestHarness, sessionId: string, source: ScriptSource): SeedRow[] {
     const db = new Database(join(harness.env.dataDir, "opencode", "opencode.db"));
     try {
         db.exec("PRAGMA busy_timeout = 30000");
