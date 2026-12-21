@@ -14,7 +14,7 @@ export interface PiMixHarness {
     respond(steps: unknown[]): void;
 }
 
-/** The fixture as a mix reads it. */
+/** The fixture whose capture a mix waits on: the one that serves the session the mix drives. */
 export interface CaptureHost {
     /** Resolves once no capture job holds the publication slot. */
     settledSourceCapture(): Promise<unknown>;
@@ -69,7 +69,11 @@ export function corpusProbeExtension(pi: {
 /**
  * The closing turn of a mix. Its pass is the last to offer the session's records, and capture
  * refuses a pass handed off while an earlier pass's job holds the publication slot, so the turn
- * starts once `host` reports capture idle.
+ * starts once `host` reports capture idle. One idle report is enough because the caller has
+ * awaited every earlier prompt, the aborted one included, and the daemon takes or refuses the
+ * slot for a pass before it releases that pass's response, so no earlier handoff is still to
+ * come. That holds for the passes the session got a response to: one the plugin gave up on at
+ * its deadline can hand off later.
  */
 async function closeSession(h: PiMixHarness, host: CaptureHost): Promise<void> {
     await host.settledSourceCapture();

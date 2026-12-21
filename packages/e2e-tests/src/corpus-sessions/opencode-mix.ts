@@ -39,9 +39,13 @@ export interface MixRun {
 /**
  * The closing turn of a mix. Its pass is the last to offer the session's records, and capture
  * refuses a pass handed off while an earlier pass's job holds the publication slot, so the turn
- * starts once the fixture reports capture idle.
+ * starts once the fixture reports capture idle. One idle report is enough because the caller has
+ * awaited every earlier prompt, the aborted one included, and the daemon takes or refuses the
+ * slot for a pass before it releases that pass's response, so no earlier handoff is still to
+ * come. That holds for the passes the session got a response to: one the plugin gave up on at
+ * its deadline can hand off later.
  */
-async function closeSession(
+export async function closeSession(
     h: RustTestHarness<HermeticHostStack>,
     sessionId: string,
 ): Promise<void> {
