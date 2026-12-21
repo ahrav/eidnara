@@ -80,6 +80,8 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
             daemonConfig: {
                 history_summarizer: { module_model: "fixture/deterministic" },
                 memory: { auto_capture: true },
+                // Source capture retains the expanded entry's stored body, so its admission can be read.
+                source_capture: { enabled: true },
             },
         });
         env = createPiIsolatedEnv();
@@ -159,6 +161,32 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
                 .filter((entry) => entry.type === "custom" && entry.customType === "eidnara-typed")
                 .map((entry) => entry.data),
         ).toEqual([{ entry: expanded?.id, text: TYPED }]);
+        // The transform's row of the expanded entry carried the plugin's record, so source
+        // capture admits the stored body as text nobody vouches for, not as the user's words.
+        const expandedId = String(expanded?.id);
+        let classes: (string | null)[] = [];
+        let lastError = "none";
+        const captured = Date.now() + 120_000;
+        while (classes.length === 0 && Date.now() < captured) {
+            try {
+                await stack?.settledSourceCapture(10_000);
+                classes = ((await stack?.liveSourceDescriptors()) ?? [])
+                    .filter(
+                        (descriptor) =>
+                            descriptor.class === "messages" &&
+                            descriptor.identity.message_id === expandedId,
+                    )
+                    .map((descriptor) => descriptor.sourceClass);
+            } catch (error) {
+                lastError = String(error);
+            }
+            if (classes.length === 0) await Bun.sleep(250);
+        }
+        expect(
+            classes.length,
+            `the body's units were retained (last error: ${lastError})`,
+        ).toBeGreaterThan(0);
+        expect(classes).toEqual(classes.map(() => "untrusted_repo_text"));
     }, 300_000);
 });
 
