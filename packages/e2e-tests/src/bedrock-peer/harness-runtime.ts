@@ -6,11 +6,12 @@ import { dirname, join } from "node:path";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
-const OPENCODE_MANIFEST = join(
-    REPO_ROOT,
-    "release/harness-closures/opencode-linux-x64-1.19.6.json",
-);
-const PI_MANIFEST = join(REPO_ROOT, "release/harness-closures/pi-linux-x64-node-24.24.0.json");
+/** The release lock names each closure's manifest, so a moved pin needs no edit here. */
+const LOCK = JSON.parse(
+    readFileSync(join(REPO_ROOT, "release/production-inputs.lock.json"), "utf8"),
+) as { harnesses: Record<"opencode" | "pi", { closure: { manifest_path: string } }> };
+const OPENCODE_MANIFEST = join(REPO_ROOT, LOCK.harnesses.opencode.closure.manifest_path);
+const PI_MANIFEST = join(REPO_ROOT, LOCK.harnesses.pi.closure.manifest_path);
 const REDIRECT_EXTENSION = "extensions/bedrock-redirect.mjs";
 
 interface ClosureNode {

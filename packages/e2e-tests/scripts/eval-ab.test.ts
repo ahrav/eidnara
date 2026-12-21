@@ -209,12 +209,35 @@ describe("eval-ab", () => {
         },
     );
 
-    it("refuses an arm whose harness toolchain is not the pinned one", () => {
-        // /usr/bin:/bin holds no node, so the Pi arm's pinned Node runtime is absent.
-        const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off"]);
+    it("refuses a Pi arm when node is absent", () => {
+        fresh();
+        // A private, empty PATH: the refusal does not depend on what the host keeps in /usr/bin.
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
-            expect(result.stderr).toContain("node");
+            expect(result.stderr).toContain("node is not on PATH");
+            expect(existsSync(join(root, "run"))).toBe(false);
+        } finally {
+            cleanup();
+        }
+    });
+
+    it("refuses a Pi arm whose node on PATH is not the pinned binary", () => {
+        fresh();
+        // An executable `node` of other bytes beside an `npm`: only the hash check refuses it.
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        for (const tool of ["node", "npm"]) {
+            writeFileSync(join(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        }
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
+        try {
+            expectRefusal(result);
+            expect(result.stderr).toContain(
+                "node on PATH is not the Node runtime the Pi closure pins",
+            );
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
             cleanup();
