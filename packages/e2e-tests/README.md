@@ -147,11 +147,13 @@ into a failure of the qualification file.
 
 ## Prerequisites and skipping
 
-Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`. The
-payload suites (`payload-fused-search`, `payload-gateway-memory`) are the exception: they skip
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with three
+exceptions that are gated on the payload variable alone: the payload suites
+(`payload-fused-search`, `payload-gateway-memory`) and `fixture-production-search`. They skip
 only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an empty value names no payload and skips
-them as an unset one does), and once it names a directory a missing payload, OpenCode or
-Pi fails them.
+them as an unset one does). Once it names a directory, a missing payload file or a missing Rust
+prerequisite fails each of the three in `beforeAll`, and a missing OpenCode or Pi fails the
+payload suites.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
