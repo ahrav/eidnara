@@ -2255,6 +2255,11 @@ mod verifier_block_tests {
             .collect();
         assert_eq!(documented, VERIFIER_COUNTERS.into_iter().collect());
     }
+}
+
+#[cfg(test)]
+mod kernel_block_tests {
+    use super::*;
 
     /// The latch's member passes as the boolean it is and is dropped as anything else, so a consumer reads `true`,
     /// `false` or absent, never a string or a number in its place.
