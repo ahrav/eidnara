@@ -214,12 +214,14 @@ pub(crate) fn message_identity(
 }
 
 impl SessionIdentity {
+    /// A text unit of one message. `not_typed` is the harness's record for the whole message ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
     fn message_unit(
         &self,
         message_id: &str,
         block_index: usize,
         revision: &str,
         role: &str,
+        not_typed: bool,
         text: &str,
     ) -> SourceUnit {
         SourceUnit {
@@ -235,7 +237,7 @@ impl SessionIdentity {
             representation: Representation::Text,
             text: text.to_owned(),
             role: role.to_owned(),
-            not_typed: false,
+            not_typed,
             outcome: None,
         }
     }
@@ -377,10 +379,14 @@ pub fn opencode_units_within(
                     .get("text")
                     .and_then(Value::as_str)
                     .ok_or(AdapterRefusal::UnsupportedShape("text part"))?;
-                let mut unit =
-                    session.message_unit(message_id, index, &message_revision, role, text);
-                unit.not_typed = not_typed;
-                if !kept.keep(unit) {
+                if !kept.keep(session.message_unit(
+                    message_id,
+                    index,
+                    &message_revision,
+                    role,
+                    not_typed,
+                    text,
+                )) {
                     return Ok(None);
                 }
             }
@@ -506,13 +512,9 @@ pub fn pi_units_within(
         }
         return Ok(Some(kept.units));
     }
-    let message_unit = |index, text| SourceUnit {
-        not_typed,
-        ..session.message_unit(entry_id, index, &stamp, role, text)
-    };
     match message.content {
         Some(Value::String(text)) => {
-            if !kept.keep(message_unit(0, text)) {
+            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, not_typed, text)) {
                 return Ok(None);
             }
         }
@@ -523,7 +525,9 @@ pub fn pi_units_within(
                         .get("text")
                         .and_then(Value::as_str)
                         .ok_or(AdapterRefusal::UnsupportedShape("text item"))?;
-                    if !kept.keep(message_unit(index, text)) {
+                    if !kept
+                        .keep(session.message_unit(entry_id, index, &stamp, role, not_typed, text))
+                    {
                         return Ok(None);
                     }
                 }
@@ -1329,7 +1333,7 @@ pub struct KeyedWrite<'a> {
 
 /// Commits `writes` in order and then publishes every unit of `units` under its publisher, all in one kernel commit, and returns each unit's outcome in order.
 ///
-/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class and text cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
+/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class, text and typed record ([`SourceUnit::not_typed`]) cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
 ///
 /// # Errors
 ///
@@ -1469,6 +1473,8 @@ fn publish_prepared(
                     std::ptr::eq(units[owner].0, units[index].0)
                         && units[owner].1.class == units[index].1.class
                         && units[owner].1.text == units[index].1.text
+                        // A reader takes an evidence row's writer from one descriptor that cites it, so a row holds one record.
+                        && units[owner].1.not_typed == units[index].1.not_typed
                 })
                 .expect("a unit owns its own text")
         })

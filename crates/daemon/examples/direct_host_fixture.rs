@@ -713,7 +713,9 @@ mod unix {
         /// Runs MemoryReviewer passes until one settles nothing, and answers the runs settled.
         ReviewDrain,
         /// Every live message, tool, and repository-document descriptor at the kernel tip: its
-        /// class and identity fields.
+        /// class, its identity fields, and under `source_class` the source class the Kernel
+        /// admitted it under, `null` where the descriptor holds no admission. The admissions are
+        /// read page by page behind the listing, each page in a preview of its own.
         LiveSourceDescriptors,
         /// The live `source_capture` metrics block and whether every capture job has settled.
         SourceCaptureReport,

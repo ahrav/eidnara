@@ -255,7 +255,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         // the command's stored body as text nobody vouches for, and the prompt the user typed in
         // the first case as the user's.
         const commandId = expanded.info?.id;
-        const typedId = userMessage(CAPTURED_FACT)?.info?.id;
+        const typed = userMessage(CAPTURED_FACT);
+        if (!typed) {
+            throw new Error(
+                `this case reads the prompt the file's first case typed, and the session holds none: run it with that case\n${diagnostics()}`,
+            );
+        }
+        const typedId = typed.info?.id;
         if (!commandId || !typedId) throw new Error(`a stored message has no id\n${diagnostics()}`);
         const classesOf = (descriptors: LiveSourceDescriptor[], id: string) =>
             descriptors
@@ -264,18 +270,26 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                         descriptor.class === "messages" && descriptor.identity.message_id === id,
                 )
                 .map((descriptor) => descriptor.sourceClass);
-        // A probe that fails is tried again, and its last error joins the diagnostics.
+        // The wait goes on while capture is busy, while the Kernel refuses one read within its
+        // budget, and while the units of either message are not there yet. Any other failure of a
+        // probe ends the case at once with its own error: the control client does not recover
+        // from it, so a later probe would only report that the client is gone.
         let lastError = "none";
         const descriptors = await waitFor(
-            "the command's text units retained by source capture",
+            "the text units of the command and of the typed prompt retained by source capture",
             async () => {
                 lastError = "none";
                 try {
                     await host.settledSourceCapture(10_000);
                     const rows = await host.liveSourceDescriptors();
-                    return classesOf(rows, commandId).length > 0 ? rows : undefined;
+                    return [commandId, typedId].every((id) => classesOf(rows, id).length > 0)
+                        ? rows
+                        : undefined;
                 } catch (error) {
                     lastError = String(error);
+                    if (!/never settled|rejected: kernel_unavailable/.test(lastError)) {
+                        throw new Error(`${lastError}\n${diagnostics()}`);
+                    }
                     return undefined;
                 }
             },
