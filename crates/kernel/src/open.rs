@@ -2120,6 +2120,21 @@ impl KernelStore {
     pub fn db_path_for_test(&self) -> &Path {
         &self.db_path
     }
+
+    /// The writer's `foreign_keys`, `trusted_schema`, `recursive_triggers`, `busy_timeout` and `synchronous`, so a
+    /// test can check the profile of a writer that was replaced.
+    pub fn writer_profile_for_test(&self) -> [i64; 5] {
+        let writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let setting = |name| writer.query_row(&format!("PRAGMA {name}"), [], |row| row.get(0));
+        [
+            "foreign_keys",
+            "trusted_schema",
+            "recursive_triggers",
+            "busy_timeout",
+            "synchronous",
+        ]
+        .map(|name| setting(name).unwrap_or(-1))
+    }
 }
 
 #[cfg(test)]

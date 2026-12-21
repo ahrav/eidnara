@@ -209,7 +209,8 @@ mod tests {
     }
 
     /// A restore takes the writer as it stands and clears the marks of the connections it displaces: the restore
-    /// and the hand-outs behind it start no replacement.
+    /// and the hand-outs behind it start no replacement. It records the store file it installed, so connections
+    /// marked behind it are replaced.
     #[cfg(all(unix, feature = "test-support"))]
     #[test]
     fn a_restore_replaces_no_connection_and_leaves_none_marked() {
@@ -224,16 +225,67 @@ mod tests {
             capture_pin_expires_at: None,
         };
         let backup = store.backup(request).unwrap();
-        {
+        let mark = || {
             let _writer = store.lock_writer().unwrap();
             let _readers = [store.lock_reader().unwrap(), store.lock_reader().unwrap()];
             super::note_corrupt_class();
-        }
+        };
+        let replaced = || {
+            drop(store.lock_writer().unwrap());
+            drop([store.lock_reader().unwrap(), store.lock_reader().unwrap()]);
+            let readers = store.reader_replacements_for_test();
+            [store.writer_replacements_for_test(), readers]
+        };
+        mark();
         store.restore(&backup.destination_path).unwrap();
+        assert_eq!(replaced(), [(0, 0), (0, 0)]);
+        mark();
+        assert_eq!(replaced(), [(1, 1), (2, 2)]);
+    }
+
+    /// A guard taken inside another guard's use, behind the error that use met, leaves the outer guard's note in
+    /// place: the outer slot is marked and replaced at its next hand-out, and the inner guard's slot is not.
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn a_guard_taken_inside_another_guards_use_leaves_the_outer_note() {
+        let root = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(root.path()).unwrap();
+        {
+            let _outer = store.lock_writer().unwrap();
+            super::note_corrupt_class();
+            drop(store.lock_reader().unwrap());
+        }
         drop(store.lock_writer().unwrap());
         drop([store.lock_reader().unwrap(), store.lock_reader().unwrap()]);
-        assert_eq!(store.writer_replacements_for_test(), (0, 0));
+        assert_eq!(store.writer_replacements_for_test(), (1, 1));
         assert_eq!(store.reader_replacements_for_test(), (0, 0));
+    }
+
+    /// The gap is each slot's own, read from its state: a marked slot whose last replacement started 900 ms ago
+    /// hands out the connection it holds and keeps that replacement's time, so that hand-outs inside the interval
+    /// put off no replacement, and one whose last replacement started a second ago is replaced.
+    #[test]
+    fn a_marked_slot_is_replaced_a_second_behind_its_last_replacement_and_not_before() {
+        use super::{PooledConnection, SlotState};
+        use std::time::{Duration, Instant};
+        let memory = || rusqlite::Connection::open_in_memory().map_err(|_| KernelError::Io);
+        let connection = std::sync::Mutex::new(memory().unwrap());
+        for (ago, replaced) in [(900, false), (1_000, true)] {
+            let last = Instant::now().checked_sub(Duration::from_millis(ago));
+            let slot = std::sync::Mutex::new(SlotState {
+                marked: true,
+                replaced_at: Some(last.expect("a clock a second old")),
+            });
+            let mut started = false;
+            let replace = || {
+                started = true;
+                memory()
+            };
+            drop(PooledConnection::hand_out(connection.lock().unwrap(), &slot, replace).unwrap());
+            assert_eq!(started, replaced, "a slot last replaced {ago} ms ago");
+            let kept = slot.into_inner().unwrap().replaced_at == last;
+            assert_eq!(kept, !replaced, "the time of a slot replaced {ago} ms ago");
+        }
     }
 
     fn engine_error(code: std::ffi::c_int) -> rusqlite::Error {

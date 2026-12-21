@@ -32,6 +32,10 @@ const POOLED_READERS: usize = 2;
 /// The bytes of the database file each pooled reader memory-maps (`READER_MMAP_BYTES` in the same file).
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 
+/// The writer's profile at the store's open, as `writer_profile_for_test` reads it: foreign keys on, no trusted
+/// schema, recursive triggers on, a busy wait of 5 s, full synchronous (2).
+const WRITER_PROFILE: [i64; 5] = [1, 0, 1, 5_000, 2];
+
 fn intent(key: &str) -> CommitIntent {
     CommitIntent {
         producer: "wrong-bytes-once".to_string(),
@@ -294,6 +298,11 @@ fn serves_again_behind_one_use_over_wrong_bytes(kind: &Use) {
         vec![READER_MMAP_BYTES; POOLED_READERS],
         "a replaced reader lost the pool's settings"
     );
+    assert_eq!(
+        cold.store.writer_profile_for_test(),
+        WRITER_PROFILE,
+        "a replaced writer lost the profile of the store's open"
+    );
 }
 
 #[test]
@@ -314,6 +323,21 @@ fn the_chain_routes_preview_serves_again_behind_one_use_over_wrong_bytes() {
 #[test]
 fn the_writer_serves_again_behind_one_use_over_wrong_bytes() {
     serves_again_behind_one_use_over_wrong_bytes(&WRITER);
+}
+
+/// W1 across the hand-outs: a bounded read that met the zeros on one reader marks that reader's own slot, so the
+/// plain reads behind it, one on each reader, serve and replace that reader alone.
+#[test]
+fn the_plain_reader_serves_again_behind_a_bounded_read_over_wrong_bytes() {
+    let cold = Cold::start();
+    let whole = cold.zeros();
+    assert_eq!((GATE_READER.run)(&cold.store, 0), Err(KernelError::Io));
+    cold.whole_again(&whole);
+    for reader in 0..POOLED_READERS {
+        let behind = (PLAIN_READER.run)(&cold.store, 0);
+        assert_eq!(behind, Ok(()), "plain read {reader} over the whole log");
+    }
+    assert_eq!(cold.store.reader_replacements_for_test(), (1, 1));
 }
 
 #[path = "support/wal_recovery_lock.rs"]
@@ -344,6 +368,28 @@ fn a_bounded_replacement_waits_on_a_lock_under_its_budget() {
     std::thread::sleep(PAST_THE_INTERVAL);
     assert_eq!((BOUNDED_WRITER.run)(&cold.store, 2), Ok(()));
     assert_eq!(cold.store.writer_replacements_for_test(), (2, 1));
+    assert_eq!(cold.store.writer_profile_for_test(), WRITER_PROFILE);
+}
+
+/// A replacement put into service writes no byte: a commit that the engine refuses as a conflict replaces the
+/// marked writer first, and behind it the database and its log are the bytes they were.
+#[test]
+fn a_replacement_put_into_service_writes_no_byte() {
+    let cold = Cold::start();
+    let whole = cold.zeros();
+    assert_eq!((WRITER.run)(&cold.store, 0), Err(KernelError::Io));
+    cold.whole_again(&whole);
+    let family = cold.family();
+    assert_eq!(
+        commit_domain(&cold.store, None, "a-second-domain-0", 0),
+        Err(KernelError::Conflict),
+        "a domain that exists is refused as a conflict"
+    );
+    assert_eq!(cold.store.writer_replacements_for_test(), (1, 1));
+    assert!(
+        cold.family() == family,
+        "the replacement in service wrote to the store"
+    );
 }
 
 /// W2: under a fault that stands, each use of `kind` fails, and the uses, a quarter of a second apart, replace each of
