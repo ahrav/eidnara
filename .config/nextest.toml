@@ -15,6 +15,8 @@ threads-required = 'num-test-threads'
 
 # The planted faults of a client run the release set on twelve real builds at once.
 # The run takes about 25 s on a workstation; at three minutes it ends as a failure.
+# It runs alone, so the load of other tests moves no answer past a deadline.
 [[profile.default.overrides]]
 filter = 'binary(portable_build) & test(=the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build)'
+threads-required = 'num-test-threads'
 slow-timeout = { period = "60s", terminate-after = 3 }

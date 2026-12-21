@@ -1836,7 +1836,14 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
     ];
     assert_eq!(uncaught, expected, "the faults no case catches");
     // The suite's own word passes the run under one more, which the comparison alone catches.
-    let mut expected = expected.to_vec();
-    expected.insert(2, Fault::BindDropsTheCapabilities);
+    let expected = [
+        Fault::BindAllowsItsFirstSourceAlone,
+        Fault::BindNamesAFixedHostSession,
+        Fault::BindDropsTheCapabilities,
+        Fault::FindDropsTheLabels,
+        Fault::FindReadsStaleAsCurrent,
+        Fault::ReadReadsARefusalAsUnavailable,
+        Fault::ReadDropsTheLabel,
+    ];
     assert_eq!(passing, expected, "the faults under which the run passes");
 }

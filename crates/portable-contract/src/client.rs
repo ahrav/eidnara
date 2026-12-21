@@ -298,12 +298,14 @@ impl Client {
         report
     }
 
-    /// Ends the gateway by closing its input, behind which a gateway finishes a line it had taken and exits, and
-    /// for a child gateway waits at most `wait` for its exit. It returns the child's exit status where the child
-    /// exited in that time. A child still running then is killed and reaped as the client's drop does it, and the
-    /// call returns `None`, as it does for a client over a reader and a writer of its caller's. The latch is set
-    /// ahead of the close of the writer's queue, as when the client ends a gateway, so no line is written behind
-    /// the call, and the answer to a line the gateway had taken is read by nobody.
+    /// Ends the gateway by closing its input, behind which a gateway works each line written ahead of the close and
+    /// exits, and for a child gateway waits at most `wait` for its exit; a wait longer than the clock can count has
+    /// no bound. It returns the child's exit status where the child exited in that time: the gateway's own where
+    /// every line it took had its answer read, since the client stops reading at the close and a later answer's
+    /// write fails. A child still running then is killed and reaped as the client's drop does it, and the call
+    /// returns `None`, as it does for a client over a reader and a writer of its caller's and for one that had
+    /// already ended its gateway. The latch is set ahead of the close of the writer's queue, as when the client
+    /// ends a gateway, so no line is written behind the call.
     pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
         self.closed.store(true, Ordering::SeqCst);
         // The writer thread ends with its queue and closes the gateway's input.
@@ -311,14 +313,15 @@ impl Client {
         let mut child = self.child.take()?;
         let until = Instant::now().checked_add(wait);
         loop {
+            // A writer blocked on the full event slot would hold the gateway's input open.
+            while self.events.try_recv().is_ok() {}
             match child.try_wait() {
                 Ok(Some(status)) => return Some(status),
                 Ok(None) if until.is_none_or(|until| Instant::now() < until) => {
                     thread::sleep(Duration::from_millis(1));
                 }
-                // The drop of the client, at this function's end, kills the child and reaps it.
                 Ok(None) | Err(_) => {
-                    self.child = Some(child);
+                    stop(Some(child));
                     return None;
                 }
             }

@@ -2,6 +2,7 @@
 //! hold, in front of the contract crate's client. The fault tests run the release set through each and take the
 //! verdict from the comparison with the run at the interface.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use portable_conformance::{Case, CaseClient, Provider, Report, ThroughClient, comparison, run};
@@ -12,7 +13,7 @@ use portable_contract::{
 
 pub const HOST_REVISION: &str = "client-faults";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fault {
     // What the client writes.
     BindLeavesExistingProjectOut,
@@ -251,6 +252,8 @@ impl CaseClient for Faulty {
 }
 
 /// One run of `cases` through a client with `fault` in front of `provider`; the provider comes back for its stop.
+/// The run fails where the client answered a step with its own `unavailable` or left a step's route, so that a
+/// load that moves an answer past its deadline names itself and changes no list.
 pub fn through<P: Provider + Send + 'static>(
     provider: P,
     fault: Fault,
@@ -261,12 +264,23 @@ pub fn through<P: Provider + Send + 'static>(
         Ok(Faulty { client, fault })
     });
     let report = run(&mut provider, cases, HOST_REVISION);
+    let routes = provider.routes();
+    assert_eq!(
+        routes.unavailable, 0,
+        "{fault:?}: steps the client answered itself"
+    );
+    assert_eq!(routes.left, Vec::<String>::new(), "{fault:?}");
     (report, provider.into_inner())
 }
 
 /// The faults the comparison of each run with `at_interface` does not catch, and the faults under which the suite's
-/// own word passes the run, each list in the order of [`FAULTS`]. `reports` holds one run for each fault.
+/// own word passes the run, each list in the order of [`FAULTS`]. `reports` holds one run for each of [`FAULTS`],
+/// in its order, and no fault stands twice there.
 pub fn lists(at_interface: &Report, reports: &[(Fault, Report)]) -> (Vec<Fault>, Vec<Fault>) {
+    let distinct: HashSet<Fault> = FAULTS.into_iter().collect();
+    assert_eq!(distinct.len(), FAULTS.len(), "a fault stands twice");
+    let ran: Vec<Fault> = reports.iter().map(|(fault, _)| *fault).collect();
+    assert_eq!(ran, FAULTS);
     let (mut uncaught, mut passing) = (Vec::new(), Vec::new());
     for (fault, report) in reports {
         let differ = comparison(at_interface, report);

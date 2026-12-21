@@ -4,7 +4,7 @@
 mod faulty;
 
 use faulty::{FAULTS, Fault, HOST_REVISION, lists, through};
-use portable_conformance::{ScriptedProvider, fixtures_dir, load_cases, run};
+use portable_conformance::{Case, CaseResult, ScriptedProvider, fixtures_dir, load_cases, run};
 
 #[test]
 fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted_provider() {
@@ -29,7 +29,42 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted
     assert_eq!(uncaught, expected, "the faults no case catches");
     // The suite's own word passes the run under one more, which the comparison alone catches: a client that drops
     // Bind's capabilities leaves every case that needs one not served, and a case not served passes the run.
-    let mut expected = expected.to_vec();
-    expected.insert(1, Fault::BindDropsTheCapabilities);
+    let expected = [
+        Fault::BindNamesAFixedHostSession,
+        Fault::BindDropsTheCapabilities,
+        Fault::FindDropsTheLabels,
+        Fault::ReadReadsARefusalAsUnavailable,
+        Fault::ReadDropsTheLabel,
+    ];
     assert_eq!(passing, expected, "the faults under which the run passes");
+}
+
+/// The listed fault in reading a Read's refusal is live: a Read out of range, which the client refuses itself and
+/// no case of the release set holds, fails the case through the faulty client at that Read. A plant that changes
+/// nothing fails the test.
+#[test]
+fn a_read_out_of_range_catches_the_listed_misread_of_a_read_s_refusal() {
+    let case: Case = serde_json::from_value(serde_json::json!({"name": "inline", "steps": [
+        {"workspace": {"name": "a"}},
+        {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+            "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+        {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 5001,
+            "expect": {"refused": "malformed_request"}}}
+    ]}))
+    .expect("a case");
+    let cases = [case];
+    assert!(run(&mut ScriptedProvider::new(), &cases, HOST_REVISION).passed);
+    let (report, _) = through(
+        ScriptedProvider::new(),
+        Fault::ReadReadsARefusalAsUnavailable,
+        &cases,
+    );
+    assert!(
+        matches!(
+            report.cases[0].result,
+            CaseResult::Fail { step: Some(2), .. }
+        ),
+        "{:?}",
+        report.cases[0].result
+    );
 }
