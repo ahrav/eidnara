@@ -24,13 +24,16 @@ use crate::{Operation, WORD_BYTES};
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
 /// its defined members, every other member is unknown there, and `versions` that do not decode read as absent.
 ///
-/// The line is read in place. A value that is passed over costs no allocation, whatever its size, but one bit
-/// for each list or object open in it beyond 64; a name and a word are compared where they stand. A string of
-/// the answer is allocated once, at its own size, when the answer is built, so a string the outcome does not
-/// carry costs none, and neither does a line that is no answer and holds no list. A list is the exception: it
-/// grows as its entries arrive, with each entry's strings, so the entries read before a line turns out to hold
-/// `refusal`, to lack a member or to be no JSON are allocated and dropped, a few times the line's own size at
-/// the most. A line that holds `refusal`, and one that does not decode as the type's body, is read a second time.
+/// The line is read in place. A value that is passed over costs no allocation, whatever its size, unless more
+/// than 64 lists and objects stand open in it at once: its pass then keeps a word for each further 64 of them,
+/// or part of 64, in a list that grows as they open. A name and a word are compared where they stand. A string
+/// of the answer is allocated once, at its own size, when the answer is built, so a string the outcome does not
+/// carry costs none, and a line that is no answer costs nothing where it holds no list and no value with more
+/// than 64 lists and objects open in it. A list is the exception: it grows as its entries arrive, as a `Vec`
+/// grows, with each entry's strings, so the entries read before a line turns out to hold `refusal`, to lack a
+/// member or to be no JSON are allocated and dropped; a list whose every entry is required ends at the first
+/// entry that is none. A line that holds `refusal`, and one that does not decode as the type's body, is read a
+/// second time.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
@@ -755,8 +758,9 @@ mod tests {
     use super::*;
 
     /// The body readers spell the outcome words of `Coverage` and `ReadOutcome` a second time, beside the derives
-    /// that encode them. A variant added to either enum does not build here until it has a sample, and its sample
-    /// fails until the reader spells its word as the derive does.
+    /// that encode them. A variant added to either enum does not build here until a match below names it; the
+    /// match builds with no sample, so its sample is added to the list beside it by hand, and that sample fails
+    /// until the reader spells its word as the derive does.
     #[test]
     fn every_outcome_a_provider_encodes_decodes_back() {
         let coverages = [
