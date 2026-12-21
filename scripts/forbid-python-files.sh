@@ -6,13 +6,26 @@
 #     whose first line is a `#!` line that starts a Python interpreter, in any
 #     letter case: `python` or `pypy`, with or without a path, `env`, a
 #     version, or arguments;
-#   - a line that starts a Python interpreter by name: a Rust or TypeScript
-#     process spawn whose program is `python` or `python3`, or a path that
-#     ends so, and a command with that word in a shell script, a tracked hook,
-#     a workflow file, or a `package.json`.
-# Prose, fixtures, and data that only mention Python pass. It reads the index,
-# so CI and the pre-commit hook apply one rule to one list. It has no
-# allow-list and no setting.
+#   - a line that starts one by a literal name, in a few plain spellings: in a
+#     `*.rs` file `Command::new` with the program; in a TypeScript or
+#     JavaScript file `spawn`, `spawnSync`, `execSync`, `execFile`, or
+#     `execFileSync` with the program first; and the program as a command in a
+#     shell script, a tracked hook, a workflow `run:` or `shell:`, or a
+#     `package.json` string, at the start or after `;`, `&`, `|`, `(`, `exec`,
+#     or `env`. The program is `python` or `pypy`, with or without a path and
+#     a version.
+# The name and first-line rules hold for every tracked file. The start rule is
+# a net for plain spellings, not a parser. It leaves unseen a program held in a
+# variable or built at run time, a program on a later line than its call, bare
+# `exec(`, a shell template, an object-form spawn, a raw Rust string, a quoted
+# command word, and a command after a shell keyword or an assignment; review
+# holds those. Full-line comments pass, and so do prose, fixtures, and data
+# that only mention Python, with three exceptions the patterns cannot tell
+# from a command: a `package.json` string value that begins with the program,
+# a line of a here-document or a text block in a shell script, hook, or
+# workflow that begins with it, and a comment after code on one line.
+# It reads the index, so CI and the pre-commit hook apply one rule to one
+# list. It has no allow-list and no setting.
 #
 # Exit 1 with each offending path named, 2 on a tool failure.
 set -euo pipefail
