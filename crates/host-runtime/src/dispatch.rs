@@ -743,7 +743,9 @@ pub async fn handle_host_shutdown<H: HostHandler>(
                 let (written, completed) = oneshot::channel();
                 let deadline = generation.writer.admission_deadline();
                 let settled = if emit_frame_with_written(
-                    &shared.egress_budget,
+                    // The shutdown answer draws on the terminal reserve, as control rejections
+                    // do, so a peer that holds the egress budget unread cannot hold the stop.
+                    &shared.terminal_budget,
                     generation,
                     FrameType::Response,
                     response_flags(false, true),
@@ -791,7 +793,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     let deadline = generation.writer.admission_deadline();
     let frame_bytes = u32::try_from(body.len() + HEADER_LEN).expect("fixed-size body");
     let Some(charge) = charge_frame_or_cancel(
-        &shared.egress_budget,
+        &shared.terminal_budget,
         generation,
         frame_bytes,
         deadline,

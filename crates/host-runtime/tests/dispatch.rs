@@ -1320,6 +1320,61 @@ async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
     host.shutdown_gracefully().await;
 }
 
+/// E4: `host.shutdown` is answered while a reservation holds every byte of the ordinary egress
+/// budget, which this rule does not retire, and the host stops. A shutdown answer charged to the
+/// egress budget waits behind the reservation and fails here.
+#[tokio::test]
+async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+    })
+    .await;
+    let mut holder = host.client().await;
+    let (channel, epoch) = holder
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "egress-hold")
+        .await
+        .expect("route");
+    // `bytes + HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty.
+    let corr = holder.next_corr();
+    holder
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &mode_body(serde_json::json!({
+                "mode": "reserve_then_await_completion",
+                "bytes": 64 * 1024 * 1024
+            })),
+        )
+        .await
+        .expect("send maximum response request");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while host.handler.output_reservation_count() < 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the maximum reservation never landed"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let mut stopper = host.client().await;
+    let stop = stopper
+        .control(&serde_json::json!({"op": "host.shutdown"}))
+        .await
+        .expect("send shutdown");
+    let (_, response) = stopper
+        .frames_until_corr(stop, Duration::from_secs(2))
+        .await
+        .expect("the shutdown answer does not wait for ordinary egress");
+    assert_eq!(response.ty, TY_RESPONSE);
+    assert_eq!(response.json()["op"], "host.shutdown");
+
+    host.handler.release_completion();
+    host.shutdown().await.expect("the host stops");
+}
+
 #[tokio::test]
 async fn closing_a_route_settles_its_admitted_work() {
     let host = TestHost::start().await;
