@@ -32,6 +32,9 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 /// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
+/// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
+const LAPSED_BY_MS: u64 = 1_000_000_000_000;
+
 /// One case. Its derived `Deserialize` applies neither the once-only rule for members nor the one-form rule;
 /// [`load_cases`] applies both, and [`Case::check`] the rest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -455,7 +458,7 @@ struct Declared {
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
-    /// contract's rule at the time the case is checked, before any of its Finds runs.
+    /// contract's rule at `LAPSED_BY_MS`.
     rejected: HashSet<String>,
     lapsed: HashSet<String>,
     /// The versions that Binds expected refused with `unsupported_version` offer, which the build does not serve,
@@ -498,8 +501,7 @@ impl Declared {
         } else {
             self.unserved.insert(memory.to_owned());
         }
-        let now = crate::scripted::now_ms();
-        if self.rejected.contains(memory) && expired(REJECTED_APPROACH, summary, now) {
+        if self.rejected.contains(memory) && expired(REJECTED_APPROACH, summary, LAPSED_BY_MS) {
             self.lapsed.insert(memory.to_owned());
         } else {
             self.lapsed.remove(memory);

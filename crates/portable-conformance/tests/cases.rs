@@ -1709,9 +1709,19 @@ fn l13_a_find_expects_no_rejected_approach_that_has_expired() {
     };
     let find = |expect: &str| find_on("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#));
     let renewed = r#", {"correct": {"memory": "lapsed", "summary": "Trigger: s\nRejected strategy: retry\nRejection reason: it loops\nExpires at: 9007199254740991", "rationale": "r"}}"#;
+    let lapsing = renewed.replace("9007199254740991", "1");
     const EXPIRED: &str = "has expired, so Find leaves it out";
     let (past, future) = (put("1"), put("9007199254740991"));
+    let includes = |steps: &str| {
+        base(
+            "",
+            &format!("{steps}{}", find(r#"{"includes": ["lapsed"]}"#)),
+        )
+    };
     rows(&[
+        (includes(&put("1000000000000")), Some(EXPIRED)),
+        (includes(&put("1000000000001")), None),
+        (includes(&format!("{future}{lapsing}")), Some(EXPIRED)),
         (
             base(
                 "",

@@ -268,7 +268,7 @@ fn random_hex() -> Result<String, ProviderError> {
     Ok(bits.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-pub(crate) fn now_ms() -> u64 {
+fn now_ms() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| {
         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
