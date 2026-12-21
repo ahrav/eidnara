@@ -1791,6 +1791,27 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         // The slash begins the string: one after white space or within a sentence is no record.
         (marked("msg_lead", 123, json!(" /release v2")), vec![USER]),
         (marked("msg_inner", 124, json!("see /release")), vec![USER]),
+        // Of the values JavaScript reads as false, `false` alone is a record: `null`, zero and an empty string are none.
+        (
+            opencode(opencode_user_marked(
+                "msg_falsy",
+                125,
+                &[
+                    ("a part whose key holds null", Some(Value::Null)),
+                    ("a part whose key holds zero", Some(json!(0))),
+                    ("a part whose key holds no characters", Some(json!(""))),
+                ],
+            )),
+            vec![USER, USER, USER],
+        ),
+        // The record stands under the part's `metadata`, where the plugin reads it: the key on the part itself is none.
+        (
+            opencode(json!({
+                "info": { "id": "msg_part_key", "sessionID": SESSION, "role": "user", "time": { "created": 126 } },
+                "parts": [ { "type": "text", "text": "the key beside the text", "eidnara-typed": "/release v2" } ],
+            })),
+            vec![USER],
+        ),
         // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
         (
             opencode(opencode_user_marked(
@@ -1814,7 +1835,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             )),
             vec![UNTYPED, UNTYPED],
         ),
-        // A part whose flag is present and not `false` is not the message's own, as the plugin reads it, and a part of another kind is no text: neither is a unit, and the record on each is not read.
+        // A part whose flag is present and not `false`, `null` among such values, is not the message's own, as the plugin reads it, and a part of another kind is no text: neither is a unit, and the record on each is not read.
         (
             opencode(json!({
                 "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
@@ -1823,6 +1844,8 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
                     { "type": "text", "text": "set aside", "ignored": "yes", "metadata": { "eidnara-typed": "/release v2" } },
                     { "type": "text", "text": "typed" },
                     { "type": "file", "url": "file:///notes.md", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "injected, the flag null", "synthetic": null, "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside, the flag null", "ignored": null, "metadata": { "eidnara-typed": "/release v2" } },
                 ],
             })),
             vec![USER],
@@ -1909,7 +1932,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (22, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (26, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1978,6 +2001,9 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_bom".to_string(), "0".to_string()),
             ("msg_cmd".to_string(), "0".to_string()),
             ("msg_false".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "1".to_string()),
+            ("msg_falsy".to_string(), "2".to_string()),
             ("msg_flagged".to_string(), "2".to_string()),
             ("msg_inner".to_string(), "0".to_string()),
             ("msg_lead".to_string(), "0".to_string()),
@@ -1988,6 +2014,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_nel".to_string(), "0".to_string()),
             ("msg_number".to_string(), "0".to_string()),
             ("msg_own".to_string(), "0".to_string()),
+            ("msg_part_key".to_string(), "0".to_string()),
             ("msg_sentence".to_string(), "0".to_string()),
             ("msg_slash".to_string(), "0".to_string()),
             ("msg_space".to_string(), "0".to_string()),
