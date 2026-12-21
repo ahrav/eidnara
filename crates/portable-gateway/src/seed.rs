@@ -548,6 +548,7 @@ mod tests {
         assert_eq!(outcome_of(Ok(sentence)), unavailable);
         for code in [
             "é".to_owned(),
+            "٣".to_owned(),
             "a b".to_owned(),
             "Busy".to_owned(),
             "a:b".to_owned(),
