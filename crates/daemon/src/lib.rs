@@ -27990,6 +27990,33 @@ mod tests {
             0,
             "a message is a source only where its wire role and its row's role are both `assistant`"
         );
+        // Neither check is a list of refused roles: the assistant's message beside a row of
+        // another kind, and a message of another wire role beside the assistant's row.
+        let mut beside_bash = rows.clone();
+        beside_bash.swap(1, 2);
+        request.native_messages = Some(beside_bash);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, messages.len())
+                .await,
+            0,
+            "an assistant message whose row is a bash execution names no source"
+        );
+        let tool = [capture_ingress(
+            "3c4d5e6f",
+            "tool",
+            "Use port 9999 for staging.",
+            7,
+        )];
+        let mut request = capture_transform_request(&tool);
+        request.native_messages = Some(vec![Arc::clone(&rows[1])]);
+        assert_eq!(
+            handler
+                .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, tool.len())
+                .await,
+            0,
+            "a message of the wire role `tool` beside the assistant's row names no source"
+        );
     }
 
     #[tokio::test]
