@@ -646,6 +646,65 @@ fn a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route() {
     );
 }
 
+/// The contract crate's client, which leaves the first byte of a further line on its writer behind each Find.
+struct Trails {
+    client: Client,
+    requests: Shared,
+}
+
+impl CaseClient for Trails {
+    fn bind(&mut self, request: BindRequest, wait: Duration) -> BindReply {
+        self.client.bind(request, wait)
+    }
+
+    fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
+        let reply = self.client.find(request);
+        std::io::Write::write_all(&mut self.requests, b"{").expect("the byte is written");
+        reply
+    }
+
+    fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
+        self.client.read(request)
+    }
+}
+
+/// A line the client begins in a step and leaves with no line feed is a line of that step, which a gateway serves
+/// when its input ends: behind the one line of a sent step it is a second line, and in a refused step it is a line
+/// for a request the contract refuses. A case of one such step alone passes, and the step is listed once, with
+/// nothing more at the client's retirement. Where a second sent step follows the first, its one line ends the line
+/// left unended, and the line it leaves in turn lists it too. An adapter that counts a step's lines at their line
+/// feeds alone lists no step, and one that looks for a line left unended only where none stood at the step's start
+/// misses the second sent step; each fails the test.
+#[test]
+fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step() {
+    let second = "the client wrote more than one line for one request";
+    let refused = "the client wrote a line for a request the contract refuses";
+    for (finds, listed) in [
+        (json!([find_victor()]), vec![second]),
+        (json!([find_refused()]), vec![refused]),
+        (json!([find_victor(), find_victor()]), vec![second, second]),
+    ] {
+        let make = |answers, requests: Requests| {
+            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+            let client = Client::new(answers, requests.clone())?;
+            Ok(Trails { client, requests })
+        };
+        let mut provider = ThroughClient::new(counted(), make);
+        let report = run(&mut provider, &[case(finds)], HOST_REVISION);
+        drop(provider.open(None));
+        let routes = provider.routes().clone();
+        drop(provider.into_inner());
+        if listed.len() == 1 {
+            assert_eq!(report.cases[0].result, CaseResult::Pass, "{listed:?}");
+        }
+        let listed: Vec<String> = (2..)
+            .zip(listed)
+            .map(|(step, left)| format!("step {step} of the run, a find of case 1: {left}"))
+            .collect();
+        assert_eq!(routes.left, listed);
+    }
+}
+
 /// The client's own `unavailable` to a Find and a Read becomes the answer a provider gives under the case's id,
 /// every source the Find asked `unavailable`, and is counted. An adapter that builds the answer under no id, with
 /// no source, or counts nothing, fails the test.

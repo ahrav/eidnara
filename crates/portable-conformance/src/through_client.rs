@@ -44,8 +44,10 @@
 //! records each step's route, counts the steps by route, and lists each step where the client's lines differ from
 //! the lines its route requires, and each line the client writes outside a step, a line it left with no line feed
 //! among them, which a gateway serves when its input ends. The adapter looks for a line outside a step at the
-//! gateway's next step, at its `close` and at the next `open`. When the client returns only its
-//! own outcome for a step, [`Routes`] omits that step from the list. The adapter closes a gateway on the wrapped
+//! gateway's next step, at its `close` and at the next `open`. A line the client begins in a step and leaves with
+//! no line feed is a line of that step: a second line behind the one line of a sent step, and a line for a refused
+//! step. When the client returns only its own outcome for a step, [`Routes`] omits that step from the list, also
+//! where the client began the step's one line and did not end it. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
@@ -186,12 +188,13 @@ impl Routes {
         via
     }
 
-    /// Checks the step just recorded, of `route`, for which the client wrote `lines` lines; `own` says that the
-    /// client delivered its own outcome and no answer, which it may do with no line.
-    fn check(&mut self, via: &Via, lines: u64, own: bool) {
+    /// Checks the step just recorded, of `route`, for which the client wrote `lines` lines and, where `began`, the
+    /// first bytes of a further line that it left with no line feed; `own` says that the client delivered its own
+    /// outcome and no answer, which it may do with no line or with one it began and did not end.
+    fn check(&mut self, via: &Via, lines: u64, began: bool, own: bool) {
         let left = match (via, lines) {
-            (Via::Sent, 1) | (Via::Refused(_), 0) => return,
             (Via::Sent, 0) if own => return,
+            (Via::Sent, 1) | (Via::Refused(_), 0) if !began => return,
             (Via::Sent, 0) => "the client wrote no line for a request the contract accepts",
             (Via::Sent, _) => "the client wrote more than one line for one request",
             (Via::Refused(_), _) => "the client wrote a line for a request the contract refuses",
@@ -576,12 +579,13 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
         peer.accounted = (after, unended);
         let failure = held(&peer.seen.0.failure).take();
         let wrote = after - ahead.0;
+        let began = unended && (wrote > 0 || !ahead.1);
         let written = last.filter(|_| wrote > 0);
         if outside {
             self.routes
                 .list("the client wrote a line outside any step, ahead of this one");
         }
-        self.routes.check(&via, wrote, delivered.is_err());
+        self.routes.check(&via, wrote, began, delivered.is_err());
         if let Some(failure) = failure {
             return Err(failure);
         }
