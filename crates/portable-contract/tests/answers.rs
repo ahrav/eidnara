@@ -848,14 +848,17 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[["notes",["find"],true],{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
-    assert_eq!(
-        capabilities(bound),
-        vec![Capability {
-            source: "memory".to_owned(),
-            operations: vec![Operation::Read],
-            candidates: false,
-        }]
+    let kept = vec![Capability {
+        source: "memory".to_owned(),
+        operations: vec![Operation::Read],
+        candidates: false,
+    }];
+    assert_eq!(capabilities(bound), kept);
+    // `candidates` written out as `false` is a capability with no candidates.
+    let written: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["read"],"candidates":false}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
+    assert_eq!(capabilities(written), kept);
 }
 
 #[test]
