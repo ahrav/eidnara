@@ -1135,7 +1135,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     assert_eq!(seeds, 2, "the stale correction sent nothing");
 
     // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
-    // correction's a new object at the next revision, a retirement's the head it retired. `None` holds the put.
+    // correction's a new object at the next revision, a retirement's the head it retired, in its object id and in its
+    // revision. `None` holds the put.
     let retire = Statement::Retire {
         key: "o-1".to_owned(),
         revision: 1,
@@ -1145,7 +1146,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         ("ok ok", Some(correct(1)), false),
         ("ok o-1/2", Some(correct(1)), false),
         ("ok o-2/3", Some(correct(1)), false),
-        ("ok ok2", Some(retire.clone()), false),
+        ("ok o-1/2", Some(retire.clone()), false),
+        ("ok o-2/1", Some(retire.clone()), false),
         ("ok ok", Some(retire), true),
     ] {
         let recorded = Recorded::new();
