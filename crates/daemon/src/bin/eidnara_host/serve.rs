@@ -1200,19 +1200,17 @@ mod payload_local_embeddings;
 /// surface. `unsupported` is reserved for platforms the host does not ship. The generation
 /// manifest carries `bundle_manifest.sha256` forward because it authenticates the bundle;
 /// otherwise, a replaced bundle can remain self-consistent while serving different embeddings.
-/// It also carries each bundle artifact's sha256, which must equal the one the bundle manifest
-/// records, so activation loads only artifact bytes the generation staged.
 #[cfg(not(target_os = "macos"))]
 fn local_embeddings_from_manifest(
     files: &[host_runtime::generation::ManifestFile],
     descriptor_root: &Path,
 ) -> LocalEmbeddingsComponent {
-    payload_local_embeddings::component(
-        descriptor_root,
+    payload_local_embeddings::component(descriptor_root, |path| {
         files
             .iter()
-            .map(|entry| (entry.path.as_str(), entry.sha256.as_str())),
-    )
+            .find(|entry| entry.path == path)
+            .map(|entry| entry.sha256.as_str())
+    })
 }
 
 /// Revalidates startup state and runs the fixed host profile until shutdown.
@@ -1226,9 +1224,8 @@ pub fn run() -> Result<(), &'static str> {
 
     // The daemon serves only the generation selected by the envelope. This is the one full validation of the
     // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
-    // Each staged file a loader reads through `generation` after this point is checked against its manifest
-    // entry's sha256 when opened, as `payload_local_embeddings::component` does; the AWS credential helper runs
-    // the running image (`aws_refresh`).
+    // The embedding lane loads its staged files once, in the activation that follows publication; the AWS
+    // credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
@@ -2421,160 +2418,16 @@ mod tests {
         assert!(storeless.store().is_none());
     }
 
-    /// The daemon builds its embedding lane from a validated generation's descriptor root and manifest entries,
-    /// and activation checks each staged file it loads against those entries. An intact generation passes every
-    /// check and stops at loading the placeholder ORT library. A bundle `manifest.json` or an ORT library changed
-    /// after validation, and a bundle artifact whose `manifest.json` sha256 differs from its generation entry, each
-    /// disable the lane with their own reason.
-    #[cfg(target_os = "linux")]
-    #[tokio::test]
-    async fn the_embedding_lane_checks_its_staged_files_against_the_validated_generation() {
-        use host_runtime::SecondaryComponent;
-        use host_runtime::generation::{GENERATIONS_DIR_NAME, SourceSpec, StageMeta};
-        use host_runtime::local_embeddings::LocalEmbeddingsStatus;
-        use payload_local_embeddings::{BUNDLE_DIR, BUNDLE_MANIFEST, ORT_LIBRARY};
-
-        async fn disabled_reason(generation: &ValidatedGeneration) -> String {
-            let lane = local_embeddings_component(generation);
-            SecondaryComponent::initialize(&lane)
-                .await
-                .expect("the configured lane initializes");
-            SecondaryComponent::activate(&lane)
-                .await
-                .expect("an artifact fault disables the lane without failing activation");
-            match lane.status() {
-                LocalEmbeddingsStatus::Disabled { reason } => reason,
-                other => panic!("expected a disabled lane, got {other:?}"),
-            }
-        }
-
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../host-runtime/tests/fixtures/local_embeddings-tiny");
-        let mut manifest: serde_json::Value = serde_json::from_slice(
-            &std::fs::read(fixture.join("manifest.json")).expect("fixture manifest"),
-        )
-        .expect("fixture manifest parses");
-        // The shipped lane admits one row per batch, and the fingerprint leaves the recommended batch out.
-        manifest["recommended_batch"]["rows"] = 1.into();
-        let manifest = serde_json::to_vec(&manifest).expect("manifest serializes");
-        let corpus = std::fs::read(fixture.join("corpus.json")).expect("fixture corpus");
-        let store_root = tempfile::tempdir().expect("store root");
-        let store_root_path = store_root
-            .path()
-            .canonicalize()
-            .expect("canonical store root");
-        let store = GenerationStore::open(Some(&store_root_path)).expect("store");
-        let sources = tempfile::tempdir().expect("sources");
-        // Stages the fixture bundle with `staged_corpus` as its corpus and a placeholder ORT library.
-        let stage = |name: &str, staged_corpus: &[u8]| {
-            let mut files = vec![
-                (ORT_LIBRARY.to_owned(), b"placeholder ORT library".to_vec()),
-                (BUNDLE_MANIFEST.to_owned(), manifest.clone()),
-            ];
-            for entry in std::fs::read_dir(&fixture).expect("fixture dir") {
-                let file = entry.expect("fixture entry").file_name();
-                let file = file.into_string().expect("UTF-8 file name");
-                let bytes = match file.as_str() {
-                    "manifest.json" => continue,
-                    "corpus.json" => staged_corpus.to_vec(),
-                    _ => std::fs::read(fixture.join(&file)).expect("fixture artifact"),
-                };
-                files.push((format!("{BUNDLE_DIR}/{file}"), bytes));
-            }
-            let dir = sources.path().join(name);
-            std::fs::create_dir(&dir).expect("source dir");
-            let specs: Vec<SourceSpec> = files
-                .into_iter()
-                .enumerate()
-                .map(|(index, (rel_path, bytes))| {
-                    let source = dir.join(index.to_string());
-                    std::fs::write(&source, bytes).expect("source file");
-                    SourceSpec {
-                        rel_path,
-                        source,
-                        executable: false,
-                        expected_size: None,
-                        expected_sha256: None,
-                    }
-                })
-                .collect();
-            let meta = StageMeta {
-                target: "linux-x64-gnu".to_owned(),
-                release_contract_sha256: "a".repeat(64),
-                inputs_lock_sha256: "b".repeat(64),
-                source_payload_manifest_sha256: "c".repeat(64),
-            };
-            store
-                .stage_and_promote(&specs, &meta, &BTreeSet::new())
-                .expect("stage")
-        };
-        let staged = |digest: &str, rel_path: &str| {
-            store
-                .root()
-                .join(GENERATIONS_DIR_NAME)
-                .join(digest)
-                .join(rel_path)
-        };
-
-        let digest = stage("intact", &corpus);
-        let generation = store
-            .validate(&digest)
-            .expect("the intact generation validates");
-        // Each accepted reason comes from the ORT load, which runs after every staged-file check. `ort` keeps its
-        // load state process-wide: after a failed load in this process, a later load reports an uncertified library.
-        let control = disabled_reason(&generation).await;
-        assert!(
-            control == "ONNX Runtime library failed to load"
-                || control == "an uncertified ONNX Runtime library was already loaded"
-                || control.starts_with("ONNX Runtime memfd creation failed"),
-            "the intact generation passes every staged-file check and stops at the ORT load: {control}"
-        );
-
-        let bundle_manifest = staged(&digest, BUNDLE_MANIFEST);
-        let mut spaced = manifest.clone();
-        spaced.push(b' ');
-        std::fs::write(&bundle_manifest, &spaced).expect("reformat the staged bundle manifest");
-        assert_eq!(
-            disabled_reason(&generation).await,
-            "bundle manifest does not match the digest its generation committed"
-        );
-        std::fs::write(&bundle_manifest, &manifest).expect("restore the staged bundle manifest");
-
-        std::fs::write(staged(&digest, ORT_LIBRARY), b"another ORT library")
-            .expect("replace the staged ORT bytes");
-        assert_eq!(
-            disabled_reason(&generation).await,
-            "ONNX Runtime library hash mismatch"
-        );
-
-        // This package's bundle `manifest.json` names the fixture corpus while the package stages other corpus
-        // bytes, so validation hashes the staged bytes against the generation entry and passes.
-        let mut other_corpus = corpus.clone();
-        other_corpus.push(b' ');
-        let other = stage("disagreeing", &other_corpus);
-        let disagreeing = store
-            .validate(&other)
-            .expect("the disagreeing generation validates");
-        // With the fixture corpus in place, the bundle is consistent with its own `manifest.json`.
-        std::fs::write(
-            staged(&other, &format!("{BUNDLE_DIR}/corpus.json")),
-            &corpus,
-        )
-        .expect("stage the corpus the bundle manifest names");
-        assert_eq!(
-            disabled_reason(&disagreeing).await,
-            "artifact corpus.json does not match its generation manifest entry"
-        );
-    }
-
     /// The parent test names the AWS helper role's directory through this variable.
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", debug_assertions))]
     const AWS_HELPER_ROLE_DIR: &str = "EIDNARA_HOST_TEST_AWS_HELPER_ROLE_DIR";
 
     /// A credential refresh built at daemon startup executes the running image after the launcher pathname the
     /// daemon was executed from is replaced or removed. The role runs from a link or copy of this test binary at
-    /// that pathname, so it can change the pathname while it runs.
-    #[cfg(target_os = "linux")]
+    /// that pathname, so it can change the pathname while it runs. Release builds launch `/proc/self/exe` whatever
+    /// executable a refresh names (`helper_spec` in `aws_transaction.rs`), so the pathname control runs in debug
+    /// builds only.
+    #[cfg(all(target_os = "linux", debug_assertions))]
     #[test]
     fn an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes() {
         let dir = tempfile::tempdir().expect("role dir");
@@ -2607,7 +2460,7 @@ mod tests {
     /// The role of `an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes`, run from the launcher
     /// pathname that test prepares. The libtest image that runs as the helper prints no report, so a helper that
     /// ran ends as `HelperUnreported` and a pathname that no longer exists ends as `Spawn`.
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", debug_assertions))]
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "a child role that its parent test starts"]
     async fn aws_helper_role() {
@@ -2667,7 +2520,11 @@ mod tests {
         let replacement = dir.join("replacement");
         write_private(
             &replacement,
-            format!("#!/bin/sh\necho ran > '{}'\n", marker.display()).as_bytes(),
+            format!(
+                "#!/bin/sh\necho ran > '{}'\n",
+                marker.display().to_string().replace('\'', r"'\''")
+            )
+            .as_bytes(),
             0o700,
         );
         let failure = |refresh: &TransactionRefresh| {

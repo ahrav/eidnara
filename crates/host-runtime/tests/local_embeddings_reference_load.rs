@@ -399,7 +399,6 @@ async fn production_lane_meets_the_reference_query_and_backfill_budgets() {
     let component = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
         bundle_dir,
         bundle_manifest_sha256: Some(manifest_sha256.clone()),
-        bundle_member_sha256: None,
         ort_library: ort,
         ort_library_sha256: ort_sha256.clone(),
         limits: lane_limits,

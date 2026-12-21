@@ -1534,12 +1534,12 @@ fn running_generation_matches(
 /// Within the generation directory the check reads only `manifest.json` and verifies that its bytes hash to
 /// `digest`. A match decides the recorded source digest alone; the staged files, the warm demand's other checks
 /// and component readiness stay outside it. `digest` must name a generation that a launch validated, such as the
-/// running daemon's generation: that validation hashed every staged file, and after it the daemon checks each
-/// staged file it loads against the file's manifest entry when it opens the file (`serve::run`), and the AWS
-/// credential helper runs the running image.
+/// running daemon's generation: the daemon's own validation at startup hashed every staged file (`serve::run`),
+/// its embedding lane loads its staged files once, in the activation that follows publication, and its AWS
+/// credential helper runs the running image (`serve::aws_refresh`).
 ///
-/// Each launch validates the generation it selects. A launch that selects this generation while a staged file
-/// differs from its entry fails with `native_payload_invalid`. Staging the payload again replaces a damaged tree
+/// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
+/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a damaged tree
 /// only when no profile, pin, retained composition or running daemon protects it
 /// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
 fn generation_staged_from(

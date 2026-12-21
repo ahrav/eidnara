@@ -1,6 +1,5 @@
 //! Bundle loading enforces a strict manifest schema.
 
-use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -177,14 +176,11 @@ pub struct VerifiedBundle {
 
 /// `expected_manifest_sha256` binds the parsed `manifest.json` to the outer trust root.
 /// The outer manifest digest extends trust over every artifact named by `manifest.json`.
-/// `expected_member_sha256` is the outer trust root's sha256 for each file directly in `dir`, keyed by file name.
-/// Each artifact `manifest.json` names must carry the same sha256 there before any artifact is opened.
-/// `None` for either permits callers that have no outer digest.
+/// `None` permits callers that have no outer digest.
 pub fn load_bundle(
     dir: &Path,
     limits: &LocalEmbeddingsLimits,
     expected_manifest_sha256: Option<&str>,
-    expected_member_sha256: Option<&BTreeMap<String, String>>,
 ) -> Result<VerifiedBundle, BundleError> {
     // The bundle root is inspected without following symlinks, like every artifact under it, so a redirected root cannot swap the tree between the manifest read and the artifact opens.
     // Only `NotFound` reports absence; a permission or I/O failure keeps its error so it is not misread as a missing bundle.
@@ -223,14 +219,6 @@ pub fn load_bundle(
         validate_artifact_ref(artifact)?;
         if seen_names.contains(&artifact.name.as_str()) {
             return Err(err("duplicate artifact name in manifest"));
-        }
-        if let Some(members) = expected_member_sha256
-            && members.get(&artifact.name) != Some(&artifact.sha256)
-        {
-            return Err(err(format!(
-                "artifact {} does not match its generation manifest entry",
-                artifact.name
-            )));
         }
         seen_names.push(&artifact.name);
     }

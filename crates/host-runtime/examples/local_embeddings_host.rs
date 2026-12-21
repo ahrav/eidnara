@@ -135,7 +135,6 @@ async fn main() {
     let local_embeddings_config = (bundle_dir != "-").then(|| LocalEmbeddingsConfig {
         bundle_dir: std::path::PathBuf::from(bundle_dir),
         bundle_manifest_sha256: None,
-        bundle_member_sha256: None,
         ort_library: std::path::PathBuf::from(args.next().expect(usage)),
         ort_library_sha256: args.next().expect(usage),
         limits: LocalEmbeddingsLimits::default(),

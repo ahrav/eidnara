@@ -1679,21 +1679,14 @@ async fn retained_generation_restarts_after_source_payload_deletion() {
     janitor.active = false;
 }
 
-/// The sha256 of a file's bytes, read in bounded chunks.
+/// The sha256 of a file's bytes, streamed through `std::io::copy`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn file_sha256(path: &Path) -> String {
     use sha2::Digest as _;
-    use std::io::Read as _;
     let mut file = std::fs::File::open(path).expect("payload file opens");
     let mut hasher = sha2::Sha256::new();
-    let mut chunk = vec![0; 1 << 20];
-    loop {
-        let read = file.read(&mut chunk).expect("payload file reads");
-        if read == 0 {
-            return format!("{:x}", hasher.finalize());
-        }
-        hasher.update(&chunk[..read]);
-    }
+    std::io::copy(&mut file, &mut hasher).expect("payload file reads");
+    format!("{:x}", hasher.finalize())
 }
 
 /// Writes a development payload bound by `payload-manifest.json`: this build's `eidnara-host` as the launcher and
@@ -1747,8 +1740,9 @@ fn write_bound_payload(dir: &Path) -> String {
 fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_changed_file() {
     require_debug_build();
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
-    let payload = root.path().join("payload-source");
+    let root_path = root.path().canonicalize().expect("canonical root");
+    let data = root_path.join("data");
+    let payload = root_path.join("payload-source");
     let source_digest = write_bound_payload(&payload);
     let payload_arg = payload.to_str().expect("payload path");
     let named = ["start", "--payload-manifest-digest", source_digest.as_str()];
@@ -1830,6 +1824,7 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     let stop = run(&data, &["stop"]);
     assert_eq!(stop.code, 0, "stop failed: {} {}", stop.stdout, stop.stderr);
     assert_result(&stop.json(), "stop", true, "stopped", "stopped");
+    let current = store.read_current().expect("current selector");
     let cold = run(&data, &named);
     assert_eq!(
         cold.code, 1,
@@ -1846,6 +1841,11 @@ fn a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_chang
     assert!(
         !publication.exists(),
         "the refused launch publishes no daemon"
+    );
+    assert_eq!(
+        store.read_current().expect("current selector"),
+        current,
+        "the refused launch keeps the current selector"
     );
 }
 

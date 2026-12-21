@@ -579,9 +579,7 @@ impl ValidatedGeneration {
     /// The retained descriptor does not re-prove file contents on later opens; same-UID writers
     /// can modify owner-writable retained files in place after validation. Loaders that resolve
     /// imports by pathname cannot rehash every opened file; callers needing content proof use
-    /// [`Self::open_verified_file`]. The daemon's warm demand reads only a running generation's
-    /// manifest, so each daemon loader that opens a staged file through this path checks the bytes
-    /// it reads against the file's manifest digest.
+    /// [`Self::open_verified_file`].
     ///
     /// `descriptor_root_path` supports directory traversal only on Linux.
     pub fn descriptor_root_path(&self) -> PathBuf {
