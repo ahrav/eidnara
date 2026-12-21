@@ -110,15 +110,18 @@ pub struct Written {
     pub revision: u64,
 }
 
-/// Why a statement may not have been written.
+/// Why a statement may not have been written. `Refused` and `Rejected` speak of the call that answers them: that
+/// call wrote nothing. Where an earlier call of the same statement answered [`SeedError::Unknown`], that call's
+/// commit may still have taken effect, and a later `Refused` or `Rejected` does not settle it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeedError {
     /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
-    /// identity or the daemon connection refused; no commit was sent, so nothing was written.
+    /// identity or the daemon connection refused; this call sent no commit, so it wrote nothing.
     Refused(Refusal),
-    /// No commit was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes: nothing
-    /// was written. The variant also holds a request the host refused before dispatching it (`host.server_busy`,
-    /// `host.unknown_channel`): nothing was written, and a later call can pass. The words name the daemon's answer,
+    /// This call sent no commit, or the daemon answered `invalid` or `conflict`, which it decides before it writes:
+    /// the call wrote nothing. The variant also holds a request the host refused before dispatching it
+    /// (`host.server_busy`, `host.unknown_channel`): the call wrote nothing, and a later call can pass. The words
+    /// name the daemon's answer,
     /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent`. An
     /// `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
     /// served after its next start.
@@ -130,7 +133,7 @@ pub enum SeedError {
 
 impl fmt::Display for SeedError {
     /// The refusal word as the contract spells it, the daemon's words, or the client's code, with what each
-    /// tells the caller.
+    /// tells the caller. "nothing was written" is said of the call the error answers, as the variants say.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => {
