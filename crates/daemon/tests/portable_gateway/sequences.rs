@@ -810,20 +810,34 @@ impl Side<'_> {
     }
 }
 
-/// The sequence as the steps of a case file, its calls without the expectation the case format asks of them.
-pub fn case_json(seed: u64, sequence: &Sequence) -> Value {
-    let steps: Vec<Value> = (sequence.steps.iter())
-        .map(|step| {
-            let mut value = serde_json::to_value(step).expect("a step encodes");
-            if let Some(call) = value
-                .as_object_mut()
-                .and_then(|step| step.values_mut().next())
-            {
-                call.as_object_mut().map(|call| call.remove("expect"));
-            }
-            value
-        })
-        .collect();
+/// A step as a case file holds it, a call without the expectation the case format asks of it.
+fn printed(step: &Step) -> Value {
+    let mut value = serde_json::to_value(step).expect("a step encodes");
+    if let Some(call) = value
+        .as_object_mut()
+        .and_then(|step| step.values_mut().next())
+    {
+        call.as_object_mut().map(|call| call.remove("expect"));
+    }
+    value
+}
+
+/// The sequence as the steps of a case file, as the providers saw it: its calls without the expectation the case
+/// format asks of them, each close of `closed`, which the runner made, behind the step it followed, and no generated
+/// close of a gateway that no call started since its last close, which reached neither provider.
+pub fn case_json(seed: u64, sequence: &Sequence, closed: &[(usize, String)]) -> Value {
+    let (mut steps, mut started) = (Vec::new(), HashSet::new());
+    for (at, step) in sequence.steps.iter().enumerate() {
+        started.extend(starts(step).map(String::as_str));
+        if !matches!(step, Step::Close(close) if !started.remove(close.gateway.as_str())) {
+            steps.push(printed(step));
+        }
+        for (_, gateway) in closed.iter().filter(|(behind, _)| *behind == at) {
+            started.remove(gateway.as_str());
+            let gateway = gateway.clone();
+            steps.push(printed(&Step::Close(CloseCall { gateway })));
+        }
+    }
     let mut case = json!({"name": format!("generated sequence {seed}"), "steps": steps});
     if let Some(rows) = sequence.scan_bound {
         case["scan_bound"] = json!(rows);
@@ -857,9 +871,10 @@ impl fmt::Display for Difference {
             "sequence {} differs at {step}, in {}:",
             self.seed, self.what
         )?;
-        let case = case_json(self.seed, &self.sequence);
+        let case = case_json(self.seed, &self.sequence, &self.closed);
         if let Some(at) = self.step {
-            writeln!(formatter, "  the step: {}", case["steps"][at])?;
+            let step = printed(&self.sequence.steps[at]);
+            writeln!(formatter, "  the step: {step}")?;
         }
         for (identity, answer) in &self.answers {
             writeln!(formatter, "  {identity}: {answer}")?;
@@ -873,14 +888,19 @@ impl fmt::Display for Difference {
         let case = serde_json::to_string_pretty(&case).expect("a case encodes");
         write!(
             formatter,
-            "the sequence as the steps of a case file, each call without its expectation; the loader takes a Find or \
+            "the sequence as the steps of a case file, each call without its expectation and each close of the \
+             runner's behind the step it followed; the loader takes a Find or \
              a Read whose handle_of names a gateway with no binding once that handle_of is removed:\n{case}"
         )
     }
 }
 
-/// Runs the sequence of `seed` on both providers, each on a store it opens for the sequence, and returns the first
-/// provider's answers, one for each step, or the first difference between the two providers' answers.
+/// What two providers answered alike: the first provider's answers, one for each step, and the gateways the runner
+/// closed behind the loss, each with the step it closed behind.
+pub type Agreed = (Vec<Value>, Vec<(usize, String)>);
+
+/// Runs the sequence of `seed` on both providers, each on a store it opens for the sequence, and returns what the
+/// two answered alike, or the first difference between the two providers' answers.
 ///
 /// # Panics
 ///
@@ -890,7 +910,7 @@ pub fn compare(
     seed: u64,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
-) -> Result<Vec<Value>, Box<Difference>> {
+) -> Result<Agreed, Box<Difference>> {
     run(seed, generate(seed), first, second)
 }
 
@@ -899,7 +919,7 @@ pub fn run(
     sequence: Sequence,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
-) -> Result<Vec<Value>, Box<Difference>> {
+) -> Result<Agreed, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
         if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
             panic!(
@@ -983,5 +1003,5 @@ pub fn run(
             return Err(differ(last, what, ends, &closed));
         }
     }
-    Ok(agreed)
+    Ok((agreed, closed))
 }

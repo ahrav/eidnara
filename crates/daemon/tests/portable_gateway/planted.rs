@@ -10,9 +10,9 @@
 use std::collections::{HashMap, HashSet};
 
 use portable_conformance::{
-    Caution, CautionStatement, CorrectStatement, FindCall, HideStatement, KeyRef, Opened, Provider,
-    ProviderError, PutStatement, ReadCall, ScriptedProvider, Sent, Statement, Step, StoreState,
-    Stored, WorkspaceStatement,
+    BindExpect, Case, Caution, CautionStatement, CloseCall, CorrectStatement, FindCall, FindExpect,
+    HideStatement, KeyRef, Opened, Provider, ProviderError, PutStatement, ReadCall, ReadExpect,
+    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, WorkspaceStatement,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
@@ -852,7 +852,7 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
     let mut reached = [false; STATES.len()];
     for seed in 0..SEQUENCES {
         let mut inert = Planted::new(Defect::Inert);
-        let answers = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
+        let (answers, _) = compare(seed, &mut ScriptedProvider::memory_only(), &mut inert)
             .unwrap_or_else(|difference| panic!("{difference}"));
         assert!(
             inert.started.is_empty(),
@@ -948,7 +948,7 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
                 "{defect:?}: {shown}"
             );
         }
-        let case = case_json(seed, &difference.sequence);
+        let case = case_json(seed, &difference.sequence, &difference.closed);
         assert_eq!(
             case.get("scan_bound").and_then(Value::as_u64),
             difference.sequence.scan_bound.map(u64::from),
@@ -1058,6 +1058,107 @@ fn the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound() {
     let memory_only = ScriptedProvider::memory_only;
     let sequence = written(Some(1), steps);
     drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+}
+
+/// A word or a list of an answer as the contract's type, where the answer holds one.
+fn word<T: DeserializeOwned>(value: &Value) -> Option<T> {
+    serde_json::from_value(value.clone()).ok()
+}
+
+/// The step with the first provider's answer as its expectation: a Bind's refusal, a Find's count and reports, a
+/// Read's outcome and the memory that content and `changed` name.
+fn expecting(step: &Step, answer: &Value) -> Step {
+    let mut step = step.clone();
+    match &mut step {
+        Step::Bind(bind) => {
+            if let Some(refusal) = word(&answer["refused"]) {
+                bind.expect = BindExpect::Refused(refusal);
+            }
+        }
+        Step::Find(find) => {
+            find.expect = FindExpect {
+                refused: word(&answer["refused"]),
+                count: answer["results"].as_array().map(Vec::len),
+                sources: word(&answer["sources"]),
+                ..FindExpect::default()
+            };
+        }
+        Step::Read(read) => {
+            let outcome = &answer["outcome"];
+            let memory = match (&read.key, read_outcome(answer)) {
+                (KeyRef::First(memory) | KeyRef::Latest(memory), "content") => Some(memory.clone()),
+                (_, "changed") => word(&outcome["memory"]),
+                _ => None,
+            };
+            read.expect = ReadExpect {
+                refused: word(&answer["refused"]),
+                outcome: word(&outcome["outcome"]),
+                memory,
+                ..ReadExpect::default()
+            };
+        }
+        _ => {}
+    }
+    step
+}
+
+/// The printed case of `steps` as the loader takes it: each call's expectation put back as the first provider's
+/// answer gives it, the whole decoded as a case that holds the steps the providers saw, which leave out a close that
+/// answered `closed already` and hold each close of the runner's behind its step, and that the loader's check takes.
+fn loaded(printed: &Value, steps: &[Step], answers: &[Value], closed: &[(usize, String)]) -> Case {
+    let mut ran = Vec::new();
+    for (at, (step, answer)) in steps.iter().zip(answers).enumerate() {
+        if answer != "closed already" {
+            ran.push(expecting(step, answer));
+        }
+        let ended = closed.iter().filter(|(behind, _)| *behind == at);
+        ran.extend(ended.map(|(_, gateway)| {
+            let gateway = gateway.clone();
+            Step::Close(CloseCall { gateway })
+        }));
+    }
+    let mut case = printed.clone();
+    let slots = case["steps"].as_array_mut().into_iter().flatten();
+    for (slot, step) in slots.zip(&ran) {
+        let whole = serde_json::to_value(step).expect("a step encodes");
+        if let Some((kind, call)) = whole.as_object().and_then(|step| step.iter().next())
+            && let Some(expect) = call.get("expect")
+        {
+            slot[kind]["expect"] = expect.clone();
+        }
+    }
+    let case: Case = serde_json::from_value(case)
+        .unwrap_or_else(|error| panic!("the printed case decodes as no case, {error}: {printed}"));
+    assert_eq!(
+        case.steps, ran,
+        "the printed case holds other steps than the providers saw"
+    );
+    if let Err(reason) = case.check() {
+        panic!("the loader refuses the printed case, {reason}: {printed}");
+    }
+    case
+}
+
+/// Behind the loss a Find's `unavailable` ends its gateway, and the Bind that follows goes to a gateway the runner
+/// closed. The printed case holds that close behind the Find: the loader takes it with the lane's answers as its
+/// expectations, and the suite, which runs it on the scripted provider, meets each of them again. A printed case
+/// without the close binds a bound gateway, and the loader refuses its `daemon_unreachable`.
+#[test]
+fn a_printed_case_holds_the_runner_s_close_and_runs_the_steps_of_its_sequence() {
+    let workspace = json!({"workspace": {"name": "a"}});
+    let lost = json!({"store": "unavailable"});
+    let sequence = written(
+        None,
+        json!([workspace, bind("g1"), lost, find("g1"), bind("g1")]),
+    );
+    let memory_only = ScriptedProvider::memory_only;
+    let (answers, closed) = run(0, sequence.clone(), &mut memory_only(), &mut memory_only())
+        .unwrap_or_else(|difference| panic!("{difference}"));
+    assert_eq!(closed, [(3, "g1".to_owned())]);
+    let printed = case_json(0, &sequence, &closed);
+    let case = loaded(&printed, &sequence.steps, &answers, &closed);
+    let report = portable_conformance::run(&mut memory_only(), &[case], "");
+    assert!(report.passed, "{report:?}");
 }
 
 #[test]
