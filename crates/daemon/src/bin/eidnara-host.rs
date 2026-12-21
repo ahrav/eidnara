@@ -7,8 +7,8 @@
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! read input, or write output.
+//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime
+//! or its log's writer thread, read input, or write output.
 
 #![deny(unsafe_code)]
 
@@ -489,12 +489,8 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
 /// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
-/// `daemon_unreachable`.
+/// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
-    let connection_file = publication_path().unwrap_or_else(|_| {
-        gateway_error("no data directory, so Bind answers daemon_unreachable");
-        PathBuf::new()
-    });
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -503,6 +499,12 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
+    let connection_file = publication_path().unwrap_or_else(|_| {
+        let notice =
+            b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n";
+        let _ = log.write_all(notice);
+        PathBuf::new()
+    });
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
@@ -526,7 +528,8 @@ fn gateway_serve(scan_bound: usize) -> i32 {
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
 /// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
-/// dropped lines is queued as one line ahead of the next line that fits.
+/// dropped lines is queued, where a slot is free, ahead of the next line; a line that then finds the queue full is
+/// dropped and counted in turn.
 struct QueuedLog {
     queue: std::sync::mpsc::SyncSender<Vec<u8>>,
     dropped: u64,

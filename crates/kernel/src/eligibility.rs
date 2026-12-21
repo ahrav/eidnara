@@ -624,3 +624,123 @@ impl KernelStore {
         })
     }
 }
+
+impl ProjectScope {
+    /// [`Self::names_project`] of the scope `scope_id` as `envelope` holds it. An `exact` project term is judged first, by the one column it uses: a stored value that reads as text, is not empty and is not this project's answers `false` with nothing else of the scope read. A value the redactor rewrote is such a value, since a redacted term matches no project for certain. No load of such a scope names the project, because a scope names one only where each of its terms matches, so the answer stands also where the rest of the scope would not load. Any other scope is loaded whole, with that load's errors.
+    pub fn names_stored(
+        &self,
+        envelope: &crate::Envelope<'_>,
+        scope_id: &str,
+    ) -> Result<bool, KernelError> {
+        self.names_stored_in(envelope.tx, scope_id)
+    }
+
+    /// [`Self::names_stored`] inside `tx`.
+    fn names_stored_in(&self, tx: &Transaction<'_>, scope_id: &str) -> Result<bool, KernelError> {
+        let digest = self.context.value(Dimension::Project);
+        let another = |value: String| !value.is_empty() && digest.is_some_and(|own| own != value);
+        let mut exact = tx
+            .prepare_cached(
+                "SELECT exact_value FROM scope_term WHERE scope_id=?1 AND dimension=?2 AND operator='exact'",
+            )
+            .map_err(crate::map_sqlite)?;
+        let mut values = exact
+            .query([scope_id, Dimension::Project.as_str()])
+            .map_err(crate::map_sqlite)?;
+        while let Some(row) = values.next().map_err(crate::map_sqlite)? {
+            if row.get::<_, String>(0).is_ok_and(another) {
+                return Ok(false);
+            }
+        }
+        Ok(self.names_project(load_scope_terms(tx, scope_id)?.as_deref()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::{Connection, ToSql};
+
+    use super::ProjectScope;
+    use crate::KernelError;
+
+    /// [`ProjectScope::names_stored`] over stored scopes of one `exact` project term each. The kernel's tables
+    /// are `STRICT` and refuse a blob where text belongs, which one changed bit of a stored row leaves all the
+    /// same, so `scope_term` here is a plain table of the same columns, and `scopes` holds the one column the
+    /// load reads.
+    #[test]
+    fn an_exact_project_term_is_judged_by_its_stored_text_value_alone() {
+        let (own, other) = ("a".repeat(64), "b".repeat(64));
+        let redacted = crate::envelope::OPERATOR_REDACTION_PLACEHOLDER;
+        // The caller's digest with the high bit of its first byte set: no UTF-8.
+        let mut damaged = own.clone().into_bytes();
+        damaged[0] |= 0x80;
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE scopes(scope_id);
+             CREATE TABLE scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values,
+                 range_start,range_end,version_range,git_oid,git_start_oid,git_end_oid,payload);",
+        )
+        .unwrap();
+        // The scope, its project value, how the value is stored, and the row's `set_values`, which an `exact`
+        // term does not use: an empty blob there is no JSON, so the row does not load.
+        let scopes: [(&str, &dyn ToSql, &str, &str); 10] = [
+            ("own", &own, "?2", "NULL"),
+            ("own-unused", &own, "?2", "x''"),
+            ("own-as-blob", &own, "CAST(?2 AS BLOB)", "NULL"),
+            ("own-not-utf8", &damaged, "CAST(?2 AS TEXT)", "NULL"),
+            ("other", &other, "?2", "NULL"),
+            ("other-unused", &other, "?2", "x''"),
+            ("other-as-blob", &other, "CAST(?2 AS BLOB)", "NULL"),
+            ("redacted", &redacted, "?2", "NULL"),
+            ("redacted-unused", &redacted, "?2", "x''"),
+            ("empty-unused", &"", "?2", "x''"),
+        ];
+        for (scope, value, stored, unused) in scopes {
+            db.execute("INSERT INTO scopes VALUES(?1)", [scope])
+                .unwrap();
+            let insert = format!(
+                "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value,set_values)
+                 VALUES(?1,0,'project','exact',{stored},{unused})"
+            );
+            db.execute(&insert, [&scope as &dyn ToSql, value]).unwrap();
+        }
+        let stored_as: String = db
+            .query_row(
+                "SELECT typeof(exact_value) FROM scope_term WHERE scope_id='own-not-utf8'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored_as, "text");
+        let project = ProjectScope::new(&own).unwrap();
+        let tx = db.transaction().unwrap();
+        let names = |scope| project.names_stored_in(&tx, scope);
+        assert!(matches!(names("own"), Ok(true)));
+        // A value that reads and is not the caller's settles its scope with the unused column unread. A value
+        // the redactor rewrote is one, whether its scope loads or not: no load of such a scope names the
+        // project.
+        for scope in ["other", "other-unused", "redacted", "redacted-unused"] {
+            let named = names(scope);
+            assert!(matches!(named, Ok(false)), "{scope}: {named:?}");
+        }
+        // The caller's own value and an empty one settle nothing, and the scope is loaded whole.
+        for scope in ["own-unused", "empty-unused"] {
+            let loaded = names(scope);
+            assert!(
+                matches!(loaded, Err(KernelError::CorruptCanonicalRow)),
+                "{scope}: {loaded:?}"
+            );
+        }
+        // A value that does not read as text settles nothing either. The caller's digest stored as a blob of
+        // the same bytes, or as text that is no UTF-8, fails the typed read as it does today, where a
+        // comparison of the stored bytes with the digest would answer `false` and hide the project's own rows.
+        // Another project's digest stored as a blob fails the same read: the rule judges text alone.
+        for scope in ["own-as-blob", "own-not-utf8", "other-as-blob"] {
+            let loaded = names(scope);
+            assert!(
+                matches!(loaded, Err(KernelError::Io)),
+                "{scope}: {loaded:?}"
+            );
+        }
+    }
+}

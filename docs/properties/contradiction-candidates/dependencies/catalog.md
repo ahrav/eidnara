@@ -261,7 +261,7 @@ Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain
 Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:7368-7384`. Status unaudited.
+in-module `admission.rs:8240-8256`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -321,7 +321,7 @@ request with `object_ids` through `read_visible_page` (`read.rs:448`) and a
 request with none through `newest_page` (`read.rs:289`); `read_visible`
 (`read.rs:383`) and `read_visible_within` (`read.rs:435`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15249`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
 `crates/daemon/tests/kernel_routes.rs:1958`, `:7225`, and `:7414` construct
@@ -330,7 +330,7 @@ over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1149` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:39341` puts over-budget payloads through
+`crates/daemon/src/lib.rs:39342` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
 `kernel.read`, and the daemon `ScopeFilter` (`read.rs:329`, `:482-484`),
@@ -895,7 +895,7 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:441-481`.
+Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:451-491`.
 Existing check: the wire tests above; the literal-set test at
 `wire.rs:448-463+`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
@@ -913,7 +913,7 @@ joined the family after `3a3b916b7`: it reads the Kernel alone and has no
 `disabled` terminal (`host-wire-protocol.md:855`); this record does not
 cover it.
 Open questions:
-- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:487`, `:493-496`) but the doc at
+- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:497`, `:503-506`) but the doc at
   `host-wire-protocol.md:829` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
