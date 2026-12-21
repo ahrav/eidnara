@@ -8657,6 +8657,179 @@ async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The whole reply for one id that the caller's project does not hold: Section 7.12's `absent` entry.
+const ABSENT_REPLY: &str = r#"{"chains":[{"state":"absent"}],"state":{"kind":"available"}}"#;
+
+/// Turns the unused `set_values` of the one row a route writes for the scope `scope_id`, its `exact` project
+/// term, from NULL into a blob of no bytes, so that the scope's terms no longer load: the state that one
+/// changed byte of the store's file leaves and that the store's open check passes.
+fn empty_the_unused_set_of_the_project_term(daemon: &Daemon, scope_id: &str) {
+    let changed = core_connection(daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='project'",
+            [scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        daemon.store().scope_terms(scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Another project's id answers as an id never written also where that project's stored scope does not load:
+/// on `kernel.chain` byte for byte, alone and with the caller's own id resolved behind it, and on a commit
+/// that retires it, replaces it, holds a token on it or records an observation that implements it (IS2). Two
+/// stored states leave the scope unable to load with its `exact` project value as stored: a further `branch`
+/// term whose stored set is no JSON, which no route writes, and the emptied unused set of the project term.
+/// The value names the other project, and nothing else of the scope is read: a route that loads every term
+/// first answers `unavailable` for the foreign id alone, and so tells it from the id never written. The
+/// project the scope belongs to still fails on it, on both routes, so a route that answers `absent` for every
+/// scope that does not load fails here too.
+#[tokio::test]
+async fn a_foreign_id_answers_as_an_unwritten_id_under_a_scope_that_does_not_load() {
+    let damages: [fn(&Daemon, &str); 2] = [
+        add_undecodable_branch_term,
+        empty_the_unused_set_of_the_project_term,
+    ];
+    for (case, damage) in damages.into_iter().enumerate() {
+        let daemon = Daemon::start().await;
+        let store = daemon.store();
+        seed_domain(&store);
+        let created = daemon
+            .commit("create", vec![insert_decision(1)], vec![])
+            .await;
+        assert_state(&created, "available", None);
+        let (route_b, project_b) = daemon.bind_project("project-b").await;
+        let create = vec![insert_decision(5)];
+        let created = commit_b(&daemon, route_b, &project_b, "create-b", create).await;
+        assert_state(&created, "available", None);
+        let scope_b = daemon.scope_id_on(route_b, &project_b).await;
+        damage(&daemon, &scope_b);
+
+        let own = candidate(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+        );
+        let not_found = json!({"state": {"kind": "invalid", "reason": "not_found"}});
+        let mut behind = Vec::new();
+        for id in ["decision-object-5", "never-written"] {
+            let reply = daemon.chain_bytes(&[id]).await;
+            assert_eq!(String::from_utf8(reply).unwrap(), ABSENT_REPLY, "{id}");
+            let reply = daemon.chain_bytes(&[id, "decision-object-1"]).await;
+            let decoded: Value = serde_json::from_slice(&reply).unwrap();
+            assert_state(&decoded, "available", None);
+            assert_eq!(decoded["chains"], json!([absent(), own]), "{id}");
+            behind.push(reply);
+            let tip = daemon.tip();
+            let commits = [
+                (json!({"op": "retire_decision", "object_id": id}), vec![]),
+                (
+                    json!({"op": "supersede_decision", "replaced_object_id": id, "spec": decision_spec(2)}),
+                    vec![],
+                ),
+                (insert_decision(3), vec![token(id, tip)]),
+                (observation_implementing(4, id), vec![]),
+            ];
+            for (index, (operation, tokens)) in commits.into_iter().enumerate() {
+                let key = format!("names-{id}-{index}-{case}");
+                let refused = daemon.commit(&key, vec![operation], tokens).await;
+                assert_eq!(refused, not_found, "{id}, commit {index}");
+            }
+            assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+        }
+        assert_eq!(behind[0], behind[1], "with the caller's own id behind it");
+        assert!(is_live(&store, "decision-object-5"));
+
+        let request = chain_request(&project_b, "session-b", &["decision-object-5"]);
+        let own_lookup = daemon.call(route_b, request).await;
+        assert_state(&own_lookup, "unavailable", Some("store_unsupported"));
+        assert!(own_lookup.get("chains").is_none(), "{own_lookup}");
+        let retire = vec![json!({"op": "retire_decision", "object_id": "decision-object-5"})];
+        let own_commit = commit_b(&daemon, route_b, &project_b, "retire-own", retire).await;
+        assert_state(&own_commit, "unavailable", Some("store_unsupported"));
+        daemon.handler.shutdown().await.unwrap();
+    }
+}
+
+/// A scope that names the project by a set, with no `exact` term, is loaded whole and names it: its row
+/// resolves on `kernel.chain` and is retired through the commit route. A scope test that takes a scope
+/// without the caller's `exact` value for another project's fails here.
+#[tokio::test]
+async fn a_row_under_a_project_set_that_holds_the_caller_resolves_and_is_retired() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    store
+        .commit(intent("set-scope"), |envelope| {
+            let mut scope = project_scope_spec("scope-set", "unused");
+            scope.terms[0] = ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec![
+                    sha256_hex(b"another-project"),
+                    sha256_hex(root.to_string_lossy().as_bytes()),
+                ]),
+                ..ScopeTermSpec::default()
+            };
+            envelope.insert_scope(scope)?;
+            envelope.insert_decision(store_decision(2, "scope-set", "set-lineage"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let id = "store-decision-object-2";
+    assert_eq!(
+        daemon.chain(&[id]).await["chains"],
+        json!([resolved(id, id, id, 1, true)])
+    );
+    let retired = daemon
+        .commit(
+            "retire-under-a-set",
+            vec![json!({"op": "retire_decision", "object_id": id})],
+            vec![],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    assert!(!is_live(&store, id));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A row under a scope whose `exact` project value the redactor rewrote belongs to no route's project. Its
+/// id answers on `kernel.chain` as an id never written, byte for byte, while its scope loads and once the
+/// scope does not: a scope test that loads such a scope whole answers `unavailable` for the row alone.
+#[tokio::test]
+async fn a_row_under_a_redacted_project_value_answers_as_an_unwritten_id() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    store
+        .commit(intent("redacted-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec("scope-redacted", SECRET))?;
+            envelope.insert_decision(store_decision(3, "scope-redacted", "redacted-lineage"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let stored = store.scope_terms("scope-redacted").unwrap();
+    assert!(!stored[0].exact_value.as_deref().unwrap().contains(SECRET));
+    for loads in [true, false] {
+        if !loads {
+            empty_the_unused_set_of_the_project_term(&daemon, "scope-redacted");
+        }
+        for id in ["store-decision-object-3", "never-written"] {
+            let reply = daemon.chain_bytes(&[id]).await;
+            assert_eq!(
+                String::from_utf8(reply).unwrap(),
+                ABSENT_REPLY,
+                "{id}, loads: {loads}"
+            );
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// Object `chain-<label>-<index>` of a store-written lineage, at revision `index + 1`.
 fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
     let mut spec = store_decision(index, scope_id, &format!("chain-{label}-lineage"));

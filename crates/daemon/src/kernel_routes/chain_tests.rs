@@ -393,6 +393,69 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
     );
 }
 
+/// Another project's scope that does not load changes no entry and no charge of rows. `x`, `x0` and `never`,
+/// named ahead of `c0`, fail their scope test and read no row, and `z0` of project `a` reads one, the load
+/// of `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
+/// with six it has one too few. The other project's scope is the one a route writes, damaged by a further
+/// term whose stored set is no JSON, or in the unused `set_values` of its `exact` project term.
+/// With `z0` asked first, its step onto `z1` is the lookup's first test of the other project's scope.
+#[test]
+fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
+    let damages = [
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+         VALUES(?1,7,'branch','set',CAST('not json' AS BLOB))",
+        "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='project'",
+    ];
+    for damage in damages {
+        let fixture = Fixture::new();
+        let (a, b) = (&fixture.scope_a, &fixture.scope_b);
+        fixture.insert("c0", 1, a);
+        fixture.correct("c0", "c1", 2, a);
+        fixture.correct("c1", "c2", 3, a);
+        fixture.insert("x0", 1, b);
+        fixture.correct("x0", "x", 2, b);
+        fixture.insert("z0", 1, a);
+        fixture.correct("z0", "z1", 2, b);
+        let file = fixture.dir.path().join("kernel").join("kernel.sqlite");
+        let changed = rusqlite::Connection::open(file)
+            .unwrap()
+            .execute(damage, [b])
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(matches!(
+            fixture.store.scope_terms(b),
+            Err(KernelError::CorruptCanonicalRow)
+        ));
+        let ids = ["x", "never", "x0", "z0", "c0"];
+        let behind_four_absent = |last| {
+            let mut entries = vec![ChainEntry::Absent; 4];
+            entries.push(last);
+            entries
+        };
+        assert_eq!(
+            fixture.lookup(&ids, 4, 7),
+            behind_four_absent(resolved("c0", "c2", "c0", 3)),
+            "{damage}"
+        );
+        assert_eq!(
+            fixture.lookup(&ids, 4, 6),
+            behind_four_absent(ChainEntry::Unresolved),
+            "{damage}"
+        );
+        let from_z0 = |rows| fixture.lookup(&["z0", "c0"], 4, rows);
+        assert_eq!(
+            from_z0(7),
+            [ChainEntry::Absent, resolved("c0", "c2", "c0", 3)],
+            "{damage}"
+        );
+        assert_eq!(
+            from_z0(6),
+            [ChainEntry::Absent, ChainEntry::Unresolved],
+            "{damage}"
+        );
+    }
+}
+
 /// Where two walks of one id would each stop, the first of them decides the
 /// entry, in the order forward, the named id's own backward walk, the head's
 /// backward walk. `n3` stands three links above `n0` and is corrected into

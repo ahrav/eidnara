@@ -850,7 +850,8 @@ pub(crate) fn names_bound_project(
     filter: &mut ScopeFilter,
     scope_id: Option<&str>,
 ) -> Result<bool, KernelError> {
-    filter.matches(scope_id, &mut |scope_id| envelope.scope_terms(scope_id))
+    // An `exact` project term's value alone settles another project's scope; the rest stays unread.
+    filter.matches_in(envelope, scope_id)
 }
 
 /// The admission request `event` makes against a live decision of the bound
