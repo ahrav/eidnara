@@ -23,6 +23,7 @@ mod case;
 mod provider;
 mod scripted;
 mod suite;
+mod through_client;
 
 use std::path::{Path, PathBuf};
 
@@ -40,6 +41,7 @@ pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
+pub use through_client::{CaseClient, Routed, Routes, ThroughClient, comparison};
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].

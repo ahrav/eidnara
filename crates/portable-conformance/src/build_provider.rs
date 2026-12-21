@@ -21,25 +21,28 @@
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, BufReader, Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
-    FindBody, FindRequest, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Request, SourceReport, decode_answer,
+    Answer, BindAnswer, BindBody, BindReply, BindRequest, CLIENT_GRACE_MS, Client, Coverage,
+    DEADLINE_MS, FindAnswer, FindBody, FindRequest, Gap, MAX_LINE_BYTES, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Reply, Request, SourceReport, decode_answer, decode_request,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
+use crate::through_client::{Echoes, Route, Routes, restore};
 
 const DATA_ROOT_VARIABLE: &str = "XDG_DATA_HOME";
 const MANAGED_DIR: &str = "eidnara";
@@ -86,6 +89,12 @@ pub struct BuildProvider {
     puts: u64,
     stated: HashSet<String>,
     store: Store,
+    /// Prototype of an outside seat: whether each gateway's pipes are held by the contract crate's client, which
+    /// then writes every request a client can send; the steps by route; and the lines the client wrote for the
+    /// last such request.
+    clients: bool,
+    routes: Routes,
+    wrote: u64,
 }
 
 #[derive(Default)]
@@ -278,7 +287,51 @@ impl BuildProvider {
             puts: 0,
             stated: HashSet::new(),
             store: Store::default(),
+            clients: false,
+            routes: Routes::default(),
+            wrote: 0,
         })
+    }
+
+    /// Prototype of an outside seat: the same provider with the contract crate's client on each gateway's own
+    /// pipes. A Bind, a Find and a Read that a rule-keeping client can send is written by that client, straight
+    /// into the gateway's input, and its answer is what the client delivered from the gateway's output; every
+    /// other step is written as its raw line. `ThroughClient` states the three routes.
+    #[must_use]
+    pub fn with_clients(mut self) -> Self {
+        self.clients = true;
+        self
+    }
+
+    /// The steps so far by route, in a run [`BuildProvider::with_clients`] set up.
+    pub fn routes(&self) -> &Routes {
+        &self.routes
+    }
+
+    /// In a run with clients, records the step's route and returns it with the request where a client takes the
+    /// step.
+    fn routed(
+        &mut self,
+        operation: &'static str,
+        line: &[u8],
+        extra: &Map<String, Value>,
+        request: Request,
+        candidates: bool,
+    ) -> Option<(Route, Request)> {
+        if !self.clients {
+            return None;
+        }
+        let id = request.request_id().to_owned();
+        let route = (self.routes).routed(self.cases, operation, line, extra, &id, candidates);
+        (route != Route::Raw).then_some((route, request))
+    }
+
+    /// Counts a step a client took by the lines it wrote for the step's last exchange; `own` says that the client
+    /// answered it with its own `unavailable`.
+    fn counted(&mut self, typed: Option<&(Route, Request)>, own: bool) {
+        if let Some((route, _)) = typed {
+            self.routes.count(*route, self.wrote, own);
+        }
     }
 
     /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
@@ -480,6 +533,7 @@ impl BuildProvider {
         restart_ended: bool,
         line: &[u8],
         wait: Duration,
+        typed: Option<&(Route, Request)>,
     ) -> Result<Option<Vec<u8>>, ProviderError> {
         let deadline = Instant::now() + wait;
         let restart = match self.store.gateways.get_mut(name) {
@@ -498,11 +552,12 @@ impl BuildProvider {
             if let Some(rows) = self.store.scan_bound {
                 args.extend(["--scan-bound".to_owned(), rows.to_string()]);
             }
-            let gateway = Gateway::start(&mut self.command(&args))?;
+            let gateway = Gateway::start(&mut self.command(&args), self.clients)?;
             self.store.gateways.insert(name.to_owned(), gateway);
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
-        let answer = gateway.exchange(line, wait)?;
+        let (answer, wrote) = gateway.exchange(line, wait, typed)?;
+        self.wrote = wrote;
         if answer.is_none() && !gateway.may_end {
             return Err(error("the gateway's output ended before it answered"));
         }
@@ -652,11 +707,14 @@ impl Provider for BuildProvider {
             portable_contract::decode_request(&line),
             Ok(Request::Bind(_))
         );
+        let typed = Request::Bind(request.request.clone());
+        let typed = self.routed("bind", &line, &request.extra, typed, false);
         let deadline = Instant::now() + RESEND_WINDOW;
         loop {
             // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
             // one, and `call` fails a new gateway whose output ends before it answers.
-            let Some(answered) = self.call(gateway, true, &line, READY_WAIT)? else {
+            let Some(answered) = self.call(gateway, true, &line, READY_WAIT, typed.as_ref())?
+            else {
                 continue;
             };
             let answer: BindAnswer = decoded(&answered)?;
@@ -671,6 +729,7 @@ impl Provider for BuildProvider {
                 && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
             // A refusal on a gateway whose Bind was accepted is that gateway's answer: never resent or closed.
             if held || !(refused && self.ready && Instant::now() < deadline) {
+                self.counted(typed.as_ref(), false);
                 return Ok(answer);
             }
             self.close(gateway)?;
@@ -684,7 +743,13 @@ impl Provider for BuildProvider {
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
-        if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
+        let line = request.line();
+        let typed = Request::Find(request.request.clone());
+        let candidates = request.request.candidates.is_some();
+        let typed = self.routed("find", &line, &request.extra, typed, candidates);
+        let answered = self.call(gateway, false, &line, wait, typed.as_ref())?;
+        self.counted(typed.as_ref(), answered.is_none());
+        if let Some(answered) = answered {
             let answer: FindAnswer = decoded(&answered)?;
             // A gateway finds its daemon lost only while the provider holds the daemon down.
             let lost = !self.ready
@@ -698,6 +763,7 @@ impl Provider for BuildProvider {
                 .may_end = lost;
             return Ok(answer);
         }
+        self.routes.unavailable += u64::from(typed.is_some());
         let unavailable = |source: &String| SourceReport {
             source: source.clone(),
             coverage: Coverage::Unavailable,
@@ -718,7 +784,12 @@ impl Provider for BuildProvider {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
-        if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
+        let line = request.line();
+        let typed = Request::Read(request.request.clone());
+        let typed = self.routed("read", &line, &request.extra, typed, false);
+        let answered = self.call(gateway, false, &line, wait, typed.as_ref())?;
+        self.counted(typed.as_ref(), answered.is_none());
+        if let Some(answered) = answered {
             let answer: ReadAnswer = decoded(&answered)?;
             let lost =
                 !self.ready && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
@@ -729,6 +800,7 @@ impl Provider for BuildProvider {
                 .may_end = lost;
             return Ok(answer);
         }
+        self.routes.unavailable += u64::from(typed.is_some());
         Ok(ReadAnswer {
             request_id: Some(request.request.request_id.clone()),
             body: ReadBody::Answered(ReadOutcome::Unavailable),
@@ -763,26 +835,120 @@ struct Gateway {
     /// Bind was accepted.
     may_end: bool,
     bound: bool,
+    /// In a run with clients, the contract crate's client on this gateway's own pipes.
+    typed: Option<Typed>,
+}
+
+/// The contract crate's client on a gateway's pipes, beside the provider's raw lines.
+struct Typed {
+    client: Client,
+    written: Arc<Passed>,
+    /// Set ahead of a raw line: the reader then hands the next answer line to the provider, not to the client.
+    raw: Arc<AtomicBool>,
+}
+
+/// What the client's writer has written into the gateway's input.
+#[derive(Default)]
+struct Passed {
+    lines: AtomicU64,
+    /// The request id of the last line written that decodes as a request.
+    last_id: Mutex<Option<String>>,
+}
+
+/// The client's writer: the gateway's input, with a record of each line that passes.
+struct Recording {
+    to: std::fs::File,
+    line: Vec<u8>,
+    written: Arc<Passed>,
+}
+
+impl Write for Recording {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let passed = self.to.write(bytes)?;
+        self.line.extend_from_slice(&bytes[..passed]);
+        while let Some(end) = self.line.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.line.drain(..=end).collect();
+            self.written.lines.fetch_add(1, Ordering::SeqCst);
+            if let Ok(request) = decode_request(&line) {
+                let mut last =
+                    (self.written.last_id.lock()).unwrap_or_else(PoisonError::into_inner);
+                *last = Some(request.request_id().to_owned());
+            }
+        }
+        Ok(passed)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.to.flush()
+    }
+}
+
+/// How a request through the client ended with no answer.
+enum Unanswered {
+    /// The gateway's output had ended, or ended while the request was pending.
+    Ended,
+    /// No answer came within the client's wait.
+    Late,
+    Unoffered,
+}
+
+/// The line of an answer the client delivered, under the case's request id where the client paired it.
+fn relayed<A: Echoes + Serialize>(
+    mut answer: A,
+    route: Route,
+    written_id: Option<&str>,
+    id: &str,
+) -> Result<Vec<u8>, Unanswered> {
+    restore(&mut answer, route, written_id, id);
+    let mut line = serde_json::to_vec(&answer).map_err(|_| Unanswered::Late)?;
+    line.push(b'\n');
+    Ok(line)
 }
 
 impl Gateway {
-    fn start(command: &mut Command) -> Result<Self, ProviderError> {
+    fn start(command: &mut Command, clients: bool) -> Result<Self, ProviderError> {
         let child = (command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null()))
         .spawn();
         let mut child = child.map_err(|cause| failed("a gateway", cause))?;
-        let mut input = child.stdin.take().expect("standard input is piped");
+        let input = child.stdin.take().expect("standard input is piped");
+        let mut input = std::fs::File::from(OwnedFd::from(input));
         let output = child.stdout.take().expect("standard output is piped");
         let (lines, queue) = mpsc::sync_channel::<Vec<u8>>(1);
         let (sender, answers) = mpsc::sync_channel(1);
+        // The client writes into the gateway's own input and reads the gateway's own answer lines, which the
+        // reader thread below passes on byte for byte.
+        let piped = |cause: std::io::Error| failed("a client's pipes", cause);
+        let (mut to_client, typed) = if clients {
+            let (from_gateway, to_client) = std::io::pipe().map_err(piped)?;
+            let (written, raw) = (
+                Arc::new(Passed::default()),
+                Arc::new(AtomicBool::new(false)),
+            );
+            let writer = Recording {
+                to: input.try_clone().map_err(piped)?,
+                line: Vec::new(),
+                written: Arc::clone(&written),
+            };
+            let client = Client::new(BufReader::new(from_gateway), writer).map_err(piped)?;
+            let typed = Typed {
+                client,
+                written,
+                raw: Arc::clone(&raw),
+            };
+            (Some((to_client, raw)), Some(typed))
+        } else {
+            (None, None)
+        };
         let gateway = Self {
             child,
             lines: Some(lines),
             answers,
             may_end: false,
             bound: false,
+            typed,
         };
         spawn(move || {
             for line in queue {
@@ -801,7 +967,19 @@ impl Gateway {
                 let over =
                     matches!(read, Ok(read) if read as u64 == bound) && !line.ends_with(b"\n");
                 let ended = matches!(read, Ok(0) | Err(_));
-                if ended || sender.send((!over).then_some(line)).is_err() || over {
+                if ended {
+                    return;
+                }
+                // A line no raw request waits for is the client's, which keeps its own rules on it.
+                if let Some((to_client, raw)) = &mut to_client
+                    && !raw.swap(false, Ordering::SeqCst)
+                {
+                    if to_client.write_all(&line).is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                if sender.send((!over).then_some(line)).is_err() || over {
                     return;
                 }
             }
@@ -809,12 +987,79 @@ impl Gateway {
         Ok(gateway)
     }
 
-    /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended first.
-    /// A line queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway.
-    fn exchange(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
-        let Some(lines) = &self.lines else {
-            return Ok(None);
+    /// Sends `request` through the client and returns the line of the answer it delivered, or how it ended with
+    /// none, and the lines the client wrote for it.
+    fn through(
+        typed: &mut Typed,
+        route: Route,
+        request: &Request,
+        wait: Duration,
+    ) -> (Result<Vec<u8>, Unanswered>, u64) {
+        let before = typed.written.lines.load(Ordering::SeqCst);
+        let id = request.request_id();
+        let last = |typed: &Typed| {
+            (typed.written.last_id.lock())
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
         };
+        let outcome = match request.clone() {
+            Request::Bind(bind) => match typed.client.bind(bind, wait) {
+                BindReply::Answer(answer) => relayed(answer, route, last(typed).as_deref(), id),
+                BindReply::Unavailable => Err(Unanswered::Ended),
+                BindReply::NoAnswer => Err(Unanswered::Late),
+                BindReply::UnofferedVersion => Err(Unanswered::Unoffered),
+            },
+            Request::Find(find) => match typed.client.find(find) {
+                Reply::Answer(answer) => relayed(answer, route, last(typed).as_deref(), id),
+                Reply::Unavailable if typed.client.take_end() => Err(Unanswered::Ended),
+                Reply::Unavailable => Err(Unanswered::Late),
+            },
+            Request::Read(read) => match typed.client.read(read) {
+                Reply::Answer(answer) => relayed(answer, route, last(typed).as_deref(), id),
+                Reply::Unavailable if typed.client.take_end() => Err(Unanswered::Ended),
+                Reply::Unavailable => Err(Unanswered::Late),
+            },
+        };
+        let wrote = typed.written.lines.load(Ordering::SeqCst) - before;
+        (outcome, wrote)
+    }
+
+    /// Hands `line` to the writer and waits at most `wait` for the answer line: `None` where the output ended first.
+    /// A line queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway. With
+    /// `typed`, the gateway's client sends the request in the line's place, and the second value counts the lines
+    /// it wrote.
+    fn exchange(
+        &mut self,
+        line: &[u8],
+        wait: Duration,
+        typed: Option<&(Route, Request)>,
+    ) -> Result<(Option<Vec<u8>>, u64), ProviderError> {
+        // A request a client can send goes to the client also behind the gateway's end, where the client answers it.
+        if let (Some(held), Some((route, request))) = (self.typed.as_mut(), typed) {
+            let (outcome, wrote) = Self::through(held, *route, request, wait);
+            let failure = match outcome {
+                Ok(answer) => return Ok((Some(answer), wrote)),
+                Err(Unanswered::Ended) => None,
+                // A Bind with no answer ends the client's gateway; one whose process has exited ended first.
+                Err(Unanswered::Late) if matches!(self.child.try_wait(), Ok(Some(_))) => None,
+                Err(Unanswered::Late) => Some("no answer within the client's wait"),
+                Err(Unanswered::Unoffered) => {
+                    Some("the client's own outcome: an unoffered version")
+                }
+            };
+            self.lines = None;
+            let Some(failure) = failure else {
+                return Ok((None, wrote));
+            };
+            let _ = self.child.kill();
+            return Err(error(failure));
+        }
+        let Some(lines) = &self.lines else {
+            return Ok((None, 0));
+        };
+        if let Some(held) = &self.typed {
+            held.raw.store(true, Ordering::SeqCst);
+        }
         // Only a gateway that answered each line before gets another, so a full slot is a writer still blocked.
         let failure = if self.answers.try_recv().is_ok() {
             "the gateway wrote a line no request asked for".to_owned()
@@ -822,11 +1067,11 @@ impl Gateway {
             "the gateway does not read its input".to_owned()
         } else {
             match self.answers.recv_timeout(wait) {
-                Ok(Some(answer)) => return Ok(Some(answer)),
+                Ok(Some(answer)) => return Ok((Some(answer), 0)),
                 Ok(None) => "the gateway's answer line passes MAX_LINE_BYTES".to_owned(),
                 Err(RecvTimeoutError::Disconnected) => {
                     self.lines = None;
-                    return Ok(None);
+                    return Ok((None, 0));
                 }
                 Err(RecvTimeoutError::Timeout) => {
                     format!("no answer within {} ms", wait.as_millis())
@@ -853,6 +1098,8 @@ impl Gateway {
     /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `may_end` is set, and
     /// then the end of its output within [`CLOSE_WAIT`] with no line behind the last answer.
     fn close(mut self) -> Result<(), ProviderError> {
+        // The client's writer holds the gateway's input open beside the raw writer's.
+        self.typed = None;
         self.lines = None;
         let surplus = || error("the gateway wrote a line no request asked for");
         // A line queued already was written with no request pending; the gateway's drop ends it.
