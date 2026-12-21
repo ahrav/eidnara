@@ -1259,7 +1259,21 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
         decoded::<FindAnswer>(&with_gap),
         decoded::<FindAnswer>(denied)
     );
+    let with_freshness = denied.replace(r#""denied""#, r#""denied","freshness":null"#);
+    assert_eq!(
+        decoded::<FindAnswer>(&with_freshness),
+        decoded::<FindAnswer>(denied)
+    );
     let missing = r#"{"request_id":"r-1","outcome":"missing"}"#;
+    // A key and a text of the content that are no strings are weighed only where the outcome carries them.
+    for extra in [r#""key":null"#, r#""content":{"summary":null}"#] {
+        let with_extra = missing.replace(r#""missing""#, &format!(r#""missing",{extra}"#));
+        assert_eq!(
+            decoded::<ReadAnswer>(&with_extra),
+            decoded::<ReadAnswer>(missing),
+            "{with_extra}"
+        );
+    }
     let with_scope = missing.replace(r#""missing""#, r#""missing","provenance":{"scope":null}"#);
     assert_eq!(
         decoded::<ReadAnswer>(&with_scope),
