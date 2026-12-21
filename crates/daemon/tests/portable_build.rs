@@ -769,10 +769,10 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`,
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `shut`, status 1 past
 /// 1.5 s with its input closed at once), or stays, with a second answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), writes a second line with its Bind answer (`surplus`), or writes one at the end
-/// of its input (`late`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a
-/// grandchild that holds its standard output (`held`), print a terminal word with no terminal record (`bare`), or
-/// answer `store_starting`
+/// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
+/// (`stray`), writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`).
+/// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
+/// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
 /// as often as `STARTING` lists a word (`starting`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
@@ -824,6 +824,7 @@ case "$1" in
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
+        stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
       esac
@@ -1461,6 +1462,26 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         .find("g", &find_by("", 1000))
         .expect("the gateway answers");
     let next = provider.find("g", &find_by("", 1000));
+    assert!(
+        next.as_ref()
+            .is_err_and(|error| error.0.contains("ended before it answered")),
+        "{next:?}"
+    );
+    // A Read answered `unavailable` for another request id answers no line sent, so it gives no leave to end either.
+    let (_recorded, mut provider) = bound("stray");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    let read = sent(ReadRequest {
+        request_id: "r".to_owned(),
+        handle: "h-1".to_owned(),
+        source: "memory".to_owned(),
+        key: "a-key".to_owned(),
+        revision: 1,
+        deadline_ms: 1000,
+    });
+    provider.read("g", &read).expect("the gateway answers");
+    let next = provider.read("g", &read);
     assert!(
         next.as_ref()
             .is_err_and(|error| error.0.contains("ended before it answered")),
