@@ -222,7 +222,7 @@ fn note(log: &mut impl Write, note: &Note<'_>) {
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::io::{self, BufReader, Read, Write};
+    use std::io::{self, BufReader, BufWriter, Read, Write};
     use std::pin::pin;
     use std::task::{Context, Poll, Waker};
 
@@ -432,15 +432,22 @@ mod tests {
 
     /// An output whose write fails ends `serve` with that error and logs nothing: an `answered` line stands behind
     /// the write of its answer, and no `input_ended` follows. A `serve` that logged an answer ahead of its write
-    /// would log one that no reader received.
+    /// would log one that no reader received. So does an output whose flush fails behind a write it buffered: a
+    /// `serve` that logged the answer between the two would log one that never left the buffer.
     #[test]
     fn an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged() {
         let input = unbound_read("r-1") + &unbound_read("r-2");
-        let (mut gateway, mut log) = (unbound(), Vec::new());
-        let served = ready(serve(&mut gateway, input.as_bytes(), Failing, &mut log));
-        let error = served.expect_err("the output's failure ended serve");
-        assert_eq!(error.to_string(), "the writer is gone");
-        assert_eq!(String::from_utf8(log).unwrap(), "");
+        let outputs: [(&str, Box<dyn Write>); 2] = [
+            ("write", Box::new(Failing)),
+            ("flush", Box::new(BufWriter::new(Failing))),
+        ];
+        for (failed, output) in outputs {
+            let (mut gateway, mut log) = (unbound(), Vec::new());
+            let served = ready(serve(&mut gateway, input.as_bytes(), output, &mut log));
+            let error = served.expect_err("the output's failure ended serve");
+            assert_eq!(error.to_string(), "the writer is gone", "{failed}");
+            assert_eq!(String::from_utf8(log).unwrap(), "", "{failed}");
+        }
     }
 
     /// An input that fails behind an answered line ends `serve` with that error, the answer written and logged and
