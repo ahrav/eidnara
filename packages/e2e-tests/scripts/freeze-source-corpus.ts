@@ -81,7 +81,7 @@ async function runPi(store: string): Promise<StoreManifest["pi"]> {
     const version = requirePiClosure(mixPiVersion());
     const pi = await startPi(true);
     try {
-        await runPiMix(pi.harness);
+        await runPiMix(pi.harness, pi.stack);
         copyFileSync(pi.file, join(store, "pi-session.jsonl"));
         return {
             version,

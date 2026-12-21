@@ -355,6 +355,13 @@ fn each_unknown_word_decodes_to_its_fallback() {
         ReadOutcome::Unavailable,
         "an unknown Read outcome reads as unavailable"
     );
+    assert_eq!(
+        read_outcome(decoded(
+            r#"{"request_id":"r-1","outcome":"miss\u0069ng\u0000"}"#
+        )),
+        ReadOutcome::Unavailable,
+        "a known word with a NUL behind it is another word"
+    );
     let refused: BindAnswer = decoded(r#"{"request_id":"b-1","refusal":"quota_exceeded"}"#);
     let BindBody::Refused { refusal, .. } = refused.body else {
         panic!("a refusal decodes as refused")
@@ -397,6 +404,20 @@ fn an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded() {
         missing
     );
     assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound)).as_bytes()).is_none());
+    // The carriage return counts toward the bound: at the bound with it the line decodes, one byte over it does not.
+    assert_eq!(
+        decode_answer(format!("{}\r\n", padded(bound - 2)).as_bytes()),
+        missing
+    );
+    assert!(decode_answer::<ReadAnswer>(format!("{}\r\n", padded(bound - 1)).as_bytes()).is_none());
+    // One line feed ends the line, and a second is a line feed within it.
+    assert!(decode_answer::<ReadAnswer>(format!("{line}\n\n").as_bytes()).is_none());
+    // The bound counts bytes: a line that holds one character of two bytes is refused at the bound's bytes, where it
+    // holds one character fewer, and decodes one byte shorter.
+    let wide = r#"{"request_id":"é","outcome":"missing"}"#;
+    let padded = |total: usize| format!("{}{wide}", " ".repeat(total - wide.len()));
+    assert!(decode_answer::<ReadAnswer>(padded(bound - 1).as_bytes()).is_some());
+    assert!(decode_answer::<ReadAnswer>(padded(bound).as_bytes()).is_none());
     assert!(decode_answer::<ReadAnswer>(br#"{"request_id":"r-1"}"#).is_none());
     assert!(decode_answer::<FindAnswer>(br#"{"request_id":"r-1","results":[]}"#).is_none());
 }
@@ -710,6 +731,32 @@ fn an_answer_object_that_repeats_a_defined_member_is_not_decoded() {
     let unknown_twice: ReadAnswer =
         decoded(r#"{"request_id":"r-1","outcome":"missing","later":1,"later":2}"#);
     assert_eq!(read_outcome(unknown_twice), ReadOutcome::Missing);
+    // A refusal's `versions` is a defined member on Find and Read too, though they keep none.
+    let versions_twice =
+        r#"{"request_id":"r-1","refusal":"malformed_request","versions":[1],"versi\u006fns":[1]}"#;
+    assert_eq!(decode_answer::<FindAnswer>(versions_twice.as_bytes()), None);
+    assert_eq!(decode_answer::<ReadAnswer>(versions_twice.as_bytes()), None);
+}
+
+#[test]
+fn a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members() {
+    // `missing` reads none of `key`, `revision`, `content` and `provenance`, so a decoder that reads the outcome
+    // first and then that outcome's members alone, or that passes one of the four over where the outcome does not
+    // read it, takes each of these lines as a `missing` Read.
+    for line in [
+        r#"{"request_id":"r-1","outcome":"missing","key":"k","key":"k"}"#,
+        r#"{"request_id":"r-1","outcome":"missing","revision":1,"revision":1}"#,
+        r#"{"request_id":"r-1","outcome":"missing","content":{"summary":"s","summary":"s"}}"#,
+        r#"{"request_id":"r-1","outcome":"missing","content":{"summary\ud800":"s"}}"#,
+        r#"{"request_id":"r-1","outcome":"missing","provenance":{"lineage":"a","lineage":"a"}}"#,
+    ] {
+        assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
+    // The control: each member given once, under a valid name, leaves the answer `missing`.
+    let once: ReadAnswer = decoded(
+        r#"{"request_id":"r-1","outcome":"missing","key":"k","revision":1,"content":{"summary":"s"},"provenance":{"lineage":"a"}}"#,
+    );
+    assert_eq!(read_outcome(once), ReadOutcome::Missing);
 }
 
 #[test]
@@ -838,6 +885,26 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
     let bound: BindAnswer = decoded(
         r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[["notes",["find"],true],{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
+    let kept = vec![Capability {
+        source: "memory".to_owned(),
+        operations: vec![Operation::Read],
+        candidates: false,
+    }];
+    assert_eq!(capabilities(bound), kept);
+    // `candidates` written out as `false` is a capability with no candidates.
+    let written: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["read"],"candidates":false}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    assert_eq!(capabilities(written), kept);
+}
+
+#[test]
+fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list() {
+    // The `operations`-only and `source`-only entries test each member's requirement apart; the whole entry is the
+    // control.
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
     assert_eq!(
         capabilities(bound),
         vec![Capability {
@@ -846,6 +913,14 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
             candidates: false,
         }]
     );
+    // `capabilities` is no list where it is `null` or an object, so the binding holds no list there and does not
+    // decode.
+    for value in ["null", r#"{"source":"memory","operations":["read"]}"#] {
+        let line = format!(
+            r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":{value},"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        );
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
 }
 
 #[test]
@@ -1359,6 +1434,68 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
     // A line with no `refusal` that holds a defined member twice stays undecodable.
     let twice = r#"{"request_id":"b-1","version":1,"handle":"h","handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
     assert_eq!(decode_answer::<BindAnswer>(twice.as_bytes()), None);
+}
+
+#[test]
+fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
+    // A decoder that reads a number through a double takes `1.0`, `1e0`, `1e1` and `-0` as integers, and one whose
+    // cast saturates takes a number one past the width, which a double holds exactly, as the largest of the width.
+    // `1e400` parses to no JSON value, which the decoder reads as `null`; a decoder that reads such a number as the
+    // largest integer takes it.
+    let bound = |version: &str| {
+        format!(
+            r#"{{"request_id":"b-1","version":{version},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        )
+    };
+    let changed = |revision: &str| {
+        format!(r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":{revision}}}"#)
+    };
+    let result = |revision: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":{revision}}}],"sources":[]}}"#
+        )
+    };
+    // The control: each line decodes with the integer 1, and a revision also at 2^53-1, the largest the contract
+    // defines, which a decoder of a narrower width refuses; so only the number makes a row undecodable.
+    assert!(matches!(
+        decoded::<BindAnswer>(&bound("1")).body,
+        BindBody::Bound { version: 1, .. }
+    ));
+    for revision in [1, 9_007_199_254_740_991_u64] {
+        assert_eq!(
+            read_outcome(decoded(&changed(&revision.to_string()))),
+            ReadOutcome::Changed {
+                key: "k".to_owned(),
+                revision
+            }
+        );
+        assert!(matches!(
+            decoded::<FindAnswer>(&result(&revision.to_string())).body,
+            FindBody::Found { ref results, .. } if results.len() == 1 && results[0].revision == revision
+        ));
+    }
+    for version in ["1.0", "1e0", "-0", "4294967296"] {
+        let line = bound(version);
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    for revision in ["1.0", "1e1", "-0", "18446744073709551616", "1e400"] {
+        let changed = changed(revision);
+        assert_eq!(
+            decode_answer::<ReadAnswer>(changed.as_bytes()),
+            None,
+            "{changed}"
+        );
+        let result = result(revision);
+        assert_eq!(
+            decode_answer::<FindAnswer>(result.as_bytes()),
+            None,
+            "{result}"
+        );
+    }
+    // An outcome that carries no revision is delivered beside a revision past every width.
+    let missing: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"missing","revision":1e400}"#);
+    assert_eq!(read_outcome(missing), ReadOutcome::Missing);
 }
 
 #[test]
