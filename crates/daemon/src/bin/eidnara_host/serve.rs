@@ -929,18 +929,30 @@ fn aws_dispatch(
     let source = OwnerSource::from_selector(selector);
     let admitted =
         admit_owner_source(&source).map_err(|_| "aws profile source is not admissible")?;
+    let refresh = aws_refresh(source, state_root)?;
+    let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
+    let owner = SourceOwner::new(refresh, SystemClock, admitted, health);
+    Ok(AwsDispatch::new(owner, selector.region().to_owned()))
+}
+
+/// The refresh every credential demand runs. On Linux the helper executes `/proc/self/exe`, the image this daemon
+/// runs, so removing or replacing the staged launcher's pathname after launch leaves the helper unchanged.
+fn aws_refresh(
+    source: OwnerSource,
+    state_root: &StateRoot,
+) -> Result<TransactionRefresh, &'static str> {
+    #[cfg(target_os = "linux")]
+    let executable = PathBuf::from("/proc/self/exe");
+    #[cfg(not(target_os = "linux"))]
     let executable = std::env::current_exe().map_err(|_| "host executable path is unavailable")?;
     let test_origin = std::env::var(TEST_ORIGIN_ENV).ok();
-    let refresh = TransactionRefresh::new(
+    Ok(TransactionRefresh::new(
         source,
         executable,
         state_root.clone(),
         HelperLimits::default(),
         test_origin,
-    );
-    let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
-    let owner = SourceOwner::new(refresh, SystemClock, admitted, health);
-    Ok(AwsDispatch::new(owner, selector.region().to_owned()))
+    ))
 }
 
 fn harness_backend(
@@ -1210,7 +1222,10 @@ pub fn run() -> Result<(), &'static str> {
     let envelope = read_envelope()?;
     let root = envelope.data_dir.clone();
 
-    // The daemon serves only the generation selected by the envelope.
+    // The daemon serves only the generation selected by the envelope. This is the one full validation of the
+    // running generation: a warm demand reads only its manifest (`generation_staged_from` in `eidnara-host.rs`).
+    // The embedding lane loads its staged files once, in the activation that follows publication; the AWS
+    // credential helper runs the running image (`aws_refresh`).
     let store = GenerationStore::open_probe(Some(&root))
         .map_err(|_| "generation store probe failed")?
         .ok_or("generation store is missing")?;
@@ -2401,5 +2416,162 @@ mod tests {
         let mut storeless = ClosureValidator::new(None);
         assert!(!storeless.is_valid(&digest));
         assert!(storeless.store().is_none());
+    }
+
+    /// The parent test names the AWS helper role's directory through this variable.
+    #[cfg(all(target_os = "linux", debug_assertions))]
+    const AWS_HELPER_ROLE_DIR: &str = "EIDNARA_HOST_TEST_AWS_HELPER_ROLE_DIR";
+
+    /// A credential refresh built at daemon startup executes the running image after the launcher pathname the
+    /// daemon was executed from is replaced or removed. The role runs from a link or copy of this test binary at
+    /// that pathname, so it can change the pathname while it runs. Release builds launch `/proc/self/exe` whatever
+    /// executable a refresh names (`helper_spec` in `aws_transaction.rs`), so the pathname control runs in debug
+    /// builds only.
+    #[cfg(all(target_os = "linux", debug_assertions))]
+    #[test]
+    fn an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes() {
+        let dir = tempfile::tempdir().expect("role dir");
+        let dir_path = dir.path().canonicalize().expect("canonical role dir");
+        std::fs::set_permissions(&dir_path, std::fs::Permissions::from_mode(0o700))
+            .expect("role dir mode");
+        let this = std::env::current_exe().expect("test binary");
+        let launcher = dir_path.join("eidnara-host");
+        if std::fs::hard_link(&this, &launcher).is_err() {
+            std::fs::copy(&this, &launcher).expect("copy the test binary");
+        }
+        let role = std::process::Command::new(&launcher)
+            .args([
+                "--exact",
+                "--ignored",
+                "--nocapture",
+                "serve::tests::aws_helper_role",
+            ])
+            .env(AWS_HELPER_ROLE_DIR, &dir_path)
+            .output()
+            .expect("the role runs");
+        let stdout = String::from_utf8_lossy(&role.stdout);
+        assert!(
+            role.status.success() && stdout.contains("1 passed"),
+            "the role failed: {stdout} {}",
+            String::from_utf8_lossy(&role.stderr)
+        );
+    }
+
+    /// The role of `an_aws_refresh_runs_the_running_image_after_its_launcher_path_changes`, run from the launcher
+    /// pathname that test prepares. The libtest image that runs as the helper prints no report, so a helper that
+    /// ran ends as `HelperUnreported` and a pathname that no longer exists ends as `Spawn`.
+    #[cfg(all(target_os = "linux", debug_assertions))]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "a child role that its parent test starts"]
+    async fn aws_helper_role() {
+        use host_runtime::model_execution::aws_refresh::{Refresh, RefreshRequest};
+        use host_runtime::model_execution::aws_transaction::TransactionFailure;
+
+        let dir = PathBuf::from(
+            std::env::var_os(AWS_HELPER_ROLE_DIR).expect("the parent test names the role dir"),
+        );
+        let launcher = dir.join("eidnara-host");
+        assert_eq!(
+            std::env::current_exe().expect("role executable"),
+            launcher,
+            "the role runs from the launcher pathname"
+        );
+        let aws = dir.join("home/.aws");
+        let cache = aws.join("sso/cache");
+        for path in [
+            dir.join("home"),
+            aws.clone(),
+            aws.join("sso"),
+            cache.clone(),
+            dir.join("data"),
+        ] {
+            std::fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&path)
+                .expect("owner directory");
+        }
+        let write_private = |path: &Path, body: &[u8], mode: u32| {
+            std::fs::write(path, body).expect("owner file");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+                .expect("owner file mode");
+        };
+        write_private(
+            &aws.join("config"),
+            b"[profile dev]\nsso_session = corp\nsso_account_id = 111122223333\nsso_role_name = Dev\n\
+              [sso-session corp]\nsso_region = us-east-1\nsso_start_url = https://d-1234567890.awsapps.com/start\n",
+            0o600,
+        );
+        // The SSO cache names a session's token file by the SHA-1 of the session name `corp`.
+        write_private(
+            &cache.join("ee0bfd2552fbd840c02cc48b6e823320543c450f.json"),
+            br#"{"accessToken":"owner-access","expiresAt":"2099-01-01T00:00:00Z","region":"us-east-1","startUrl":"https://d-1234567890.awsapps.com/start"}"#,
+            0o600,
+        );
+        let source = OwnerSource {
+            profile: "dev".into(),
+            region: "us-west-2".into(),
+            config_file: aws.join("config"),
+            credentials_file: aws.join("credentials"),
+            sso_cache_root: cache,
+        };
+        let admitted = admit_owner_source(&source).expect("the profile admits");
+        let state = StateRoot::resolve(Some(&dir.join("data"))).expect("state root");
+        let marker = dir.join("replacement-ran");
+        let replacement = dir.join("replacement");
+        write_private(
+            &replacement,
+            format!(
+                "#!/bin/sh\necho ran > '{}'\n",
+                marker.display().to_string().replace('\'', r"'\''")
+            )
+            .as_bytes(),
+            0o700,
+        );
+        let failure = |refresh: &TransactionRefresh| {
+            let request = RefreshRequest {
+                admitted: admitted.clone(),
+                predecessor: None,
+                superseded: None,
+            };
+            let outcome = refresh.refresh(request, CancellationToken::new());
+            async move { outcome.await.failure }
+        };
+
+        let startup = aws_refresh(source.clone(), &state).expect("the startup refresh");
+        // A refresh that executes the launcher pathname is the positive control for the replacement's marker.
+        let by_pathname = TransactionRefresh::new(
+            source,
+            launcher.clone(),
+            state.clone(),
+            HelperLimits::default(),
+            None,
+        );
+        std::fs::rename(&replacement, &launcher).expect("replace the launcher pathname");
+        assert_eq!(
+            failure(&by_pathname).await,
+            Some(TransactionFailure::HelperUnreported)
+        );
+        assert!(
+            marker.exists(),
+            "a helper executed by pathname runs the replacement"
+        );
+        std::fs::remove_file(&marker).expect("clear the marker");
+        assert_eq!(
+            failure(&startup).await,
+            Some(TransactionFailure::HelperUnreported),
+            "a helper ran"
+        );
+        assert!(
+            !marker.exists(),
+            "the startup refresh runs the running image"
+        );
+
+        std::fs::remove_file(&launcher).expect("remove the launcher pathname");
+        assert_eq!(failure(&by_pathname).await, Some(TransactionFailure::Spawn));
+        assert_eq!(
+            failure(&startup).await,
+            Some(TransactionFailure::HelperUnreported),
+            "the startup refresh still runs the running image"
+        );
     }
 }
