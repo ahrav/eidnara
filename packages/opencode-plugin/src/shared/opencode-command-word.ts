@@ -14,6 +14,12 @@ const SWITCHES = new Set([
 
 const NEGATIVE = /^-([0-9]+(\.[0-9]+)?|\.[0-9]+)$/;
 
+/** Three or more hyphens, alone or before `=`, which the parser reads as a positional argument. */
+const HYPHENS = /^---+(=|$)/;
+
+/** What the parser does not take as the value of a one-hyphen option: `-x` or `--x`. */
+const OPTION_AFTER_SHORT = /^(-|--)[^-]/;
+
 /** An argument the parser reads as no option: one with no leading hyphen, or a negative number. */
 function positional(arg: string): boolean {
     return !arg.startsWith("-") || NEGATIVE.test(arg);
@@ -23,26 +29,30 @@ function positional(arg: string): boolean {
  * The command word of an OpenCode process, as its parser (yargs-parser 22.0.0) finds it in the
  * arguments behind the executable's entries (`process.argv.slice(2)`):
  * - a lone `--` that is no option's value ends the search with no word;
- * - the word is the first positional argument or lone `-` that is no option's value;
+ * - the word is the first positional argument, lone `-` or run of hyphens that is no option's
+ *   value;
  * - an option that holds `=` or begins with `--no-` takes no value;
- * - a one-hyphen option with a value attached (`-m5`, `-mfake/m`), whose value the parser finds
- *   inside it, ends the search with no word, so the process's messages stay offered as stored;
+ * - a one-hyphen group that is not letters alone (`-m5`, `-mfoo/bar`), which the parser reads
+ *   letter by letter, ends the search with no word, so the process's messages stay offered;
  * - a switch takes only `true` or `false`;
- * - any other option takes the next argument where it is positional, and an option of one hyphen
- *   also takes a lone `-` or a lone `--`.
+ * - an option of two hyphens takes the next argument where it is positional; one of one hyphen
+ *   takes it unless it is `-x` or `--x`, so also a lone `-`, a lone `--` or a run of hyphens.
  */
 export function openCodeCommandWord(args: readonly string[]): string | undefined {
     for (let index = 0; index < args.length; index++) {
         const arg = args[index] ?? "";
         if (arg === "--") return undefined;
-        if (arg === "-" || positional(arg)) return arg;
+        if (arg === "-" || positional(arg) || HYPHENS.test(arg)) return arg;
         if (arg.includes("=") || arg.startsWith("--no-")) continue;
-        if (!arg.startsWith("--") && arg.length > 2 && !/^-[A-Za-z]+$/.test(arg)) return undefined;
+        const short = !arg.startsWith("--");
+        if (short && arg.length > 2 && !/^-[A-Za-z]+$/.test(arg)) return undefined;
         const next = args[index + 1];
         if (next === undefined) continue;
         const value = SWITCHES.has(arg)
             ? next === "true" || next === "false"
-            : positional(next) || (!arg.startsWith("--") && (next === "-" || next === "--"));
+            : short
+              ? NEGATIVE.test(next) || !OPTION_AFTER_SHORT.test(next)
+              : positional(next);
         if (value) index++;
     }
     return undefined;

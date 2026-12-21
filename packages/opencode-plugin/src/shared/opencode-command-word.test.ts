@@ -67,9 +67,15 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
-    // A one-hyphen option with its value attached takes no next argument in the parser.
+    // The parser reads `github` for these: a one-hyphen group that is not letters alone takes no
+    // next argument there. The rule stops with no word, which leaves the messages offered.
     [["-m5", "github", "run"], undefined],
     [["-mfoo/bar", "github", "run"], undefined],
+    [["-.", "x", "run"], "run"],
+    // A run of three hyphens is positional, and the value of a one-hyphen option alone.
+    [["---", "run", "run"], "---"],
+    [["-m", "---", "github", "run"], "github"],
+    [["--log-level", "---", "run"], "---"],
     [["-m=fake/m", "run"], "run"],
     [["-mc", "--", "run"], "run"],
     [["--prompt", "-", "run"], "-"],
