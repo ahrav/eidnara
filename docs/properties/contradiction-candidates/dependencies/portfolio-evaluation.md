@@ -56,7 +56,7 @@ named function; no wrong file, no wrong claim).
 | `tool-registry.ts:58`; `subagent-entry.ts:63` | `tool-registry.ts:58` now passes `EIDNARA_MEMORY_DEFAULT_ACTIONS` (#1161); confirmed at `packages/opencode-plugin/src/plugin/tool-registry.ts:58` and `packages/pi-plugin/src/subagent-entry.ts:63`; the catalog gives bare file names |
 | 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2231`; `source_capture.rs:1797`; `kernel_routes.rs:1958,2080,2112,1803`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,432`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
 | `query_route.rs:1055`; `lexical/index.rs:50`; `daemon/Cargo.toml:45`; `admission.rs:4341` | confirmed |
-| `harness_sources.rs:614-618`, `:1233`; `open.rs:622` `hold_readers_for_test` | confirmed |
+| `harness_sources.rs:614-618`, `:1233`; `open.rs:714` `hold_readers_for_test` | confirmed |
 
 ## 2. Check-semantics audit against METHOD.md
 
@@ -80,7 +80,7 @@ named function; no wrong file, no wrong claim).
   See R3.
 - `p5dep-budget-exhaustion-stops-a-budgeted-kernel-read` states a wall-clock
   bound ("within `WRITER_ACQUIRE_POLL` of the deadline", 1 ms at
-  `open.rs:29`). METHOD asks for bounds in the units the code bounds; the code
+  `open.rs:30`). METHOD asks for bounds in the units the code bounds; the code
   bounds in polls, not milliseconds. See R8.
 - S6 records carry two reachability labels. METHOD rule 4 and the schema
   allow exactly one. See R1.
@@ -175,7 +175,7 @@ on well-tested code (Exercised yes or partial for all six).
   kernel call occurs. R4 restates the check as a non-waiting clause plus the
   byte-identity oracle already tested.
 - `p5dep-budget-exhaustion-stops-a-budgeted-kernel-read` depends on
-  `hold_readers_for_test` (`open.rs:622`, `test-support`), so a default
+  `hold_readers_for_test` (`open.rs:714`, `test-support`), so a default
   build can never exercise it; Exercised stays `partial` by construction.
   Fine, but the record should say so.
 - `p5dep-cited-evidence-survives-the-harness-sweep` asserts

@@ -23,7 +23,7 @@ resource boundaries, vacuity.
   `sort_unstable_by`. Every matching row is materialized.
 - `admission.rs:3714-3730` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
-- `crates/kernel/src/open.rs:600-615` `lock_reader`: the plain reader lock
+- `crates/kernel/src/open.rs:692-707` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
 - Daemon: `read.rs:528-529`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
