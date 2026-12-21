@@ -18,7 +18,7 @@
 //! client did not do what its route asks.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -135,16 +135,16 @@ fn route(line: &[u8], extra: &Map<String, serde_json::Value>, id: &str) -> Route
 
 /// What the far end of a client's pipes has seen.
 #[derive(Default)]
-struct Seen {
+pub(crate) struct Seen {
     /// How many lines the client wrote.
-    lines: AtomicU64,
+    pub(crate) lines: AtomicU64,
     /// The request id of the last line the client wrote that decoded.
-    last_id: Mutex<Option<String>>,
+    pub(crate) last_id: Mutex<Option<String>>,
     /// Why the far end stopped serving, where the wrapped provider failed a call.
-    failure: Mutex<Option<ProviderError>>,
+    pub(crate) failure: Mutex<Option<ProviderError>>,
 }
 
-fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -308,11 +308,11 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
 /// on `gateway` and writes the answer's line. A line the contract refuses is answered as a provider answers it.
 /// Where the provider fails a call, the far end keeps the failure and leaves, so the client sees its gateway end.
-fn serve<P: Provider>(
+pub(crate) fn serve<P: Provider>(
     inner: &Mutex<P>,
     gateway: &str,
-    requests: PipeReader,
-    mut answers: PipeWriter,
+    requests: impl std::io::Read,
+    mut answers: impl Write,
     seen: &Seen,
 ) {
     let mut requests = BufReader::new(requests);
