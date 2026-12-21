@@ -67,6 +67,9 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
+    // A lone `-` is no two-hyphen option's value and is the word; so is a negative number.
+    [["--prompt", "-", "run"], "-"],
+    [["-1", "run"], "-1"],
     // The parser finds the value inside the group (`5`, `/bar`) and reads `github`; the rule
     // stops with no word, which leaves the messages offered.
     [["-m5", "github", "run"], undefined],
@@ -84,21 +87,28 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     // An `=` holds the value.
     [["-m=fake/m", "run"], "run"],
     // A group of letters, and a one-hyphen option of one character, take the next argument, as the
-    // parser's last character does; a letter group ending in `h` or `v` is the help or version switch.
+    // parser's last character does.
     [["-mc", "--", "run"], "run"],
     [["-.", "x", "run"], "run"],
+    // `--h`, `--v` and a letter group ending in `h` or `v` are the help or version switch;
+    // `--no-help` or `--no-version` clears it, so the parser runs the word.
     [["-ch", "serve", "--no-help", "run"], "serve"],
+    [["-cv", "serve", "--no-version", "run"], "serve"],
     [["--h", "serve", "--no-help", "run"], "serve"],
-    // Forms the parser reads as an option that takes the next argument: `-m=` ends the search as a
-    // group, `--no-` and `--=x` take `run`.
+    [["--v", "serve", "--no-version", "run"], "serve"],
+    // Forms the parser reads as an option that takes the next argument, `-m=` as a group that
+    // ends the search; `--no-` and `--=x` take `run`.
     [["-m=", "run", "serve"], undefined],
     [["--no-", "run", "serve"], "serve"],
     [["--=x", "run", "serve"], "serve"],
-    // An option named `_` puts its value among the parser's positional arguments; the rule stops.
+    // An option named `_`, negated or dotted, puts its value among the parser's positional
+    // arguments; the rule stops with no word.
     [["-_", "serve", "run"], undefined],
+    [["--_", "serve", "run"], undefined],
+    [["-_=serve", "run"], undefined],
     [["--_=serve", "run"], undefined],
-    [["--prompt", "-", "run"], "-"],
-    [["-1", "run"], "-1"],
+    [["--no-_", "run"], undefined],
+    [["--_.x", "serve", "run"], undefined],
 ];
 
 describe("OpenCode command word", () => {
@@ -110,15 +120,20 @@ describe("OpenCode command word", () => {
         expect(openCodeCommandWord(args)).toBe(word);
     });
 
-    // The switches `opencode --help` lists as booleans for every command, in both spellings.
+    // The switches `opencode --help` lists as booleans for every command, in each spelling the
+    // parser takes, and help or version as the last letter of a group.
     it.each([
         "--print-logs",
         "--printLogs",
         "--pure",
         "--help",
+        "--h",
         "-h",
+        "-ch",
         "--version",
+        "--v",
         "-v",
+        "-cv",
     ])("takes no word as the value of the switch %s", (option) => {
         expect(openCodeCommandWord([option, "run", "Why?"])).toBe("run");
         expect(openCodeCommandWord([option, "false", "run", "Why?"])).toBe("run");
