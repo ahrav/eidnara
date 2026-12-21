@@ -27,7 +27,7 @@ describe.skipIf(!active)("Pi source capture reconciles against the JSONL reader"
     it("accounts every expected unit and refuses the image-bearing tool result", async () => {
         const run = await startPi(true);
         try {
-            const mix = await runPiMix(run.harness);
+            const mix = await runPiMix(run.harness, run.stack);
             const counters = await run.stack.settledSourceCapture();
             const descriptors = await run.stack.liveSourceDescriptors();
             const records = readPiSession(readFileSync(run.file, "utf8"));
@@ -61,7 +61,7 @@ describe.skipIf(!active)("Pi source capture reconciles against the JSONL reader"
     it("captures nothing when consent is off", async () => {
         const run = await startPi(false);
         try {
-            await runPiCommonMix(run.harness);
+            await runPiCommonMix(run.harness, run.stack);
             const counters = await run.stack.settledSourceCapture();
             const records = readPiSession(readFileSync(run.file, "utf8"));
             expect(offered(records).flatMap((record) => record.units).length).toBeGreaterThan(0);
@@ -78,7 +78,7 @@ describe.skipIf(!active)("Pi source capture reconciles against the JSONL reader"
         let piUnits: number;
         let piDocuments: string[];
         try {
-            await runPiCommonMix(run.harness);
+            await runPiCommonMix(run.harness, run.stack);
             await run.stack.settledSourceCapture();
             const descriptors = await run.stack.liveSourceDescriptors();
             const records = readPiSession(readFileSync(run.file, "utf8"));

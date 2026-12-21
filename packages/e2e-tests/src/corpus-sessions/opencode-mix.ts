@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { MOCK_MODEL_ID } from "../opencode-runner/spawn.ts";
 import type { HarnessHost, RustTestHarness } from "../rust-harness.ts";
+import type { HermeticHostStack } from "../rust-runner/hermetic-host.ts";
 import { runScriptedToolCall } from "../scripted-tool-call.ts";
 import { OVERSIZE_BYTES } from "./workspace.ts";
 
@@ -36,11 +37,26 @@ export interface MixRun {
 }
 
 /**
+ * The closing turn of a mix. Its pass is the last to offer the session's records, and capture
+ * refuses a pass handed off while an earlier pass's job holds the publication slot, so the turn
+ * starts once the fixture reports capture idle.
+ */
+async function closeSession(
+    h: RustTestHarness<HermeticHostStack>,
+    sessionId: string,
+): Promise<void> {
+    await h.host.settledSourceCapture();
+    h.resetMock();
+    h.mock.setDefault({ text: "closing", usage: { input_tokens: 100, output_tokens: 5 } });
+    await h.sendPrompt(sessionId, "close the session");
+}
+
+/**
  * Drives the R1 tool mix through one OpenCode session in `root`: one tool call per prompt, an
  * image attachment, an aborted call, and a closing turn, so every earlier message reaches a pass.
  */
 export async function runOpenCodeMix(
-    h: RustTestHarness<HarnessHost>,
+    h: RustTestHarness<HermeticHostStack>,
     sessionId: string,
     root: string,
 ): Promise<MixRun> {
@@ -74,15 +90,13 @@ export async function runOpenCodeMix(
     await call("corpus_probe", { kind: "json" });
     await abortedCall(h, sessionId);
     await imagePrompt(h, sessionId, root);
-    h.resetMock();
-    h.mock.setDefault({ text: "closing", usage: { input_tokens: 100, output_tokens: 5 } });
-    await h.sendPrompt(sessionId, "close the session");
+    await closeSession(h, sessionId);
     return { canaryCalls };
 }
 
 /** The OpenCode side of the cross-harness mix: one `read` of `README.md`, then a closing turn. */
 export async function runOpenCodeCommonMix(
-    h: RustTestHarness<HarnessHost>,
+    h: RustTestHarness<HermeticHostStack>,
     sessionId: string,
     root: string,
 ): Promise<void> {
@@ -91,9 +105,7 @@ export async function runOpenCodeCommonMix(
         input: { filePath: join(root, "README.md") },
         prompt: "read the readme",
     });
-    h.resetMock();
-    h.mock.setDefault({ text: "closing", usage: { input_tokens: 100, output_tokens: 5 } });
-    await h.sendPrompt(sessionId, "close the session");
+    await closeSession(h, sessionId);
 }
 
 /** The call id of the newest tool result the mock saw since its last reset. */
