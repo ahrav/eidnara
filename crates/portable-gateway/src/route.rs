@@ -502,6 +502,16 @@ mod tests {
         }
         let closed = CallFailed::from(Failure::NoEffect("client_closed".to_owned()));
         assert_eq!(closed, CallFailed::Unanswered);
+        // A request the client did not send for want of room in its writer's queue, and one the host refused
+        // before dispatching it, took no effect and leave the connection standing.
+        for (outcome, code) in [
+            (SendOutcome::NotSent, "writer_queue_full"),
+            (SendOutcome::Terminal, "host.server_busy"),
+        ] {
+            let failure = failure_of(outcome, code);
+            assert!(matches!(failure, Failure::NoEffect(_)), "{code}");
+            assert_eq!(CallFailed::from(failure), CallFailed::Answered, "{code}");
+        }
     }
 
     /// A daemon double for route opens. Each `script` entry specifies the delay and result for one route open
