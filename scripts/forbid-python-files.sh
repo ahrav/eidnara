@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Usage: forbid-python-files.sh
 #
-# The repository holds no Python. This refuses a tracked file whose name ends
-# in `.py`, `.pyi`, `.pyw`, or `.ipynb`, or whose first line is a `#!` line
-# that starts a Python interpreter, in any letter case: `python` or `pypy`,
-# with or without a path, `env`, a version, or arguments.
+# The repository holds no Python. This refuses a tracked file
+#   - whose name ends in `.py`, `.pyi`, `.pyw`, or `.ipynb`, or
+#   - whose first line begins `#!`, optional blanks, and `/`, and holds `python`
+#     or `pypy` anywhere behind that,
+# in any letter case. The first-line rule is one loose pattern and no parse of
+# the line: it also refuses a first line that starts another program and holds
+# the word behind it, in a path or an argument, and the cure is another path or
+# spelling. A Rust inner attribute passes: it begins `#![`.
 # No pattern here reads a source line, so text that mentions Python or starts
 # an interpreter passes; review holds the rule that no tool or script starts
 # one.
@@ -18,11 +22,7 @@ set -euo pipefail
 export LC_ALL=C
 trap 'echo "forbid-python-files: a command failed with exit $?" >&2; exit 2' ERR
 
-# An `env` word before the command: `-u NAME` and `-C DIR` take an operand, so
-# no other alternative may take a bare `-u` or `-C`.
-ENV_WORD='(-[uC][[:space:]]+[^[:space:]]+|-[uC][^[:space:]]+|-[^uC[:space:]][^[:space:]]*|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*)'
-NAME='(python|pypy)([0-9]+(\.[0-9]+)*)?'
-SHEBANG="^#![[:space:]]*([^[:space:]]*/)?(env([[:space:]]+$ENV_WORD)*[[:space:]]+([^[:space:]=]*/)?)?$NAME([[:space:]]|\$)"
+SHEBANG='^#![[:space:]]*/.*(python|pypy)'
 
 # `git grep` exits 1 on no match. It reports a blob it cannot read on stderr and
 # still exits 0 or 1, so any word on stderr is a failure too.
@@ -52,6 +52,6 @@ if [ -n "$offenders" ]; then
   echo "forbidden Python in tracked files:" >&2
   printf '%s\n' "$offenders" | sort -u >&2
   echo "The repository holds no Python. Remove each file named above: its name ends in .py, .pyi," >&2
-  echo ".pyw, or .ipynb, or its first line is a #! line that starts a Python interpreter." >&2
+  echo ".pyw, or .ipynb, or its first line is a #! line that holds python or pypy behind a path." >&2
   exit 1
 fi
