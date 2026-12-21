@@ -553,6 +553,7 @@ struct Declared {
     writes: Vec<(usize, String, Write)>,
     /// Whether the case states a scan bound.
     bounded: bool,
+    puts: HashMap<String, usize>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -760,9 +761,7 @@ impl Declared {
             let calls = |&class: &usize| finds.held[class].calls.iter().map(move |m| (class, &**m));
             component.iter().flat_map(calls)
         };
-        let steps: Vec<_> = members()
-            .map(|(_, member)| member.step.to_string())
-            .collect();
+        let steps: Vec<_> = members().map(|(_, m)| m.step.to_string()).collect();
         let refuse =
             |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
         let mut facts: HashMap<usize, Facts> = HashMap::new();
@@ -778,6 +777,7 @@ impl Declared {
                 .iter()
                 .map(|(memory, word)| (memory, *word))
                 .collect();
+            held.before = expect.before.iter().collect();
         }
         let edges: Vec<_> = members()
             .filter_map(|(class, m)| {
@@ -786,13 +786,22 @@ impl Declared {
             })
             .collect();
         // For prefixes A and B of the same answer, A is a prefix of B when A's limit is at most B's.
-        let mut sorted = edges.clone();
-        sorted.sort_by_key(|&(_, of, limit)| (of, limit));
         let next =
             |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
-        let siblings: Vec<_> = (sorted.windows(2).filter(|pair| next(pair)))
-            .map(|pair| (pair[0].0, pair[1].0, pair[0].2))
-            .collect();
+        // Sibling links, found until no pair of prefixes of one answer adds another.
+        let mut siblings: Vec<(usize, usize, usize)> = Vec::new();
+        loop {
+            let known: Vec<_> = edges.iter().chain(&siblings).copied().collect();
+            let mut sorted = known.clone();
+            sorted.sort_by_key(|&(_, of, limit)| (of, limit));
+            let found = sorted.windows(2).filter(|pair| next(pair));
+            let found = found.map(|pair| (pair[0].0, pair[1].0, pair[0].2));
+            let fresh: Vec<_> = found.filter(|edge| !known.contains(edge)).collect();
+            if fresh.is_empty() {
+                break;
+            }
+            siblings.extend(fresh);
+        }
         let mut moved = true;
         while std::mem::take(&mut moved) {
             for &(prefix, of, limit) in edges.iter().chain(&siblings) {
@@ -804,16 +813,29 @@ impl Declared {
                     long.hi = long.hi.min(short.hi);
                 }
                 long.must.extend(&short.must);
+                long.before.extend(&short.before);
+                // A prefix that holds a memory holds each memory its longer answer ranks ahead of it.
+                for &pair in &long.before {
+                    if short.must.contains(&pair.1) {
+                        short.must.insert(&pair.0);
+                        short.before.insert(pair);
+                    }
+                }
                 short.out.extend(&long.out);
-                short.pure |= long.pure;
+                short.only = among(&short.only, &long.only);
                 if long.hi <= limit {
                     short.must.extend(&long.must);
                     long.out.extend(&short.out);
-                    long.pure |= short.pure;
+                    long.only = among(&long.only, &short.only);
                 }
                 for held in [&mut short, &mut long] {
                     held.lo = held.lo.max(held.must.len());
-                    held.pure |= held.hi <= held.must.len();
+                    if held.hi <= held.must.len() && held.only.is_none() {
+                        held.only = Some(held.must.clone());
+                    }
+                    if let Some(only) = held.only.as_ref().filter(|only| only.len() <= held.lo) {
+                        held.must.extend(only);
+                    }
                 }
                 // A memory both ends hold is one entry of both answers, so it carries one label.
                 for &memory in &short.must {
@@ -838,25 +860,35 @@ impl Declared {
             .map(|report| report.source.as_str())
             .collect();
         for (_, m) in members() {
-            let unallowed = m
-                .call
-                .sources
-                .iter()
-                .filter(|s| !m.allows(s, Operation::Find));
-            closed.extend(unallowed.map(String::as_str));
+            let asked = &m.call.sources;
+            for source in asked.iter().filter(|s| !m.allows(s, Operation::Find)) {
+                closed.insert(source);
+            }
         }
         for (class, member) in members() {
             let held = &facts[&class];
-            if held.lo > held.hi || held.must.iter().any(|memory| held.out.contains(memory)) {
+            let only = |only: &BTreeSet<_>| held.lo > only.len() || !held.must.is_subset(only);
+            let crossed = held.only.as_ref().is_some_and(only);
+            let ranks: Vec<_> = held.before.iter().map(|&pair| pair.clone()).collect();
+            if held.lo > held.hi
+                || held.must.iter().any(|m| held.out.contains(m))
+                || crossed
+                || cyclic(&ranks)
+            {
                 return refuse(CLASH);
             }
             for memory in &held.must {
+                if self.puts.get(*memory).is_some_and(|&at| at > member.step) {
+                    return refuse(&format!("{memory:?} is put after a Find that holds it"));
+                }
                 if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
                     return refuse(&reason);
                 }
             }
             if held.lo == 0 {
                 continue;
+            } else if member.call.query.is_empty() {
+                return refuse("a Find of the empty query reads no record, so it finds nothing");
             }
             let open = |source: &str| {
                 let asked = member.call.sources.iter().any(|s| s == source);
@@ -866,7 +898,7 @@ impl Declared {
             let mut entries = member.call.candidates.iter().flatten();
             let gives =
                 member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
-            let memory = held.pure || !held.must.is_empty();
+            let memory = held.only.is_some() || !held.must.is_empty();
             if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
                     true => "a Find of an unavailable store finds no memory",
@@ -874,25 +906,47 @@ impl Declared {
                 });
             }
         }
-        // A write between the ends of a direct link may change an entry the shorter end holds: a memory it names, or,
-        // where its count does not name all it finds, one its answer may be drawn from: the longer end's named ones
-        // where that end's count names all, else any the component names. A caution of a memory the shorter end
-        // excludes changes none of its entries, since a caution moves no memory in the ranking; any other write may
-        // move the memory into or out of its window. A write between two siblings lies between the later one and the
-        // Find both are prefixes of, which is earlier, so sibling links are not walked here.
+        // A caution or a hide between the ends of a direct link may change an entry the shorter end holds: a memory it
+        // names, or, where its count does not name all it finds, one its answer may be drawn from: the longer end's
+        // named ones where that end's count names all, else any the component names. A caution of a memory the
+        // shorter end excludes changes none of its entries, since a caution moves no memory in the ranking; a hide may
+        // move the memory out of its window. A correction or a retirement takes #1386's rule above it. A write between
+        // two siblings lies between the later one and the Find both are prefixes of, which is earlier, so sibling links
+        // take the shared checks alone. The prefix and longer answer agree on the revision of each shared memory, and a
+        // memory of the longer answer that the prefix cannot hold ranks past the prefix's cut.
         let full = |facts: &Facts| facts.hi <= facts.must.len();
         let component_named: BTreeSet<&String> = (facts.values())
             .flat_map(|held| held.must.iter().copied())
             .collect();
-        for &(prefix, of, _) in &edges {
+        let direct = edges.len();
+        for (index, &(prefix, of, limit)) in edges.iter().chain(&siblings).enumerate() {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
                 at.clone().into_iter().flatten().min(),
                 at.into_iter().flatten().max(),
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
-            let mut between = (self.writes.iter()).filter(|(at, ..)| span.contains(at));
+            let written = |memory: &&String| {
+                (self.writes.iter()).any(|(at, w, _)| w == *memory && span.contains(at))
+            };
             let (short, long) = (&facts[&prefix], &facts[&of]);
+            if short.must.intersection(&long.must).any(&written) {
+                return refuse(ACROSS);
+            }
+            let calls = || finds.held[prefix].calls.iter();
+            let barred = |memory: &&String| {
+                short.out.contains(*memory)
+                    || written(memory)
+                    || calls().any(|m| m.lost || self.reaches(m.grant.as_ref(), memory).is_err())
+            };
+            let past = long.hi.saturating_sub(limit);
+            if long.must.iter().filter(|memory| barred(memory)).count() > past {
+                return refuse(CLASH);
+            }
+            if index >= direct {
+                continue;
+            }
+            let mut between = (self.writes.iter()).filter(|(at, ..)| span.contains(at));
             let drawn = if full(long) {
                 &long.must
             } else {
@@ -900,7 +954,8 @@ impl Declared {
             };
             let held = |memory: &String, write: &Write| {
                 let excluded = *write == Write::Caution && short.out.contains(memory);
-                !excluded
+                write.marks()
+                    && !excluded
                     && (short.must.contains(memory) || (!full(short) && drawn.contains(memory)))
             };
             if between
@@ -913,7 +968,7 @@ impl Declared {
             // may also take one out of an earlier answer, so each end's count names all it finds.
             let unnamed = |write: &Write| match write {
                 Write::Change => false,
-                Write::Caution => !(short.pure && long.pure),
+                Write::Caution => !(short.only.is_some() && long.only.is_some()),
                 Write::Hide => !(full(short) && full(long)),
             };
             if between.clone().any(|(.., write)| unnamed(write)) {
@@ -1061,6 +1116,7 @@ impl Case {
                 }
                 new_name(&mut declared.memories, &put.memory)?;
                 (declared.homes).insert(put.memory.clone(), put.workspace.clone());
+                (declared.puts).insert(put.memory.clone(), declared.step);
                 if put.category == REJECTED_APPROACH {
                     declared.rejected.insert(put.memory.clone());
                 }
@@ -1780,8 +1836,19 @@ struct Facts<'a> {
     out: BTreeSet<&'a String>,
     /// The label each memory of `must` is expected with, where one is.
     labels: BTreeMap<&'a String, LabelWord>,
-    /// Every result is a memory of `must`, or of the `must` of a class along its links whose count names all it finds.
-    pure: bool,
+    before: BTreeSet<&'a (String, String)>,
+    /// `Some(only)` means every result must be a case memory in `only`.
+    only: Option<BTreeSet<&'a String>>,
+}
+
+fn among<'a>(
+    one: &Option<BTreeSet<&'a String>>,
+    other: &Option<BTreeSet<&'a String>>,
+) -> Option<BTreeSet<&'a String>> {
+    match (one, other) {
+        (Some(one), Some(other)) => Some(one & other),
+        _ => one.clone().or_else(|| other.clone()),
+    }
 }
 
 impl<C> Member<C> {
