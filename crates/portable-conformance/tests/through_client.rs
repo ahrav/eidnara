@@ -372,8 +372,8 @@ enum Act {
     Unavailable,
     /// Tells the receiver the wait each Bind was given.
     Waits(Sender<Duration>),
-    /// Answers each Find with a refusal of its own under an id of this many bytes and writes no line.
-    Refuses(usize),
+    /// Answers each Find with a refusal of its own under an id of this many bytes, or under none, and writes no line.
+    Refuses(Option<usize>),
 }
 
 struct Stub {
@@ -462,7 +462,7 @@ impl CaseClient for Stub {
             }
             Act::Unavailable => Reply::Unavailable,
             Act::Refuses(bytes) => Reply::Answer(FindAnswer {
-                request_id: Some("i".repeat(bytes)),
+                request_id: bytes.map(|bytes| "i".repeat(bytes)),
                 body: FindBody::Refused {
                     refusal: Refusal::MalformedRequest,
                 },
@@ -562,12 +562,25 @@ fn an_answer_under_the_id_the_client_was_given_fails_the_case() {
 #[test]
 fn a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds() {
     for bytes in [1, 128] {
-        let (result, _) = through_stub(Act::Refuses(bytes), json!([find_refused()]));
+        let (result, _) = through_stub(Act::Refuses(Some(bytes)), json!([find_refused()]));
         assert_eq!(result, CaseResult::Pass, "an id of {bytes} bytes");
     }
-    let (result, _) = through_stub(Act::Refuses(129), json!([find_refused()]));
+    let (result, _) = through_stub(Act::Refuses(Some(129)), json!([find_refused()]));
     let reason = failed_at(&result, 3);
     assert!(reason.contains("the answer's request id is"), "{reason}");
+}
+
+/// The client's own refusal under no request id fails its step also where the case's line yields none at the
+/// interface, a line of `MAX_LINE_BYTES` bytes or more, with an error that says so. An adapter that leaves such a
+/// refusal as the client gave it passes the suite's echo check, which expects no id there, and fails the test.
+#[test]
+fn a_refusal_of_the_client_s_own_under_no_id_fails_a_step_whose_line_yields_none() {
+    let long = "x".repeat(portable_contract::MAX_LINE_BYTES);
+    let find = json!({"find": {"gateway": "g", "query": long, "sources": ["memory"], "limit": 5,
+        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
+    let (result, _) = through_stub(Act::Refuses(None), json!([find]));
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("carries no request id"), "{reason}");
 }
 
 #[test]

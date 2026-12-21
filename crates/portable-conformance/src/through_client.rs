@@ -24,8 +24,9 @@
 //! the line the client wrote for that step. On the client's own refusal that carries an id within
 //! `REQUEST_ID_BYTES`, the adapter sets the id the case's line yields at the interface, `None` for a line of
 //! `MAX_LINE_BYTES` bytes or more. The adapter leaves every other id as the client gave it, and the suite's echo
-//! check fails the step. An unpaired answer under the case's own id fails the step with a pairing error that names
-//! that id. The echo check verifies that the client paired the answer with the request it wrote.
+//! check fails the step; a refusal under no id for such a line, where the echo check expects none, fails its step
+//! with an error that says so. An unpaired answer under the case's own id fails the step with a pairing error that
+//! names that id. The echo check verifies that the client paired the answer with the request it wrote.
 //!
 //! The client's own `unavailable` to a Find or a Read becomes the answer a provider gives, with every source the
 //! Find asked reported `unavailable`; a Bind the client returns no answer for fails its step with an error that
@@ -378,6 +379,10 @@ fn restore(
     *answered = match via {
         Via::Sent if answered.is_some() && answered.as_deref() == written => Some(id.to_owned()),
         Via::Refused(echo) if valid => echo.clone(),
+        Via::Refused(None) if answered.is_none() => {
+            let none = "through the client: the client's own refusal carries no request id";
+            return Err(ProviderError(none.to_owned()));
+        }
         _ if answered.as_deref() == Some(id) => {
             return Err(ProviderError(format!(
                 "through the client: the answer carries the case's request id {id:?} and not {written:?}, \
