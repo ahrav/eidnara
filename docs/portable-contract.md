@@ -266,7 +266,7 @@ evolution gives.
 | `directory_unresolved` | the statement maps the workspace, and the directory does not resolve to a project the gateway may bind: its path does not resolve, its real path is no directory or is not UTF-8, its real path or its project root is the home directory's real path, or, once the route to the daemon stands, its project root differs from the one resolved first |
 | `reserved_path_present` | the workspace is unmapped, and anything stands at `/proc/eidnara-workspace` |
 | `daemon_unreachable` | the gateway cannot reach a running daemon, or a running daemon did not open the route |
-| `daemon_busy` | a running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the connection the daemon granted |
+| `daemon_busy` | a running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the connection the daemon granted, unless that setup runs past the time limit of the connect, which answers `daemon_unreachable` |
 
 A gateway process holds one binding. A second Bind is refused with `already_bound` and leaves the first binding
 serving. A refused Bind leaves an unbound gateway unbound and open to another Bind. A handle is valid in the
@@ -860,10 +860,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   running daemon answers with no connection, in release 1 as a rule because every connection is in use or the rings
   of one just closed are not yet released, and a connect whose own process fails to set up the connection behind
   the daemon's grant (for example an event descriptor, the bridge thread or the ring's attach), since the internal
-  client gives both one code. The gateway starts a busy connect again after a pause of 5 ms while 60 ms have not
-  passed since its first attempt started; an attempt that fails otherwise answers `daemon_unreachable` at once, and
-  an attempt that started inside the window and is given a connection goes on to the route's open, also where it
-  ends behind the window. The window is set by measurement: in 1,800 rounds on a release build, each a Bind sent at
+  client gives both one code. A connect that runs past the internal client's bound for a connect is no busy
+  connect, also where the step that passes the bound is that setup: the client then reports a passed bound and no
+  failed setup, and the Bind answers `daemon_unreachable`. The gateway starts a busy connect again after a pause of
+  5 ms while 60 ms have not passed since its first attempt started; an attempt that fails otherwise answers
+  `daemon_unreachable` at once, and an attempt that started inside the window and is given a connection goes on to
+  the route's open, also where it ends behind the window. The window is set by measurement: in 1,800 rounds on a
+  release build, each a Bind sent at
   another gateway's close with the daemon at its bound, the Bind was bound at most 14.0 ms after the close began,
   and the window is four times that, rounded up to a multiple of 10 ms. A Bind sent right after another gateway's
   close is bound where the daemon releases the closed connection in time for an attempt that starts inside the

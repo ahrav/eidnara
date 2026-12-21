@@ -909,6 +909,36 @@ async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
     }
 }
 
+/// A connect that runs past the internal client's time limit for a connect is no busy connect: the Bind answers
+/// `daemon_unreachable`, which a gateway that reads every connect that failed behind its dial as a daemon with no
+/// connection to give answers `daemon_busy`. The daemon here is stopped behind its publication, so the connect
+/// passes its limit while it waits for the daemon's proof, which the client reports as a failed authentication or
+/// as a passed limit. A limit passed at the client's own setup behind the daemon's grant is reported as a passed
+/// limit, a code the route's unit test of the connect's codes holds to `daemon_unreachable`.
+#[tokio::test]
+async fn a_connect_that_runs_past_its_time_limit_is_unreachable_and_not_busy() {
+    use rustix::process::{Pid, Signal, kill_process};
+    let daemon = Daemon::start().await;
+    let tip = daemon.tip().await;
+    let process = i32::try_from(daemon.fixture.pid()).expect("a process id");
+    let process = Pid::from_raw(process).expect("a process id");
+    kill_process(process, Signal::STOP).expect("the daemon is stopped");
+    let started = Instant::now();
+    let answer = daemon
+        .gateway()
+        .bind(&bind_request("b-1", &[1], "ws-late", "p-1"))
+        .await;
+    let took = started.elapsed();
+    kill_process(process, Signal::CONT).expect("the daemon goes on");
+    assert_eq!(refusal_of(&answer), Refusal::DaemonUnreachable);
+    // The control: the connect ran to its limit, where a daemon that answers binds or refuses well inside it.
+    assert!(
+        took >= host_runtime::CLIENT_HANDSHAKE_TIMEOUT,
+        "the connect ended {took:?} after its start"
+    );
+    assert_eq!(daemon.tip().await, tip, "a refused Bind writes nothing");
+}
+
 /// Why the unmapped root lies where no directory can stand: under a scratch directory that stands where an
 /// ordinary `eidnara-workspace` directory would, a root keeps its `.` spelling and binds as the workspace's own
 /// identity while nothing stands at its resolved path. A directory that appears there takes the identity of a later
