@@ -9,19 +9,23 @@
 //!
 //! A sequence holds workspace statements (unmapped, mapped to an existing project, unresolved), puts, corrections,
 //! retirements, Binds (some narrow, some of another version), closes, Finds and Reads (of the first pair, the latest
-//! pair, a revision ahead and an unwritten key) on at most two gateways. Some set a scan bound of 1 to 4; some lose
-//! the store once, and no write follows the loss. The workspace ids carry the seed, so one real-build provider, which
-//! refuses an id stated twice over its life, serves every sequence of a run.
+//! pair, a revision ahead and an unwritten key) on at most two gateways. Some set a scan bound of 1 to 4, and each
+//! Find of such a sequence asks for more results than its bound; some lose the store once, and no write follows the
+//! loss. The workspace ids carry the seed, so one real-build provider, which refuses an id stated twice over its
+//! life, serves every sequence of a run.
 //!
 //! A seed names the same steps on every run, and the lane runs the seeds `0..SEQUENCES` in order each time, so a
 //! seed that fails in memory fails again on the next run, and a rerun of the lane on a real build repeats its
 //! seeds in their order. The generator draws no step that an entry of [`MASK`] names, and the runner fails a
 //! sequence that holds one before either provider sees it; no difference between two answers is filtered, and an
-//! answer that holds a provider's error fails the lane also where both providers give it. One rule of the runner
-//! stands beside the mask: behind a gateway's first `unavailable` for the lost store it closes that gateway on both
-//! providers and drops the handle it held, since a gateway of release 1 exits once its daemon is lost. A generated
-//! close of a gateway that no call started since its last close, as one that rule ended, answers `closed already` and
-//! reaches neither provider, which closes only a gateway that a call started and no close ended.
+//! answer that holds a provider's error fails the lane also where both providers give it. Two rules of the runner
+//! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
+//! bound: a provider that vouches for its results at the bound may answer such a Find `complete` and another
+//! `partial` with `scan_bound`, and the contract allows both. And behind a gateway's first `unavailable` for the
+//! lost store it closes that gateway on both providers and drops the handle it held, since a gateway of release 1
+//! exits once its daemon is lost. A generated close of a gateway that no call started since its last close, as one
+//! that rule ended, answers `closed already` and reaches neither provider, which closes only a gateway that a call
+//! started and no close ended.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -366,11 +370,13 @@ pub fn generate(seed: u64) -> Sequence {
                     1 => &["derived"],
                     _ => &["memory"],
                 }),
+                // Above the sequence's scan bound, where it carries one: at or under it two providers may differ.
                 limit: if rng.chance(10) {
                     32
                 } else {
                     1 + rng.below(5) as u32
-                },
+                }
+                .max(scan_bound.map_or(0, |rows| rows + 1)),
                 deadline_ms: DEADLINE_MS.1,
                 candidates: None,
                 handle_of,
@@ -878,7 +884,8 @@ impl fmt::Display for Difference {
 ///
 /// # Panics
 ///
-/// Where the sequence holds a step that an entry of [`MASK`] names, before either provider sees it.
+/// Where the sequence holds a step that an entry of [`MASK`] names, or a Find whose limit lies at or under its scan
+/// bound, before either provider sees it.
 pub fn compare(
     seed: u64,
     first: &mut dyn Provider,
@@ -898,6 +905,14 @@ pub fn run(
             panic!(
                 "step {at} of sequence {seed} is {}, which the lane does not draw ({})",
                 entry.not_drawn, entry.owner
+            );
+        }
+        if let (Step::Find(find), Some(rows)) = (step, sequence.scan_bound)
+            && find.limit <= rows
+        {
+            panic!(
+                "step {at} of sequence {seed} is a Find with a limit at or under its sequence's scan bound, which \
+                 one provider may answer complete and another partial"
             );
         }
     }

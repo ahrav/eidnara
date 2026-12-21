@@ -1026,6 +1026,40 @@ fn the_runner_refuses_a_masked_step() {
     drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
 }
 
+/// A sequence written by hand, its steps as a case file states them.
+fn written(scan_bound: Option<u32>, steps: Value) -> Sequence {
+    let steps = serde_json::from_value(steps).expect("the steps of a case file");
+    Sequence { scan_bound, steps }
+}
+
+/// A Bind of the workspace `a` that the store accepts, as a case file states it.
+fn bind(gateway: &str) -> Value {
+    json!({"bind": {"gateway": gateway, "workspace": "a", "principal": "p1", "host_session": "s1", "versions": [1],
+        "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}})
+}
+
+/// A Find of `alpha` in the memory source with the limit 1, as a case file states it.
+fn find(gateway: &str) -> Value {
+    json!({"find": {"gateway": gateway, "query": "alpha", "sources": ["memory"], "limit": 1,
+        "deadline_ms": DEADLINE_MS.1, "expect": {}}})
+}
+
+/// Two memories of one word and a Find of it with the limit 1 under a scan bound of 1: a real build, which holds
+/// one row of every term ahead of an older one, answers `complete`, and the scripted provider `partial` with
+/// `scan_bound`. The contract allows both, so the runner refuses the sequence before either provider sees it.
+#[test]
+#[should_panic(expected = "a limit at or under its sequence's scan bound")]
+fn the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound() {
+    let put = |memory: &str| {
+        json!({"put": {"memory": memory, "workspace": "a", "category": "DECISION", "summary": "alpha",
+            "rationale": "", "writer": "assistant", "lineage": memory}})
+    };
+    let steps = json!([{"workspace": {"name": "a"}}, put("k1"), put("k2"), bind("g1"), find("g1")]);
+    let memory_only = ScriptedProvider::memory_only;
+    let sequence = written(Some(1), steps);
+    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+}
+
 #[test]
 fn a_provider_s_error_fails_the_lane_also_where_both_providers_give_it() {
     let mut steps = generate(0).steps;
