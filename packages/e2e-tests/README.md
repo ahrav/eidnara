@@ -53,10 +53,11 @@ property-catalog records `cf-fixture-script-qualification` and
 `validate-mode-manifest` fails when a test file lacks an entry or an entry
 lacks a file. A file whose every test is `it.skip` must carry a
 `quarantined` reason in its entry; the validator refuses a fully skipped
-file without one, refuses a marked file that has live tests again, and
-prints the quarantines it validated so a green `test:rust` never hides
-them. The retained set is the manifest's own list: `bun run
-validate-mode-manifest` prints it, one file a line.
+file without one and refuses a marked file that has live tests again. Run
+with no argument (`bun scripts/validate-mode-manifest.ts`), it prints the
+count of entries and each quarantine with its reason. `bun run
+validate-mode-manifest` passes `--mode rust` and prints the retained set
+instead, the manifest's own list, one file a line, with no quarantine.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
