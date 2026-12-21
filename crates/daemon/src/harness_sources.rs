@@ -693,16 +693,15 @@ pub const MAX_SOURCE_BATCH_BYTES: usize = crate::memory_capture::MAX_CAPTURE_INP
 /// How long `publish` waits for a kernel reader to consult the stored receipt before offering bytes to the store.
 const RECEIPT_WAIT: Duration = Duration::from_secs(30);
 
-/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// A hook a test installs with [`set_before_descriptor_commit_for_test`].
 #[cfg(feature = "test-support")]
-static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>> =
-    std::sync::Mutex::new(None);
+type DescriptorCommitHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// Installs or clears the hook `publish_within` runs before its descriptor commit.
+/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first. Each hook runs only for the kernel it was installed for; its `Weak` keeps that kernel's address from naming a later kernel while the hook is installed.
 #[cfg(feature = "test-support")]
-pub fn set_before_descriptor_commit_for_test(hook: Option<std::sync::Arc<dyn Fn() + Send + Sync>>) {
-    *BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex") = hook;
-}
+static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<
+    Vec<(std::sync::Weak<KernelStore>, DescriptorCommitHook)>,
+> = std::sync::Mutex::new(Vec::new());
 
 /// The deadline a batch's receipt preview waits until: the receipt wait, or `budget`'s deadline when that is sooner.
 fn preview_deadline(budget: Option<&kernel::applicability::EvalBudget>) -> Instant {
@@ -819,8 +818,9 @@ impl SourcePublisher<'_> {
         };
         #[cfg(feature = "test-support")]
         {
-            let hook = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex").clone();
-            if let Some(hook) = hook {
+            let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex").clone();
+            hooks.retain(|(kernel, _)| std::ptr::eq(kernel.as_ptr(), self.kernel));
+            for (_, hook) in hooks {
                 hook();
             }
         }
@@ -2281,6 +2281,18 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
         (_, "user") => ProvenanceRule::Fixed(SourceClass::ExplicitUser, TaintClass::UserExplicit),
         _ => ProvenanceRule::Fixed(SourceClass::ModelInference, TaintClass::AssistantInference),
     }
+}
+
+/// Installs or clears the hook [`SourcePublisher::publish_within`] runs before its descriptor commit on `kernel`.
+#[cfg(feature = "test-support")]
+pub fn set_before_descriptor_commit_for_test(
+    kernel: &std::sync::Arc<KernelStore>,
+    hook: Option<DescriptorCommitHook>,
+) {
+    let kernel = std::sync::Arc::downgrade(kernel);
+    let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    hooks.retain(|(installed, _)| !installed.ptr_eq(&kernel));
+    hooks.extend(hook.map(|hook| (kernel, hook)));
 }
 
 /// `INVENTORY_PAGE_ROWS`, for tests that span an inventory page.
