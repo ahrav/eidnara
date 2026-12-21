@@ -123,6 +123,18 @@ async fn ended_connections(client: &host_runtime::Client) -> u64 {
 /// requests of those seconds answer `unavailable` at their deadline, and the Bind waits out the 30 s.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
+    beside_stopped_peers(1).await;
+}
+
+/// The same beside two stopped peers: each holder is retired at the bound of its own frames, so a request waits
+/// at most about twice the bound, and the daemon closes both peers' connections and no gateway's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_stopped_clients_leave_other_bindings_served_within_twice_the_bound() {
+    beside_stopped_peers(2).await;
+}
+
+/// The watch beside `peers` stopped peers; each request is served within `peers` stall bounds and the margin.
+async fn beside_stopped_peers(peers: u32) {
     let fixture = FixtureProcess::start();
     let writer = fixture.client().await;
     let readiness = fixture
@@ -148,11 +160,17 @@ async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
     assert_eq!(asked(&watched, &handle).await, served(), "before the peer");
     let ended_before = ended_connections(&writer).await;
 
-    let peer = StoppedPeer::start(
-        "a_peer_asks_for_pages_and_stops",
-        &fixture.connection_file(),
-    )
-    .await;
+    let mut stopped = Vec::new();
+    for _ in 0..peers {
+        stopped.push(
+            StoppedPeer::start(
+                "a_peer_asks_for_pages_and_stops",
+                &fixture.connection_file(),
+            )
+            .await,
+        );
+    }
+    let within = STALL_BOUND * peers + MARGIN;
     let begun = Instant::now();
     let mut late = Some(gateway(&fixture, &scratch.path().join("home-2")));
     let mut bind = None;
@@ -187,7 +205,7 @@ async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
         .expect("a round met the stall")
         .await
         .expect("the Bind's task joins");
-    drop(peer);
+    drop(stopped);
     late.close().await;
     watched.close().await;
 
@@ -200,20 +218,21 @@ async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
         unserved.len()
     );
     assert!(
-        longest <= STALL_BOUND + MARGIN,
-        "the longest of {rounds} rounds took {longest:?}, past the bound {STALL_BOUND:?} and its margin {MARGIN:?}"
+        longest <= within,
+        "the longest of {rounds} rounds took {longest:?}, past {peers} bounds of {STALL_BOUND:?} and the margin {MARGIN:?}"
     );
     assert!(
         matches!(bound, BindBody::Bound { .. }),
         "the Bind into the stall is bound: {bound:?}"
     );
     assert!(
-        bind_took <= STALL_BOUND + MARGIN,
-        "the Bind into the stall took {bind_took:?}, past the bound and its margin"
+        bind_took <= within,
+        "the Bind into the stall took {bind_took:?}, past {peers} bounds and the margin"
     );
     assert_eq!(
-        ended, 1,
-        "the daemon closes the stopped peer's connection, and no gateway's"
+        ended,
+        u64::from(peers),
+        "the daemon closes each stopped peer's connection, and no gateway's"
     );
     eprintln!("{rounds} rounds, the longest {longest:?}; the Bind took {bind_took:?}");
 }

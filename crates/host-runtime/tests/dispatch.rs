@@ -1142,8 +1142,13 @@ const OWED_ANSWERS: usize = 16;
 /// Opens a route on `client` and asks for [`OWED_ANSWERS`] answers of [`OWED_ANSWER_BYTES`]
 /// without reading them, then lets the handlers send. Returns once two answers have landed in
 /// the client's ring and ten more hold the egress budget, with the rest of its charges waiting
-/// on the budget ahead of any later charge.
-async fn owe_answers_unread(host: &TestHost, client: &mut RawClient, session: &str) -> Vec<u64> {
+/// on the budget ahead of any later charge: the calls' correlations, and the instant the
+/// handlers were let send, before which no answer stood unwritten.
+async fn owe_answers_unread(
+    host: &TestHost,
+    client: &mut RawClient,
+    session: &str,
+) -> (Vec<u64>, tokio::time::Instant) {
     let (channel, epoch) = client
         .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
         .await
@@ -1175,6 +1180,7 @@ async fn owe_answers_unread(host: &TestHost, client: &mut RawClient, session: &s
         );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    let released = tokio::time::Instant::now();
     for _ in 0..OWED_ANSWERS {
         host.handler.release_completion();
     }
@@ -1186,7 +1192,7 @@ async fn owe_answers_unread(host: &TestHost, client: &mut RawClient, session: &s
         );
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    corrs
+    (corrs, released)
 }
 
 /// Opens a route of `client` for [`send_echo`]. A route opens on channel 0, whose answer is charged
@@ -1222,6 +1228,19 @@ async fn send_echo(client: &mut RawClient, (channel, epoch): (u16, u32)) -> u64 
 /// waiter fails on its second answer.
 #[tokio::test]
 async fn a_client_standing_still_with_answers_owed_is_closed_while_another_is_served() {
+    beside_a_still_client(false).await;
+}
+
+/// E1 for a channel-0 answer: a `host.status` beside the still client waits on the egress budget
+/// by the same record as a handler's answer, and is answered within the bound and one
+/// retirement. A status answer whose wait went unrecorded waits out the frame deadline here.
+#[tokio::test]
+async fn a_status_read_beside_a_still_client_is_answered_within_the_bound() {
+    beside_a_still_client(true).await;
+}
+
+/// The other client asks a `host.status` when `status`, else an echo, beside a still client.
+async fn beside_a_still_client(status: bool) {
     let bound = Duration::from_millis(300);
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = Duration::from_secs(20);
@@ -1234,7 +1253,14 @@ async fn a_client_standing_still_with_answers_owed_is_closed_while_another_is_se
     owe_answers_unread(&host, &mut still, "still").await;
 
     let asked = tokio::time::Instant::now();
-    let corr = send_echo(&mut other, beside).await;
+    let corr = if status {
+        other
+            .control(&serde_json::json!({"op": "host.status"}))
+            .await
+            .expect("send status")
+    } else {
+        send_echo(&mut other, beside).await
+    };
     let (_, answer) = other
         .frames_until_corr(corr, BUDGET)
         .await
@@ -1286,16 +1312,16 @@ async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
     let mut other = host.client().await;
     let beside = open(&mut other, "beside").await;
     let again = open(&mut slow, "again").await;
-    let paused = tokio::time::Instant::now();
-    let mut owed: HashSet<u64> = owe_answers_unread(&host, &mut slow, "slow")
-        .await
-        .into_iter()
-        .collect();
+    let (owed, released) = owe_answers_unread(&host, &mut slow, "slow").await;
+    let mut owed: HashSet<u64> = owed.into_iter().collect();
 
     let corr = send_echo(&mut other, beside).await;
     // The pause: the slow client reads nothing for a time under the bound.
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(paused.elapsed() < bound, "the pause stays under the bound");
+    assert!(
+        released.elapsed() < bound,
+        "the pause stays under the bound"
+    );
 
     while !owed.is_empty() {
         let frame = slow

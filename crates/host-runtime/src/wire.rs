@@ -352,16 +352,32 @@ pub struct ByteBudget {
 
 /// The charges that wait for bytes, counted by the writer that is to send them, and the signal
 /// that a wait has begun. A writer that holds the budget unread reads it to learn whether
-/// another connection waits behind it.
+/// another connection waits behind it. A record ends when its waiter is next polled, so it can
+/// outlast its wait by that moment.
 struct Waits {
     by_writer: Mutex<HashMap<u64, usize>>,
-    begun: watch::Sender<u64>,
+    begun: watch::Sender<()>,
 }
 
 /// One recorded wait; dropping it, when the charge is granted or abandoned, ends the wait.
 struct Wait<'a> {
     waits: &'a Waits,
     writer: u64,
+}
+
+impl<'a> Wait<'a> {
+    /// Records a wait of `writer`, then signals its start, in that order, so a writer that reads
+    /// the record after the signal's last version sees it.
+    fn begin(waits: &'a Waits, writer: u64) -> Self {
+        *waits
+            .by_writer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(writer)
+            .or_default() += 1;
+        waits.begun.send_replace(());
+        Self { waits, writer }
+    }
 }
 
 impl Drop for Wait<'_> {
@@ -388,7 +404,7 @@ impl ByteBudget {
             capacity,
             waits: Arc::new(Waits {
                 by_writer: Mutex::new(HashMap::new()),
-                begun: watch::Sender::new(0),
+                begun: watch::Sender::new(()),
             }),
         }
     }
@@ -425,18 +441,7 @@ impl ByteBudget {
         if let Some(charge) = self.try_charge(bytes as usize) {
             return Some(charge);
         }
-        *self
-            .waits
-            .by_writer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(writer)
-            .or_default() += 1;
-        let _wait = Wait {
-            waits: &self.waits,
-            writer,
-        };
-        self.waits.begun.send_modify(|begun| *begun += 1);
+        let _wait = Wait::begin(&self.waits, writer);
         self.charge(bytes).await
     }
 
@@ -451,7 +456,7 @@ impl ByteBudget {
     }
 
     /// Changes each time a wait of [`Self::charge_for`] begins.
-    pub(crate) fn wait_begun(&self) -> watch::Receiver<u64> {
+    pub(crate) fn wait_begun(&self) -> watch::Receiver<()> {
         self.waits.begun.subscribe()
     }
 
@@ -490,6 +495,13 @@ impl ByteCharge {
         self.permit
             .as_ref()
             .map_or(0, OwnedSemaphorePermit::num_permits)
+    }
+
+    /// Whether this charge holds bytes of `budget`.
+    pub(crate) fn draws_on(&self, budget: &ByteBudget) -> bool {
+        self.permit.as_ref().is_some_and(|permit| {
+            permit.num_permits() > 0 && Arc::ptr_eq(permit.semaphore(), &budget.semaphore)
+        })
     }
 
     #[cfg(feature = "test-support")]
@@ -1009,8 +1021,22 @@ mod tests {
             .await
             .expect("the second wait's start is signalled");
         assert!(budget.waits_beside(1));
+        let second = tokio::spawn({
+            let budget = budget.clone();
+            async move { budget.charge_for(10, 3).await }
+        });
+        begun
+            .changed()
+            .await
+            .expect("a second wait of one writer is signalled");
         abandoned.abort();
         let _ = abandoned.await;
+        assert!(
+            budget.waits_beside(1),
+            "writer 3 still waits once one of its two waits ends"
+        );
+        second.abort();
+        let _ = second.await;
         assert!(!budget.waits_beside(1), "an abandoned wait ends");
         drop(granted);
     }

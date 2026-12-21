@@ -939,9 +939,11 @@ async fn a_peer_of_the_shipped_host_asks_for_pages_and_stops() {
     support::stopped_peer::ask_and_stop().await;
 }
 
-/// E4 through the shipped host: beside a client that is stopped with page answers it never reads, which hold the
-/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. A shutdown answer that waited on that
-/// budget behind the stopped client failed the stop.
+/// The shipped host end to end: beside a client that is stopped with page answers it never reads, which hold the
+/// daemon's shared egress budget, `stop` exits 0 and the daemon is stopped. On the base the stop's answer waited
+/// behind the stopped client for its 30 s frame deadline; here the stall rule retires the client, and the answer
+/// draws on the terminal reserve. `host_shutdown_is_answered_while_the_egress_budget_is_spent` in the host
+/// runtime's dispatch tests separates the second from the first.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
