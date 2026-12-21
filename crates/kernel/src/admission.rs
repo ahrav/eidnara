@@ -7119,17 +7119,25 @@ mod tests {
     /// decision and an observation of it, adds at most 32 VM steps to the continuation from the scope's oldest commit,
     /// for the list's seeks of the scope's rows. An arm of the commit list that listed the newer commits too would
     /// read their rows again at each chunk, some 300 VM steps a commit.
+    ///
+    /// The 32-step limit bounds the average increase in statement cost per added commit over each interval: 0 to 2
+    /// and 2 to 40 newer commits.
     #[test]
     fn a_continued_chunk_by_scope_commits_lists_no_commit_newer_than_its_position() {
+        let (behind_none, no_rows) = continued_chunk_steps(0);
         let (behind_two, rows) = continued_chunk_steps(2);
         let (behind_forty, more_rows) = continued_chunk_steps(40);
+        let own_b = vec!["own-b".to_string()];
         assert_eq!(
-            (rows, more_rows),
-            (vec!["own-b".to_string()], vec!["own-b".to_string()])
+            (no_rows, rows, more_rows),
+            (own_b.clone(), own_b.clone(), own_b)
         );
         assert!(
-            behind_forty <= behind_two + 38 * 32,
-            "the continuation cost {behind_two} VM steps behind 2 newer commits and {behind_forty} behind 40"
+            behind_two <= behind_none + 2 * 32
+                && behind_two < behind_forty
+                && behind_forty <= behind_two + 38 * 32,
+            "the continuation cost {behind_none} VM steps behind no newer commit, {behind_two} behind 2 and \
+             {behind_forty} behind 40"
         );
     }
 
