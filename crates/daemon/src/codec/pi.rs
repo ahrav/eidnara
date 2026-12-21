@@ -1245,7 +1245,7 @@ fn encode_with_meta(
     Some(Arc::new(row))
 }
 
-/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped` travel on the request only, so a response is the same bytes with or without them.
+/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped` travel on the request only, so a re-rendered row is the same bytes with or without them; a kept row is the row as submitted.
 fn row_shell(raw: &Value) -> Value {
     let mut row = serde_json::Map::new();
     if let Some(id) = raw.get("id") {

@@ -1350,7 +1350,7 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
     assert_eq!(responses[0], responses[1]);
 }
 
-/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false` is served the same response both times; the unit is skipped or replays with no identity conflict, and the Kernel's row keeps the class of its first admission. A daemon that reads the record first admits the unit as untrusted repository text and answers that pass as the bare one. A member of another value is one adapter refusal and no unit.
+/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false`, or first with it and then without it, is served both times; the unit is skipped or replays with no identity conflict, and the Kernel's row keeps the class of its first admission. A first pass with the record admits the unit as untrusted repository text and answers as a first pass without it, and a kept row comes back as submitted. A member of another value is one adapter refusal and no unit.
 #[tokio::test]
 async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
     let rows = |member: Option<Value>| {
@@ -1402,9 +1402,14 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
         responses.push(pass(&handler, pi_request(&rows(first.clone()), "base-1")).await);
         settle(&handler).await;
         assert_eq!(admitted(&project, &handler), [class.as_str()]);
-        // The same entry again, its row now carrying the record: served, and the unit keeps its class.
+        // The same entry again, its row now carrying the record, or no longer: served, and the unit keeps its class.
         let tip = kernel_store(&handler).tip().unwrap();
-        responses.push(pass(&handler, pi_request(&rows(Some(json!(false))), "base-2")).await);
+        let second = if first.is_none() {
+            Some(json!(false))
+        } else {
+            None
+        };
+        responses.push(pass(&handler, pi_request(&rows(second), "base-2")).await);
         settle(&handler).await;
         assert_eq!(
             kernel_store(&handler).tip().unwrap(),

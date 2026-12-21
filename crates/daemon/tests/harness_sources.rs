@@ -1184,6 +1184,20 @@ fn pi_refusals_name_the_first_failing_field() {
         pi_units(&pi_session(), &result),
         Err(AdapterRefusal::MalformedRevision("timestamp"))
     );
+    // The record is read after the role and ahead of the timestamp.
+    let mut user = pi_user("pi-u1", "hello", 100);
+    user["userTyped"] = json!(true);
+    user["message"]["role"] = json!("system");
+    assert_eq!(
+        pi_units(&pi_session(), &user),
+        Err(AdapterRefusal::UnsupportedShape("message.role"))
+    );
+    user["message"]["role"] = json!("user");
+    user["message"].as_object_mut().unwrap().remove("timestamp");
+    assert_eq!(
+        pi_units(&pi_session(), &user),
+        Err(AdapterRefusal::UnsupportedShape("userTyped"))
+    );
 }
 
 /// The Pi plugin's record on a row is `false` beside a user message: a `userTyped` of any other value, or beside another role, gives no unit and is refused, as a bad `type` is; `false` keeps the unit's identity, role, and text and marks it alone.
