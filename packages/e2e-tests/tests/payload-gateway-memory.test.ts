@@ -99,22 +99,24 @@ class GatewaySession {
 
     /**
      * Sends Bind with `request` and returns the handle. The plugins' two sessions hold four of the payload daemon's
-     * five connections, and the daemon counts a connection that closed a few milliseconds ago, so a Bind right
-     * behind a close can be refused `daemon_unreachable`, the contract's one retryable refusal. Only that refusal is
-     * sent again, each time with a request id of its own. The resend stands in for the gateway's own connect retry,
-     * which the Bind retry ticket (#1363) adds; the merge that brings that change removes it.
+     * five connections, and the daemon counts a connection that closed a few milliseconds ago. The gateway's own
+     * connect retry carries a Bind right behind a close inside its window and answers `daemon_busy` past it. The
+     * contract names two refusals as retryable, `daemon_unreachable` and `daemon_busy`: only those are sent again,
+     * each time with a request id of its own, which covers a host slower than that window.
      */
     async bind(request: Json): Promise<string> {
+        let refusal: unknown;
         for (let attempt = 1; attempt <= BIND_ATTEMPTS; attempt++) {
             const answer = await this.exchange("bind", { ...request, request_id: `b-${attempt}` });
             if (answer.refusal === undefined && typeof answer.handle === "string")
                 return answer.handle;
-            if (answer.refusal !== "daemon_unreachable") {
+            refusal = answer.refusal;
+            if (refusal !== "daemon_unreachable" && refusal !== "daemon_busy") {
                 throw new Error(`Bind was refused: ${JSON.stringify(answer)}`);
             }
             await Bun.sleep(BIND_RESEND_MS);
         }
-        throw new Error(`Bind stayed daemon_unreachable; standard error: ${this.stderr}`);
+        throw new Error(`Bind stayed ${refusal}; standard error: ${this.stderr}`);
     }
 
     /** Closes the input and returns the exit code once the gateway has exited with no answer line left unread. */
