@@ -1161,7 +1161,7 @@ impl Drop for ChildGuard {
 
 /// The public read of the latch: false before any fault and behind a full device, which recovers by itself; true
 /// behind one failed file sync, with that first failure kept as its place and its errno; false on the store opened
-/// again. A wrong reading that a capacity refusal sets, or that a later refusal clears or renames, fails here.
+/// again. A wrong reading that a capacity refusal sets, or that a later mapped failure clears or renames, fails here.
 #[test]
 fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() {
     let root = tempfile::tempdir().unwrap();
@@ -1201,13 +1201,13 @@ fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() 
         cause.starts_with("crates/kernel/src/cas/ingest.rs:") && cause.ends_with("(os error 5)"),
         "{cause}"
     );
-    let refused = store
-        .ingest_artifact_with_fault_for_test(
-            ingest_request("second-failure", b"second failure"),
-            ArtifactIngestFault::Write,
+    // A later failed call the store maps: a purge, which the latch does not gate, failing at its intent append.
+    store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-after-latch", &handle.digest),
+            ArtifactDeletionFault::IntentAppend,
         )
         .unwrap_err();
-    assert_eq!(refused.kind(), ArtifactErrorKind::IngestionFailClosed);
     assert_eq!(store.artifact_latch_cause(), Some(cause.as_str()));
     assert!(latched(&store));
     drop(store);
@@ -1215,4 +1215,33 @@ fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() 
     let reopened = KernelStore::open(root.path()).unwrap();
     assert!(!latched(&reopened));
     assert_eq!(reopened.artifact_latch_cause(), None);
+}
+
+/// A latch that no mapped failure set names no cause, also once a later failure passes the store's mapping: here the
+/// store latches behind a published object whose directory sync failed, and a purge then fails at its intent append.
+/// A cause recorded whenever none is held, latched or not, fails here.
+#[test]
+fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let handle = store
+        .ingest_artifact(ingest_request("kept", b"kept object"))
+        .unwrap();
+    store
+        .ingest_artifact_with_fault_for_test(
+            ingest_request("after-sync", b"after directory sync"),
+            ArtifactIngestFault::AfterDirectorySync,
+        )
+        .unwrap_err();
+    assert!(store.artifact_ingestion_fail_closed());
+    assert_eq!(store.artifact_latch_cause(), None);
+    store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-after-latch", &handle.digest),
+            ArtifactDeletionFault::IntentAppend,
+        )
+        .unwrap_err();
+    assert!(store.artifact_ingestion_fail_closed());
+    assert_eq!(store.artifact_latch_cause(), None);
 }

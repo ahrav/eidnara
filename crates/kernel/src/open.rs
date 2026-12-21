@@ -144,10 +144,10 @@ pub struct KernelStore {
     // Distinct from mutex poisoning, which `PoisonError::into_inner` recovers: this
     // records that an unrecoverable restore left the family unusable.
     poisoned: AtomicBool,
-    pub(super) cas_failed: AtomicBool,
-    /// The first storage failure that latched the artifact store through the store's own mapping: the place in this
-    /// crate that mapped it and the system's words for it, which hold no path. Kept in memory for the store's life.
-    pub(super) cas_failure_cause: std::sync::OnceLock<String>,
+    /// The artifact store's latch, set once for the store's life: `Some(None)` for a latch with no recorded cause,
+    /// `Some(Some(cause))` where the store's own mapping latched it, the cause being the place in this crate that mapped
+    /// the failure and the system's words for it, which hold no path.
+    pub(super) cas_latch: std::sync::OnceLock<Option<String>>,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -412,8 +412,7 @@ impl KernelStore {
             readers,
             next_reader: AtomicUsize::new(0),
             poisoned: AtomicBool::new(false),
-            cas_failed: AtomicBool::new(false),
-            cas_failure_cause: std::sync::OnceLock::new(),
+            cas_latch: std::sync::OnceLock::new(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,
