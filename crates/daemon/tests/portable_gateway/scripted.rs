@@ -1925,6 +1925,40 @@ fn wall_ms() -> u64 {
     u64::try_from(now.as_millis()).unwrap()
 }
 
+/// A line's duration starts at its receipt: the scripted clock passes five seconds while `serve` waits for the
+/// second of two Read lines, and that line's `duration_us` is the 250 ms of its own lookup, as the first line's is
+/// the 100 ms of its own. A `serve` that started the duration ahead of its wait for the line would log 5,250,000.
+#[tokio::test]
+async fn serve_times_each_line_from_its_receipt() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![chain(100, None), chain(250, None)]);
+    let line = |request_id: &str| {
+        let mut read = read_request(&handle, "m-1", 1, 1000);
+        read.request_id = request_id.to_owned();
+        serde_json::to_string(&Request::Read(read)).unwrap() + "\n"
+    };
+    let (first, second) = (line("r-1"), line("r-2"));
+    let clock = fixture.double.clock.clone();
+    let waited = Before(
+        Some(move || clock.pass(Duration::from_secs(5))),
+        second.as_bytes(),
+    );
+    let input = std::io::BufReader::new(std::io::Read::chain(first.as_bytes(), waited));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve(&mut fixture.gateway, input, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let durations: Vec<Value> = String::from_utf8(log)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str::<Value>(line).unwrap()["duration_us"].clone())
+        .collect();
+    assert_eq!(durations, [json!(100_000), json!(250_000), Value::Null]);
+    assert_eq!(fixture.calls().len(), 2);
+}
+
 /// S3: a request's receive instant is the moment `serve` read its line, as wall time too, which decides what has
 /// expired. Of two equal Find lines, the first finds a rejected approach that expires in an hour. The second line's
 /// page holds one that expires behind the first line's receipt and ahead of the second's, since the reader scripts

@@ -332,7 +332,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let unflagged = run(root, &[&statement], b"");
     assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
     assert!(unflagged.stdout.is_empty());
-    assert!(!String::from_utf8_lossy(&unflagged.stderr).contains("amber"));
+    quiet(&unflagged);
     let rootless = Command::new(BIN)
         .args(["gateway", "--seed", &statement])
         .env_clear()
@@ -351,6 +351,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let absent =
         |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
     assert!(absent(&unmarked), "{unmarked:?}");
+    quiet(&unmarked);
     assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
     let marker = root.join("eidnara").join("portable-seeding.marker");
     let target = root.join("a-regular-file");
@@ -359,6 +360,7 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     let linked = run(root, &["--seed", &statement], b"");
     assert_eq!(linked.status.code(), Some(1), "{linked:?}");
     assert!(absent(&linked), "{linked:?}");
+    quiet(&linked);
     assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
     std::fs::remove_file(&marker).expect("the link is removed");
 
@@ -759,9 +761,10 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         assert!(output.stdout.is_empty(), "{output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("runtime construction failed"), "{stderr}");
+        assert!(!stderr.contains("ws-starved"), "{stderr}");
     }
     // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
-    // with the panic's status and answers no state of its own.
+    // with the panic's status and its text on standard error, and answers no state of its own.
     let output = Command::new("/bin/sh")
         .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
         .env_clear()
@@ -771,6 +774,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         .expect("a shell runs eidnara-host stop");
     assert_eq!(output.status.code(), Some(101), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("panicked"), "{stderr}");
 }
 
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
@@ -820,6 +825,17 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     };
     let naming = |setup_socket: &Path| naming_at(&connection_file, setup_socket);
     assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
+    // A refusal met ahead of the dial other than a failed connect keeps its own word: a directory that does not
+    // resolve, with the marker in place and no publication, is `directory_unresolved`.
+    let unresolved = json!({"workspace": "ws-gate", "directory": root.path().join("absent"),
+        "existing_project": true, "write": {"put": {"name": "n", "memory": text("s")}}});
+    let unresolved = portable_gateway::SeedLine::parse(&unresolved.to_string()).unwrap();
+    assert_eq!(
+        unresolved.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DirectoryUnresolved
+        ))
+    );
     publish(&connection_file, b"{");
     assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
     naming(&other.path().join("setup.sock"));
