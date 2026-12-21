@@ -1825,7 +1825,9 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
 
 /// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
 /// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
-/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served.
+/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served. Each run
+/// allows the client's own `unavailable` at three steps, the calls behind a gateway's end, as the run with no fault
+/// does.
 #[test]
 fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build() {
     use faulty::{FAULTS, Fault};
@@ -1844,7 +1846,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
                     scope.spawn(move || {
                         let build = Build::new();
                         let (report, mut provider) =
-                            faulty::through(build.provider(), fault, cases);
+                            faulty::through(build.provider(), fault, cases, 3);
                         provider.stop().expect("the daemon stops");
                         (fault, report)
                     })
