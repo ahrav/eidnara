@@ -430,7 +430,13 @@ describe("eidnara hook", () => {
                 { type: "text", text: PROMPT },
                 { type: "text", text: "A reminder.", synthetic: true },
             ];
+            // A message typed earlier on the session carries no mark: the run's own read offers it.
+            const typed = {
+                info: { id: "native-typed", role: "user", sessionID: SESSION, time: { created } },
+                parts: [{ type: "text", text: "Use port 4321." }],
+            };
             const transcript = [
+                typed,
                 { info: { id: "native-run", role: "user", sessionID: SESSION }, parts },
                 answer,
             ];
@@ -442,6 +448,7 @@ describe("eidnara hook", () => {
             ]);
             // Neither the message's own event nor the transcript read at idle offers the prompt.
             expect(offered()).toEqual([
+                { id: "native-typed", role: "user", text: "Use port 4321." },
                 { id: "native-answer", role: "assistant", text: "The owner column is null." },
             ]);
         });

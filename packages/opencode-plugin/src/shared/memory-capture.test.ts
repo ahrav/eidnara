@@ -455,12 +455,31 @@ describe("capture native source adapters", () => {
                 { type: "text", text: "A command's body.", ...mark("/release v2") },
                 { type: "text", text: "A piped file.", ...mark(false) },
             ),
+            user(
+                "not-typed-ahead-of-command",
+                { type: "text", text: "A piped file.", ...mark(false) },
+                { type: "text", text: "A command's body.", ...mark("/release v2") },
+            ),
+            // `false` counts on the message's own text parts alone.
+            user(
+                "synthetic-not-typed",
+                { type: "text", text: "Typed five." },
+                { type: "text", text: "A reminder.", synthetic: true, ...mark(false) },
+                { type: "text", text: "Hidden.", ignored: true, ...mark(false) },
+                { type: "file", url: "file:///notes.txt", ...mark(false) },
+            ),
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark(false) }],
+            },
             user("sentence", { type: "text", text: "Typed one.", ...mark("not typed") }),
             user("true", { type: "text", text: "Typed two.", ...mark(true) }),
             user("number", { type: "text", text: "Typed three.", ...mark(0) }),
             user("string-false", { type: "text", text: "Typed four.", ...mark("false") }),
         ];
         expect([...openCodeCaptureMessages(messages, { commands: new Set(["release"]) })]).toEqual([
+            { id: "synthetic-not-typed", role: "user", text: "Typed five." },
+            { id: "answer", role: "assistant", text: "Done." },
             { id: "sentence", role: "user", text: "Typed one." },
             { id: "true", role: "user", text: "Typed two." },
             { id: "number", role: "user", text: "Typed three." },
