@@ -2315,7 +2315,7 @@ pub(super) enum SnapshotReader<'b> {
     /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries. A later
     /// statement that meets a busy lock is not tried again and answers at once what its read maps a busy lock
     /// to: [`KernelError::Busy`] from the reads that map SQLite's errors by kind, and [`KernelError::Io`] from
-    /// the decision payload-size read and the outbox lag's statements, which map every SQL error to it, but for
+    /// the outbox lag's statements, which map every SQL error to it, but for
     /// the lag's watermark read, which maps by kind and can answer [`KernelError::Busy`].
     Limited(&'b crate::applicability::EvalBudget),
 }

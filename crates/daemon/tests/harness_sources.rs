@@ -397,9 +397,23 @@ fn opencode_assistant(id: &str, completed: u64) -> Value {
 }
 
 fn opencode_user(id: &str, text: &str, created: u64) -> Value {
+    opencode_user_marked(id, created, &[(text, None)])
+}
+
+/// An OpenCode user record whose text parts are `parts`, each part carrying, where `Some`, the value under the plugin's `eidnara-typed` key of its `metadata`.
+fn opencode_user_marked(id: &str, created: u64, parts: &[(&str, Option<Value>)]) -> Value {
+    let parts: Vec<Value> = parts
+        .iter()
+        .map(|(text, mark)| match mark {
+            Some(mark) => {
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-typed": mark } })
+            }
+            None => json!({ "type": "text", "text": text }),
+        })
+        .collect();
     json!({
         "info": { "id": id, "sessionID": SESSION, "role": "user", "time": { "created": created } },
-        "parts": [ { "type": "text", "text": text } ]
+        "parts": parts,
     })
 }
 
@@ -1735,18 +1749,120 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         SourceClass::TrustedToolResult,
         TaintClass::ToolUntrustedOutput,
     );
+    const UNTYPED: (SourceClass, TaintClass) = (
+        SourceClass::UntrustedRepoText,
+        TaintClass::RepoUntrustedText,
+    );
+    let opencode = |message: Value| opencode_units(&opencode_session(), &message).unwrap();
+    let marked = |id: &str, created: u64, mark: Value| {
+        opencode(opencode_user_marked(
+            id,
+            created,
+            &[(&format!("the stored text of {id}"), Some(mark))],
+        ))
+    };
     // Each fixture names the admission classes of its units in unit order, independently of the role the adapter read.
     let records = [
         (
-            opencode_units(
-                &opencode_session(),
-                &opencode_user("msg_u", "please run the audit", 100),
-            )
-            .unwrap(),
+            opencode(opencode_user("msg_u", "please run the audit", 100)),
             vec![USER],
         ),
+        // The plugin's record on a user message: a command line or `false` says nobody typed the stored text; any other value is no record.
+        (marked("msg_cmd", 110, json!("/release v2")), vec![UNTYPED]),
+        (marked("msg_false", 111, json!(false)), vec![UNTYPED]),
         (
-            opencode_units(&opencode_session(), &opencode_assistant("msg_a", 5000)).unwrap(),
+            marked("msg_sentence", 112, json!("a plain sentence")),
+            vec![USER],
+        ),
+        (marked("msg_true", 113, json!(true)), vec![USER]),
+        (marked("msg_number", 114, json!(3)), vec![USER]),
+        // The shape is read by JavaScript's white space, the plugin's: U+0085 is none of it and U+FEFF is.
+        (
+            marked("msg_nel", 115, json!("/\u{85}release")),
+            vec![UNTYPED],
+        ),
+        (
+            marked("msg_bom", 116, json!("/\u{FEFF}release")),
+            vec![USER],
+        ),
+        // A slash alone, or a slash and white space, is no command line.
+        (marked("msg_slash", 120, json!("/")), vec![USER]),
+        (marked("msg_space", 121, json!("/ release")), vec![USER]),
+        // The slash begins the string: one after white space or within a sentence is no record.
+        (marked("msg_lead", 123, json!(" /release v2")), vec![USER]),
+        (marked("msg_inner", 124, json!("see /release")), vec![USER]),
+        // Of the values JavaScript reads as false, `false` alone is a record: `null`, zero and an empty string are none.
+        (
+            opencode(opencode_user_marked(
+                "msg_falsy",
+                125,
+                &[
+                    ("a part whose key holds null", Some(Value::Null)),
+                    ("a part whose key holds zero", Some(json!(0))),
+                    ("a part whose key holds no characters", Some(json!(""))),
+                ],
+            )),
+            vec![USER, USER, USER],
+        ),
+        // The record stands under the part's `metadata`, where the plugin reads it: the key on the part itself is none.
+        (
+            opencode(json!({
+                "info": { "id": "msg_part_key", "sessionID": SESSION, "role": "user", "time": { "created": 126 } },
+                "parts": [ { "type": "text", "text": "the key beside the text", "eidnara-typed": "/release v2" } ],
+            })),
+            vec![USER],
+        ),
+        // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
+        (
+            opencode(opencode_user_marked(
+                "msg_mixed",
+                117,
+                &[
+                    ("a part with no record", None),
+                    ("the command's body", Some(json!("/release v2"))),
+                ],
+            )),
+            vec![UNTYPED, UNTYPED],
+        ),
+        (
+            opencode(opencode_user_marked(
+                "msg_mixed_first",
+                122,
+                &[
+                    ("a command's body", Some(json!("/release v2"))),
+                    ("the next part, with no record", None),
+                ],
+            )),
+            vec![UNTYPED, UNTYPED],
+        ),
+        // A part whose flag is present and not `false`, `null` among such values, is not the message's own, as the plugin reads it, and a part of another kind is no text: neither is a unit, and the record on each is not read.
+        (
+            opencode(json!({
+                "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
+                "parts": [
+                    { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside", "ignored": "yes", "metadata": { "eidnara-typed": "/release v2" } },
+                    { "type": "text", "text": "typed" },
+                    { "type": "file", "url": "file:///notes.md", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "injected, the flag null", "synthetic": null, "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside, the flag null", "ignored": null, "metadata": { "eidnara-typed": "/release v2" } },
+                ],
+            })),
+            vec![USER],
+        ),
+        // A flag that is present and `false` leaves the part the message's own, and its record is read.
+        (
+            opencode(json!({
+                "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
+                "parts": [
+                    { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
+                      "metadata": { "eidnara-typed": "/release v2" } },
+                ],
+            })),
+            vec![UNTYPED],
+        ),
+        (
+            opencode(opencode_assistant("msg_a", 5000)),
             vec![ASSISTANT, TOOL, TOOL, ASSISTANT],
         ),
         (
@@ -1816,7 +1932,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (5, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (26, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1882,6 +1998,27 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         vec![
             ("msg_a".to_string(), "2".to_string()),
             ("msg_a".to_string(), "5".to_string()),
+            ("msg_bom".to_string(), "0".to_string()),
+            ("msg_cmd".to_string(), "0".to_string()),
+            ("msg_false".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "1".to_string()),
+            ("msg_falsy".to_string(), "2".to_string()),
+            ("msg_flagged".to_string(), "2".to_string()),
+            ("msg_inner".to_string(), "0".to_string()),
+            ("msg_lead".to_string(), "0".to_string()),
+            ("msg_mixed".to_string(), "0".to_string()),
+            ("msg_mixed".to_string(), "1".to_string()),
+            ("msg_mixed_first".to_string(), "0".to_string()),
+            ("msg_mixed_first".to_string(), "1".to_string()),
+            ("msg_nel".to_string(), "0".to_string()),
+            ("msg_number".to_string(), "0".to_string()),
+            ("msg_own".to_string(), "0".to_string()),
+            ("msg_part_key".to_string(), "0".to_string()),
+            ("msg_sentence".to_string(), "0".to_string()),
+            ("msg_slash".to_string(), "0".to_string()),
+            ("msg_space".to_string(), "0".to_string()),
+            ("msg_true".to_string(), "0".to_string()),
             ("msg_u".to_string(), "0".to_string()),
             ("pi-a1".to_string(), "1".to_string()),
             ("pi-u1".to_string(), "0".to_string()),
@@ -1899,7 +2036,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         }
     }
 
-    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical.
+    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical. The pass takes every block of the table at once.
     let engine = TestEngine::new();
     let local_embeddings = component(&engine, LocalEmbeddingsLimits::default());
     let project = ProjectScope::new(PROJECT).unwrap();
@@ -1909,7 +2046,10 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         dispatcher
             .run_pass(
                 eligibility(&project),
-                &bounds(),
+                &DispatchBounds {
+                    max_jobs: NonZeroUsize::new(expected_messages.len()).unwrap(),
+                    ..bounds()
+                },
                 &budget(Duration::from_secs(30)),
                 NOW,
                 &mut |event| events.push(event),
@@ -2039,6 +2179,67 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         "the counter sees the leak"
     );
     assert_eq!(pending_now.len(), expected_messages.len() + 1);
+}
+
+/// A unit of a marked message that a daemon before the record published as explicit user text replays when it is offered again: the record is no part of the unit's identity, role, or request digest, so the offer conflicts with nothing, retains nothing, and leaves the Kernel's admission row with the class it was recorded under.
+#[test]
+fn a_marked_unit_published_before_the_record_replays_with_its_class() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let publisher = corpus.publisher();
+    const BODY: &str = "Cut release branches from main every Tuesday.";
+    // The base tree reads no record, so it published the marked part as it publishes a part with none.
+    let before = opencode_units(&opencode_session(), &opencode_user("msg_cmd", BODY, 100)).unwrap();
+    let first = publisher.publish(&before[0], NOW).unwrap();
+    assert!(!first.replayed);
+    let marked = opencode_units(
+        &opencode_session(),
+        &opencode_user_marked("msg_cmd", 100, &[(BODY, Some(json!("/release v2")))]),
+    )
+    .unwrap();
+    let tip = corpus.tip();
+    let single = publisher.publish(&marked[0], NOW).unwrap();
+    // Capture offers a window through the screened batch, whose replay reads the receipt on a path of its own.
+    let batch = publish_screened(&publisher, &marked, NOW, None).unwrap();
+    for again in [&single, published(&batch[0])] {
+        assert!(again.replayed, "the offer replays from the receipt");
+        // The answer names the class the rule gives the unit now; the Kernel's row, below, keeps the class it was recorded under.
+        assert_eq!(
+            again.admission,
+            (
+                SourceClass::UntrustedRepoText,
+                TaintClass::RepoUntrustedText
+            )
+        );
+        assert_eq!(
+            (again.object_id.as_str(), again.evidence_object_id.as_str()),
+            (first.object_id.as_str(), first.evidence_object_id.as_str())
+        );
+    }
+    assert_eq!(corpus.tip(), tip, "the replay commits nothing");
+    let kernel_db = Connection::open_with_flags(
+        dir.path().join("kernel/kernel.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let admissions: Vec<(String, String)> = kernel_db
+        .prepare(
+            "SELECT source_class,taint_class FROM admission_decisions WHERE subject_object_id=?1",
+        )
+        .unwrap()
+        .query_map([&first.object_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        admissions,
+        vec![(
+            SourceClass::ExplicitUser.as_str().to_owned(),
+            TaintClass::UserExplicit.as_str().to_owned(),
+        )],
+        "the Kernel's row keeps the class the unit was recorded under"
+    );
 }
 
 #[path = "../src/compression_fidelity_corpus.rs"]
@@ -3027,6 +3228,7 @@ fn document_unit(path: &str, revision: &str, text: &str) -> SourceUnit {
         representation: Representation::Text,
         text: text.to_string(),
         role: "document".to_string(),
+        not_typed: false,
         outcome: None,
     }
 }
@@ -3094,6 +3296,7 @@ fn repository_documents_keep_their_own_evidence_beside_an_equal_commit_message()
         representation: Representation::CommitMessage,
         text: text.to_string(),
         role: "commit".to_string(),
+        not_typed: false,
         outcome: None,
     };
     let units = [commit, document_unit("NOTES.md", "1", text)];
@@ -4672,5 +4875,50 @@ fn a_replay_reports_the_evidence_row_its_descriptor_cites() {
                 "unit {index}: the evidence object is the cited row's"
             );
         }
+    }
+}
+
+/// A command's stored body and a message the user typed in the same words, published in one batch, cite two evidence rows: the reviewer reads an evidence row's writer from one descriptor that cites it, so one row for both would give the typed message the body's writer or the body the user's. Two typed messages of those words still share a row. Rejects a batch that shares evidence by class and text alone, in either order of the two.
+#[test]
+fn a_marked_body_and_an_equal_typed_message_cite_evidence_rows_of_their_own() {
+    const WORDS: &str = "Cut release branches from main every Tuesday.";
+    let unit = |id: &str, mark: Option<Value>| {
+        opencode_units(
+            &opencode_session(),
+            &opencode_user_marked(id, 100, &[(WORDS, mark)]),
+        )
+        .unwrap()
+        .remove(0)
+    };
+    for body_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let corpus = Corpus::open(dir.path());
+        corpus.seed();
+        let publisher = corpus.publisher();
+        let body = unit("msg_body", Some(json!("/release v2")));
+        let typed = [unit("msg_typed", None), unit("msg_typed_again", None)];
+        let units = if body_first {
+            vec![body, typed[0].clone(), typed[1].clone()]
+        } else {
+            vec![typed[0].clone(), typed[1].clone(), body]
+        };
+        let fresh = publish_screened(&publisher, &units, NOW, None).unwrap();
+        let cited: Vec<String> = fresh
+            .iter()
+            .map(|disposition| cited_evidence_id(&corpus, &published(disposition).object_id))
+            .collect();
+        let (body_row, typed_rows) = if body_first {
+            (&cited[0], &cited[1..])
+        } else {
+            (&cited[2], &cited[..2])
+        };
+        assert_eq!(
+            typed_rows[0], typed_rows[1],
+            "body first: {body_first}; two typed messages of equal text share a row"
+        );
+        assert_ne!(
+            body_row, &typed_rows[0],
+            "body first: {body_first}; the body's row is not the typed message's"
+        );
     }
 }

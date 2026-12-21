@@ -506,9 +506,9 @@ Confidence: high -
 (`crates/kernel/src/local_file.rs:476`).
 Existing check:
 `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3356`);
+(`crates/daemon/tests/harness_sources.rs:3559`);
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3500`);
+(`crates/daemon/tests/harness_sources.rs:3703`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
 (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
@@ -534,7 +534,7 @@ Confidence: high -
 `crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3500`);
+(`crates/daemon/tests/harness_sources.rs:3703`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
@@ -661,8 +661,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:804`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:860`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:981`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1037`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`

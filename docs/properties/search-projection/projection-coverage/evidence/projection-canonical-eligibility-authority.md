@@ -92,5 +92,5 @@ snapshot behavior. All remain unaudited; no test-form decision is made here.
 [key]: ../../../../../crates/daemon/src/kernel_routes/eligibility.rs#L66-L78
 [evaluate]: ../../../../../crates/daemon/src/kernel_routes/eligibility.rs#L296-L373
 [guards]: ../../../../../crates/daemon/src/kernel_routes/eligibility.rs#L387-L413
-[kernel]: ../../../../../crates/kernel/src/lib.rs#L7-L32
+[kernel]: ../../../../../crates/kernel/src/lib.rs#L7-L33
 [tests]: ../../../../../crates/daemon/tests/stage1_eligibility.rs#L87-L224

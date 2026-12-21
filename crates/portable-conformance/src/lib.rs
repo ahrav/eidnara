@@ -16,6 +16,13 @@
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
 //! does not list it is sent neither statement.
+//!
+//! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
+//! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
+//! provider serves. With a client between, the check a provider over a process makes on each answer line no longer
+//! stands between the suite and what it judges, and a step out of range holds the client, not the provider. So a
+//! run through a client is a second run beside the run at the interface, and [`comparison`] names the cases whose
+//! results differ; a client is asked for both runs, on the scripted provider and on a real build.
 
 #![forbid(unsafe_code)]
 
@@ -25,8 +32,10 @@ mod case;
 mod provider;
 mod scripted;
 mod suite;
+mod through_client;
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[cfg(unix)]
 pub use build_provider::{BuildProvider, Launch};
@@ -43,6 +52,15 @@ pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
+pub use through_client::{
+    Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, comparison,
+};
+
+/// How long the reference client waits for a Bind's answer. The contract lets a Bind of the release's build take
+/// the gateway's window of 60 ms and the internal client's bounds for a connect, a route's opening and a close,
+/// 37.06 s together, besides the identity's resolutions; a host bounds its wait above that, and the reference client
+/// waits this long.
+pub const REFERENCE_BIND_WAIT: Duration = Duration::from_secs(60);
 
 /// The directory of this crate's own case files, the cases of the contract's release. A repository that takes
 /// this crate as a dependency passes this path to [`run_dir`].

@@ -298,6 +298,40 @@ impl Client {
         report
     }
 
+    /// Ends the gateway by closing its input, which lets the gateway finish the line it is processing and exit. For a
+    /// child gateway, `close` polls for exit until the `wait` deadline. If the deadline exceeds `Instant`'s range,
+    /// `close` waits for the exit indefinitely. If the child exits during the wait, `close` returns its exit status.
+    /// If a wait call fails or `try_wait()` reports a running child at or after the deadline, `close` passes the
+    /// child to `stop` and returns `None`. `close` also returns `None` for a client with no child.
+    pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
+        let child = self.child.take();
+        // `end()` sets the latch, drops the writer's queue, and releases the event slot.
+        self.end();
+        let mut child = child?;
+        let Some(until) = Instant::now().checked_add(wait) else {
+            return match child.wait() {
+                Ok(status) => Some(status),
+                Err(_) => {
+                    stop(Some(child));
+                    None
+                }
+            };
+        };
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => return Some(status),
+                Ok(None) if Instant::now() < until => {
+                    let left = until.saturating_duration_since(Instant::now());
+                    thread::sleep(left.min(Duration::from_millis(1)));
+                }
+                Ok(None) | Err(_) => {
+                    stop(Some(child));
+                    return None;
+                }
+            }
+        }
+    }
+
     /// Refuses a request the contract refuses, else sends it and waits for its answer.
     fn exchange<T: Paired>(&mut self, request: &Request, wait: Duration) -> Outcome<T> {
         let called_at = (self.now)();
@@ -688,7 +722,7 @@ mod tests {
     }
 
     /// A source that serves its chunks one at a time, sets the latch while it serves its second chunk, and counts the
-    /// reads that start once the latch is set. The two discard tests make the second chunk a part of the long first
+    /// reads that start once the latch is set. The discard tests make the second chunk a part of the long first
     /// line or its end.
     struct LatchOnLineEnd {
         chunks: std::collections::VecDeque<Vec<u8>>,

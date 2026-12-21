@@ -18,10 +18,13 @@ use crate::{Operation, WORD_BYTES};
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
-/// and object, and a number outside the representable JSON range read as `null`. At a member defined as a number or a
-/// boolean, the decoder preserves a valid Unicode string, and typed decoding fails if the answer reads that member; a
-/// quoted value with a lone surrogate escape reads as `null`. Where the answer reads that member, `null` there fails
-/// the typed decode too. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
+/// and object, is passed over and is no value of its member. A member defined as a number or a boolean is passed
+/// over with its form checked alone and parsed from its own text on the line: a whole number that its type holds,
+/// written with its digits alone, or `true` or `false`, is its value, and every other text is none. So a number
+/// of another form or past the type's width (`1.0`, `1e400`) is no value, and neither is a quoted string whatever
+/// it holds, a lone surrogate escape included, since such a string is not read as text; `null` is none either. A
+/// member with no value fails the answer only where the answer reads that member. A capability entry that is no
+/// object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
@@ -413,7 +416,8 @@ pub enum Refusal {
     AlreadyBound,
     /// A running daemon answered the gateway and gave it no connection; in release 1, as a rule, because every
     /// connection of the daemon is in use; in release 1 also where the gateway's own process fails to set up the
-    /// connection the daemon granted.
+    /// connection the daemon granted, unless that setup runs past the time limit of the connect, which answers
+    /// `daemon_unreachable`.
     DaemonBusy,
     /// Decoded from a refusal word this crate does not know, and on Find and Read from every word but
     /// `malformed_request`; a client reads it as not retryable. It is never encoded.
@@ -595,8 +599,9 @@ pub enum Gap {
     /// The deadline ended the work after at least one page was read.
     Deadline,
     /// A record that was visible to the binding in the state searched and that the scan reached could not be
-    /// resolved, a result of that state was left out under the rule of one state, or a page after the first failed,
-    /// while the store still answered, for another reason than the deadline.
+    /// resolved, a result of that state was left out under the rule of one state, a page after the first failed,
+    /// while the store still answered, for another reason than the deadline, or a page that the store cut short held
+    /// no row to read on from.
     ReadInterrupted,
     /// Decoded from a gap word this crate does not know, so the coverage stays partial. It is never encoded.
     #[serde(other, skip_serializing)]

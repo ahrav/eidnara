@@ -97,6 +97,8 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
+    /// The harness's record inside the message says nobody typed its text ([`opencode_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
 }
@@ -111,6 +113,7 @@ impl std::fmt::Debug for SourceUnit {
             .field("representation", &self.representation.as_str())
             .field("text_bytes", &self.text.len())
             .field("role", &self.role)
+            .field("not_typed", &self.not_typed)
             .field(
                 "outcome",
                 &self.outcome.as_ref().map(|outcome| outcome.status),
@@ -211,12 +214,14 @@ pub(crate) fn message_identity(
 }
 
 impl SessionIdentity {
+    /// A text unit of one message. `not_typed` is the harness's record for the whole message ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
     fn message_unit(
         &self,
         message_id: &str,
         block_index: usize,
         revision: &str,
         role: &str,
+        not_typed: bool,
         text: &str,
     ) -> SourceUnit {
         SourceUnit {
@@ -232,6 +237,7 @@ impl SessionIdentity {
             representation: Representation::Text,
             text: text.to_owned(),
             role: role.to_owned(),
+            not_typed,
             outcome: None,
         }
     }
@@ -262,6 +268,7 @@ impl SessionIdentity {
             },
             text: text.to_owned(),
             role: "toolResult".to_owned(),
+            not_typed: false,
             outcome: Some(outcome),
         }
     }
@@ -274,7 +281,39 @@ struct ToolBlock<'a> {
     is_error: bool,
 }
 
-/// Units of one OpenCode `MessageV2` record: user text at `time.created`, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Ignored text, synthetic text, and other part kinds contribute nothing.
+/// The key of the OpenCode plugin's record on a text part's `metadata`.
+const TYPED_RECORD: &str = "eidnara-typed";
+
+/// Whether an OpenCode part is text of the message's own: a text part whose `ignored` and `synthetic` are each absent or `false`, as the plugin's reader counts it. A flag of any other value marks the part, and a synthetic part is injected context.
+fn own_text(part: &Value) -> bool {
+    let unflagged = |flag| {
+        part.get(flag)
+            .is_none_or(|value| *value == Value::Bool(false))
+    };
+    part.get("type").and_then(Value::as_str) == Some("text")
+        && unflagged("ignored")
+        && unflagged("synthetic")
+}
+
+/// Whether the plugin's record on a text part says nobody typed the message: `false`, or a string of a command line's shape, a slash and then a character that is no white space as JavaScript's `\s` reads it, the plugin's own test. The shape is read and not the name, since the daemon knows no instance's commands; every other value is no record.
+fn untyped_mark(part: &Value) -> bool {
+    match part
+        .get("metadata")
+        .and_then(|metadata| metadata.get(TYPED_RECORD))
+    {
+        Some(Value::Bool(false)) => true,
+        Some(Value::String(line)) => {
+            let mut chars = line.chars();
+            chars.next() == Some('/')
+                && chars
+                    .next()
+                    .is_some_and(|next| !crate::config::is_ecmascript_whitespace(next))
+        }
+        _ => false,
+    }
+}
+
+/// Units of one OpenCode `MessageV2` record: user text at `time.created`, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`].
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
 ///
@@ -326,13 +365,14 @@ pub fn opencode_units_within(
         .and_then(Value::as_array)
         .ok_or(AdapterRefusal::UnsupportedShape("parts"))?;
     let mut kept = Kept::new(admit);
+    // The record is read for the message, as the plugin lets one part's mark stand for the whole message.
+    let not_typed = role == "user"
+        && parts
+            .iter()
+            .any(|part| own_text(part) && untyped_mark(part));
     for (index, part) in parts.iter().enumerate() {
         match part.get("type").and_then(Value::as_str) {
-            // Conversation text is a text part with `ignored` and `synthetic`
-            // both absent or false; a synthetic part is injected context.
-            Some("text")
-                if part.get("ignored").and_then(Value::as_bool) == Some(true)
-                    || part.get("synthetic").and_then(Value::as_bool) == Some(true) => {}
+            Some("text") if !own_text(part) => {}
             Some("text") if role == "assistant" && completed.is_none() => {}
             Some("text") => {
                 let text = part
@@ -344,6 +384,7 @@ pub fn opencode_units_within(
                     index,
                     &message_revision,
                     role,
+                    not_typed,
                     text,
                 )) {
                     return Ok(None);
@@ -465,9 +506,11 @@ pub fn pi_units_within(
         }
         return Ok(Some(kept.units));
     }
+    // Pi's record of a typed line is a session entry that no member of the wire carries, so a Pi message's text is admitted by its role (#1389).
+    let not_typed = false;
     match message.content {
         Some(Value::String(text)) => {
-            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, text)) {
+            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, not_typed, text)) {
                 return Ok(None);
             }
         }
@@ -478,7 +521,9 @@ pub fn pi_units_within(
                         .get("text")
                         .and_then(Value::as_str)
                         .ok_or(AdapterRefusal::UnsupportedShape("text item"))?;
-                    if !kept.keep(session.message_unit(entry_id, index, &stamp, role, text)) {
+                    if !kept
+                        .keep(session.message_unit(entry_id, index, &stamp, role, not_typed, text))
+                    {
                         return Ok(None);
                     }
                 }
@@ -557,7 +602,7 @@ pub struct Published {
     pub replaced_object_id: Option<String>,
     /// The kernel answered from a stored receipt: the same unit was published before.
     pub replayed: bool,
-    /// The admission classes the unit was recorded under.
+    /// The classes this call's rule resolved: for a new publication, those its commit recorded; on a replay, those the rule names now, while the Kernel's admission row keeps the classes of the commit that first published the unit.
     pub admission: (SourceClass, TaintClass),
 }
 
@@ -1284,7 +1329,7 @@ pub struct KeyedWrite<'a> {
 
 /// Commits `writes` in order and then publishes every unit of `units` under its publisher, all in one kernel commit, and returns each unit's outcome in order.
 ///
-/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class and text cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
+/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class, text, role and typed record ([`SourceUnit::not_typed`]) cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
 ///
 /// # Errors
 ///
@@ -1424,6 +1469,9 @@ fn publish_prepared(
                     std::ptr::eq(units[owner].0, units[index].0)
                         && units[owner].1.class == units[index].1.class
                         && units[owner].1.text == units[index].1.text
+                        // A reader takes an evidence row's writer from one descriptor that cites it, so a row holds one role and one record.
+                        && units[owner].1.role == units[index].1.role
+                        && units[owner].1.not_typed == units[index].1.not_typed
                 })
                 .expect("a unit owns its own text")
         })
@@ -2205,7 +2253,7 @@ impl ProvenanceRule {
     }
 }
 
-/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
+/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says nobody typed it, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
 fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     match (unit.class, unit.role.as_str()) {
         (OccurrenceClass::CanonicalClaims | OccurrenceClass::PromotedMemory, _) => {
@@ -2226,6 +2274,10 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
                 TaintClass::RepoUntrustedText,
             )
         }
+        (OccurrenceClass::Messages, "user") if unit.not_typed => ProvenanceRule::Fixed(
+            SourceClass::UntrustedRepoText,
+            TaintClass::RepoUntrustedText,
+        ),
         (_, "user") => ProvenanceRule::Fixed(SourceClass::ExplicitUser, TaintClass::UserExplicit),
         _ => ProvenanceRule::Fixed(SourceClass::ModelInference, TaintClass::AssistantInference),
     }

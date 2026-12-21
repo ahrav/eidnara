@@ -6,6 +6,7 @@ import {
     createMemoryCaptureCheckpoint,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     markOpenCodeCommandParts,
+    markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     openCodeCaptureMessages,
@@ -441,6 +442,71 @@ describe("capture native source adapters", () => {
             { id: "string-flag", role: "user", text: "Typed again." },
             { id: "ignored-mark", role: "user", text: "More typed words." },
             { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("offers nothing for a message a part of which is marked not typed, ahead of a command line", () => {
+        const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
+        const user = (id: string, ...parts: unknown[]) => ({ info: { id, role: "user" }, parts });
+        const messages = [
+            user("not-typed", { type: "text", text: "A piped file.", ...mark(false) }),
+            user(
+                "not-typed-beside-command",
+                { type: "text", text: "A command's body.", ...mark("/release v2") },
+                { type: "text", text: "A piped file.", ...mark(false) },
+            ),
+            user(
+                "not-typed-ahead-of-command",
+                { type: "text", text: "A piped file.", ...mark(false) },
+                { type: "text", text: "A command's body.", ...mark("/release v2") },
+            ),
+            // `false` counts on the message's own text parts alone.
+            user(
+                "synthetic-not-typed",
+                { type: "text", text: "Typed five." },
+                { type: "text", text: "A reminder.", synthetic: true, ...mark(false) },
+                { type: "text", text: "Hidden.", ignored: true, ...mark(false) },
+                { type: "file", url: "file:///notes.txt", ...mark(false) },
+            ),
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark(false) }],
+            },
+            user("sentence", { type: "text", text: "Typed one.", ...mark("not typed") }),
+            user("true", { type: "text", text: "Typed two.", ...mark(true) }),
+            user("number", { type: "text", text: "Typed three.", ...mark(0) }),
+            user("string-false", { type: "text", text: "Typed four.", ...mark("false") }),
+            user("null", { type: "text", text: "Typed six.", ...mark(null) }),
+            // A message of blank text offers nothing, as before the mark.
+            user("blank", { type: "text", text: " \n" }),
+        ];
+        expect([...openCodeCaptureMessages(messages, { commands: new Set(["release"]) })]).toEqual([
+            { id: "synthetic-not-typed", role: "user", text: "Typed five." },
+            { id: "answer", role: "assistant", text: "Done." },
+            { id: "sentence", role: "user", text: "Typed one." },
+            { id: "true", role: "user", text: "Typed two." },
+            { id: "number", role: "user", text: "Typed three." },
+            { id: "string-false", role: "user", text: "Typed four." },
+            { id: "null", role: "user", text: "Typed six." },
+        ]);
+    });
+
+    it("marks every text part of a message nobody typed, over a command's line", () => {
+        const parts: Array<Record<string, unknown>> = [
+            { type: "text", text: "The prompt and a piped file.", metadata: { kept: 1 } },
+            { type: "text", text: "A command's body." },
+            { type: "text", text: "A reminder.", synthetic: true },
+            { type: "text", text: "Hidden.", ignored: true },
+            { type: "file", url: "file:///notes.txt" },
+        ];
+        markOpenCodeCommandParts("release", "v2", parts.slice(1, 2));
+        markOpenCodeUntypedParts(parts);
+        expect(parts.map((part) => part.metadata)).toEqual([
+            { kept: 1, "eidnara-typed": false },
+            { "eidnara-typed": false },
+            undefined,
+            undefined,
+            undefined,
         ]);
     });
 
