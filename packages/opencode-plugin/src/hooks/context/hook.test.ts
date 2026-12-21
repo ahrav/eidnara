@@ -494,6 +494,17 @@ describe("eidnara hook", () => {
             expect(offered()).toEqual([]);
         });
 
+        it("reads `run` behind an option: `--print-logs run` marks and offers no prompt", async () => {
+            useTempDataHome("capture-run-option-");
+            const parts: unknown[] = [{ type: "text", text: PROMPT }];
+            const { hook, offered } = runHook([...RUN.slice(0, 2), "--print-logs", "run", "Why?"]);
+            await post(hook, parts);
+            expect(parts).toEqual([
+                { type: "text", text: PROMPT, metadata: { "eidnara-typed": false } },
+            ]);
+            expect(offered()).toEqual([]);
+        });
+
         it("offers a stored run's message nothing in another process, and a typed one as stored", async () => {
             useTempDataHome("capture-run-stored-");
             const info = { role: "user", sessionID: SESSION, time: { created: Date.now() } };
