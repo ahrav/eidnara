@@ -214,12 +214,14 @@ pub(crate) fn message_identity(
 }
 
 impl SessionIdentity {
+    /// A text unit of one message. `not_typed` is the harness's record for the whole message ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
     fn message_unit(
         &self,
         message_id: &str,
         block_index: usize,
         revision: &str,
         role: &str,
+        not_typed: bool,
         text: &str,
     ) -> SourceUnit {
         SourceUnit {
@@ -235,7 +237,7 @@ impl SessionIdentity {
             representation: Representation::Text,
             text: text.to_owned(),
             role: role.to_owned(),
-            not_typed: false,
+            not_typed,
             outcome: None,
         }
     }
@@ -377,10 +379,14 @@ pub fn opencode_units_within(
                     .get("text")
                     .and_then(Value::as_str)
                     .ok_or(AdapterRefusal::UnsupportedShape("text part"))?;
-                let mut unit =
-                    session.message_unit(message_id, index, &message_revision, role, text);
-                unit.not_typed = not_typed;
-                if !kept.keep(unit) {
+                if !kept.keep(session.message_unit(
+                    message_id,
+                    index,
+                    &message_revision,
+                    role,
+                    not_typed,
+                    text,
+                )) {
                     return Ok(None);
                 }
             }
@@ -500,9 +506,11 @@ pub fn pi_units_within(
         }
         return Ok(Some(kept.units));
     }
+    // Pi's record of a typed line is a session entry that no member of the wire carries, so a Pi message's text is admitted by its role (#1389).
+    let not_typed = false;
     match message.content {
         Some(Value::String(text)) => {
-            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, text)) {
+            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, not_typed, text)) {
                 return Ok(None);
             }
         }
@@ -513,7 +521,9 @@ pub fn pi_units_within(
                         .get("text")
                         .and_then(Value::as_str)
                         .ok_or(AdapterRefusal::UnsupportedShape("text item"))?;
-                    if !kept.keep(session.message_unit(entry_id, index, &stamp, role, text)) {
+                    if !kept
+                        .keep(session.message_unit(entry_id, index, &stamp, role, not_typed, text))
+                    {
                         return Ok(None);
                     }
                 }
