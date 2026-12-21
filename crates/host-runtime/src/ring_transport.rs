@@ -3142,8 +3142,22 @@ mod tests {
                 .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
             "the rule was due all along"
         );
-        waiter.abort();
+        // The peer returned its blocks while delivery was blocked. At the wait's end the endpoint
+        // pumps ahead of its reading of the rule, which publishes the frame: the rule is no
+        // longer due, and the peer goes on.
         drop(held);
+        publisher.pump(&rings.first).expect("pump");
+        assert!(
+            !publisher.has_pending(),
+            "the returned block takes the frame"
+        );
+        assert!(
+            !watch
+                .as_ref()
+                .is_some_and(|watch| watch.due(publisher.oldest_drawing_on(&egress))),
+            "a frame published at the wait's end is held against nobody"
+        );
+        waiter.abort();
     }
 
     /// A peer return during the ingress-budget wait publishes the blocked ticket instead of
