@@ -542,6 +542,25 @@ fn a_binding_of_any_offered_version_is_taken() {
     }
 }
 
+#[test]
+fn a_line_of_an_unoffered_version_that_binds_no_request_of_the_bind_is_discarded() {
+    // Each line ahead of the answer names version 2, which the Bind did not offer: one answers another request id,
+    // one holds `version` twice and one a `refusal` that is no string. None binds the Bind, so each is discarded and
+    // the binding behind them is the reply.
+    const UNOFFERED: &[&str] = &[
+        r#"{"request_id":"other","version":2,"handle":"h-2","capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#,
+        r#"{"request_id":"ID","version":2,"version":2,"handle":"h-2","capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#,
+        r#"{"request_id":"ID","refusal":7,"version":2,"handle":"h-2","capabilities":[],"scope":{"workspace":"ws-7","principal":"p-1"}}"#,
+        BOUND_ANSWER,
+    ];
+    let (reply, mut client, peer) = bind_with(UNOFFERED, Duration::from_secs(5));
+    assert_eq!(handle(&reply), "h-1");
+    assert!(!client.take_end(), "the gateway is not taken as ended");
+    let peer = peer.join().unwrap();
+    drop(client);
+    assert_eq!(peer.remaining(), 0);
+}
+
 /// A peer that reads one request, holds its late answer until the test releases it, then counts the request lines
 /// that follow until its input closes, with its own output still open.
 fn holding_peer(

@@ -757,6 +757,29 @@ mod tests {
         assert!(matches!(events.try_recv(), Ok(Event::End)));
     }
 
+    /// The discard of a long line reads the latch before each read, so a client that ended while the discard read a
+    /// part of the line short of its end leaves the reader no further read.
+    #[test]
+    fn the_discard_reads_no_more_behind_a_latch_set_inside_the_line() {
+        let closed = Arc::new(AtomicBool::new(false));
+        let mut source = LatchOnLineEnd {
+            chunks: [
+                vec![b'x'; MAX_LINE_BYTES],
+                b"x".to_vec(),
+                b"x\n".to_vec(),
+                b"next\n".to_vec(),
+            ]
+            .into(),
+            served: 0,
+            closed: Arc::clone(&closed),
+            behind_latch: 0,
+        };
+        let (sender, events) = mpsc::sync_channel(4);
+        read_lines(&mut source, &EndOnExit(sender, closed));
+        assert_eq!(source.behind_latch, 0, "no read started behind the latch");
+        assert!(matches!(events.try_recv(), Ok(Event::End)));
+    }
+
     /// A reader that finds the latch set starts no read of a new line, so it sends no line and ends.
     #[test]
     fn the_reader_starts_no_line_behind_the_latch() {
@@ -938,6 +961,27 @@ mod tests {
             "c7",
             None,
             Duration::from_secs(2),
+            b"x\n".to_vec(),
+            Instant::now(),
+        );
+        assert!(matches!(outcome, Outcome::Cancelled));
+        assert!(
+            queue.try_recv().is_err(),
+            "the cancelled line was not handed over"
+        );
+    }
+
+    /// A request cancelled before its line is handed over answers that it was cancelled, and its line never reaches
+    /// the writer: the cancel is read ahead of the hand-off, not behind the first event.
+    #[test]
+    fn a_request_cancelled_before_its_hand_off_hands_nothing_to_the_writer() {
+        let (mut client, _wake, queue) = bare_client(false);
+        client.canceller().cancel();
+        let outcome = client.answer::<ReadAnswer>(
+            1,
+            "c7",
+            None,
+            Duration::from_secs(5),
             b"x\n".to_vec(),
             Instant::now(),
         );
