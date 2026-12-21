@@ -4,7 +4,8 @@
 //! case names. The program speaks the contract on both sides, as the example `client_filter` does, and starts as
 //! its gateway the command that follows its own arguments. The form writes each step's line to the program as the
 //! suite built it and reads one answer line, which must decode and encode back to the same JSON value; a line of the
-//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step or the close.
+//! program's that reaches the form ahead of a step's line, or behind its last answer, fails that step, the close,
+//! or, behind a case with no close of the gateway, the next `open` or [`ThroughProgram::into_inner`].
 //! The gateway command it hands the program is a relay, one shell line of two `cat` processes over a pair of named
 //! pipes made with `mkfifo` in a directory of the form's own inside its caller's, whose far end is the one of
 //! [`ThroughClient`](crate::ThroughClient) over the wrapped provider. A Bind waits the wrapped provider's
@@ -31,9 +32,10 @@
 //!   on the provider's drop, through a guard: one more process a program, an `sh` the form starts as a member of
 //!   the group while the program is unreaped, so the kill finds the group, and no other, also once the program has
 //!   exited and the form has reaped it. A program whose guard does not start is killed and its step fails. `close`
-//!   closes the program's input and waits up to `CLOSE_WAIT` for the program to exit and its output to end. A
-//!   successful `close` requires exit status 0; the group is then not killed, and what the program left in it
-//!   stays.
+//!   fails a program that has ended with its input open, closes the input and waits up to `CLOSE_WAIT` for the
+//!   program to exit with status 0 and its output to end; where it passes, the group is not killed, and what the
+//!   program left in it stays. The interface has no call at a case's end, so the next `open` and `into_inner` end
+//!   a program that its case left open by the same check and return its failure; the drop ends it unchecked.
 //! - In a gateway's place, under a launcher of [`BuildProvider`](crate::BuildProvider), the report's build identity
 //!   is the launcher's digest, and the program ends as a gateway ends: with 0 at the end of its input and 1 behind
 //!   a lost daemon.
@@ -45,7 +47,7 @@ use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::{fs::DirBuilderExt as _, process::CommandExt as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -226,17 +228,33 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         self
     }
 
-    /// Ends every program and returns the wrapped provider.
+    /// Ends every program, one that its case left open as a `close` ends it, and returns the wrapped provider, or
+    /// the first failure of such an end.
     ///
     /// # Panics
     ///
     /// When a far end still holds the wrapped provider ten seconds after its program was ended, as a call of the
     /// wrapped provider that runs that long does.
-    pub fn into_inner(self) -> P {
-        let Self { running, inner, .. } = self;
-        drop(running);
+    pub fn into_inner(mut self) -> Result<P, ProviderError> {
+        let left = self.end_case();
+        let Self { inner, .. } = self;
         let inner = Arc::try_unwrap(inner).unwrap_or_else(|_| panic!("a far end still serves"));
-        inner.into_inner().unwrap_or_else(PoisonError::into_inner)
+        left.map(|()| inner.into_inner().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Ends each program its case left open by the check of a `close`, kills its group, and returns the first
+    /// failure, which names its gateway.
+    fn end_case(&mut self) -> Result<(), ProviderError> {
+        let mut left = Ok(());
+        for (gateway, mut running) in self.running.drain() {
+            let ended = ended(&mut running).map_err(|ProviderError(cause)| {
+                let left =
+                    format!("the program of the gateway {gateway:?}, which its case left open");
+                error(format!("{left}: {cause}"))
+            });
+            left = left.and(ended);
+        }
+        left
     }
 
     /// Starts the program for `gateway`: two named pipes, the far end that serves them from the wrapped
@@ -397,9 +415,14 @@ fn with_margin(deadline_ms: u32) -> Duration {
     Duration::from_millis(deadline + u64::from(CLIENT_GRACE_MS) + 2_000)
 }
 
-/// Waits at most [`CLOSE_WAIT`] for the exit of `running`'s program, whose input has closed, and the end of its
-/// output behind its last answer.
-fn ended(running: &mut Running) -> Result<ExitStatus, ProviderError> {
+/// Ends `running`'s program as a `close` asks: it has not ended with its input open, and once that closes it exits
+/// with status 0 within [`CLOSE_WAIT`] and its output ends behind its last answer.
+fn ended(running: &mut Running) -> Result<(), ProviderError> {
+    if let Ok(Some(status)) = running.child.try_wait() {
+        let early = format!("the client's program ended on its own with {status}");
+        return Err(error(early));
+    }
+    running.child.stdin = None;
     let until = Instant::now() + CLOSE_WAIT;
     let status = loop {
         match running.child.try_wait() {
@@ -420,7 +443,10 @@ fn ended(running: &mut Running) -> Result<ExitStatus, ProviderError> {
         .answers
         .recv_timeout(until.saturating_duration_since(Instant::now()))
     {
-        Err(RecvTimeoutError::Disconnected) => Ok(status),
+        Err(RecvTimeoutError::Disconnected) if status.success() => Ok(()),
+        Err(RecvTimeoutError::Disconnected) => {
+            Err(error(format!("the client's program ended with {status}")))
+        }
         Ok(_) => Err(error("the client's program wrote a line no step asked for")),
         Err(RecvTimeoutError::Timeout) => Err(error(
             "the client's program's output stayed open behind its exit",
@@ -434,7 +460,7 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.running.clear();
+        self.end_case()?;
         held(&self.inner).open(scan_bound)
     }
 
@@ -473,22 +499,18 @@ impl<P: Provider + Send + 'static> Provider for ThroughProgram<P> {
         self.exchange(gateway, &request.line(), wait)
     }
 
-    /// Closes the program's input and waits for its exit with status 0 and the end of its output, then closes the
-    /// wrapped provider's gateway where a line of the program's client reached it.
+    /// Ends the program by the module's rule of a close, then closes the wrapped provider's gateway where a line of
+    /// the program's client reached it.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
         let Some(mut running) = self.running.remove(gateway) else {
             return Ok(());
         };
-        running.child.stdin = None;
         let ended = ended(&mut running);
-        running.spared = matches!(&ended, Ok(status) if status.success());
+        running.spared = ended.is_ok();
         let seen = Arc::clone(&running.seen);
         // The drop retires the far end and waits for it to leave, so `called` holds its last line.
         drop(running);
-        let status = ended?;
-        if !status.success() {
-            return Err(error(format!("the client's program ended with {status}")));
-        }
+        ended?;
         if seen.called.load(Ordering::SeqCst) {
             held(&self.inner).close(gateway)
         } else {

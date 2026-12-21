@@ -97,7 +97,7 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
         scratch.clone(),
     );
     let through = run(&mut provider, &cases, HOST_REVISION);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     let left = entries(&scratch);
     let words = std::fs::read_to_string(&log).expect("the filter's log");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -145,7 +145,7 @@ fn a_program_that_never_starts_its_gateway_command_fails_its_first_step_at_the_b
     let took = began.elapsed();
     let before = entries(&scratch);
     // `into_inner` panics while a far end still holds the wrapped provider.
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::thread::sleep(Duration::from_secs(LATE_S) + Duration::from_millis(500));
     let left = entries(&scratch);
     let pipes = std::fs::read_to_string(&seen).unwrap_or_default();
@@ -269,7 +269,7 @@ fn a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_
     let failing = failing(unbounded);
     let mut provider = ThroughProgram::new(failing, filter, Vec::new(), scratch.clone());
     let through = run(&mut provider, &cases, HOST_REVISION);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     let left = entries(&scratch);
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     assert_eq!(
@@ -302,7 +302,7 @@ fn a_caller_s_directory_that_others_may_write_is_refused() {
     let mut provider =
         ThroughProgram::new(ScriptedProvider::new(), filter, Vec::new(), scratch.clone());
     let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     let left = entries(&scratch);
     let resolved = std::fs::canonicalize(&scratch).expect("the directory resolves");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -349,7 +349,7 @@ fn through(
     let report = run(&mut provider, cases, HOST_REVISION);
     let took = began.elapsed();
     let left = entries(&scratch);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     (
         report.cases.into_iter().map(|case| case.result).collect(),
@@ -474,7 +474,7 @@ fn calls(
     let failing = failing(Duration::from_secs(120));
     let mut provider = ThroughProgram::new(failing, program, env, scratch.clone());
     let report = run(&mut provider, cases, HOST_REVISION);
-    let Failing(_, _, calls, _) = provider.into_inner();
+    let Failing(_, _, calls, _) = provider.into_inner().expect("each program ends");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let results = report.cases.into_iter().map(|case| case.result).collect();
     (results, calls)
@@ -554,7 +554,7 @@ fn the_wrapped_provider_comes_back_behind_a_call_that_outlasts_its_step() {
     let began = Instant::now();
     let answer = provider.find("g", &sent);
     let answered = began.elapsed();
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     let back = began.elapsed();
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     assert_eq!(answer.ok(), Some(unavailable_find("f-1")));
@@ -635,7 +635,7 @@ fn at_the_bound(name: &str, script: &str) -> (CaseResult, Duration, Vec<String>,
     let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
     let took = began.elapsed();
     let left = entries(&scratch);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::thread::sleep(Duration::from_millis(3500));
     let marked = seen.exists();
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -700,7 +700,7 @@ fn a_program_that_starts_its_gateway_command_behind_the_bound_fails_its_step() {
     let mut provider =
         ThroughProgram::new(scripted, program, Vec::new(), scratch.clone()).with_start_wait(BOUND);
     let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let result = &report.cases[0].result;
     let CaseResult::Fail { step, reason } = result else {
@@ -726,7 +726,7 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
     let first = provider.bind("g", &a_bind());
     std::thread::sleep(Duration::from_millis(500));
     let second = provider.bind("g", &a_bind());
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     assert!(first.is_ok(), "the first Bind: {first:?}");
     let Err(ProviderError(reason)) = second else {
@@ -736,6 +736,79 @@ fn a_line_the_program_wrote_ahead_of_a_step_fails_that_step() {
         reason.contains("wrote a line no step asked for"),
         "{reason}"
     );
+}
+
+/// A case with no close of its gateway ends its program as a close does, at the next `open` and where the provider
+/// is taken apart. The program writes a line behind its Bind's answer; the first case passes, since the interface
+/// has no call at a case's end, the second fails at its open with that line, and the third, on a program of its
+/// own, passes and leaves the line to `into_inner`. A form that ended a program its case left open unread passes
+/// all three and comes apart with no failure.
+#[test]
+fn a_line_behind_the_last_answer_of_a_gateway_left_open_fails_the_next_open_and_the_take_apart() {
+    let surplus = r#""$0" "$@" | { IFS= read -r line; printf '%s\n' "$line" '{"refusal":"malformed_request"}'; exec cat; }"#;
+    let filter = client_filter().into_os_string();
+    let program = vec!["sh".into(), "-c".into(), surplus.into(), filter];
+    let cases = ["one", "two", "three"].map(bind_left_open);
+    let scratch = scratch("through-program-left-open");
+    let scripted = ScriptedProvider::new();
+    let mut provider = ThroughProgram::new(scripted, program, Vec::new(), scratch.clone());
+    let report = run(&mut provider, &cases, HOST_REVISION);
+    let apart = provider.into_inner().err();
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let results: Vec<CaseResult> = report.cases.into_iter().map(|case| case.result).collect();
+    let [
+        CaseResult::Pass,
+        CaseResult::Fail { step, reason },
+        CaseResult::Pass,
+    ] = &results[..]
+    else {
+        panic!("{results:?}");
+    };
+    let said = "the program of the gateway \"g\", which its case left open: the client's program wrote a \
+                line no step asked for";
+    assert_eq!((*step, reason.contains(said)), (None, true), "{reason}");
+    assert_eq!(apart, Some(ProviderError(said.to_owned())));
+}
+
+/// No process of a program's group is left, running or unreaped, behind a close that passes, behind the next `open`
+/// and behind the provider's drop. Each program appends its id, which is its group's, to `SEEN`, and `ended` once
+/// its input has ended. The first provider's one program is closed. Each of the second's two leaves a helper that
+/// holds neither its input nor its output: the first ends at the second case's open as a close asks, so `ended`
+/// stands between the two ids, and the second goes at the drop. A form that killed a program its case left open
+/// unasked writes no second `ended`; one that left alone the group of a program that ended well, or left a guard
+/// unreaped, leaves a process.
+#[test]
+fn no_process_of_a_program_s_group_is_left_behind_a_close_an_open_or_a_drop() {
+    let record =
+        r#"echo "$$" >> "$SEEN"; $HELPER > /dev/null 2>&1 & "$0" "$@"; echo ended >> "$SEEN""#;
+    let scratch = scratch("through-program-groups");
+    let seen = scratch.join("seen");
+    let provider = |helper: &str| {
+        let filter = client_filter().into_os_string();
+        let program = vec!["sh".into(), "-c".into(), record.into(), filter];
+        let seen = ("SEEN".into(), seen.clone().into_os_string());
+        let env = vec![seen, ("HELPER".into(), helper.into())];
+        ThroughProgram::new(ScriptedProvider::new(), program, env, scratch.clone())
+    };
+    let (mut closed, mut open) = (provider(""), provider("sleep 30"));
+    let first = run(&mut closed, &bind_and_close(), HOST_REVISION);
+    let second = run(
+        &mut open,
+        &["one", "two"].map(bind_left_open),
+        HOST_REVISION,
+    );
+    let ids = std::fs::read_to_string(&seen).expect("the programs' ids");
+    let ids: Vec<&str> = ids.lines().collect();
+    let [one, "ended", two, "ended", three] = ids.as_slice() else {
+        panic!("{ids:?}");
+    };
+    let left = [one, two].map(|group| left_in(group, SETTLED));
+    let held = left_in(three, Duration::ZERO);
+    drop((closed, open));
+    let dropped = left_in(three, SETTLED);
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert_eq!((first.passed, second.passed), (true, true));
+    assert_eq!((left, held > 0, dropped), ([0, 0], true, 0));
 }
 
 /// The Bind `b-1`, as a case sends it.
@@ -763,12 +836,44 @@ fn a_program_that_exits_at_once_has_its_guard() {
     let bound = provider.bind("g", &a_bind());
     let group = std::fs::read_to_string(&seen).expect("the program's id");
     let left = left_in(&group, SETTLED);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
     let Err(ProviderError(reason)) = bound else {
         panic!("the Bind is answered");
     };
     assert_eq!((reason.contains("guard"), left), (false, 0), "{reason}");
+}
+
+/// A program that exits with 0 while its input stands open fails its gateway's close: it answers its Bind and
+/// leaves, and the close half a second later names an end of its own. Its helper, which holds none of its pipes,
+/// goes with its group at that close. A form that asked a close for an exit with 0 alone passes it, and one that
+/// read the exit and then left the reaped program's group alone keeps the helper.
+#[test]
+fn a_program_that_ended_ahead_of_its_close_fails_the_close() {
+    let leaves = r#"sh "$@" < /dev/null > /dev/null & sleep 30 > /dev/null 2>&1 & echo "$$" > "$SEEN"
+        IFS= read -r line; printf '%s\n' '{"refusal":"malformed_request"}'"#;
+    let scratch = scratch("through-program-early");
+    let seen = scratch.join("seen");
+    let program = ["sh", "-c", leaves].map(Into::into).to_vec();
+    let env = vec![("SEEN".into(), seen.clone().into_os_string())];
+    let scripted = ScriptedProvider::new();
+    let mut provider = ThroughProgram::new(scripted, program, env, scratch.clone());
+    let bound = provider.bind("g", &a_bind());
+    std::thread::sleep(Duration::from_millis(500));
+    let closed = provider.close("g");
+    let group = std::fs::read_to_string(&seen).expect("the program's id");
+    let left = left_in(&group, SETTLED);
+    drop(provider.into_inner().expect("each program ends"));
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    assert!(bound.is_ok(), "the Bind: {bound:?}");
+    let reason = closed
+        .err()
+        .map_or_else(String::new, |ProviderError(reason)| reason);
+    assert_eq!(
+        (reason.contains("ended on its own"), left),
+        (true, 0),
+        "{reason}"
+    );
 }
 
 /// An answer line of the contract's longest, `MAX_LINE_BYTES` with its line feed, is read whole: the program pads
@@ -903,10 +1008,10 @@ fn each_start_of_a_program_has_a_directory_of_pipes_of_its_own() {
     let cases = [bind_left_open("one"), bind_left_open("two")];
     let first = run(&mut one, &cases, HOST_REVISION);
     let held = entries(&scratch);
-    drop(one.into_inner());
+    drop(one.into_inner().expect("each program ends"));
     let mut other = provider();
     let second = run(&mut other, &bind_and_close(), HOST_REVISION);
-    drop(other.into_inner());
+    drop(other.into_inner().expect("each program ends"));
     let left = entries(&scratch);
     let pipes = std::fs::read_to_string(&seen).expect("the starts");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
@@ -946,7 +1051,7 @@ fn a_directory_given_through_a_link_holds_its_pipes_at_the_resolved_path() {
     let env = vec![("SEEN".into(), seen.clone().into_os_string())];
     let mut provider = ThroughProgram::new(ScriptedProvider::new(), program, env, link);
     let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
-    drop(provider.into_inner());
+    drop(provider.into_inner().expect("each program ends"));
     let pipe = std::fs::read_to_string(&seen).unwrap_or_default();
     let resolved = std::fs::canonicalize(&real).expect("the directory resolves");
     std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
