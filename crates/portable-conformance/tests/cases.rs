@@ -2140,7 +2140,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     const STATED: &str = "served with its stated caution";
     const EQUAL: &str = "before a caution or hide of it";
     const ACROSS: &str = "found its memory at another revision, label or visibility";
-    const UNNAMED: &str = "so its count names every memory it finds";
+    const UNNAMED: &str = "unless its count names every memory it finds";
     const LABELLED: &str = "also states the outcome content and its memory";
     const JOINED: &str = "another answer than the earlier one it equals";
     let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
@@ -2186,6 +2186,8 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
         }
     };
     let to_prefix = find(2, r#""expect": {"prefix_of": "x", "includes": ["kept"]}"#);
+    let bounded =
+        |text: String| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 2, "#, 1);
     rows(&[
         // A word outside the format's.
         (
@@ -2300,8 +2302,50 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             steps(&[
                 OTHER,
                 &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
-                hide,
+                r#", {"hide": {"memory": "other"}}"#,
                 &find(2, r#""expect": {"prefix_of": "all"}"#),
+            ]),
+            Some(UNNAMED),
+        ),
+        // The longer end names every memory, so a write of one it names may change the shorter's entry.
+        (
+            steps(&[
+                OTHER,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                &caution_of("other"),
+                &find(1, r#""expect": {"prefix_of": "all"}"#),
+            ]),
+            Some(ACROSS),
+        ),
+        // Both ends name every memory they find, or the link is refused across a caution or a hide: a caution of a
+        // memory the longer end does not name leaves a shorter answer drawn from the named ones as it is, and a hide
+        // needs each end's own count to name all it finds.
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                &caution_of("third"),
+                &find(1, r#""expect": {"prefix_of": "all"}"#),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                r#", {"hide": {"memory": "third"}}"#,
+                &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
             Some(UNNAMED),
         ),
@@ -2387,6 +2431,38 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 &find(0, r#""name": "x", "expect": {}"#),
                 hide,
                 &find(0, r#""expect": {"equal_to": "x"}"#),
+            ]),
+            None,
+        ),
+        (
+            bounded(steps(&[
+                &find(0, r#""name": "x", "expect": {}"#),
+                hide,
+                &find(0, r#""expect": {"equal_to": "x"}"#),
+            ])),
+            None,
+        ),
+        // A stated refusal of a well-formed Find, which a provider that takes no candidates may answer.
+        (
+            bounded(steps(&[
+                &find(
+                    5,
+                    &format!(
+                        r#"{CANDIDATE}, "name": "x", "expect": {{"refused": "malformed_request"}}"#
+                    ),
+                ),
+                hide,
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+            ])),
+            None,
+        ),
+        // A limit of 1 that a named memory fills names every memory the answer holds.
+        (
+            steps(&[
+                OTHER,
+                &find(1, r#""name": "x", "expect": {"includes": ["kept"]}"#),
+                &caution_of("other"),
+                &find(1, r#""expect": {"equal_to": "x"}"#),
             ]),
             None,
         ),
