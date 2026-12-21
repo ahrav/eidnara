@@ -1707,7 +1707,7 @@ enum Judged {
 
 /// The Kernel history a judgment reads: `known` while it is the history the
 /// Kernel holds, else the one a fresh read of the Kernel's tip names.
-pub(crate) fn history_of(
+fn history_of(
     kernel: &kernel::KernelStore,
     known: Option<kernel::CommitReadIncarnation>,
     budget: &EvalBudget,

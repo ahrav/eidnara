@@ -3,21 +3,25 @@
 //! predecessors, the request's row total and the reply's byte cap with exact
 //! counts, the method's promise at bounds scaled down from the route's, the
 //! row total as the one bound of a walk, the caution's mapping, and the memo
-//! of what was walked: every lookup of this file is answered with no memo and
-//! with the fixture's, which lives across the test's lookups and writes, and
-//! the two agree.
+//! of what was walked: every lookup made through the fixture is answered with
+//! no memo and with the fixture's, which lives across the test's lookups and
+//! writes, and the two agree.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
+use kernel::{
+    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, Preview, SurfaceVisibility,
+};
 
 use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
-use crate::kernel_routes::chain_memo::{ChainMemo, MEMO_ENTRIES, MEMO_ID_BYTES, MEMO_SCOPES};
+use crate::kernel_routes::chain_memo::{
+    ChainMemo, MEMO_ENTRIES, MEMO_ID_BYTES, MEMO_SCOPES, ProjectMemo,
+};
 use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
@@ -144,12 +148,11 @@ impl Fixture {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
         let binding = ProjectBinding::new(project);
         let deadline = Instant::now() + Duration::from_secs(5);
-        let history = self.memo.history(&self.store, deadline).unwrap();
         self.store
             .preview(deadline, |preview| {
                 let mut filter = ScopeFilter::new(&binding);
                 let walked = chain_entries(preview, &mut filter, &ids, bounds, None)?;
-                let memo = self.memo.of(binding.digest(), history);
+                let memo = self.memo.of(&binding, preview);
                 let mut filter = ScopeFilter::new(&binding);
                 let replayed = chain_entries(preview, &mut filter, &ids, bounds, Some(&memo))?;
                 assert_eq!(replayed, walked, "with the memo and without, for {ids:?}");
@@ -157,6 +160,29 @@ impl Fixture {
             })
             .unwrap()
             .1
+    }
+
+    /// Whether the memo holds, for a request on `project`'s route at the
+    /// store's tip, a member ahead of `first_id` and the backward walk of
+    /// `object_id`. It runs no lookup, so it learns nothing.
+    fn holds(&self, project: &Path, first_id: &str, object_id: &str) -> (bool, bool) {
+        let binding = ProjectBinding::new(project);
+        self.store
+            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                let memo = self.memo.of(&binding, preview);
+                Ok((
+                    memo.ahead(first_id).is_some(),
+                    memo.back(object_id).is_some(),
+                ))
+            })
+            .unwrap()
+            .1
+    }
+
+    /// The store's registry, for a test that writes what no kernel writer
+    /// does.
+    fn registry(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.dir.path().join("kernel").join("kernel.sqlite")).unwrap()
     }
 
     /// The walks the memo replays for `ids` on project `a`'s route, under
@@ -776,11 +802,17 @@ fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) ->
     }
 }
 
+const LIFTED: Bounds = Bounds {
+    max_hops: PLENTY,
+    rows: PLENTY,
+    reply_bytes: PLENTY,
+};
+
 /// A chain walked once is replayed from the memo, and what happened to its
 /// head since is found from there: a correction of the head the memo holds
 /// leads to the new head, and a retirement shows in `head_live`. Each lookup
 /// names the first id, the head and a member between, and the memo replays a
-/// walk for it.
+/// walk for each.
 #[test]
 fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
     let fixture = Fixture::new();
@@ -824,6 +856,96 @@ fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
     );
 }
 
+/// A head corrected since it was looked up is replayed from the head the
+/// memo knows, also where only heads are ever asked, as a Find asks: the new
+/// head's backward walk steps onto the old head and takes its walk from
+/// there. The row total is spent to the row: `c4` reads its one linked row,
+/// steps onto `c3` for one row and is charged the six rows the walk from
+/// `c3` reads, 8 in all, and with 7 it and the id behind it answer
+/// `unresolved`.
+#[test]
+fn a_new_head_is_replayed_from_the_head_the_memo_knows() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c3"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c4", "z"], PLENTY, 7),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c4", "z"], rows(8)),
+        (
+            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            1
+        )
+    );
+}
+
+/// A lookup that the memo replays to a head and that walks on over a link
+/// added since spends the row total to the row. `c0` walks four hops to `c4`
+/// and the head's backward walk reads eight rows, twelve in all: with eleven
+/// it and the id behind it answer `unresolved`, with twelve both resolve, and
+/// the memo replays the walk to `c3` and the walk back from `c3`.
+#[test]
+fn a_replay_that_walks_on_spends_the_rows_the_walk_spends() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c0"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c0", "z"], PLENTY, 11),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(12)),
+        (
+            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            2
+        )
+    );
+}
+
+/// A row folded into a live head after its backward walk was learned is
+/// read and charged by the replay: `s1` reads its two linked rows and is
+/// charged the one row of its remembered walk, three in all, where it read
+/// two before the fold.
+#[test]
+fn a_fold_into_a_head_after_its_walk_was_learned_is_charged() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("s0", 1, scope);
+    fixture.correct("s0", "s1", 2, scope);
+    fixture.insert("t", 1, scope);
+    fixture.insert("z", 9, scope);
+    let entries = vec![resolved("s0", "s1", "s0", 2), resolved("z", "z", "z", 9)];
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    let ids = ["s1", "z"];
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, rows(2)),
+        (entries.clone(), 0)
+    );
+    fixture.correct("t", "s1", 2, scope);
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, 2),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, rows(3)),
+        (entries, 1)
+    );
+}
+
 /// A head the memo holds is folded into a survivor of another chain: the
 /// lookup walks on into that chain and answers its head and that head's first
 /// id, as a walk from the named id does.
@@ -855,29 +977,43 @@ fn a_head_folded_into_another_chain_since_it_was_walked_leads_there() {
     );
 }
 
-/// The memo holds a bounded number of facts and gives up the oldest learned:
-/// with room for one fact of each kind, walking a second chain gives up the
-/// first chain's facts, whose next lookup walks afresh and is replayed again
-/// after that.
+/// The memo holds a bounded number of facts and gives up the oldest learned,
+/// whether or not it was replayed since: with room for two facts of each
+/// kind, `x` and `y` are learned, `x` is replayed, and learning `z` gives up
+/// `x`, not `y`.
 #[test]
-fn the_memo_gives_up_its_oldest_facts_at_its_capacity() {
-    let fixture = Fixture::with_memo_of(1);
+fn the_memo_gives_up_its_oldest_learned_facts_at_its_capacity() {
+    let fixture = Fixture::with_memo_of(2);
     let scope = &fixture.scope_a;
-    fixture.insert("x0", 1, scope);
-    fixture.correct("x0", "x1", 2, scope);
-    fixture.insert("y0", 3, scope);
-    fixture.correct("y0", "y1", 4, scope);
-    let x = [resolved("x0", "x1", "x0", 2)];
-    let y = [resolved("y0", "y1", "y0", 4)];
-    assert_eq!(fixture.lookup(&["x0"], PLENTY, PLENTY), x);
+    for (label, revision) in [("x", 1), ("y", 3), ("z", 5)] {
+        let (first, head) = (format!("{label}0"), format!("{label}1"));
+        fixture.insert(&first, revision, scope);
+        fixture.correct(&first, &head, revision + 1, scope);
+    }
+    let holds = |label: &str| {
+        let (first, head) = (format!("{label}0"), format!("{label}1"));
+        fixture.holds(&fixture.project_a, &first, &head)
+    };
+    assert_eq!(fixture.replays(&["x0"]), 0);
+    assert_eq!(fixture.replays(&["y0"]), 0);
     assert!(fixture.replays(&["x0"]) > 0, "x0 is replayed while held");
-    assert_eq!(fixture.lookup(&["y0"], PLENTY, PLENTY), y);
-    assert_eq!(fixture.replays(&["x0"]), 0, "x0 was given up for y0");
-    assert!(fixture.replays(&["x0"]) > 0, "x0 is held again");
-    assert_eq!(fixture.replays(&["y0"]), 0, "y0 was given up for x0");
+    assert_eq!([holds("x"), holds("y")], [(true, true); 2]);
     assert_eq!(
-        fixture.lookup(&["x0", "y0"], PLENTY, PLENTY),
-        [x, y].concat()
+        fixture.lookup(&["z0"], PLENTY, PLENTY),
+        [resolved("z0", "z1", "z0", 6)]
+    );
+    assert_eq!(
+        [holds("x"), holds("y"), holds("z")],
+        [(false, false), (true, true), (true, true)]
+    );
+    assert_eq!(fixture.replays(&["x0"]), 0, "x0 walks again");
+    assert_eq!(
+        fixture.lookup(&["x0", "y0", "z0"], PLENTY, PLENTY),
+        [
+            resolved("x0", "x1", "x0", 2),
+            resolved("y0", "y1", "y0", 4),
+            resolved("z0", "z1", "z0", 6)
+        ]
     );
 }
 
@@ -889,34 +1025,24 @@ fn a_walk_of_one_project_is_not_replayed_on_another_projects_route() {
     let fixture = Fixture::new();
     three_links(&fixture);
     let ids = ["c0", "c3"];
-    let bounds = Bounds {
-        max_hops: PLENTY,
-        rows: PLENTY,
-        reply_bytes: PLENTY,
-    };
     fixture.lookup(&ids, PLENTY, PLENTY);
     assert!(fixture.replays(&ids) > 0);
-    let history = fixture
-        .memo
-        .history(&fixture.store, Instant::now())
-        .unwrap();
-    let held = |project: &Path| {
-        let digest = ProjectBinding::new(project).digest().to_string();
-        let memo = fixture.memo.of(&digest, history);
-        (memo.ahead("c0").is_some(), memo.back("c3").is_some())
-    };
-    assert_eq!(held(&fixture.project_a), (true, true));
-    assert_eq!(held(&fixture.project_b), (false, false));
+    assert_eq!(fixture.holds(&fixture.project_a, "c0", "c3"), (true, true));
     assert_eq!(
-        fixture.lookup_on(&fixture.project_b, &ids, bounds),
+        fixture.holds(&fixture.project_b, "c0", "c3"),
+        (false, false)
+    );
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_b, &ids, LIFTED),
         (vec![ChainEntry::Absent; 2], 0)
     );
 }
 
 /// A restore installs another history, and the memo gives up what it learned
 /// under the one before: after a restore to a backup taken before a
-/// correction, the lookup answers the restored chain's head and replays
-/// nothing, then learns again.
+/// correction, the memo holds neither fact of the abandoned history, the
+/// lookup answers the restored chain's head and replays nothing, and it
+/// learns again.
 #[test]
 fn a_restore_empties_the_memo() {
     let fixture = Fixture::new();
@@ -937,31 +1063,32 @@ fn a_restore_empties_the_memo() {
         .unwrap();
     fixture.correct("c3", "c4", 5, &fixture.scope_a);
     assert_eq!(
-        fixture.lookup(&["c0"], PLENTY, PLENTY),
-        [resolved("c0", "c4", "c0", 5)]
+        fixture.lookup(&["c0", "c3"], PLENTY, PLENTY),
+        vec![resolved("c0", "c4", "c0", 5); 2]
     );
-    assert!(fixture.replays(&["c0"]) > 0);
+    assert_eq!(fixture.holds(&fixture.project_a, "c0", "c4"), (true, true));
     fixture.store.restore(&backup.destination_path).unwrap();
     assert_eq!(
-        fixture.replays(&["c0"]),
-        0,
-        "the restored history starts empty"
+        fixture.holds(&fixture.project_a, "c0", "c4"),
+        (false, false)
     );
     assert_eq!(
-        fixture.lookup(&["c0"], PLENTY, PLENTY),
-        [resolved("c0", "c3", "c0", 4)]
+        fixture.lookup_on(&fixture.project_a, &["c0"], LIFTED),
+        (vec![resolved("c0", "c3", "c0", 4)], 0)
     );
     assert!(fixture.replays(&["c0"]) > 0);
 }
 
-/// A request reads the memo only while the memo stands in the history the
-/// request took. A second store holds the same project with `c2` as the head
-/// of `c0`'s chain, where the fixture's holds `c2` as an object of its own. A
-/// request on the fixture's store takes its history; a lookup on the second
-/// store then moves the memo to that store's history and learns `c2` ahead of
-/// `c0`. The first request replays nothing of it and answers `c1`.
+/// A request reads and learns facts only while the memo stands in the
+/// history the request reads. A second store holds the same project with `c2`
+/// as the head of `c0`'s chain, where the fixture's holds `c2` as an object of
+/// its own. A request on the fixture's store takes the memo; a lookup on the
+/// second store then moves the memo to that store's history and learns `c2`
+/// ahead of `c0`. The first request replays nothing of it, answers `c1`, and
+/// leaves none of its own walk in the memo: the second store's history holds
+/// no backward walk of `c1` afterwards.
 #[test]
-fn a_request_reads_no_fact_learned_under_another_history() {
+fn a_request_reads_and_learns_no_fact_under_another_history() {
     let fixture = Fixture::new();
     let other = tempfile::tempdir().unwrap();
     let second = KernelStore::open(other.path().join("kernel")).unwrap();
@@ -1007,49 +1134,62 @@ fn a_request_reads_no_fact_learned_under_another_history() {
     }
     let binding = ProjectBinding::new(&fixture.project_a);
     let ids = ["c0".to_string()];
-    let bounds = Bounds {
-        max_hops: PLENTY,
-        rows: PLENTY,
-        reply_bytes: PLENTY,
-    };
     let deadline = Instant::now() + Duration::from_secs(5);
-    let lookup = |store: &KernelStore, history| {
-        store
+    let lookup = |memo: &ProjectMemo<'_>, preview: &Preview<'_>| {
+        let mut filter = ScopeFilter::new(&binding);
+        let entries = chain_entries(preview, &mut filter, &ids, LIFTED, Some(memo)).unwrap();
+        (entries, memo.replays())
+    };
+    let on_second = || {
+        second
             .preview(deadline, |preview| {
-                let memo = fixture.memo.of(binding.digest(), history);
-                let mut filter = ScopeFilter::new(&binding);
-                let entries = chain_entries(preview, &mut filter, &ids, bounds, Some(&memo))?;
-                Ok((entries, memo.replays()))
+                Ok(lookup(&fixture.memo.of(&binding, preview), preview))
             })
             .unwrap()
             .1
     };
-    let first_history = fixture.memo.history(&fixture.store, deadline).unwrap();
-    let second_history = fixture.memo.history(&second, deadline).unwrap();
-    assert_ne!(first_history, second_history);
     let chained = vec![resolved("c0", "c2", "c0", 3)];
-    assert_eq!(lookup(&second, second_history), (chained.clone(), 0));
+    let first = fixture
+        .store
+        .preview(deadline, |preview| {
+            let memo = fixture.memo.of(&binding, preview);
+            assert_eq!(on_second(), (chained.clone(), 0));
+            assert_eq!(
+                on_second(),
+                (chained.clone(), 2),
+                "the second store's lookup is replayed"
+            );
+            Ok(lookup(&memo, preview))
+        })
+        .unwrap()
+        .1;
+    assert_eq!(first, (vec![resolved("c0", "c1", "c0", 2)], 0));
+    let held = second
+        .preview(deadline, |preview| {
+            let memo = fixture.memo.of(&binding, preview);
+            Ok([
+                memo.ahead("c0").is_some(),
+                memo.back("c2").is_some(),
+                memo.back("c1").is_some(),
+            ])
+        })
+        .unwrap()
+        .1;
     assert_eq!(
-        lookup(&second, second_history),
-        (chained, 2),
-        "the second store's lookup is replayed"
-    );
-    assert_eq!(
-        lookup(&fixture.store, first_history),
-        (vec![resolved("c0", "c1", "c0", 2)], 0)
+        held,
+        [true, true, false],
+        "the second history keeps its facts and gains none"
     );
 }
 
-/// What the memo keeps is bounded in bytes as well as in number: a walk over
-/// an id of more than `MEMO_ID_BYTES` bytes, or over objects of more than
-/// `MEMO_SCOPES` scopes, is answered and not remembered, where a walk at each
-/// bound is.
+/// What the memo keeps is bounded in bytes as well as in number: a fact
+/// that would hold an id of more than `MEMO_ID_BYTES` bytes, or that rests on
+/// more than `MEMO_SCOPES` scopes, is not kept, and its lookup is answered
+/// all the same; a fact at each bound is kept.
 #[test]
-fn a_walk_past_the_memos_id_length_or_scope_count_is_not_remembered() {
+fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
     let fixture = Fixture::new();
-    for (label, id_bytes, remembered) in
-        [("k", MEMO_ID_BYTES, true), ("l", MEMO_ID_BYTES + 1, false)]
-    {
+    for (label, id_bytes, kept) in [("k", MEMO_ID_BYTES, true), ("l", MEMO_ID_BYTES + 1, false)] {
         let first = format!("{label}{}", "0".repeat(id_bytes - 1));
         let head = format!("{label}{}", "1".repeat(id_bytes - 1));
         fixture.insert(&first, 1, &fixture.scope_a);
@@ -1059,8 +1199,8 @@ fn a_walk_past_the_memos_id_length_or_scope_count_is_not_remembered() {
             [resolved(&first, &head, &first, 2)]
         );
         assert_eq!(
-            fixture.replays(&[&first]) > 0,
-            remembered,
+            fixture.holds(&fixture.project_a, &first, &head),
+            (kept, kept),
             "ids of {id_bytes} bytes"
         );
     }
@@ -1072,7 +1212,7 @@ fn a_walk_past_the_memos_id_length_or_scope_count_is_not_remembered() {
         }
         Ok(())
     });
-    for (label, scopes, remembered) in [("u", MEMO_SCOPES, true), ("v", MEMO_SCOPES + 2, false)] {
+    for (label, scopes, kept) in [("u", MEMO_SCOPES, true), ("v", MEMO_SCOPES + 2, false)] {
         let id = |index: usize| format!("{label}{index}");
         fixture.insert(&id(0), 1, "scope-0");
         for index in 1..scopes {
@@ -1090,19 +1230,167 @@ fn a_walk_past_the_memos_id_length_or_scope_count_is_not_remembered() {
             [resolved(&id(0), &head, &id(0), scopes as i64)]
         );
         assert_eq!(
-            fixture.replays(&[&id(0)]) > 0,
-            remembered,
+            fixture.holds(&fixture.project_a, &id(0), &head),
+            (kept, kept),
             "{scopes} scopes"
         );
     }
+}
+
+/// The scopes a remembered walk tested are tested again in every request,
+/// from the terms the request's snapshot holds. `f1` stands under a scope of
+/// its own that names the project and is folded into `g`, so only the forward
+/// walk from `f0` steps onto it; `d0` stands under the same scope, two links
+/// behind `d2`, so the backward replay from `d2` does not read it. Once that
+/// scope's term names another project, the lookups of `f0` and `d2` answer
+/// `absent` and replay nothing, as a walk does.
+#[test]
+fn a_scope_that_no_longer_names_the_project_ends_a_replay() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    let digest = |project: &Path| ProjectBinding::new(project).digest().to_string();
+    fixture.write("own-scope", |envelope| {
+        let own = project_scope_spec("scope-own", &digest(&fixture.project_a));
+        envelope.insert_scope(own)?;
+        Ok(())
+    });
+    fixture.insert("f0", 1, scope);
+    fixture.correct("f0", "f1", 2, "scope-own");
+    fixture.insert("g", 3, scope);
+    fixture.correct("f1", "g", 3, scope);
+    fixture.insert("d0", 1, "scope-own");
+    fixture.correct("d0", "d1", 2, scope);
+    fixture.correct("d1", "d2", 3, scope);
+    let ids = ["f0", "d2"];
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, PLENTY),
+        [resolved("f0", "g", "g", 3), resolved("d0", "d2", "d0", 3)]
+    );
+    assert_eq!(fixture.replays(&ids), 2);
+    let moved = fixture
+        .registry()
+        .execute(
+            "UPDATE scope_term SET exact_value=?1 WHERE scope_id='scope-own'",
+            [digest(&fixture.project_b)],
+        )
+        .unwrap();
+    assert_eq!(moved, 1);
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, LIFTED),
+        (vec![ChainEntry::Absent; 2], 0)
+    );
+}
+
+/// The member ahead of a first id is learned at its hops from that first id,
+/// also from a lookup that names a member past it: `c1`'s lookup learns `c3`
+/// three hops ahead of `c0`. The lookup of `c0` is then charged three rows
+/// for the walk to `c3` and six for the head's walk back, nine in all, and
+/// with eight it and the id behind it answer `unresolved`.
+#[test]
+fn a_member_ahead_is_learned_at_its_hops_from_the_first_id() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c1"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    assert_eq!(
+        fixture.lookup(&["c0", "z"], PLENTY, 8),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(9)),
+        (
+            vec![resolved("c0", "c3", "c0", 4), resolved("z", "z", "z", 9)],
+            2
+        )
+    );
+}
+
+/// The kernel's read of an object's predecessors hands the predecessors of
+/// one read that share a scope one copy of it, so a wide merge holds its
+/// scope once, and charges one row for each linked row, a later fold among
+/// them.
+#[test]
+fn the_predecessors_of_one_read_share_their_scope() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    let sources: Vec<String> = (0..3).map(|index| format!("m{index}")).collect();
+    for source in &sources {
+        fixture.insert(source, 1, scope);
+    }
+    merge(&fixture, &sources, "m", 2);
+    fixture.insert("late", 1, scope);
+    fixture.correct("late", "m", 2, scope);
+    let (rows, predecessors) = fixture
+        .store
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            let created = preview.supersession_row("m")?.unwrap().created_commit_seq;
+            let mut rows = 10;
+            let read = preview.supersession_predecessors("m", created, &mut rows)?;
+            Ok((rows, read))
+        })
+        .unwrap()
+        .1;
+    let kernel::SupersessionPredecessors::Read(predecessors) = predecessors else {
+        panic!("ten rows cover four linked rows");
+    };
+    assert_eq!(rows, 6, "four linked rows are charged");
+    let ids: Vec<&str> = predecessors
+        .iter()
+        .map(|predecessor| predecessor.object_id.as_str())
+        .collect();
+    assert_eq!(ids, ["m0", "m1", "m2"]);
+    let shared = predecessors[0].scope_id.as_ref().unwrap();
+    assert_eq!(&**shared, scope.as_str());
+    for predecessor in &predecessors {
+        let held = predecessor.scope_id.as_ref().unwrap();
+        assert!(std::sync::Arc::ptr_eq(held, shared));
+    }
+}
+
+/// The rows a replay reads are scope-tested as a walk tests them: the member
+/// the memo holds ahead, and the predecessors of the object a backward replay
+/// starts at. No kernel writer changes the scope a typed row names; here one
+/// is changed by hand. `c1`, the head `c0`'s lookup is replayed to, and `d1`,
+/// the predecessor `d2`'s backward walk steps onto first, are given project
+/// `b`'s scope, and each lookup answers `absent` with the memo as without it.
+#[test]
+fn a_replay_scope_tests_the_rows_it_reads() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("c0", 1, scope);
+    fixture.correct("c0", "c1", 2, scope);
+    fixture.insert("d0", 1, scope);
+    fixture.correct("d0", "d1", 2, scope);
+    fixture.correct("d1", "d2", 3, scope);
+    assert_eq!(
+        fixture.lookup(&["c0", "d2"], PLENTY, PLENTY),
+        [resolved("c0", "c1", "c0", 2), resolved("d0", "d2", "d0", 3)]
+    );
+    assert_eq!(fixture.replays(&["c0", "d2"]), 3);
+    let moved = fixture
+        .registry()
+        .execute(
+            "UPDATE decisions SET scope_id=?1 WHERE object_id IN ('c1','d1')",
+            [&fixture.scope_b],
+        )
+        .unwrap();
+    assert_eq!(moved, 2);
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "d2"], LIFTED),
+        (vec![ChainEntry::Absent; 2], 0)
+    );
 }
 
 /// A reader of an older snapshot does not take a member the memo learned
 /// from a newer one. `c1` is folded into `s`, which is older than the fold,
 /// while a reader holds the snapshot before it; a lookup at the tip then
 /// learns `s` as the member ahead of `c0`. The older reader still holds `s`
-/// but not the link into it, and answers `c1` as the head, as its own walk
-/// does (the fixture's lookup compares the two inside that snapshot).
+/// but not the link into it, and answers `c1` as the head, with the memo as
+/// without it.
 #[test]
 fn a_reader_of_an_older_snapshot_walks_past_what_a_newer_one_learned() {
     let fixture = Fixture::new();
@@ -1110,36 +1398,33 @@ fn a_reader_of_an_older_snapshot_walks_past_what_a_newer_one_learned() {
     fixture.insert("c0", 1, scope);
     fixture.correct("c0", "c1", 2, scope);
     fixture.insert("s", 3, scope);
-    let before = [resolved("c0", "c1", "c0", 2)];
-    let after = [resolved("c0", "s", "s", 3)];
+    let before = vec![resolved("c0", "c1", "c0", 2)];
     assert_eq!(fixture.lookup(&["c0"], PLENTY, PLENTY), before);
     let ids = ["c0".to_string()];
-    let bounds = Bounds {
-        max_hops: PLENTY,
-        rows: PLENTY,
-        reply_bytes: PLENTY,
-    };
     let binding = ProjectBinding::new(&fixture.project_a);
-    let history = fixture
-        .memo
-        .history(&fixture.store, Instant::now())
-        .unwrap();
     let older = fixture
         .store
         .preview(Instant::now() + Duration::from_secs(5), |older| {
             fixture.correct("c1", "s", 3, scope);
-            assert_eq!(fixture.lookup(&["c0"], PLENTY, PLENTY), after);
+            assert_eq!(
+                fixture.lookup(&["c0"], PLENTY, PLENTY),
+                [resolved("c0", "s", "s", 3)]
+            );
             assert!(
                 fixture.replays(&["c0"]) > 0,
                 "the tip's reader is replayed to s"
             );
-            let memo = fixture.memo.of(binding.digest(), history);
-            let mut filter = ScopeFilter::new(&binding);
-            chain_entries(older, &mut filter, &ids, bounds, Some(&memo))
+            let memo = fixture.memo.of(&binding, older);
+            let mut entries = Vec::new();
+            for memo in [None, Some(&memo)] {
+                let mut filter = ScopeFilter::new(&binding);
+                entries.push(chain_entries(older, &mut filter, &ids, LIFTED, memo)?);
+            }
+            Ok(entries)
         })
         .unwrap()
         .1;
-    assert_eq!(older, before);
+    assert_eq!(older, [before.clone(), before]);
 }
 
 /// One step of a random history: a write the kernel may refuse, or a lookup.
@@ -1206,11 +1491,16 @@ proptest::proptest! {
     /// Over random histories of inserts, corrections, folds, merges and
     /// retirements in two projects, every lookup answers the same with the
     /// memo, which lives across the whole history, as with none, under hop
-    /// bounds and row totals small enough to decide entries. The comparison
-    /// is the fixture's; a write the kernel refuses changes nothing.
+    /// bounds and row totals small enough to decide entries, and with a memo
+    /// that holds one, two or five facts of each kind, or the daemon's
+    /// number. The comparison is the fixture's; a write the kernel refuses
+    /// changes nothing.
     #[test]
-    fn with_the_memo_and_without_every_lookup_of_a_random_history_agrees(steps in steps()) {
-        let fixture = Fixture::new();
+    fn with_the_memo_and_without_every_lookup_of_a_random_history_agrees(
+        steps in steps(),
+        capacity in proptest::sample::select(vec![1, 2, 5, MEMO_ENTRIES]),
+    ) {
+        let fixture = Fixture::with_memo_of(capacity);
         let mut ids: Vec<String> = Vec::new();
         let nth = |ids: &[String], back: usize| ids.iter().rev().nth(back).cloned();
         for (revision, step) in (1..).zip(steps) {

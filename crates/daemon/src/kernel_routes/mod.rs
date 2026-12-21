@@ -133,8 +133,9 @@ pub(crate) struct KernelOpenCoordinator {
     /// Derived from the store in the slot, so it is emptied whenever the slot
     /// changes hands.
     eligibility_cache: Mutex<eligibility::VerdictCache>,
-    /// What `kernel.chain` has walked. It follows the Kernel history of the
-    /// store it reads, so it empties itself when the slot changes hands.
+    /// What `kernel.chain` has walked. Nothing clears it when the slot changes
+    /// hands: it follows the Kernel history of the store a lookup reads, and
+    /// the first lookup under another history starts it empty.
     chain_memo: chain_memo::ChainMemo,
     /// Staged artifact uploads never outlive the store they were begun
     /// against, so they are dropped whenever the slot changes hands.

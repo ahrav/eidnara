@@ -12,22 +12,24 @@
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
 //! (`chain_memo`) and reads the links added since. Such a replay
-//! answers what the walk would answer and spends the rows it would read, so a
-//! request's answer depends on the store alone and never on what was looked
-//! up before. The head's caution is read anew in every request.
+//! answers what the walk would answer and spends the rows it would read, so
+//! on a store the kernel's writers wrote a request's answer depends on the
+//! store alone and never on what was looked up before; `chain_memo` states
+//! what a replay reads again and what it rests on. The head's caution is
+//! read anew in every request.
 
 use std::time::{Duration, Instant};
 
 use context_core::redaction::reject_secret_text;
 use host_runtime::RouteHandle;
 use kernel::{
-    Disposition, Envelope, KernelError, SupersessionPredecessors, SupersessionRow, Surface,
-    SurfaceVisibility,
+    Disposition, Envelope, KernelError, Preview, SupersessionPredecessor, SupersessionPredecessors,
+    SupersessionRow, Surface, SurfaceVisibility,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::chain_memo::{Ahead, Back, ProjectMemo, note_scope};
+use super::chain_memo::{Ahead, Back, MEMO_PROBE_HOPS, ProjectMemo, note_scope};
 use super::commit::names_bound_project;
 use super::project::ScopeFilter;
 use super::{KernelOutcome, blocking, kernel_response, state_only};
@@ -64,11 +66,11 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// the named id's own walk covered, are charged the same rows unread. A
 /// backward step reads every row whose link names the object, and each later
 /// fold into it adds one, so the hop bound alone leaves a request's reads
-/// unbounded. A load of an object a walk steps onto is one row, and so is the
-/// load of each predecessor of a merge a backward step meets, for its scope
-/// test, and each linked row a backward step examines; a linked row met with
-/// no row left ends the request's walks uncounted. The total bounds rows and
-/// loads, not time: a row costs more the wider the ids it holds. An id reads
+/// unbounded. An object a walk steps onto is one row, and so is each
+/// predecessor of a merge a backward step meets, for its scope test, and
+/// each linked row a backward step examines; a linked row met with
+/// no row left ends the request's walks uncounted. The total bounds rows,
+/// not time: a row costs more the wider the ids it holds. An id is charged
 /// one row for each correction from it forward to its head, two for each from
 /// it back to its own first id, and, unless it is its own head, two for each
 /// from the head back to the head's first id; a first id made by merging `p`
@@ -308,7 +310,8 @@ impl Walks<'_, '_> {
     /// The member the memo holds ahead of `named_id`, with its columns and the
     /// hops to it, where replaying the walk to it is what this request's walk
     /// would do: the reader's snapshot holds the walk's links, the hops fit
-    /// the hop bound, and each scope on the way passes. The memo holds such a
+    /// the hop bound and the rows left, each scope on the way passes, and the
+    /// member itself, read now, passes the scope test. The memo holds such a
     /// member under a first id: the one the named id's backward walk is known
     /// to end at (`own`), or the named id itself.
     fn known_ahead(
@@ -324,7 +327,7 @@ impl Walks<'_, '_> {
         let usable = |ahead: &Ahead| {
             ahead.known_at <= tip
                 && ahead.hops > behind
-                && ahead.hops - behind <= self.bounds.max_hops
+                && ahead.hops - behind <= self.bounds.max_hops.min(self.bounds.rows)
         };
         let Some(ahead) = memo.ahead(first_id).filter(usable) else {
             return Ok(None);
@@ -332,7 +335,7 @@ impl Walks<'_, '_> {
         if !self.scopes_pass(&ahead.scopes) {
             return Ok(None);
         }
-        let row = self.envelope.supersession_row(&ahead.to)?;
+        let row = self.in_project(&ahead.to)?;
         Ok(row.map(|row| {
             let hops = ahead.hops - behind;
             (ahead, hops, row)
@@ -358,8 +361,12 @@ impl Walks<'_, '_> {
             scopes: Vec::new(),
             replayed_to: None,
         };
-        if let Some((ahead, hops, row)) = self.known_ahead(named_id, own)? {
-            self.bounds.rows = self.bounds.rows.checked_sub(hops).ok_or(Stop::Spent)?;
+        let replay = match head.row.superseded_by {
+            Some(_) => self.known_ahead(named_id, own)?,
+            None => None,
+        };
+        if let Some((ahead, hops, row)) = replay {
+            self.bounds.rows -= hops;
             self.memo.inspect(|memo| memo.replayed());
             head = Head {
                 id: ahead.to.clone(),
@@ -383,22 +390,43 @@ impl Walks<'_, '_> {
     }
 
     /// What is known of the backward walk from `object_id`, which a walk
-    /// stands on after `hops` hops, where taking it is what the walk on would
-    /// do: the hops of the two fit the hop bound together and each scope the
-    /// known walk tested passes. `walked` holds the walks the request has at
-    /// hand; the memo is asked for the object a walk starts at alone.
+    /// stands on after `hops` hops with `predecessors` read as the objects
+    /// its creating commit superseded into it, where taking the known walk is
+    /// what the walk on would do: the rows left cover the known walk's, the
+    /// hops of the two fit the hop bound together, the predecessors just
+    /// read are as many as the known walk stepped onto or ended at and each
+    /// passes the scope test, and each scope the known walk tested passes.
+    /// Where one of these does not hold, the walk goes on and meets the row
+    /// total, the hop bound or a foreign member where it would have.
+    /// `walked` holds the walks the request has at hand, each with whether
+    /// the memo gave it; the memo is asked about the objects of a walk's
+    /// first [`MEMO_PROBE_HOPS`] hops. Returns the walk and whether the memo
+    /// gave it.
     fn known_back(
         &mut self,
         object_id: &str,
         hops: usize,
-        walked: &[(&str, &Back)],
-    ) -> Option<Back> {
-        let back = match walked.iter().find(|(id, _)| *id == object_id) {
-            Some((_, back)) => (*back).clone(),
-            None if hops == 0 => self.memo?.back(object_id)?,
+        predecessors: &[SupersessionPredecessor],
+        walked: &[(&str, &Back, bool)],
+    ) -> Option<(Back, bool)> {
+        let (back, remembered) = match walked.iter().find(|(id, ..)| *id == object_id) {
+            Some((_, back, remembered)) => ((*back).clone(), *remembered),
+            None if hops <= MEMO_PROBE_HOPS => (self.memo?.back(object_id)?, true),
             None => return None,
         };
-        (hops + back.hops <= self.bounds.max_hops && self.scopes_pass(&back.scopes)).then_some(back)
+        let fits = back.rows <= self.bounds.rows
+            && hops + back.hops <= self.bounds.max_hops
+            && (back.hops > 0) == (predecessors.len() == 1)
+            && (back.hops > 0 || back.rows == predecessors.len())
+            && predecessors.iter().all(|predecessor| {
+                let scope_id = predecessor.scope_id.as_deref();
+                matches!(
+                    names_bound_project(self.envelope, self.filter, scope_id),
+                    Ok(true)
+                )
+            })
+            && self.scopes_pass(&back.scopes);
+        fits.then_some((back, remembered))
     }
 
     /// Walks back from `object_id`, created at `created_commit_seq`, while
@@ -425,7 +453,7 @@ impl Walks<'_, '_> {
         &mut self,
         object_id: &str,
         created_commit_seq: i64,
-        walked: &[(&str, &Back)],
+        walked: &[(&str, &Back, bool)],
     ) -> Result<Back, Stop> {
         let mut current = (object_id.to_string(), created_commit_seq);
         let mut hops = 0;
@@ -440,15 +468,13 @@ impl Walks<'_, '_> {
             };
             let after = *rows_after_own_links.get_or_insert(self.bounds.rows);
             let known = (!predecessors.is_empty())
-                .then(|| self.known_back(&current.0, hops, walked))
+                .then(|| self.known_back(&current.0, hops, &predecessors, walked))
                 .flatten();
-            if let Some(known) = known {
-                self.bounds.rows = self
-                    .bounds
-                    .rows
-                    .checked_sub(known.rows)
-                    .ok_or(Stop::Spent)?;
-                self.memo.inspect(|memo| memo.replayed());
+            if let Some((known, remembered)) = known {
+                self.bounds.rows -= known.rows;
+                if remembered {
+                    self.memo.inspect(|memo| memo.replayed());
+                }
                 for scope_id in &known.scopes {
                     note_scope(&mut scopes, Some(scope_id));
                 }
@@ -486,25 +512,25 @@ impl Walks<'_, '_> {
 
     /// The resolved entry of `named_id`: its head, then its own first id,
     /// then the head's, then the head's caution. The head's backward walk
-    /// takes the named id's own
-    /// walk where it steps onto the named id, and the walk the memo knows from
-    /// the member it went on from, where it steps onto that one. What the
-    /// walks found is learned for the lookups that follow.
+    /// takes the named id's own walk where it steps onto the named id, and
+    /// the walk the memo knows from the member it went on from, where it
+    /// steps onto that one. What the walks found is learned for the lookups
+    /// that follow.
     fn resolve(&mut self, named_id: &str, named: SupersessionRow) -> Result<ChainEntry, Stop> {
         let created = named.created_commit_seq;
         let named_scope = named.scope_id.clone();
         let memo = self.memo.filter(|_| named.superseded_by.is_some());
         let known = memo.and_then(|memo| memo.back(named_id));
         let head = self.walk_to_head(named_id, named, known.as_ref())?;
-        let walked: Vec<(&str, &Back)> = known.iter().map(|known| (named_id, known)).collect();
+        let walked: Vec<_> = known.iter().map(|known| (named_id, known, true)).collect();
         let own = self.walk_to_first_id(named_id, created, &walked)?;
         let head_back = if head.id == named_id {
             None
         } else {
             let replayed_to = head.replayed_to.as_deref().filter(|to| *to != head.id);
             let behind = replayed_to.and_then(|to| Some((to, self.memo?.back(to)?)));
-            let mut walked = vec![(named_id, &own)];
-            walked.extend(behind.iter().map(|(to, back)| (*to, back)));
+            let mut walked = vec![(named_id, &own, false)];
+            walked.extend(behind.iter().map(|(to, back)| (*to, back, true)));
             Some(self.walk_to_first_id(&head.id, head.row.created_commit_seq, &walked)?)
         };
         let caution = head_caution(self.envelope, &head.id, &head.row)?;
@@ -563,19 +589,22 @@ impl Walks<'_, '_> {
     }
 }
 
-/// The entries of `ids` in request order. Each id's scope test comes before
-/// any walk, also once the row total or the reply's byte cap is spent, so a
-/// foreign id answers `absent` wherever it stands in the request. The answer
-/// is the same with a memo and with none.
+/// The entries of `ids` in request order, read from `preview`. Each id's
+/// scope test comes before any walk, also once the row total or the reply's
+/// byte cap is spent, so a foreign id answers `absent` wherever it stands in
+/// the request. On a store the kernel's writers wrote the answer is the same
+/// with a memo and with none. The lookup
+/// takes a preview and no envelope of a commit, so what it learns for the
+/// memo is committed state.
 pub(crate) fn chain_entries(
-    envelope: &Envelope<'_>,
+    preview: &Preview<'_>,
     filter: &mut ScopeFilter,
     ids: &[String],
     bounds: Bounds,
     memo: Option<&ProjectMemo<'_>>,
 ) -> Result<Vec<ChainEntry>, KernelError> {
     let mut walks = Walks {
-        envelope,
+        envelope: preview,
         filter,
         bounds,
         memo,
@@ -636,15 +665,9 @@ impl HandlerCore {
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             let deadline = Instant::now() + READER_WAIT;
-            let history = kernel.chain_memo().history(&store, deadline);
             store.preview(deadline, |preview| {
-                // The reader this snapshot holds keeps a restore out until the
-                // lookup ends; one that came between the read of the history
-                // and the snapshot leaves the memo out of the request.
-                let memo = history
-                    .filter(|history| store.require_incarnation(*history).is_ok())
-                    .map(|history| kernel.chain_memo().of(project.digest(), history));
-                chain_entries(preview, &mut filter, &parsed.ids, bounds, memo.as_ref())
+                let memo = kernel.chain_memo().of(&project, preview);
+                chain_entries(preview, &mut filter, &parsed.ids, bounds, Some(&memo))
             })
         })
         .await;

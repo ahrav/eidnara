@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use super::admission::{AdmissionKey, StoredAdmission};
@@ -213,8 +213,9 @@ pub enum SupersessionPredecessors {
 pub struct SupersessionPredecessor {
     pub object_id: String,
     pub created_commit_seq: i64,
-    /// The scope [`ObjectState::scope_id`] holds for the object.
-    pub scope_id: Option<String>,
+    /// The scope [`ObjectState::scope_id`] holds for the object. The
+    /// predecessors of one read that share a scope share one copy of it.
+    pub scope_id: Option<Arc<str>>,
 }
 
 /// The registry columns a walk of supersession links reads of one object, and
@@ -387,6 +388,18 @@ impl Envelope<'_> {
 /// No `&mut Envelope` is reachable, so nothing lands in the log. The one mutation, [`Preview::preview_admission`], seeds the same-transaction prior cache the way `record_admission` does inside a commit, so a later operation in the same preview is judged against an earlier one's decision as the commit judges it. The authority cascade over a decision's dependents is not simulated; an operation whose authority chain an earlier operation in the preview touched is refused with [`KernelError::PreviewAuthorityChanged`] instead of being judged against stale authority.
 pub struct Preview<'tx> {
     pub(super) envelope: Envelope<'tx>,
+    /// The history the preview's snapshot belongs to, read while the preview
+    /// held its reader.
+    pub(super) incarnation: crate::CommitReadIncarnation,
+}
+
+impl Preview<'_> {
+    /// The history this preview reads. The preview's reader keeps a restore
+    /// out until the preview ends, so what a caller learns from the preview
+    /// belongs to this history.
+    pub fn incarnation(&self) -> crate::CommitReadIncarnation {
+        self.incarnation
+    }
 }
 
 impl<'tx> std::ops::Deref for Preview<'tx> {
@@ -629,16 +642,29 @@ impl Envelope<'_> {
             .query(params![object_id, invalidated_commit_seq])
             .map_err(map_sqlite)?;
         let mut predecessors = Vec::new();
+        let mut scopes: HashSet<Arc<str>> = HashSet::new();
         while let Some(row) = linked.next().map_err(map_sqlite)? {
             let Some(left) = rows.checked_sub(1) else {
                 return Ok(SupersessionPredecessors::RowsSpent);
             };
             *rows = left;
             if row.get::<_, Option<i64>>(1).map_err(map_sqlite)? == Some(invalidated_commit_seq) {
+                let scope_id = match row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() {
+                    Ok(None) => None,
+                    Ok(Some(scope_id)) => Some(match scopes.get(scope_id) {
+                        Some(held) => Arc::clone(held),
+                        None => {
+                            let held: Arc<str> = scope_id.into();
+                            scopes.insert(Arc::clone(&held));
+                            held
+                        }
+                    }),
+                    Err(error) => return Err(map_sqlite(error.into())),
+                };
                 predecessors.push(SupersessionPredecessor {
                     object_id: row.get(0).map_err(map_sqlite)?,
                     created_commit_seq: row.get(2).map_err(map_sqlite)?,
-                    scope_id: row.get(3).map_err(map_sqlite)?,
+                    scope_id,
                 });
             }
         }
@@ -1167,8 +1193,10 @@ impl KernelStore {
         read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
     ) -> Result<(i64, T), KernelError> {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
+        let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
             read(&mut Preview {
+                incarnation,
                 envelope: Envelope {
                     tx,
                     commit_seq: tip + 1,

@@ -13,7 +13,7 @@ mod reading;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
 pub(crate) use failures::is_record_id as is_memory_id;
-pub(crate) use failures::{DeleteFence, FailureMemo, history_of, is_failure_lineage};
+pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
