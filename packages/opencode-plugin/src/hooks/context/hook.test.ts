@@ -469,6 +469,13 @@ describe("eidnara hook", () => {
                 { command: "test", sessionID: SESSION, arguments: "crates/upload" },
                 { parts } as never,
             );
+            expect(parts).toEqual([
+                {
+                    type: "text",
+                    text: "Run the tests and fix what fails.",
+                    metadata: { "eidnara-typed": "/test crates/upload" },
+                },
+            ]);
             await post(hook, parts);
             expect(parts).toEqual([
                 {
