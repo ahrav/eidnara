@@ -661,6 +661,29 @@ fn a_replaced_connection_is_refused_behind_another_root_in_the_roots_place() {
     });
 }
 
+/// Another directory in the root's place that holds a hard link to the store file and nothing else: the store's
+/// pathname reaches the recorded file, and the engine would open a log of its own beside the link. The marked
+/// reader's and the marked writer's replacements are refused ahead of the open, so nothing stands beside the link.
+#[test]
+fn a_replaced_connection_is_refused_behind_a_hard_link_to_the_store_file_in_another_root() {
+    let cold = Cold::start();
+    let whole = cold.zeros();
+    assert_eq!((PLAIN_READER.run)(&cold.store, 0), Err(KernelError::Io));
+    assert_eq!((WRITER.run)(&cold.store, 0), Err(KernelError::Io));
+    cold.whole_again(&whole);
+    // The second reader reads here, since its first read behind the move would look for its log by pathname.
+    assert_eq!((PLAIN_READER.run)(&cold.store, 1), Ok(()));
+    let [root, moved] = ["store", "moved"].map(|name| cold.parent.path().join(name));
+    std::fs::rename(&root, &moved).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    std::fs::hard_link(moved.join(STORE_FILES[0]), root.join(STORE_FILES[0])).unwrap();
+    assert_eq!((PLAIN_READER.run)(&cold.store, 2), Err(KernelError::Io));
+    assert_eq!((WRITER.run)(&cold.store, 1), Err(KernelError::Io));
+    assert_eq!(cold.store.reader_replacements_for_test(), (1, 0));
+    assert_eq!(cold.store.writer_replacements_for_test(), (1, 0));
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
+}
+
 /// A link to a copy of the store, put in the store file's place in the held root: the engine would follow it.
 #[test]
 fn a_replaced_connection_is_refused_behind_a_link_in_the_store_files_place() {

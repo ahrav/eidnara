@@ -610,10 +610,9 @@ impl KernelStore {
     }
 
     /// Fails with [`KernelError::Io`] unless the held root's entry of the store's name is the regular file recorded
-    /// at the open or at the last restore and the store's pathname reaches it. The engine opens by pathname and no
-    /// descriptor of its own is compared, so the check bounds what a pathname put in the file's place can reach;
-    /// it does not prove which file the engine opened. A link is refused here and by the open's own flag, and a
-    /// regular file renamed over the entry is another inode.
+    /// at the open or at the last restore and the root's pathname still names the held root, whose files then stand
+    /// beside the store's pathname. The engine opens by pathname and no descriptor of its own is compared, so the
+    /// check bounds what a pathname can reach and not which file the engine opened. A link is no regular file.
     fn assert_held_store_file(&self) -> Result<(), KernelError> {
         let name = self.db_path.file_name().ok_or(KernelError::Io)?;
         let recorded = *self
@@ -623,7 +622,8 @@ impl KernelStore {
         if regular_entry_identity(&self.root_directory, name)? != recorded {
             return Err(KernelError::Io);
         }
-        super::backup::assert_same_file(&self.root_directory, name, &self.db_path, KernelError::Io)
+        let root = self.db_path.parent().ok_or(KernelError::Io)?;
+        assert_root_unchanged(&self.root_directory, root)
     }
 
     /// A writer to stand in for one that met wrong bytes, under the lease the store holds for its life, which is
