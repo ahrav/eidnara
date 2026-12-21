@@ -1,8 +1,9 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which stops once the
 //! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
-//! each result to its key, with a further lookup for ids the first left `unresolved`, and a read of the results'
-//! heads at the tip that leaves out a record hidden since the scan read it. Read shares the decoded answers, the rule
-//! of the rows the contract serves and the budgeted calls.
+//! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
+//! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
+//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
+//! budgeted calls.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -177,13 +178,6 @@ impl Row {
     pub(crate) fn in_contract(&self) -> bool {
         self.ranks() && named(&self.object.object_id)
     }
-
-    /// The label Find and Read answer the row with: `inferred` for a row the read marks, and none for any other.
-    /// The read's mark does not say which caution the store holds the record under, so a stale or a disputed
-    /// record is answered `inferred` as well.
-    pub(crate) fn label(&self) -> Option<Label> {
-        self.labeled.then_some(Label::Inferred)
-    }
 }
 
 /// Whether a stored `source_revision` is a revision of the contract: `0..=MAX_REVISION`.
@@ -217,6 +211,12 @@ pub(crate) enum Chain {
         /// which the head's row must then hold.
         head_revision: i64,
         head_live: bool,
+        /// The head's caution as the lookup read it at the tip, decoded into the contract's label; absent for a head
+        /// with no caution. Reading an absent member as no caution assumes a daemon of the gateway's own build, whose
+        /// lookup always names a caution where one stands. A word this gateway does not know decodes as `disputed`,
+        /// as the contract crate decodes one.
+        #[serde(default)]
+        caution: Option<Label>,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
     Unresolved,
@@ -522,8 +522,8 @@ fn decoded<T: DeserializeOwned>(
     }
 }
 
-/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and its
-/// label, as long as its record is still served.
+/// The results of `kept`: each with its own chain's first id as its key, the revision it was read at and the label
+/// the lookup gave its head, as long as its record is still served.
 ///
 /// One chain lookup gives each memory's first id and its chain's head. The lookup's row total counts the ids asked
 /// beside an id, so the ids it answers `unresolved` behind its first id are asked again in a request of their own, and
@@ -535,8 +535,9 @@ fn decoded<T: DeserializeOwned>(
 /// followed by a read of the heads it left out, while it served one, at the first answer's `known_as_of`.
 ///
 /// A memory the lookups leave no key for, whose first id is no key of the contract's length, whose head is another
-/// object or is not live, or whose head no read serves as the row the scan ranked, is left out with the gap
-/// `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that outlasts the budget leaves
+/// object or is not live, or whose head no read serves as the row the scan ranked and in the state the lookup read,
+/// is left out with the gap `read_interrupted`. A first lookup or a read of the heads that the daemon fails or that
+/// outlasts the budget leaves
 /// out all of them, and a further lookup that does, or that a spent budget keeps unsent, leaves out the ids it would
 /// ask for, with `read_interrupted` or, where the budget ended, `deadline`; the first cause met stays. A call whose
 /// connection ends is [`Lost`].
@@ -591,6 +592,7 @@ async fn keys<D: Daemon>(
                 first_id,
                 head_id,
                 head_live: true,
+                caution,
                 ..
             } if head_id == memory.object_id
                 && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
@@ -598,6 +600,7 @@ async fn keys<D: Daemon>(
                 keyed.push(Keyed {
                     memory,
                     first_id,
+                    caution,
                     served: None,
                 });
             }
@@ -608,18 +611,18 @@ async fn keys<D: Daemon>(
     }
     gap = gap.or(retry_gap);
     if !served(daemon, route, budget, &mut keyed, snapshot).await? {
-        let left_out = keyed.iter().any(|keyed| keyed.served == Some(None));
+        let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
         let first = gap.or(left_out.then_some(Gap::ReadInterrupted));
         return Ok((Vec::new(), first.or(Some(budget.gap()))));
     }
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(Some(label)) => results.push(FindResult {
+            Some(true) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label,
+                label: keyed.caution,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
         }
@@ -646,20 +649,23 @@ pub(crate) async fn lookup<D: Daemon>(
     Ok(chains.map(|answer| answer.chains))
 }
 
-/// The chain lookup supplies the memory's key and live head.
+/// The chain lookup supplies the memory's key, its live head and the head's caution.
 struct Keyed {
     memory: Memory,
     first_id: String,
-    /// What a read by id says of the head: nothing yet, that the daemon no longer serves it as it was scanned, or
-    /// the label it is served with.
-    served: Option<Option<Option<Label>>>,
+    caution: Option<Label>,
+    /// A read by id determines whether the daemon serves the head as it was scanned and as the lookup read it; the
+    /// mark that read serves it with decides no label.
+    served: Option<bool>,
 }
 
-/// Reads the heads of `keyed` by id at the tip and marks each one the daemon serves, with its label, or as left
-/// out; `false` when a read fails. An answer of the heads counts only where it stands at a state no older than the
-/// scan's `snapshot`, or at the first answer's state for a later read, and serves each id at most once and no id it
-/// was not asked for. A head confirms its result only as the row the scan ranked: within the contract, at the
-/// ranked revision and created by the same commit, since an object's creating commit and revision never change.
+/// Reads the heads of `keyed` by id at the tip and marks each one the daemon serves, or as left out; `false` when a
+/// read fails. An answer of the heads counts only where it stands at a state no older than the scan's `snapshot`,
+/// or at the first answer's state for a later read, and serves each id at most once and no id it was not asked
+/// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
+/// and created by the same commit, since an object's creating commit and revision never change. A head the read
+/// serves with the labeled mark, where the lookup gave no caution, confirms none: the lookup read it hidden or
+/// served with no label, another state than the read's, and no word for its label was read.
 async fn served<D: Daemon>(
     daemon: &D,
     route: &D::Route,
@@ -701,10 +707,12 @@ async fn served<D: Daemon>(
                 continue;
             };
             let revision = u64::try_from(head.object.source_revision);
-            let same = head.in_contract()
-                && revision == Ok(keyed.memory.revision)
-                && head.object.created_commit_seq == keyed.memory.recency;
-            keyed.served = Some(same.then(|| head.label()));
+            keyed.served = Some(
+                head.in_contract()
+                    && revision == Ok(keyed.memory.revision)
+                    && head.object.created_commit_seq == keyed.memory.recency
+                    && (keyed.caution.is_some() || !head.labeled),
+            );
             progressed = true;
         }
         if !heads.truncated || !progressed {

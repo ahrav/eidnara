@@ -14,6 +14,8 @@ mod support;
 mod conformance;
 #[path = "portable_gateway/find.rs"]
 mod find;
+#[path = "portable_gateway/label.rs"]
+mod label;
 #[path = "portable_gateway/process.rs"]
 mod process;
 #[path = "portable_gateway/read.rs"]
@@ -37,10 +39,12 @@ use host_runtime::{
     HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity,
     RouteTarget, TargetKind,
 };
-use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, FindAnswer, FindRequest, MAX_REVISION, Operation, Refusal,
+};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, SeedError, SeedMemory, SeedStatement,
-    Written, internal_session, seed, unmapped_root,
+    Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError, SeedMemory,
+    SeedStatement, Written, internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -56,6 +60,13 @@ const BETA_ROOT: &str =
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+
+/// The instant the fixture-daemon tests receive their Finds and Reads at, and where their gateways' clock stands, so
+/// the fixture's own work spends none of a request's budget.
+fn start() -> std::time::Instant {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(std::time::Instant::now)
+}
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
 struct Daemon {
@@ -314,6 +325,32 @@ fn insert_decision(object_id: &str, summary: &str, extra: Value) -> Value {
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
 fn scope_of(path: &Path) -> String {
     format!("project:{}", sha256_hex(path.as_os_str().as_bytes()))
+}
+
+/// Seeds `statement` in the unmapped workspace `workspace` through the daemon's resend helper, and waits until the
+/// daemon has ended the seed's connection, so the call that follows finds that connection released.
+async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+    let ended = daemon.ended_connections().await;
+    let request = bind_request("s", &[1], workspace, "p-1");
+    let written = daemon
+        .admitted(&daemon.config(), &request, statement)
+        .await
+        .expect("seeded");
+    daemon.await_ended_connections(ended + 1).await;
+    written
+}
+
+async fn find<D: portable_gateway::Daemon>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
+    let received = Received {
+        at: start(),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(request, received).await;
+    serde_json::to_vec(&answer).unwrap()
+}
+
+fn decoded(answer: &[u8]) -> Value {
+    serde_json::from_slice(answer).unwrap()
 }
 
 fn bind_request(

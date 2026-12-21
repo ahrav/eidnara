@@ -1,15 +1,15 @@
 //! `chain_entries` under bounds the tests choose: each walk's hop bound with
 //! short chains, the scope test of the head's walk and of a merge's
 //! predecessors, the request's row total and the reply's byte cap with exact
-//! counts, the method's promise at bounds scaled down from the route's, and
-//! the row total as the one bound of a walk.
+//! counts, the method's promise at bounds scaled down from the route's, the
+//! row total as the one bound of a walk, and the caution's mapping.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Envelope, KernelError, KernelStore};
+use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
 
-use super::{Bounds, ChainEntry, chain_entries};
+use super::{Bounds, Caution, ChainEntry, caution, chain_entries};
 use crate::kernel_route_fixtures::{
     DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
 };
@@ -20,7 +20,7 @@ const PLENTY: usize = 1 << 20;
 
 /// A store holding the scopes of two projects, `a` and `b`.
 struct Fixture {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     store: KernelStore,
     project_a: PathBuf,
     scope_a: String,
@@ -41,6 +41,7 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
         head_first_id: head_first_id.to_string(),
         head_revision: revision,
         head_live: true,
+        caution: None,
     }
 }
 
@@ -62,7 +63,7 @@ impl Fixture {
             })
             .unwrap();
         Self {
-            _dir: dir,
+            dir,
             store,
             project_a,
             scope_a: scopes.0,
@@ -525,7 +526,7 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
     fixture.insert("b", 2, scope);
     fixture.insert("s", 3, scope);
     let registry =
-        rusqlite::Connection::open(fixture._dir.path().join("kernel").join("kernel.sqlite"))
+        rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
             .unwrap();
     for (row, link) in [("a", "b"), ("b", "a")] {
         let changed = registry
@@ -710,4 +711,122 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
             "{id}"
         );
     }
+}
+
+/// The caution for each surface verdict and each own disposition, the table
+/// worked by hand from the ticket's mapping: a head served with a label is
+/// `disputed` where it is disputed, `outdated` where it is stale and
+/// `inferred` otherwise, also with no own admission; a head served with no
+/// label, or hidden, has none. It reaches the cells no route builds, such as a
+/// labeled head that is superseded or a hidden one that is disputed.
+#[test]
+fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
+    let labeled = [
+        ("active", Some(Caution::Inferred)),
+        ("stale", Some(Caution::Outdated)),
+        ("disputed", Some(Caution::Disputed)),
+        ("superseded", Some(Caution::Inferred)),
+        ("rejected", Some(Caution::Inferred)),
+        ("contradicted", Some(Caution::Inferred)),
+        ("quarantined", Some(Caution::Inferred)),
+    ];
+    assert_eq!(
+        labeled.len(),
+        Disposition::ALL.len(),
+        "one row per disposition"
+    );
+    for &disposition in Disposition::ALL {
+        let word = disposition.as_str();
+        let (_, expected) = labeled
+            .iter()
+            .find(|(row, _)| *row == word)
+            .unwrap_or_else(|| panic!("the table has no row for {word}"));
+        assert_eq!(
+            caution(SurfaceVisibility::Labeled, Some(disposition)),
+            *expected,
+            "labeled, {word}"
+        );
+        for served in [SurfaceVisibility::Visible, SurfaceVisibility::Hidden] {
+            assert_eq!(
+                caution(served, Some(disposition)),
+                None,
+                "{served:?}, {word}"
+            );
+        }
+    }
+    assert_eq!(
+        caution(SurfaceVisibility::Labeled, None),
+        Some(Caution::Inferred)
+    );
+    assert_eq!(caution(SurfaceVisibility::Visible, None), None);
+    assert_eq!(caution(SurfaceVisibility::Hidden, None), None);
+    assert_eq!(SurfaceVisibility::ALL.len(), 3);
+    let words: Vec<String> = [Caution::Inferred, Caution::Outdated, Caution::Disputed]
+        .iter()
+        .map(|word| serde_json::to_string(word).unwrap())
+        .collect();
+    assert_eq!(words, [r#""inferred""#, r#""outdated""#, r#""disputed""#]);
+}
+
+/// The flagged head's resolved entry as JSON encodes it, its caution included:
+/// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
+const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
+
+/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
+/// difference between the two heads. The caution's bytes count against the
+/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
+/// its encoded length and not one byte less.
+#[test]
+fn a_head_whose_id_the_redactor_flags_is_disputed() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    let db = rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
+        .unwrap();
+    db.execute(
+        "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                source_revision,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class)
+         SELECT ?1,object_kind,domain_id,source_kind,source_id,source_revision,
+                created_commit_seq,invalidated_commit_seq,superseded_by,sensitivity_class
+         FROM object_registry WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO decisions(decision_id,object_id,proposition_id,scope_id,anchor_id,
+                evidence_id,decision_kind,decision_payload,created_commit_seq,
+                invalidated_commit_seq,superseded_by,sensitivity_class)
+         SELECT ?1,?1,proposition_id,scope_id,anchor_id,evidence_id,decision_kind,
+                decision_payload,created_commit_seq,invalidated_commit_seq,superseded_by,
+                sensitivity_class
+         FROM decisions WHERE object_id='s'",
+        [flagged],
+    )
+    .unwrap();
+    let disputed = ChainEntry::Resolved {
+        first_id: flagged.to_string(),
+        head_id: flagged.to_string(),
+        head_first_id: flagged.to_string(),
+        head_revision: 1,
+        head_live: true,
+        caution: Some(Caution::Disputed),
+    };
+    assert_eq!(
+        fixture.lookup(&["s", flagged], 4, PLENTY),
+        [resolved("s", "s", "s", 1), disputed.clone()]
+    );
+    let bounds = |reply_bytes| Bounds {
+        max_hops: 4,
+        rows: PLENTY,
+        reply_bytes,
+    };
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        [disputed]
+    );
+    assert_eq!(
+        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        [ChainEntry::Unresolved]
+    );
 }
