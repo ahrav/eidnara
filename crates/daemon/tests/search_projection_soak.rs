@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use daemon::dispatch::PreparedOutcome;
 use daemon::projection_gates::ProjectionHook;
 use daemon::query_route::QueryRouteLimits;
+use daemon::search_lifecycle_owner::SliceEvent;
+use kernel::applicability::EvalBudget;
 use kernel::source_identity::Occurrence;
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, CommitIntent, DomainSpec, EventKind,
@@ -1017,4 +1019,36 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         late.is_ok(),
         "75 s behind the commit the search answers fused: {late:?}"
     );
+}
+
+/// Behind a store latched before the claim-source runner's first slice, the scan page that cannot publish an earlier
+/// memory ends blocked, and the change pages that alternate with it and end at their target leave that reason alone:
+/// the status carries it at each of the last three lifecycle slices. A reason the last slice alone decides drops.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_scan_page_blocked_behind_the_latch_stays_in_the_status_through_the_change_pages() {
+    let _clock = CLOCK.lock().await;
+    let daemon = KernelDaemon::start_in(tempfile::tempdir().unwrap(), None).await;
+    remember(&daemon, 0).await;
+    let fault = kernel::ArtifactIngestFault::FileSync;
+    let _ = (daemon.store()).ingest_artifact_with_fault_for_test(evidence("latch", "latch"), fault);
+    let started = Instant::now();
+    while daemon.handler().search_lifecycle().is_none() {
+        assert!(started.elapsed() < SLICE_IDLE, "no search lifecycle owner");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (tap_owner, tap_seen) = (Arc::downgrade(&owner), Arc::clone(&seen));
+    owner.tap_slice_events_for_test(move |event| {
+        if let (SliceEvent::Waiting { .. }, Some(owner)) = (event, tap_owner.upgrade()) {
+            let blocked = owner.progress(&EvalBudget::unbounded()).0.blocked_text();
+            let claims = blocked.is_some_and(|text| text.starts_with("claim sources blocked: "));
+            tap_seen.lock().unwrap().push(claims);
+        }
+    });
+    daemon.handler().resume_claim_sources_for_test();
+    tokio::time::sleep(3 * SLICE_IDLE).await;
+    let seen = seen.lock().unwrap().clone();
+    daemon.shutdown().await;
+    assert!(seen.iter().rev().take(3).all(|claims| *claims), "{seen:?}");
 }

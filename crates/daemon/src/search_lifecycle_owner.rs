@@ -224,7 +224,7 @@ pub struct ProjectionProgress {
     pub blocked: Option<String>,
     /// Why the last observation of the selected family failed; `None` after an observation that succeeded or expected no selected family, and after a slice that found the record disabled. Any other slice that ends before its observation keeps the value, as it keeps `checkpoint`.
     unobserved: Option<String>,
-    /// The blocked end of the last claim-source slice, as the log line `claim sources <reason>` names it; `None` after a claim-source slice that ended otherwise. Lifecycle slices leave it alone.
+    /// The blocked end of the claim-source runner's last change page, or else of its last reconcile or scan page, as the log line `claim sources <reason>` names it; `None` once the last page of each kind ended otherwise, and after a slice of a paused runner. A slice that failed and lifecycle slices leave it alone.
     pub(crate) claim_sources: Option<String>,
     /// The attempt this process's slice loop last recorded or renewed, and when, on the monotonic clock.
     building: Option<(String, Instant)>,
@@ -2494,6 +2494,8 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     let mut reporter = SliceReporter::default();
     let mut registration_reporter = SliceReporter::default();
     let mut claim_report = None;
+    // The blocked end of the last change page and of the last reconcile or scan page, which alternate while the runner reconciles and scans. A page replaces its own kind's reason alone, a slice that failed (it has its detail) none, and a paused runner's slice, which reports nothing, clears both.
+    let mut claim_blocked = [None, None];
     let mut renewals = RenewalSchedule::new(Instant::now());
     loop {
         // One claim-source slice runs before each lifecycle slice, so a large source backlog advances a bounded page at a time and every lifecycle slice still runs.
@@ -2511,9 +2513,11 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 claims.await
             }
         };
+        let mut page = None;
         let (claims_continue, detail, blocked) = match claimed {
             Ok(Ok(None)) => (false, None, None),
             Ok(Ok(Some(report))) => {
+                page = Some(usize::from(report.scan));
                 // A blocked end names the first storage failure, where the store's own mapping latched it.
                 let texts = match &report.end {
                     MaterializationEnd::Blocked(end) => Some(claim_blocked_texts(
@@ -2528,7 +2532,12 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
             Err(join) => (false, Some(format!("slice ended abnormally: {join}")), None),
         };
-        owner.lock_progress().claim_sources = blocked;
+        if let Some(page) = page {
+            claim_blocked[page] = blocked;
+        } else if detail.is_none() {
+            claim_blocked = [None, None];
+        }
+        owner.lock_progress().claim_sources = claim_blocked.iter().flatten().next().cloned();
         // A repeated report is printed once, so a runner held at one commit does not flood the log.
         if detail != claim_report {
             if let Some(detail) = &detail {
@@ -2817,6 +2826,7 @@ mod tests {
             replayed: 0,
             retired: 0,
             exclusions: Vec::new(),
+            scan: false,
             end,
         }
     }

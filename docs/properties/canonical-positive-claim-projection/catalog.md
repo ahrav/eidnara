@@ -203,7 +203,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - the search maintenance loop calls
-`run_claim_slice` (`crates/daemon/src/search_lifecycle_owner.rs:2504`), which
+`run_claim_slice` (`crates/daemon/src/search_lifecycle_owner.rs:2506`), which
 runs `ClaimMaterializer` (`:591`, the materializer call at `:610`) and grants
 and checks no projection-gate admission before it publishes claim source
 descriptors. Claim validation on the query route is `explicit-config-only`:

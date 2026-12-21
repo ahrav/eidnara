@@ -319,6 +319,8 @@ pub struct MaterializationReport {
     pub retired: usize,
     /// Exclusions per decision object, in commit order.
     pub exclusions: Vec<(String, ClaimExclusion)>,
+    /// Whether the slice ran a reconcile or scan page; else it ran a change page or registered the consumer.
+    pub scan: bool,
     pub end: MaterializationEnd,
 }
 
@@ -449,6 +451,7 @@ impl MaterializationReport {
             replayed: 0,
             retired: 0,
             exclusions: Vec::new(),
+            scan: false,
             end,
         }
     }
@@ -664,6 +667,7 @@ impl<'a> ClaimMaterializer<'a> {
                     after: after.clone(),
                     changes_next: true,
                 };
+                report.scan = true;
                 self.reconcile_page(class, after, bounds, budget, &mut report)
                     .map(|next| *progress = next)
             }
@@ -686,6 +690,7 @@ impl<'a> ClaimMaterializer<'a> {
                     after: after.clone(),
                     changes_next: true,
                 };
+                report.scan = true;
                 self.bootstrap_page(after, bounds, budget, now, &mut report)
                     .map(|next| *progress = next)
             }
