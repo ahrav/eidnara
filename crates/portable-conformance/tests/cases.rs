@@ -1257,6 +1257,13 @@ fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() 
             r#""expect": {"equal_to": "x"}"#
         )
     );
+    // A Find with candidates that expects reports is answered: a served source it states denied is refused, and one
+    // it states complete loads.
+    let reported = |report: &str| {
+        let expect =
+            format!(r#"{entry}, "expect": {{"sources": [{{"source": "derived", {report}}}]}}"#);
+        with(needs, &on("h", 5, &expect))
+    };
     rows(&[
         (with(needs, &equal), Some(FIND)),
         (with(needs, &backward), Some(FIND)),
@@ -1275,19 +1282,10 @@ fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() 
         (with("", &stated("h")), None),
         (with("", &reads("elsewhere")), None),
         (with(needs, &offered), None),
-        // A Find with candidates that expects reports is answered, so a served source it states denied is refused.
+        (reported(r#""outcome": "denied""#), Some(FIND)),
         (
-            with(
-                needs,
-                &on(
-                    "h",
-                    5,
-                    &format!(
-                        r#"{entry}, "expect": {{"sources": [{{"source": "derived", "outcome": "denied"}}]}}"#
-                    ),
-                ),
-            ),
-            Some(FIND),
+            reported(r#""outcome": "complete", "freshness": "current""#),
+            None,
         ),
     ]);
 }
