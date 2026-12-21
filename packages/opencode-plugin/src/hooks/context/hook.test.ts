@@ -428,7 +428,7 @@ describe("eidnara hook", () => {
                 { type: "text", text: "Reminder from a plugin.", synthetic: true },
             ];
             await writer["command.execute.before"](
-                { command: "release", sessionID: SESSION, arguments: "  " },
+                { command: "git/release", sessionID: SESSION, arguments: "  " },
                 { parts } as never,
             );
             expect(parts[1]).not.toHaveProperty("metadata");
@@ -463,7 +463,7 @@ describe("eidnara hook", () => {
             const { hook, client } = createCaptureHook(fake, transcript);
             // The new process learns the instance's commands from the server's list, and asks
             // again at the next checkpoint where a listing failed.
-            const list = mock(async () => ({ data: [{ name: "release" }] }));
+            const list = mock(async () => ({ data: [{ name: "git/release" }] }));
             list.mockRejectedValueOnce(new Error("the server is starting"));
             Object.assign(client, { command: { list } });
             const idle = { event: { type: "session.idle", properties: { sessionID: SESSION } } };
@@ -473,7 +473,7 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(list).toHaveBeenCalledTimes(2);
             expect(capturedMessages(fake)).toEqual([
-                { id: "native-command", role: "user", text: "/release" },
+                { id: "native-command", role: "user", text: "/git/release" },
                 { id: "native-plain", role: "user", text: body },
             ]);
         });

@@ -247,8 +247,10 @@ function commandLine(
     commands: ReadonlySet<string> | undefined,
 ): string | undefined {
     if (typeof value !== "string") return undefined;
-    const name = /^\/([^\s/]+)(?: |$)/.exec(value)?.[1];
-    return name !== undefined && commands?.has(name) ? value : undefined;
+    // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
+    for (const name of commands ?? [])
+        if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
+    return undefined;
 }
 
 /**

@@ -455,6 +455,20 @@ describe("capture native source adapters", () => {
         ]);
     });
 
+    it("reads back the line of a command whose name holds a slash or a space", () => {
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        const read = (name: string, args: string, known: string[]) => {
+            const parts = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, args, parts);
+            const message = { info: { id: "command", role: "user" }, parts };
+            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+        };
+        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
+        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
+        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
+        expect(read("git/commit", "v2", ["git"])).not.toBe("/git/commit v2");
+    });
+
     it("advances the transcript watermark only past final messages and slices tails after it", () => {
         const user = { info: { id: "u1", role: "user" }, parts: [] };
         const done = { info: { id: "a1", role: "assistant", time: { completed: 5 } }, parts: [] };
