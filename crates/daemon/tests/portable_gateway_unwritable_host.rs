@@ -469,6 +469,12 @@ struct Publication {
     behind_a_restart: usize,
     /// What the daemon's log said of its publication.
     log: Vec<String>,
+    /// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` through a route as an
+    /// integration opens one, 65 s behind the second memory's commit: the reads the integrations' own search and
+    /// their automatic delivery make, where the gateway's reads are ungated.
+    gated: Vec<String>,
+    /// The same reads behind the stop and the start, once the artifact store holds what it owes.
+    gated_behind_a_restart: Vec<String>,
 }
 
 /// Seeds one memory and waits for its artifact; attaches `strace` with `fault` to the calls that name the artifact
@@ -495,6 +501,7 @@ async fn publication_through(fault: &[&str]) -> Publication {
     put(&host, "two", "alpha two")
         .await
         .expect("a seeding commit during the fault");
+    let second_committed = Instant::now();
     let during = found(&gateway, &handle, "alpha").await;
     assert_eq!(
         (during.0.len(), during.1.as_str()),
@@ -520,6 +527,9 @@ async fn publication_through(fault: &[&str]) -> Publication {
         "a Find behind the fault"
     );
     let status = host.status();
+    let waited = second_committed + Duration::from_secs(65);
+    tokio::time::sleep(waited.saturating_duration_since(Instant::now())).await;
+    let gated = gated_reads(&host).await;
     let log = std::fs::read_to_string(host.data.join(".eidnara-coordination/eidnara.log"))
         .unwrap_or_default();
     let log = (log
@@ -531,6 +541,7 @@ async fn publication_through(fault: &[&str]) -> Publication {
     host.stop();
     host.started();
     let behind_a_restart = host.artifacts_within(3, Duration::from_secs(30)).await;
+    let gated_behind_a_restart = gated_reads(&host).await;
     let seen = Publication {
         injected,
         at_the_lift,
@@ -538,6 +549,8 @@ async fn publication_through(fault: &[&str]) -> Publication {
         status,
         behind_a_restart,
         log,
+        gated,
+        gated_behind_a_restart,
     };
     println!("{fault:?}: {seen:#?}");
     seen
@@ -551,6 +564,12 @@ async fn the_daemons_publication_returns_behind_a_full_artifact_store() {
         publication_through(&["-e", "trace=openat", "-e", "inject=openat:error=ENOSPC"]).await;
     assert!(seen.injected >= 1, "the fault was not made");
     assert_eq!((seen.at_the_lift, seen.behind_the_lift), (1, 3));
+    let available = |read: &String| read.contains("\"available\"");
+    assert!(
+        seen.gated.iter().all(available),
+        "gated reads behind a full device: {:?}",
+        seen.gated
+    );
     let named = |line: &String| line.contains("StorageExhausted");
     assert!(
         seen.log.iter().any(named),
@@ -563,17 +582,27 @@ async fn the_daemons_publication_returns_behind_a_full_artifact_store() {
 /// later call passes. A daemon that returned to its work would publish the three memories' artifacts within thirty
 /// seconds of the third commit. On d92f1a905 it publishes none until it is stopped and started, and its `status`
 /// reads `healthy` meanwhile: the kernel's artifact store latches any storage failure other than a full device
-/// (`latch_cas_failure`), and nothing but a new process clears the latch.
+/// (`latch_cas_failure`), and nothing but a new process clears the latch. From a minute behind the second commit
+/// a gated read of `explicit_search` answers `stale` and one of `auto_inject` answers `abstained`, both with no
+/// rows, since the blocked claim consumer counts toward a gated read's freshness; the gateway's reads are
+/// ungated and hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_daemons_publication_returns_behind_one_failed_sync_of_the_artifact_store() {
     let seen =
         publication_through(&["-e", "trace=fsync", "-e", "inject=fsync:error=EIO:when=1"]).await;
     assert_eq!(seen.injected, 1, "the fault was not made once");
+    let available = |read: &String| read.contains("\"available\"");
+    assert!(
+        seen.gated_behind_a_restart.iter().all(available),
+        "gated reads behind the restart: {:?}",
+        seen.gated_behind_a_restart
+    );
     assert_eq!(
         seen.behind_the_lift, 3,
         "thirty seconds behind one failed sync the artifact store holds {} of three artifacts, the host's status \
-         reads `{}`, behind a stop and a start it holds {}, and its log says {:?}",
-        seen.behind_the_lift, seen.status, seen.behind_a_restart, seen.log
+         reads `{}`, gated reads 65 s behind the second commit answer {:?}, behind a stop and a start it holds {}, \
+         and its log says {:?}",
+        seen.behind_the_lift, seen.status, seen.gated, seen.behind_a_restart, seen.log
     );
 }
 
@@ -633,4 +662,47 @@ async fn commits_refused_at_a_failed_sync_are_absent_behind_a_kill_and_a_start()
     let again = again.expect("the first refused statement is written when it is sent again");
     assert_eq!(resent.0.len(), 2, "{resent:?}");
     assert!(resent.0.contains(&again.object_id));
+}
+
+/// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` at the workspace `ws-alpha`,
+/// through a route of the harness `opencode`.
+async fn gated_reads(host: &Host) -> Vec<String> {
+    use daemon::kernel_route_fixtures::{read_request, route_identity};
+    let root = portable_gateway::unmapped_root("ws-alpha");
+    let connection_file = host.runtime_dir().join(host_runtime::CONNECTION_FILE_NAME);
+    let client = host_runtime::Client::connect(connection_file)
+        .await
+        .expect("a client connects");
+    let target = host_runtime::RouteTarget {
+        module_id: "context".to_owned(),
+        kind: host_runtime::TargetKind::ToolProvider,
+    };
+    let route = client
+        .open_route(target, route_identity(&root, "opencode", "reader"))
+        .await
+        .expect("route opens");
+    let mut kinds = Vec::new();
+    for surface in ["explicit_search", "auto_inject"] {
+        let mut request = read_request(&root, "reader", surface, None);
+        request["gated"] = Value::Bool(true);
+        let options = host_runtime::RequestOptions {
+            timeout: Duration::from_secs(20),
+            ..host_runtime::RequestOptions::default()
+        };
+        let body = serde_json::to_vec(&request).expect("request serializes");
+        let answer = client
+            .request(route, body, options)
+            .await
+            .expect("a gated read answers");
+        let answer: Value = serde_json::from_slice(&answer.body).expect("response JSON");
+        let rows = answer["rows"]
+            .as_array()
+            .map_or("no".to_owned(), |rows| rows.len().to_string());
+        kinds.push(format!(
+            "{surface}: {} with {rows} rows",
+            answer["state"]["kind"]
+        ));
+    }
+    client.close().await.expect("the client closes");
+    kinds
 }

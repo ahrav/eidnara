@@ -897,6 +897,7 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
     );
 
     remember(&daemon, 2).await;
+    let committed = Instant::now();
     let second = ranked_within(2, 4 * SLICE_IDLE).await;
     let observed = status(&daemon, route).await;
     let still = query(&daemon, &marker(1)).await;
@@ -918,6 +919,43 @@ async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_sta
         still.is_ok_and(|answer| ranks(&answer, 1))
     );
     let said = !caught_up(&observed) || observed["progress"]["blocked"] != Value::Null;
+    // The gated reads' freshness counts the claim consumer once its oldest unconsumed row is a minute old
+    // (`LAG_AGE_THRESHOLD_MS`), so the same questions are asked again 75 s behind the second commit.
+    tokio::time::sleep(
+        (committed + Duration::from_secs(75)).saturating_duration_since(Instant::now()),
+    )
+    .await;
+    let late = match query(&daemon, &marker(2)).await {
+        Ok(answer) => format!(
+            "fused, degraded {}, ranks it: {}",
+            answer["degraded"],
+            ranks(&answer, 2)
+        ),
+        Err(terminal) => terminal,
+    };
+    let late_status = status(&daemon, route).await;
+    println!("75 s behind the commit the search answers: {late}");
+    println!(
+        "the status then: {}",
+        json!({"admission": late_status["admission"], "progress": late_status["progress"]})
+    );
+    for surface in ["explicit_search", "auto_inject"] {
+        let read = daemon
+            .call(json!({
+                "method": "kernel.read",
+                "session_id": SESSION,
+                "project_root": daemon.project().to_str().unwrap(),
+                "surface": surface,
+                "as_of": null,
+                "gated": true,
+            }))
+            .await;
+        let rows = read["rows"].as_array().map(Vec::len);
+        println!(
+            "a gated kernel.read of {surface} then: state {}, rows {rows:?}",
+            read["state"]
+        );
+    }
     daemon.shutdown().await;
     assert!(
         second.is_ok() || said,
