@@ -194,6 +194,11 @@ export interface PiRunnerOptions {
     piSettingsExtra?: Record<string, unknown>;
     modelContextLimit?: number;
     /**
+     * `promptTemplates` loads the prompt templates of the working directory's `.pi/prompts/`,
+     * with the project trusted for the run (`--approve`); Pi otherwise starts with them off.
+     */
+    promptTemplates?: boolean;
+    /**
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: `models.json` points it at
      * `baseUrl` and `anthropic` at `anthropicSentinelUrl`, `model` is the default, and the child
      * gets `env` as its only `AWS_*` variables, with no `ANTHROPIC_API_KEY`.
