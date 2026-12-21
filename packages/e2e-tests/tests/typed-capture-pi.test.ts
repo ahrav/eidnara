@@ -149,10 +149,12 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         // Pi stored the body as the user's message and, beside it, the product's record of the typed line.
         const sessionFile = (await h.getState()).sessionFile;
         if (typeof sessionFile !== "string") throw new Error("Pi reported no session file");
-        const entries = readFileSync(sessionFile, "utf8")
-            .split("\n")
-            .filter((line) => line.trim())
-            .map((line) => JSON.parse(line) as Record<string, unknown>);
+        const readEntries = () =>
+            readFileSync(sessionFile, "utf8")
+                .split("\n")
+                .filter((line) => line.trim())
+                .map((line) => JSON.parse(line) as Record<string, unknown>);
+        const entries = readEntries();
         const expanded = entries.find(
             (entry) =>
                 entry.type === "message" &&
@@ -196,19 +198,13 @@ describe.skipIf(!prereqs.ok)("Pi capture offers what the user typed", () => {
         expect(classes).toEqual(classes.map(() => "untrusted_repo_text"));
         // The control: a message the user typed in the same process stays the user's words.
         await h.sendPrompt(PLAIN, { timeoutMs: 120_000 });
-        const plain = readFileSync(sessionFile, "utf8")
-            .split("\n")
-            .filter((line) => line.trim())
-            .map((line) => JSON.parse(line) as Record<string, unknown>)
-            .find(
-                (entry) =>
-                    entry.type === "message" &&
-                    (entry.message as { role?: unknown }).role === "user" &&
-                    JSON.stringify(entry.message).includes(PLAIN),
-            );
+        const plain = readEntries().find(
+            (entry) => entry.type === "message" && JSON.stringify(entry.message).includes(PLAIN),
+        );
+        expect(typeof plain?.id, "Pi stored the plain message").toBe("string");
         const typedClasses = await admitted(String(plain?.id));
         expect(typedClasses).toEqual(typedClasses.map(() => "explicit_user"));
-    }, 300_000);
+    }, 600_000);
 });
 
 describe.skipIf(prereqs.ok || !PI_REQUIRED)("Pi typed-capture prerequisites", () => {

@@ -3518,7 +3518,7 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
     assert!(messages > 0 && messages < rows.len());
     assert_eq!(
         marked_rows, 1,
-        "the fixture holds a user row with the record"
+        "the fixture holds a user row with the record, and the adapter gives it units"
     );
 }
 

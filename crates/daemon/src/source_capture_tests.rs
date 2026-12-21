@@ -1350,7 +1350,7 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
     assert_eq!(responses[0], responses[1]);
 }
 
-/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false`, or first with it and then without it, is served both times; the unit is skipped or replays with no identity conflict, and the Kernel's row keeps the class of its first admission. A first pass with the record admits the unit as untrusted repository text and answers as a first pass without it, and a kept row comes back as submitted. A member of another value is one adapter refusal and no unit.
+/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false`, or first with it and then without it, is served both times; the memo skips the unit offered again, with no replay and no identity conflict, and the Kernel's row keeps the class of its first admission. A first pass with the record admits the unit as untrusted repository text and answers as a first pass without it, and a kept row comes back as submitted. A member of another value is one adapter refusal and no unit.
 #[tokio::test]
 async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_response() {
     let rows = |member: Option<Value>| {
@@ -1421,16 +1421,13 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
         // The member enters neither the request digest nor the unit's identity, which keys the memo: the memo knows the unit of the second pass and skips it, the Kernel is not asked, and no identity conflicts.
         let count = |name: &str| report(&handler)[name].as_u64().unwrap();
         assert_eq!(count("units_identity_conflict"), 0);
-        assert_eq!(
-            (count("units_memo_skipped"), count("units_replayed")),
-            (1, 0)
-        );
+        assert_eq!(count("units_memo_skipped"), 1);
+        assert_eq!(count("units_replayed"), 0);
         if first.is_none() {
-            let members = [json!(true), json!("/release v2"), Value::Null];
-            for (index, member) in members.into_iter().enumerate() {
+            for member in [json!(true), json!("/release v2"), Value::Null] {
                 // An entry the store has not seen: a unit read from the refused row would be admitted, and the memo could not skip it.
                 let mut refused = rows(Some(member));
-                refused[0]["id"] = json!(format!("pi-refused-{index}"));
+                refused[0]["id"] = json!("pi-refused");
                 pass(&handler, pi_request(&refused, "base-3")).await;
                 settle(&handler).await;
             }
@@ -1438,25 +1435,22 @@ async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_resp
             assert_eq!(admitted(&project, &handler), [class.as_str()]);
         }
     }
-    // The client applies the recipe to its own rows, so a kept row is the row it submitted; the wire answer is the rest.
+    // The client applies the recipe to its own rows, so a kept row is the row it submitted, also in a second pass, which holds a first pass's output whose row differs in the member alone; the wire answer is the rest.
     let applied =
         |response: &mut Value| response.as_object_mut().unwrap().remove("native_messages");
-    let kept = applied(&mut responses[2]).unwrap();
-    assert_eq!(
-        kept[2],
-        rows(Some(json!(false)))[0],
-        "a kept row is the submitted row"
-    );
+    for (index, member) in [(1, Some(json!(false))), (2, Some(json!(false))), (3, None)] {
+        let kept = applied(&mut responses[index]).unwrap();
+        assert_eq!(
+            kept[2],
+            rows(member)[0],
+            "a kept row is the submitted row, pass {index}"
+        );
+    }
     applied(&mut responses[0]);
     assert_eq!(
         responses[0], responses[2],
         "the record changes nothing outside the kept rows"
     );
-    // A second pass holds the first pass's output, whose row differs from the submitted one in the member alone: the kept row is still the row submitted.
-    for (second, member) in [(1, Some(json!(false))), (3, None)] {
-        let kept = applied(&mut responses[second]).unwrap();
-        assert_eq!(kept[2], rows(member)[0], "pass {second}");
-    }
 }
 
 /// C2: the memo keys and digests a job builds are copies the budget charges. A window whose adapter copies fit the remaining budget but whose keys do not ends resident short and publishes nothing.

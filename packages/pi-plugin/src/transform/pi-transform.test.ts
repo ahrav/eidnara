@@ -1464,8 +1464,7 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect(wire).not.toContain("/release v2");
         expect(wire).not.toContain('"userTyped":true');
         // A message another context handler changed matches no entry, so its row keeps its id and message alone, also where the entry offers nothing.
-        const stored = (manager.getEntry(expanded) as unknown as { message: Json }).message;
-        const changed = { ...stored, content: "another handler's text" };
+        const changed = user("another handler's text");
         expect(
             entryRow(expanded, changed, manager, new ReferenceableAllowance(), () => null),
         ).toEqual({ id: expanded, message: changed });
