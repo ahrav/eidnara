@@ -67,7 +67,8 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
-    // A lone `-` is no two-hyphen option's value and is the word; so is a negative number.
+    // A lone `-` is no two-hyphen option's value, and is the word; a leading negative number is the
+    // word too.
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
     // The parser finds the value inside the group (`5`, `/bar`) and reads `github`; the rule
@@ -109,6 +110,9 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["--_=serve", "run"], undefined],
     [["--no-_", "run"], undefined],
     [["--_.x", "serve", "run"], undefined],
+    // An option whose name only begins with `_`, and `--no-_` holding a value, are options of their own.
+    [["--_x", "serve", "run"], "run"],
+    [["--no-_=x", "run"], "run"],
 ];
 
 describe("OpenCode command word", () => {

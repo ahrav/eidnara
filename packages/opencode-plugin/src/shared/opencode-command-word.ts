@@ -25,8 +25,11 @@ const HOLDS_VALUE = /^(--.+=|--no-.|-[^-]=.)/;
 /** A one-hyphen group of letters, whose last letter takes the next argument. */
 const LETTERS = /^-[A-Za-z]+$/;
 
-/** An option named `_`, negated or dotted, which the parser writes among its positional arguments. */
-const UNDERSCORE = /^--?(no-)?_([.=]|$)/;
+/**
+ * An option named `_`, alone, dotted or holding a value, or `--no-_` with no value, which the parser
+ * writes among its positional arguments; `--no-_=x` is an option named `no-_`.
+ */
+const UNDERSCORE = /^--?_([.=]|$)|^--no-_(\.[^=]*)?$/;
 
 /** What the parser does not take as the value of a one-hyphen option, beside a negative number. */
 const OPTION_AFTER_SHORT = /^(-|--)[^-]/;
@@ -48,7 +51,8 @@ function positional(arg: string): boolean {
  * - any other one-hyphen group of two or more characters that is not letters alone (`-m5`,
  *   `-mfoo/bar`, `-m=`), which the parser reads character by character, ends the search with no
  *   word, so the process's messages stay offered;
- * - a switch, and a one-hyphen group whose last letter is one, take only `true` or `false`;
+ * - a switch, and a one-hyphen group whose last letter is a switch (`-h`, `-v`), take only `true`
+ *   or `false`;
  * - an option of two hyphens takes the next argument where it is positional; one of one hyphen
  *   takes it where it is a negative number or no `-x` or `--x`, so also a lone `-`, a lone `--`
  *   or a run of hyphens.
