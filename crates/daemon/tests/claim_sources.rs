@@ -1440,9 +1440,13 @@ fn malformed_object_id_is_excluded_on_insert_and_ignored_on_retire() {
             scoped: true,
         },
     ];
-    for seed in seeds {
-        corpus.decide(seed);
-    }
+    // The id of 600 bytes is one an earlier build admitted, before the commit bounded a decision's object id at 512
+    // bytes.
+    kernel::earlier_build_ids::admit(|| {
+        for seed in seeds {
+            corpus.decide(seed);
+        }
+    });
     let report = corpus.materialize();
     assert_eq!(report.published, 0, "{report:?}");
     assert_eq!(

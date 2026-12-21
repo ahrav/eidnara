@@ -17,15 +17,15 @@ on them.
 
 - `require_live`: `SELECT 1 FROM {table} WHERE {column}=?1 AND
   invalidated_commit_seq IS NULL`, else `NotFound`
-  (`crates/kernel/src/slice/write.rs:1138-1149`).
+  (`crates/kernel/src/slice/write.rs:1157-1168`).
 - `require_optional_live` applies it when the value is `Some`
-  (`:1110-1120`).
+  (`:1129-1139`).
 - `require_parents` checks `domains`, then optional `propositions`,
-  `scopes`, `anchors`, `evidence_meta` (`:1095-1108`); called by
-  `insert_decision` (`:920-932`) and `insert_observation` (`:1003-1015`).
+  `scopes`, `anchors`, `evidence_meta` (`:1114-1127`); called by
+  `insert_decision` (`:944`) and `insert_observation` (`:1027`).
 - `require_live_evidence` counts live rows for a JSON array of ids and
-  requires the count to equal the input length (`:1151-1178`); called by
-  `append_decision_citations` (`:240`, call at `:266`).
+  requires the count to equal the input length (`:1170-1195`); called by
+  `append_decision_citations` (`:251`, call at `:277`).
 - Route reachability: `DecisionRequest.evidence_id` and
   `ObservationRequest.evidence_id` (`crates/daemon/src/kernel_routes/
   commit.rs:276`, `:316`) flow into the specs (`:294`, `:346`) and into
@@ -73,7 +73,7 @@ predicate runs inside the writer transaction and sees the retirement.
 
 ### Q: Which read-side helper will the P4 daemon check call?
 
-- Sources examined: `slice/write.rs:1095-1178` (all private `fn`);
+- Sources examined: `slice/write.rs:1114-1197` (all private `fn`);
   PR A's `Envelope::evidence_cited_in` (`envelope.rs:520-598`) and
   `require_visible_evidence`
   (`crates/daemon/src/kernel_routes/commit.rs:749-764`).
@@ -87,20 +87,20 @@ predicate runs inside the writer transaction and sees the retirement.
 
 ### Q: Does `require_live_evidence` deduplicate its input?
 
-- Sources examined: `write.rs:1151-1178`, `:240-275`;
+- Sources examined: `write.rs:1170-1197`, `:251-286`;
   `git grep append_decision_citations` at the PR A tip;
-  `crates/kernel/src/review_acceptance.rs:623-634`, `:1004`, `:1069`,
-  `:1081-1093`; `crates/daemon/src/memory_reviewer/settlement.rs:1128`.
+  `crates/kernel/src/review_acceptance.rs:623-634`, `:1004`, `:1074`,
+  `:1086-1098`; `crates/daemon/src/memory_reviewer/settlement.rs:1128`.
 - Findings: the count compares against `evidence_ids.len()`; `json_each`
   yields one row per input element and the JOIN matches each live id, so
   a repeated live id counts once per occurrence and the call passes.
-  `append_decision_citations` (`write.rs:240`, `pub(crate)`) has one
-  caller, `admit` (`review_acceptance.rs:1081-1093`), which the create and
-  revise settlements call (`:1004`, `:1069`) and which production reaches
+  `append_decision_citations` (`write.rs:251`, `pub(crate)`) has one
+  caller, `admit` (`review_acceptance.rs:1086-1098`), which the create and
+  revise settlements call (`:1004`, `:1074`) and which production reaches
   through `accept_review_proposal` from the memory reviewer settlement
   (`settlement.rs:1128`). `admit` receives `validated.support`, which is
   sorted and deduplicated (`review_acceptance.rs:628-629`). The public
-  single-event `append_decision_event` (`write.rs:208`) has callers only
+  single-event `append_decision_event` (`write.rs:219`) has callers only
   in tests. Portfolio gap G4; the callers were read, not changed.
 - Missing evidence: none for the inventory.
 - Conclusion: resolved with answer: the only caller deduplicates, so the

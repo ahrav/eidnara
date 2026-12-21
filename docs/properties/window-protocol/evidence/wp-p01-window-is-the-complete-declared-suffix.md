@@ -154,8 +154,8 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   host array" disagreed with wire section 7.10 and with `coldHead`, which
   narrowed a null window above half the cap to its newest suffix. #1060's
   property catalog directs a correction.
-- Wire: `docs/host-wire-protocol.md:1311` (the `boundary` row), `:1370` (the
-  window rules), and `:1383` (the cold-import rule) state that the half-cap
+- Wire: `docs/host-wire-protocol.md:1324` (the `boundary` row), `host-wire-protocol.md:1383` (the
+  window rules), and `:1396` (the cold-import rule) state that the half-cap
   suffix applies while the consumer's configuration lets Eidnara fold and
   that a consumer whose configuration withdraws fold authority submits its
   whole array.
@@ -163,7 +163,7 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   source has no `measure`, before any lookup
   (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:863-866`),
   so a pin left by a folding run does not narrow a later native-configured
-  window (`packages/pi-plugin/src/transform/pi-transform.test.ts:505`;
+  window (`packages/pi-plugin/src/transform/pi-transform.test.ts:514`;
   `transform-session-client.test.ts:894`). A response naming native
   authority clears the pin too and declines a cold-narrowed pass
   (`:1669-1680`); later null passes send the whole array while
@@ -175,16 +175,16 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
   Tool pairing moves the head: `windowStart` (`:898-903`) walks later past a
   tool result whose call is outside the suffix, or back to the message
   carrying the calls, which can carry the suffix past half the cap, as the
-  wire permits (`docs/host-wire-protocol.md:1384`) and
-  `packages/pi-plugin/src/transform/pi-transform.test.ts:488` constructs.
+  wire permits (`docs/host-wire-protocol.md:1397`) and
+  `packages/pi-plugin/src/transform/pi-transform.test.ts:497` constructs.
   Pi spreads `measure` only under `inputs.eidnaraFolds`
-  (`packages/pi-plugin/src/transform/pi-transform.ts:268-275`), set per run
+  (`packages/pi-plugin/src/transform/pi-transform.ts:326-335`), set per run
   from the session's project configuration
   (`packages/pi-plugin/src/index.ts:571`, `:586`). OpenCode spreads it only when
   `compactionOff` is not `true`
   (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`).
 - Lead slots: Pi sets `coldLead: 1` when the first message is a compaction
-  summary (`pi-transform.ts:280`), and `coldSource` serves `host[:lead]`
+  summary (`pi-transform.ts:304`), and `coldSource` serves `host[:lead]`
   followed by `host[head:]` (`transform-session-client.ts:906-913`). The
   folding cold window is therefore the lead slots plus the pinned suffix,
   not a contiguous suffix; the wire text at `:955` and `:982` names only
@@ -212,9 +212,9 @@ Tickets #1062, #1063, and #1065; PRs #1069 (head `6d527babf`) and #1070
 
 ### Q: Is the folding null window a contiguous suffix?
 
-- Sources examined: `pi-transform.ts:280`;
-  `transform-session-client.ts:860-913`; `docs/host-wire-protocol.md:1311`,
-  `:1369`.
+- Sources examined: `pi-transform.ts:304`;
+  `transform-session-client.ts:860-913`; `docs/host-wire-protocol.md:1324`,
+  `:1382`.
 - Findings: No when lead slots exist. A leading Pi compaction summary is one
   lead slot, served ahead of the pinned suffix. The wire text describes only
   the suffix.

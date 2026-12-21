@@ -53,6 +53,16 @@ pub(crate) const EVIDENCE_CITED_SQL: &str = "(EXISTS(SELECT 1 FROM observations 
                             WHERE a.evidence_id=e.evidence_id
                               AND a.invalidated_commit_seq IS NULL))";
 
+/// The longest object id a decision's commit admits, in bytes: the bound the eligibility batch and the readers of a
+/// decision by its id already hold, so every decision the kernel commits is one they read. The two bounds cap the
+/// object id at 512 bytes and the lineage at 8,192; the domain, source kind and scope, as the kind, summary and
+/// rationale, each stay within the redaction scan's 512 KiB alone.
+const MAX_DECISION_OBJECT_ID_BYTES: usize = crate::MAX_ELIGIBILITY_OBJECT_ID_BYTES;
+/// The longest lineage (`source_id`) a decision's commit admits, in bytes: twice the portable contract's bound on
+/// a lineage it answers, so a record just past that bound is stored, and the contract's own bound decides what its
+/// Read answers.
+pub(crate) const MAX_DECISION_LINEAGE_BYTES: usize = 8192;
+
 struct RedactedDecision {
     decision_id: RedactedField,
     object_id: RedactedField,
@@ -134,7 +144,8 @@ struct StoredEventPayload<'a> {
 impl Envelope<'_> {
     /// Inserts a live decision and its registry and redaction records.
     ///
-    /// Returns `InvalidInput` for invalid required fields or payload serialization, `NotFound`
+    /// Returns `InvalidInput` for invalid required fields or payload serialization, or for an object id past 512
+    /// bytes or a lineage past 8,192, `NotFound`
     /// for missing live parents, and mapped storage errors for constraint or I/O failures.
     pub fn insert_decision(
         &mut self,
@@ -350,7 +361,9 @@ impl Envelope<'_> {
     /// Replaces a live decision while preserving domain and source identity.
     ///
     /// Source revision must increase. The old object is invalidated before the replacement and
-    /// linked to its successor in the same transaction. Lost authority demotes dependents.
+    /// linked to its successor in the same transaction. Lost authority demotes dependents. The
+    /// replacement meets [`Self::insert_decision`]'s bounds on its object id and lineage, also where
+    /// it folds into a live decision.
     pub fn correct_decision(
         &mut self,
         replaced_object_id: &str,
@@ -689,6 +702,12 @@ impl RedactedDecision {
             ],
             spec.source_revision,
         )?;
+        if (spec.object_id.len() > MAX_DECISION_OBJECT_ID_BYTES
+            || spec.source_id.len() > MAX_DECISION_LINEAGE_BYTES)
+            && !crate::earlier_build_ids::admitted()
+        {
+            return Err(KernelError::InvalidInput);
+        }
         Ok(Self {
             decision_id: identity_field(&spec.decision_id)?,
             object_id: identity_field(&spec.object_id)?,
@@ -1304,3 +1323,6 @@ fn push_optional(
         fields.push((name.to_string(), field.clone()));
     }
 }
+
+// Every decision the commit admits is one the readers of claims by id read.
+const _: () = assert!(MAX_DECISION_OBJECT_ID_BYTES <= crate::MAX_CLAIM_OBJECT_ID_BYTES);

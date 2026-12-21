@@ -24,23 +24,23 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 
 | Guard | Location | Claim it carries | Status |
 | --- | --- | --- | --- |
-| Prior-class refusal | `crates/kernel/src/admission.rs:284` in `evaluate_admission` (`:280`) | an admission's classes equal the subject's prior admission's | unaudited |
-| Automatic ceiling | `crates/kernel/src/admission.rs:4884` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
-| Trigger validation | `crates/kernel/src/admission.rs:2871` (`validate_trigger`), called at `:1726`, degraded to `Other` at `:1766` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
-| Event effects | `crates/kernel/src/admission.rs:4827` (`event_effect`) | `MarkStale` sets `Stale` with `Deny`; witness events promote with no disposition | unaudited |
-| Provenance | `crates/kernel/src/admission.rs:2650` (`validate_provenance`), called at `:1622` | trusted classes refused only for `unclassified` provenance | unaudited |
-| Succession events refused | `crates/kernel/src/admission.rs:2640` (`refuse_succession_events`) | `Correct`, `Replace`, `ApprovalRevoked` cannot be submitted as admission events | unaudited |
+| Prior-class refusal | `crates/kernel/src/admission.rs:352` in `evaluate_admission` (`:348`) | an admission's classes equal the subject's prior admission's | unaudited |
+| Automatic ceiling | `crates/kernel/src/admission.rs:5263` (`automatic_ceiling`) | inference taints cap at `Candidate`; trusted code and config pairs reach `Verified` | unaudited |
+| Trigger validation | `crates/kernel/src/admission.rs:2875` (`validate_trigger`), called at `:1730`, degraded to `Other` at `:1770` | live trigger of the event's kind with the subject's source triple and live backing evidence; a failed trigger admits as `Other` | unaudited |
+| Event effects | `crates/kernel/src/admission.rs:5206` (`event_effect`) | `MarkStale` sets `Stale` with `Deny`; witness events promote with no disposition | unaudited |
+| Provenance | `crates/kernel/src/admission.rs:2718` (`validate_provenance`), called at `:1690` | trusted classes refused only for `unclassified` provenance | unaudited |
+| Succession events refused | `crates/kernel/src/admission.rs:2708` (`refuse_succession_events`) | `Correct`, `Replace`, `ApprovalRevoked` cannot be submitted as admission events | unaudited |
 | Policy revision | `crates/kernel/src/admission.rs:20` (`POLICY_REVISION`) | admissions and served reads are under one pinned policy | unaudited |
-| Successor identity | `crates/kernel/src/slice/write.rs:1271` (`validate_successor`) | same domain and source pair, larger revision | unaudited |
-| Barred lineage | `crates/kernel/src/admission.rs:1395` (`refuse_barred_lineage`) | quarantined, rejected, contradicted lineages cannot be superseded | unaudited |
-| Cited-evidence retirement | `crates/kernel/src/slice/write.rs:585` (`retire_evidence`), `Conflict` at `:607` | cited evidence is not retired | unaudited |
+| Successor identity | `crates/kernel/src/slice/write.rs:1290` (`validate_successor`) | same domain and source pair, larger revision | unaudited |
+| Barred lineage | `crates/kernel/src/admission.rs:1463` (`refuse_barred_lineage`) | quarantined, rejected, contradicted lineages cannot be superseded | unaudited |
+| Cited-evidence retirement | `crates/kernel/src/slice/write.rs:598` (`retire_evidence`), `Conflict` at `:620` | cited evidence is not retired | unaudited |
 | Artifact deletion | `crates/kernel/src/cas/deletion.rs:239` (`delete_artifact`), evidence update at `:389` | invalidates every live evidence row of a digest; no citation predicate | unaudited |
 | Plugin class table | `crates/daemon/src/kernel_routes/commit.rs:370` (`derive_classes`) | closed `source_kind` table; `verifier` is outside it | unaudited |
 | Plugin replacement | `crates/daemon/src/kernel_routes/commit.rs:1002` | a replacement carries the route's `source_kind` | unaudited |
 | Daemon isolated open | `crates/daemon/src/git_sources.rs:131` (`isolated_options`), `:138` (`open`), `:148` (`open_with_slots`) | allocation limit after repository configuration; replacement refs ignored | unaudited |
 | Header pass before decode | `crates/daemon/src/git_sources.rs:603` and `:617` in `read_selection` (`:551`); `exceeds_allocation` at `:515` | headers judged before any decode; allocation refusals named | unaudited |
 | Kernel checkout open | `crates/kernel/src/applicability/checkout.rs:639` (`open_isolated`) | isolated, command configuration stripped; no allocation limit; replacements honored | unaudited |
-| Document caps | `crates/daemon/src/project_docs.rs:24` (`MAX_PROJECT_DOC_BYTES`); `crates/daemon/src/harness_sources.rs:642` (`MAX_SOURCE_UNIT_BYTES`); unit cap applied at `crates/daemon/src/source_capture.rs:1297` | 256 KiB read, 64 KiB published | unaudited |
+| Document caps | `crates/daemon/src/project_docs.rs:24` (`MAX_PROJECT_DOC_BYTES`); `crates/daemon/src/harness_sources.rs:646` (`MAX_SOURCE_UNIT_BYTES`); unit cap applied at `crates/daemon/src/source_capture.rs:1297` | 256 KiB read, 64 KiB published | unaudited |
 | Document publisher class | `crates/daemon/src/source_capture.rs:922` | documents publish at `Sensitive` | unaudited |
 | Causality parents | `crates/kernel/src/claim_causality.rs:218` (`record_claim_causality`), `:38` (`MAX_DERIVATION_PARENTS`) | live exact parents; bounded parent list | unaudited |
 | Verifier header gate | `crates/daemon/src/attestation_verifier.rs:313` (`header_verdict`), used at `:538` (`lookup`) and `:329` (`verdict`) | header over 256 KiB is `over_budget`; a claimed length above twice or below half the header size is `Mismatch`; both before any content read | unaudited |
@@ -70,13 +70,13 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Pass skips | `crates/daemon/src/attestation_verifier/bounded_pass.rs:604-604` (`skipped_stale`) in `ProjectRun::decisions` (`:545`); `:683` (`skipped_attested`) in `ProjectRun::attested` (`:670`), which `ProjectRun::decision` (`:691`) calls at the oid of the anchor the page's standing read names before classification (`:701`) and at the classified oid after (`:745`) | a `Stale` decision and one whose attestation id the registry holds under the `verifier` source kind are skipped before any claim verification read or Kernel write; an object another source kind wrote under that id skips nothing; an attested decision whose page standing names a live `reachable_from` anchor that the anchor read returns is skipped before its classification reads | unaudited |
 | Pass retry bound | `crates/daemon/src/attestation_verifier/bounded_pass.rs:646` (`retry`), `:661-662` (`transient`), `MAX_ATTEMPTS` at `:102` | a decision resolves on its K-th attempt in total, shared across transient verdicts, deadlines, classification and commit refusals, `changed` outcomes, and degraded witnesses; attempts are keyed by `(created_commit_seq, object_id)`, and a visit while the resolved prefix holds (`:592-593`) or a recorded floor (`:637-637`) drops the attempts behind it | unaudited |
 | Pass effect counters | `crates/daemon/src/attestation_verifier/bounded_pass.rs:786` (`ProjectRun::outcome`), after `attest` at `:781` | each outcome increments its effect counter after the commit returns | unaudited |
-| Scope decision page | `crates/kernel/src/slice/read.rs:836` (`scope_decisions_after_within_budget`) | a scope's live decisions after a `(created_commit_seq, object_id)` pair in that order, of every source kind but one, at most a row cap written into the statement text and clamped to `i64::MAX` (`limited`, `:825`), read by seeking the commit-sequence index `idx_decisions_known_as_of` at the pair's sequence, under the budget's deadline for the wait and the read | unaudited |
+| Scope decision page | `crates/kernel/src/slice/read.rs:886` (`scope_decisions_after_within_budget`) | a scope's live decisions after a `(created_commit_seq, object_id)` pair in that order, of every source kind but one, at most a row cap written into the statement text and clamped to `i64::MAX` (`limited`, `:875`), read by seeking the commit-sequence index `idx_decisions_known_as_of` at the pair's sequence, under the budget's deadline for the wait and the read | unaudited |
 | Applicability evaluation | `crates/daemon/src/attestation_verifier/applicability.rs:72` (`evaluate_in`), digest comparison at `:88`, checked descriptor read at `:95`; `:46` (`evaluate`) | the witness detail decodes at `WITNESS_DETAIL_VERSION` and names a lineage whose live document descriptor at the snapshot carries the witnessed evidence digest (`Current`), another digest whose checked row carries another digest (`Republished`), or no live descriptor (`Unavailable`) | unaudited |
 | Applicability stale mark | `crates/daemon/src/attestation_verifier/applicability.rs:116` (`mark_republished`), key at `:128`, descriptor recheck at `:169`, `record_stale` at `:172` | one `MarkStale` on a live `Active` `verifier` attestation under its latest admission's classes with no evidence, keyed by the attestation and the descriptor revision; a `Stale` attestation is skipped and any other change is `changed` | unaudited |
 | Applicability step | `crates/daemon/src/attestation_verifier/bounded_pass.rs:821-822` (`ProjectRun::applicability`), cycle commit at `:824-826`, page bound at `:828`, page transaction at `:834`, N bound at `:992`, cycle end at `:861`; `:972` (`read_page`); `:881` (`ProjectRun::applicable`), commit poll at `:895` | at most N `Active` attestations evaluated per project per pass from a process-local cursor that returns to the start on a page shorter than `PAGE_ROWS`, each cycle paging through the commit its first pass captured; at most N pages read per pass, each in one read transaction whose page statement stops at the first `Active` attestation past the N bound; the deadline is polled before each page and each commit | unaudited |
-| Source-kind decision page | `crates/kernel/src/slice/read.rs:732` (`SnapshotRead::scope_source_decisions_after`), page statement at `:810` | a scope's live decisions of one source kind after a registry `(source_id, object_id)` pair in that order, at most a row cap, read by seeking `idx_objects_source` at the pair's `source_id` and handed to the caller one row at a time | unaudited |
+| Source-kind decision page | `crates/kernel/src/slice/read.rs:782` (`SnapshotRead::scope_source_decisions_after`), page statement at `:860` | a scope's live decisions of one source kind after a registry `(source_id, object_id)` pair in that order, at most a row cap, read by seeking `idx_objects_source` at the pair's `source_id` and handed to the caller one row at a time | unaudited |
 | Lineage descriptor read | `crates/kernel/src/source_descriptor.rs:1252` (`SnapshotRead::live_source_descriptor_of_lineage`) through `Envelope::lineage_descriptor` (`:974`); `:1268` (`SnapshotRead::live_source_descriptor_digest_of_lineage`) | the one live descriptor of a class in a lineage at a sequence, with the page read's row checks; the digest read runs the checked read's statement over the same lineage range and liveness predicate and returns the live row's evidence digest | unaudited |
-| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2112` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
+| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2117` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
 
 ## Tests
 
@@ -94,23 +94,23 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `replacement_preserves_predecessor_history_and_leaves_successor_unadmitted` | `crates/kernel/tests/kernel_admission.rs:393` | replaced decision | unaudited |
 | `same_envelope_subject_decision_after_admission_uses_the_recorded_prior` | `crates/kernel/tests/kernel_admission.rs:1047` | mark stale | unaudited |
 | `dispositions_and_sensitivity_only_reduce_visibility` | `crates/kernel/tests/kernel_admission.rs:2735` | mark stale | unaudited |
-| `inference_ceiling_requires_authority_and_lifts_only_to_event_target` | `crates/kernel/src/admission.rs:5524` | inference class | unaudited |
-| `every_legal_source_taint_pair_enforces_its_automatic_ceiling` | `crates/kernel/src/admission.rs:5302` | inference class | unaudited |
-| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6019` | mark stale | unaudited |
-| `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:6525` | policy digest | unaudited |
-| `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:6482` | policy digest | unaudited |
+| `inference_ceiling_requires_authority_and_lifts_only_to_event_target` | `crates/kernel/src/admission.rs:5903` | inference class | unaudited |
+| `every_legal_source_taint_pair_enforces_its_automatic_ceiling` | `crates/kernel/src/admission.rs:5681` | inference class | unaudited |
+| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6398` | mark stale | unaudited |
+| `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:6913` | policy digest | unaudited |
+| `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:6861` | policy digest | unaudited |
 | `observe_code` (fixture) | `crates/daemon/src/lib.rs:14420` | positive witness | unaudited |
-| `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1875` | positive witness; object-subject provenance | unaudited |
-| `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5120` | positive witness; object-subject provenance | unaudited |
-| `a_plugin_route_cannot_declare_a_class_above_the_derived_one` | `crates/daemon/tests/kernel_routes.rs:1145` | plugin table | unaudited |
-| `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition` | `crates/daemon/tests/kernel_routes.rs:4398` | mark stale | unaudited |
+| `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1877` | positive witness; object-subject provenance | unaudited |
+| `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5122` | positive witness; object-subject provenance | unaudited |
+| `a_plugin_route_cannot_declare_a_class_above_the_derived_one` | `crates/daemon/tests/kernel_routes.rs:1147` | plugin table | unaudited |
+| `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition` | `crates/daemon/tests/kernel_routes.rs:4400` | mark stale | unaudited |
 | `a_plugin_write_is_capped_at_inference_classes` | `crates/daemon/src/kernel_routes/commit.rs:1249` | plugin table | unaudited |
 | `corrections_preserve_old_rows_and_reauthor_observation_dependencies` | `crates/kernel/tests/kernel_slice.rs:607` | successor identity | unaudited |
-| `corrections_reject_cross_domain_replacements` | `crates/kernel/tests/kernel_slice.rs:1003` | successor identity | unaudited |
-| `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` | `crates/kernel/tests/kernel_slice.rs:1096` | replaced decision | unaudited |
-| `supersede_decision_refuses_a_quarantined_predecessor` | `crates/kernel/tests/kernel_slice.rs:1187` | barred lineage | unaudited |
-| `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `crates/kernel/tests/kernel_slice.rs:1454` | document evidence fold | unaudited |
-| `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | `crates/kernel/tests/kernel_slice.rs:1527` | document evidence fold | unaudited |
+| `corrections_reject_cross_domain_replacements` | `crates/kernel/tests/kernel_slice.rs:1179` | successor identity | unaudited |
+| `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` | `crates/kernel/tests/kernel_slice.rs:1272` | replaced decision | unaudited |
+| `supersede_decision_refuses_a_quarantined_predecessor` | `crates/kernel/tests/kernel_slice.rs:1363` | barred lineage | unaudited |
+| `a_decision_citing_evidence_is_classified_no_lower_than_that_evidence` | `crates/kernel/tests/kernel_slice.rs:1630` | document evidence fold | unaudited |
+| `a_decision_serves_no_lower_than_its_cited_evidence_reads_today` | `crates/kernel/tests/kernel_slice.rs:1703` | document evidence fold | unaudited |
 | `unsupported_symbol_checks_are_uncertain_and_failed_checks_go_stale` | `crates/kernel/tests/kernel_applicability_engine.rs:283` | cheap check | unaudited |
 | `unreadable_payloads_are_uncertain_rather_than_current` | `crates/kernel/tests/kernel_applicability_engine.rs:626` | payload fails closed | unaudited |
 | `unknown_check_kinds_degrade_without_voiding_the_payload` | `crates/kernel/tests/kernel_applicability_engine.rs:703` | payload fails closed | unaudited |
@@ -120,11 +120,11 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `sha256_hex_is_the_kernel_payload_id` | `crates/daemon/src/project_docs.rs:464` | document descriptor | unaudited |
 | `every_request_in_a_batch_proves_its_buffer_against_the_artifact` | `crates/kernel/tests/kernel_source_descriptors.rs:1180` | document descriptor | unaudited |
 | `repository_document_revisions_exceed_the_historical_head_including_retired_rows` | `crates/kernel/tests/kernel_source_descriptors.rs:2007` | document descriptor | unaudited |
-| `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` | `crates/daemon/src/source_capture_tests.rs:1992` | document descriptor; republication; evidence fold | unaudited |
-| `a_missing_document_retires_only_the_captures_own_lineage` | `crates/daemon/src/source_capture_tests.rs:2172` | republication | unaudited |
-| `a_renamed_document_retires_the_old_path_and_publishes_the_new` | `crates/daemon/src/source_capture_tests.rs:2237` | republication | unaudited |
-| `unreadable_documents_are_counted_and_retire_nothing` | `crates/daemon/src/source_capture_tests.rs:2350` | republication | unaudited |
-| `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes` | `crates/daemon/src/source_capture_tests.rs:3009` | republication | unaudited |
+| `a_configured_document_is_one_lineage_whose_edits_supersede_and_removal_retires` | `crates/daemon/src/source_capture_tests.rs:2095` | document descriptor; republication; evidence fold | unaudited |
+| `a_missing_document_retires_only_the_captures_own_lineage` | `crates/daemon/src/source_capture_tests.rs:2275` | republication | unaudited |
+| `a_renamed_document_retires_the_old_path_and_publishes_the_new` | `crates/daemon/src/source_capture_tests.rs:2340` | republication | unaudited |
+| `unreadable_documents_are_counted_and_retire_nothing` | `crates/daemon/src/source_capture_tests.rs:2453` | republication | unaudited |
+| `every_stale_lineage_of_a_path_retires_before_the_current_one_publishes` | `crates/daemon/src/source_capture_tests.rs:3112` | republication | unaudited |
 | `direct_observation_rests_on_live_exact_evidence` | `crates/kernel/tests/kernel_claim_causality.rs:42` | direct observation | unaudited |
 | `derived_reinjection_rests_on_exact_live_parents` | `crates/kernel/tests/kernel_claim_causality.rs:229` | derived reinjection | unaudited |
 | `forged_records_and_copied_strings_grant_nothing` | `crates/kernel/tests/kernel_claim_causality.rs:364` | direct observation | unaudited |
@@ -165,7 +165,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `an_own_pack_delta_whose_base_lies_in_another_pack_is_unreadable` | `crates/daemon/tests/attestation_verifier.rs:1307` | blob read bounded | unaudited |
 | `a_valid_loose_copy_answers_for_an_own_pack_entry_that_does_not_resolve` | `crates/daemon/tests/attestation_verifier.rs:1358` | blob read bounded | unaudited |
 | `a_valid_own_pack_copy_answers_after_a_newer_pack_whose_chain_revisits_an_entry` | `crates/daemon/tests/attestation_verifier.rs:1378` | blob read bounded | unaudited |
-| `evidence_cited_in_refuses_a_deleted_evidence_row_that_live_decisions_still_cite` | `crates/kernel/tests/kernel_slice.rs:2248` | artifact deletion | unaudited |
+| `evidence_cited_in_refuses_a_deleted_evidence_row_that_live_decisions_still_cite` | `crates/kernel/tests/kernel_slice.rs:2424` | artifact deletion | unaudited |
 | `the_evidence_keyed_read_returns_the_live_document_descriptor_citing_the_evidence` | `crates/kernel/tests/kernel_source_descriptors.rs:3339` | document descriptor; verifier input | unaudited |
 | `the_anchor_read_returns_the_decoded_condition_and_refuses_an_undecodable_row` | `crates/kernel/tests/kernel_anchor_write.rs:869` | verifier input | unaudited |
 | `the_decision_standing_equals_the_standing_read_without_its_serving_facts_at_every_snapshot` | `crates/kernel/tests/kernel_snapshot_read.rs:143` | snapshot purity; verifier input (standing read) | unaudited |
@@ -183,8 +183,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_repository_binds_to_the_first_matching_root_in_bound_order` | `crates/daemon/tests/attestation_verifier_classify.rs:1080` | verifier input (binding) | unaudited |
 | `the_document_kind_path_rule_is_a_closed_table` | `crates/daemon/tests/attestation_verifier_classify.rs:1119` | document kind for #1172's classes (F15) | unaudited |
 | `the_evaluation_names_the_blob_the_path_resolved_to` | `crates/daemon/tests/attestation_verifier.rs:1418` | the blob id the write set records | unaudited |
-| `a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code` | `crates/daemon/tests/kernel_routes.rs:6778` | plugin table; party (AC14) | unaudited |
-| `a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes` | `crates/daemon/tests/kernel_routes.rs:6834` | party (AC14, the verifier's id prefixes) | unaudited |
+| `a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code` | `crates/daemon/tests/kernel_routes.rs:6780` | plugin table; party (AC14) | unaudited |
+| `a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes` | `crates/daemon/tests/kernel_routes.rs:6836` | party (AC14, the verifier's id prefixes) | unaudited |
 | `a_match_commits_the_attestation_with_every_companion_row` | `crates/daemon/tests/attestation_verifier_attest.rs:431` | classes and cited fields; sibling; verified via witness; degradation oracle; party (AC15); validated witness; derived reinjection (AC6, AC7, F14) | unaudited |
 | `the_attestation_serves_at_the_model_decisions_sensitivity` | `crates/daemon/tests/attestation_verifier_attest.rs:572` | classes and cited fields (F14); FK fold | unaudited |
 | `a_mismatch_marks_the_model_decision_stale_once` | `crates/daemon/tests/attestation_verifier_attest.rs:597` | stale path (AC8); mark stale | unaudited |
@@ -225,8 +225,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_committed_rationale_and_detail_name_the_compared_claim` | `crates/daemon/tests/attestation_verifier_attest.rs:2255` | classes and cited fields (the committed rationale and detail) | unaudited |
 | `an_occupied_attestation_id_refuses_the_write_set` | `crates/daemon/tests/attestation_verifier_attest.rs:2290` | identity (D1, an occupied id is `refused(conflict)`) | unaudited |
 | `the_request_digest_is_pinned` | `crates/daemon/tests/attestation_verifier_attest.rs:2326` | identity (the request digest's tagged layout) | unaudited |
-| `an_envelope_reads_the_decisions_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2550` | sibling (the envelope's decision-row read at the committed tip) | unaudited |
-| `an_envelope_reads_the_decisions_cited_evidence_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2595` | sibling (the envelope's linked-evidence read at the committed tip) | unaudited |
+| `an_envelope_reads_the_decisions_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2726` | sibling (the envelope's decision-row read at the committed tip) | unaudited |
+| `an_envelope_reads_the_decisions_cited_evidence_at_the_tip_it_extends` | `crates/kernel/tests/kernel_slice.rs:2771` | sibling (the envelope's linked-evidence read at the committed tip) | unaudited |
 | `an_envelope_reads_the_anchors_live_at_the_tip_it_extends` | `crates/kernel/tests/kernel_anchor_write.rs:971` | sibling (the envelope's anchor read at the committed tip) | unaudited |
 | `a_flag_off_pass_runs_nothing_and_a_reload_to_false_stops_the_next_pass` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:442` | flag off (AC10, AC13 reload, F12) | unaudited |
 | `each_pass_verifies_at_most_n_per_project_and_no_project_starves` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:486` | pass bounds (AC11, F13); blob read bounded (per pass) | unaudited |
@@ -272,8 +272,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_pass_reader_follows_the_user_tier_and_drops_a_project_tier_value` | `crates/daemon/src/config.rs:5005` | flag off (reader, reload, project tier) | unaudited |
 | `the_pass_reader_reads_the_user_tier_alone` | `crates/daemon/src/config.rs:5047` | flag off (the reader resolves the user tier and leaves a project root's tier file unread) | unaudited |
 | `the_page_walks_a_scopes_live_decisions_in_commit_order_after_the_cursor` | `crates/kernel/tests/kernel_scope_decisions.rs:66` | cursor (page order, including a cursor whose object id sorts after later decisions') | unaudited |
-| `the_scope_decision_page_seeks_the_commit_sequence_index` | `crates/kernel/src/slice/read.rs:878` | page plan only: the read seeks the commit-sequence index and sorts within one sequence | unaudited |
-| `an_interrupted_tip_query_is_a_deadline` | `crates/kernel/src/slice/read.rs:979` | cursor (a tip query the budget's progress handler interrupts is `Deadline`, the page read's documented refusal) | unaudited |
+| `the_scope_decision_page_seeks_the_commit_sequence_index` | `crates/kernel/src/slice/read.rs:928` | page plan only: the read seeks the commit-sequence index and sorts within one sequence | unaudited |
+| `an_interrupted_tip_query_is_a_deadline` | `crates/kernel/src/slice/read.rs:1029` | cursor (a tip query the budget's progress handler interrupts is `Deadline`, the page read's documented refusal) | unaudited |
 | `every_fixture_row_matches_through_the_configuration_cache` | `crates/daemon/src/config.rs:4965` | flag off (project tier, Rust) | unaudited |
 | `verifier parity fixture` | `packages/opencode-plugin/src/config/index.test.ts:1393`, `packages/pi-plugin/src/config/index.test.ts:1060` | flag off (project tier, both plugins) | unaudited |
 | `a_republished_document_marks_its_attestation_stale_once_and_leaves_the_model_decision_unchanged` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:1633` | stale on byte change (AC18); `MarkStale` under the attestation's classes | unaudited |
@@ -303,10 +303,10 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `a_writer_reads_the_live_revision_of_one_lineage` | `crates/kernel/tests/kernel_source_descriptors.rs:2965` | stale on byte change (the digest read returns the checked row's evidence digest, or `None`, and the stored digest of a row the checks refuse; both reads refuse a lineage range with two live rows) | unaudited |
 | `the_descriptor_row_checks_run_only_for_a_digest_that_differs_and_before_any_mark` | `crates/daemon/tests/attestation_verifier_bounded_pass.rs:3249` | stale on byte change (descriptor row checks before a mark) | unaudited |
 | `the_registry_source_page_walks_a_scopes_live_decisions_of_one_source_kind_in_source_order` | `crates/kernel/tests/kernel_scope_decisions.rs:151` | stale on byte change (page read) | unaudited |
-| `the_source_decision_page_seeks_the_registry_source_index` | `crates/kernel/src/slice/read.rs:938` | stale on byte change (page read plan) | unaudited |
-| `a_page_statement_with_its_bound_in_the_text_is_prepared_once` | `crates/kernel/src/slice/read.rs:911` | pass bounds (a page statement keeps its prepared plan across executions) | unaudited |
+| `the_source_decision_page_seeks_the_registry_source_index` | `crates/kernel/src/slice/read.rs:988` | stale on byte change (page read plan) | unaudited |
+| `a_page_statement_with_its_bound_in_the_text_is_prepared_once` | `crates/kernel/src/slice/read.rs:961` | pass bounds (a page statement keeps its prepared plan across executions) | unaudited |
 | `a_row_bound_past_i64_max_reads_the_page` | `crates/kernel/tests/kernel_scope_decisions.rs:284` | pass bounds (a row bound above `i64::MAX` is clamped in the statement text, and both page reads return their rows) | unaudited |
-| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2179` | counters block on the wire | unaudited |
+| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2184` | counters block on the wire | unaudited |
 
 ## Categories with no check found
 

@@ -2330,6 +2330,41 @@ async fn denied_reads_send_nothing_to_the_daemon() {
     assert_eq!(fixture.calls(), []);
 }
 
+/// KR1: the head's own object id is no key, so its length is not held to a key's bounds. A head whose id passes 512
+/// bytes, which only a store an earlier build wrote holds, is read under the key that leads to it: the key at the
+/// head's revision answers its content, and at an older revision answers `changed`.
+#[tokio::test]
+async fn a_head_id_past_a_keys_bound_is_read_under_its_key() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let long = "s".repeat(513);
+    let limit = limit_ms(1000);
+    let content = read_outcome(json!({
+        "outcome": "content",
+        "revision": 2,
+        "content": {"category": "PATTERN", "summary": "the head's summary", "rationale": "the head's rationale"},
+        "provenance": {"source_kind": "assistant", "lineage": "eidnara_memory", "label": "inferred", "scope": "workspace"},
+    }));
+    for (revision, expected) in [(2, content), (1, changed("short", 2))] {
+        fixture.script(vec![
+            chain(0, chain_to(&long, "short", 2, true)),
+            head_rows(vec![head(&long, 2)]),
+        ]);
+        let answer = fixture
+            .read(&read_request(&handle, "short", revision, 1000))
+            .await;
+        assert_eq!(answer, expected, "at {revision}");
+        assert_eq!(
+            fixture.calls(),
+            [
+                Call::Chain(vec!["short".to_owned()], limit),
+                Call::Heads(vec![long.clone()], None, limit),
+            ],
+            "at {revision}"
+        );
+    }
+}
+
 /// K8, IS2: the head is read before keys or revisions are compared. The current key at the head's revision
 /// answers the head's text and provenance from that read, also from a truncated page that holds the head's row;
 /// another revision, and another key at the head's own number, answer `changed` with the current pair. A key that

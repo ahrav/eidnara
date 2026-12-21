@@ -780,7 +780,7 @@ Open questions: None.
    `setup_socket.rs:249-260` transfers before `:261-276` validates. So this is
    **not** a disagreement. What the docs never state is the consequence, that a
    token mismatch retires the connection only after the peer holds mappable
-   descriptors, which `host-wire-protocol.md:563` reads as if it prevented
+   descriptors, which `host-wire-protocol.md:572` reads as if it prevented
    access. Recorded as
    `setup-a-mapping-authority-derives-only-from-the-key-never-from-the-token`.
 2. **"One-use activation token."** `host-wire-protocol.md:561` says setup
@@ -799,7 +799,7 @@ Open questions: None.
    its own section. Low impact, since the path is read from the file rather than
    constructed, but it is a concrete doc lag.
 4. **Host-side profile acceptance has no host-side enforcement.**
-   `host-wire-protocol.md:563` says "Setup accepts only the release's current
+   `host-wire-protocol.md:572` says "Setup accepts only the release's current
    wire version, descriptor schema, and ring profile." `activate_server`
    (`setup_socket.rs:261-284`) validates wire version, schema and token, and
    never the profile. The profile is validated only by the peer
@@ -815,7 +815,7 @@ Open questions: None.
    (`auth.rs:244-252`), so the peer's half of the MUST is unenforceable by the
    host.
 6. **The two-second budgets are stated as coupled and are configured
-   independently.** `host-wire-protocol.md:775` states the client's whole-
+   independently.** `host-wire-protocol.md:785` states the client's whole-
    handshake deadline and the host's authentication deadline are "not
    independent". In code they are two separate fields with the same default,
    `auth_deadline` and `transport_setup_deadline` (`config.rs:223`, `:227`),

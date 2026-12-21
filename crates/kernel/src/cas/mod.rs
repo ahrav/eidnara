@@ -13,7 +13,6 @@ use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use rustix::fs::{self as rfs, AtFlags};
 
@@ -634,13 +633,29 @@ impl KernelStore {
     }
 
     pub(super) fn cas_is_failed(&self) -> bool {
-        self.cas_failed.load(Ordering::Acquire)
+        self.cas_latch.get().is_some()
     }
 
+    /// Latches the store with no recorded cause; a latch already set keeps the cause it holds.
     pub(super) fn latch_cas_failure(&self) {
-        self.cas_failed.store(true, Ordering::Release);
+        let _ = self.cas_latch.set(None);
     }
 
+    /// Whether the artifact store has latched: from the latch (a failed storage call, or a usage count that disagrees
+    /// with a walk) until the store is opened again, each new artifact ingest is refused; a stored batch receipt replays.
+    pub fn artifact_ingestion_fail_closed(&self) -> bool {
+        self.cas_is_failed()
+    }
+
+    /// The storage failure that latched the artifact store, where the store's own mapping latched it: the line of this
+    /// crate that mapped it (one line for the steps of a batch ingest, which share a mapping closure) and the system's
+    /// words for it. `None` while the store is not latched, and for a latch that no mapped failure set (the latch
+    /// sites outside `map_cas_storage_error`); a mapped failure behind such a latch names nothing.
+    pub fn artifact_latch_cause(&self) -> Option<&str> {
+        self.cas_latch.get().and_then(Option::as_deref)
+    }
+
+    #[track_caller]
     pub(super) fn map_cas_storage_error(
         &self,
         error: StorageError,
@@ -648,8 +663,10 @@ impl KernelStore {
     ) -> ArtifactError {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
-            StorageError::Other(_) => {
-                self.latch_cas_failure();
+            StorageError::Other(source) => {
+                let at = std::panic::Location::caller();
+                self.cas_latch
+                    .get_or_init(|| Some(format!("{}:{}: {source}", at.file(), at.line())));
                 ArtifactError::new(non_capacity_kind)
             }
         }

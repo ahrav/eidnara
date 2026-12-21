@@ -28,16 +28,16 @@ downstream comparison treats them as trustworthy timestamps.
 - The window is **60 seconds**, `Duration::from_secs(60)`, configured in `impl
   Default for ProbeFreshness` at `:770-776`, value at `:773`. The sole production
   caller passes `ProbeFreshness::default()` at
-  `crates/daemon/src/bin/eidnara-host.rs:402`, so 60 s is the only value that
+  `crates/daemon/src/bin/eidnara-host.rs:408`, so 60 s is the only value that
   ships and it is not exposed as a flag, a `HostTiming` field, or an env var.
 - **No monotonic source is used for this comparison.** A grep for `Instant`,
   `monotonic`, and `CLOCK_MONO` across `lifecycle.rs` returns nothing, and the
   only `SystemTime` uses are `:401-402` in `now_ms` and `:2508` in a test. The
-  same wall clock feeds the writer (`written_at_ms: now_ms()` at `:427`) and the
-  reader (`:1030`), so a step between the two is invisible to both. `Instant` is
+  same wall clock feeds the writer (`written_at_ms: now_ms()` at `:433`) and the
+  reader (`:1122`), so a step between the two is invisible to both. `Instant` is
   used in the CLI, but only for `settle_probe`'s deadline
-  (`eidnara-host.rs:408-418`), never for freshness.
-- There is no skew allowance beyond the window itself: `window_ms` at `:1031` is
+  (`eidnara-host.rs:414-424`), never for freshness.
+- There is no skew allowance beyond the window itself: `window_ms` at `:1123` is
   the sole tolerance, and the same 60 s serves as both the expiry bound and the
   future bound.
 
@@ -72,8 +72,8 @@ admitting a dead host as live.
 3. A probe calls `timestamp_fresh` at `:1138` or `:1162`. Whichever conjunct the
    step or collapse violates, the result is `false`.
 4. `classify` returns `Wedged`. The CLI's `settle_probe` stops re-probing on a
-   non-transitional state (`eidnara-host.rs:415`), so the flip is terminal, and
-   the operator-visible reason collapses to a bare `"wedged"` at `:605`.
+   non-transitional state (`eidnara-host.rs:421`), so the flip is terminal, and
+   the operator-visible reason collapses to a bare `"wedged"` at `:614`.
 5. The healthy incarnation is reported incoherent until it writes its next
    transition record, which for a long phase may be never.
 
@@ -107,8 +107,8 @@ distinguishes a forged record from a stepped clock.
 
 - Sources examined: `lifecycle.rs:400-405` in full; `timestamp_fresh`
   `:1029-1033`; the two call sites `:1138` and `:1162`; `ProbeFreshness`
-  `:765-776`; `eidnara-host.rs:402`.
-- Findings: both collapses confirmed - `unwrap_or(0)` at `:404` for a pre-epoch
+  `:765-776`; `eidnara-host.rs:408`.
+- Findings: both collapses confirmed - `unwrap_or(0)` at `:410` for a pre-epoch
   clock and `unwrap_or(u64::MAX)` at `:403` for an unrepresentable count.
   Against a real `written_at_ms`, zero fails the future-side conjunct while the
   age-side would pass; maximum fails the age-side conjunct while the future-side
@@ -121,7 +121,7 @@ distinguishes a forged record from a stepped clock.
 ### Q: Is any monotonic source used for this comparison?
 
 - Sources examined: grep for `Instant`, `monotonic`, `CLOCK_MONO`, and
-  `SystemTime` across `lifecycle.rs`; `eidnara-host.rs:46-49` and `:408-418`.
+  `SystemTime` across `lifecycle.rs`; `eidnara-host.rs:46-49` and `:414-424`.
 - Findings: no monotonic source anywhere in `lifecycle.rs`. `SystemTime` appears
   only at `:401-402` and in a test at `:2508`. `Instant` appears only in the CLI
   and only for `settle_probe`'s deadline, never in freshness.

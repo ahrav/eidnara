@@ -33,47 +33,47 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact` | `:313` | sensitivity folding for decision-kind rows | unaudited |
 | `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order` | `:404` | domain read sees rows the capped unfiltered read drops | unaudited |
 | `the_domain_selection_reads_no_row_of_another_domains_payload_pressure` | `:432` | another domain's payload volume does not cost the domain read | unaudited |
-| in-module test at `crates/kernel/src/admission.rs:8240-8256` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
-| `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation` | `crates/daemon/tests/kernel_routes.rs:1958` | `MAX_READ_ROWS` newest rows, `truncated: true` | unaudited |
-| `bounded_selection_matches_a_full_sort_and_truncate` | `:2080` | `NewestRows` equals sort-then-truncate | unaudited |
+| in-module test at `crates/kernel/src/admission.rs:8285-8301` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
+| `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation` | `crates/daemon/tests/kernel_routes.rs:1960` | `MAX_READ_ROWS` newest rows, `truncated: true` | unaudited |
+| `bounded_selection_matches_a_full_sort_and_truncate` | `:2082` | `NewestRows` equals sort-then-truncate | unaudited |
 | `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit` | `:2112` | byte budget cut | unaudited |
 | `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once` | `:6973` | a `before` cursor ahead of every row serves `MAX_READ_ROWS` rows with `truncated: true`; the page after the first holds the remaining rows with `truncated: false` | unaudited |
 | `a_read_continues_past_the_rows_its_scope_filter_drops` | `:7106` | a page whose first chunk holds more than `MAX_READ_ROWS` unscoped decisions serves the older project rows with `truncated: false` | unaudited |
-| `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` | `:7174` | one commit over the byte budget serves its first rows in `object_id` order with `truncated: true`, each with its decision text | unaudited |
-| `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more` | `:7225` | `MAX_READ_ROWS` rows serve with `truncated: false`; one row more serves the newest `MAX_READ_ROWS` with `truncated: true` | unaudited |
+| `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` | `:7176` | one commit over the byte budget serves its first rows in `object_id` order with `truncated: true`, each with its decision text | unaudited |
+| `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more` | `:7227` | `MAX_READ_ROWS` rows serve with `truncated: false`; one row more serves the newest `MAX_READ_ROWS` with `truncated: true` | unaudited |
 | `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row` | `:7273` | a decision object whose decision row is not live at the snapshot answers `store_unsupported` and serves no row | unaudited |
 | `a_full_page_reads_later_chunks_to_decide_truncation` | `:7414` | a page that fills at the end of a chunk reports `truncated: true` when a later chunk holds a project row and `truncated: false` when it holds none | unaudited |
 | `rows_serve_only_to_the_project_their_scope_names` | `:1803` | cross-project rows absent | unaudited |
 | `recorded_cross_project_read_is_empty` | `:1366` | | unaudited |
 | `a_request_naming_another_project_root_is_refused_before_any_work` | `:1487` | project mismatch before work | unaudited |
-| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1149` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
+| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1194` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
 
 Production guards: `CorruptCanonicalRow` when a visible decision lacks its
-payload size or row in `read_visible_page` (`read.rs:504-509`, `:537-542`),
+payload size or row in `read_visible_page` (`read.rs:524-529`, `:557-562`),
 or its decision in the chunk or in the read by id in `newest_page`
-(`read.rs:338`, `:369-371`).
+(`read.rs:346`, `:383-385`).
 
 None found: no test asserts the Kernel API's lack of a row bound (it is an
 absence, not a check), and no test drives `visible_domain_decisions_as_of_in_scope`
 with a `ScopeTermFilter` on `Dimension::Project` directly; the daemon tests
 reach that filter through `kernel.read`, which passes it to the chunk and
 named-id statements and does not run the domain statement, and through
-`read_visible` (`crates/daemon/src/kernel_routes/read.rs:412`), which passes
+`read_visible` (`crates/daemon/src/kernel_routes/read.rs:433`), which passes
 it to the domain statement.
 
 ## S3 budgeted Kernel reads
 
 | Check | Location | Asserts | Status |
 | --- | --- | --- | --- |
-| `decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound` | `crates/kernel/tests/kernel_slice.rs:1600-1760+` | `max_rows` counts invalidated rows; byte cut after one live row; a 1-byte bound still returns one decision; twin bounds one byte apart; cursor semantics; lineage commit | unaudited |
+| `decision_pages_examine_a_bounded_row_count_and_cut_before_the_byte_bound` | `crates/kernel/tests/kernel_slice.rs:1776-1936+` | `max_rows` counts invalidated rows; byte cut after one live row; a 1-byte bound still returns one decision; twin bounds one byte apart; cursor semantics; lineage commit | unaudited |
 | `bounds_apply_before_decoding_and_malformed_required_fields_fail_explicitly` | `crates/kernel/tests/kernel_claim_facts.rs:466-540+` | `TooManyClaims` for two ids under `max_claims = 1`; `DuplicateClaim`; `NotADecision`; `FutureSnapshot`; oversized causal payload is `Unknown(Oversized)` | unaudited |
 | `an_exhausted_budget_is_refused_before_the_projection_is_read` | `crates/retrieval/tests/claims.rs:993-1014` | an exhausted budget answers `Deadline` before any read (the retrieval `claims` consumer of `claim_facts_at_within_budget`) | unaudited |
 | `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget` | `crates/daemon/tests/embedding_dispatch.rs:1102` | a held reader pool ends a budgeted read at its bound | unaudited |
 | `exhausted_budget_is_refused_before_kernel_readers_are_taken` | `crates/daemon/tests/search_catchup.rs:1876` | | unaudited |
 
 Production guards: `check_claim_bounds` (`claim_facts.rs:336-358`);
-`AcquireLimit::check` (`open.rs:1737-1743`); progress handler installed by
-`LimitedConnection::new` (`:1931-1939`).
+`AcquireLimit::check` (`open.rs:1744-1750`); progress handler installed by
+`LimitedConnection::new` (`:1946-1954`).
 
 None found: no test holds the reader pool against
 `decision_page_within_budget` specifically; no test exercises a deadline
@@ -138,7 +138,7 @@ invalidated migration records; they document that no migration path exists.
 
 Production guards: `still_expired` recheck under the writer
 (`local_file.rs:467-484`); `retire_evidence` refuses `Conflict` while cited
-(`slice/write.rs:606-608`).
+(`slice/write.rs:619-621`).
 
 None found: no test constructs a `decision_events` citation (a dispute) on a
 harness capture's evidence and runs the sweep; `cited_elsewhere` is tested

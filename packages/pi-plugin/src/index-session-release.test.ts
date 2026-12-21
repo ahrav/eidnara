@@ -1177,6 +1177,55 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("sends an OMP session's rows with no member, also beside a record on the branch", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
+        tempRoots.push(root);
+        writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
+        const previousPackageDir = process.env.PI_PACKAGE_DIR;
+        process.env.PI_PACKAGE_DIR = root;
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        call.mockImplementation(async (input) => {
+            const body = JSON.parse(JSON.stringify(input.body ?? {}));
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method === "transform") {
+                rows.push(...body.native_messages);
+                throw new Error("no reply");
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const expanded = userEntry("expanded", "Cut the release branch from main on Tuesday.");
+            // A record already on the branch, as a Pi process wrote it into the session file.
+            const branch: unknown[] = [
+                expanded,
+                {
+                    type: "custom",
+                    id: "recorded",
+                    timestamp: new Date().toISOString(),
+                    customType: "eidnara-typed",
+                    data: { entry: "expanded", text: "/release v2" },
+                },
+            ];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [structuredClone(expanded.message)] },
+                ctx,
+            );
+            expect(rows.map(({ id, type }) => ({ id, type }))).toEqual([
+                { id: "expanded", type: "message" },
+            ]);
+            expect("userTyped" in (rows[0] ?? {})).toBe(false);
+        } finally {
+            call.mockRestore();
+            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
+            else process.env.PI_PACKAGE_DIR = previousPackageDir;
+        }
+    });
+
     it("offers nothing for an entry whose event the bound dropped", async () => {
         const { offered, call } = captureCalls();
         try {
@@ -1464,6 +1513,50 @@ describe("Pi daemon transport across runtime teardown", () => {
             ).toEqual([
                 { entry: "failed", text: "/release v1" },
                 { entry: "quit", text: "/release v2" },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("marks the transform's row of a paired entry whose record is not yet written", async () => {
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        call.mockImplementation(async (input) => {
+            const body = JSON.parse(JSON.stringify(input.body ?? {}));
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method === "transform") {
+                rows.push(...body.native_messages);
+                throw new Error("no reply");
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const pi = registrations.pi as unknown as Record<string, unknown>;
+            // The record stays unwritten, so only the pairing this process holds can mark the row.
+            pi.appendEntry = () => {
+                throw new Error("EIO");
+            };
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/release v1", source: "interactive" },
+                ctx,
+            );
+            const expanded = userEntry("expanded", "The template's body.");
+            branch.push(expanded);
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [structuredClone(expanded.message)] },
+                ctx,
+            );
+            expect(branch.some((entry) => (entry as { type: string }).type === "custom")).toBe(
+                false,
+            );
+            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
+                { id: "expanded", userTyped: false },
             ]);
         } finally {
             call.mockRestore();

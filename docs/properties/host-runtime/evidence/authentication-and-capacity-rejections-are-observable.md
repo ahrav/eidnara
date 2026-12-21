@@ -101,7 +101,7 @@ the rejected run from a run without the rejected client, which fixes the current
 behaviour as a documented fact rather than an accident. A positive form needs an
 observable to exist first, so the test shape is determined by whichever channel is
 chosen - a counter readable through `host.status`
-(`crates/host-runtime/src/control.rs:640`), a `FatalCell`-style latch, or stderr. The
+(`crates/host-runtime/src/control.rs:645`), a `FatalCell`-style latch, or stderr. The
 auth case additionally needs a check that the recorded identifier is derivable at
 `connection.rs:158`, since the accepted address is gone by then and only
 `stream.peer_addr()` remains.
