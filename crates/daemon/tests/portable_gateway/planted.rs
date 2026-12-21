@@ -60,6 +60,10 @@ enum Defect {
     Inert,
     /// No defect of the twelve: one member of an answer changed, the row of [`MEMBERS`] at this place.
     Alters(usize),
+    /// No defect of the twelve: `changed` names the key of another memory that stands at the same revision, which no
+    /// one value of a row gives. The other memory holds that revision at the same place, so the answer differs in
+    /// the memory it names alone.
+    ChangedNamesAnother,
 }
 
 const DEFECTS: [Defect; 12] = [
@@ -373,6 +377,19 @@ impl Provider for Planted {
                 let held = &self.revisions[key];
                 if held.len() >= 3 && held[0] == asked.revision {
                     let (key, revision) = (key.clone(), held[1]);
+                    answer.body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
+                }
+            }
+            (
+                ReadBody::Answered(ReadOutcome::Changed { key, revision }),
+                Defect::ChangedNamesAnother,
+            ) => {
+                let another = (self.revisions.iter())
+                    .filter(|(other, held)| *other != key && held.last() == Some(revision))
+                    .map(|(other, _)| other.clone())
+                    .min();
+                if let Some(key) = another {
+                    let revision = *revision;
                     answer.body = ReadBody::Answered(ReadOutcome::Changed { key, revision });
                 }
             }
@@ -833,7 +850,10 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
 /// host asked for; the handle defect changes which binding serves a Find or a Read.
 fn shows_at(defect: Defect, step: &Step) -> bool {
     match defect {
-        Defect::ChangedOneHop | Defect::StaleContent | Defect::ExpiredReadsMissing => {
+        Defect::ChangedOneHop
+        | Defect::StaleContent
+        | Defect::ExpiredReadsMissing
+        | Defect::ChangedNamesAnother => {
             matches!(step, Step::Read(_))
         }
         Defect::DropsLastAtLimit
@@ -928,27 +948,29 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
 }
 
 /// The lane fails on a change of each member of an answer that [`MEMBERS`] names, a Find result's label and the
-/// label of a Read's content among them: for each row some sequence of the lane first differs at a step of the
-/// row's kind and with what the row says. So the comparison leaves out no member of an answer, and the runner
-/// holds each answer to its request and to the contract's bounds.
+/// label of a Read's content among them, and on a `changed` that names another memory: for each some sequence of
+/// the lane first differs at a step of its kind and with what its row says. So the comparison leaves out no member
+/// of an answer, and the runner holds each answer to its request and to the contract's bounds.
 #[test]
 fn the_lane_fails_on_a_change_of_each_member_of_an_answer() {
-    for (at, member) in MEMBERS.iter().enumerate() {
-        let defect = Defect::Alters(at);
+    let rows = (MEMBERS.iter().enumerate())
+        .map(|(at, row)| (Defect::Alters(at), row.3, format!("{row:?}")));
+    let another = (
+        Defect::ChangedNamesAnother,
+        ANSWERS,
+        "the memory a changed outcome names".to_owned(),
+    );
+    for (defect, what, change) in rows.chain([another]) {
         let shows = |seed| {
             let (mut scripted, mut planted) =
                 (ScriptedProvider::memory_only(), Planted::new(defect));
             let difference = compare(seed, &mut scripted, &mut planted).err()?;
             let step = &difference.sequence.steps[difference.step?];
-            Some(difference.what == member.3 && shows_at(defect, step))
+            Some(difference.what == what && shows_at(defect, step))
         };
         assert!(
             (0..SEQUENCES).any(|seed| shows(seed) == Some(true)),
-            "no sequence of the lane fails with {} at a {} whose {} is {}",
-            member.3,
-            member.0,
-            member.1,
-            member.2
+            "no sequence of the lane first fails with {what} at a step that shows {change}"
         );
     }
 }
