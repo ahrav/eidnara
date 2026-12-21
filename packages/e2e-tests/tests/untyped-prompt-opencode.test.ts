@@ -65,7 +65,11 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
             closed,
             Bun.sleep(5_000).then(() => new Error(`opencode run kept its pipes open\n${output}`)),
         ]);
-        if (error) throw error;
+        if (error) {
+            child.stdout.destroy();
+            child.stderr.destroy();
+            throw error;
+        }
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
         return output;
     }
