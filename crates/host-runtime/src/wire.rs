@@ -993,6 +993,13 @@ mod tests {
     async fn a_charge_counts_as_a_wait_of_its_writer_only_while_it_waits() {
         let budget = ByteBudget::new(10);
         let mut begun = budget.wait_begun();
+        // A wait's start, or a failure where the budget signals none: a bare await hangs there.
+        async fn signalled(begun: &mut watch::Receiver<()>, wait: &str) {
+            tokio::time::timeout(std::time::Duration::from_secs(5), begun.changed())
+                .await
+                .unwrap_or_else(|_| panic!("{wait} is signalled"))
+                .expect("the budget stands");
+        }
         let held = budget.charge_for(10, 1).await.expect("free bytes");
         assert!(!budget.waits_beside(0), "a granted charge never waited");
         assert!(!begun.has_changed().unwrap());
@@ -1000,10 +1007,7 @@ mod tests {
             let budget = budget.clone();
             async move { budget.charge_for(4, 2).await }
         });
-        begun
-            .changed()
-            .await
-            .expect("the wait's start is signalled");
+        signalled(&mut begun, "the wait's start").await;
         assert!(budget.waits_beside(1), "writer 2 waits beside writer 1");
         assert!(
             !budget.waits_beside(2),
@@ -1016,19 +1020,13 @@ mod tests {
             let budget = budget.clone();
             async move { budget.charge_for(10, 3).await }
         });
-        begun
-            .changed()
-            .await
-            .expect("the second wait's start is signalled");
+        signalled(&mut begun, "the second wait's start").await;
         assert!(budget.waits_beside(1));
         let second = tokio::spawn({
             let budget = budget.clone();
             async move { budget.charge_for(10, 3).await }
         });
-        begun
-            .changed()
-            .await
-            .expect("a second wait of one writer is signalled");
+        signalled(&mut begun, "a second wait of one writer").await;
         abandoned.abort();
         let _ = abandoned.await;
         assert!(
