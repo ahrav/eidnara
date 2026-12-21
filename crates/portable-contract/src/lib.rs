@@ -26,6 +26,7 @@
 mod answer;
 mod client;
 mod expiry;
+mod json;
 mod rank;
 mod request;
 
