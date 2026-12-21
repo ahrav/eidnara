@@ -87,7 +87,7 @@ test.each([
 
 test("accepts files that only look close or only mention Python", () => {
     track("happy");
-    track("docs/gen.py.md", "Run `tools/gen.py`, which starts with:\n\n#!/usr/bin/env python3\n");
+    track("docs/gen.py.md", "`tools/gen.py` began `#!/usr/bin/python3`:\n\n#!/usr/bin/env python3\n");
     // The first line of another program; a later line holds the word.
     track("run.sh", "#!/usr/bin/env bash\n# python3 is not started here\n");
     // A Rust inner attribute begins `#![`, whatever path it holds.
@@ -120,14 +120,16 @@ test("refuses a path that is committed in a clean checkout", () => {
 
 // Each tool fails alone, with a status no caller reads as a match. The search
 // fails behind its output, so its candidate reaches the first-line read and is
-// named before the run exits 2.
+// named before the run exits 2. `grep` fails in one pass at a time, by its flag.
+const grepOn = (flag: string, then: string) => `case " $* " in *" ${flag} "*) ${then} ;; esac\nexec "${Bun.which("grep")}" "$@"`;
 test.each([
-    ["grep", "exit 3"],
+    ["grep -z of the name pass", grepOn("-z", "exit 3")],
     ["sed", "exit 3"],
-    // The first-line read gets no count, with a status that reads as no match.
-    ["grep -c", `case " $* " in *" -c "*) exit 1 ;; esac\nexec "${Bun.which("grep")}" "$@"`],
+    // No count with a status that reads as no match, and a count of 0 with a status that does not.
+    ["grep -c that prints no count", grepOn("-c", "exit 1")],
+    ["grep -c that prints 0", grepOn("-c", "echo 0; exit 3")],
     ["git grep", `"${Bun.which("git")}" "$@" || exit\n[ "$1" != grep ] || exit 3`],
-])("exits 2 where %s fails, alone and through the entry", (tool, body) => {
+])("exits 2 on a failed %s, alone and through the entry", (tool, body) => {
     mkdirSync(join(repo, "shim"));
     writeFileSync(join(repo, "shim", tool.split(" ")[0] ?? tool), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
     track("bin/tool", "#!/usr/bin/env python3\n");
