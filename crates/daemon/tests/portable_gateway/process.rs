@@ -753,13 +753,22 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     assert_eq!(output.status.code(), Some(3), "{output:?}");
 
     // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
-    // start, and the seeding mode's status for it is 1.
-    for (args, status) in [(&[][..], 3), (&["--seed", &put("ws-starved", "n", "s")], 1)] {
+    // start, and the seeding mode's status for it is 1. The serving mode prints that reason alone, also with no
+    // data root: the notice of a missing data directory is a line of the log, which did not start.
+    for (args, data_root, status) in [
+        (&[][..], Some(root.path()), 3),
+        (&[], None, 3),
+        (
+            &["--seed", &put("ws-starved", "n", "s")],
+            Some(root.path()),
+            1,
+        ),
+    ] {
         let output = Command::new("/bin/sh")
             .args(["-c", "ulimit -n 6; exec \"$0\" gateway \"$@\"", BIN])
             .args(args)
             .env_clear()
-            .env("XDG_DATA_HOME", root.path())
+            .envs(data_root.map(|root| ("XDG_DATA_HOME", root)))
             .stdin(Stdio::null())
             .output()
             .expect("a shell runs eidnara-host gateway");
@@ -768,6 +777,7 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("runtime construction failed"), "{stderr}");
         assert!(!stderr.contains("ws-starved"), "{stderr}");
+        assert!(!stderr.contains("no data directory"), "{stderr}");
     }
     // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
     // with the panic's status and its text on standard error, and answers no state of its own.
