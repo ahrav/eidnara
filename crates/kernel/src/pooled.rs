@@ -5,11 +5,14 @@
 //! run again, and it keeps the pages it holds until the store changes or a page leaves its cache. [`crate::map_sqlite`]
 //! notes an engine error of the corrupt class on the calling thread; a [`PooledConnection`] taken and returned on that
 //! thread moves the note into its slot's state, and the slot's next hand-out replaces the connection first, at most
-//! once in each [`REPLACEMENT_INTERVAL`].
+//! once in each [`REPLACEMENT_INTERVAL`]. The rule sees the class only where an engine error passes through that
+//! mapping: a statement whose error is dropped to an answer without it leaves no note, and its connection is replaced
+//! once a mapped error meets the class, so a new statement on a pooled connection maps through it.
 //!
 //! The note is the thread's, not the connection's: a guard out while another guard's use, or another store's use on
-//! the same thread, meets the class is marked as well, and a restore installs new connections and leaves the marks
-//! in place. Each such mark costs one needless replacement of its slot, which answers as any replacement does.
+//! the same thread, meets the class is marked as well. Each such mark costs one needless replacement of its slot,
+//! which answers as any replacement does. A restore takes the writer as it stands, installs new connections and
+//! clears the slots' marks; a slot keeps the time of its last replacement.
 
 use std::cell::Cell;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -47,13 +50,22 @@ pub(crate) struct SlotState {
     replaced_at: Option<Instant>,
 }
 
+impl SlotState {
+    /// Clears the mark of a connection a restore displaced; the last replacement's time stands.
+    pub(crate) fn clear_mark(&mut self) {
+        self.marked = false;
+    }
+}
+
 /// A pooled connection, handed out under its slot's lock. Returned, it marks its slot where an error of the
-/// corrupt class reached the kernel's mapping on this thread while it was out. Its `Debug` shows the connection
-/// alone, so the slot's state is visible nowhere outside the kernel.
+/// corrupt class reached the kernel's mapping on this thread while it was out, so it is returned on the thread
+/// that took it: the marker keeps it from crossing threads whatever the lock's guard allows. Its `Debug` shows the
+/// connection alone, so the slot's state is visible nowhere outside the kernel.
 pub(crate) struct PooledConnection<'a> {
     connection: MutexGuard<'a, Connection>,
     slot: &'a Mutex<SlotState>,
     errors_at_take: u64,
+    on_its_thread: std::marker::PhantomData<*const ()>,
 }
 
 impl std::fmt::Debug for PooledConnection<'_> {
@@ -91,6 +103,7 @@ impl<'a> PooledConnection<'a> {
             connection,
             slot,
             errors_at_take: corrupt_class_errors(),
+            on_its_thread: std::marker::PhantomData,
         })
     }
 }
@@ -157,12 +170,79 @@ mod tests {
     use super::corrupt_class_errors;
     use crate::KernelError;
 
+    /// A limit stopped while a marked connection is replaced answers `Deadline` from both bounded hand-outs, with
+    /// the replacement in service and its slot free: each old connection stops the limit when a replacement drops
+    /// it, behind the hand-out's last poll for a lock.
+    #[cfg(feature = "test-support")]
+    #[test]
+    fn a_limit_stopped_during_a_replacement_answers_deadline_on_both_bounded_hand_outs() {
+        use crate::open::AcquireLimit;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        struct StopOnDrop(Arc<AtomicBool>);
+        impl Drop for StopOnDrop {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(root.path()).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let mark = |connection: &rusqlite::Connection| {
+            let stopper = StopOnDrop(Arc::clone(&stop));
+            let never = move || std::ptr::eq(&raw const stopper, std::ptr::null());
+            connection.progress_handler(1, Some(never)).unwrap();
+            super::note_corrupt_class();
+        };
+        mark(&store.lock_writer().unwrap());
+        mark(&store.lock_reader().unwrap());
+        mark(&store.lock_reader().unwrap());
+        let limit = || AcquireLimit::new(None, Some(Arc::clone(&stop)));
+        let stopped = Err(KernelError::Deadline);
+        assert_eq!(store.lock_writer_within(&limit()).map(drop), stopped);
+        assert_eq!(store.writer_replacements_for_test(), (1, 1));
+        stop.store(false, Ordering::SeqCst);
+        assert_eq!(store.lock_reader_within(&limit()).map(drop), stopped);
+        assert_eq!(store.reader_replacements_for_test(), (1, 1));
+        let free = AcquireLimit::new(None, None);
+        assert!(store.lock_writer_within(&free).is_ok() && store.lock_reader_within(&free).is_ok());
+    }
+
+    /// A restore takes the writer as it stands and clears the marks of the connections it displaces: the restore
+    /// and the hand-outs behind it start no replacement.
+    #[cfg(all(unix, feature = "test-support"))]
+    #[test]
+    fn a_restore_replaces_no_connection_and_leaves_none_marked() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (root, destination) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::set_permissions(destination.path(), std::fs::Permissions::from_mode(0o700))
+            .unwrap();
+        let store = crate::KernelStore::open(root.path()).unwrap();
+        let request = crate::BackupRequest {
+            destination_directory: destination.path().to_path_buf(),
+            deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        };
+        let backup = store.backup(request).unwrap();
+        {
+            let _writer = store.lock_writer().unwrap();
+            let _readers = [store.lock_reader().unwrap(), store.lock_reader().unwrap()];
+            super::note_corrupt_class();
+        }
+        store.restore(&backup.destination_path).unwrap();
+        drop(store.lock_writer().unwrap());
+        drop([store.lock_reader().unwrap(), store.lock_reader().unwrap()]);
+        assert_eq!(store.writer_replacements_for_test(), (0, 0));
+        assert_eq!(store.reader_replacements_for_test(), (0, 0));
+    }
+
     fn engine_error(code: std::ffi::c_int) -> rusqlite::Error {
         rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None)
     }
 
     /// The class is `SQLITE_CORRUPT` with its extended codes and `SQLITE_NOTADB`, each answered `Io` and noted once;
-    /// a constraint, a busy lock and an I/O error are answered as before and noted not at all.
+    /// a constraint, a busy or locked database, an interrupt and an I/O error are answered as before and noted not
+    /// at all.
     #[test]
     fn the_mapping_notes_the_corrupt_class_alone() {
         use rusqlite::ffi;
@@ -172,6 +252,8 @@ mod tests {
             (ffi::SQLITE_NOTADB, KernelError::Io, 1),
             (ffi::SQLITE_CONSTRAINT, KernelError::Conflict, 0),
             (ffi::SQLITE_BUSY, KernelError::Busy, 0),
+            (ffi::SQLITE_LOCKED, KernelError::Busy, 0),
+            (ffi::SQLITE_INTERRUPT, KernelError::Deadline, 0),
             (ffi::SQLITE_IOERR, KernelError::Io, 0),
         ] {
             let before = corrupt_class_errors();

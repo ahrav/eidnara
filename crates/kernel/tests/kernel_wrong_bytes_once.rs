@@ -1,11 +1,11 @@
 #![cfg(unix)]
-//! A pooled connection that met wrong bytes once is replaced once (W1 to W3 of MD2).
+//! A pooled connection that met wrong bytes once is replaced once (W1 to W4 of MD2).
 //!
 //! The fault is the outside seat's: a store dropped behind a read leaves its log as it is, so a store opened
 //! again over it holds none of the log's pages in its pooled readers; zeros are then written over the log's frames
 //! on disk, and the log is written back byte for byte. A connection that read a page of zeros keeps it after the
-//! log is whole again, until the store changes. Each test first asserts that the use inside the fault failed, so a
-//! run in which no use met the zeros fails.
+//! log is whole again, until the store changes or the page leaves its cache. Each test first asserts that the use
+//! inside the fault failed, so a run in which no use met the zeros fails.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,25 +43,33 @@ fn intent(key: &str) -> CommitIntent {
 }
 
 fn insert_domain(store: &KernelStore, index: i64) -> Result<(), KernelError> {
-    commit_domain(store, &format!("domain-{index}"), index)
+    commit_domain(store, None, &format!("domain-{index}"), index)
 }
 
-/// Commits the domain of `index` under the operation key `key`.
-fn commit_domain(store: &KernelStore, key: &str, index: i64) -> Result<(), KernelError> {
-    store
-        .commit(intent(key), |envelope| {
-            envelope.insert_domain(DomainSpec {
-                domain_id: format!("domain-{index}"),
-                object_id: format!("object-{index}"),
-                name: format!("name-{index}"),
-                source_kind: "fixture".to_string(),
-                source_id: format!("source-{index}"),
-                source_revision: index,
-                sensitivity: Sensitivity::Normal,
-            })?;
-            Ok(String::new())
-        })
-        .map(|_| ())
+/// Commits the domain of `index` under `key`, through the bounded hand-out of the writer where `budget` is given.
+fn commit_domain(
+    store: &KernelStore,
+    budget: Option<&EvalBudget>,
+    key: &str,
+    index: i64,
+) -> Result<(), KernelError> {
+    let insert = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.insert_domain(DomainSpec {
+            domain_id: format!("domain-{index}"),
+            object_id: format!("object-{index}"),
+            name: format!("name-{index}"),
+            source_kind: "fixture".to_string(),
+            source_id: format!("source-{index}"),
+            source_revision: index,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        Ok(String::new())
+    };
+    let receipt = match budget {
+        Some(budget) => store.commit_within_budget(budget, intent(key), insert),
+        None => store.commit(intent(key), insert),
+    };
+    receipt.map(|_| ())
 }
 
 fn objects() -> Vec<String> {
@@ -215,7 +223,8 @@ const PLAIN_READER: Use = Use {
     run: |store, _| store.object_states(&objects()).map(|_| ()),
 };
 
-/// The bounded reader of `kernel.read`'s gate, which reads the tip and the outbox's lag.
+/// The bounded reader of `kernel.read`'s gate, which reads the tip and the outbox's lag; inside the fault the use
+/// stops at the tip.
 const GATE_READER: Use = Use {
     name: "the bounded reader of the read's gate",
     slots: POOLED_READERS,
@@ -249,6 +258,16 @@ const WRITER: Use = Use {
     name: "the writer",
     slots: 1,
     run: |store, index| insert_domain(store, RECORDS + index),
+};
+
+/// A commit under a budget, which takes the writer through its bounded hand-out.
+const BOUNDED_WRITER: Use = Use {
+    name: "the bounded writer",
+    slots: 1,
+    run: |store, index| {
+        let index = RECORDS + index;
+        commit_domain(store, Some(&budget()), &format!("domain-{index}"), index)
+    },
 };
 
 /// W1: a use of `kind` inside the fault fails on each of its slots, as a use of an unavailable store fails, and with
@@ -297,6 +316,36 @@ fn the_writer_serves_again_behind_one_use_over_wrong_bytes() {
     serves_again_behind_one_use_over_wrong_bytes(&WRITER);
 }
 
+#[path = "support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+
+/// A bounded commit whose marked writer is replaced while another connection holds the locks of the log's index
+/// tries the lock again under its budget, where the engine's own busy wait would hold the commit and the writer
+/// for five seconds: a budget of 300 ms answers `Deadline`, and with the locks gone a bounded commit after the
+/// interval is written.
+#[test]
+fn a_bounded_replacement_waits_on_a_lock_under_its_budget() {
+    let cold = Cold::start();
+    let whole = cold.zeros();
+    assert_eq!((BOUNDED_WRITER.run)(&cold.store, 0), Err(KernelError::Io));
+    cold.whole_again(&whole);
+    let root = cold.parent.path().join("store");
+    let lock = wal_recovery_lock::WalRecoveryLock::hold(&root);
+    let started = Instant::now();
+    let short = EvalBudget::new(Some(started + Duration::from_millis(300)), Arc::default());
+    let held = commit_domain(&cold.store, Some(&short), "under-the-lock", RECORDS + 1);
+    assert_eq!(held, Err(KernelError::Deadline));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "it waited on a lock"
+    );
+    assert_eq!(cold.store.writer_replacements_for_test(), (1, 0));
+    lock.release();
+    std::thread::sleep(PAST_THE_INTERVAL);
+    assert_eq!((BOUNDED_WRITER.run)(&cold.store, 2), Ok(()));
+    assert_eq!(cold.store.writer_replacements_for_test(), (2, 1));
+}
+
 /// W2: under a fault that stands, each use of `kind` fails, and the uses, a quarter of a second apart, replace each of
 /// its slots at most once for each interval started since the first of them; `replacements` counts the replacements
 /// started. With the log whole again, the next use on each slot after the interval replaces it once more and
@@ -337,6 +386,21 @@ fn replaces_each_slot_once_an_interval(
         "each slot of {} was replaced once more after the interval",
         kind.name
     );
+    // A slot whose replacement serves is marked no longer: past another interval, a use of each replaces none.
+    let served = replacements(&cold.store);
+    std::thread::sleep(PAST_THE_INTERVAL);
+    for slot in 0..kind.slots {
+        let later = (kind.run)(
+            &cold.store,
+            i64::try_from(uses + kind.slots + slot).unwrap(),
+        );
+        assert_eq!(later, Ok(()), "{} past another interval", kind.name);
+    }
+    assert_eq!(
+        replacements(&cold.store),
+        served,
+        "a slot that serves was replaced again"
+    );
 }
 
 #[test]
@@ -349,8 +413,8 @@ fn failing_commits_under_a_standing_fault_replace_the_writer_once_an_interval() 
     replaces_each_slot_once_an_interval(&WRITER, KernelStore::writer_replacements_for_test);
 }
 
-/// W2: behind a fault that spans two commits, the second of which replaced the writer inside the fault, a commit
-/// after the interval is written on a writer replaced once more.
+/// W2: behind a fault that spans two commits, the second of which started a replacement that the fault refused, a
+/// commit after the interval is written on a writer replaced then.
 #[test]
 fn a_commit_after_the_interval_is_written_behind_a_fault_that_spans_two_commits() {
     let cold = Cold::start();
@@ -446,7 +510,7 @@ fn a_store_with_no_fault_replaces_no_connection() {
     };
     uses(0);
     assert_eq!(
-        commit_domain(&cold.store, "a-second-domain-0", 0),
+        commit_domain(&cold.store, None, "a-second-domain-0", 0),
         Err(KernelError::Conflict),
         "a domain that exists is refused as a conflict"
     );
@@ -464,8 +528,9 @@ fn a_bounded_read_marks_the_slot_of_the_reader_it_took() {
     let hold = Duration::from_secs(3);
     std::thread::scope(|scope| {
         scope.spawn(|| cold.store.hold_first_reader_for_test(&held, hold));
-        held.wait();
+        // The clock starts ahead of the holder's sleep, so that its bound below is the holder's release.
         let holding = Instant::now();
+        held.wait();
         let whole = cold.zeros();
         assert_eq!(
             (CHAIN_PREVIEW.run)(&cold.store, 0),
@@ -478,6 +543,7 @@ fn a_bounded_read_marks_the_slot_of_the_reader_it_took() {
             Ok(()),
             "the next preview on the second reader, the first still held"
         );
+        assert_eq!(cold.store.reader_replacements_for_test(), (1, 1));
         assert!(
             holding.elapsed() < hold,
             "the first reader was free again before the second preview, so the test shows nothing"
@@ -485,12 +551,14 @@ fn a_bounded_read_marks_the_slot_of_the_reader_it_took() {
     });
 }
 
-/// A replaced connection is checked to be the held root's store file: with another directory that holds a copy of the
-/// store put in the root's place, the replacements of the marked reader and of the marked writer are refused, their
+/// The files of a store that the tests below copy and watch.
+const STORE_FILES: [&str; 2] = ["kernel.sqlite", "kernel.sqlite-wal"];
+
+/// A replaced connection is checked to be the held root's store file: with `displace` having put a copy of the store
+/// where the store's pathname leads, the replacements of the marked reader and of the marked writer are refused, their
 /// uses answer as an unavailable store and no byte of either store is written, while the reader opened with the store
-/// serves.
-#[test]
-fn a_replaced_connection_is_the_held_roots_store_file() {
+/// serves. `displace` is given the root and a path beside it, and answers the files of both stores.
+fn a_replaced_connection_is_the_held_roots_store_file(displace: fn(&Path, &Path) -> Vec<PathBuf>) {
     let cold = Cold::start();
     let whole = cold.zeros();
     assert_eq!(
@@ -505,17 +573,11 @@ fn a_replaced_connection_is_the_held_roots_store_file() {
     );
     cold.whole_again(&whole);
     let root = cold.parent.path().join("store");
-    let moved = cold.parent.path().join("moved");
-    std::fs::rename(&root, &moved).unwrap();
-    std::fs::create_dir(&root).unwrap();
-    let names = ["kernel.sqlite", "kernel.sqlite-wal"];
-    for name in names {
-        std::fs::copy(moved.join(name), root.join(name)).unwrap();
-    }
+    let files = displace(&root, &cold.parent.path().join("other"));
     let bytes = || {
-        [&root, &moved]
-            .into_iter()
-            .flat_map(|directory| names.map(|name| std::fs::read(directory.join(name)).unwrap()))
+        files
+            .iter()
+            .map(|file| std::fs::read(file).unwrap())
             .collect::<Vec<_>>()
     };
     let before = bytes();
@@ -537,4 +599,73 @@ fn a_replaced_connection_is_the_held_roots_store_file() {
     assert_eq!(cold.store.reader_replacements_for_test(), (1, 0));
     assert_eq!(cold.store.writer_replacements_for_test(), (1, 0));
     assert!(bytes() == before, "a refused replacement wrote to a store");
+}
+
+/// Another directory that holds a copy of the store, put in the root's place.
+#[test]
+fn a_replaced_connection_is_refused_behind_another_root_in_the_roots_place() {
+    a_replaced_connection_is_the_held_roots_store_file(|root, moved| {
+        std::fs::rename(root, moved).unwrap();
+        std::fs::create_dir(root).unwrap();
+        let copy = |name| {
+            std::fs::copy(moved.join(name), root.join(name)).unwrap();
+            [root.join(name), moved.join(name)]
+        };
+        STORE_FILES.into_iter().flat_map(copy).collect()
+    });
+}
+
+/// A link to a copy of the store, put in the store file's place in the held root: the engine would follow it.
+#[test]
+fn a_replaced_connection_is_refused_behind_a_link_in_the_store_files_place() {
+    a_replaced_connection_is_the_held_roots_store_file(|root, other| {
+        std::fs::create_dir(other).unwrap();
+        for name in STORE_FILES {
+            std::fs::copy(root.join(name), other.join(name)).unwrap();
+        }
+        let [file, log] = STORE_FILES;
+        std::fs::rename(root.join(file), other.join("held")).unwrap();
+        std::os::unix::fs::symlink(other.join(file), root.join(file)).unwrap();
+        vec![other.join("held"), root.join(log), other.join(log)]
+    });
+}
+
+/// A regular copy of the store file, renamed over the store file's entry in the held root: another inode than the
+/// one the pool's connections are open on.
+#[test]
+fn a_replaced_connection_is_refused_behind_a_copy_renamed_over_the_store_file() {
+    a_replaced_connection_is_the_held_roots_store_file(|root, other| {
+        let [file, log] = STORE_FILES;
+        std::fs::copy(root.join(file), other).unwrap();
+        std::fs::rename(other, root.join(file)).unwrap();
+        vec![root.join(file), root.join(log)]
+    });
+}
+
+/// A writer whose main file or whose log the engine could open for reading alone is not put into service, where
+/// every later commit would be refused: the commit answers as an unavailable store, and with the file writable again
+/// a commit after the interval is written.
+#[test]
+fn a_writer_opened_for_reading_alone_is_not_put_into_service() {
+    use std::os::unix::fs::PermissionsExt as _;
+    for name in STORE_FILES {
+        let cold = Cold::start();
+        let whole = cold.zeros();
+        assert_eq!((WRITER.run)(&cold.store, 0), Err(KernelError::Io));
+        cold.whole_again(&whole);
+        let file = &cold.store.db_path_for_test().with_file_name(name);
+        let set_mode =
+            |mode| std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).unwrap();
+        set_mode(0o400);
+        if std::fs::OpenOptions::new().write(true).open(file).is_ok() {
+            // A user no mode holds back, as root, writes the file all the same: the engine opens it for writing.
+            return set_mode(0o600);
+        }
+        assert_eq!((WRITER.run)(&cold.store, 1), Err(KernelError::Io), "{name}");
+        assert_eq!(cold.store.writer_replacements_for_test(), (1, 0), "{name}");
+        set_mode(0o600);
+        std::thread::sleep(PAST_THE_INTERVAL);
+        assert_eq!((WRITER.run)(&cold.store, 2), Ok(()), "{name}");
+        assert_eq!(cold.store.writer_replacements_for_test(), (2, 1), "{name}");
+    }
 }
