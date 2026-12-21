@@ -101,7 +101,20 @@ unsized.
 - The docs of the copy-in prefetch in `crates/shm-transport/src/lease.rs` leave out that it runs on x86_64 outside
   Miri alone.
 - One OpenCode 1.18.22 turn with Opus 5.5 thinking failed with "Invalid `signature` in `thinking` block" after the
-  plugin rewrote earlier message content.
+  plugin rewrote earlier message content. A rewrite ahead of a signed thinking block fails the turn on both harnesses.
+  The first fix grew to 62 files over seven rounds and stopped; the next starts from a written design of one guard
+  at each host's publication point, read by a reader of another model family before code (revision 3, in code).
+- A project tier's `command` entries reach OpenCode's native commands, so a cloned repository's
+  `.eidnara/eidnara.jsonc` can define a template whose shell substitutions OpenCode runs before the Eidnara command
+  hook sees it. Both plugins keep `command` in the project tier.
+- Three owner-queue rows wait on design notes after declined changes: row 162 (a host identity fixed at install and a
+  session visit token, so Pi's terminal asks and OMP dispatches), row 170 (a capture pause the daemon keeps per
+  session and firing, ordered by append sequence), and row 196 (the daemon decides a checkout root's memory opt-out
+  once per route and reports it, and the plugin reads that verdict).
+- The native addon job's `OpenCode source capture reconciles against the SQL reader > accounts every expected unit of
+  the R1 mix` failed once on #1400 with two units unclassified and passed on a rerun.
+- Test files hold 54 literals in the shapes secret scanners match (AWS key IDs, an age key, Slack tokens) as
+  redaction fixtures; building them by concatenation keeps scanners quiet.
 - Two OpenCode plugin tests fail under load and pass on a rerun: `promptSyncWithModelSuggestionRetry > timeout path
   leaves no live timers behind`, and `EidnaraRpcClient > stops sending RPC calls to a cached port once the server's
   process exits` (#1285's native addon job).
