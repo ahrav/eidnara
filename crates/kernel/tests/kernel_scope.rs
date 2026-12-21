@@ -1263,20 +1263,60 @@ fn insert_admitted_decision(
     object: &str,
     scope_id: Option<&str>,
 ) -> Result<String, KernelError> {
-    insert_admitted_decision_in(envelope, object, scope_id, "domain")
+    insert_admitted_decision_in(envelope, object, scope_id, "domain", false)
 }
 
-/// Inserts a decision of `domain_id` under `scope_id` and admits it, inside `envelope`.
+/// Admits `object` of `domain_id` as trusted local code: with `observed`, as code the host observed, which reaches
+/// verified maturity and is served on every surface; otherwise as an event explicit search alone serves.
+fn admit(
+    envelope: &mut kernel::Envelope<'_>,
+    object: &str,
+    domain_id: &str,
+    observed: bool,
+    evidence_id: Option<String>,
+) -> Result<(), KernelError> {
+    use kernel::{AdmissionEvent, AdmissionRequest, EventKind, SourceClass, TaintClass};
+
+    let trigger = format!("observation-{object}");
+    if observed {
+        envelope.insert_admission_observation_for_test(
+            &trigger,
+            "code_present",
+            domain_id,
+            "fixture",
+            object,
+            1,
+        )?;
+    }
+    envelope.record_admission(AdmissionRequest {
+        candidate_id: None,
+        subject_object_id: Some(object.to_string()),
+        source_class: Some(SourceClass::TrustedLocalCode),
+        taint_class: Some(TaintClass::CurrentCode),
+        event: AdmissionEvent {
+            kind: if observed {
+                EventKind::CodeObserved
+            } else {
+                EventKind::Other
+            },
+            trigger_object_id: observed.then_some(trigger),
+            approval_object_id: None,
+            evidence_id,
+            reason: "fixture".to_string(),
+        },
+    })?;
+    Ok(())
+}
+
+/// Inserts a decision of `domain_id` under `scope_id` and admits it as [`admit`] does, inside `envelope`.
 fn insert_admitted_decision_in(
     envelope: &mut kernel::Envelope<'_>,
     object: &str,
     scope_id: Option<&str>,
     domain_id: &str,
+    observed: bool,
 ) -> Result<String, KernelError> {
-    use kernel::{
-        AdmissionEvent, AdmissionRequest, DecisionPayload, DecisionSpec, EventKind, SourceClass,
-        TaintClass,
-    };
+    use kernel::{DecisionPayload, DecisionSpec};
 
     envelope.insert_decision(DecisionSpec {
         decision_id: format!("decision-{object}"),
@@ -1296,20 +1336,58 @@ fn insert_admitted_decision_in(
         source_revision: 1,
         sensitivity: Sensitivity::Normal,
     })?;
-    envelope.record_admission(AdmissionRequest {
-        candidate_id: None,
-        subject_object_id: Some(object.to_string()),
-        source_class: Some(SourceClass::TrustedLocalCode),
-        taint_class: Some(TaintClass::CurrentCode),
-        event: AdmissionEvent {
-            kind: EventKind::Other,
-            trigger_object_id: None,
-            approval_object_id: None,
-            evidence_id: None,
-            reason: "fixture".to_string(),
-        },
-    })?;
+    admit(envelope, object, domain_id, observed, None)?;
     Ok(String::new())
+}
+
+/// Ingests an artifact registered as a decision of `domain_id`, a registry object of kind `decision` with no row
+/// of `decisions`, and admits it as [`admit`] does.
+fn ingest_decision_kind_artifact(
+    store: &KernelStore,
+    object: &str,
+    domain_id: &str,
+    observed: bool,
+) {
+    use sha2::{Digest, Sha256};
+
+    let payload = format!("an artifact registered as the decision {object}").into_bytes();
+    let mut ingest = intent(&format!("ingest-{object}"), '1');
+    ingest.request_digest = format!("{:x}", Sha256::digest(&payload));
+    let evidence_id = store
+        .ingest_artifact(kernel::ArtifactIngestRequest {
+            intent: ingest,
+            payload,
+            evidence_id: format!("evidence-{object}"),
+            object_id: object.to_string(),
+            object_kind: "decision".to_string(),
+            domain_id: domain_id.to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: object.to_string(),
+            source_revision: 1,
+            media_type: "text/plain".to_string(),
+            retention_class: "canonical".to_string(),
+            retain_until: None,
+            asserted_sensitivity: Sensitivity::Normal,
+            provider_egress: kernel::ProviderEgress::RemoteAllowed,
+            provenance: Some(kernel::RepositoryProvenance {
+                repository_id: "repo".to_string(),
+                revision: "abc123".to_string(),
+            }),
+        })
+        .unwrap()
+        .evidence_id;
+    store
+        .commit(intent(&format!("admit-{object}"), '1'), |envelope| {
+            admit(
+                envelope,
+                object,
+                domain_id,
+                observed,
+                Some(evidence_id.clone()),
+            )?;
+            Ok(String::new())
+        })
+        .unwrap();
 }
 
 /// A scope with one exact project term.
@@ -1513,22 +1591,29 @@ fn a_domain_read_keeps_the_decisions_of_a_scope_whose_project_term_is_unreadable
 
 /// On generated stores the domain read under a term serves the rows of the full read under that term that are
 /// decisions of the domain, whole and in the same order, at the tip and at an earlier snapshot, on both surfaces
-/// and from both entries. The stores hold exact, set and range project terms, a scope with no project term,
-/// decisions with no scope, two domains, retirements, corrections and a decision event.
+/// and from both entries. The stores hold exact, set and range project terms, two scopes with no project term,
+/// decisions with no scope, artifacts registered as decisions (registry objects of kind `decision` with no row
+/// of `decisions`), two domains with decisions and one with none, retirements, corrections and a decision
+/// event. Half the rows are admitted as observed code, so both surfaces serve rows; the test prints how many
+/// served rows each surface compared and fails where a surface compared none.
 #[test]
 fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
     use kernel::{
         DecisionEventPayload, DecisionEventSpec, Dimension, ScopeTermFilter, Surface, VisibleRow,
     };
 
-    const SCOPES: [Option<&str>; 6] = [
+    const SCOPES: [Option<&str>; 7] = [
         Some("a"),
         Some("b"),
         Some("either"),
         Some("ranged"),
         Some("branch"),
+        Some("bare"),
         None,
     ];
+    const SURFACES: [Surface; 2] = [Surface::ExplicitSearch, Surface::AutoInject];
+    let mut compared = [0_usize; 2];
+    let mut differing: Vec<String> = Vec::new();
     for seed in 0..10_u64 {
         // A linear congruential generator: the stores differ by seed and repeat exactly.
         let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15).wrapping_add(1);
@@ -1543,13 +1628,15 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
         seed_domain(&store);
         store
             .commit(intent("scopes", '1'), |envelope| {
-                envelope.insert_domain(DomainSpec {
-                    domain_id: "second".to_string(),
-                    object_id: "second-object".to_string(),
-                    name: "second".to_string(),
-                    source_id: "second".to_string(),
-                    ..domain()
-                })?;
+                for domain_id in ["second", "empty"] {
+                    envelope.insert_domain(DomainSpec {
+                        domain_id: domain_id.to_string(),
+                        object_id: format!("{domain_id}-object"),
+                        name: domain_id.to_string(),
+                        source_id: domain_id.to_string(),
+                        ..domain()
+                    })?;
+                }
                 envelope.insert_scope(project_scope("a", "a"))?;
                 envelope.insert_scope(project_scope("b", "b"))?;
                 let mut either = project_scope("either", "unused");
@@ -1572,6 +1659,9 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                 let mut branch = project_scope("branch", "unused");
                 branch.terms[0].dimension = "branch".to_string();
                 envelope.insert_scope(branch)?;
+                let mut bare = project_scope("bare", "unused");
+                bare.terms[0].dimension = "region".to_string();
+                envelope.insert_scope(bare)?;
                 Ok(String::new())
             })
             .unwrap();
@@ -1581,10 +1671,10 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
         let mut earlier = store.tip().unwrap();
         let commits = 12 + next(8);
         for commit in 0..commits {
-            let rows: Vec<(String, Option<&str>, bool, &str)> = (0..1 + next(4))
+            let rows: Vec<(String, Option<&str>, bool, &str, bool)> = (0..1 + next(4))
                 .map(|row| {
                     let scope = if next(3) == 0 {
-                        SCOPES[next(6) as usize]
+                        SCOPES[next(7) as usize]
                     } else {
                         Some("b")
                     };
@@ -1594,39 +1684,51 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                         scope,
                         next(4) == 0,
                         domain_id,
+                        next(2) == 0,
                     )
                 })
                 .collect();
             store
                 .commit(intent(&format!("rows-{commit}"), '1'), |envelope| {
-                    for (object, scope_id, _, domain_id) in &rows {
-                        insert_admitted_decision_in(envelope, object, *scope_id, domain_id)?;
+                    for (object, scope_id, _, domain_id, observed) in &rows {
+                        insert_admitted_decision_in(
+                            envelope, object, *scope_id, domain_id, *observed,
+                        )?;
                     }
                     Ok(String::new())
                 })
                 .unwrap();
             // A correction: in a later commit the decision is retired and a second one takes its place.
-            let corrected: Vec<&(String, Option<&str>, bool, &str)> =
+            let corrected: Vec<&(String, Option<&str>, bool, &str, bool)> =
                 rows.iter().filter(|row| row.2).collect();
             if !corrected.is_empty() {
                 store
                     .commit(intent(&format!("corrections-{commit}"), '1'), |envelope| {
-                        for (object, scope_id, _, domain_id) in &corrected {
+                        for (object, scope_id, _, domain_id, observed) in &corrected {
                             envelope.retire_decision(object)?;
                             let moved = format!("{object}-second");
-                            insert_admitted_decision_in(envelope, &moved, *scope_id, domain_id)?;
+                            insert_admitted_decision_in(
+                                envelope, &moved, *scope_id, domain_id, *observed,
+                            )?;
                         }
                         Ok(String::new())
                     })
                     .unwrap();
             }
-            live.extend(rows.into_iter().map(|(object, _, second, _)| {
+            live.extend(rows.into_iter().map(|(object, _, second, _, _)| {
                 if second {
                     format!("{object}-second")
                 } else {
                     object
                 }
             }));
+            // Two artifacts registered as decisions, each in a commit of its own: one before the earlier
+            // snapshot and one after it, in either domain.
+            if commit == commits / 3 || commit == commits - 2 {
+                let domain_id = if next(2) == 0 { "second" } else { "domain" };
+                let object = format!("artifact-{seed}-{commit}");
+                ingest_decision_kind_artifact(&store, &object, domain_id, next(2) == 0);
+            }
             if commit == commits / 2 {
                 earlier = store.tip().unwrap();
             }
@@ -1659,7 +1761,7 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
         let tip = store.tip().unwrap();
         let budget = kernel::applicability::EvalBudget::unbounded();
         for requested in [earlier, tip] {
-            for surface in [Surface::ExplicitSearch, Surface::AutoInject] {
+            for (surface, compared) in SURFACES.into_iter().zip(&mut compared) {
                 for value in ["a", "b", "c", "none"] {
                     let term = Some(ScopeTermFilter {
                         dimension: Dimension::Project,
@@ -1668,7 +1770,7 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                     let full = store
                         .visible_as_of_in_scope(surface, requested, None, term)
                         .unwrap();
-                    for domain_id in ["domain", "second"] {
+                    for domain_id in ["domain", "second", "empty"] {
                         let expected: Vec<&VisibleRow> = full
                             .rows
                             .iter()
@@ -1687,15 +1789,41 @@ fn a_domain_read_under_a_term_equals_the_full_read_restricted_to_the_domain() {
                                 surface, requested, domain_id, term, &budget,
                             )
                             .unwrap();
-                        let context =
-                            format!("seed {seed}, {domain_id} under {value} at {requested}");
-                        assert_eq!(plain.rows.iter().collect::<Vec<_>>(), expected, "{context}");
-                        assert_eq!(plain, budgeted, "{context}");
+                        *compared += expected.len();
+                        let ids = |rows: &[&VisibleRow]| -> Vec<String> {
+                            rows.iter()
+                                .map(|row| row.object.object_id.clone())
+                                .collect()
+                        };
+                        let served: Vec<&VisibleRow> = plain.rows.iter().collect();
+                        if served != expected || plain != budgeted {
+                            differing.push(format!(
+                                "seed {seed}, {domain_id} under {value} at {requested} of {tip} on \
+                                 {surface:?}: the domain read serves {:?}, the full read {:?}",
+                                ids(&served),
+                                ids(&expected)
+                            ));
+                        }
                     }
                 }
             }
         }
     }
+    println!(
+        "served rows compared: {} on {:?}, {} on {:?}; comparisons that differ: {}",
+        compared[0],
+        SURFACES[0],
+        compared[1],
+        SURFACES[1],
+        differing.len()
+    );
+    assert!(
+        differing.is_empty(),
+        "{} comparisons differ:\n{}",
+        differing.len(),
+        differing.join("\n")
+    );
+    assert!(compared.iter().all(|rows| *rows > 0), "{compared:?}");
 }
 
 #[test]
