@@ -1265,6 +1265,20 @@ fn l2_joined_calls_answer_one_report_and_a_served_source_is_not_forced_denied() 
         (with("", &stated("h")), None),
         (with("", &reads("elsewhere")), None),
         (with(needs, &offered), None),
+        // A Find with candidates that expects reports is answered, so a served source it states denied is refused.
+        (
+            with(
+                needs,
+                &on(
+                    "h",
+                    5,
+                    &format!(
+                        r#"{entry}, "expect": {{"sources": [{{"source": "derived", "outcome": "denied"}}]}}"#
+                    ),
+                ),
+            ),
+            Some(FIND),
+        ),
     ]);
 }
 
@@ -1815,11 +1829,12 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         );
         base("", &calls)
     };
+    let third = OTHER.replace(r#""memory": "other""#, r#""memory": "third""#);
+    let fourth = OTHER.replace(r#""memory": "other""#, r#""memory": "fourth""#);
     let shared = |second: &str| {
-        let third = OTHER.replace(r#""memory": "other""#, r#""memory": "third""#);
         let b = format!(r#"{{"count": 2, "includes": {second}}}"#);
         let calls = format!(
-            "{OTHER}{third}{}{}{CORRECT}{}{}",
+            "{OTHER}{third}{fourth}{}{}{CORRECT}{}{}",
             named("g", one, 5, "a", TWO),
             named("g", one, 1, "p", r#"{"prefix_of": "a"}"#),
             named("g", one, 5, "b", &b),
@@ -1838,6 +1853,126 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         base("", &calls)
     };
     let kept = r#"{"count": 1, "includes": ["kept"]}"#;
+    const FAR: &str = "lies in another workspace than the binding's";
+    const EMPTY: &str = "a Find of the empty query reads no record, so it finds nothing";
+    // A longer Find on `k`, whose binding reaches `far` alone, and a prefix of it on a gateway.
+    let foreign = |longer: &str, gateway: &str, short: &str| {
+        let calls = format!(
+            "{OTHER}{}{far}{}{}{}",
+            mapped("n", "p"),
+            on("k", "n"),
+            named("k", one, 5, "all", longer),
+            of(
+                gateway,
+                one,
+                2,
+                &format!(r#"{{"prefix_of": "all", {short}}}"#)
+            )
+        );
+        base("", &calls)
+    };
+    // A longer Find of at most three results that names two memories, and a prefix of two on a gateway.
+    let cut = |gateway: &str| {
+        let calls = format!(
+            "{OTHER}{}{}{}{}",
+            mapped("n", "p"),
+            on("k", "n"),
+            named("g", one, 3, "all", r#"{"includes": ["kept", "other"]}"#),
+            of(gateway, one, 2, r#"{"prefix_of": "all"}"#)
+        );
+        base("", &calls)
+    };
+    // A prefix of two whose answer a Find of one equals, so the prefix and its longer answer hold one result.
+    let narrowed = |short: &str| {
+        let calls = format!(
+            "{}{}{}",
+            named("g", one, 3, "all", r#"{"includes": ["kept"]}"#),
+            named("g", one, 2, "p", r#"{"prefix_of": "all"}"#),
+            of("g", one, 1, &format!(r#"{{"equal_to": "p", {short}}}"#))
+        );
+        base("", &calls)
+    };
+    // Two prefixes of one answer: the first two results hold `kept`, the first `wide` leave it out.
+    let widths = |wide: u32| {
+        let calls = format!(
+            "{OTHER}{}{}{}",
+            named("g", one, 5, "all", "{}"),
+            of("g", one, 2, r#"{"prefix_of": "all", "includes": ["kept"]}"#),
+            of(
+                "g",
+                one,
+                wide,
+                r#"{"prefix_of": "all", "excludes": ["kept"]}"#
+            )
+        );
+        base("", &calls)
+    };
+    // A longer answer of at most three results that holds `kept` and `other`, and a prefix of two that leaves
+    // `other` out, with a correction of `kept` between the two Finds or behind them.
+    let moved = |between: bool| {
+        let all = named("g", one, 3, "all", r#"{"includes": ["kept", "other"]}"#);
+        let short = of(
+            "g",
+            one,
+            2,
+            r#"{"prefix_of": "all", "excludes": ["other"]}"#,
+        );
+        let calls = match between {
+            true => format!("{OTHER}{third}{all}{CORRECT}{short}"),
+            false => format!("{OTHER}{third}{all}{short}{CORRECT}"),
+        };
+        base("", &calls)
+    };
+    // A top Find of `count` results that names memories, a prefix of three of it, and a prefix of that one which
+    // leaves the named memories out.
+    let deep = |count: u32, memories: &str, limit: u32| {
+        let top = format!(r#"{{"count": {count}, "includes": {memories}}}"#);
+        let low = format!(r#"{{"prefix_of": "mid", "excludes": {memories}}}"#);
+        let calls = format!(
+            "{OTHER}{third}{fourth}{}{}{}",
+            named("g", one, 5, "top", &top),
+            named("g", one, 3, "mid", r#"{"prefix_of": "top"}"#),
+            of("g", one, limit, &low)
+        );
+        base("", &calls)
+    };
+    // An answer of at most four results that holds three memories: its first three leave `kept` out, and its first
+    // two leave out the memories given.
+    let squeezed = |short: &str| {
+        let low = format!(r#"{{"prefix_of": "all", "excludes": {short}}}"#);
+        let calls = format!(
+            "{OTHER}{third}{fourth}{}{}{}",
+            named(
+                "g",
+                one,
+                4,
+                "all",
+                r#"{"includes": ["kept", "other", "third"]}"#
+            ),
+            of("g", one, 3, r#"{"prefix_of": "all", "excludes": ["kept"]}"#),
+            of("g", one, 2, &low)
+        );
+        base("", &calls)
+    };
+    // An answer of exactly `kept` and `other`, its first result ahead of a correction of `kept`, which leaves one
+    // of the two out, and its first result behind the correction.
+    let twins = |left_out: &str| {
+        let first = format!(r#"{{"prefix_of": "all", "excludes": ["{left_out}"]}}"#);
+        let calls = format!(
+            "{OTHER}{}{}{CORRECT}{}",
+            named("g", one, 3, "all", TWO),
+            of("g", one, 1, &first),
+            of("g", one, 1, r#"{"prefix_of": "all"}"#)
+        );
+        base("", &calls)
+    };
+    // A longer Find of a query and a prefix of it that holds one result.
+    let hollow = |query: &str| {
+        let all = named("g", one, 5, "all", "{}")
+            .replace(r#""query": "s""#, &format!(r#""query": "{query}""#));
+        let short = r#"{"prefix_of": "all", "count": 1}"#;
+        base("", &format!("{all}{}", of("g", one, 2, short)))
+    };
     rows(&[
         (disjoint("d"), Some(NONE)),
         (disjoint("h"), None),
@@ -1903,6 +2038,8 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (siblings("kept"), None),
         (shared(r#"["kept", "third"]"#), Some(REVISION)),
         (shared(r#"["other", "third"]"#), None),
+        // The one result lies in two answers that share no memory.
+        (shared(r#"["third", "fourth"]"#), Some(CLASH)),
         (ranked(2, r#""before": [["other", "kept"]]"#), Some(CLASH)),
         (ranked(2, r#""before": [["kept", "other"]]"#), None),
         (ranked(1, r#""includes": ["other"]"#), Some(CLASH)),
@@ -1949,6 +2086,42 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             ),
             Some(CLASH),
         ),
+        // A memory the prefix holds or ranks is one its longer answer holds, on a binding that reaches it.
+        (foreign("{}", "g", r#""includes": ["kept"]"#), Some(FAR)),
+        (
+            foreign("{}", "g", r#""before": [["kept", "other"]]"#),
+            Some(FAR),
+        ),
+        (foreign("{}", "k", r#""includes": ["far"]"#), None),
+        // A prefix short of its limit holds its longer answer whole, on a binding that reaches each memory of it.
+        (
+            foreign(r#"{"includes": ["far"]}"#, "g", r#""count": 1"#),
+            Some(FAR),
+        ),
+        (
+            foreign(r#"{"includes": ["far"]}"#, "k", r#""count": 1"#),
+            None,
+        ),
+        // The longer answer's two memories, which the prefix's binding does not reach, rank past its cut, where one
+        // result alone does.
+        (cut("k"), Some(CLASH)),
+        (cut("g"), None),
+        (narrowed(r#""excludes": ["kept"]"#), Some(CLASH)),
+        (narrowed(r#""includes": ["kept"]"#), None),
+        (widths(3), Some(CLASH)),
+        (widths(1), None),
+        (moved(true), Some(CLASH)),
+        (moved(false), None),
+        (deep(2, r#"["kept", "other"]"#, 1), Some(CLASH)),
+        (deep(3, r#"["kept", "other"]"#, 1), None),
+        (deep(3, r#"["kept", "other"]"#, 2), Some(CLASH)),
+        (deep(4, r#"["kept", "other"]"#, 2), None),
+        (squeezed(r#"["other", "third"]"#), Some(CLASH)),
+        (squeezed(r#"["other"]"#), None),
+        (twins("other"), Some(CLASH)),
+        (twins("kept"), None),
+        (hollow(""), Some(EMPTY)),
+        (hollow("s"), None),
     ]);
 }
 
