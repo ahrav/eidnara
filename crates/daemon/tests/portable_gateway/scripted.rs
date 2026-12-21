@@ -1138,6 +1138,27 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
+    // At limit 1 the first page holds the limit, but its last row is of the result's own commit, so the scan reads
+    // on; a second page truncated with no row ends the scan with `read_interrupted`, which a scan that settles
+    // `complete` with no row to compare fails.
+    fixture.script(vec![
+        read(
+            0,
+            page(
+                vec![memory(9, "m-9", "alpha"), memory(9, "m-9b", "beta")],
+                true,
+            ),
+        ),
+        read(0, page(vec![], true)),
+        lookup(0, &["m-9"]),
+        heads(0, &["m-9"]),
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
+    assert_eq!(
+        found,
+        answer(vec![result("m-9")], partial("read_interrupted"))
+    );
+    assert_eq!(fixture.calls().len(), 4);
 }
 
 /// K10, FD3: a lookup's row total counts the ids asked beside an id, so the ids it answers `unresolved` behind its
@@ -1550,8 +1571,10 @@ async fn a_find_with_candidates_is_malformed() {
 
 /// PC5: the budget is read before each row is matched, so a page whose matching outlasts the budget stops
 /// within it with `deadline`. The clock here moves one millisecond at each reading, as matching takes time; a
-/// scan that read the clock only between calls would answer this page `complete`. The budget is read again behind
-/// the keys, and for the gap of a kept row whose id the gateway does not name.
+/// scan that read the clock only between calls would answer this page `complete`. The budget is read ahead of the
+/// query's terms too, which the page's time limit shows, and a query with no term answers on that reading and on
+/// its own. The budget is read again behind the keys, and for the gap of a kept row whose id the gateway does not
+/// name.
 #[tokio::test]
 async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let (fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -1569,8 +1592,8 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     let found = fixture.find(&find_request(&handle, "alpha", 2, 50)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(
-        fixture.calls().len(),
-        1,
+        fixture.calls(),
+        [Call::Read(None, limit_ms(48))],
         "no chain lookup past the deadline"
     );
     // If the budget expires during the final row's match check, `find` returns `partial("deadline")` even on the
@@ -1579,7 +1602,7 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 4)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
-    assert_eq!(fixture.calls().len(), 1);
+    assert_eq!(fixture.calls(), [Call::Read(None, limit_ms(2))]);
     // The check behind the keys is the reading after that one, the sixth. At 5 ms the row is matched in time, matches
     // no term, and the check behind the keys finds the budget spent: `partial` with `deadline`; at 6 ms the answer is
     // `complete` with no result.
@@ -1620,6 +1643,17 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
             1,
             "{case}: no row is named in a call"
         );
+    }
+    // A query with no term reads the clock at the receipt, at the check ahead of the terms and at its own check:
+    // at a deadline of 2 ms the first check leaves 1 ms and its own none, so it is `unavailable`, which a search
+    // with no check ahead of the terms, or a branch that answers `complete` on a spent budget, fails; at 3 ms it is
+    // `complete`.
+    for (deadline_ms, report) in [(2, outcome("unavailable")), (3, complete())] {
+        let found = fixture
+            .find(&find_request(&handle, "", 2, deadline_ms))
+            .await;
+        assert_eq!(found, answer(vec![], report), "deadline {deadline_ms} ms");
+        assert_eq!(fixture.calls(), [], "deadline {deadline_ms} ms");
     }
 }
 
@@ -2632,6 +2666,18 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
             chain_to("h-3", "k", 1, false),
             "missing",
             "the record moved twice and is retired",
+        ),
+        // The third lookup holds the head it names to the first's checks: a live head with no key or no revision of
+        // the contract is `missing`, which a third lookup that asks for a live head alone answers `unavailable`.
+        (
+            chain_to("h-3", &"k".repeat(513), 1, true),
+            "missing",
+            "the record moved twice, to a head whose key is past a key's bytes",
+        ),
+        (
+            chain_to("h-3", "k", -1, true),
+            "missing",
+            "the record moved twice, to a head at no revision of the contract",
         ),
         (
             chain_to("h-3", "k", 1, true),

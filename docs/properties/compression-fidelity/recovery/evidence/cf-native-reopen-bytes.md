@@ -19,19 +19,19 @@ extend. This property does not create a source ingestion or retention contract.
 
 ## Evidence trail
 
-- [Native adapters, lines 172-218](../../../../../crates/daemon/src/harness_sources.rs#L172)
+- [Native adapters, lines 175-222](../../../../../crates/daemon/src/harness_sources.rs#L175)
   copy the selected string and retain native identity fields. Messages name
   project, harness, session, message, and block position. Tool output names
   parent message, tool call, result revision, and output block as well.
-- [OpenCode selection, lines 254-301](../../../../../crates/daemon/src/harness_sources.rs#L254)
+- [OpenCode selection, lines 260-340](../../../../../crates/daemon/src/harness_sources.rs#L260)
   uses native timestamps as revisions and selects settled output/error
   strings. Bytes mean the decoded string's UTF-8 encoding, not JSON syntax.
-- [Publication, lines 641-647, 782-799](../../../../../crates/daemon/src/harness_sources.rs#L641)
+- [Publication, lines 686-692, 827-844](../../../../../crates/daemon/src/harness_sources.rs#L686)
   publishes a whole-block occurrence with no span and offers
   `unit.text.as_bytes()` to `ingest_exact_artifact` with the encoded revision.
-  [Lines 662-670](../../../../../crates/daemon/src/harness_sources.rs#L662)
+  [Lines 707-715](../../../../../crates/daemon/src/harness_sources.rs#L707)
   key evidence by occurrence, revision, and representation. Successful
-  succession does not enter the [retirement refusal path, lines 609-616](../../../../../crates/daemon/src/harness_sources.rs#L609).
+  succession does not enter the [retirement refusal path, lines 654-661](../../../../../crates/daemon/src/harness_sources.rs#L654).
 - [Descriptor succession, lines 409-415](../../../../../crates/kernel/src/source_descriptor.rs#L409)
   calls [correct_observation_inner, lines 503-549507-553.
   It invalidates the predecessor in `observations` and its registry row.
@@ -55,7 +55,7 @@ extend. This property does not create a source ingestion or retention contract.
   and verifies SHA-256. Descriptor succession preserves the original evidence's
   eligibility for this read; missing/corrupt objects and retirement/purge can
   still make the read fail.
-- [Open, lines 283-287, 354-370](../../../../../crates/kernel/src/open.rs#L286)
+- [Open, lines 307-309, 385-392](../../../../../crates/kernel/src/open.rs#L309)
   acquires a new lease; [lease acquisition, lines 686-743](../../../../../crates/lease/src/lib.rs#L686)
   increments its persisted epoch. [Hold loading, lines 1045-1078](../../../../../crates/kernel/src/source_hold.rs#L1045)
   rejects the old epoch/binding. [Reconciliation, lines 997-1035](../../../../../crates/kernel/src/source_hold.rs#L997)
@@ -63,10 +63,10 @@ extend. This property does not create a source ingestion or retention contract.
   reopen witness uses historical descriptor selection without an old hold.
 - [Daemon fixture, lines 52-53](../../../../../crates/daemon/tests/harness_sources.rs#L52)
   contains CRLF, leading/trailing whitespace, multibyte text, and a tab.
-  [Lines 1419-1447](../../../../../crates/daemon/tests/harness_sources.rs#L1419)
+  [Lines 1433-1461](../../../../../crates/daemon/tests/harness_sources.rs#L1433)
   publish tool units, check exact text, drop the corpus, and compare reopened
   inventory. That is a clean reopen, not abrupt termination or power loss.
-- [Inventory, lines 731-744](../../../../../crates/daemon/tests/harness_sources.rs#L731)
+- [Inventory, lines 745-758](../../../../../crates/daemon/tests/harness_sources.rs#L745)
   compares class, text, and occurrence ID, mapping absent text to empty text.
   C6 must retain the complete binding and distinguish `None` from `Some("")`.
 

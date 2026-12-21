@@ -145,7 +145,7 @@ or a refusal after an unrecovered orphan publish.
 [cap-default]: ../../../../../crates/kernel/src/cas/mod.rs#L27
 [retriable]: ../../../../../crates/kernel/src/cas/mod.rs#L305-L313
 [cap-error]: ../../../../../crates/kernel/src/cas/mod.rs#L324-L331
-[lock-writer]: ../../../../../crates/kernel/src/open.rs#L484-L493
+[lock-writer]: ../../../../../crates/kernel/src/open.rs#L506-L523
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L197-L202
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L239
 [busy]: ../../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
@@ -161,8 +161,8 @@ or a refusal after an unrecovered orphan publish.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L440
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L467-L472
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L462
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L489-L494
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L222-L223
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [check-budget-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L947-L962

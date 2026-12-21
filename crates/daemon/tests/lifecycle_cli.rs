@@ -1860,8 +1860,9 @@ fn tree_snapshot(root: &Path) -> Vec<(PathBuf, u64, i64, i64, u32, Option<String
     entries
 }
 
-/// The connections the daemon has activated since it started, as `host.status` counts them. Every client that
-/// authenticates adds one: a gateway's Bind, and the probe of a `start` or a `status` command.
+/// The connections the daemon has activated since it started, as `host.status` counts them. Every connection the
+/// daemon admits and sets up adds one, as a gateway's Bind and the probe of a `start` command do; a client it
+/// authenticates and gives no connection adds none, and `status` opens no connection.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 async fn activated_connections(observer: &host_runtime::Client) -> u64 {
     let status = observer.host_status().await.expect("host.status");
