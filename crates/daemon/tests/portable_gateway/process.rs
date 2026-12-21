@@ -462,7 +462,10 @@ async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_s
     assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
     let stderr = String::from_utf8_lossy(&unprinted.stderr);
     assert!(stderr.contains("the statement was written"), "{stderr}");
-    assert!(!stderr.contains("kestrel"), "{stderr}");
+    assert!(
+        !stderr.contains("kestrel") && !stderr.contains(workspace),
+        "{stderr}"
+    );
     assert!(daemon.tip().await > before, "the statement wrote");
 
     let second = seeded(&daemon, &put(workspace, "second", "amber lamp notes")).await;
