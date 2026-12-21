@@ -1467,10 +1467,21 @@ describe("Pi user rows carry the plugin's record that the user did not type them
 
     it("reads the pairing this process kept ahead of a record, as the checkpoint does", async () => {
         const { manager, expanded, extension, typed } = session();
+        // A typed message beside a pasted image, stored as blocks: its text is the blocks' texts joined by a newline.
+        const pasted = manager.appendMessage({
+            role: "user",
+            content: [
+                { type: "text", text: "see the screenshot" },
+                { type: "image", data: "aGk=", mimeType: "image/png" },
+                { type: "text", text: "and fix the header" },
+            ],
+            timestamp: clock++,
+        });
         // The expanded entry paired with its stored text; the typed one with nothing to offer.
         const pairing = new Map<string, string | null>([
             [expanded, BODY],
             [typed, null],
+            [pasted, "see the screenshot\nand fix the header"],
         ]);
         const { marked, offered } = await marks(manager, (id) => pairing.get(id));
         expect(marked).toEqual([extension, typed]);
@@ -1549,6 +1560,8 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         const { manager, expanded, typed } = session();
         const first = manager.getLeafId() as string;
         const branch = new PiBranchIndex();
+        // The index reads the branch before the records below are appended to it.
+        expect((await marks(manager, undefined, branch)).marked).not.toContain(typed);
         // A later record that holds the stored text puts nothing back: the newest record does not decide.
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, BODY));
         // A record that names the typed entry takes it out, on this branch alone.
