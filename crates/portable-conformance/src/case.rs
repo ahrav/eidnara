@@ -5,7 +5,7 @@
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -455,6 +455,7 @@ struct Declared {
     equal_reads: Equal<Class<ReadExpect, ReadCall>>,
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
+    step: usize,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -561,6 +562,9 @@ impl Declared {
             let reports = stated.first().map_or(&[][..], |reports| reports);
             let refused = members().any(|member| member.call.reply() == Some(true))
                 || classes().any(|class| class.expect.refused.is_some());
+            if !refused {
+                self.bounds(&component, reports)?;
+            }
             let answered = classes().any(|class| class.expect.expects_results())
                 || members()
                     .any(|m| m.call.reply() == Some(false) || m.call.expect.prefix_of.is_some());
@@ -617,6 +621,111 @@ impl Declared {
         union(&mut self.needed, &needed);
         Ok(())
     }
+
+    /// `bounds` rejects the component if, after propagation, any class has `lo > hi`.
+    fn bounds(&self, component: &[usize], reports: &[SourceReport]) -> Result<(), String> {
+        let finds = &self.equal_finds;
+        let members = || {
+            let calls = |&class: &usize| finds.held[class].calls.iter().map(move |m| (class, &**m));
+            component.iter().flat_map(calls)
+        };
+        let steps: Vec<_> = members()
+            .map(|(_, member)| member.step.to_string())
+            .collect();
+        let refuse =
+            |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
+        let mut facts: HashMap<usize, Facts> = (component.iter())
+            .map(|&class| {
+                let (limit, expect) = (finds.held[class].limit as usize, &finds.held[class].expect);
+                let must: BTreeSet<&String> = expect.found().into_iter().collect();
+                let (lo, hi) = (
+                    expect.count.unwrap_or(0).max(must.len()),
+                    expect.count.unwrap_or(limit).min(limit),
+                );
+                let out = expect.excludes.iter().collect();
+                (
+                    class,
+                    Facts {
+                        lo,
+                        hi,
+                        pure: hi <= must.len(),
+                        must,
+                        out,
+                    },
+                )
+            })
+            .collect();
+        let edges: Vec<_> = members()
+            .filter_map(|(class, m)| {
+                let longer = finds.class[m.call.expect.prefix_of.as_ref()?];
+                Some((class, longer, m.call.limit as usize))
+            })
+            .collect();
+        let mut moved = true;
+        while std::mem::take(&mut moved) {
+            for &(prefix, of, limit) in &edges {
+                let (mut short, mut long) = (facts[&prefix].clone(), facts[&of].clone());
+                short.lo = short.lo.max(long.lo.min(limit));
+                short.hi = short.hi.min(long.hi).min(limit);
+                long.lo = long.lo.max(short.lo);
+                if short.hi < limit {
+                    long.hi = long.hi.min(short.hi);
+                }
+                long.must.extend(&short.must);
+                short.out.extend(&long.out);
+                short.pure |= long.pure;
+                if long.hi <= limit {
+                    short.must.extend(&long.must);
+                    long.out.extend(&short.out);
+                    long.pure |= short.pure;
+                }
+                for held in [&mut short, &mut long] {
+                    held.lo = held.lo.max(held.must.len());
+                    held.pure |= held.hi <= held.must.len();
+                }
+                moved |= short != facts[&prefix] || long != facts[&of];
+                facts.insert(prefix, short);
+                facts.insert(of, long);
+            }
+        }
+        let shut =
+            |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
+        let closed = |source: &str| {
+            reports
+                .iter()
+                .any(|report| report.source == source && shut(report))
+                || members().any(|(_, m)| {
+                    m.call.sources.iter().any(|s| s == source) && !m.allows(source, Operation::Find)
+                })
+        };
+        for (class, member) in members() {
+            let held = &facts[&class];
+            if held.lo > held.hi || held.must.iter().any(|memory| held.out.contains(memory)) {
+                return refuse(CLASH);
+            }
+            for memory in &held.must {
+                if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
+                    return refuse(&reason);
+                }
+            }
+            let open = |source: &str| {
+                let asked = member.call.sources.iter().any(|s| s == source);
+                asked && member.allows(source, Operation::Find) && !closed(source)
+            };
+            let store = |source: &str| (source != MEMORY_SOURCE || !member.lost) && open(source);
+            let mut entries = member.call.candidates.iter().flatten();
+            let gives =
+                member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
+            let memory = held.pure || !held.must.is_empty();
+            if held.lo > 0 && !(if memory { store(MEMORY_SOURCE) } else { gives }) {
+                return refuse(match member.lost {
+                    true => "a Find of an unavailable store finds no memory",
+                    false => "a Find whose answer holds a result asks no source that can give one",
+                });
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The sources and operation words of the Bind that made a binding.
@@ -665,6 +774,7 @@ impl Case {
             ..Declared::default()
         };
         for (index, step) in self.steps.iter().enumerate() {
+            declared.step = index;
             self.check_step(step, &mut declared)
                 .map_err(|reason| format!("step {index}: {reason}"))?;
         }
@@ -1396,9 +1506,21 @@ struct Class<E, C> {
 /// equals an earlier call so that a later call can join it, the case as it stood at its step.
 struct Member<C> {
     call: C,
+    step: usize,
     grant: Option<Grant>,
     lost: bool,
     then: Option<Declared>,
+}
+
+/// Each Find class requires `lo` to `hi` results, including every memory in `must` and excluding every memory in
+/// `out`.
+#[derive(Clone, PartialEq)]
+struct Facts<'a> {
+    lo: usize,
+    hi: usize,
+    must: BTreeSet<&'a String>,
+    out: BTreeSet<&'a String>,
+    pure: bool,
 }
 
 impl<C> Member<C> {
@@ -1451,6 +1573,7 @@ impl Declared {
     fn member<C: Clone>(&mut self, call: &C, grant: Option<Grant>, keep: bool) -> Member<C> {
         Member {
             call: call.clone(),
+            step: self.step,
             grant,
             lost: self.unavailable,
             then: keep.then(|| self.snapshot()),

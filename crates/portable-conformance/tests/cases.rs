@@ -1617,6 +1617,147 @@ fn l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_ou
     ]);
 }
 
+/// A case loads only if one assignment of answers meets every `equal_to` and `prefix_of` of its component of Finds.
+#[test]
+fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
+    let (one, both) = (r#"["memory"]"#, r#"["memory", "derived"]"#);
+    let named = |gateway: &str, sources: &str, limit: u32, name: &str, expect: &str| {
+        let rest = format!(r#""name": "{name}", "expect": {expect}"#);
+        find_on(gateway, sources, limit, &rest)
+    };
+    let of = |gateway: &str, sources: &str, limit: u32, expect: &str| {
+        find_on(gateway, sources, limit, &format!(r#""expect": {expect}"#))
+    };
+    let derived_alone =
+        bind("d", "[1]", r#""expect": {"bound": {}}"#).replace(r#"["memory"]"#, r#"["derived"]"#);
+    let disjoint = |second: &str| {
+        let calls = format!(
+            "{derived_alone}{}{}{}",
+            derived_binding(),
+            named("g", both, 5, "x", r#"{"count": 1}"#),
+            of(second, both, 5, r#"{"equal_to": "x"}"#)
+        );
+        base("", &calls)
+    };
+    let hops = |low: &str| {
+        let calls = format!(
+            "{}{}{}{}",
+            named("g", one, 5, "top", r#"{"includes": ["kept"]}"#),
+            of("g", one, 1, r#"{"equal_to": "top"}"#),
+            named("g", one, 4, "mid", r#"{"prefix_of": "top"}"#),
+            of("g", one, 2, &format!(r#"{{"prefix_of": "mid", {low}}}"#))
+        );
+        base("", &calls)
+    };
+    let mapped = |name: &str, directory: &str| {
+        format!(
+            r#", {{"workspace": {{"name": "{name}", "directory": "{directory}", "existing_project": true}}}}"#
+        )
+    };
+    let far = r#", {"put": {"memory": "far", "workspace": "n", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}"#;
+    let on = |gateway: &str, workspace: &str| {
+        bind(gateway, "[1]", r#""expect": {"bound": {}}"#).replace(
+            r#""workspace": "a""#,
+            &format!(r#""workspace": "{workspace}""#),
+        )
+    };
+    let reach = |directory: &str| {
+        let calls = format!(
+            "{}{}{far}{}{}{}{}",
+            mapped("n", "p"),
+            mapped("m", directory),
+            on("h", "m"),
+            on("k", "n"),
+            named("k", one, 5, "all", r#"{"count": 1, "includes": ["far"]}"#),
+            of("h", one, 2, r#"{"prefix_of": "all"}"#)
+        );
+        base("", &calls)
+    };
+    let pair = |count: u32| {
+        let longer = format!(r#"{{"count": {count}, "includes": ["kept"]}}"#);
+        let calls = format!(
+            "{OTHER}{}{}",
+            named("g", one, 5, "all", &longer),
+            of(
+                "g",
+                one,
+                2,
+                r#"{"prefix_of": "all", "includes": ["other"]}"#
+            )
+        );
+        base("", &calls)
+    };
+    let across = |longer: &str| {
+        let calls = format!(
+            "{}{}{LOST}{}",
+            named("g", one, 5, "all", longer),
+            named("g", one, 2, "p", r#"{"prefix_of": "all"}"#),
+            of("g", one, 2, r#"{"equal_to": "p"}"#)
+        );
+        base("", &calls)
+    };
+    let lost = |gateway: &str, longer: &str| {
+        let calls = format!(
+            "{}{}{LOST}{}",
+            derived_binding(),
+            named(gateway, both, 5, "all", longer),
+            of("h", both, 2, r#"{"prefix_of": "all"}"#)
+        );
+        base("", &calls)
+    };
+    const NONE: &str = "a Find whose answer holds a result asks no source that can give one";
+    const STEPS: &str = ": the Finds at steps";
+    let kept = r#"{"count": 1, "includes": ["kept"]}"#;
+    rows(&[
+        (disjoint("d"), Some(NONE)),
+        (disjoint("h"), None),
+        (hops(r#""excludes": ["kept"]"#), Some(CLASH)),
+        (hops(r#""includes": ["kept"]"#), None),
+        (
+            reach("q"),
+            Some("lies in another workspace than the binding's"),
+        ),
+        (reach("p"), None),
+        (pair(1), Some(CLASH)),
+        (pair(2), None),
+        (across(r#"{"count": 1}"#), Some(LOSS)),
+        (across("{}"), None),
+        (lost("g", r#"{"count": 1}"#), Some(LOSS)),
+        (lost("h", r#"{"count": 1}"#), None),
+        (lost("h", kept), Some(LOSS)),
+        (pair(1), Some(STEPS)),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}",
+                    named(
+                        "g",
+                        one,
+                        5,
+                        "all",
+                        r#"{"sources": [{"source": "memory", "outcome": "denied"}]}"#
+                    ),
+                    of("g", one, 2, r#"{"prefix_of": "all", "count": 1}"#)
+                ),
+            ),
+            Some(NONE),
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{}",
+                    named("g", one, 5, "all", "{}"),
+                    of("g", one, 2, r#"{"prefix_of": "all", "count": 1}"#),
+                    of("g", one, 3, r#"{"prefix_of": "all", "count": 2}"#)
+                ),
+            ),
+            Some(CLASH),
+        ),
+    ]);
+}
+
 #[test]
 fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
     let unsupported = |gateway: &str, versions: &str| {
