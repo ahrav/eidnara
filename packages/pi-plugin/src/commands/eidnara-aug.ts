@@ -51,7 +51,7 @@ type ResolveContextResearcherConfig = (ctx: {
 
 /**
  * `sent` learns each text the command sends before Pi's `input` event carries it with the source
- * `extension`: the prompt is the user's, whether augmented or not.
+ * `extension`: the prompt is the user's, whether augmented or not, where its session has an interface.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,

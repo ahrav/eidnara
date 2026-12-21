@@ -125,7 +125,7 @@ function tooOld(createdAt: number | undefined, notBefore: number | undefined): b
     return createdAt !== undefined && notBefore !== undefined && createdAt < notBefore;
 }
 
-/** The text of a Pi message's text blocks, joined as Pi joins them for a model. */
+/** The text of a Pi message's text blocks, joined by newlines as the daemon's capture joins them. */
 export function piMessageText(message: { content?: unknown }): string {
     return typeof message.content === "string"
         ? message.content

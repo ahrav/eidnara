@@ -2,7 +2,7 @@
  * Pi loads this extension once per session from `pi.extensions`.
  *
  * Session state lives in the Rust daemon; this entry reaches it through `HostModuleTransport`.
- * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and typed input until its entry pairs.
+ * The extension retains per-session state in process memory: UI state, the task-list snapshot, the system prompt hash, and until the runtime shuts down the typed-input state (the waiting events, and at most 1,024 paired texts and 1,024 unwritten records a session).
  *
  * `loadPiConfig()` reads project config from `$cwd/.eidnara/eidnara.jsonc` and user config from `~/.config/eidnara/eidnara.jsonc`.
  * `loadPiConfig()` uses schema defaults when neither config file exists.
@@ -622,9 +622,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * What the user typed, read from Pi's `input` event: Pi fires it with the submitted text and
      * its source before it expands a skill or a prompt template into the message it stores. The
-     * sources `interactive` and `rpc` type; `extension` does not, except for a text the product's
-     * own `/eidnara-aug` sends. A waiting event older than the run that settles is dropped where
-     * Pi's queue holds no message, and at most `MAX_WAITING_INPUTS` wait, the oldest dropped first.
+     * sources `interactive` and `rpc` type where the session has an interface (`hasUI`), as does
+     * a text the product's own `/eidnara-aug` sends; no other `extension` text does. An event older
+     * than a settling run goes where Pi's queue is empty; `MAX_WAITING_INPUTS` wait, oldest dropped.
      * The state lives until the session's runtime shuts down, so a switch that another extension
      * cancels, or whose run ends after it, keeps its events.
      */
@@ -980,10 +980,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * Pairs as many user entries appended since the last read as the waiting events allow, each
      * once and with an event not later than the entry: an entry takes an event whose text it
      * stores where the pairing allows, else the oldest one; an entry whose time does not parse
-     * pairs with no event. An entry no event pairs with
-     * offers its stored text. Where an entry's offer is not its stored text, a custom entry
-     * beside it records the typed text, or no text for an extension's message, so that a later
-     * read in any process offers the same. Returns the entries paired, in branch order.
+     * pairs with no event. An entry no event pairs with offers its record or its stored text, or
+     * nothing where it is stamped at or after a set `lostSince`. Where an entry's offer is not its
+     * stored text, a custom entry beside it records the typed text, or no text where nothing is
+     * offered, so a later read of the record offers the same. Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
