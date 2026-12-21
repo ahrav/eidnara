@@ -173,9 +173,10 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
 
 /// A reader that stops and comes back loses lines, never their count: while nobody reads standard error the
 /// gateway answers on and drops the log lines that find its queue full, and once the reader reads again a
-/// `log_lines_dropped` line with their count is queued ahead of the next line, or ahead of a later one where that
-/// line finds the last slot taken by the count. Read in order, each `answered`
-/// line names the next request id once the counts before it are added, and `input_ended` ends the log.
+/// `log_lines_dropped` line with their count is queued ahead of the next line. Where the count takes the last free
+/// slot, that line is dropped too and a second count, of one, stands ahead of the line behind it. Read in order,
+/// each `answered` line names the next request id once the counts before it are added, and `input_ended` ends the
+/// log.
 #[test]
 fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
     let (unread, read) = (LINES, 2_048);

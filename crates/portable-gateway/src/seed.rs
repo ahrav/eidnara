@@ -539,14 +539,15 @@ mod tests {
                 Err(SeedError::Rejected("conflict: reason_withheld".to_owned()))
             );
         }
-        // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of lower-case letters,
-        // digits, `_`, `.` and `-`.
+        // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of ASCII lower-case
+        // letters, digits, `_`, `.` and `-`.
         let sentence = json!({"state": {"kind": "unavailable", "reason": "the store said no"}});
         let unavailable = Err(SeedError::Unknown(
             "unavailable: reason_withheld".to_owned(),
         ));
         assert_eq!(outcome_of(Ok(sentence)), unavailable);
         for code in [
+            "é".to_owned(),
             "a b".to_owned(),
             "Busy".to_owned(),
             "a:b".to_owned(),
