@@ -161,7 +161,7 @@ impl HandlerCore {
                     "completed": progress.rebuilds_completed,
                     "renewed": progress.rebuilds_renewed,
                 },
-                "blocked": progress.blocked.as_deref().map(bounded),
+                "blocked": progress.blocked_text().as_deref().map(bounded),
             },
         }))
     }
@@ -273,5 +273,35 @@ impl HandlerCore {
             Ok(Err(error)) => refused(error),
             Err(_) => terminal("unavailable"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REASON_CHARS, bounded};
+    use crate::search_lifecycle_owner::ProjectionProgress;
+
+    /// The status's `blocked` is the claim-source slice's reason alone, that reason ahead of the lifecycle slice's
+    /// where both stand, and `null` where neither does; cut at 512 characters, the claim-source reason and the first
+    /// failure it names stand whole ahead of a long lifecycle reason.
+    #[test]
+    fn blocked_puts_the_claim_source_reason_ahead_of_a_long_lifecycle_reason() {
+        let claims = "blocked: Publish { object_id: \"mem_1\", error: Artifact(IngestionFailClosed) }; the \
+                      artifact store latched at crates/kernel/src/cas/ingest.rs:421: Input/output error (os error 5)";
+        let lifecycle = format!("did not advance: {}", "x".repeat(600));
+        let mut progress = ProjectionProgress::default();
+        assert_eq!(progress.blocked_text(), None);
+        progress.blocked = Some(lifecycle.clone());
+        assert_eq!(progress.blocked_text(), Some(lifecycle.clone()));
+        progress.claim_sources = Some(claims.to_owned());
+        let joined = progress.blocked_text().unwrap();
+        let reported = bounded(&joined);
+        assert_eq!(reported.chars().count(), REASON_CHARS);
+        assert!(reported.starts_with(&format!("claim sources {claims}; did not advance: ")));
+        progress.blocked = None;
+        assert_eq!(
+            progress.blocked_text(),
+            Some(format!("claim sources {claims}"))
+        );
     }
 }

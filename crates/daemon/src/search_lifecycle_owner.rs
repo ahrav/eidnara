@@ -224,8 +224,22 @@ pub struct ProjectionProgress {
     pub blocked: Option<String>,
     /// Why the last observation of the selected family failed; `None` after an observation that succeeded or expected no selected family, and after a slice that found the record disabled. Any other slice that ends before its observation keeps the value, as it keeps `checkpoint`.
     unobserved: Option<String>,
+    /// The blocked end of the last claim-source slice, as the log line `claim sources <reason>` names it; `None` after a claim-source slice that ended otherwise. Lifecycle slices leave it alone.
+    pub(crate) claim_sources: Option<String>,
     /// The attempt this process's slice loop last recorded or renewed, and when, on the monotonic clock.
     building: Option<(String, Instant)>,
+}
+
+impl ProjectionProgress {
+    /// The status's `blocked`: the last claim-source slice's blocked end, ahead of [`Self::blocked`] where both stand, so
+    /// a bound on the text's length cuts the lifecycle's reason before the claim sources'.
+    pub fn blocked_text(&self) -> Option<String> {
+        match (&self.claim_sources, &self.blocked) {
+            (Some(claims), Some(lifecycle)) => Some(format!("claim sources {claims}; {lifecycle}")),
+            (Some(claims), None) => Some(format!("claim sources {claims}")),
+            (None, lifecycle) => lifecycle.clone(),
+        }
+    }
 }
 
 #[cfg(feature = "test-support")]
@@ -2497,18 +2511,27 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 claims.await
             }
         };
-        let (claims_continue, detail) = match claimed {
-            Ok(Ok(None)) => (false, None),
-            Ok(Ok(Some(report))) => (
-                report.advanced(),
-                match &report.end {
-                    MaterializationEnd::Blocked(blocked) => Some(format!("blocked: {blocked:?}")),
+        let (claims_continue, detail, blocked) = match claimed {
+            Ok(Ok(None)) => (false, None, None),
+            Ok(Ok(Some(report))) => {
+                // A blocked end names the first storage failure behind a latched artifact store.
+                let blocked = match &report.end {
+                    MaterializationEnd::Blocked(blocked) => {
+                        Some(match owner.kernel.artifact_latch_cause() {
+                            Some(cause) => format!(
+                                "blocked: {blocked:?}; the artifact store latched at {cause}"
+                            ),
+                            None => format!("blocked: {blocked:?}"),
+                        })
+                    }
                     _ => None,
-                },
-            ),
-            Ok(Err(error)) => (false, Some(format!("failed: {error}"))),
-            Err(join) => (false, Some(format!("slice ended abnormally: {join}"))),
+                };
+                (report.advanced(), blocked.clone(), blocked)
+            }
+            Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
+            Err(join) => (false, Some(format!("slice ended abnormally: {join}")), None),
         };
+        owner.lock_progress().claim_sources = blocked;
         // A repeated report is printed once, so a runner held at one commit does not flood the log.
         if detail != claim_report {
             if let Some(detail) = &detail {
