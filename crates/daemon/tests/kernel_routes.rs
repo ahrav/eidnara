@@ -9220,10 +9220,13 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
     let gated = gated_read_request(&daemon.project, "explicit_search", 1);
     for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
-        // This fixture turns the facts sampler off; the memory reviewer's lifecycle reads through the plain lock at
-        // each of its passes, five seconds apart at the least, so one of two reads runs clear of it.
+        // This fixture turns the facts sampler off. One pass of the memory reviewer's lifecycle takes the plain lock
+        // several times and can span reads in a row; its passes stand five seconds apart at the least, so the reads go
+        // on until one runs clear of a pass, for twice that at the most. A route that takes a plain reader moves the
+        // count at every read.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut moved = Vec::new();
-        for _ in 0..2 {
+        while !moved.contains(&0) && std::time::Instant::now() < deadline {
             let before = plain();
             let read = daemon.call(daemon.route, request.clone()).await;
             assert_state(&read, "available", None);
@@ -9245,7 +9248,9 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
         }
         assert!(
             moved.contains(&0),
-            "{name}: readers off the limited reader at each read: {moved:?}"
+            "{name}: readers off the limited reader at each of {} reads, the first {:?}",
+            moved.len(),
+            &moved[..moved.len().min(8)]
         );
     }
     daemon.handler.shutdown().await.unwrap();
