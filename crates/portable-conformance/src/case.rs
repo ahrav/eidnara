@@ -872,8 +872,10 @@ impl Declared {
         }
         // A write between the ends of a direct link may change an entry the shorter end holds: a memory it names, or,
         // where its count does not name all it finds, one its answer may be drawn from: the longer end's named ones
-        // where that end's count names all, else any the component names. A write between two siblings lies between
-        // the later one and the Find both are prefixes of, which is earlier, so sibling links are not walked here.
+        // where that end's count names all, else any the component names. A caution of a memory the shorter end
+        // excludes changes none of its entries, since a caution moves no memory in the ranking; any other write may
+        // move the memory into or out of its window. A write between two siblings lies between the later one and the
+        // Find both are prefixes of, which is earlier, so sibling links are not walked here.
         let full = |facts: &Facts| facts.hi <= facts.must.len();
         let component_named: BTreeSet<&String> = (facts.values())
             .flat_map(|held| held.must.iter().copied())
@@ -892,11 +894,15 @@ impl Declared {
             } else {
                 &component_named
             };
-            let held = |memory: &String| {
-                !short.out.contains(memory)
+            let held = |memory: &String, write: &Write| {
+                let excluded = *write == Write::Caution && short.out.contains(memory);
+                !excluded
                     && (short.must.contains(memory) || (!full(short) && drawn.contains(memory)))
             };
-            if between.clone().any(|(_, memory, _)| held(memory)) {
+            if between
+                .clone()
+                .any(|(_, memory, write)| held(memory, write))
+            {
                 return refuse(ACROSS);
             }
             // An answer of an end whose count does not name all it finds may hold a memory marked in between; a hide

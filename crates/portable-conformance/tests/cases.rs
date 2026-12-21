@@ -2555,13 +2555,13 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
                 ),
                 &find(
-                    2,
+                    3,
                     r#""name": "mid", "expect": {"prefix_of": "all", "includes": ["kept", "other"]}"#,
                 ),
                 &caution_of("third"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
-            None,
+            Some(ACROSS),
         ),
         (
             steps(&[
@@ -2579,6 +2579,37 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
             None,
+        ),
+        // Any other write of an excluded memory may move it into or out of the shorter end's window.
+        (
+            steps(&[
+                OTHER,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                r#", {"retire": {"memory": "other"}}"#,
+                &find(
+                    1,
+                    r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
+                ),
+            ]),
+            Some(ACROSS),
+        ),
+        (
+            steps(&[
+                OTHER,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                r#", {"hide": {"memory": "other"}}"#,
+                &find(
+                    1,
+                    r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
+                ),
+            ]),
+            Some(ACROSS),
         ),
         // A hide between two prefixes of one Find lies between the later and that Find, whose counts name all.
         (
