@@ -1,5 +1,5 @@
 {
-  "description": "Pi AgentMessage rows and the CK the daemon decodes them to (crates/daemon/src/codec/pi.rs decode_pi_rows), without the daemon's block identity stamps and ordinals. The Pi plugin's CK encoder must produce the same values. Each row carries its session entry's type and parentId as the Pi plugin sends them; the CK encoding reads neither.",
+  "description": "Pi AgentMessage rows and the CK the daemon decodes them to (crates/daemon/src/codec/pi.rs decode_pi_rows), without the daemon's block identity stamps and ordinals. The Pi plugin's CK encoder must produce the same values. Each row carries its session entry's type and parentId as the Pi plugin sends them, and one user row the plugin's userTyped: false; the CK encoding reads none of them.",
   "expected": [
     {
       "ck": {
@@ -1158,6 +1158,7 @@
       "id": "a0000009",
       "type": "message",
       "parentId": "a0000008",
+      "userTyped": false,
       "message": {
         "content": [
           {

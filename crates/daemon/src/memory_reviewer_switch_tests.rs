@@ -4356,6 +4356,61 @@ async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
     assert!(held.is_empty(), "no statement holds the body: {held:?}");
 }
 
+/// A Pi user row of session `s2`: entry `id` written at `at_ms` with text `text`, carrying the plugin's `userTyped: false` where `typed` is `false`.
+fn pi_user_row(id: &str, at_ms: u64, text: &str, typed: bool) -> Value {
+    let mut row = json!({
+        "type": "message", "id": id, "parentId": null,
+        "message": { "role": "user", "content": text, "timestamp": at_ms },
+    });
+    if !typed {
+        row["userTyped"] = json!(false);
+    }
+    row
+}
+
+/// A prompt template's body is not the user's message: at a session's end the change reading lists the Pi entry the user typed and not the body Pi stored for a template, whose row carries the plugin's `userTyped: false`. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() {
+    let rig = thursday_stated().await;
+    let body = "Branches are cut on Tuesdays from now on.";
+    let typed = "Please update the changelog as well.";
+    rig.publish_window(
+        SerializerProfile::Pi,
+        "s2",
+        vec![
+            pi_user_row("tpl-1", 1_700_000_000_000, body, false),
+            pi_user_row("typed-1", 1_700_000_001_000, typed, true),
+        ],
+    )
+    .await;
+    rig.settle_capture().await;
+    // The body is the session's oldest message, so a reading that lists it names it `m1`.
+    rig.answers(&[&change("s1", "replaced", "m1", body, "user", "high")]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+    let listed: Vec<&Value> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(listed, [typed], "the typed message alone");
+
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the rule is still delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(body)),
+        "the body's sentence is delivered under no user's line: {block}"
+    );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
+}
+
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_narrows_a_statement_marks_it_contested() {
