@@ -2870,7 +2870,7 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
             "{caution:?}"
         );
     }
-    for (key, revision) in [("k", 7), ("k", 6), ("alias", 7)] {
+    for (key, revision) in [("k", 7), ("k", 6), ("alias", 7), ("alias", 6)] {
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
             head_rows(vec![head("h-1", 7)]),
