@@ -267,7 +267,7 @@ lead L2.
 Existing check: `activation_and_commit_complete_on_setup_socket` (`:600`) and
 `authenticated_setup_transfers_and_commits_descriptors` (`:654`). In-crate.
 `activation_token_with(|_| Err(()))` is driven under `catch_unwind` at
-`connection.rs:969`, which is Part 2a scope.
+`connection.rs:985`, which is Part 2a scope.
 
 ### C10 - credentials are fresh per host incarnation and never survive one
 
@@ -826,7 +826,7 @@ in practice, not by construction.
 **`.unwrap()`: none found** in any production half.
 
 **`catch_unwind`: none found.** Unlike 2b, this sub-part has no panic boundary of
-its own; `connection.rs:969` wraps `activation_token_with` in a test, which is
+its own; `connection.rs:985` wraps `activation_token_with` in a test, which is
 Part 2a scope.
 
 **Discarded results (`let _ =`): 5, and three are on the teardown path.**

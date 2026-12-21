@@ -27,7 +27,7 @@ The field's doc comment, `runtime.rs:101-103`:
 "Last completed" is the claim. At construction there has been no completed
 probe, and the field nevertheless holds a fully-formed `HealthReport`.
 
-The reader, `connection.rs:711-723`, under `ControlAction::HostStatus`:
+The reader, `connection.rs:716-728`, under `ControlAction::HostStatus`:
 
 ```
 let report = shared_task
@@ -118,7 +118,7 @@ reports `Degraded` with an empty component map for as long as connections are
 still served during the shutdown drain.
 
 Lock discipline: `RwLock` with `unwrap_or_else(PoisonError::into_inner)` at both
-`:1123` and `connection.rs:719`, so a poisoned lock does not deny reads. That is
+`:1123` and `connection.rs:724`, so a poisoned lock does not deny reads. That is
 consistent with Part 2a's panic-containment territory and I do not restate it.
 
 ## What a test must construct
@@ -145,7 +145,7 @@ freshness from an empty map. Deciding that is not this pass's business.
 ### Q: does `host_status_response_json` add any freshness information?
 
 - Sources examined: `control.rs:551`, `:606`, and the call at
-  `connection.rs:721-724`.
+  `connection.rs:726-729`.
 - Findings: `:601` emits `"metrics": {"components": components}`, so the response
   carries the component map through. `:551` reads `components` for its own
   purposes. I did not read the whole function; it is `control.rs`, which belongs

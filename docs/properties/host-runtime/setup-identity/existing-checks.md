@@ -280,7 +280,7 @@ rather than unreachable by construction.
 **`.unwrap()`: none found** in any production half.
 
 **`catch_unwind`: none found.** This sub-part has no panic boundary of its own.
-`connection.rs:969` wraps `activation_token_with` under `catch_unwind` in a test,
+`connection.rs:985` wraps `activation_token_with` under `catch_unwind` in a test,
 which is Part 2a scope.
 
 **Constant-time comparisons: five, and they are the sub-part's real guards.**

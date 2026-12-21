@@ -16,7 +16,7 @@ and needs the mapping written down.
 
 ## Evidence trail
 
-The function, `crates/host-runtime/src/connection.rs:859-864`:
+The function, `crates/host-runtime/src/connection.rs:864-869`:
 
 ```rust
 fn transport_ready(setup: &ConnectionSetup) -> bool {
@@ -42,7 +42,7 @@ Textually identical predicates over the same field. Call sites of the function:
 `:430`, `:483`, `:495`, `:552`. Call site of the copy: `:642`. Nothing forces the
 two to agree; no test reads the setup state at all.
 
-The variant set, `connection.rs:812-820`: `BootstrapTcp`, `TcpCommitted`,
+The variant set, `connection.rs:817-825`: `BootstrapTcp`, `TcpCommitted`,
 `CandidateSetup`, `ProviderActive`. The `matches!` shape is the fail-closed
 direction: a fifth variant is refused by both copies until an author explicitly
 adds it. That is the good news, and it is also the trap, because adding it to one
@@ -84,8 +84,8 @@ failing test.
 
 The blast radius of the control half is larger than it looks: the control gate is
 what stands between an un-negotiated generation and `route.open`
-(`connection.rs:780-792`), `host.shutdown` (`:748-755`), and `host.status`
-(`:756-779`).
+(`connection.rs:785-797`), `host.shutdown` (`:753-760`), and `host.status`
+(`:761-784`).
 
 ## Timing windows and dependencies
 
@@ -120,7 +120,7 @@ that `matches!` fails closed, which the language already guarantees.
 ### Q: Is the inline copy at `:642-645` deliberate?
 
 - Sources examined: `connection.rs:626-662` (`handle_control`'s prologue),
-  `:859-864` (`transport_ready`), the four function call sites, and the negotiation
+  `:864-869` (`transport_ready`), the four function call sites, and the negotiation
   interception at `:636-641`.
 - Findings: no comment explains the duplication. There is a plausible mechanical
   reason: `handle_control` runs the negotiation interception first (`:636-641`) and

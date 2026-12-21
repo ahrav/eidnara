@@ -108,7 +108,7 @@ unavailable). Concretely, two tests:
 - Panic: a failpoint on the `serve_generation` stack after the insert at
   `connection.rs:260`. A handler callback that panics during `route.open` is not
   such a failpoint: `handle_control` launches `open_route` in a separate lifecycle
-  task (`connection.rs:670-680`) and the bind callback runs in another, whose panic
+  task (`connection.rs:675-685`) and the bind callback runs in another, whose panic
   `lifecycle_join` converts into `LifecycleFailure`, so the connection task never
   unwinds and reaches its ordinary removal. The panic case therefore needs an
   internal failpoint on the connection task itself; without one, rely on the abort
@@ -137,7 +137,7 @@ The catalog records no open question. The claims worth verifying are that
 ### Q: Is `dispatch.rs:1390` the only removal, and does any unwind path between insert and removal reach it?
 
 - Sources examined: `crates/host-runtime/src/connection.rs:96-125`, `:142-236`,
-  `:263-363`, `:452-464`, `:567-575`, `:927-942`;
+  `:263-363`, `:452-464`, `:567-575`, `:943-958`;
   `crates/host-runtime/src/dispatch.rs:1371-1391`, `:1434-1452`;
   `crates/host-runtime/src/runtime.rs:130-140`, `:146-160`, `:418-436`, `:1010-1021`,
   `:1119-1177`; `crates/host-runtime/src/frame_channel.rs:800-826`, `:838-854`;

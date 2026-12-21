@@ -30,8 +30,8 @@ if let Some(policy) = shared.liveness.clone() {
     shared.spawn_tracked(gen.read_tasks.track_future(liveness_loop(
 ```
 
-So with `None`, `liveness_loop` (`connection.rs:826`) is never spawned, and
-nothing arms `policy.ping_interval` (`:831`, `:870`, `:879`) or evaluates
+So with `None`, `liveness_loop` (`connection.rs:831`) is never spawned, and
+nothing arms `policy.ping_interval` (`:836`, `:875`, `:884`) or evaluates
 `policy.pong_deadline` (`:815`, `:827`) or `policy.invalidate_on_missed`
 (`:830`).
 
@@ -99,7 +99,7 @@ The window is the whole incarnation. There is no point at which a default host
 begins probing.
 
 `invalidate_on_missed` adds a second layer. Even a configured policy does not
-retire a connection unless the flag is `true` (`connection.rs:857`), and
+retire a connection unless the flag is `true` (`connection.rs:862`), and
 `config.rs:236-238` states the flag "stays `false` until the raw Rust history_summarizer
 client can answer Ping (the source module-host work); enabling it before then would
 kill healthy long-running awaits (protocol §9.3)". So there are two independent

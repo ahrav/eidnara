@@ -12,7 +12,7 @@ second half of the trigger, because the prompt warned against assuming it.
 
 ## Evidence trail
 
-The precedence block, `crates/host-runtime/src/connection.rs:974-986`:
+The precedence block, `crates/host-runtime/src/connection.rs:990-1002`:
 
 ```rust
 let reason = if dynamically_unavailable {
@@ -52,7 +52,7 @@ Three inputs make the precedence weaker than it looks:
    `PreflightEligibility::Serveable`. A provider that does not override it is
    always statically eligible, so `unavailable` can only ever be produced by an
    explicit override.
-2. **A panicking preflight becomes silent omission.** `connection.rs:933-939`
+2. **A panicking preflight becomes silent omission.** `connection.rs:949-955`
    wraps the call in `catch_unwind` inside `redact_sync` and maps a panic to
    `StaticallyOmitted`. The comment at `:906` states the intent: fail toward static
    omission, meaning reasonless TCP and no client probe. So a provider whose
@@ -140,7 +140,7 @@ doc describes as a crate-internal seam for the integration-test harness
 
 ### Q: Should a panicking preflight be observably different from permanent absence?
 
-- Sources examined: `connection.rs:933-939` and its KTD6 comment;
+- Sources examined: `connection.rs:949-955` and its KTD6 comment;
   `transport_provider.rs:99-107` (`PreflightEligibility` variants and their
   comments), `:116-120` (the default body), `:237-247` (the analogous panic
   containment for `prepare`, which maps to `ProviderFailure::Unavailable` rather

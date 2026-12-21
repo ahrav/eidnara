@@ -10,7 +10,7 @@ routed-versus-control asymmetry.
 ## Evidence trail
 
 **Path 1: semantic rejection.** `ControlAction::Reject` from `parse_control`
-reaches `connection.rs:639-670`:
+reaches `connection.rs:639-675`:
 
 ```
 ControlAction::Reject { code, message } => {

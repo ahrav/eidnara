@@ -180,7 +180,7 @@ permit.
 
 ### Q: Is a control request bounded by a task permit too?
 
-- Sources examined: `connection.rs:600-754` (`handle_control`) in full.
+- Sources examined: `connection.rs:600-759` (`handle_control`) in full.
 - Findings: only `pending_permits` (or `reserved_pending_permits` for a
   reserved-target `route.open`, `:616-624`). No task permit is acquired on any
   channel-0 path. The control operations spawn tasks - `:644`, `:662`, `:681`,

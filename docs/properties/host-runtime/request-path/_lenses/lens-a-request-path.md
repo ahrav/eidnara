@@ -117,7 +117,7 @@ No, in three separate ways, all of them client-visible.
    *capacity* rejections go through `emit_rejection`, bounded by the
    per-generation `busy_rejects` semaphore of 32 (`connection.rs:42`, `:244`).
    Control *semantic* rejections go through `emit_error_terminal` inside a task
-   that holds a pending permit (`connection.rs:639-670`), bounded by
+   that holds a pending permit (`connection.rs:639-675`), bounded by
    `pending_permits`. Oversize-control rejections use a third path,
    `emit_authoritative_rejection`, bounded by `busy_rejects` but carrying a
    write-completion fence the other two do not have (`connection.rs:430-450`).
@@ -212,7 +212,7 @@ none. The zero-terminal exit is the abort path, reached from
 Control correlations have **no settlement object**. `emit_error_terminal`
 (`dispatch.rs:370-394`) is documented as the emitter "for a correlation that has
 no settlement object". Exactly-one is enforced structurally instead: each
-`handle_control` arm emits exactly one frame (`connection.rs:638-753`).
+`handle_control` arm emits exactly one frame (`connection.rs:638-758`).
 
 `route.open` is the exception and the worst case. `open_route`
 (`dispatch.rs:1103-1239`) has seven exits and **three of them emit nothing** for
@@ -796,7 +796,7 @@ rejections and oversize rejections by the per-generation `busy_rejects` count of
 32, and assert that only the oversize path attaches a `written` hook.
 `always` because the classification holds on every rejection.
 Fault/timing angle: The three paths are `emit_error_terminal` inside a
-pending-permit-holding task (`connection.rs:639-670`), `emit_rejection`
+pending-permit-holding task (`connection.rs:639-675`), `emit_rejection`
 (`connection.rs:625-636` and `dispatch.rs:613-641`), and
 `emit_authoritative_rejection` (`connection.rs:430-450`,
 `dispatch.rs:786-821`). Only the third carries `written_tx`, which the read

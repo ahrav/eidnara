@@ -76,7 +76,7 @@ Two adjacent findings from the same enumeration, both recorded in the lens rathe
 than here because they are not inertness:
 
 - `data_dir` has a consumer (`runtime.rs:660`) but no validation of any kind.
-- `invalidate_on_missed` has a consumer (`connection.rs:857`) but the only value
+- `invalidate_on_missed` has a consumer (`connection.rs:862`) but the only value
   that reaches it in production is `false`, and `config.rs:236-238` says it must
   stay so.
 
