@@ -660,7 +660,7 @@ impl KernelStore {
                 .map_err(|_| KernelError::Io)?;
         }
         self.assert_held_store_file()?;
-        // The engine opens a file it may not write for reading alone, and no statement below would refuse it.
+        // The engine opens a file it may not write for reading alone, where `BEGIN IMMEDIATE` below still succeeds.
         if writer
             .is_readonly(rusqlite::MAIN_DB)
             .map_err(|_| KernelError::Io)?
