@@ -145,7 +145,7 @@ or a refusal after an unrecovered orphan publish.
 [cap-default]: ../../../../../crates/kernel/src/cas/mod.rs#L27
 [retriable]: ../../../../../crates/kernel/src/cas/mod.rs#L305-L313
 [cap-error]: ../../../../../crates/kernel/src/cas/mod.rs#L324-L331
-[lock-writer]: ../../../../../crates/kernel/src/open.rs#L506-L541
+[lock-writer]: ../../../../../crates/kernel/src/open.rs#L506-L523
 [maintenance]: ../../../../../crates/kernel/src/retention.rs#L197-L202
 [delete]: ../../../../../crates/kernel/src/cas/deletion.rs#L239
 [busy]: ../../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
