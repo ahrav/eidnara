@@ -1,8 +1,8 @@
-//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot that stops once no
-//! unread row can change its rows, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps each result to its key, with a further
-//! lookup for ids the first left `unresolved`, and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
-//! budgeted calls.
+//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which stops once the
+//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! each result to its key, with a further lookup for ids the first left `unresolved`, and a read of the results'
+//! heads at the tip that leaves out a record hidden since the scan read it. Read shares the decoded answers, the rule
+//! of the rows the contract serves and the budgeted calls.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +20,7 @@ use crate::route::{CallFailed, Daemon, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
 /// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
-/// most, and stops at the next one, with `scan_bound` unless no unranked row can change the rows it holds.
+/// most, and stops at the next one, with `scan_bound` unless the rows it holds are settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
@@ -249,10 +249,8 @@ struct Memory {
 }
 
 impl Memory {
+    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and holds a term of `terms`.
     fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
-        if !row.ranks() {
-            return None;
-        }
         let revision = u64::try_from(row.object.source_revision).ok()?;
         let decision = row.decision?;
         let Payload {
@@ -360,13 +358,15 @@ impl<'a> Budget<'a> {
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
 /// coverage. The scan stops at the first page that is not truncated, at the first row of the binding's memory past
-/// `scan_bound` such rows, or behind the first page after which the rows it holds are [`settled`]: no row it has not
-/// ranked can then change them, so it reads no further page and the scan bound sets no gap.
+/// `scan_bound` such rows, or behind the first page whose last row leaves the rows it holds [`settled`]: it then
+/// reads no further page. Where the bound stops the scan inside a page, the row that is compared is the first one
+/// the bound leaves unranked, and rows that are settled against it set no `scan_bound` gap.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page that is not read, and a daemon lost at a call whatever time is
 /// left, answer `unavailable`.
-/// `search` checks the budget once the query's terms are read, before matching each row and after `keys` returns. A
+/// `search` checks the budget before it reads the query's terms and once more behind them, before matching each row
+/// and after `keys` returns. A
 /// query with no term reads no row: it answers `complete` while the budget lasts and `unavailable` once it is spent. On
 /// expiry behind a page, `search` returns empty results, with `deadline` unless an earlier cause set the gap. A kept
 /// row whose object id the gateway does not name ([`named`]) is left out ahead of the lookup with `read_interrupted`.
@@ -380,10 +380,14 @@ pub(crate) async fn search<D: Daemon>(
     received: Received,
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
-    let terms = TermMatcher::new(&request.query);
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
     };
+    // A query of many terms takes a table to count them: a Find whose budget is spent builds none.
+    if budget.left().is_zero() {
+        return (Vec::new(), Coverage::Unavailable);
+    }
+    let terms = TermMatcher::new(&request.query);
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -425,28 +429,28 @@ pub(crate) async fn search<D: Daemon>(
             created_commit_seq: row.object.created_commit_seq,
             object_id: row.object.object_id.clone(),
         });
-        let mut bound_met = false;
-        // Every row the scan has not ranked yet, on this page or behind it, is of this commit or an older one.
-        let mut unranked_from = last.as_ref().map(|next| next.created_commit_seq);
+        // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
+        let mut past_bound = None;
         for row in page.rows {
             if budget.left().is_zero() {
                 return (Vec::new(), partial(Gap::Deadline));
             }
             if row.ranks() {
                 if memories_read >= scan_bound {
-                    bound_met = true;
-                    unranked_from = Some(row.object.created_commit_seq);
+                    past_bound = Some(row.object.created_commit_seq);
                     break;
                 }
                 memories_read += 1;
+                kept.extend(Memory::of(row, &terms, received.unix_ms));
             }
-            kept.extend(Memory::of(row, &terms, received.unix_ms));
         }
         kept = best(limit, kept);
+        // Every row the scan has not ranked, on this page or behind it, is of this commit or an older one.
+        let unranked_from = past_bound.or(last.as_ref().map(|next| next.created_commit_seq));
         if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
             break None;
         }
-        if bound_met {
+        if past_bound.is_some() {
             break Some(Gap::ScanBound);
         }
         if !page.truncated {

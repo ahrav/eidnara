@@ -40,7 +40,11 @@ pub struct Case {
     /// of the case does not list each capability it needs; a case that needs none always runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<Needed>,
-    /// The most rows of a binding's memory one Find reads, set through the provider when the case opens.
+    /// The most rows of a binding's memory one Find reads, set through the provider when the case opens. A provider
+    /// that can vouch for its results at the bound may answer `complete` there: the gateway does once it holds
+    /// `limit` rows that each hold every term and the first row past the bound is of an older commit than each, and
+    /// the scripted provider never does. A case that expects `scan_bound` of every provider asks for a limit above
+    /// its bound, or holds fewer rows of every term inside the bound than its limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scan_bound: Option<u32>,
     pub steps: Vec<Step>,

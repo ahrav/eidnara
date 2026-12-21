@@ -1502,9 +1502,10 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
         "no chain lookup past the deadline"
     );
     // If the budget expires during the final row's match check, `find` returns `partial("deadline")` even on the
-    // final page.
+    // final page. The clock is read four times ahead of that check: at the receipt, before the query's terms are
+    // read, before the page is asked for and once its answer is in.
     fixture.script(vec![read(0, page(vec![memory(1, "m-1", "gamma")], false))]);
-    let found = fixture.find(&find_request(&handle, "alpha", 2, 3)).await;
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 4)).await;
     assert_eq!(found, answer(vec![], partial("deadline")));
     assert_eq!(fixture.calls().len(), 1);
 }

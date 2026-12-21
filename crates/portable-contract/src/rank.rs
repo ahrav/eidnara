@@ -1,6 +1,7 @@
 //! The reference ranking function, which the shared fixture holds a provider to; scoring stays each provider's
-//! own. In this tree the crate's own tests call it; the gateway does not, and the conformance crate's
-//! test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
+//! own. In this tree the crate's own tests, the conformance crate's scripted provider and a test of the gateway's
+//! scan call [`rank`]; the gateway counts terms with a [`TermMatcher`] and orders with [`rank_counted`], and the
+//! conformance crate's test stub and the TypeScript plugins rank with their own code. [`rank`] states its place.
 
 use std::cmp::Reverse;
 
@@ -68,7 +69,7 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// results kept from an earlier page and ranked again among them, and a query of 4,096 bytes holds over a thousand
 /// terms. A provider with a deadline bounds the bytes of text it passes to one call and checks its deadline between
 /// calls; a bound on rows, or a check between calls, does not bound a call already running. One that ranks page by
-/// page counts each entry once with [`matched_terms`].
+/// page builds one [`TermMatcher`] for the query and counts each entry once with it.
 #[must_use]
 pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> {
     let terms = query_terms(query);
@@ -96,7 +97,8 @@ pub fn rank(query: &str, limit: usize, entries: &[RankEntry<'_>]) -> Vec<usize> 
         .collect()
 }
 
-/// An entry of [`rank_counted`]: the count [`matched_terms`] gave for its text, its recency and its id.
+/// An entry of [`rank_counted`]: how many of the query's terms its text holds, as [`matched_terms`] counts them,
+/// its recency and its id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Counted<'a> {
     pub matched: usize,
@@ -107,8 +109,9 @@ pub struct Counted<'a> {
 /// How many of `terms`, the [`query_terms`] of a query, the lowered `text` contains: the first key of [`rank`]'s
 /// order, and zero for an entry that is no result.
 ///
-/// A provider that ranks page by page counts each entry once, here, and orders the entries it keeps with
-/// [`rank_counted`], so it reads an entry's text once and can check its deadline between entries.
+/// This is the reference count, and it searches the text once for every term. A provider that ranks page by page
+/// counts each entry once with a [`TermMatcher`], which answers the same count, and orders the entries it keeps
+/// with [`rank_counted`], so it can check its deadline between entries.
 #[must_use]
 pub fn matched_terms(terms: &[String], text: &str) -> usize {
     let text = text.to_lowercase();
@@ -134,12 +137,16 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
 }
 
 /// The fewest terms a [`TermMatcher`] builds its automaton for. With fewer, searching the text for each term
-/// costs less than reading it once through the automaton's table, which takes a load for every byte.
+/// tends to cost less than reading it once through the automaton's table, which takes a load for every byte. The
+/// count is a measured value of one x86-64 host (AMD EPYC 9R14), where the two ways cross at about 24 terms for
+/// rows of 150 bytes and at about 36 for rows of 4,000 bytes, with terms that are words of the rows' own text;
+/// other processors, texts and shares of absent terms were not measured.
 const AUTOMATON_TERMS: usize = 32;
 
 /// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
 /// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII
-/// take. Terms that would need more are searched for one by one.
+/// take. The bound is held against a state for every byte of the terms, which terms that share a start do not
+/// need; terms whose bytes would need more by that count are searched for one by one.
 const MOST_TABLE_ENTRIES: usize = 1 << 22;
 
 /// No term ends at a state.
@@ -156,9 +163,9 @@ const INLINE_WORDS: usize = 22;
 ///
 /// [`TermMatcher::matched`] answers what [`matched_terms`] answers for the query's terms, for every text. From
 /// 32 terms up it counts them in one pass over the text, so the work of one text grows with its bytes and no
-/// longer with the count of terms; with fewer terms, or with terms whose table would pass its bound, it searches
-/// as [`matched_terms`] does. A provider that ranks page by page builds the matcher once for a Find and counts
-/// each entry with it.
+/// longer with the count of terms; with fewer terms, or with terms whose bytes together would pass the bound of
+/// its table, it searches as [`matched_terms`] does. A provider that ranks page by page builds the matcher once
+/// for a Find and counts each entry with it.
 #[derive(Debug, Clone)]
 pub struct TermMatcher {
     terms: Vec<String>,
@@ -226,8 +233,8 @@ struct Automaton {
 }
 
 impl Automaton {
-    /// The automaton of `terms`, which are distinct and not empty, or `None` where its table would pass
-    /// [`MOST_TABLE_ENTRIES`].
+    /// The automaton of `terms`, which are distinct and not empty, or `None` where a table with a state for every
+    /// byte of the terms would pass [`MOST_TABLE_ENTRIES`].
     fn new(terms: &[String]) -> Option<Self> {
         // A term is UTF-8, which never holds 13 of the byte values, so a column fits a byte.
         let mut columns = [0u8; 256];
@@ -343,9 +350,10 @@ impl Automaton {
             // The terms that end at this byte: the state's own, and each shorter one that is its suffix.
             let mut ending = row >> self.shift;
             while ending != 0 {
-                let index = self.term[ending] as usize;
-                // A state that ends no term of its own names no word of the set.
-                if let Some(word) = met.get_mut(index / 64) {
+                // A state that ends no term of its own leads on to the shorter terms alone.
+                if self.term[ending] != NO_TERM {
+                    let index = self.term[ending] as usize;
+                    let word = &mut met[index / 64];
                     let bit = 1u64 << (index % 64);
                     if *word & bit != 0 {
                         // The walk that met this term went on to every shorter one, so the steps of all

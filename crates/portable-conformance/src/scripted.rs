@@ -3,9 +3,10 @@
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records.
-//! It differs from a real build where the contract is silent: its keys have another shape, and its revisions
-//! start above 1 and skip numbers. It serves no write of the contract; `seed` is its test path, and nothing it
-//! holds outlives the process.
+//! It differs from a real build where the contract is silent: its keys have another shape, its revisions
+//! start above 1 and skip numbers, and it answers `scan_bound` whenever a visible row lies past its scan bound,
+//! where the gateway answers `complete` for results it can vouch for at the bound. It serves no write of the
+//! contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
