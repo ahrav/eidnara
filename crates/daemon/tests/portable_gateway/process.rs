@@ -5,7 +5,7 @@
 
 use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 
 use super::Daemon;
 use crate::support::gateway_process::{
-    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, text,
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
+    text,
 };
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -537,6 +538,19 @@ fn a_standard_error_past_the_drivers_bound_fails_finish() {
         "the message holds more than the bound and the 16 KiB tail"
     );
     assert!(message[prefix.len()..].bytes().all(|byte| byte == b'a'));
+}
+
+/// The driver's `Drop` asks for no signal behind a child that has exited or that the process no longer has, since
+/// the process id may name another process by then; it asks for one for a child that still runs and where the
+/// status was not read for another reason.
+#[test]
+fn the_drivers_drop_signals_only_a_child_that_may_still_run() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let unread = |code| Err(std::io::Error::from_raw_os_error(code));
+    assert!(!signals_child(&Ok(Some(ExitStatus::from_raw(0)))));
+    assert!(!signals_child(&unread(libc::ECHILD)));
+    assert!(signals_child(&Ok(None)));
+    assert!(signals_child(&unread(libc::EINTR)));
 }
 
 /// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that

@@ -173,12 +173,24 @@ impl GatewayProcess {
     }
 }
 
+/// Whether `Drop` signals the child, from its read of the child's status. A child that has exited, or that the
+/// process no longer has (`ECHILD`: its status was taken elsewhere), gets no signal: its process id may by now name
+/// another process. A child that still runs, or whose status could not be read for another reason, is killed.
+pub fn signals_child(status: &std::io::Result<Option<ExitStatus>>) -> bool {
+    match status {
+        Ok(exited) => exited.is_none(),
+        Err(error) => error.raw_os_error() != Some(libc::ECHILD),
+    }
+}
+
 impl Drop for GatewayProcess {
     fn drop(&mut self) {
         drop(self.input.take());
-        // Both are harmless on a child already reaped, and they run also where its status could not be read.
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // The status is read first, so that a process id whose child was already reaped is sent no signal.
+        if signals_child(&self.child.try_wait()) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }
 
