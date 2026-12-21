@@ -15038,8 +15038,8 @@ impl HandlerCore {
                         .await
                 }
                 "session.wrapup" => self.handle_session_wrapup_value(channel, &request).await,
-                "kernel.read" => self.handle_kernel_read(channel, request).await,
-                "kernel.chain" => self.handle_kernel_chain(channel, request).await,
+                "kernel.read" => self.handle_kernel_read(entry, request).await,
+                "kernel.chain" => self.handle_kernel_chain(entry, request).await,
                 "kernel.commit" => self.handle_kernel_commit(channel, request).await,
                 "kernel.eligibility.batch" => {
                     self.handle_kernel_eligibility_batch(channel, request).await

@@ -16,7 +16,7 @@ use std::time::Duration;
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
     CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written,
+    Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
@@ -58,12 +58,12 @@ fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     }
 }
 
-/// Seeds `statement` in the unmapped workspace `workspace` through the test binary's resend helper, since a seed
-/// sent right after another's end can find the daemon still ending that connection.
+/// Seeds `statement` in the unmapped workspace `workspace`. A seed sent right after another's end can find the daemon
+/// still ending that connection; the route's open behind `seed` sends its connect again within its window, so one call
+/// stands for the seed.
 async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
     let request = bind_request("s", &[1], workspace, "p-1");
-    daemon
-        .admitted(&daemon.config(), &request, statement)
+    seed(&daemon.config(), &request, statement)
         .await
         .expect("seeded")
 }

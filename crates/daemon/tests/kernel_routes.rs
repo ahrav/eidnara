@@ -8830,7 +8830,10 @@ async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
 /// their loads, 260,094: 262,144 in all, the request's whole row total. Asked
 /// first in its request the head resolves; the same id behind it runs out of
 /// rows and answers `unresolved`, as does a one-object id behind both, which
-/// resolves when it is asked alone.
+/// resolves when it is asked alone. The first id came from a merge of more
+/// than 20 records, outside the promise, and `chain-l-1024`, one below the
+/// head, asked alone answers `unresolved`: one row forward, 2,048 back to
+/// `chain-l-0` and 260,094 there leave one row for the head's backward walk.
 #[tokio::test]
 async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     let daemon = Daemon::start().await;
@@ -8886,6 +8889,10 @@ async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
     assert_eq!(
         daemon.chain(&["decision-object-1"]).await["chains"],
         json!([single])
+    );
+    assert_eq!(
+        daemon.chain(&["chain-l-1024"]).await["chains"],
+        json!([unresolved])
     );
     daemon.handler.shutdown().await.unwrap();
 }
@@ -9162,6 +9169,74 @@ async fn a_chain_request_outside_its_shape_is_refused() {
         assert!(
             matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
             "{outcome:?}"
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// R1: every wait for a pooled reader that a served `kernel.read` makes is bounded by its request's budget. The
+/// kernel counts the readers taken through its plain lock, which nothing bounds. The count stands still across a
+/// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
+/// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read at
+/// one of those waits moves it at every read.
+#[tokio::test]
+async fn a_served_read_takes_no_reader_through_the_plain_lock() {
+    // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.
+    const LARGE: usize = 100 * 1024;
+    const LARGE_ID: &str = "store-decision-object-1000";
+
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let seeded = daemon
+        .commit("seed", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&seeded, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    commit_admitted(
+        &store,
+        "large",
+        vec![sized_decision(1000, Some(&scope_id), LARGE)],
+    );
+    daemon.register_caught_up_consumer("projector");
+
+    let plain = || store.plain_reader_acquisitions_for_test();
+    let before = plain();
+    store.tip().unwrap();
+    assert!(plain() > before, "a plain read moves the count");
+
+    let page = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut by_ids = page.clone();
+    by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
+    let gated = gated_read_request(&daemon.project, "explicit_search", 1);
+    for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
+        // The daemon's facts sampler reads through the plain lock once in thirty seconds, so one of two reads
+        // runs clear of it.
+        let mut moved = Vec::new();
+        for _ in 0..2 {
+            let before = plain();
+            let read = daemon.call(daemon.route, request.clone()).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), ["decision-object-1", LARGE_ID], "{name}");
+            let large = read["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["object"]["object_id"] == LARGE_ID)
+                .unwrap();
+            assert_eq!(
+                large["decision"]["payload"]["summary"]
+                    .as_str()
+                    .map(str::len),
+                Some(LARGE),
+                "{name}"
+            );
+            moved.push(plain() - before);
+        }
+        assert!(
+            moved.contains(&0),
+            "{name}: readers taken through the plain lock at each read: {moved:?}"
         );
     }
     daemon.handler.shutdown().await.unwrap();

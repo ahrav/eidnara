@@ -34,8 +34,8 @@ on them.
   whose doc reads "does not exist, is not live, or is not scoped to the
   bound project" (`:79-81`).
 - The whole envelope rolls back on the error: `commit_prepared_with_writer`
-  returns at `operation(&mut envelope)?` (`envelope.rs:1453`) before
-  `tx.commit()` (`:1580`).
+  returns at `operation(&mut envelope)?` (`envelope.rs:1439`) before
+  `tx.commit()` (`:1566`).
 - Kernel test `a_trigger_whose_evidence_is_gone_cannot_admit`
   (`crates/kernel/tests/kernel_admission.rs:4211`) covers the trigger
   branch in `validate_trigger`, a different predicate with the same
@@ -45,7 +45,7 @@ on them.
 
 A predicate edit that drops `AND invalidated_commit_seq IS NULL` lets an
 insert cite a retired evidence row; `object_state_sql` would then show
-`artifact_digest = NULL` for the decision (`envelope.rs:1908-1910` joins
+`artifact_digest = NULL` for the decision (`envelope.rs:1894-1896` joins
 live evidence only) while the row's `evidence_id` points at a dead row.
 The `COUNT(*)` form in `require_live_evidence` accepts a list that
 repeats a live id, since `json_each` yields one row per element and each

@@ -1666,7 +1666,8 @@ impl super::KernelStore {
     /// # Errors
     ///
     /// An exhausted budget produces `Deadline`; a failed read produces the
-    /// SQLite error classification.
+    /// SQLite error classification. The first statement is tried again at a
+    /// busy SQLite lock under the budget, as a limited snapshot's is.
     pub fn scope_terms_within_budget(
         &self,
         scope_id: &str,
@@ -1676,7 +1677,7 @@ impl super::KernelStore {
         limit.run(|| {
             let mut reader = self.reader_with_limit(&limit)?;
             let tx = reader.transaction(TransactionBehavior::Deferred)?;
-            let terms = load_scope_terms(&tx, scope_id)?;
+            let terms = tx.retry_busy(|| load_scope_terms(&tx, scope_id))?;
             tx.commit()?;
             limit.check()?;
             Ok(terms)
