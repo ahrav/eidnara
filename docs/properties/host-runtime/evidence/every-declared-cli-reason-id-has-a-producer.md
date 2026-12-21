@@ -25,7 +25,7 @@ come from `instance_failure` (`eidnara-host.rs:336-348`), with
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`:344-350`), with `native_payload_invalid` also at `:899`
 and `:902`. `native_payload_missing` is at `:1003` and `:1024`;
-`startup_timeout` at `:714` and `:793`; `incompatible_daemon` at `:764` and
+`startup_timeout` at `:714` and `:793`; `incompatible_daemon` at `:771` and
 `:1309`; `not_running` at `:602`; `authentication_failed` at `:500`, `:1303`,
 `:1404` and in `crates/host-runtime/src/client.rs:383`; `shutdown_timeout` in
 `client.rs:683-722` and `:1389`; `harness_unavailable` in

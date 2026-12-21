@@ -32,7 +32,7 @@ if let Some(policy) = shared.liveness.clone() {
 
 So with `None`, `liveness_loop` (`connection.rs:831`) is never spawned, and
 nothing arms `policy.ping_interval` (`:836`, `:875`, `:884`) or evaluates
-`policy.pong_deadline` (`:815`, `:827`) or `policy.invalidate_on_missed`
+`policy.pong_deadline` (`:847`, `:827`) or `policy.invalidate_on_missed`
 (`:830`).
 
 The value reaches `HostShared` unconditionally at `runtime.rs:886`

@@ -197,7 +197,7 @@ exclusion of the context_researcher is by registration
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
   under an `AcquireLimit` (`crates/kernel/src/open.rs:573-601`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1693-1722`).
+  timeout only when the limit has control (`:1696-1725`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 

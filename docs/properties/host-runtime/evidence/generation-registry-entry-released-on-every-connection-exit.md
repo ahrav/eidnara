@@ -60,7 +60,7 @@ shutdown that will then try to drain it.
    unwind rather than return: any `.expect()` on a poisoned or contended lock
    (`:280` `"connections lock"`, `:302` `"liveness lock"`, `:505` `"pings lock"`),
    the `read_loop` body and everything it calls inline -
-   `handle_control` (`:626`), `handle_negotiate` (`:839`), `grant_candidate`
+   `handle_control` (`:626`), `handle_negotiate` (`:871`), `grant_candidate`
    (`:1001`) - or `close_generation` itself before it reaches `dispatch.rs:1386`.
    Note the distinction: a panic in a *spawned* tracked task (the rejection
    emission at `connection.rs:452-464`, the route-close task at `:567-575`) does
