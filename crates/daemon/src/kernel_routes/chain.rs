@@ -425,9 +425,9 @@ impl HandlerCore {
         let store = scope.store;
         let project = scope.project;
         // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
-        // the request. A walk stops soon after a cancel, however long its chain: its reads are cached prepared
-        // statements, and the reader's progress handler counts steps across a statement's runs, so each read stops
-        // within the handler's interval of its own steps after the cancel.
+        // the request. A walk stops soon after the bridge raises the request's interrupt, however long its chain: its
+        // reads are cached prepared statements, and the reader's progress handler counts steps across a statement's
+        // runs, so each read stops within the handler's interval of its own steps once the interrupt is raised.
         read_unit(entry.runner, move |budget| {
             lookup(&store, &project, &parsed.ids, budget)
         })
