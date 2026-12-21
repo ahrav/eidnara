@@ -647,10 +647,10 @@ impl KernelStore {
         self.cas_is_failed()
     }
 
-    /// The storage failure that latched the artifact store, where the store's own mapping latched it: the place that
-    /// mapped it and the system's words for it. `None` while the store is not latched, and for a latch that no mapped
-    /// failure set, such as a usage count that disagrees with a walk, or a failure the garbage collector or the
-    /// cleanup of a failed reference latches on; a mapped failure behind such a latch names nothing.
+    /// The storage failure that latched the artifact store, where the store's own mapping latched it: the line of this
+    /// crate that mapped it (one line for the steps of a batch ingest, which share a mapping closure) and the system's
+    /// words for it. `None` while the store is not latched, and for a latch that no mapped failure set (the latch
+    /// sites outside `map_cas_storage_error`); a mapped failure behind such a latch names nothing.
     pub fn artifact_latch_cause(&self) -> Option<&str> {
         self.cas_latch.get().and_then(Option::as_deref)
     }
