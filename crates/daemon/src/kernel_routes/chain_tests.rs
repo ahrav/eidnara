@@ -132,11 +132,13 @@ impl Fixture {
         recalling: bool,
     ) -> Vec<ChainEntry> {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
-        let mut filter = ScopeFilter::new(&ProjectBinding::new(project));
+        let binding = ProjectBinding::new(project);
+        let mut filter = ScopeFilter::new(&binding);
         let deadline = Instant::now() + Duration::from_secs(5);
         self.store
             .preview(deadline, |preview| {
-                let recall = recalling.then(|| Recall::of(&self.memo, self.store.incarnation()));
+                let incarnation = self.store.incarnation();
+                let recall = recalling.then(|| Recall::of(&self.memo, incarnation, &binding));
                 chain_entries(preview, &mut filter, &ids, bounds, recall.as_ref())
             })
             .unwrap()
@@ -1106,6 +1108,12 @@ fn a_walk_that_takes_a_jump_is_charged_and_stopped_as_the_plain_walk_is() {
 /// walk answers `absent` with the memo as without it, and the held walk is
 /// taken by project `b` alone. A memo that carried the walk across would
 /// answer project `a` with `s` as the first id.
+///
+/// Nor does a project take another's walk where it may see every record of
+/// it: `t0` and its correction `t1` lie in the scope of both, each project
+/// walks `t1` once and holds its own walk, and each later lookup takes its own
+/// project's. A memo keyed by the record alone would hold one walk of `t1`
+/// and let project `a`'s first lookup take project `b`'s.
 #[test]
 fn a_held_walk_is_no_jump_for_a_project_that_may_not_see_what_it_rests_on() {
     let fixture = Fixture::new();
@@ -1141,6 +1149,20 @@ fn a_held_walk_is_no_jump_for_a_project_that_may_not_see_what_it_rests_on() {
     assert_eq!(fixture.held_and_taken(), (1, 0));
     assert_eq!(fixture.entries(b, &["s1"], bounds(), true), seen);
     assert_eq!(fixture.held_and_taken(), (1, 1));
+
+    fixture.insert("t0", 5, &both);
+    fixture.correct("t0", "t1", 6, &both);
+    let shared = [resolved("t0", "t1", "t0", 6)];
+    assert_eq!(fixture.entries(b, &["t1"], bounds(), true), shared);
+    assert_eq!(fixture.held_and_taken(), (2, 1));
+    assert_eq!(fixture.entries(a, &["t1"], bounds(), true), shared);
+    assert_eq!(
+        fixture.held_and_taken(),
+        (3, 1),
+        "project a walks t1 itself and holds its own walk"
+    );
+    assert_eq!(fixture.entries(a, &["t1"], bounds(), true), shared);
+    assert_eq!(fixture.held_and_taken(), (3, 2));
 }
 
 /// A start of the daemon begins with an empty memo. The store is copied at

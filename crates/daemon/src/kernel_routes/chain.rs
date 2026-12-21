@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::commit::scoped_object_state;
-use super::project::ScopeFilter;
+use super::project::{ProjectBinding, ScopeFilter};
 use super::{KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -144,8 +144,9 @@ struct Jump {
     scopes: Arc<[String]>,
 }
 
-/// The walks' memo: for one incarnation of the store, where the forward and
-/// the backward walk from an object led.
+/// The walks' memo: for one incarnation of the store and each project, where
+/// the forward and the backward walk of that project's requests from an object
+/// led.
 ///
 /// A jump holds what neither the registry nor the kernel's writers take back.
 /// The registry's triggers refuse a deleted row and a changed link or commit
@@ -173,11 +174,12 @@ struct Jump {
 #[derive(Debug, Default)]
 pub(crate) struct ChainMemo {
     incarnation: Option<CommitReadIncarnation>,
-    /// The forward and the backward jumps by start id, at the index of their
-    /// [`Direction`].
-    jumps: [HashMap<String, Jump>; 2],
-    /// The start of each jump held, in the order first remembered.
-    order: VecDeque<(Direction, String)>,
+    /// By project digest, the forward and the backward jumps of that project's
+    /// walks by start id, at the index of their [`Direction`].
+    projects: HashMap<Arc<str>, [HashMap<String, Jump>; 2]>,
+    /// The project and the start of each jump held, in the order first
+    /// remembered.
+    order: VecDeque<(Arc<str>, Direction, String)>,
     /// How many jumps walks have taken, so a test can tell a walk that took
     /// one from a walk that read each hop.
     #[cfg(test)]
@@ -189,21 +191,26 @@ impl ChainMemo {
         *self = Self::default();
     }
 
-    /// Holds `jump` as the walk from `object_id`; a later walk from the same
-    /// start replaces it and keeps its place in the order.
-    fn remember(&mut self, direction: Direction, object_id: &str, jump: Jump) {
-        if self.jumps[direction as usize]
-            .insert(object_id.to_owned(), jump)
-            .is_some()
-        {
+    /// Holds `jump` as `project`'s walk from `object_id`; a later walk of the
+    /// project from the same start replaces it and keeps its place in the
+    /// order.
+    fn remember(&mut self, project: &Arc<str>, direction: Direction, object_id: &str, jump: Jump) {
+        let jumps = &mut self.projects.entry(Arc::clone(project)).or_default()[direction as usize];
+        if jumps.insert(object_id.to_owned(), jump).is_some() {
             return;
         }
-        self.order.push_back((direction, object_id.to_owned()));
+        self.order
+            .push_back((Arc::clone(project), direction, object_id.to_owned()));
         while self.order.len() > MEMO_JUMPS {
-            let Some((direction, object_id)) = self.order.pop_front() else {
+            let Some((project, direction, object_id)) = self.order.pop_front() else {
                 break;
             };
-            self.jumps[direction as usize].remove(&object_id);
+            if let Some(jumps) = self.projects.get_mut(&project) {
+                jumps[direction as usize].remove(&object_id);
+                if jumps.iter().all(HashMap::is_empty) {
+                    self.projects.remove(&project);
+                }
+            }
         }
     }
 
@@ -214,22 +221,32 @@ impl ChainMemo {
     }
 }
 
-/// One request's use of the store's memo.
+/// One request's use of the store's memo: the jumps of the bound project's
+/// own walks, so no project's lookups shorten another's.
 pub(crate) struct Recall<'a> {
     memo: &'a Mutex<ChainMemo>,
+    project: Arc<str>,
 }
 
 impl<'a> Recall<'a> {
-    /// The memo for a request that reads `incarnation`, emptied first where
-    /// it holds another incarnation's jumps. The caller holds its reader from
-    /// before this call to its last read, so no restore comes between the two.
-    pub(crate) fn of(memo: &'a Mutex<ChainMemo>, incarnation: CommitReadIncarnation) -> Self {
+    /// The memo for a request of `project` that reads `incarnation`, emptied
+    /// first where it holds another incarnation's jumps. The caller holds its
+    /// reader from before this call to its last read, so no restore comes
+    /// between the two.
+    pub(crate) fn of(
+        memo: &'a Mutex<ChainMemo>,
+        incarnation: CommitReadIncarnation,
+        project: &ProjectBinding,
+    ) -> Self {
         let mut held = Self::lock(memo);
         if held.incarnation != Some(incarnation) {
             held.clear();
             held.incarnation = Some(incarnation);
         }
-        Self { memo }
+        Self {
+            memo,
+            project: Arc::from(project.digest()),
+        }
     }
 
     /// A panic under the guard leaves whole jumps behind, since each change is
@@ -238,11 +255,11 @@ impl<'a> Recall<'a> {
         memo.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The jump held from `object_id` for a walk `hops` hops from its start,
-    /// where the request's filter accepts each scope id it rests on and its
-    /// hops and rows fit `bounds`. The filter's verdicts are the request's
-    /// own, so a jump one project's walk left is no jump for a request of a
-    /// project that may not see an object it rests on.
+    /// The jump the project's walks hold from `object_id` for a walk `hops`
+    /// hops from its start, where the request's filter accepts each scope id
+    /// it rests on and its hops and rows fit `bounds`. The verdicts were the
+    /// project's own when the jump was left and are read again here, since a
+    /// scope's terms are the store's to change.
     ///
     /// A jump whose rows alone pass what the request has left stops the walk
     /// as spent, and one whose hops alone pass the hop bound stops it at that
@@ -259,8 +276,10 @@ impl<'a> Recall<'a> {
         hops: usize,
         bounds: &Bounds,
     ) -> Result<Option<Jump>, Stop> {
-        let held = Self::lock(self.memo).jumps[direction as usize]
-            .get(object_id)
+        let held = Self::lock(self.memo)
+            .projects
+            .get(&*self.project)
+            .and_then(|jumps| jumps[direction as usize].get(object_id))
             .cloned();
         let Some(jump) = held else {
             return Ok(None);
@@ -299,7 +318,7 @@ impl<'a> Recall<'a> {
                 .iter()
                 .all(|scope| scope.len() <= MEMO_SCOPE_BYTES);
         if held {
-            Self::lock(self.memo).remember(direction, object_id, jump);
+            Self::lock(self.memo).remember(&self.project, direction, object_id, jump);
         }
     }
 }
@@ -744,7 +763,7 @@ impl HandlerCore {
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
             store.preview(Instant::now() + READER_WAIT, |preview| {
-                let recall = Recall::of(coordinator.chain_memo(), store.incarnation());
+                let recall = Recall::of(coordinator.chain_memo(), store.incarnation(), &project);
                 chain_entries(preview, &mut filter, &parsed.ids, bounds, Some(&recall))
             })
         })
