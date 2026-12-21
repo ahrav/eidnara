@@ -19,7 +19,7 @@ reports equals the disk.
   otherwise [`regular_file_bytes`][walk]; [`check_budget`][check-budget] reads
   the same count under the writer lock. Only one usage source exists.
 - `KernelStore::open` runs [`recover_interrupted_work`][recover] at
-  [open.rs:460][open-recover], which calls [`run_artifact_recovery`][recovery].
+  [open.rs:467][open-recover], which calls [`run_artifact_recovery`][recovery].
 - Publish: the reservation row commits at [`cas/ingest.rs:430`][ingest-reservation],
   the rename lands at [`:479`][ingest-publish], and the reference commits
   at [`:583`][ingest-commit]. Between the rename and the reference commit
@@ -345,8 +345,8 @@ sources because only one exists.
 [object-usage]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
 [purge-unlink]: ../../../../../crates/kernel/src/cas/deletion.rs#L535-L558
 [latch]: ../../../../../crates/kernel/src/cas/mod.rs#L631
-[open-recover]: ../../../../../crates/kernel/src/open.rs#L460
-[recover]: ../../../../../crates/kernel/src/open.rs#L478-L488
+[open-recover]: ../../../../../crates/kernel/src/open.rs#L467
+[recover]: ../../../../../crates/kernel/src/open.rs#L485-L495
 [facts]: ../../../../../crates/kernel/src/facts.rs#L144
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
 [sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L226
@@ -361,13 +361,13 @@ sources because only one exists.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L455
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L482-L487
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L462
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L489-L494
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L222-L223
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [walk-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1517-L1701
 [walk-concurrent]: ../../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608
-[open-census]: ../../../../../crates/kernel/src/open.rs#L332
+[open-census]: ../../../../../crates/kernel/src/open.rs#L335
 [usage-seed]: ../../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [t-oracle-head]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L350-L382
