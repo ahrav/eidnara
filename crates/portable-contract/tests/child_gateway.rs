@@ -136,3 +136,56 @@ fn dropping_the_client_stops_the_child() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(ends(&pid), "the drop stopped the child");
 }
+
+/// A child that leaves at the end of its input reports its own exit status through the close, which a close that
+/// killed it at once, or one that left its input open, would not report.
+#[test]
+fn closing_the_client_ends_the_child_s_input_and_reports_its_exit() {
+    let script = r##"IFS= read -r line
+id=$(printf '%s' "$line" | sed -n 's/.*"request_id":"\([^"]*\)".*/\1/p')
+printf '{"request_id":"%s","outcome":"missing"}\n' "$id"
+while IFS= read -r line; do :; done
+exit 7
+"##;
+    let mut client = Client::spawn(Command::new("sh").args(["-c", script])).unwrap();
+    assert_eq!(
+        outcome(client.read(read_request(5000))),
+        ReadOutcome::Missing
+    );
+    let status = client.close(Duration::from_secs(10));
+    assert_eq!(status.and_then(|status| status.code()), Some(7));
+}
+
+/// A child that outlives its input is killed and reaped at the wait's end, where a close with no bound would hold
+/// its caller, and the close reports no status.
+#[test]
+fn closing_the_client_kills_a_child_that_outlives_its_input_at_the_wait_s_end() {
+    let (client, pid) = gateway("exec sleep 30");
+    assert!(runs(&pid));
+    let started = Instant::now();
+    assert_eq!(client.close(Duration::from_millis(100)), None);
+    let took = started.elapsed();
+    assert!(
+        took >= Duration::from_millis(100) && took < Duration::from_secs(2),
+        "{took:?}"
+    );
+    assert!(ends(&pid), "the close stopped the child");
+}
+
+/// A client over two pipes closes its writer, so the far end reads the end of its input, and reports no status.
+#[test]
+fn closing_a_client_over_two_pipes_closes_its_writer() {
+    let (requests, written) = pipe().unwrap();
+    let (answers, _answered) = pipe().unwrap();
+    let client = Client::new(BufReader::new(answers), written).unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut rest = Vec::new();
+        let _ = sender.send(std::io::Read::read_to_end(&mut { requests }, &mut rest).map(|_| rest));
+    });
+    assert_eq!(client.close(Duration::from_secs(10)), None);
+    let read = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the far end reads the end of its input");
+    assert_eq!(read.unwrap(), Vec::<u8>::new(), "no line is written");
+}
