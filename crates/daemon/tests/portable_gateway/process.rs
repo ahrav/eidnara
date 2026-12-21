@@ -755,7 +755,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
     // start, and the seeding mode's status for it is 1. Each mode prints that reason as its one line, also the
     // serving mode with no data root: the notice of a missing data directory is a line of the log, which did not
-    // start. The runtime library's panic text stands beside it.
+    // start. The runtime library's panic text stands beside it. The shell unsets `HOME`, so a shell that exports one
+    // into the cleared environment gives the row with no data root none.
     for (args, data_root, status) in [
         (&[][..], Some(root.path()), 3),
         (&[], None, 3),
@@ -766,7 +767,11 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
         ),
     ] {
         let output = Command::new("/bin/sh")
-            .args(["-c", "ulimit -n 6; exec \"$0\" gateway \"$@\"", BIN])
+            .args([
+                "-c",
+                "unset HOME; ulimit -n 6; exec \"$0\" gateway \"$@\"",
+                BIN,
+            ])
             .args(args)
             .env_clear()
             .envs(data_root.map(|root| ("XDG_DATA_HOME", root)))
