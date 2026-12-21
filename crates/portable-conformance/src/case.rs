@@ -774,7 +774,7 @@ impl Declared {
                 .map(|(memory, word)| (memory, *word))
                 .collect();
         }
-        let mut edges: Vec<_> = members()
+        let edges: Vec<_> = members()
             .filter_map(|(class, m)| {
                 let longer = finds.class[m.call.expect.prefix_of.as_ref()?];
                 Some((class, longer, m.call.limit as usize))
@@ -785,13 +785,12 @@ impl Declared {
         sorted.sort_by_key(|&(_, of, limit)| (of, limit));
         let next =
             |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
-        let siblings = sorted.windows(2).filter(|pair| next(pair));
-        // A write between two siblings lies between the later one and the Find both are prefixes of, which is earlier.
-        let direct = edges.len();
-        edges.extend(siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2)));
+        let siblings: Vec<_> = (sorted.windows(2).filter(|pair| next(pair)))
+            .map(|pair| (pair[0].0, pair[1].0, pair[0].2))
+            .collect();
         let mut moved = true;
         while std::mem::take(&mut moved) {
-            for &(prefix, of, limit) in &edges {
+            for &(prefix, of, limit) in edges.iter().chain(&siblings) {
                 let (mut short, mut long) = (facts[&prefix].clone(), facts[&of].clone());
                 short.lo = short.lo.max(long.lo.min(limit));
                 short.hi = short.hi.min(long.hi).min(limit);
@@ -871,11 +870,15 @@ impl Declared {
                 });
             }
         }
-        // A write between the ends of an edge of a memory the longer end holds may change an entry both hold.
+        // A write between the ends of a direct link may change an entry the shorter end holds: a memory it names, or,
+        // where its count does not name all it finds, one its answer may be drawn from: the longer end's named ones
+        // where that end's count names all, else any the component names. A write between two siblings lies between
+        // the later one and the Find both are prefixes of, which is earlier, so sibling links are not walked here.
+        let full = |facts: &Facts| facts.hi <= facts.must.len();
         let component_named: BTreeSet<&String> = (facts.values())
             .flat_map(|held| held.must.iter().copied())
             .collect();
-        for &(prefix, of, _) in &edges[..direct] {
+        for &(prefix, of, _) in &edges {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
                 at.clone().into_iter().flatten().min(),
@@ -884,12 +887,14 @@ impl Declared {
             let span = first.unwrap_or(0)..last.unwrap_or(0);
             let mut between = (self.writes.iter()).filter(|(at, ..)| span.contains(at));
             let (short, long) = (&facts[&prefix], &facts[&of]);
-            // Whether an end's count, after propagation along the links, names every memory it finds.
-            let full = |facts: &Facts| facts.hi <= facts.must.len();
-            // A memory the shorter end holds, or, where the shorter does not name all it finds, one a class along its
-            // links names, from which its answer may be drawn.
+            let drawn = if full(long) {
+                &long.must
+            } else {
+                &component_named
+            };
             let held = |memory: &String| {
-                short.must.contains(memory) || (component_named.contains(memory) && !full(short))
+                !short.out.contains(memory)
+                    && (short.must.contains(memory) || (!full(short) && drawn.contains(memory)))
             };
             if between.clone().any(|(_, memory, _)| held(memory)) {
                 return refuse(ACROSS);
@@ -1136,11 +1141,11 @@ impl Case {
                 let reply = find.reply();
                 // A class answers a refusal where the form of any of its calls forces one. An unnamed memory it finds
                 // may be the one a caution or a hide changed, unless its count names every memory it finds.
-                let refused = held.refused.is_some()
+                let answers_refusal = held.refused.is_some()
                     || reply == Some(true)
                     || (class.calls.iter()).any(|member| member.call.reply() == Some(true));
                 let most = held.count.unwrap_or(usize::MAX).min(class.limit as usize);
-                let names_all = most <= found.len() || refused;
+                let names_all = most <= found.len() || answers_refusal;
                 // Where the class needs a found answer, every call of it is answered, to one list of sources.
                 let needs_found = held.expects_results()
                     || (class.calls.iter()).any(|member| member.call.expect.prefix_of.is_some());
@@ -1166,7 +1171,7 @@ impl Case {
                         return Err(UNNAMED.into());
                     }
                     if declared.bounded
-                        && !refused
+                        && !answers_refusal
                         && after.any(|(.., write)| *write == Write::Hide)
                     {
                         return Err(BOUNDED.into());

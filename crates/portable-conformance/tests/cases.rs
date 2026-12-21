@@ -2516,6 +2516,70 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ]),
             Some(ACROSS),
         ),
+        // A shorter end drawn from a longer one whose count names all holds no other memory; an excluded one, none.
+        (
+            steps(&[
+                OTHER,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                &caution_of("other"),
+                &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    10,
+                    r#""name": "all", "expect": {"includes": ["kept", "other", "third"]}"#,
+                ),
+                &find(
+                    2,
+                    r#""name": "mid", "expect": {"prefix_of": "all", "count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                &caution_of("third"),
+                &find(1, r#""expect": {"prefix_of": "mid"}"#),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
+                ),
+                &find(
+                    2,
+                    r#""name": "mid", "expect": {"prefix_of": "all", "includes": ["kept", "other"]}"#,
+                ),
+                &caution_of("third"),
+                &find(1, r#""expect": {"prefix_of": "mid"}"#),
+            ]),
+            None,
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
+                ),
+                &find(
+                    2,
+                    r#""name": "mid", "expect": {"prefix_of": "all", "excludes": ["other"]}"#,
+                ),
+                &caution_of("other"),
+                &find(1, r#""expect": {"prefix_of": "mid"}"#),
+            ]),
+            None,
+        ),
         // A hide between two prefixes of one Find lies between the later and that Find, whose counts name all.
         (
             steps(&[
