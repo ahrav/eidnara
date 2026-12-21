@@ -147,7 +147,7 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 pub use route::HARNESS;
 pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
-pub use serve::{Served, serve};
+pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
 
 use find::Clock;
 use identity::Identity;

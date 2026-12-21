@@ -19,7 +19,8 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable, serve,
+    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
+    serve, serve_arrivals,
 };
 use serde_json::{Value, json};
 
@@ -2136,6 +2137,117 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
         ]
     );
     assert_eq!(fixture.calls().len(), 4);
+}
+
+/// A line's budget starts where the gateway takes the line up, unless the line waited longer than the client's
+/// grace of 250 ms: then it starts that grace behind the line's arrival, the latest instant from which a client
+/// that keeps the client rules still takes an answer at the deadline's end. Five lines, the first four arrived at
+/// one instant, and the first holds the gateway for its whole second. The second, a Find of 500 ms, and the third,
+/// a Read of 700 ms, waited longer than their deadline and the grace: each answers `unavailable` with no call.
+/// The fourth, a Find of one second, has the 250 ms left that its budget holds from the grace behind its arrival,
+/// and judges expiry at that instant's wall time: of two rejected approaches, the one that expires 250 ms behind
+/// the arrival is left out and the one that expires a millisecond later is found. The fifth arrived 100 ms before
+/// it is taken up, inside the grace, and has its whole second. The log measures each line from its arrival.
+///
+/// A gateway that started every budget where it took the line up would send calls for the second and third lines,
+/// which the script does not hold; one that started it at the arrival would leave the fourth no time and read no
+/// page for it; one that judged expiry at the arrival would find both approaches, and at the take-up neither.
+#[tokio::test]
+async fn a_line_that_waited_past_the_grace_has_the_budget_its_client_still_waits_for() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let arrived = fixture.double.clock.now();
+    let find = |request_id: &str, deadline_ms| {
+        let mut request = find_request(&handle, "alpha", 2, deadline_ms);
+        request.request_id = request_id.to_owned();
+        serde_json::to_vec(&Request::Find(request)).unwrap()
+    };
+    let mut read_line = read_request(&handle, "m-1", 1, 700);
+    read_line.request_id = "r-3".to_owned();
+    let read_line = serde_json::to_vec(&Request::Read(read_line)).unwrap();
+    let at = |line: Vec<u8>, waited_ms: u64| {
+        Ok(Arrival {
+            line: Some(line),
+            arrived: Received {
+                at: arrived + Duration::from_millis(waited_ms),
+                unix_ms: NOW_MS + waited_ms,
+            },
+        })
+    };
+    let arrivals = vec![
+        at(find("f-1", 1000), 0),
+        at(find("f-2", 500), 0),
+        at(read_line, 0),
+        at(find("f-4", 1000), 0),
+        at(find("f-5", 1000), 900),
+    ];
+    fixture.script(vec![
+        read(5000, None),
+        read(
+            0,
+            page(
+                vec![
+                    rejected(9, "x-9", "alpha", NOW_MS + 250),
+                    rejected(8, "x-8", "alpha", NOW_MS + 251),
+                ],
+                false,
+            ),
+        ),
+        lookup(0, &["x-8"]),
+        heads(0, &["x-8"]),
+        read(0, page(vec![], false)),
+    ]);
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+
+    let lines = |bytes: Vec<u8>| -> Vec<Value> {
+        String::from_utf8(bytes)
+            .unwrap()
+            .split_terminator('\n')
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    };
+    let found = |request_id: &str, results: Vec<Value>, report: Value| json!({"request_id": request_id, "results": results, "sources": [report]});
+    assert_eq!(
+        lines(output),
+        [
+            found("f-1", vec![], outcome("unavailable")),
+            found("f-2", vec![], outcome("unavailable")),
+            json!({"request_id": "r-3", "outcome": "unavailable"}),
+            found("f-4", vec![result("x-8")], complete()),
+            found("f-5", vec![], complete()),
+        ]
+    );
+    let (second, quarter) = (limit_ms(1000), limit_ms(250));
+    assert_eq!(
+        fixture.calls(),
+        [
+            Call::Read(None, second),
+            Call::Read(None, quarter),
+            Call::Chain(head_ids(&["x-8"]), quarter),
+            Call::Heads(head_ids(&["x-8"]), None, quarter),
+            Call::Read(None, second),
+        ]
+    );
+    let durations: Vec<Value> = lines(log)
+        .iter()
+        .map(|note| note["duration_us"].clone())
+        .collect();
+    let (waited, inside) = (json!(1_000_000), json!(100_000));
+    assert_eq!(
+        durations,
+        [
+            waited.clone(),
+            waited.clone(),
+            waited.clone(),
+            waited,
+            inside,
+            Value::Null
+        ]
+    );
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's
