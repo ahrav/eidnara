@@ -1239,6 +1239,10 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
         let waited = started.elapsed();
         assert_eq!(stopped, Err(KernelError::Deadline), "{name}");
         assert!(
+            store.readers_are_free_for_test(),
+            "{name}: a stopped read gives its reader back"
+        );
+        assert!(
             waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
             "{name}: stopped after {waited:?}"
         );
@@ -1258,6 +1262,7 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
 
     // Both pooled readers serve again, and the index was recovered.
     lock.release();
+    assert!(store.readers_are_free_for_test(), "both readers are free");
     for (name, read, alone) in &reads {
         for reader in 0..2 {
             assert_eq!(

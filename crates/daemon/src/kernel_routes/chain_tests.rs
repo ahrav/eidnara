@@ -629,20 +629,31 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
         runner: &'a crate::transform_unit::DetachedRunner,
         store: &Arc<KernelStore>,
         project: &ProjectBinding,
+        entered: Option<tokio::sync::oneshot::Sender<()>>,
     ) -> impl Future<Output = PreparedOutcome> + 'a {
         let (store, project) = (Arc::clone(store), project.clone());
         super::read_unit(runner, move |budget| {
+            if let Some(entered) = entered {
+                let _ = entered.send(());
+            }
             lookup(&store, &project, &["l0".to_string()], budget)
         })
     }
 
     let started = Instant::now();
-    let whole = body(run(&Default::default(), &fixture.store, &project).await);
+    let whole = body(run(&Default::default(), &fixture.store, &project, None).await);
     let walk = started.elapsed();
     assert_eq!(whole["chains"][0]["head_id"], json!(head), "{whole}");
 
+    // The quarter is counted from the unit's start, so the cancel lands on a running walk and not on the unit's
+    // check before its work.
     let runner = crate::transform_unit::DetachedRunner::default();
-    let mut pending = std::pin::pin!(run(&runner, &fixture.store, &project));
+    let (entered, walking) = tokio::sync::oneshot::channel();
+    let mut pending = std::pin::pin!(run(&runner, &fixture.store, &project, Some(entered)));
+    tokio::select! {
+        _ = &mut pending => panic!("the lookup answered before its walk began"),
+        walking = walking => walking.unwrap(),
+    }
     tokio::select! {
         _ = &mut pending => panic!("the lookup answered a quarter into its walk"),
         () = tokio::time::sleep(walk / 4) => {}
@@ -651,6 +662,10 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
     let cancelled = Instant::now();
     let stopped = body(pending.await);
     let ran_on = cancelled.elapsed();
+    assert!(
+        fixture.store.readers_are_free_for_test(),
+        "the cancelled lookup gave its reader back"
+    );
     assert_eq!(
         stopped["state"],
         json!({"kind": "unavailable", "reason": "store_busy"})

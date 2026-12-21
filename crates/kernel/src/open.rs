@@ -1901,6 +1901,14 @@ impl KernelStore {
     pub fn db_path_for_test(&self) -> &Path {
         &self.db_path
     }
+
+    /// Whether every pooled reader is free at once and outside a transaction, asked without waiting: a read that
+    /// kept a reader, or left one in its transaction, fails it though the other reader serves every later read.
+    pub fn readers_are_free_for_test(&self) -> bool {
+        self.readers
+            .iter()
+            .all(|reader| reader.try_lock().is_ok_and(|reader| reader.is_autocommit()))
+    }
 }
 
 #[cfg(test)]
