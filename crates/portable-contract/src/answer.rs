@@ -438,7 +438,8 @@ pub enum Label {
     Disputed,
 }
 
-/// Read's answer. A line's own bytes decode to it through [`decode_answer`] alone.
+/// Read's answer. A line's own bytes decode to it through [`decode_answer`] alone. The derived `Debug` prints the
+/// memory's text where the outcome is `content`, so a caller keeps it out of its log.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]

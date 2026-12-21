@@ -5,7 +5,8 @@
 use std::cmp::Reverse;
 
 /// One entry to rank: the text a query is matched against, the provider's recency ordinal (higher is newer) and
-/// the entry's id. The plugins match a memory's summary and rationale joined by a line feed.
+/// the entry's id. The plugins match a memory's summary and rationale joined by a line feed. The derived `Debug`
+/// prints the text, so a caller keeps it out of its log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RankEntry<'a> {
     pub text: &'a str,

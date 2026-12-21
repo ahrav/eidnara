@@ -49,8 +49,8 @@ pub enum BindReply {
     /// gateway, which holds it, as ended. The build does not keep the contract's rule for `version`, so the same
     /// Bind to a new gateway of the same build meets the same reply, and how often to try again is the caller's.
     UnofferedVersion,
-    /// The gateway gave no answer within the caller's wait, or the caller cancelled. The client treats the
-    /// gateway as ended, so the caller starts a new gateway and binds again.
+    /// The gateway gave no answer within the caller's wait, the caller cancelled, or the gateway ended while the
+    /// Bind was pending. The client treats the gateway as ended, so the caller starts a new gateway and binds again.
     NoAnswer,
     /// The gateway had ended before the client took the Bind up. A Bind pending when the gateway ends answers
     /// [`BindReply::NoAnswer`].
@@ -287,8 +287,8 @@ impl Client {
     }
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
-    /// gateway as ended, by the end of its output, a failed write, a Bind with no answer or a binding of a version
-    /// its Bind did not offer, and `false` at every other call.
+    /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
+    /// with no answer or a binding of a version its Bind did not offer, and `false` at every other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
