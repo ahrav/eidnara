@@ -28,8 +28,9 @@ use portable_conformance::{
     Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WorkspaceStatement,
 };
 use portable_contract::{
-    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, MAX_LINEAGE_BYTES,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome, ReadRequest,
+    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, KEY_BYTES,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
+    ReadBody, ReadOutcome, ReadRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -44,7 +45,8 @@ pub struct Masked {
     pub holds: fn(&Step) -> bool,
 }
 
-/// The writers the product's store takes, which the release's case files name.
+/// The writers the product's store takes, which the release's case files name; the generator draws the second in
+/// three puts of ten.
 const STORED_WRITERS: [&str; 2] = ["assistant", "user"];
 
 /// The mask: the four kinds of step the lane leaves out, each with its owner.
@@ -126,7 +128,7 @@ const WORDS: [&str; 8] = [
 ];
 
 /// An instant long past and the contract's last instant, as an `Expires at` line counts them.
-const EXPIRIES: [&str; 2] = ["1000000000000", "9007199254740991"];
+pub const EXPIRIES: [&str; 2] = ["1000000000000", "9007199254740991"];
 
 fn words(rng: &mut Rng, fewest: usize, most: usize) -> String {
     let count = fewest + rng.below(most - fewest + 1);
@@ -206,7 +208,8 @@ fn other(gateway: &'static str) -> &'static str {
 /// The sequence of `seed`: two unmapped workspaces, one of them naming a directory in half of the sequences, and in
 /// half two workspaces mapped to existing projects, at times with one whose directory does not resolve; then 14 to
 /// 31 steps drawn by fixed weights. Two rare states are drawn more often: a second correction of one memory, with a
-/// Read of its first pair, and a decision that carries a past expiry line ([`text`]).
+/// Read of its first pair, and a decision that carries a past expiry line ([`text`]); and a Read of a retired memory
+/// of the binding's workspace is drawn on purpose.
 pub fn generate(seed: u64) -> Sequence {
     let mut rng = Rng(seed);
     let mut steps = vec![workspace("a", None, false, false)];
@@ -499,10 +502,14 @@ impl<'a> Side<'a> {
             .cloned()
     }
 
-    /// Seeds a put or a correction of `memory`, and answers whether its key stayed and its revision is new.
+    /// Seeds a put or a correction of `memory`, and answers whether its key stayed and its revision is new. A pair
+    /// out of the contract's bounds, or none, is a provider's error.
     fn stored(&mut self, memory: &str, statement: &Statement) -> Value {
         match self.provider.seed(statement) {
-            Ok(Some(stored)) => {
+            Ok(Some(stored))
+                if (KEY_BYTES.0..=KEY_BYTES.1).contains(&stored.key.len())
+                    && stored.revision <= MAX_REVISION =>
+            {
                 let pairs = self.pairs.entry(memory.to_owned()).or_default();
                 let kept = pairs.first().is_none_or(|first| first.key == stored.key);
                 let fresh = pairs.iter().all(|pair| pair.revision != stored.revision);
@@ -510,28 +517,36 @@ impl<'a> Side<'a> {
                 self.names.insert(stored.key, memory.to_owned());
                 json!({"stored": {"key_kept": kept, "revision_new": fresh}})
             }
-            Ok(None) => failed(&ProviderError(
-                "a put or a correction stored no pair".into(),
+            Ok(_) => failed(&ProviderError(
+                "a put or a correction stored no pair within the contract's bounds".into(),
             )),
             Err(error) => failed(&error),
         }
     }
 
-    /// Seeds a statement that returns no pair.
+    /// Seeds a statement that returns no pair; one that returns a pair is a provider's error.
     fn stated(&mut self, statement: &Statement) -> Value {
         match self.provider.seed(statement) {
-            Ok(stored) => json!({"stated": stored.is_none()}),
+            Ok(None) => json!("stated"),
+            Ok(Some(_)) => failed(&ProviderError(
+                "a statement of no memory stored a pair".into(),
+            )),
             Err(error) => failed(&error),
         }
     }
 
-    /// Ends the gateway and drops its handle; `by_runner` for the runner's close behind the loss, which the next call
-    /// on the gateway undoes.
-    fn close(&mut self, gateway: &str, by_runner: bool) -> Value {
+    /// The runner's close behind the loss: ends the gateway and marks it ended until the next call on it.
+    fn end_behind_loss(&mut self, gateway: &str) -> Value {
+        let closed = self.close(gateway);
+        self.ended.insert(gateway.to_owned());
+        closed
+    }
+
+    /// Ends the gateway and drops its handle; a gateway the runner ended behind the loss answers as closed and the
+    /// provider is not asked again.
+    fn close(&mut self, gateway: &str) -> Value {
         self.handles.remove(gateway);
-        if by_runner {
-            self.ended.insert(gateway.to_owned());
-        } else if self.ended.remove(gateway) {
+        if self.ended.remove(gateway) {
             return json!("closed");
         }
         match self.provider.close(gateway) {
@@ -602,7 +617,7 @@ impl Side<'_> {
             Step::Bind(bind) => self.bind(bind),
             Step::Find(find) => self.find(find),
             Step::Read(read) => self.read(read),
-            Step::Close(close) => self.close(&close.gateway, false),
+            Step::Close(close) => self.close(&close.gateway),
             Step::Caution(_) | Step::Hide(_) => {
                 unreachable!("the mask holds every caution and hide")
             }
@@ -862,7 +877,7 @@ pub fn compare(
                 |side: Result<Side<'_>, Value>| side.err().unwrap_or_else(|| json!("opened"));
             return Err(differ(
                 None,
-                "the answers",
+                "a provider's error",
                 [answer(first), answer(second)],
                 &[],
             ));
@@ -883,7 +898,7 @@ pub fn compare(
         }
         // Equal answers found the store lost on both providers or on neither.
         if let Some(gateway) = sides[0].lost_on.clone() {
-            let ends = sides.each_mut().map(|side| side.close(&gateway, true));
+            let ends = sides.each_mut().map(|side| side.end_behind_loss(&gateway));
             if ends.iter().any(|answer| *answer != json!("closed")) {
                 let what = "the runner's close of a gateway behind the loss";
                 return Err(differ(Some(at), what, ends, &closed));

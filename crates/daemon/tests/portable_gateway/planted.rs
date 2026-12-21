@@ -10,8 +10,9 @@
 use std::collections::{HashMap, HashSet};
 
 use portable_conformance::{
-    Caution, CautionStatement, FindCall, KeyRef, Opened, Provider, ProviderError, PutStatement,
-    ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
+    Caution, CautionStatement, CorrectStatement, FindCall, HideStatement, KeyRef, Opened, Provider,
+    ProviderError, PutStatement, ReadCall, ScriptedProvider, Sent, Statement, Step, StoreState,
+    Stored, WorkspaceStatement,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
@@ -21,7 +22,7 @@ use portable_contract::{
 
 use serde_json::Value;
 
-use super::sequences::{MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate};
+use super::sequences::{EXPIRIES, MASK, Rng, SEQUENCES, Sequence, case_json, compare, generate};
 
 /// A defect planted in the scripted provider; each breaks the catalog record its line names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +84,9 @@ struct Planted {
     first_bind: HashMap<String, BindRequest>,
     refused: HashSet<String>,
     handles: HashMap<String, String>,
+    /// The gateways a call started and no close ended: the wrapper refuses a close of any other, as the provider
+    /// interface says the suite sends none.
+    started: HashSet<String>,
 }
 
 impl Planted {
@@ -95,6 +99,7 @@ impl Planted {
             first_bind: HashMap::new(),
             refused: HashSet::new(),
             handles: HashMap::new(),
+            started: HashSet::new(),
         }
     }
 
@@ -117,12 +122,23 @@ impl Provider for Planted {
     }
 
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
-        self.revisions.clear();
-        self.texts.clear();
-        self.first_bind.clear();
-        self.refused.clear();
-        self.handles.clear();
-        self.inner.open(scan_bound)
+        let Self {
+            inner,
+            defect: _,
+            revisions,
+            texts,
+            first_bind,
+            refused,
+            handles,
+            started,
+        } = self;
+        revisions.clear();
+        texts.clear();
+        first_bind.clear();
+        refused.clear();
+        handles.clear();
+        started.clear();
+        inner.open(scan_bound)
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
@@ -160,6 +176,7 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<BindRequest>,
     ) -> Result<BindAnswer, ProviderError> {
+        self.started.insert(gateway.to_owned());
         let (mut sent, asked) = (sent.clone(), sent.request.clone());
         match self.defect {
             Defect::DirectoryMaps if asked.directory.is_some() => {
@@ -207,6 +224,7 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
+        self.started.insert(gateway.to_owned());
         let served_by = self.served_by(gateway, &sent.request.handle);
         let mut answer = self.inner.find(&served_by, sent)?;
         let FindBody::Found { results, sources } = &mut answer.body else {
@@ -247,6 +265,7 @@ impl Provider for Planted {
         gateway: &str,
         sent: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
+        self.started.insert(gateway.to_owned());
         let served_by = self.served_by(gateway, &sent.request.handle);
         let mut answer = self.inner.read(&served_by, sent)?;
         let asked = &sent.request;
@@ -277,14 +296,18 @@ impl Provider for Planted {
     }
 
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        if !self.started.remove(gateway) {
+            return Err(ProviderError(format!(
+                "{gateway:?} is no gateway a call started and no close ended"
+            )));
+        }
         self.refused.remove(gateway);
         self.inner.close(gateway)
     }
 }
 
-/// SplitMix64 gives the published reference outputs from the state 0, so the generator's word of state is the
-/// reference function's and not a value of the process: the vectors come from an implementation over big integers
-/// outside this code.
+/// SplitMix64 gives the published reference outputs from the state 0: the vectors come from an implementation over
+/// big integers outside this code.
 #[test]
 fn the_generator_s_word_of_state_gives_splitmix64_s_reference_outputs() {
     let mut rng = Rng(0);
@@ -299,7 +322,9 @@ fn the_generator_s_word_of_state_gives_splitmix64_s_reference_outputs() {
     );
 }
 
-/// A seed names its sequence: each seed of the lane gives the same steps twice, and no two seeds give one sequence.
+/// A seed names its sequence: each seed of the lane gives the same steps twice, no two seeds give one sequence, and
+/// the seed alone sets the state. The first workspaces of sequence 0 are worked by hand from the reference outputs
+/// above, 35, 0 and 79 modulo 100: `b` names `d1` (35 < 50), the mapped pair is drawn (0 < 50), and `n` maps `d2`.
 #[test]
 fn a_seed_names_its_sequence() {
     let sequences: Vec<Sequence> = (0..SEQUENCES).map(generate).collect();
@@ -315,92 +340,181 @@ fn a_seed_names_its_sequence() {
         sequences.len(),
         "two seeds of the lane name one sequence"
     );
+    let workspace = |name: &str, directory: Option<&str>, existing_project| {
+        Step::Workspace(WorkspaceStatement {
+            name: name.to_owned(),
+            directory: directory.map(str::to_owned),
+            existing_project,
+            unresolved: false,
+        })
+    };
+    let first = [
+        workspace("a", None, false),
+        workspace("b", Some("d1"), false),
+        workspace("m", Some("d1"), true),
+        workspace("n", Some("d2"), true),
+    ];
+    assert_eq!(sequences[0].steps[..4], first);
 }
 
-/// Each entry of the mask holds the kind of step it names and no other entry does, and a step the generator draws
-/// holds none, so that the runner refuses a masked step and lets every drawn one through.
+/// Each entry of the mask holds each kind of step it names and no other entry does, and a put at the text bound
+/// holds none, so that the runner refuses a masked step and lets the steps up to the bounds through.
 #[test]
-fn each_entry_of_the_mask_holds_the_step_it_names_alone() {
+fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     let drawn = generate(0).steps;
-    let put = drawn.iter().find_map(|step| match step {
-        Step::Put(put) => Some(put.clone()),
-        _ => None,
-    });
-    let find = drawn.iter().find_map(|step| match step {
-        Step::Find(find) => Some(find.clone()),
-        _ => None,
-    });
-    let (put, find) = (
-        put.expect("sequence 0 puts"),
-        find.expect("sequence 0 finds"),
-    );
-    let masked = [
-        Step::Put(PutStatement {
-            writer: "bot".into(),
-            ..put.clone()
-        }),
-        Step::Put(PutStatement {
-            summary: "x".repeat(MAX_TEXT_FIELD_BYTES + 1),
-            ..put.clone()
-        }),
-        Step::Caution(CautionStatement {
-            memory: put.memory.clone(),
-            caution: Caution::Outdated,
-        }),
-        Step::Find(FindCall {
-            deadline_ms: DEADLINE_MS.0,
-            ..find
-        }),
+    let first = |kind: fn(&Step) -> bool| {
+        drawn
+            .iter()
+            .find(|step| kind(step))
+            .cloned()
+            .expect("sequence 0 draws it")
+    };
+    let (Step::Put(put), Step::Find(find), Step::Read(read)) = (
+        first(|step| matches!(step, Step::Put(_))),
+        first(|step| matches!(step, Step::Find(_))),
+        first(|step| matches!(step, Step::Read(_))),
+    ) else {
+        unreachable!("each step is of its kind")
+    };
+    let over = "x".repeat(MAX_TEXT_FIELD_BYTES + 1);
+    let memory = put.memory.clone();
+    let masked: [(Step, usize); 7] = [
+        (
+            Step::Put(PutStatement {
+                writer: "bot".into(),
+                ..put.clone()
+            }),
+            0,
+        ),
+        (
+            Step::Put(PutStatement {
+                summary: over.clone(),
+                ..put.clone()
+            }),
+            1,
+        ),
+        (
+            Step::Correct(CorrectStatement {
+                memory: memory.clone(),
+                summary: String::new(),
+                rationale: over,
+            }),
+            1,
+        ),
+        (
+            Step::Caution(CautionStatement {
+                memory: memory.clone(),
+                caution: Caution::Outdated,
+            }),
+            2,
+        ),
+        (Step::Hide(HideStatement { memory }), 2),
+        (
+            Step::Find(FindCall {
+                deadline_ms: DEADLINE_MS.0,
+                ..find
+            }),
+            3,
+        ),
+        (
+            Step::Read(ReadCall {
+                deadline_ms: DEADLINE_MS.0,
+                ..read
+            }),
+            3,
+        ),
     ];
-    for (at, step) in masked.iter().enumerate() {
-        let holding: Vec<usize> = (0..MASK.len())
+    let holding = |step: &Step| {
+        (0..MASK.len())
             .filter(|&entry| (MASK[entry].holds)(step))
-            .collect();
-        assert_eq!(holding, [at], "{step:?}");
+            .collect::<Vec<_>>()
+    };
+    for (step, entry) in &masked {
+        assert_eq!(holding(step), [*entry], "{step:?}");
     }
-    for step in &drawn {
-        assert!(MASK.iter().all(|entry| !(entry.holds)(step)), "{step:?}");
-    }
+    let at_bound = Step::Put(PutStatement {
+        summary: "x".repeat(MAX_TEXT_FIELD_BYTES),
+        ..put
+    });
+    assert_eq!(holding(&at_bound), Vec::<usize>::new());
 }
 
 /// One step of a sequence with the first provider's answer to it.
 type Answered<'a> = (&'a Step, &'a Value);
 
-/// Whether one answered step of a sequence reaches a state; the memories the steps before it retired, and those it
-/// put as a decision with a past expiry line, stand beside it.
+/// Whether one answered step of a sequence reaches a state, read beside what the steps before it did.
 type State = (&'static str, fn(Answered<'_>, &Reached) -> bool);
 
-/// What the steps of a sequence before the present one did to its memories.
+/// What the steps of a sequence before the present one did: the corrections of each memory, the memories retired,
+/// the decisions put with a past expiry line, the workspace of each memory, and the workspace each gateway is bound
+/// to.
 #[derive(Default)]
 struct Reached {
     corrections: HashMap<String, usize>,
     retired: HashSet<String>,
     lapsed_decisions: HashSet<String>,
+    homes: HashMap<String, String>,
+    bindings: HashMap<String, String>,
 }
 
-fn refused(answer: &Value, word: &str) -> bool {
-    answer["refused"] == word
+impl Reached {
+    /// Takes in one answered step, once the states have been read at it.
+    fn after(&mut self, (step, answer): Answered<'_>) {
+        match step {
+            Step::Put(put) => {
+                self.homes.insert(put.memory.clone(), put.workspace.clone());
+                let lapsed = format!("Expires at: {}", EXPIRIES[0]);
+                if put.category == "DECISION" && put.summary.ends_with(&lapsed) {
+                    self.lapsed_decisions.insert(put.memory.clone());
+                }
+            }
+            Step::Correct(correct) => {
+                *self.corrections.entry(correct.memory.clone()).or_default() += 1;
+                self.lapsed_decisions.remove(&correct.memory);
+            }
+            Step::Retire(retire) => drop(self.retired.insert(retire.memory.clone())),
+            Step::Bind(bind) if answer["bound"].is_object() => {
+                self.bindings
+                    .insert(bind.gateway.clone(), bind.workspace.clone());
+            }
+            Step::Close(close) => drop(self.bindings.remove(&close.gateway)),
+            _ => {}
+        }
+    }
+
+    /// Whether the Read asks through its own gateway's binding for a memory of that binding's workspace.
+    fn own(&self, read: &ReadCall, memory: &str) -> bool {
+        read.handle_of.is_none()
+            && (self.bindings.get(&read.gateway))
+                .is_some_and(|workspace| self.homes.get(memory) == Some(workspace))
+    }
 }
 
+fn refused(step: &Step, answer: &Value, word: &str) -> bool {
+    matches!(step, Step::Bind(_)) && answer["refused"] == word
+}
+
+/// The outcome of a Read's answer: the contract's word, which the runner keeps as it stands for `missing`, `denied`
+/// and `unavailable`, or the one member of the object the runner writes for `content` and `changed`.
 fn read_outcome(answer: &Value) -> &str {
     let outcome = &answer["outcome"];
     (outcome["outcome"].as_str()).unwrap_or_else(|| {
-        outcome
-            .as_object()
-            .and_then(|o| o.keys().next())
-            .map_or("", String::as_str)
+        (outcome.as_object().and_then(|o| o.keys().next())).map_or("", String::as_str)
     })
 }
 
-fn source_outcome(answer: &Value, word: &str) -> bool {
-    (answer["sources"].as_array())
-        .is_some_and(|reports| reports.iter().any(|report| report["outcome"] == word))
+/// Whether a Find's answer holds a source report that `holds`.
+fn reports(step: &Step, answer: &Value, holds: fn(&Value) -> bool) -> bool {
+    matches!(step, Step::Find(_))
+        && (answer["sources"].as_array()).is_some_and(|reports| reports.iter().any(holds))
 }
 
 /// The states the lane's comparisons rest on, each read from an answer of the scripted provider.
 const STATES: [State; 15] = [
     ("a Find that the scan bound cuts", |(step, answer), _| {
-        matches!(step, Step::Find(_)) && source_outcome(answer, "partial")
+        reports(step, answer, |report| {
+            report["outcome"] == "partial" && report["gap"] == "scan_bound"
+        })
     }),
     (
         "a Find that finds a decision with a past expiry line",
@@ -415,24 +529,24 @@ const STATES: [State; 15] = [
         },
     ),
     ("a Find that reads the lost store", |(step, answer), _| {
-        matches!(step, Step::Find(_)) && source_outcome(answer, "unavailable")
+        reports(step, answer, |report| report["outcome"] == "unavailable")
     }),
     ("a Read that reads the lost store", |(step, answer), _| {
         matches!(step, Step::Read(_)) && read_outcome(answer) == "unavailable"
     }),
     (
         "a Bind of another version alone refused",
-        |(_, answer), _| refused(answer, "unsupported_version"),
+        |(step, answer), _| refused(step, answer, "unsupported_version"),
     ),
     (
         "a Bind of an unresolved workspace refused",
-        |(_, answer), _| refused(answer, "directory_unresolved"),
+        |(step, answer), _| refused(step, answer, "directory_unresolved"),
     ),
-    ("a Bind behind the loss refused", |(_, answer), _| {
-        refused(answer, "daemon_unreachable")
+    ("a Bind behind the loss refused", |(step, answer), _| {
+        refused(step, answer, "daemon_unreachable")
     }),
-    ("a Bind on a bound gateway refused", |(_, answer), _| {
-        refused(answer, "already_bound")
+    ("a Bind on a bound gateway refused", |(step, answer), _| {
+        refused(step, answer, "already_bound")
     }),
     ("a mapped workspace bound", |(step, answer), _| {
         matches!(step, Step::Bind(bind) if ["m", "n"].contains(&bind.workspace.as_str()))
@@ -460,25 +574,31 @@ const STATES: [State; 15] = [
     (
         "a Read of the first pair of a memory corrected twice changed",
         |(step, answer), reached| {
-            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::First(m) if reached.corrections.get(m) >= Some(&2)))
+            let twice = |read: &ReadCall, m: &String| {
+                reached.corrections.get(m) >= Some(&2) && reached.own(read, m)
+            };
+            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::First(m) if twice(read, m)))
                 && read_outcome(answer) == "changed"
         },
     ),
     (
-        "a Read of a retired memory missing",
+        "a Read of a retired memory through its workspace's binding missing",
         |(step, answer), reached| {
-            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::Latest(m) if reached.retired.contains(m)))
+            let retired =
+                |read: &ReadCall, m: &String| reached.retired.contains(m) && reached.own(read, m);
+            matches!(step, Step::Read(read) if matches!(&read.key, KeyRef::Latest(m) if retired(read, m)))
                 && read_outcome(answer) == "missing"
         },
     ),
 ];
 
 /// Two scripted providers, and the scripted provider beside its planted wrapper with no defect, answer every sequence
-/// of the lane alike, so that a difference the lane reports is one of the answers' meaning and no wrapper's: the
-/// comparison holds none of the handles and keys, which differ between two stores of the scripted provider (its
+/// of the lane alike, so that a difference the lane reports is one of the answers' meaning and no wrapper's. The
+/// wrapper refuses a close of a gateway no call started since its last close, so the runner closes no gateway twice.
+/// The comparison holds none of the handles and keys, which differ between two stores of the scripted provider (its
 /// revisions do not, and the real-build lane holds the revisions to the sequence's names). The answers of the lane's
-/// seeds reach each state the lane compares, the two rare ones among them, so that a generator that never reaches
-/// a state fails here.
+/// seeds reach each state the lane compares, the rare ones among them, so that a generator that never reaches a
+/// state fails here.
 #[test]
 fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the_lane_compares() {
     let mut reached = [false; STATES.len()];
@@ -495,23 +615,7 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
             for (at, (_, holds)) in STATES.iter().enumerate() {
                 reached[at] |= holds(answered, &before);
             }
-            match answered.0 {
-                Step::Put(put)
-                    if put.category == "DECISION"
-                        && put.summary.ends_with("Expires at: 1000000000000") =>
-                {
-                    before.lapsed_decisions.insert(put.memory.clone());
-                }
-                Step::Correct(correct) => {
-                    *before
-                        .corrections
-                        .entry(correct.memory.clone())
-                        .or_default() += 1;
-                    before.lapsed_decisions.remove(&correct.memory);
-                }
-                Step::Retire(retire) => drop(before.retired.insert(retire.memory.clone())),
-                _ => {}
-            }
+            before.after(answered);
         }
     }
     let missing: Vec<&str> = (STATES.iter().zip(reached))
@@ -521,27 +625,31 @@ fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the
     assert!(missing.is_empty(), "the lane's seeds reach no {missing:?}");
 }
 
-/// The kinds of step at which a defect can first show: the call whose request or answer it changes.
-fn shows_at(defect: Defect) -> &'static [&'static str] {
+/// Whether a defect can first show at a step: a call whose answer the defect's change reaches. The handle and
+/// workspace defects change a Bind's request and show at a later Find or Read, since the wrapper's Bind answer names
+/// the workspace the host asked for.
+fn shows_at(defect: Defect, step: &Step) -> bool {
     match defect {
-        Defect::ChangedOneHop | Defect::StaleContent | Defect::ExpiredReadsMissing => &["read"],
+        Defect::ChangedOneHop | Defect::StaleContent | Defect::ExpiredReadsMissing => {
+            matches!(step, Step::Read(_))
+        }
         Defect::DropsLastAtLimit
         | Defect::SwapsTopTwo
         | Defect::CompleteUnderBound
         | Defect::ExpiryForAnyCategory
-        | Defect::CaseSensitive => &["find"],
-        Defect::RefusedBindBinds => &["bind"],
+        | Defect::CaseSensitive => matches!(step, Step::Find(_)),
+        Defect::RefusedBindBinds => matches!(step, Step::Bind(_)),
         Defect::DirectoryMaps | Defect::RebindKeepsFirst | Defect::ForeignHandleServes => {
-            &["find", "read"]
+            matches!(step, Step::Find(_) | Step::Read(_))
         }
-        Defect::Inert => &[],
+        Defect::Inert => false,
     }
 }
 
-/// For each planted defect some seed of the lane differs between the scripted provider and its planted copy, at a
-/// call whose request or answer the defect changes. The failure names its seed and its step, holds both answers and
-/// prints the sequence as the steps of a case file, each of which is the generated step less its expectation, and
-/// the seed fails again at the same step on a second run.
+/// For each planted defect some seed of the lane differs between the scripted provider and its planted copy, in the
+/// answers and at a call the defect's change reaches. The failure names its seed and its step, holds both answers and
+/// prints the sequence as the steps of a case file, each of which with its expectation put back is the generated
+/// step, and the seed fails again at the same step on a second run.
 #[test]
 fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() {
     let mut unseen = Vec::new();
@@ -568,46 +676,37 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
         );
         let step = difference.step.expect("a step differs");
         let generated = &difference.sequence.steps;
-        let kind = serde_json::to_value(&generated[step]).expect("a step encodes");
-        let kind = kind
-            .as_object()
-            .and_then(|kind| kind.keys().next())
-            .expect("a step's kind");
+        assert_eq!(difference.what, "the answers", "{defect:?}: {difference}");
         assert!(
-            shows_at(defect).contains(&kind.as_str()),
-            "{defect:?} shows at a {kind}: {difference}"
+            shows_at(defect, &generated[step]),
+            "{defect:?} shows at another call: {difference}"
         );
-        let printed = difference.to_string();
+        let shown = difference.to_string();
         for (identity, answer) in &difference.answers {
             assert!(
-                printed.contains(&format!("{identity}: {answer}")),
-                "{defect:?}: {printed}"
+                shown.contains(&format!("{identity}: {answer}")),
+                "{defect:?}: {shown}"
             );
         }
         let case = case_json(seed, &difference.sequence);
-        let shown = serde_json::to_string_pretty(&case).expect("a case encodes");
+        let printed = serde_json::to_string_pretty(&case).expect("a case encodes");
         assert!(
-            printed.contains(&format!("sequence {seed} differs at step {step}"))
-                && printed.ends_with(&shown),
-            "{defect:?}: {printed}"
+            shown.contains(&format!("sequence {seed} differs at step {step}"))
+                && shown.ends_with(&printed),
+            "{defect:?}: {shown}"
         );
-        let steps = case["steps"].as_array().expect("the case's steps");
-        assert_eq!(steps.len(), generated.len(), "{defect:?}");
-        for (printed, generated) in steps.iter().zip(generated) {
-            let (mut restored, whole) = (
-                printed.clone(),
-                serde_json::to_value(generated).expect("a step encodes"),
-            );
+        let printed_steps = case["steps"].as_array().expect("the case's steps");
+        assert_eq!(printed_steps.len(), generated.len(), "{defect:?}");
+        for (printed_step, generated_step) in printed_steps.iter().zip(generated) {
+            let whole = serde_json::to_value(generated_step).expect("a step encodes");
+            let mut restored = printed_step.clone();
             if let Some((kind, call)) = whole.as_object().and_then(|step| step.iter().next())
                 && let Some(expect) = call.get("expect")
             {
                 restored[kind]["expect"] = expect.clone();
             }
-            assert_eq!(
-                serde_json::from_value::<Step>(restored).ok().as_ref(),
-                Some(generated),
-                "{defect:?}"
-            );
+            let restored = serde_json::from_value::<Step>(restored).ok();
+            assert_eq!(restored.as_ref(), Some(generated_step), "{defect:?}");
         }
     }
     assert!(

@@ -456,7 +456,13 @@ fn a_case_holds_at_most_four_gateways_bound_at_once() {
             Some("at most 4 gateways bound at once"),
         ),
         (base("", &format!("{four}{close}{}", bound(&["k"]))), None),
-        (base("", &format!("{four}{refused}")), None),
+        (
+            base(
+                "",
+                &format!("{}{refused}{}", bound(&["h", "i"]), bound(&["j"])),
+            ),
+            None,
+        ),
     ]);
 }
 
