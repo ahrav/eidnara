@@ -9487,3 +9487,71 @@ async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() 
     assert!(response.get("chains").is_none(), "{response}");
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// Prototype: `decisions_of` leaves the rows of another kind and of another domain out of a page before its row
+/// cap, in both forms of the selection, and `max_rows` cuts the page at the rows asked, so a caller pages the
+/// domain's decisions alone, newest first, and meets every one once.
+#[tokio::test]
+async fn a_read_of_one_domains_decisions_pages_them_alone_in_the_size_asked() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    for index in 1..=5 {
+        let operations = vec![
+            insert_decision(index),
+            observation_implementing(index, &format!("decision-object-{index}")),
+        ];
+        let response = daemon
+            .commit(&format!("pair-{index}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let whole = daemon.read("explicit_search", None).await;
+    assert_eq!(whole["rows"].as_array().unwrap().len(), 10, "{whole}");
+    let decisions: Vec<String> = (1..=5)
+        .rev()
+        .map(|index| format!("decision-object-{index}"))
+        .collect();
+    let served = |read: &Value| -> Vec<String> {
+        (read["rows"].as_array().unwrap().iter())
+            .map(|row| row["object"]["object_id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    for in_query in [false, true] {
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", None);
+        request["decisions_of"] = json!(DOMAIN);
+        request["in_query"] = json!(in_query);
+        let all = daemon.call(daemon.route, request.clone()).await;
+        assert_state(&all, "available", None);
+        assert_eq!(served(&all), decisions, "in_query {in_query}");
+        assert_eq!(all["truncated"], false, "in_query {in_query}");
+
+        // Pages of two rows: the newest two, then the two behind the first page's last row, then the last one.
+        request["max_rows"] = json!(2);
+        let first = daemon.call(daemon.route, request.clone()).await;
+        assert_eq!(served(&first), decisions[..2], "in_query {in_query}");
+        assert_eq!(first["truncated"], true, "in_query {in_query}");
+        let mut met = served(&first);
+        let mut page = first;
+        while page["truncated"] == true {
+            let last = page["rows"].as_array().unwrap().last().unwrap();
+            request["as_of"] = page["known_as_of"].clone();
+            request["before"] = json!({
+                "created_commit_seq": last["object"]["created_commit_seq"],
+                "object_id": last["object"]["object_id"],
+            });
+            page = daemon.call(daemon.route, request.clone()).await;
+            assert_state(&page, "available", None);
+            assert!(served(&page).len() <= 2, "in_query {in_query}: {page}");
+            met.extend(served(&page));
+        }
+        assert_eq!(met, decisions, "in_query {in_query}");
+
+        let mut other = read_request(&daemon.project, SESSION, "explicit_search", None);
+        other["decisions_of"] = json!("another-domain");
+        other["in_query"] = json!(in_query);
+        let none = daemon.call(daemon.route, other).await;
+        assert_state(&none, "available", None);
+        assert!(served(&none).is_empty(), "in_query {in_query}: {none}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
