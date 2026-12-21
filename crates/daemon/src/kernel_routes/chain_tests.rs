@@ -371,6 +371,25 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
     );
 }
 
+/// A survivor inserted and folded into by one commit is the successor that
+/// alone corrected the folded record, as Section 7.12 rests the first id on
+/// the creating commit: it takes that record's first id.
+#[test]
+fn a_fold_into_a_survivor_its_own_commit_inserts_takes_the_folded_first_id() {
+    let fixture = Fixture::new();
+    fixture.insert("g", 1, &fixture.scope_a);
+    fixture.write("t+g->t", |envelope| {
+        envelope.insert_decision(spec("t", 2, &fixture.scope_a))?;
+        envelope.correct_decision("g", spec("t", 2, &fixture.scope_a))?;
+        Ok(())
+    });
+    let entry = resolved("g", "t", "g", 2);
+    assert_eq!(
+        fixture.lookup(&["t", "g"], 4, PLENTY),
+        [entry.clone(), entry]
+    );
+}
+
 /// `c0` of `c0 -> c1 -> c2` reads six rows: two forward loads, none back
 /// from `c0`, and from `c2` back a link row and a load for each of two hops.
 /// Past the total each later id of the project answers `unresolved`, also `s`,
