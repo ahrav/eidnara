@@ -1980,9 +1980,20 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     assert_eq!(file_snapshot(&selection), selection_before);
     observer.close().await.expect("the observer closes");
 
+    let published = host_runtime::read_connection_file(&publication).expect("connection file");
+    let process = format!("/proc/{}/stat", published.pid);
     let out = run(&data, &["stop"]);
     assert_eq!(out.code, 0, "stop failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "stop", true, "stopped", "stopped");
+    // `stop` can answer while the daemon's process still appends to its log, so the snapshot waits until the
+    // published process is gone or is a zombie, the state behind the last `) ` of its stat line.
+    let deadline = Instant::now() + BUDGET;
+    while let Ok(stat) = std::fs::read_to_string(&process)
+        && !stat.rsplit(") ").next().unwrap_or("").starts_with('Z')
+    {
+        assert!(Instant::now() < deadline, "{process} still runs: {stat}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 
     // The janitor stays on: a gateway that started the staged payload would leave a daemon running.
     let tree_before = tree_snapshot(&data);
