@@ -23,8 +23,8 @@
 //! The client's own `unavailable` to a Find or a Read becomes the answer a provider gives, with every source the
 //! Find asked reported `unavailable`; a Bind the client returns no answer for fails its step with an error that
 //! names the client's outcome. A failure of the wrapped provider, a panic in it among them, fails the step where it
-//! ends the far end ahead of the client's own outcome, and the gateway's next Bind, Find or Read where it comes
-//! behind; a `close` or the case's end drops it, and the comparison with the run at the interface names the case. A
+//! ends the far end ahead of the client's own outcome, and the gateway's next sent or refused step where it comes
+//! behind; a `close` or the case's end drops it, where the client's own `unavailable` ahead of it stands counted. A
 //! far end serves no line once its client is dropped, at a `close`, at the next `open` or with the provider, so a
 //! line a client gave up on reaches no later case. [`Routes`] records each step's route, counts the steps by route and
 //! lists each step where a client that waits for each line's answer did not do what its route asks; a step the
