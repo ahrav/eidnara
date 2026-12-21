@@ -902,11 +902,14 @@ size is at most 65,536 bytes. Clients split larger native text on UTF-8
 boundaries. Reasoning, tool output, and synthetic summaries are excluded.
 A `pi` transform also checkpoints the text of its window. Pi gives the wire
 role `user` to bash executions, extension messages, and branch and compaction
-summaries; a window message is a source only when its own native row's role
-is `user` or `assistant`. A transform of another serializer profile, one that
-carries no native rows, and one whose native rows and messages differ in
-number each yield no source. The native role names the kind of Pi entry; it
-does not show who composed the text of a `user` entry.
+summaries, and it stores the body of a prompt template or a skill as the
+user's message; a window message is a source only when its wire role and its
+own native row's role are both `assistant`. A transform of another serializer
+profile, one that carries no native rows, and one whose native rows and
+messages differ in number each yield no source. The native role names the kind
+of Pi entry; it does not show who composed the text of a `user` entry, so the
+user's text reaches memory capture from the Pi plugin alone, which offers what a typing input event of a session with an
+interface carried, else the entry's record (one that holds no text offers nothing), else the entry's stored text.
 Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
@@ -1540,7 +1543,7 @@ accepted, and an abandoned source stores none.
 The source is one whose quotation can be the user's statement by its role and
 id (below): a message of the user role under its own message id that is no
 row Pi derives and no Pi bash execution. A fragment under a hashed id stores
-no block, and the plugins and the Pi transform checkpoint send a message over
+no block, and the plugins send a message over
 16 KiB as such fragments. A message that a client sends whole through
 `memory.capture`, under the message's own id, is read for blocks like any
 whole message. One request of that route holds at most 65,536 bytes of
@@ -1566,8 +1569,8 @@ close the block; or, outside every block, a line whose first character
 after any whitespace is `<`: a tag, a comment, or other markup. Any other
 indented line inside a block is a line of the paste, such as the line of
 tildes and carets under a line of a Python traceback. Tag lines
-delimit material the message passes on, such as the text of a skill or a
-prompt template. The rule reads the redacted text the queue holds and not the
+delimit material the message passes on, such as the text of a Pi skill.
+The rule reads the redacted text the queue holds and not the
 message as the user wrote it, so a placeholder that redaction wrote where a
 secret began a line outside a block, of the form `<LABEL_REDACTED>` or
 `<REDACTED:label>`, is such a line as well. A placeholder inside a block or
