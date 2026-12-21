@@ -7133,7 +7133,8 @@ mod tests {
     /// The scopes a domain read lists are bounded and its listing's failures are told apart: 512 scopes the
     /// prefilter can keep are listed, and one more sends the read through the domain's index, as a stored set
     /// the listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back
-    /// on every failure would answer it through the index.
+    /// on every failure would answer it through the index. The listing stops at the scope past the bound: with
+    /// 4,096 such scopes it takes the VM steps it takes with 513, where one with no limit lists them all.
     #[test]
     fn a_domain_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover() {
         let directory = tempfile::tempdir().unwrap();
@@ -7147,11 +7148,18 @@ mod tests {
             dimension: Dimension::Project,
             value: "one",
         };
+        let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        // The number of scopes the listing lists, and the listing's steps in `steps`.
         let kept = |interrupted: bool| {
+            let counter = std::sync::Arc::clone(&steps);
+            steps.store(0, Ordering::Relaxed);
+            let step = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                interrupted
+            };
             store
                 .read_snapshot(store.tip().unwrap(), |tx, _| {
-                    tx.progress_handler(1, interrupted.then_some(|| true))
-                        .map_err(map_sqlite)?;
+                    tx.progress_handler(1, Some(step)).map_err(map_sqlite)?;
                     let kept = kept_scopes(tx, term);
                     tx.progress_handler(0, None::<fn() -> bool>)
                         .map_err(map_sqlite)?;
@@ -7183,6 +7191,10 @@ mod tests {
         assert_eq!(kept(false), Ok(Some(512)));
         bare(MOST_KEPT_SCOPES + 1, MOST_KEPT_SCOPES + 1);
         assert_eq!(kept(false), Ok(None));
+        let past_the_bound = steps.load(Ordering::Relaxed);
+        bare(MOST_KEPT_SCOPES + 2, 8 * MOST_KEPT_SCOPES);
+        assert_eq!(kept(false), Ok(None));
+        assert!(steps.load(Ordering::Relaxed) <= past_the_bound + 8);
     }
 
     /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half
