@@ -2,7 +2,9 @@
 //! `eidnara-host`, with a development payload, as child processes under a data root of the test's own, and runs
 //! every case file of the release; and the reference client, an example program of the conformance crate, completes
 //! Bind, Find and Read against the started build. Like the lifecycle tests that start the binary, this file compiles
-//! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read.
+//! for Linux on x86-64 with glibc alone, where the development payload's self-exec gate is read. It also runs the lane
+//! of generated sequences on a real build, with the generator and runner of `portable_gateway/sequences.rs`, which the
+//! `portable_gateway` tests share and whose in-memory half, the planted defects, stands there.
 //!
 //! The build identity is checked against the binary's SHA-256 computed here with `sha2`, beside the provider's own
 //! `sha256sum`.
@@ -200,7 +202,8 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
 /// The lane of generated sequences on a real build: the sequence of each seed of `0..SEQUENCES` runs on the scripted
 /// provider built without its derived source, which lists the capabilities the build lists, and on one real-build
 /// provider for the run, under a data root of the test's own, and the two answer every step alike. The count and
-/// the wall time are printed, and no daemon is left behind the run.
+/// the wall time are printed, the time to be held within the working budget of ten minutes that sets the count, and
+/// no daemon is left behind the run.
 #[test]
 fn generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() {
     let build = Build::new();

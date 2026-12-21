@@ -3,6 +3,10 @@
 //! alone and compares their answers once the values the contract leaves to a provider (handles, keys and revision
 //! numbers) are replaced by the sequence's own names. Labels are compared.
 //!
+//! Two test roots include this file by its path: `portable_gateway.rs`, whose `planted.rs` holds the lane in memory,
+//! and `portable_build.rs`, which holds it on a real build and compiles for Linux on x86-64 with glibc alone. So the
+//! file reaches into neither root, and each of its public items serves `compare`, which both roots call.
+//!
 //! A sequence holds workspace statements (unmapped, mapped to an existing project, unresolved), puts, corrections,
 //! retirements, Binds (some narrow, some of another version), closes, Finds and Reads (of the first pair, the latest
 //! pair, a revision ahead and an unwritten key) on at most two gateways. Some set a scan bound of 1 to 4; some lose
@@ -34,7 +38,10 @@ use portable_contract::{
 };
 use serde_json::{Map, Value, json};
 
-/// How many sequences the lane runs: the seeds 0 to one less.
+/// How many sequences the lane runs: the seeds 0 to one less. The count is the smallest at which the lane in memory
+/// sees each planted defect, rounded up to a multiple of 8, and its run on a real build stays within the ticket's
+/// working budget of ten minutes of the shard job. A change to the generator's draws moves every seed, so it
+/// measures the count again.
 pub const SEQUENCES: u64 = 24;
 
 /// What the lane does not draw, and who owns the difference it would show.
