@@ -172,8 +172,9 @@ fn a_reader_that_keeps_up_sees_every_log_line_in_order() {
 }
 
 /// A reader that stops and comes back loses lines, never their count: while nobody reads standard error the
-/// gateway answers on and drops the log lines that find its queue full, and once the reader reads again the next
-/// line that fits is preceded by one `log_lines_dropped` line with their count. Read in order, each `answered`
+/// gateway answers on and drops the log lines that find its queue full, and once the reader reads again a
+/// `log_lines_dropped` line with their count is queued ahead of the next line, or ahead of a later one where that
+/// line finds the last slot taken by the count. Read in order, each `answered`
 /// line names the next request id once the counts before it are added, and `input_ended` ends the log.
 #[test]
 fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
@@ -236,18 +237,14 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         "the lines and the counts cover every answer"
     );
     assert!(counts >= 1, "no line was dropped while nobody read the log");
-    // A count is followed by another count or by an answer's line: a count can take the last free slot ahead of
-    // the line it precedes, and a log that stopped writing answers at its first overflow, and counted them, would
-    // end its counts on `input_ended`.
-    let event = |line: &str| {
-        serde_json::from_str::<Value>(line).expect("a log line is JSON")["event"].clone()
-    };
-    assert!(
-        lines.windows(2).all(|pair| {
-            event(&pair[0]) != "log_lines_dropped"
-                || ["log_lines_dropped", "answered"].contains(&event(&pair[1]).as_str().unwrap())
-        }),
-        "a run of counts of dropped lines is followed by no answered line"
+    // The last line ahead of `input_ended` is an answer's: a log that stopped writing answers at its first overflow,
+    // and counted them, would end its notes on a count. Two counts in a row are legal, since a count can take the
+    // last free slot ahead of the line it precedes.
+    let last: Value =
+        serde_json::from_str(notes.last().expect("a note")).expect("a log line is JSON");
+    assert_eq!(
+        last["event"], "answered",
+        "the counts of dropped lines are followed by no answered line"
     );
 }
 

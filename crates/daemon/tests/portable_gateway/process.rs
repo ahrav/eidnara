@@ -705,6 +705,7 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         assert_eq!(answer, unreachable);
         let stderr = String::from_utf8_lossy(&output.stderr);
         let notice = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
+        assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
         assert_eq!(stderr.lines().next() == Some(notice), rootless, "{stderr}");
     }
     let entries = std::fs::read_dir(root.path())
@@ -777,7 +778,7 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
     assert_eq!(output.status.code(), Some(101), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let in_the_runtime = stderr.contains("tokio") && stderr.contains("Too many open files");
+    let in_the_runtime = stderr.contains("tokio-") && stderr.contains("Too many open files");
     assert!(stderr.contains("panicked") && in_the_runtime, "{stderr}");
 }
 

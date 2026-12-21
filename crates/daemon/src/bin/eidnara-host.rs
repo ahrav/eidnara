@@ -528,7 +528,8 @@ fn gateway_serve(scan_bound: usize) -> i32 {
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
 /// `serve` never waits on a reader of that stream. A line that finds the queue full is dropped, and the count of
-/// dropped lines is queued as one line ahead of the next line that fits.
+/// dropped lines is queued, where a slot is free, ahead of the next line; a line that then finds the queue full is
+/// dropped and counted in turn.
 struct QueuedLog {
     queue: std::sync::mpsc::SyncSender<Vec<u8>>,
     dropped: u64,
