@@ -2066,6 +2066,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         r#", {"store": {"behind": {"source": "memory"}}}"#,
     );
     let copy = format!("{behind}{lag}");
+    let near = |text: String| text.replace(&on("k", "n"), &on("k", "a"));
     rows(&[
         (disjoint("d"), Some(NONE)),
         (disjoint("h"), None),
@@ -2186,6 +2187,12 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             Some(FAR),
         ),
         (foreign("{}", "k", r#""includes": ["far"]"#), None),
+        // The same two rows with `k` bound to the workspace that holds `kept` and `other`.
+        (near(foreign("{}", "g", r#""includes": ["kept"]"#)), None),
+        (
+            near(foreign("{}", "g", r#""before": [["kept", "other"]]"#)),
+            None,
+        ),
         // A prefix short of its limit holds its longer answer whole, on a binding that reaches each memory of it.
         (
             foreign(r#"{"includes": ["far"]}"#, "g", r#""count": 1"#),
