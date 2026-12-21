@@ -1226,6 +1226,19 @@ async fn a_typed_message_in_a_bodys_words_is_the_users_evidence_in_either_order(
     .await;
 }
 
+/// A message the user typed that the assistant repeats word for word in the same window is the user's evidence all the same. Rejects a batch that gives a user's and an assistant's message of equal words one evidence row: the assistant's descriptor, where it comes first, would speak for the user's message, and no review would start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_message_the_assistant_repeats_is_the_users_evidence_in_either_order() {
+    a_typed_message_is_the_users_evidence_beside(|id| {
+        json!({
+            "info": { "id": id, "sessionID": "s2", "role": "assistant",
+                "time": { "created": SAID_AT_MS, "completed": SAID_AT_MS } },
+            "parts": [{ "type": "text", "text": TUESDAY }],
+        })
+    })
+    .await;
+}
+
 /// In `contest` a `revise` of a fact the assistant reported writes nothing: the proposal says part of the fact still holds, so the row keeps its text and its place on search and the review hold ends. A `retire` of the same fact on the user's later message disputes it, and so does a `revise` of a note, which carries no writer's label.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn contest_leaves_a_reported_fact_a_revise_names_as_it_is() {
