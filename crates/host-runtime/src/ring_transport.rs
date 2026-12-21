@@ -2288,6 +2288,40 @@ mod tests {
         (prepared, peer, leases, (egress, spent), sent)
     }
 
+    /// The peer takes one frame in each `period`, returning a block so that the next frame lands,
+    /// until the writer closes: the close and the count of frames taken, or `None` past `within`.
+    async fn closed_beside_a_reader_of_one_frame_in_each_period(
+        receiver: &mut ShmReceiver,
+        peer: &RingClientEndpoint,
+        leases: &mut Vec<shm_transport::lease::PayloadLease>,
+        period: Duration,
+        within: Duration,
+    ) -> Option<(Result<InboundEvent, ReadClose>, usize)> {
+        let mut taken = 0;
+        tokio::time::timeout(within, async {
+            loop {
+                tokio::select! {
+                    closed = receiver.recv() => break (closed, taken),
+                    () = tokio::time::sleep(period) => {
+                        // One frame taken in each period: a block returns, and the next frame lands.
+                        drop(leases.pop());
+                        let landed = tokio::time::Instant::now() + period;
+                        while tokio::time::Instant::now() < landed {
+                            if let Some(lease) = peer.from_host.try_receive().expect("peer receives") {
+                                leases.push(lease);
+                                taken += 1;
+                                break;
+                            }
+                            tokio::time::sleep(Duration::from_millis(1)).await;
+                        }
+                    }
+                }
+            }
+        })
+        .await
+        .ok()
+    }
+
     /// E1, E2: a writer whose oldest unwritten frame has stood for the stall bound while a
     /// charge of another connection waits is retired then, and not before; a frame taken later
     /// does not set its clock. A rule that retired at the frame deadline alone, at once, or by
@@ -2506,27 +2540,13 @@ mod tests {
             let egress = egress.clone();
             async move { egress.charge_for(16, other).await }
         });
-        let mut taken = 0;
-        let closed = tokio::time::timeout(bound + Duration::from_secs(2), async {
-            loop {
-                tokio::select! {
-                    closed = receiver.recv() => break closed,
-                    () = tokio::time::sleep(period) => {
-                        // One frame taken in each period: a block returns, and the next frame lands.
-                        drop(leases.pop());
-                        let landed = tokio::time::Instant::now() + period;
-                        while tokio::time::Instant::now() < landed {
-                            if let Some(lease) = peer.from_host.try_receive().expect("peer receives") {
-                                leases.push(lease);
-                                taken += 1;
-                                break;
-                            }
-                            tokio::time::sleep(Duration::from_millis(1)).await;
-                        }
-                    }
-                }
-            }
-        })
+        let (closed, taken) = closed_beside_a_reader_of_one_frame_in_each_period(
+            &mut receiver,
+            &peer,
+            &mut leases,
+            period,
+            bound + Duration::from_secs(2),
+        )
         .await
         .expect("the frames' own clock retires the reader at the bound");
         let at = sent.elapsed();
@@ -2648,6 +2668,69 @@ mod tests {
         assert!(
             at < bound + Duration::from_secs(1),
             "retired {at:?} behind its frames, past the bound and its margin"
+        );
+        waiter.abort();
+        let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
+    }
+
+    /// A reader that takes one frame in each period from a full writer does not restart its clock:
+    /// each frame taken lets a newer one into the pending set, which stays full, and the writer
+    /// retires at the bound of the oldest frame it still holds while another connection waits. A
+    /// full set that counted its newest frame keeps this reader until its admission queue is empty
+    /// and the answer that holds the budget has stood the bound, eight periods later.
+    #[tokio::test]
+    async fn a_full_writer_read_one_frame_in_each_period_is_retired_by_its_oldest_frame() {
+        let bound = Duration::from_millis(500);
+        let period = Duration::from_millis(100);
+        let transport = RingTransport::for_ring_profile(per_connection_limits());
+        // Fifteen frames that hold no egress: eight fill the pending set and seven queue behind.
+        let (prepared, peer, mut leases, (egress, mut spent), sent) = writer_held_by_its_peer(
+            &transport,
+            bound,
+            15,
+            false,
+            ByteBudget::new(1 << 20),
+            Duration::from_secs(30),
+        )
+        .await;
+        let PreparedRing {
+            sender,
+            mut receiver,
+            io,
+            ..
+        } = prepared;
+        let io = tokio::spawn(io);
+        // The answer that holds the budget's byte is the last in the admission queue.
+        let mut queued = frame(FrameType::StreamData, 7, 300, b"queued");
+        queued.charge = spent.split(1).expect("a byte for the queued answer");
+        sender.send(queued).await.expect("the answer queues");
+        let other = sender.id().wrapping_add(1_000_000);
+        let waiter = tokio::spawn({
+            let egress = egress.clone();
+            async move { egress.charge_for(1, other).await }
+        });
+        let (closed, taken) = closed_beside_a_reader_of_one_frame_in_each_period(
+            &mut receiver,
+            &peer,
+            &mut leases,
+            period,
+            bound + Duration::from_secs(2),
+        )
+        .await
+        .expect("the oldest frame's clock retires the reader at the bound");
+        let at = sent.elapsed();
+        assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
+        assert!(
+            taken >= 3,
+            "the reader took a frame in each period: {taken}"
+        );
+        assert!(
+            at >= bound,
+            "retired after {at:?}, before the bound {bound:?}"
+        );
+        assert!(
+            at < bound + Duration::from_millis(500),
+            "retired {at:?} behind its oldest frame, past the bound and its margin"
         );
         waiter.abort();
         let _ = tokio::time::timeout(Duration::from_secs(2), io).await;
