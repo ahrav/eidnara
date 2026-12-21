@@ -842,8 +842,8 @@ impl Runtime {
             .map_err(|_| "tokio runtime construction failed")
     }
 
-    /// The runtime of the `gateway` subcommand's two modes: [`Runtime::new`]'s, with a panic of its builder read as
-    /// a build that failed. The other commands build theirs with [`Runtime::new`], whose panic ends the process.
+    /// The runtime of the `gateway` subcommand's two modes and of `status`'s query: [`Runtime::new`]'s, with a panic
+    /// of its builder read as a failed build. The other commands' [`Runtime::new`] panic ends the process.
     fn for_gateway() -> Result<Self, &'static str> {
         Self::built(|| {
             Self::new()
@@ -1037,26 +1037,31 @@ const HOST_STATUS_UNOBSERVED: &str = "host_status_unobserved";
 
 /// `probe`'s verdict, and where it finds a compatible running daemon, one `host.status` query of it inside
 /// [`STATUS_QUERY_BOUND`]. A latched artifact store fails the result with its own reason and the remedy of a restart;
-/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing.
+/// a query with no usable reply adds a warning and leaves the verdict; a reply with no latch adds nothing. A query
+/// that could not be set up (no publication path, no runtime) reads as one with no usable reply. The query's runtime
+/// is shut down without joining its blocking work, so a discovery read that a stalled filesystem holds past the bound
+/// does not hold the result: the process exits behind its one line.
 fn cmd_status() -> DaemonResult {
     let mut result = cmd_probe();
     if !result.ok || result.state != "running" {
         return result;
     }
-    let (Ok(publication), Ok(runtime)) = (publication_path(), Runtime::new()) else {
-        return result;
+    let observed = publication_path().ok().and_then(|publication| {
+        let runtime = Runtime::for_gateway().ok()?;
+        let latched = runtime.kernel_latched(&publication, Instant::now() + STATUS_QUERY_BOUND);
+        runtime.inner.shutdown_background();
+        latched
+    });
+    let (id, status, reason) = match observed {
+        Some(false) => return result,
+        Some(true) => {
+            result.ok = false;
+            result.reason = KERNEL_INGESTION_FAIL_CLOSED;
+            result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
+            ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
+        }
+        None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
     };
-    let (id, status, reason) =
-        match runtime.kernel_latched(&publication, Instant::now() + STATUS_QUERY_BOUND) {
-            Some(false) => return result,
-            Some(true) => {
-                result.ok = false;
-                result.reason = KERNEL_INGESTION_FAIL_CLOSED;
-                result.remediation = remediation_for(KERNEL_INGESTION_FAIL_CLOSED);
-                ("readiness.kernel", "fail", KERNEL_INGESTION_FAIL_CLOSED)
-            }
-            None => ("readiness.transport", "warn", HOST_STATUS_UNOBSERVED),
-        };
     result.checks.push(Check {
         id,
         status,

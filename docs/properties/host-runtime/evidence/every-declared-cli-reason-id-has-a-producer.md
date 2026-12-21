@@ -109,7 +109,7 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:1823-1855`), pins
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2559-2658`), pins
 reason to remediation in both directions and skips `harness_unavailable`
 explicitly; it proves the table matches the contract and says nothing about
 whether any id can be emitted.
