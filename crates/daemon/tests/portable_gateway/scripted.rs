@@ -2699,7 +2699,8 @@ async fn a_read_that_cannot_answer_is_unavailable() {
 /// gateway does not know decodes as `disputed`, as the contract crate decodes an unknown label. Read labels its
 /// content the same way. A head the tip serves with the labeled mark, where the lookup gave no caution, was read in
 /// two states and no word for its label was read: Find leaves it out with `read_interrupted`, and Read answers
-/// `unavailable`, whatever revision the request names, and sends no further call. A
+/// `unavailable`, whatever key of the head or revision the request names, also for a head that moved behind the first
+/// lookup, and sends no further call; a head with that mark that the contract does not serve is `missing`. A
 /// row whose mark `labeled` comes with its flag unset is no row of the contract: scanned, it does not rank, and as a
 /// head it leaves its result out.
 #[tokio::test]
@@ -2759,16 +2760,38 @@ async fn a_result_carries_the_caution_its_lookup_gave() {
             "{caution:?}"
         );
     }
-    for revision in [7, 6] {
+    for (key, revision) in [("k", 7), ("k", 6), ("alias", 7)] {
         fixture.script(vec![
             with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
             head_rows(vec![head("h-1", 7)]),
         ]);
         let read = fixture
-            .read(&read_request(&handle, "k", revision, 1000))
+            .read(&read_request(&handle, key, revision, 1000))
             .await;
-        assert_eq!(read["outcome"], "unavailable", "{read}");
+        assert_eq!(read, word("unavailable"), "{key} at {revision}");
     }
+    // A head that moved behind the first lookup is held to the same check under the lookup that resolved it.
+    fixture.script(vec![
+        chain(0, chain_to("h-1", "k", 7, true)),
+        head_rows(vec![]),
+        with_caution(chain(0, chain_to("h-2", "k", 7, true)), 0, None),
+        head_rows(vec![head("h-2", 7)]),
+    ]);
+    let moved = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(moved, word("unavailable"), "a moved head");
+    // A head with the labeled mark that the contract does not serve, its source kind past its bound, is `missing`.
+    let mut unserved = head("h-1", 7);
+    unserved["object"]["source_kind"] = json!("x".repeat(MAX_SOURCE_KIND_BYTES + 1));
+    fixture.script(vec![
+        with_caution(chain(0, chain_to("h-1", "k", 7, true)), 0, None),
+        head_rows(vec![unserved]),
+    ]);
+    let not_served = fixture.read(&read_request(&handle, "k", 7, 1000)).await;
+    assert_eq!(
+        not_served,
+        word("missing"),
+        "a labeled row the contract does not serve"
+    );
     fixture.calls();
 
     // A mark `labeled` with the flag unset is no row of the contract: the scanned row does not rank, and the head
