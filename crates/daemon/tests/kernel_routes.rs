@@ -9492,7 +9492,7 @@ async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() 
 /// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
 /// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
 /// daemon read `false` before the fault, also with the capacity warning raised on its sampled facts. A member set by
-/// the capacity warning, or cleared by a later sample, fails.
+/// the capacity warning, or cleared by a later sample, fails, and so does a latch that changes the health status.
 #[tokio::test]
 async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
@@ -9507,8 +9507,9 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     store.mark_outbox_published_through(2, 1).unwrap();
     store.acknowledge_outbox("projector", acked, 1).unwrap();
     daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
     assert_matches_fixture(
-        &sanitized_kernel_block(&daemon.handler.health().await),
+        &sanitized_kernel_block(&healthy),
         &fixture["healthy"],
         "healthy",
     );
@@ -9526,8 +9527,15 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
     assert!(failed.is_err(), "the faulted ingest fails");
     for _ in 0..2 {
         daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        let latched = daemon.handler.health().await;
+        // The latch does not itself degrade `health`: the fixture's block holds the lag flag false, so the status
+        // is the one this daemon reported before the fault.
+        assert_eq!(
+            latched.status, healthy.status,
+            "the latch alone changes no health status"
+        );
         assert_matches_fixture(
-            &sanitized_kernel_block(&daemon.handler.health().await),
+            &sanitized_kernel_block(&latched),
             &fixture["kernel_ingestion_fail_closed"],
             "kernel_ingestion_fail_closed",
         );
