@@ -772,8 +772,9 @@ async fn a_change_between_the_two_resolutions_closes_the_route_and_refuses() {
 
 /// The daemon admits five connections for all of its clients, and the fixture's own client holds one: four gateways
 /// bind, each taking one connection. While they hold them, a further Bind tries its connect again until the
-/// gateway's window has passed and answers `daemon_busy`, and so does a seed; neither writes. Each bound gateway
-/// still answers a Find for its own workspace, and the refused gateway binds once a bound one has closed.
+/// gateway's window has passed and answers `daemon_busy`, and so does a seed, while the seeding mode, which connects
+/// once, is refused `daemon_unreachable`; none writes. Each bound gateway still answers a Find for its own
+/// workspace, and the refused gateway binds once a bound one has closed.
 #[tokio::test]
 async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_serve() {
     let daemon = Daemon::start().await;
@@ -820,10 +821,29 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
         started.elapsed() >= BUSY_WINDOW,
         "the seed tried its connect through the window"
     );
+    // CF3: the seeding mode connects once, so the busy connect is refused `daemon_unreachable` with no retry, where a
+    // mode that took the seed's retry through the window would answer `daemon_busy`.
+    std::fs::write(
+        daemon
+            .fixture
+            .root()
+            .join("eidnara")
+            .join("portable-seeding.marker"),
+        b"",
+    )
+    .expect("the marker is written");
+    let line = support::gateway_process::put("ws-further", "m", "never written");
+    let statement = portable_gateway::SeedLine::parse(&line).expect("the statement decodes");
+    assert_eq!(
+        statement
+            .seed(&config, &daemon.fixture.root().join("eidnara"))
+            .await,
+        Err(SeedError::Refused(Refusal::DaemonUnreachable))
+    );
     assert_eq!(
         daemon.tip().await,
         tip,
-        "a refused Bind and seed write nothing"
+        "a refused Bind, seed and seeding run write nothing"
     );
     // At the daemon's bound, bound gateways still serve Find requests even as a further Bind receives `daemon_busy`.
     let finds = async {
