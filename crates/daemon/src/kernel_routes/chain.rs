@@ -3,21 +3,27 @@
 //! kernel store's read preview, so a lookup appends nothing to the commit log.
 //!
 //! The answer holds one entry for each position of `ids`, in request order,
-//! so a repeated id is answered at each of its positions. An entry applies
-//! the bound project's scope test alone: a surface's visibility is
+//! so a repeated id is answered at each of its positions. An entry's walks
+//! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row.
+//! returns its row. A resolved entry also reads the explicit-search surface's
+//! verdict on its head, at the same state, and names the head's caution where
+//! that surface serves the head with a label.
 //!
 //! A lookup takes what earlier lookups walked from the daemon's memo
 //! (`chain_memo`) and reads the links added since. Such a replay
 //! answers what the walk would answer and spends the rows it would read, so a
 //! request's answer depends on the store alone and never on what was looked
-//! up before.
+//! up before. The head's caution is read anew in every request.
 
 use std::time::{Duration, Instant};
 
+use context_core::redaction::reject_secret_text;
 use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, SupersessionPredecessors, SupersessionRow};
+use kernel::{
+    Disposition, Envelope, KernelError, SupersessionPredecessors, SupersessionRow, Surface,
+    SurfaceVisibility,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -145,7 +151,79 @@ pub(crate) enum ChainEntry {
         /// Whether the head has no invalidating commit. Whether a read surface
         /// serves it is `kernel.read`'s.
         head_live: bool,
+        /// The head's caution, as the function `caution` maps it; left out for a head
+        /// with no caution.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caution: Option<Caution>,
     },
+}
+
+/// The caution a label names: the portable contract's label words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Caution {
+    Inferred,
+    Outdated,
+    Disputed,
+}
+
+/// The caution of a head the explicit-search surface serves as `served`,
+/// whose own latest admission holds `disposition`: a head served with a label
+/// is `disputed` where its own disposition is disputed, `outdated` where it is
+/// stale, and `inferred` otherwise, as for a head active below verified
+/// maturity or labeled through its lineage alone. A head served with no label
+/// or hidden has none. No live head of a store the daemon wrote holds
+/// `superseded`, so it has no word of its own.
+pub(crate) fn caution(
+    served: SurfaceVisibility,
+    disposition: Option<Disposition>,
+) -> Option<Caution> {
+    if served != SurfaceVisibility::Labeled {
+        return None;
+    }
+    Some(match disposition {
+        Some(Disposition::Disputed) => Caution::Disputed,
+        Some(Disposition::Stale) => Caution::Outdated,
+        Some(
+            Disposition::Active
+            | Disposition::Superseded
+            | Disposition::Rejected
+            | Disposition::Contradicted
+            | Disposition::Quarantined,
+        )
+        | None => Caution::Inferred,
+    })
+}
+
+/// The caution of the head `head_id`, read at the preview's state: the
+/// surface's verdict on the head by its id alone, since the walk has
+/// scope-tested it, then the head's own admission for a labeled head alone. A
+/// head that is not live has none. Each read names the head alone and stands
+/// outside the walks' row total.
+fn head_caution(
+    envelope: &Envelope<'_>,
+    head_id: &str,
+    head: &SupersessionRow,
+) -> Result<Option<Caution>, KernelError> {
+    if head.invalidated_commit_seq.is_some() {
+        return Ok(None);
+    }
+    let Some(row) = envelope.served_rows_for(&[head_id], None)?.remove(head_id) else {
+        return Ok(reject_secret_text(head_id)
+            .is_err()
+            .then_some(Caution::Disputed));
+    };
+    let served = row.visibility(Surface::ExplicitSearch);
+    let disposition = if served == SurfaceVisibility::Labeled {
+        match envelope.subject_admission(head_id) {
+            Ok(own) => own.map(|(own, _)| own.disposition),
+            Err(KernelError::AdmissionPolicy) => return Ok(Some(Caution::Disputed)),
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
+    Ok(caution(served, disposition))
 }
 
 /// Why a walk ended short of its end, or why a resolved entry did not fit the
@@ -407,7 +485,8 @@ impl Walks<'_, '_> {
     }
 
     /// The resolved entry of `named_id`: its head, then its own first id,
-    /// then the head's. The head's backward walk takes the named id's own
+    /// then the head's, then the head's caution. The head's backward walk
+    /// takes the named id's own
     /// walk where it steps onto the named id, and the walk the memo knows from
     /// the member it went on from, where it steps onto that one. What the
     /// walks found is learned for the lookups that follow.
@@ -428,6 +507,7 @@ impl Walks<'_, '_> {
             walked.extend(behind.iter().map(|(to, back)| (*to, back)));
             Some(self.walk_to_first_id(&head.id, head.row.created_commit_seq, &walked)?)
         };
+        let caution = head_caution(self.envelope, &head.id, &head.row)?;
         if let Some(memo) = self.memo {
             self.learn(
                 memo,
@@ -444,6 +524,7 @@ impl Walks<'_, '_> {
             head_id: head.id,
             head_revision: head.row.source_revision,
             head_live: head.row.invalidated_commit_seq.is_none(),
+            caution,
         })
     }
 

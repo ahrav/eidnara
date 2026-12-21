@@ -14,7 +14,9 @@
 //! `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind; for Find the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain` and the reads of the results' heads; for Read a
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
+//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
 //! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
@@ -26,8 +28,9 @@
 //! may not see answers `missing` as an unwritten key does, whatever revision it holds; one whose record moves
 //! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
 //! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
-//! the mark of the row's visibility, the class adds none of its own, and the provenance holds no member for it. The
-//! surface hides the class `secret` and a rejected row. Three residuals stand:
+//! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
+//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
+//! stand:
 //!
 //! - A head the lookup reports as not live, or at a revision outside the contract's range, is answered `missing`
 //!   from the lookup alone, with no read of the head; only a head the lookup reports as live at a revision of the
@@ -500,13 +503,14 @@ impl<D: Daemon> Gateway<D> {
     /// The search reads the explicit-search surface of the binding's project page by page at the first page's
     /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
     /// `received`, ranks them with the contract crate's reference function, cuts at the limit, takes each result's
-    /// key from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id, and leaves
-    /// out a result whose chain names another object as its head, or whose row no read by id serves, so no record
-    /// hidden before the first read by id is returned. The whole Find has one budget, `deadline_ms` from `received`,
-    /// and each call to the daemon gets what is left of it as its time limit; a daemon lost at a call answers the
-    /// Find `unavailable` whatever time is left, and a Find whose budget has ended otherwise answers by the deadline's
-    /// rule, whatever its last call met. Find writes nothing and keeps no row beyond its answer, which holds no store
-    /// position, score or count of rows read.
+    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
+    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
+    /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
+    /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
+    /// limit; a daemon lost at a call answers the Find `unavailable` whatever time is left, and a Find whose budget
+    /// has ended otherwise answers by the deadline's rule, whatever its last call met. Find writes nothing and keeps
+    /// no row beyond its answer, which holds no store position, score or count of rows read.
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
@@ -568,12 +572,14 @@ impl<D: Daemon> Gateway<D> {
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
     /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
-    /// the head's content and provenance from that same read. The Read has one budget, `deadline_ms` from
+    /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
+    /// the head. The Read has one budget, `deadline_ms` from
     /// `received`; a spent budget, a daemon lost at any call, a call the daemon answers with an error, an answer
     /// that holds no page or chain, a head's page that is truncated and holds no row or that holds a row of another
-    /// id or more than one row, a head's row at another revision than the lookup before its read named, a chain
-    /// state the gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes
-    /// nothing and keeps nothing beyond its answer.
+    /// id or more than one row, a head's row at another revision than the lookup before its read named, a head's
+    /// row that the contract serves with the labeled mark where that lookup gave no caution, a chain state the
+    /// gateway does not know and a lookup that passes its bounds answer `unavailable`. Read writes nothing and keeps
+    /// nothing beyond its answer.
     ///
     /// # Panics
     ///
