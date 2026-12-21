@@ -400,3 +400,77 @@ fn values_out_of_range_are_refused_by_the_gateway_at_the_interface_and_by_the_cl
     );
     assert_eq!((routes.sent, routes.refused, routes.raw), (3, 6, 0));
 }
+
+/// The conformance crate's example `client_filter`, built here as `portable_build.rs` builds the reference client.
+fn client_filter() -> std::path::PathBuf {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args(["build", "--locked", "-p", "portable-conformance"])
+        .args(["--example", "client_filter", "--message-format=json"])
+        .current_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .expect("cargo runs");
+    assert!(output.status.success(), "{output:?}");
+    let printed = String::from_utf8(output.stdout).expect("UTF-8 messages");
+    (printed.lines())
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|message| {
+            message["reason"] == "compiler-artifact" && message["target"]["name"] == "client_filter"
+        })
+        .and_then(|message| message["executable"].as_str().map(std::path::PathBuf::from))
+        .expect("cargo names the filter's executable")
+}
+
+/// A client as a process, with no change to the provider: the build provider is given a launcher of the test's
+/// own, a shell script that runs every command of the binary as it stands but `gateway` in its serving mode, which
+/// it runs behind `client_filter`. The provider then writes its raw lines to the filter, and the contract crate's
+/// client inside the filter writes every request it can say to the real gateway. The release set gives the same
+/// results as at the interface; the filter's own log counts the lines its client took and the lines it refused
+/// itself, which never reached the gateway.
+#[test]
+fn the_release_cases_give_the_same_results_through_a_client_that_is_a_process_in_the_launcher_s_place()
+ {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let (at_interface, direct_took) = direct(&cases);
+    assert!(at_interface.passed, "the direct run passes");
+    let build = Build::new();
+    let filter = client_filter();
+    let (wrapper, log) = (
+        build.scratch.path().join("launcher"),
+        build.scratch.path().join("filter.log"),
+    );
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = gateway ]; then\n  for argument in \"$@\"; do\n    [ \"$argument\" = --seed ] && exec '{BIN}' \"$@\"\n  done\n  exec '{}' '{BIN}' \"$@\"\nfi\nexec '{BIN}' \"$@\"\n",
+        filter.display()
+    );
+    std::fs::write(&wrapper, script).expect("the launcher");
+    let mode = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&wrapper, mode).expect("the launcher's mode");
+    let payload = build.scratch.path().join("payload");
+    let launch = Launch {
+        launcher: wrapper,
+        start_args: vec!["--payload-dir".into(), payload.into_os_string()],
+        env: vec![
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+            ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+            ("CLIENT_FILTER_LOG".into(), log.clone().into_os_string()),
+        ],
+    };
+    let mut provider =
+        BuildProvider::new(launch, &build.scratch.path().join("data")).expect("the provider");
+    let began = Instant::now();
+    let through_filter = run(&mut provider, &cases, HOST_REVISION);
+    let took = began.elapsed();
+    provider.stop().expect("the daemon stops");
+    let (text, differ) = comparison(&at_interface, &through_filter, &Routes::default());
+    println!("{text}");
+    let words = std::fs::read_to_string(&log).expect("the filter's log");
+    let count = |word: &str| words.lines().filter(|line| *line == word).count();
+    let (client, itself, unavailable) = (count("client"), count("itself"), count("unavailable"));
+    println!(
+        "the filter's lines: {client} through its client, {itself} refused by the filter itself, {unavailable} answered by the client's own unavailable; the suite ran in {:.2} s at the interface and {:.2} s through the filter",
+        direct_took.as_secs_f64(),
+        took.as_secs_f64()
+    );
+    assert_eq!(differ, Vec::<String>::new(), "cases whose results differ");
+    assert_eq!((client, itself, unavailable), (243, 14, 0));
+}
