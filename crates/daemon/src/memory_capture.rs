@@ -13663,18 +13663,19 @@ mod tests {
 
     /// A capture memory id as both correction writers derive it from `seed`.
     fn derived_id(seed: &str) -> String {
-        use sha2::{Digest, Sha256};
-        let digest = format!("{:x}", Sha256::digest(seed.as_bytes()));
+        let digest = crate::kernel_route_fixtures::sha256_hex(seed.as_bytes());
         format!("mem_{}", &digest[..32])
     }
 
     /// The writers of a correction's successor.
+    #[derive(Debug, Clone, Copy)]
     enum Writer {
         Capture,
         Review,
     }
 
     /// The project whose row stands at the derived successor id, if any.
+    #[derive(Debug, Clone, Copy)]
     enum Occupant {
         Nobody,
         Own,
@@ -13689,12 +13690,10 @@ mod tests {
     /// live with no successor and delivered, and the occupant's project
     /// delivers what it did before (S2).
     fn check_correction_at_derived_id(writer: Writer, occupant: Occupant) {
-        use crate::kernel_route_fixtures::{ensure_domain, ensure_route_scope, intent};
+        use crate::kernel_route_fixtures::{ensure_route_scope, intent};
+        let case = format!("{writer:?} with the id held by {occupant:?}");
         let dir = tempfile::tempdir().unwrap();
-        let [project, other] = ["a", "b"].map(|name| {
-            std::fs::create_dir(dir.path().join(name)).unwrap();
-            ProjectBinding::new(&dir.path().join(name))
-        });
+        let [project, other] = ["a", "b"].map(|name| ProjectBinding::new(&dir.path().join(name)));
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
         let publish = |source: &CaptureJob, output: &PreparedCapture| {
             let frozen = serde_json::to_string(output).unwrap();
@@ -13717,7 +13716,6 @@ mod tests {
                 )
             };
             let planted = kernel.commit(intent(id), |envelope| {
-                ensure_domain(envelope, "memory")?;
                 ensure_route_scope(envelope, owner.root())?;
                 envelope.insert_decision(spec).map(|_| String::new())
             });
@@ -13751,15 +13749,12 @@ mod tests {
         };
         let (id, before, result) = match writer {
             Writer::Capture => {
-                let (source, mut output) = stated_job("job-fix", &["The budget is 7.".into()]);
-                output.memories[0].replaces = Some(statement.clone());
-                let existing = json!([{
-                    "id": statement, "category": "A", "content": "five", "can_replace": true,
-                    "source_revision": 1, "created_commit_seq": stated,
-                }]);
-                output.existing = serde_json::from_value(existing).unwrap();
-                let id = derived_id(&format!("{}:0", source.job_id));
-                (id.clone(), occupy(&id), publish(&source, &output))
+                let (fix, mut plan) = stated_job("job-fix", &["The budget is 7.".into()]);
+                plan.memories[0].replaces = Some(statement.clone());
+                plan.existing = vec![current(&kernel, &project)];
+                let id = derived_id(&format!("{}:0", fix.job_id));
+                let before = occupy(&id);
+                (id, before, publish(&fix, &plan))
             }
             Writer::Review => {
                 plant(&project, "mem_later", 1);
@@ -13771,28 +13766,25 @@ mod tests {
                         .map(Option::unwrap_or_default)
                 };
                 let id = derived_id(&format!("{statement}:contested:mem_later"));
-                (
-                    id.clone(),
-                    occupy(&id),
-                    kernel.commit(intent("contest"), contest),
-                )
+                let before = occupy(&id);
+                (id, before, kernel.commit(intent("contest"), contest))
             }
         };
-        let result = result.map(|receipt| receipt.commit_seq);
         let (_, states) = kernel
             .object_states(std::slice::from_ref(&statement))
             .unwrap();
         let state = &states[0].as_ref().unwrap().object;
         if owner.is_none() {
-            assert!(result.is_ok(), "a free id commits: {result:?}");
-            assert_eq!(state.superseded_by, Some(id));
+            assert!(result.is_ok(), "{case}: a free id commits: {result:?}");
+            assert_eq!(state.superseded_by, Some(id), "{case}");
             return;
         }
-        assert_eq!(result, Err(kernel::KernelError::Conflict));
-        assert_eq!((owner.map(&delivered), kernel.tip().unwrap()), before);
-        assert_eq!(state.invalidated_commit_seq, None, "the statement is live");
-        assert_eq!(state.superseded_by, None, "the statement has no successor");
-        assert!(delivered(&project).contains(&statement));
+        assert_eq!(result, Err(kernel::KernelError::Conflict), "{case}");
+        let after = (owner.map(&delivered), kernel.tip().unwrap());
+        assert_eq!(after, before, "{case}: the occupant's delivery and the tip");
+        assert_eq!(state.invalidated_commit_seq, None, "{case}: live");
+        assert_eq!(state.superseded_by, None, "{case}: no successor");
+        assert!(delivered(&project).contains(&statement), "{case}");
     }
 
     /// S1 and S2 for `write_captured_memories`: a capture job's correction.
