@@ -55,6 +55,8 @@ const READY_WAIT: Duration = Duration::from_secs(60);
 const RESEND_WINDOW: Duration = Duration::from_secs(10);
 const RESEND_PAUSE: Duration = Duration::from_millis(20);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
+/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line.
+const EXIT_PROBE: Duration = Duration::from_millis(500);
 const MAX_UNKNOWN_RESENDS: usize = 8;
 
 /// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
@@ -472,8 +474,8 @@ impl BuildProvider {
     }
 
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
-    /// and waits at most `wait`, as [`Gateway::answer`] says. A failure is the call's, so the gateway leaves the
-    /// case's set and its end is judged no second time.
+    /// and waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says. A failure is the call's, so the
+    /// gateway leaves the case's set and its end is judged no second time.
     fn call(
         &mut self,
         name: &str,
@@ -828,9 +830,9 @@ impl Gateway {
     }
 
     /// Hands `line` to the writer and waits at most `wait` from that handoff for the answer line, or else for the
-    /// end of the output: `Err` with the bytes of the writer's first write of the line, 0 for an output closed before
-    /// the line was queued, and taken as written past `wait`. A line queued before the send, a full writer queue, an
-    /// oversized answer or a timeout ends the gateway.
+    /// end of the output and the writer's report, so at most `wait` in all: `Err` with the bytes of the writer's first
+    /// write of the line, 0 for an output closed before the line was queued, and taken as written past `wait`. A line
+    /// queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway.
     fn exchange(
         &mut self,
         line: &[u8],
@@ -881,23 +883,25 @@ impl Gateway {
         wrote
     }
 
-    /// Answers `line` within `wait`: `None` where the gateway ended with a lost daemon's status 1 behind an answer it
-    /// may end behind ([`Gateway::may_end`]) before the line reached it, so seen ended at half the wait, or with its
-    /// output closed before the line was queued or its input taking no byte of the line; one that took the line must
-    /// answer it.
+    /// Answers `line`, failing or answering `None` within [`EXIT_PROBE`] and `wait` behind it. Behind an answer the
+    /// gateway may end behind ([`Gateway::may_end`]), a line queued already fails the call at once, and the gateway
+    /// seen ended within [`EXIT_PROBE`] is judged by [`Gateway::ended`] within `wait`; so is one whose output closed
+    /// before the line was queued or whose input took no byte of it, within the rest of `wait` from the handoff.
+    /// Every other gateway gets the line and the whole of `wait` from its handoff to the writer to answer it.
     fn answer(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
-        let (mut left, may_end) = (wait, std::mem::take(&mut self.may_end));
+        let may_end = std::mem::take(&mut self.may_end);
         if may_end {
-            let began = Instant::now();
-            if exited(&mut self.child, wait / 2)?.is_some() {
-                return self.ended(wait.saturating_sub(began.elapsed()));
+            if self.answers.try_recv().is_ok() {
+                return Err(error("the gateway wrote a line no request asked for"));
             }
-            left = left.saturating_sub(began.elapsed());
+            if exited(&mut self.child, EXIT_PROBE)?.is_some() {
+                return self.ended(wait);
+            }
         }
         let began = Instant::now();
-        match self.exchange(line, left)? {
+        match self.exchange(line, wait)? {
             Ok(answer) => Ok(Some(answer)),
-            Err(0) if may_end => self.ended(left.saturating_sub(began.elapsed())),
+            Err(0) if may_end => self.ended(wait.saturating_sub(began.elapsed())),
             Err(_) => Err(error("the gateway's output ended before it answered")),
         }
     }

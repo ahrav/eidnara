@@ -767,7 +767,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// reads (`deaf`); or it binds and then answers one Find as cut short at its deadline and ends with status 1 at
 /// the next line (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and ends with status 1 or 3 at the next line (`lost1`,
 /// `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`, status 1 behind a second answer; `alien`, status 1
-/// behind an answer to another request id; `shut`, status 1 past 1.5 s with its input closed at once),
+/// behind an answer to another request id; `shut`, status 1 past 1.5 s with its input closed at once), or answers
+/// one Find `unavailable` and stays, with a second answer behind it (`hold`) or answering the next line 1.5 s after
+/// it reads it (`slow`),
 /// writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`). `SEARCH`
 /// has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds its
 /// standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
@@ -819,7 +821,8 @@ case "$1" in
         lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
         gone1|gone0) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 1.5; exit 1 ;;
-        spill) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; exit 1 ;;
+        spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
+        slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
@@ -1453,6 +1456,32 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         matches!(&next, Ok(FindAnswer { body: FindBody::Found { sources, .. }, .. })
             if sources[0].coverage == Coverage::Unavailable),
         "{next:?}"
+    );
+    // One that stays serving behind its loss answer gets the whole deadline and grace from the send for the next line,
+    // which it answers past half the call's wait; and a line written behind its loss answer with no request pending
+    // fails the next call at once, with no wait for an exit.
+    let (_recorded, mut provider) = bound("slow");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    provider.find("g", &find()).expect("the gateway answers");
+    let answered = provider.find("g", &find_by("kilo", 2000));
+    assert!(answered.is_ok(), "{answered:?}");
+    let (_recorded, mut provider) = bound("hold");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the store goes down");
+    provider.find("g", &find()).expect("the gateway answers");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let began = Instant::now();
+    let failed = provider.find("g", &find());
+    assert!(
+        failed
+            .as_ref()
+            .is_err_and(|error| error.0.contains("no request asked for"))
+            && began.elapsed() < std::time::Duration::from_millis(400),
+        "{failed:?} after {:?}",
+        began.elapsed()
     );
     // A gateway that ended with status 0 behind its loss answer fails the Bind that would replace it.
     let (recorded, mut provider) = bound("gone0");
