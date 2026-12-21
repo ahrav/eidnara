@@ -351,8 +351,8 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 
 /// An `available` state confirms the commit only where the answer establishes it: `receipt.commit_seq` is a `u64`,
 /// `receipt.replayed` a boolean, and `known_as_of` and each token's `known_as_of` that same sequence, as the daemon
-/// answers a commit and its replay, and each token's `object_id` a string, as every token the daemon makes holds
-/// one. It holds at least one token: every result the daemon can read names what it
+/// answers a commit and its replay, and each token's `object_id` a non-blank string, as every token the daemon makes
+/// holds one. It holds at least one token: every result the daemon can read names what it
 /// touched, and a receipt whose result it cannot read, answered with none, confirms nothing. One of them names
 /// `object_id`, the statement's memory, whether the receipt is a fresh commit's or a replay's: the daemon lists it
 /// for every write it makes and again in the replay of that write, so a receipt whose tokens name another memory,
@@ -378,7 +378,10 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         && answer["known_as_of"].as_u64() == sequence
         && answer["tokens"].as_array().is_some_and(|tokens| {
             tokens.iter().all(|token| {
-                token["known_as_of"].as_u64() == sequence && token["object_id"].is_string()
+                token["known_as_of"].as_u64() == sequence
+                    && token["object_id"]
+                        .as_str()
+                        .is_some_and(|id| !id.trim().is_empty())
             }) && tokens.iter().any(|token| token["object_id"] == object_id)
         });
     let folded = match &answer["merged"] {
@@ -574,6 +577,21 @@ mod tests {
                 json!(true),
                 json!([
                     {"object_id": 7, "known_as_of": 7},
+                    {"object_id": "mem_a", "known_as_of": 7},
+                ]),
+            ),
+            // An id that is empty or of white space alone names no memory, and the kernel refuses such an id.
+            committed(
+                json!(false),
+                json!([
+                    {"object_id": "mem_a", "known_as_of": 7},
+                    {"object_id": "", "known_as_of": 7},
+                ]),
+            ),
+            committed(
+                json!(true),
+                json!([
+                    {"object_id": "  ", "known_as_of": 7},
                     {"object_id": "mem_a", "known_as_of": 7},
                 ]),
             ),
