@@ -1442,6 +1442,8 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
                 expect(outcome.result.ok).toBe(true);
                 expect(outcome.result.reason).toBe("started");
             }
+            // The context demand reads storage ready, so neither integration refuses its start on the latch.
+            expect(outcomes.map((outcome) => outcome.storage)).toEqual(["ready", null]);
             expect(invocations(invocationLog).filter((command) => command !== "probe")).toEqual([
                 "start",
             ]);
