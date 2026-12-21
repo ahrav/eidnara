@@ -8945,7 +8945,9 @@ async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
 /// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
 /// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
 /// of 63 of the others, it resolves, and the 64th entry, which would bring
-/// the reply to 8,388,609 bytes, answers `unresolved`.
+/// the reply to 8,388,609 bytes, answers `unresolved`. The long ids are ones an
+/// earlier build admitted, before the commit bounded a decision's object id at
+/// 512 bytes.
 #[tokio::test]
 async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
     let daemon = Daemon::start().await;
@@ -8964,15 +8966,16 @@ async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
         specs[2].object_id.clone_from(&head);
         let replaced = [None, Some(first.as_str()), Some(middle.as_str())];
         for (index, (spec, replaced)) in specs.into_iter().zip(replaced).enumerate() {
-            store
-                .commit(intent(&format!("wide-{label}-{index}")), |envelope| {
+            kernel::earlier_build_ids::admit(|| {
+                store.commit(intent(&format!("wide-{label}-{index}")), |envelope| {
                     match replaced {
                         None => envelope.insert_decision(spec).map(drop)?,
                         Some(replaced) => envelope.correct_decision(replaced, spec).map(drop)?,
                     }
                     Ok(String::new())
                 })
-                .unwrap();
+            })
+            .unwrap();
         }
         (resolved(&first, &head, &first, 3, true), middle)
     };

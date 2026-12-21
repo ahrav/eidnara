@@ -3175,7 +3175,21 @@ command writes nothing and its call is settled, so the hidden text reaches no
 new fact. `tool_failure` and every `tool_failure:<text>` are reserved as a
 `source_id`. A host `kernel.commit` whose `insert_decision` or
 `insert_observation` names one answers `invalid:invalid_input`, unless the
-Kernel answers the commit from the receipt of an earlier one. A
+Kernel answers the commit from the receipt of an earlier one. In the same
+way, an `insert_decision` whose `object_id` passes 512 bytes or whose
+`source_id` passes 8,192 bytes answers `invalid:invalid_input` and writes
+nothing, and so does a `supersede_decision` whose successor passes either
+bound, after every check below, after the check that a live fact to fold
+into is labeled at least as restrictively as the replaced fact (which
+answers `invalid:admission_policy`), after the check that its revision (or
+the revision of a live fact to fold into) passes the replaced fact's, which
+answers `invalid:revision_not_advanced`, and after the Kernel's bar on a
+disposed lineage. These two bounds stand ahead of the 512 KiB that bounds
+every other id. So a fact that an earlier build stored with a longer
+`source_id` takes no successor of its own, though it can fold into a live
+fact of its lineage when the request's `source_id` is within the bound, and
+none folds into a fact stored with a longer `object_id`; retiring either
+stays open. A
 `supersede_decision` that the Kernel answers from no receipt, and whose
 domain and project scope the route accepts as for any `source_id`, reaches
 these checks in this order. A replaced fact that is missing or stands in

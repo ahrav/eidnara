@@ -274,3 +274,37 @@ pub mod test_clock {
         OFFSET_MS.load(Ordering::SeqCst)
     }
 }
+
+/// Admits a decision's object id and lineage as an earlier build did, up to the redaction scan's 512 KiB, for a
+/// test that holds a store that build wrote; only a build with `test-support` can admit them.
+pub mod earlier_build_ids {
+    #[cfg(feature = "test-support")]
+    use std::cell::Cell;
+
+    #[cfg(feature = "test-support")]
+    thread_local! {
+        static ADMITTED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Runs `write` on this thread with each decision's object id and lineage admitted as an earlier build
+    /// admitted them.
+    #[cfg(feature = "test-support")]
+    pub fn admit<T>(write: impl FnOnce() -> T) -> T {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                ADMITTED.with(|admitted| admitted.set(self.0));
+            }
+        }
+        let _restore = Restore(ADMITTED.with(|admitted| admitted.replace(true)));
+        write()
+    }
+
+    /// Whether `admit` runs on this thread; never in a build without `test-support`.
+    pub(crate) fn admitted() -> bool {
+        #[cfg(feature = "test-support")]
+        return ADMITTED.with(Cell::get);
+        #[cfg(not(feature = "test-support"))]
+        false
+    }
+}

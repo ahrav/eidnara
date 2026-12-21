@@ -182,13 +182,28 @@ impl Daemon {
         key: &str,
         operations: Vec<Value>,
     ) -> Value {
+        let answer = self
+            .commit_answer(route, root, session, key, operations)
+            .await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        answer
+    }
+
+    /// Commits `operations` under `key` through `route` at `root` as the memory tool does, with a digest of the
+    /// operations, and answers the daemon's answer, whatever it is.
+    async fn commit_answer(
+        &self,
+        route: ClientRoute,
+        root: &Path,
+        session: &str,
+        key: &str,
+        operations: Vec<Value>,
+    ) -> Value {
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
         let mut request = commit_request(root, session, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
-        let answer = request_json(&self.client, route, request).await;
-        assert_eq!(answer["state"]["kind"], "available", "{answer}");
-        answer
+        request_json(&self.client, route, request).await
     }
 
     /// The object id and scope id of each row a read through `route` at `root` serves.

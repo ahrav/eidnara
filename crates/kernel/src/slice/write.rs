@@ -53,6 +53,15 @@ pub(crate) const EVIDENCE_CITED_SQL: &str = "(EXISTS(SELECT 1 FROM observations 
                             WHERE a.evidence_id=e.evidence_id
                               AND a.invalidated_commit_seq IS NULL))";
 
+/// The longest object id a decision's commit admits, in bytes: the bound the eligibility batch and the readers of a
+/// decision by its id already hold, so every decision the kernel commits is one they read. A page of `kernel.read`
+/// holds its first row whatever it weighs, and the two bounds, ahead of the redaction scan's ceiling, keep a
+/// decision's row text near its three decision texts.
+const MAX_DECISION_OBJECT_ID_BYTES: usize = crate::MAX_ELIGIBILITY_OBJECT_ID_BYTES;
+/// The longest lineage (`source_id`) a decision's commit admits, in bytes: twice the portable contract's bound on
+/// a lineage it answers, so a record just past that bound is stored and its Read answers out of bounds.
+const MAX_DECISION_LINEAGE_BYTES: usize = 8192;
+
 struct RedactedDecision {
     decision_id: RedactedField,
     object_id: RedactedField,
@@ -689,6 +698,12 @@ impl RedactedDecision {
             ],
             spec.source_revision,
         )?;
+        if (spec.object_id.len() > MAX_DECISION_OBJECT_ID_BYTES
+            || spec.source_id.len() > MAX_DECISION_LINEAGE_BYTES)
+            && !crate::earlier_build_ids::admitted()
+        {
+            return Err(KernelError::InvalidInput);
+        }
         Ok(Self {
             decision_id: identity_field(&spec.decision_id)?,
             object_id: identity_field(&spec.object_id)?,
