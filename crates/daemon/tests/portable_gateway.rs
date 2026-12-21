@@ -821,15 +821,24 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
         started.elapsed() >= BUSY_WINDOW,
         "the seed tried its connect through the window"
     );
-    // CF3: the seeding mode connects once, so the busy connect is refused `daemon_unreachable` with no retry, where a
-    // mode that took the seed's retry through the window would answer `daemon_busy`.
-    process::place_marker(&daemon);
-    let managed = daemon.fixture.root().join("eidnara");
+    let managed = process::place_marker(&daemon);
+    let steps = Arc::new(AtomicUsize::new(0));
+    let counted = config.clone().with_behind_the_latch({
+        let steps = Arc::clone(&steps);
+        move || {
+            steps.fetch_add(1, Ordering::Relaxed);
+        }
+    });
     let line = support::gateway_process::put("ws-further", "m", "never written");
     let statement = portable_gateway::SeedLine::parse(&line).expect("the statement decodes");
     assert_eq!(
-        statement.seed(&config, &managed).await,
+        statement.seed(&counted, &managed).await,
         Err(SeedError::Refused(Refusal::DaemonUnreachable))
+    );
+    assert_eq!(
+        steps.load(Ordering::Relaxed),
+        2,
+        "the marker's step and one connect's"
     );
     assert_eq!(
         daemon.tip().await,

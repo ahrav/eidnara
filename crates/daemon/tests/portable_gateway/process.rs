@@ -4,7 +4,7 @@
 //! and the crates that depend on the internal client.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Output, Stdio};
 use std::time::Duration;
 
@@ -37,10 +37,11 @@ fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
         .expect("eidnara-host gateway exits")
 }
 
-/// The marker file that lets the seeding mode act, in the fixture's managed directory.
-pub(super) fn place_marker(daemon: &Daemon) {
+/// `place_marker` enables seeding in the fixture's managed directory and returns its path.
+pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
     let managed = daemon.fixture.root().join("eidnara");
     std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
+    managed
 }
 
 /// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
@@ -870,7 +871,7 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
 #[tokio::test]
 async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon() {
     let (marked, other) = (Daemon::start().await, Daemon::start().await);
-    place_marker(&marked);
+    let managed = place_marker(&marked);
     let (tip, other_tip) = (marked.tip().await, other.tip().await);
     let publication = marked.fixture.connection_file();
     let own = std::fs::read(&publication).expect("the marked root's publication");
@@ -879,7 +880,6 @@ async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neith
         portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
             std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
         });
-    let managed = marked.fixture.root().join("eidnara");
     let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "swapped")).unwrap();
     assert_eq!(
         statement.seed(&config, &managed).await,
@@ -908,7 +908,7 @@ async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neith
 #[tokio::test]
 async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     let (marked, other) = (Daemon::start().await, Daemon::start().await);
-    place_marker(&marked);
+    let managed = place_marker(&marked);
     let (tip, other_tip) = (marked.tip().await, other.tip().await);
     let publication = marked.fixture.connection_file();
     let own = std::fs::read(&publication).expect("the marked root's publication");
@@ -921,7 +921,6 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
                 std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
             }
         });
-    let managed = marked.fixture.root().join("eidnara");
     let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
     let written = statement.seed(&config, &managed).await;
     // The positive control: the swap behind the judgment ran, so the file names the other daemon.
