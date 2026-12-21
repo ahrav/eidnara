@@ -634,11 +634,7 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         source: "elsewhere".to_owned(),
         ..read_request("r-1", &handle, &kept.object_id, 1)
     };
-    assert_eq!(read(&gateway, &elsewhere).await, denied, "a source outside");
     let unknown = read_request("r-1", &"0".repeat(64), &kept.object_id, 1);
-    assert_eq!(read(&gateway, &unknown).await, denied, "an unknown handle");
-    let answer = read_at(&narrow, &narrow_handle, &kept.object_id, 1).await;
-    assert_eq!(answer, denied, "an operation outside");
     let spent = Instant::now() - Duration::from_millis(5000);
     // A denied request is denied whatever its budget: the binding is weighed before the budget.
     let narrow_request = read_request("r-1", &narrow_handle, &kept.object_id, 1);
@@ -647,6 +643,7 @@ async fn denied_sends_nothing_and_a_lost_daemon_or_a_spent_budget_is_unavailable
         (&gateway, &unknown, "an unknown handle"),
         (&narrow, &narrow_request, "an operation outside"),
     ] {
+        assert_eq!(read(gateway, request).await, denied, "{what}");
         let answer = read_received(gateway, request, spent).await;
         assert_eq!(answer, denied, "{what}, with a spent budget");
     }

@@ -1197,10 +1197,7 @@ async fn an_unresolved_lookup_is_partial_with_read_interrupted() {
         heads(0, &["m-4"]),
     ]);
     let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-    assert_eq!(
-        found,
-        answer(vec![result("m-4")], partial("read_interrupted"))
-    );
+    assert_eq!(found, only_first);
     assert_eq!(fixture.calls().len(), 3);
 
     // A first id outside a key's 1 to 512 bytes is no key of the contract.
@@ -1473,8 +1470,13 @@ async fn a_page_whose_matching_outlasts_the_budget_stops_with_deadline() {
     // A matching row whose id is longer than a key is dropped ahead of the lookup, and the gap for it comes from
     // the budget, read behind the row's match: `deadline` where it is spent, else `read_interrupted`. The gap is
     // the fifth reading and the check behind the keys the sixth, so at 6 ms time is left at both.
+    // With a 5 ms budget, the gap check has 1 ms remaining; the check after `keys` has 0 ms remaining.
     let unnamed = "u".repeat(513);
-    for (deadline_ms, gap) in [(4, "deadline"), (6, "read_interrupted")] {
+    for (deadline_ms, gap) in [
+        (4, "deadline"),
+        (5, "read_interrupted"),
+        (6, "read_interrupted"),
+    ] {
         fixture.script(vec![read(
             0,
             page(vec![memory(1, &unnamed, "alpha")], false),
@@ -2911,6 +2913,24 @@ async fn rows_past_the_contract_bounds_are_no_result() {
             "the id {id:?} is named in no call"
         );
     }
+    // When the lookup exceeds the budget, `find` retains the omitted row's `read_interrupted` reason in the empty
+    // partial result.
+    fixture.script(vec![
+        read(
+            0,
+            page(
+                [vec![memory(9, &past_id, "alpha")], behind.to_vec()].concat(),
+                false,
+            ),
+        ),
+        Step {
+            took: limit_ms(5_000),
+            ..lookup(0, &["m-8"])
+        },
+    ]);
+    let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
+    assert_eq!(found, answer(vec![], partial("read_interrupted")));
+    assert_eq!(fixture.calls().len(), 2, "no read of the heads");
 
     let mut hidden_head = memory(SCANNED, "m-5", "alpha");
     hidden_head["visibility"] = json!("hidden");
