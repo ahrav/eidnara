@@ -253,12 +253,12 @@ impl KernelDaemon {
         }
     }
 
-    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+    pub async fn bytes_on(&self, route: RouteHandle, request: Value) -> Vec<u8> {
         match self.outcome_on(route, request).await {
             PreparedOutcome::Response(output) => {
                 let mut bytes = Vec::new();
                 output.measure().unwrap().write_to(&mut bytes).unwrap();
-                serde_json::from_slice(&bytes).unwrap()
+                bytes
             }
             PreparedOutcome::Error { code, message } => {
                 panic!("kernel route answered {code}: {message}")
@@ -346,6 +346,23 @@ impl KernelDaemon {
     pub async fn shutdown_keeping_data(self) -> tempfile::TempDir {
         self.handler.shutdown().await.unwrap();
         self._data
+    }
+
+    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+        serde_json::from_slice(&self.bytes_on(route, request).await).unwrap()
+    }
+
+    /// The bytes of a `kernel.read` of `surface` at the tip, as text, so two reads compare byte for
+    /// byte and an unequal pair prints legibly.
+    pub async fn read_text(&self, surface: &str) -> String {
+        let request = read_request(&self.project, surface, None);
+        String::from_utf8(self.bytes_on(self.route, request).await).unwrap()
+    }
+
+    pub fn kernel_log(&self) -> PathBuf {
+        let mut log = self.store().db_path_for_test().as_os_str().to_owned();
+        log.push("-wal");
+        log.into()
     }
 }
 

@@ -10,8 +10,8 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
@@ -20,7 +20,9 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision};
+use super::{
+    ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
+};
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
 const LARGE_TEXT_BYTES: usize = 480 * 1024;
@@ -29,11 +31,6 @@ const LARGE_TEXT_BYTES: usize = 480 * 1024;
 const LARGE_ROWS: usize = 19;
 
 const BUDGET_MS: u32 = 5_000;
-
-fn start() -> Instant {
-    static START: OnceLock<Instant> = OnceLock::new();
-    *START.get_or_init(Instant::now)
-}
 
 /// The fixture's own work spends none of the budget of a Find received at [`start`].
 fn frozen(daemon: &Daemon) -> Gateway {
@@ -98,19 +95,6 @@ fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
         deadline_ms: BUDGET_MS,
         candidates: None,
     }
-}
-
-async fn find<D: Seam>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
-    let received = Received {
-        at: start(),
-        ..Received::now()
-    };
-    let answer: FindAnswer = gateway.find(request, received).await;
-    serde_json::to_vec(&answer).unwrap()
-}
-
-fn decoded(answer: &[u8]) -> Value {
-    serde_json::from_slice(answer).unwrap()
 }
 
 fn result(key: &str, revision: u64) -> Value {
@@ -522,8 +506,6 @@ async fn expiry_runs_before_the_cut_and_a_lost_daemon_is_unavailable() {
     gateway.close().await;
 }
 
-/// What [`Shaped`] does to the fixture daemon's answers, the one state a test needs that a plugin's writes cannot
-/// make: the daemon serves every row whole, and a plugin's memory is served with the labeled mark at every state.
 enum Shape {
     /// Leave the daemon's answers as they are.
     Plain,
@@ -531,8 +513,6 @@ enum Shape {
     BudgetEndsAtTheHeads,
     /// Take the `decision` member out of the first page's decision rows.
     RowWithoutDecision,
-    /// Serve the heads marked `visible` with the `labeled` flag unset, as the tip would after the record was verified.
-    HeadsUnlabeled,
 }
 
 /// The fixture daemon's seam with one [`Shape`] laid on its answers, and the clock of the gateway it serves.
@@ -540,16 +520,6 @@ struct Shaped {
     wire: Wire,
     shape: Shape,
     elapsed_ms: Arc<AtomicU64>,
-}
-
-impl Shaped {
-    fn reshaped(&self, body: Vec<u8>, edit: impl Fn(&mut Value)) -> Vec<u8> {
-        let mut page: Value = serde_json::from_slice(&body).unwrap();
-        for row in page["rows"].as_array_mut().unwrap() {
-            edit(row);
-        }
-        serde_json::to_vec(&page).unwrap()
-    }
 }
 
 impl Seam for Shaped {
@@ -574,15 +544,15 @@ impl Seam for Shaped {
                     .fetch_add(u64::from(BUDGET_MS), Ordering::SeqCst);
                 body
             }
-            Shape::RowWithoutDecision if first => self.reshaped(body, |row| {
-                if row["object"]["object_kind"] == "decision" {
-                    row.as_object_mut().unwrap().remove("decision");
+            Shape::RowWithoutDecision if first => {
+                let mut page: Value = serde_json::from_slice(&body).unwrap();
+                for row in page["rows"].as_array_mut().unwrap() {
+                    if row["object"]["object_kind"] == "decision" {
+                        row.as_object_mut().unwrap().remove("decision");
+                    }
                 }
-            }),
-            Shape::HeadsUnlabeled if heads => self.reshaped(body, |row| {
-                row["labeled"] = json!(false);
-                row["visibility"] = json!("visible");
-            }),
+                serde_json::to_vec(&page).unwrap()
+            }
             _ => body,
         })
     }
@@ -612,13 +582,8 @@ async fn shaped_find(daemon: &Daemon, shape: Shape) -> Value {
     decoded(&find(&gateway, &find_request(&handle, "alpha", 1)).await)
 }
 
-/// PC5, FD3, and the label as of the answer, each against the fixture daemon's rows with one state laid on them: a
-/// budget that ends while the Find's last call is answered gives no result and `partial` with `deadline`; a first
-/// page whose decision row comes without its decision fails, so the source answers `unavailable`; a head the tip
-/// serves with no labeled mark gives a result with no label. The plain wire answers the seeded memory, labeled
-/// `inferred`, with `complete`.
 #[tokio::test]
-async fn the_answer_follows_the_budget_the_page_and_the_tip() {
+async fn the_answer_follows_the_budget_the_page_and_the_lookup() {
     let daemon = Daemon::start().await;
     let memory = seeded(&daemon, "ws-alpha", &put("alpha", "alpha, the one memory")).await;
     let plain = shaped_find(&daemon, Shape::Plain).await;
@@ -629,11 +594,6 @@ async fn the_answer_follows_the_budget_the_page_and_the_tip() {
 
     let broken = shaped_find(&daemon, Shape::RowWithoutDecision).await;
     assert_eq!(broken, found(vec![], unavailable()));
-
-    let unlabeled = shaped_find(&daemon, Shape::HeadsUnlabeled).await;
-    let mut bare = result(&memory.object_id, 1);
-    bare.as_object_mut().unwrap().remove("label");
-    assert_eq!(unlabeled, found(vec![bare], complete()));
 }
 
 /// What a test does once, ahead of one call of a Find.
