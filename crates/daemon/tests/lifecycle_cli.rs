@@ -1966,10 +1966,17 @@ async fn a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_sto
     let out = run(&data, &["start"]);
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
     assert_result(&out.json(), "start", true, "running", "already_running");
-    assert!(
-        activated_connections(&observer).await > activated_before,
-        "a start request at a running daemon activated no connection"
-    );
+    // The daemon answers the start's probe before it records the activation, so the count is read until it rises.
+    let deadline = Instant::now() + BUDGET;
+    let mut activated = activated_connections(&observer).await;
+    while activated <= activated_before {
+        assert!(
+            Instant::now() < deadline,
+            "a start request at a running daemon activated no connection: the count stayed {activated}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        activated = activated_connections(&observer).await;
+    }
     assert_eq!(file_snapshot(&selection), selection_before);
     observer.close().await.expect("the observer closes");
 
