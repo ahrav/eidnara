@@ -5,7 +5,8 @@ const OPENCODE = ["bun", "/$bunfs/root/opencode"];
 
 /**
  * `process.argv` as a probe plugin read it at its load in real OpenCode 1.19.6 processes started
- * through the installed launcher, with the model `fake/m` of the probe's configuration.
+ * through the installed launcher, with the model `fake/m` of the probe's configuration; for the
+ * two processes that start the terminal client, the launcher's command line.
  */
 const PROCESSES: Array<[string, string[], string | undefined]> = [
     ["run", [...OPENCODE, "run", "-m", "fake/m", "Why does the export job fail?"], "run"],
@@ -35,11 +36,16 @@ const PROCESSES: Array<[string, string[], string | undefined]> = [
         [...OPENCODE, "--variant", "-1", "run", "-m", "fake/m", "variant prompt"],
         "run",
     ],
-    // The process runs `run` with the message `run "cdd prompt"`; the search ends at `--`, so the
-    // rule reads no word and the message is offered as before.
-    ["-c -- run", [...OPENCODE, "-c", "--", "run", "cdd prompt"], undefined],
+    // A one-letter option takes a lone `--` as its value: each process runs `run`, the first with
+    // the message `run "cdd prompt"`.
+    ["run behind -c --", [...OPENCODE, "-c", "--", "run", "cdd prompt"], "run"],
+    ["run behind -m --", [...OPENCODE, "-m", "--", "run", "mdd2 prompt"], "run"],
     ["run behind -c -", [...OPENCODE, "-c", "-", "run", "-m", "fake/m", "cdash prompt"], "run"],
     ["run behind -m -", [...OPENCODE, "-m", "-", "run", "mdash prompt"], "run"],
+    // Where a lone `--` is no option's value, the process starts the terminal client, whose
+    // server, the worker below, is where the plugin loads; its command line reads no word either.
+    ["-- run", [...OPENCODE, "--", "run", "-m", "fake/m", "dd prompt"], undefined],
+    ["-m MODEL -- run", [...OPENCODE, "-m", "fake/m", "--", "run", "mdd prompt"], undefined],
     ["the terminal client's worker", ["bun", "/$bunfs/root/src/cli/tui/worker.js"], undefined],
     ["serve", [...OPENCODE, "serve", "--port", "47123", "--hostname", "127.0.0.1"], "serve"],
     [
@@ -59,6 +65,8 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["--pure=false", "run"], "run"],
     [["--no-replay", "run"], "run"],
     [["-h", "true", "run"], "run"],
+    [["-h", "--", "run"], undefined],
+    [["--log-level", "--", "run"], undefined],
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
 ];
@@ -70,5 +78,19 @@ describe("OpenCode command word", () => {
 
     it.each(WRITTEN)("reads %j as the command %j", (args, word) => {
         expect(openCodeCommandWord(args)).toBe(word);
+    });
+
+    // The switches `opencode --help` lists as booleans for every command, in both spellings.
+    it.each([
+        "--print-logs",
+        "--printLogs",
+        "--pure",
+        "--help",
+        "-h",
+        "--version",
+        "-v",
+    ])("takes no word as the value of the switch %s", (option) => {
+        expect(openCodeCommandWord([option, "run", "Why?"])).toBe("run");
+        expect(openCodeCommandWord([option, "false", "run", "Why?"])).toBe("run");
     });
 });

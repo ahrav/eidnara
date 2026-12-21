@@ -15,28 +15,31 @@ const SWITCHES = new Set([
 /** A negative number, which the parser reads as a value and not as an option. */
 const NEGATIVE = /^-([0-9]+(\.[0-9]+)?|\.[0-9]+)$/;
 
+/** An argument the parser reads as no option: one with no leading hyphen, or a negative number. */
+function positional(arg: string): boolean {
+    return !arg.startsWith("-") || NEGATIVE.test(arg);
+}
+
 /**
- * The command word of an OpenCode process, as its parser finds it in the arguments behind the
- * executable's entries (`process.argv.slice(2)`): the first argument, up to a `--`, that is
- * neither an option nor an option's value. An option takes the next argument as its value unless
- * it holds `=` or begins with `--no-`, where the next argument does not begin with a hyphen or is
- * a negative number, and behind a one-letter option also where it is a lone hyphen; a switch
- * takes only `true` or `false`. A lone `--` ends the search wherever it stands, so a reading that
- * differs from the parser's finds no word and leaves the process's messages offered as stored.
+ * The command word of an OpenCode process, as its parser (yargs-parser 22.0.0) finds it in the
+ * arguments behind the executable's entries (`process.argv.slice(2)`):
+ * - a lone `--` that is no option's value ends the search with no word;
+ * - the word is the first positional argument or lone `-` that is no option's value;
+ * - an option that holds `=` or begins with `--no-` takes no value;
+ * - a switch takes only `true` or `false`;
+ * - any other option takes the next argument where it is positional, and an option of one hyphen
+ *   also takes a lone `-` or a lone `--`.
  */
 export function openCodeCommandWord(args: readonly string[]): string | undefined {
     for (let index = 0; index < args.length; index++) {
         const arg = args[index] ?? "";
         if (arg === "--") return undefined;
-        if (!arg.startsWith("-") || arg === "-" || NEGATIVE.test(arg)) return arg;
-        if (arg.includes("=") || arg.startsWith("--no-")) continue;
+        if (arg === "-" || positional(arg)) return arg;
         const next = args[index + 1];
-        if (next === undefined || next === "--") continue;
+        if (next === undefined || arg.includes("=") || arg.startsWith("--no-")) continue;
         const value = SWITCHES.has(arg)
             ? next === "true" || next === "false"
-            : !next.startsWith("-") ||
-              NEGATIVE.test(next) ||
-              (!arg.startsWith("--") && next === "-");
+            : positional(next) || (!arg.startsWith("--") && (next === "-" || next === "--"));
         if (value) index++;
     }
     return undefined;
