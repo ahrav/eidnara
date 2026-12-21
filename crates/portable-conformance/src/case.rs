@@ -531,9 +531,8 @@ impl Declared {
             let workspace = &self.workspaces[name];
             workspace.existing_project.then_some(&workspace.directory)
         };
-        if *home != grant.workspace
-            && (project(home).is_none() || project(home) != project(&grant.workspace))
-        {
+        let one_project = project(home).is_some_and(|dir| Some(dir) == project(&grant.workspace));
+        if *home != grant.workspace && !one_project {
             return Err(format!(
                 "{memory:?} lies in another workspace than the binding's"
             ));
@@ -598,9 +597,8 @@ impl Declared {
             let allowed = |m: &Member<ReadCall>| m.allows(&m.call.source, operation);
             let served =
                 |m: &Member<ReadCall>| allowed(m) && self.serves(&m.call.source, operation);
-            let memory = |lost: bool| {
-                members().any(|m| m.lost == lost && m.call.source == MEMORY_SOURCE && served(m))
-            };
+            let memory =
+                |lost: bool| members().any(|m| m.lost == lost && m.call.source == MEMORY_SOURCE);
             if !members().all(|member| member.call.reply() == Some(false)) {
                 continue;
             } else if class.expect.outcome == Some(ReadWord::Denied) || !members().all(allowed) {
