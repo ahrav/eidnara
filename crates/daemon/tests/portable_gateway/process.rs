@@ -1,0 +1,1002 @@
+//! The `gateway` subcommand of `eidnara-host` as a process over the fixture daemon, which the process reaches
+//! through the data root variable alone: the answer lines and their request ids, the refusals that reach no daemon,
+//! the roles, the two exits, two processes' handles, what standard error holds, the seeding mode, the usage text
+//! and the crates that depend on the internal client.
+
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, ExitStatus, Output, Stdio};
+use std::time::Duration;
+
+use base64::Engine as _;
+use portable_contract::MAX_LINE_BYTES;
+use serde_json::{Value, json};
+
+use super::Daemon;
+use crate::support::gateway_process::{
+    GatewayProcess as Process, bind, find, gateway_command, handle_of, put, read, signals_child,
+    text,
+};
+
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+
+/// Runs `eidnara-host gateway` with `args` to its end with `input` on standard input.
+fn run(data_root: &Path, args: &[&str], input: &[u8]) -> Output {
+    let mut child = gateway_command(data_root, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut stdin = child.stdin.take().expect("standard input");
+    // The seeding mode reads no input, so the write can meet a closed pipe.
+    let _ = stdin.write_all(input);
+    drop(stdin);
+    child
+        .wait_with_output()
+        .expect("eidnara-host gateway exits")
+}
+
+/// The marker file that lets the seeding mode act, in the fixture's managed directory.
+fn place_marker(daemon: &Daemon) {
+    let managed = daemon.fixture.root().join("eidnara");
+    std::fs::write(managed.join("portable-seeding.marker"), b"").expect("the marker is written");
+}
+
+/// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
+/// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
+async fn seeded(daemon: &Daemon, statement: &str) -> Value {
+    daemon.await_live_connections(1).await;
+    let output = run(daemon.fixture.root(), &["--seed", statement], b"");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
+    let mut lines = printed.lines();
+    let written = serde_json::from_str(lines.next().expect("one line")).expect("a JSON line");
+    assert_eq!(lines.next(), None, "the mode prints one line");
+    written
+}
+
+/// A gateway process on `daemon`, started once only the test's own connection is held.
+async fn started(daemon: &Daemon, args: &[&str]) -> Process {
+    daemon.await_live_connections(1).await;
+    Process::start(daemon.fixture.root(), args)
+}
+
+/// A Find's answer with nothing found and `report` for the memory source.
+fn nothing_found(request_id: &str, report: Value) -> Value {
+    json!({"request_id": request_id, "results": [], "sources": [report]})
+}
+
+/// The criterion's session and I5: a Bind, a Find and a Read line each get one answer line with their request id,
+/// standard output holds nothing else, and the process exits 0 at the end of its input, having written nothing:
+/// the store's tip stands where the seeding left it (I3). Neither the seeding run's
+/// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
+/// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
+/// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
+/// session as before it, so the session committed nothing.
+#[tokio::test]
+async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let (workspace, summary, query) = (
+        "ws-quiet-harbor",
+        "the lantern rests under the third stair",
+        "lantern stair",
+    );
+    daemon.await_live_connections(1).await;
+    let seeding = run(
+        daemon.fixture.root(),
+        &["--seed", &put(workspace, "lantern", summary)],
+        b"",
+    );
+    assert_eq!(seeding.status.code(), Some(0), "{seeding:?}");
+    let written: Value = serde_json::from_slice(&seeding.stdout).expect("the written memory");
+    let key = written["object_id"]
+        .as_str()
+        .expect("an object id")
+        .to_owned();
+    assert_eq!(written, json!({"object_id": key, "revision": 1}));
+    let other = seeded(
+        &daemon,
+        &put(workspace, "hook", "a lantern hangs by the stair"),
+    )
+    .await;
+    let other = other["object_id"].as_str().expect("an object id");
+
+    let tip = daemon.tip().await;
+    let mut process = started(&daemon, &[]).await;
+    let handle = handle_of(&process.exchange(&bind("b-1", workspace)), "b-1");
+    let found = process.exchange(&find("f-1", &handle, query));
+    assert_eq!(found["request_id"], "f-1");
+    let mut keys: Vec<&str> = found["results"]
+        .as_array()
+        .expect("results")
+        .iter()
+        .map(|result| result["key"].as_str().expect("a key"))
+        .collect();
+    keys.sort_unstable();
+    let mut expected = [key.as_str(), other];
+    expected.sort_unstable();
+    assert_eq!(keys, expected, "the default scan bound reads past one row");
+    assert_eq!(
+        found["sources"],
+        json!([{"source": "memory", "outcome": "complete", "freshness": "current"}])
+    );
+    let content = process.exchange(&read("r-1", &handle, &key, 1));
+    assert_eq!(content["request_id"], "r-1");
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(
+        content["content"],
+        json!({"category": "FACT", "summary": summary, "rationale": ""}),
+        "{content}"
+    );
+    let provenance = &content["provenance"];
+    assert_eq!(provenance["source_kind"], "assistant", "{content}");
+    assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
+    let (status, left, stderr) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+    daemon.await_live_connections(1).await;
+    assert_eq!(daemon.tip().await, tip, "the gateway's session committed");
+
+    let notes: Vec<Value> = stderr
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a JSON line"))
+        .collect();
+    let words: Vec<[&str; 3]> = notes
+        .iter()
+        .map(|note| {
+            let word = |member: &str| note[member].as_str().unwrap_or("");
+            [word("event"), word("request_id"), word("outcome")]
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ["answered", "b-1", "bound"],
+            ["answered", "f-1", "complete"],
+            ["answered", "r-1", "content"],
+            ["input_ended", "", ""],
+        ]
+    );
+    let connection = host_runtime::read_connection_file(daemon.fixture.connection_file())
+        .expect("the connection file");
+    let hex: String = connection
+        .key
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let daemon_key = [
+        hex.to_uppercase(),
+        hex,
+        base64::engine::general_purpose::STANDARD.encode(&connection.key),
+        serde_json::to_string(&connection.key).expect("the key as JSON"),
+        format!("{:?}", connection.key),
+    ];
+    let logs = [
+        String::from_utf8_lossy(&seeding.stderr).into_owned(),
+        stderr,
+    ];
+    for (which, log) in ["the seeding run's", "the session's"].iter().zip(&logs) {
+        for (position, secret) in daemon_key
+            .iter()
+            .map(String::as_str)
+            .chain([
+                handle.as_str(),
+                query,
+                summary,
+                "lantern",
+                &key,
+                other,
+                workspace,
+            ])
+            .enumerate()
+        {
+            // The message names the value by its position alone: the value may be the daemon key.
+            assert!(
+                !log.contains(secret),
+                "{which} standard error holds secret {position} of the list"
+            );
+        }
+    }
+}
+
+/// PC3, C6 and K9: once the daemon is stopped under the process, a line that does not parse, a line over the bound
+/// and a Find or a Read body that names a project, a user or a harness are still refused with
+/// `malformed_request`, each with the request id its line yielded, and the process serves on, so none of them
+/// reached the daemon. The next Read answers `unavailable`, and the process exits 1 with its input still open.
+#[tokio::test]
+async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once() {
+    let mut daemon = Daemon::start().await;
+    let mut process = started(&daemon, &[]).await;
+    let handle = handle_of(&process.exchange(&bind("b-1", "ws-lost")), "b-1");
+    daemon.fixture.kill();
+
+    let refused = json!({"refusal": "malformed_request"});
+    process.send(b"{\"find\": not json");
+    assert_eq!(process.answer(), refused);
+    let mut over = br#"{"find":{"request_id":"f-over","query":""#.to_vec();
+    over.resize(MAX_LINE_BYTES, b'q');
+    process.send(&over);
+    assert_eq!(process.answer(), refused);
+    let mut named = [
+        (find("f-project", &handle, "term"), "find", "project"),
+        (find("f-user", &handle, "term"), "find", "user"),
+        (read("r-harness", &handle, "k", 1), "read", "harness"),
+    ];
+    for (request, operation, member) in &mut named {
+        request[*operation][*member] = json!("opencode");
+        let request_id = request[*operation]["request_id"].clone();
+        assert_eq!(
+            process.exchange(request),
+            json!({"request_id": request_id, "refusal": "malformed_request"})
+        );
+    }
+
+    // The input stays open: a process that reads on behind the loss would wait here.
+    process.send(read("r-lost", &handle, "k", 1).to_string().as_bytes());
+    assert_eq!(
+        process.answer(),
+        json!({"request_id": "r-lost", "outcome": "unavailable"})
+    );
+    process.wait_for_exit("the process waited for input behind the loss");
+    let (status, left, stderr) = process.finish();
+    assert_eq!((status, left), (1, Vec::<String>::new()), "{stderr}");
+    assert!(stderr.contains("daemon_lost"), "{stderr}");
+}
+
+/// PC4: a Find and a Read before Bind answer `denied`; a second Bind answers `already_bound`, and the first
+/// binding serves on, its own workspace's memory. A Find's budget starts when its line is read, so a Find that
+/// the process waited for longer than its deadline is still served whole.
+#[tokio::test]
+async fn lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let first = seeded(&daemon, &put("ws-first", "term", "term notes")).await;
+    let mut process = started(&daemon, &[]).await;
+    assert_eq!(
+        process.exchange(&find("f-0", "no-binding-yet", "term")),
+        nothing_found("f-0", json!({"source": "memory", "outcome": "denied"}))
+    );
+    assert_eq!(
+        process.exchange(&read("r-0", "no-binding-yet", "k", 1)),
+        json!({"request_id": "r-0", "outcome": "denied"})
+    );
+    let handle = handle_of(&process.exchange(&bind("b-1", "ws-first")), "b-1");
+    assert_eq!(
+        process.exchange(&bind("b-2", "ws-second")),
+        json!({"request_id": "b-2", "refusal": "already_bound"})
+    );
+    let mut waited = find("f-1", &handle, "term");
+    waited["find"]["deadline_ms"] = json!(2000);
+    std::thread::sleep(Duration::from_millis(2500));
+    let found = process.exchange(&waited);
+    assert_eq!(found["results"][0]["key"], first["object_id"], "{found}");
+    assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+    assert_eq!(
+        process.exchange(&read("r-1", &handle, "k", 1)),
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// ID1: two processes answer equal Bind requests with different handles, and each denies the other's handle.
+#[tokio::test]
+async fn a_handle_of_one_process_is_denied_by_another() {
+    let daemon = Daemon::start().await;
+    let mut first = started(&daemon, &[]).await;
+    let first_handle = handle_of(&first.exchange(&bind("b-1", "ws-shared")), "b-1");
+    let mut second = Process::start(daemon.fixture.root(), &[]);
+    let second_handle = handle_of(&second.exchange(&bind("b-1", "ws-shared")), "b-1");
+    assert_ne!(first_handle, second_handle);
+    assert_eq!(
+        second.exchange(&find("f-1", &first_handle, "term")),
+        nothing_found("f-1", json!({"source": "memory", "outcome": "denied"}))
+    );
+    assert_eq!(
+        first.exchange(&read("r-1", &second_handle, "k", 1)),
+        json!({"request_id": "r-1", "outcome": "denied"})
+    );
+    assert_eq!(
+        first.exchange(&find("f-2", &first_handle, "term")),
+        nothing_found(
+            "f-2",
+            json!({"source": "memory", "outcome": "complete", "freshness": "current"})
+        )
+    );
+    let (first, second) = (first.finish(), second.finish());
+    assert_eq!(
+        ((first.0, first.1), (second.0, second.1)),
+        ((0, Vec::<String>::new()), (0, Vec::<String>::new()))
+    );
+}
+
+/// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
+/// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. With both, a
+/// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
+/// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
+#[tokio::test]
+async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope() {
+    let daemon = Daemon::start().await;
+    let workspace = "ws-seeded";
+    let statement = put(workspace, "first", "amber kettle notes");
+    let tip = daemon.tip().await;
+    let root = daemon.fixture.root();
+    // A refusal's standard error holds none of the statement's words and not its workspace id.
+    let quiet = |output: &Output| {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for word in [workspace, "first", "amber", "kettle", "notes"] {
+            assert!(!stderr.contains(word), "{word}: {stderr}");
+        }
+    };
+    let unflagged = run(root, &[&statement], b"");
+    assert_eq!(unflagged.status.code(), Some(2), "{unflagged:?}");
+    assert!(unflagged.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&unflagged.stderr).contains("amber"));
+    let rootless = Command::new(BIN)
+        .args(["gateway", "--seed", &statement])
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .expect("eidnara-host gateway runs");
+    assert_eq!(rootless.status.code(), Some(1), "{rootless:?}");
+    assert!(rootless.stdout.is_empty(), "{rootless:?}");
+    let stderr = String::from_utf8_lossy(&rootless.stderr);
+    assert!(stderr.contains("no data directory"), "{stderr}");
+    quiet(&rootless);
+    daemon.await_live_connections(1).await;
+    let unmarked = run(root, &["--seed", &statement], b"");
+    assert_eq!(unmarked.status.code(), Some(1), "{unmarked:?}");
+    assert!(unmarked.stdout.is_empty());
+    let absent =
+        |output: &Output| String::from_utf8_lossy(&output.stderr).contains("seeding_marker_absent");
+    assert!(absent(&unmarked), "{unmarked:?}");
+    assert_eq!(daemon.tip().await, tip, "a refused statement wrote");
+    let marker = root.join("eidnara").join("portable-seeding.marker");
+    let target = root.join("a-regular-file");
+    std::fs::write(&target, b"").expect("a file to link to");
+    std::os::unix::fs::symlink(&target, &marker).expect("a link at the marker's name");
+    let linked = run(root, &["--seed", &statement], b"");
+    assert_eq!(linked.status.code(), Some(1), "{linked:?}");
+    assert!(absent(&linked), "{linked:?}");
+    assert_eq!(daemon.tip().await, tip, "a link counted as the marker");
+    std::fs::remove_file(&marker).expect("the link is removed");
+
+    place_marker(&daemon);
+    let mut words = vec!["--seed"];
+    words.extend(statement.split(' '));
+    let shell_split = run(root, &words, b"");
+    assert_eq!(shell_split.status.code(), Some(2), "{shell_split:?}");
+    assert!(shell_split.stdout.is_empty(), "{shell_split:?}");
+    quiet(&shell_split);
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a statement split at its spaces wrote"
+    );
+    let elsewhere = tempfile::tempdir().expect("another data root");
+    let runtime = elsewhere.path().join("eidnara").join("run");
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&runtime)
+        .expect("the other root's runtime directory");
+    let other_marker = elsewhere
+        .path()
+        .join("eidnara")
+        .join("portable-seeding.marker");
+    std::fs::write(other_marker, b"").expect("the other root's marker");
+    let foreign = |output: &Output| {
+        String::from_utf8_lossy(&output.stderr).contains("seeding_publication_foreign")
+    };
+    let unpublished = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(unpublished.status.code(), Some(1), "{unpublished:?}");
+    assert!(unpublished.stdout.is_empty(), "{unpublished:?}");
+    assert!(foreign(&unpublished), "{unpublished:?}");
+    quiet(&unpublished);
+    let copied = runtime.join("connection.json");
+    std::fs::copy(daemon.fixture.connection_file(), &copied).expect("a copied publication");
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+    std::fs::set_permissions(&copied, owner_only).expect("the copy is owner-only");
+    daemon.await_live_connections(1).await;
+    let misplaced = run(elsewhere.path(), &["--seed", &statement], b"");
+    assert_eq!(misplaced.status.code(), Some(1), "{misplaced:?}");
+    assert!(misplaced.stdout.is_empty(), "{misplaced:?}");
+    assert!(foreign(&misplaced), "{misplaced:?}");
+    quiet(&misplaced);
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a copied publication led the write"
+    );
+    let bind_line = format!("{}\n", bind("b-stdin", workspace));
+    daemon.await_live_connections(1).await;
+    let first = run(root, &["--seed", &statement], bind_line.as_bytes());
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    let first: Value = serde_json::from_slice(&first.stdout).expect("one JSON line, no answer");
+    assert_eq!(first["revision"], 1);
+    let written = daemon.tip().await;
+    assert!(written > tip, "the statement wrote");
+    daemon.await_live_connections(1).await;
+    let reused = run(
+        root,
+        &["--seed", &put(workspace, "first", "otter notes")],
+        b"",
+    );
+    assert_eq!(
+        reused.status.code(),
+        Some(1),
+        "a name reused with other text is rejected"
+    );
+    assert!(reused.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&reused.stderr);
+    assert!(stderr.contains("nothing was written"), "{stderr}");
+    assert!(
+        !stderr.contains("otter") && !stderr.contains(workspace),
+        "{stderr}"
+    );
+    assert_eq!(daemon.tip().await, written, "a rejected statement wrote");
+    let big = "heron ".repeat(30_000);
+    let statement = put(workspace, "big", &big);
+    let (head, tail) = statement.split_at(statement.len() / 2);
+    daemon.await_live_connections(1).await;
+    let split = run(root, &["--seed", head, "--seed", tail], b"");
+    assert_eq!(split.status.code(), Some(0), "{:?}", split.status);
+    let big_written: Value = serde_json::from_slice(&split.stdout).expect("the written memory");
+
+    let before = daemon.tip().await;
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    daemon.await_live_connections(1).await;
+    let unprinted = gateway_command(
+        root,
+        &["--seed", &put(workspace, "cup", "kestrel cup notes")],
+    )
+    .stdin(Stdio::null())
+    .stdout(full)
+    .stderr(Stdio::piped())
+    .output()
+    .expect("eidnara-host gateway runs");
+    assert_eq!(unprinted.status.code(), Some(1), "{unprinted:?}");
+    let stderr = String::from_utf8_lossy(&unprinted.stderr);
+    assert!(stderr.contains("the statement was written"), "{stderr}");
+    assert!(!stderr.contains("kestrel"), "{stderr}");
+    assert!(daemon.tip().await > before, "the statement wrote");
+
+    let second = seeded(&daemon, &put(workspace, "second", "amber lamp notes")).await;
+    seeded(&daemon, &put(workspace, "third", "amber door notes")).await;
+    let correct = json!({"workspace": workspace,
+        "write": {"correct": {"predecessor": first, "memory": text("amber kettle notes, mended")}}});
+    let corrected = seeded(&daemon, &correct.to_string()).await;
+    assert_eq!(corrected["revision"], 2);
+    let retire = json!({"workspace": workspace, "write": {"retire": {"memory": second}}});
+    assert_eq!(seeded(&daemon, &retire.to_string()).await, second);
+
+    let mut process = started(&daemon, &["--scan-bound", "1"]).await;
+    let mut reader = bind("b-1", workspace);
+    reader["bind"]["principal"] = json!("p-reader");
+    let bound = process.exchange(&reader);
+    let handle = handle_of(&bound, "b-1");
+    assert_eq!(
+        bound["scope"],
+        json!({"workspace": workspace, "principal": "p-reader"})
+    );
+    let key = first["object_id"].as_str().unwrap();
+    assert_eq!(
+        process.exchange(&read("r-1", &handle, key, 1)),
+        json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": 2})
+    );
+    let content = process.exchange(&read("r-2", &handle, key, 2));
+    assert_eq!(
+        content["content"],
+        json!({"category": "FACT", "summary": "amber kettle notes, mended", "rationale": ""}),
+        "{content}"
+    );
+    let retired = second["object_id"].as_str().unwrap();
+    assert_eq!(
+        process.exchange(&read("r-3", &handle, retired, 1)),
+        json!({"request_id": "r-3", "outcome": "missing"})
+    );
+    let found = process.exchange(&find("f-1", &handle, "amber"));
+    assert_eq!(
+        found["results"].as_array().map(Vec::len),
+        Some(1),
+        "{found}"
+    );
+    assert_eq!(
+        found["sources"],
+        json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}])
+    );
+    let big_key = big_written["object_id"].as_str().unwrap();
+    let content = process.exchange(&read("r-4", &handle, big_key, 1));
+    assert_eq!(content["content"]["summary"], big.as_str());
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// The driver returns no standard error past its bound as whole: a child that writes more than 1 MiB there and exits
+/// 0 fails `finish`, whose message names the bound and quotes the log's 16 KiB tail alone, not the whole log. The
+/// log's last 16 KiB are `b` behind a head of `a`, so a message that quoted the log's start fails.
+#[test]
+fn a_standard_error_past_the_drivers_bound_fails_finish() {
+    let mut command = Command::new("sh");
+    let log =
+        "head -c 1083616 /dev/zero | tr '\\0' a >&2; head -c 16384 /dev/zero | tr '\\0' b >&2";
+    command.args(["-c", log]);
+    let process = Process::spawn(command);
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process.finish()))
+        .expect_err("finish returned a log past its bound");
+    let message = failure
+        .downcast_ref::<String>()
+        .expect("a formatted panic message");
+    let prefix = "standard error passed 1048576 bytes; its tail: ";
+    assert!(
+        message.starts_with(prefix),
+        "{}",
+        &message[..message.len().min(200)]
+    );
+    assert_eq!(
+        message.len(),
+        prefix.len() + 16 * 1024,
+        "the message holds more than the bound and the 16 KiB tail"
+    );
+    assert!(message[prefix.len()..].bytes().all(|byte| byte == b'b'));
+}
+
+/// The driver's `Drop` asks for no signal behind a child that has exited or that the process no longer has, since
+/// the process id may name another process by then; it asks for one for a child that still runs and where the
+/// status was not read for another reason.
+#[test]
+fn the_drivers_drop_signals_only_a_child_that_may_still_run() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let unread = |code| Err(std::io::Error::from_raw_os_error(code));
+    assert!(!signals_child(&Ok(Some(ExitStatus::from_raw(0)))));
+    assert!(!signals_child(&unread(libc::ECHILD)));
+    assert!(signals_child(&Ok(None)));
+    assert!(signals_child(&unread(libc::EINTR)));
+}
+
+/// CF3 and K12: a statement that names an existing project is written under the scope of a Bind mapped to that
+/// project, with each of its five values as the statement gave it: that Bind reads the memory, and a Bind of the
+/// same workspace id with no mapping answers `missing`. A correct's values, another category among them, are stored
+/// as given too. The same directory with the project flag false is written under the unmapped scope.
+#[tokio::test]
+async fn a_mapped_statement_is_written_under_the_mapped_scope_with_its_values() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let checkout = tempfile::tempdir().expect("a checkout");
+    std::fs::create_dir(checkout.path().join(".git")).expect("the checkout's .git");
+    let directory = checkout.path().to_str().expect("a UTF-8 path");
+    let (summary, rationale) = ("violet anchor notes", "the tide turns at noon");
+    let memory = json!({"category": "PATTERN", "summary": summary, "rationale": rationale,
+        "source_kind": "user", "lineage": "harbor log"});
+    let statement = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
+        "write": {"put": {"name": "mapped", "memory": memory}}});
+    let written = seeded(&daemon, &statement.to_string()).await;
+    let key = written["object_id"].as_str().expect("an object id");
+    let unmapped = bind("b-1", "ws-mapped");
+    let mut mapped = unmapped.clone();
+    mapped["bind"]["directory"] = json!(directory);
+    mapped["bind"]["existing_project"] = json!(true);
+
+    let answer = read_through(&daemon, &mapped, key, 1).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "PATTERN", "summary": summary, "rationale": rationale}),
+        "{answer}"
+    );
+    assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
+    assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+    assert_eq!(
+        read_through(&daemon, &unmapped, key, 1).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+
+    let mended = json!({"category": "DECISION", "summary": "violet anchor notes, mended",
+        "rationale": "the tide turns at one", "source_kind": "user", "lineage": "harbor log"});
+    let correction = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": true,
+        "write": {"correct": {"predecessor": written, "memory": mended}}});
+    assert_eq!(
+        seeded(&daemon, &correction.to_string()).await["revision"],
+        2
+    );
+    let answer = read_through(&daemon, &mapped, key, 2).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "DECISION", "summary": "violet anchor notes, mended",
+            "rationale": "the tide turns at one"}),
+        "{answer}"
+    );
+    assert_eq!(answer["provenance"]["source_kind"], "user", "{answer}");
+    assert_eq!(answer["provenance"]["lineage"], "harbor log", "{answer}");
+
+    // C14: the same directory with the project flag false is the unmapped workspace: an unmapped Bind reads the
+    // memory, and a mapped Bind answers `missing`.
+    let unflagged = json!({"workspace": "ws-mapped", "directory": directory, "existing_project": false,
+        "write": {"put": {"name": "unflagged", "memory": text("violet buoy notes")}}});
+    let written = seeded(&daemon, &unflagged.to_string()).await;
+    let key = written["object_id"].as_str().expect("an object id");
+    let answer = read_through(&daemon, &unmapped, key, 1).await;
+    assert_eq!(
+        answer["content"],
+        json!({"category": "FACT", "summary": "violet buoy notes", "rationale": ""}),
+        "{answer}"
+    );
+    assert_eq!(
+        read_through(&daemon, &mapped, key, 1).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+}
+
+/// The answer of a process that binds with `bind`, whose request id is `b-1`, and reads `key` at `revision` under
+/// the request id `r-1`, and then exits 0 with no answer line left unread.
+async fn read_through(daemon: &Daemon, bind: &Value, key: &str, revision: u64) -> Value {
+    let mut process = started(daemon, &[]).await;
+    let handle = handle_of(&process.exchange(bind), "b-1");
+    let answer = process.exchange(&read("r-1", &handle, key, revision));
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+    answer
+}
+
+/// The usage text names the subcommand, and an argument `gateway` does not know, a seeding statement with a null
+/// `directory` among them, exits with the usage status 2, naming no part of the argument.
+#[test]
+fn an_unknown_gateway_argument_is_a_usage_error() {
+    let root = tempfile::tempdir().expect("a data root");
+    // C16: a `directory` that is present and null is refused as Bind refuses it, with no project flag beside it.
+    let mut null_directory: Value = serde_json::from_str(&put("ws-null", "n", "s")).unwrap();
+    null_directory["directory"] = Value::Null;
+    let null_directory = null_directory.to_string();
+    for args in [
+        &["--seed", &null_directory][..],
+        &["--verbose"],
+        &["extra"],
+        &["--scan-bound", "0"],
+        &["--scan-bound"],
+        &["--seed"],
+        &["--seed", "{\"workspace\":\"ws-unparsed\"}"],
+        &["--seed", "{\"workspace\":\"ws-unparsed\",\"zebra\":1}"],
+        &["--seed", &put("ws-twice", "n", "s"), "--scan-bound", "1"],
+    ] {
+        let output = run(root.path(), args, b"");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(output.stdout.is_empty());
+        assert!(
+            stderr.contains(
+                "| gateway [--scan-bound <rows>] | gateway --seed <statement-json> [--seed <rest of it>]... (the parts joined as given, with nothing between them) |"
+            )
+        );
+        assert!(
+            ["ws-", "zebra", "verbose", "extra"]
+                .iter()
+                .all(|text| !stderr.contains(text)),
+            "{stderr}"
+        );
+    }
+}
+
+/// K9: with no data root, and with a data root that no daemon runs under, the process starts no daemon: Bind
+/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty.
+#[test]
+fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
+    let root = tempfile::tempdir().expect("a data root");
+    let line = format!("{}\n", bind("b-1", "ws-alone"));
+    let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
+    let mut no_root = Command::new(BIN);
+    no_root.arg("gateway").env_clear();
+    for (mut command, rootless) in [(gateway_command(root.path(), &[]), false), (no_root, true)] {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("eidnara-host gateway starts");
+        let mut stdin = child.stdin.take().expect("standard input");
+        stdin.write_all(line.as_bytes()).expect("the Bind line");
+        drop(stdin);
+        let output = child.wait_with_output().expect("the process exits");
+        assert_eq!(output.status.code(), Some(0));
+        let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
+        assert_eq!(answer, unreachable);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
+    }
+    let entries = std::fs::read_dir(root.path())
+        .expect("the data root")
+        .count();
+    assert_eq!(entries, 0, "the process wrote under its data root");
+}
+
+/// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
+/// writer thread, which no test here makes fail). It reserves
+/// status 1 for daemon loss during a request.
+#[test]
+fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
+    let root = tempfile::tempdir().expect("a data root");
+    let directory = std::fs::File::open(root.path()).expect("a directory, which no read reads");
+    let output = gateway_command(root.path(), &[])
+        .stdin(directory)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("eidnara-host gateway runs");
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("is a directory"), "{stderr}");
+
+    let full = std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .expect("a device whose every write fails");
+    let mut child = gateway_command(root.path(), &[])
+        .stdin(Stdio::piped())
+        .stdout(full)
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut stdin = child.stdin.take().expect("standard input");
+    let line = format!("{}\n", bind("b-1", "ws-full"));
+    stdin.write_all(line.as_bytes()).expect("the Bind line");
+    drop(stdin);
+    let output = child.wait_with_output().expect("the process exits");
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+
+    // With six descriptors the runtime library panics inside its builder; that reads as a runtime that did not
+    // start, and the seeding mode's status for it is 1.
+    for (args, status) in [(&[][..], 3), (&["--seed", &put("ws-starved", "n", "s")], 1)] {
+        let output = Command::new("/bin/sh")
+            .args(["-c", "ulimit -n 6; exec \"$0\" gateway \"$@\"", BIN])
+            .args(args)
+            .env_clear()
+            .env("XDG_DATA_HOME", root.path())
+            .stdin(Stdio::null())
+            .output()
+            .expect("a shell runs eidnara-host gateway");
+        assert_eq!(output.status.code(), Some(status), "{output:?}");
+        assert!(output.stdout.is_empty(), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("runtime construction failed"), "{stderr}");
+    }
+    // C12: a lifecycle command builds its runtime outside the gateway's catch, so under the same limit `stop` ends
+    // with the panic's status and answers no state of its own.
+    let output = Command::new("/bin/sh")
+        .args(["-c", "ulimit -n 6; exec \"$0\" stop", BIN])
+        .env_clear()
+        .env("XDG_DATA_HOME", root.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("a shell runs eidnara-host stop");
+    assert_eq!(output.status.code(), Some(101), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+}
+
+/// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
+/// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
+/// above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
+/// an absent one and one that does not decode, and one that names another directory's setup socket; a relative
+/// managed directory with its relative connection file passes it.
+#[tokio::test]
+async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
+    let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let managed = root.path().join("eidnara");
+    let runtime = managed.join(host_runtime::RUNTIME_DIR_NAME);
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&runtime)
+        .unwrap();
+    for directory in [&managed, root.path(), other.path()] {
+        std::fs::write(directory.join("portable-seeding.marker"), b"").unwrap();
+    }
+    let connection_file = runtime.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = portable_gateway::GatewayConfig::new(&connection_file);
+    let statement = portable_gateway::SeedLine::parse(&put("ws-gate", "n", "s")).unwrap();
+    for unpaired in [other.path(), root.path()] {
+        assert_eq!(
+            statement.seed(&config, unpaired).await,
+            Err(portable_gateway::SeedError::Rejected(
+                "seeding_marker_absent".to_owned()
+            ))
+        );
+    }
+    let foreign = Err(portable_gateway::SeedError::Rejected(
+        "seeding_publication_foreign".to_owned(),
+    ));
+    let publish = |file: &Path, bytes: &[u8]| {
+        std::fs::write(file, bytes).unwrap();
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o600);
+        std::fs::set_permissions(file, owner_only).unwrap();
+    };
+    let naming_at = |file: &Path, setup_socket: &Path| {
+        let info = host_runtime::ConnectionInfo {
+            setup_socket: setup_socket.to_str().unwrap().to_owned(),
+            key: vec![7; host_runtime::KEY_LEN],
+            daemon_id: [7; host_runtime::DAEMON_ID_LEN],
+            pid: std::process::id(),
+            daemon_ver: "eidnara-host/0.0.0".to_owned(),
+        };
+        publish(file, &serde_json::to_vec(&info).unwrap());
+    };
+    let naming = |setup_socket: &Path| naming_at(&connection_file, setup_socket);
+    assert_eq!(statement.seed(&config, &managed).await, foreign, "absent");
+    publish(&connection_file, b"{");
+    assert_eq!(statement.seed(&config, &managed).await, foreign, "no JSON");
+    naming(&other.path().join("setup.sock"));
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        foreign,
+        "another socket"
+    );
+    // The paired directory with a publication of its own passes the gate and meets no daemon there.
+    naming(&runtime.join("setup.sock"));
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        ))
+    );
+    // C5: a relative managed directory with the matching relative connection file is the root's own too, since the
+    // publication's absolute socket is compared with the one of the directory made absolute.
+    let here = tempfile::tempdir_in(".").unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let relative = here.path().strip_prefix(cwd).unwrap().join("eidnara");
+    assert!(relative.is_relative(), "{relative:?}");
+    let relative_runtime = relative.join(host_runtime::RUNTIME_DIR_NAME);
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(&relative_runtime)
+        .unwrap();
+    std::fs::write(relative.join("portable-seeding.marker"), b"").unwrap();
+    let relative_file = relative_runtime.join(host_runtime::CONNECTION_FILE_NAME);
+    naming_at(
+        &relative_file,
+        &std::path::absolute(&relative_runtime)
+            .unwrap()
+            .join("setup.sock"),
+    );
+    let config = portable_gateway::GatewayConfig::new(&relative_file);
+    assert_eq!(
+        statement.seed(&config, &relative).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        ))
+    );
+}
+
+/// CF3, C2: the latch's check and the dial read one publication. A publication of the marked root replaced behind
+/// the marker, here by another daemon's, is the one the client's discovery reads: it names another setup socket,
+/// so the statement is refused with `seeding_publication_foreign`, and neither daemon's store moves. Once the
+/// marked root's own publication stands again, the same statement writes to its daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_latch_is_refused_and_written_to_neither_daemon() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "swapped")).unwrap();
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        Err(portable_gateway::SeedError::Rejected(
+            "seeding_publication_foreign".to_owned()
+        ))
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+    assert_eq!(marked.tip().await, tip, "the marked daemon was written");
+
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    let config = portable_gateway::GatewayConfig::new(&publication);
+    let written = statement.seed(&config, &managed).await;
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+}
+
+/// CF3, C2: the dial takes the publication the latch judged. The marked root's own publication is judged, and the
+/// other daemon's replaces it behind that judgment, before the dial: the statement is written to the marked
+/// daemon, and the other daemon's store does not move. A mode that read the publication again to dial would write
+/// to the other daemon.
+#[tokio::test]
+async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
+    let (marked, other) = (Daemon::start().await, Daemon::start().await);
+    place_marker(&marked);
+    let (tip, other_tip) = (marked.tip().await, other.tip().await);
+    let publication = marked.fixture.connection_file();
+    let own = std::fs::read(&publication).expect("the marked root's publication");
+    let (from, to) = (other.fixture.connection_file(), publication.clone());
+    let steps = std::sync::atomic::AtomicUsize::new(0);
+    let config =
+        portable_gateway::GatewayConfig::new(&publication).with_behind_the_latch(move || {
+            // The second step runs behind the judgment.
+            if steps.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1 {
+                std::fs::copy(&from, &to).expect("the other daemon's publication replaces it");
+            }
+        });
+    let managed = marked.fixture.root().join("eidnara");
+    let statement = portable_gateway::SeedLine::parse(&put("ws-swap", "n", "judged")).unwrap();
+    let written = statement.seed(&config, &managed).await;
+    // The positive control: the swap behind the judgment ran, so the file names the other daemon.
+    let swapped = std::fs::read(&publication).expect("the publication after the statement");
+    let theirs = std::fs::read(other.fixture.connection_file()).expect("the other publication");
+    std::fs::write(&publication, own).expect("the marked root's publication again");
+    assert!(
+        swapped == theirs,
+        "the publication was not swapped behind the judgment"
+    );
+    assert_eq!(written.map(|written| written.revision), Ok(1));
+    assert!(
+        marked.tip().await > tip,
+        "the marked daemon was not written"
+    );
+    assert_eq!(other.tip().await, other_tip, "the other daemon was written");
+}
+
+/// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through
+/// normal dependencies; the contract and the conformance crates do not.
+#[test]
+fn only_the_gateway_crate_and_the_daemon_depend_on_the_internal_client() {
+    let output = Command::new(env!("CARGO"))
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--locked",
+            "--all-features",
+        ])
+        .current_dir(super::workspace_root())
+        .output()
+        .expect("cargo metadata runs");
+    assert!(output.status.success(), "cargo metadata failed");
+    let metadata: Value = serde_json::from_slice(&output.stdout).expect("metadata JSON");
+    let nodes = metadata["resolve"]["nodes"]
+        .as_array()
+        .expect("the resolve graph");
+    let normal = |id: &str| -> Vec<String> {
+        let node = nodes.iter().find(|node| node["id"] == id).expect("a node");
+        node["deps"]
+            .as_array()
+            .expect("deps")
+            .iter()
+            .filter(|dep| {
+                dep["dep_kinds"]
+                    .as_array()
+                    .expect("dep kinds")
+                    .iter()
+                    .any(|kind| kind["kind"].is_null())
+            })
+            .map(|dep| dep["pkg"].as_str().expect("a package id").to_owned())
+            .collect()
+    };
+    let name = |id: &str| {
+        let packages = metadata["packages"].as_array().expect("packages");
+        let package = packages.iter().find(|package| package["id"] == id);
+        package.expect("a package")["name"]
+            .as_str()
+            .expect("a name")
+            .to_owned()
+    };
+    let mut reaching = Vec::new();
+    for member in metadata["workspace_members"].as_array().expect("members") {
+        let member = member.as_str().expect("a member id");
+        let (mut seen, mut queue) = (std::collections::HashSet::new(), normal(member));
+        while let Some(id) = queue.pop() {
+            if seen.insert(id.clone()) {
+                queue.extend(normal(&id));
+            }
+        }
+        if seen.iter().any(|id| name(id) == "host-runtime") {
+            reaching.push(name(member));
+        }
+    }
+    reaching.sort();
+    assert_eq!(reaching, ["daemon", "portable-gateway"]);
+}

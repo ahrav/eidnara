@@ -53,23 +53,11 @@ property-catalog records `cf-fixture-script-qualification` and
 `validate-mode-manifest` fails when a test file lacks an entry or an entry
 lacks a file. A file whose every test is `it.skip` must carry a
 `quarantined` reason in its entry; the validator refuses a fully skipped
-file without one, refuses a marked file that has live tests again, and
-prints the quarantines it validated so a green `test:rust` never hides
-them. The retained set is:
-
-```
-compression-fidelity-delivery   compression-fidelity-memory   compression-fidelity-pi
-compression-fidelity-qualification   compression-fidelity-forwarding
-cache-invariants            rust-fm-oc-2                 rust-park-self-heal
-cache-stability             rust-fm-oc-3                 rust-removal-self-heal
-incident-pool-green         rust-fm-oc-5                 rust-smoke
-rust-eidnara-reduce-roundtrip   rust-fold-under-pressure     rust-steady-state-byte-identity
-rust-duplicate-tool-use-id  rust-history_summarizer-producer      rust-tail-mutation-readopt
-rust-multi-frame-delta      rust-stale-preference        thinking-block-safety
-pi-smoke                    source-capture-opencode      source-capture-pi
-```
-
-Twenty-one Rust-mode tests plus `compression-fidelity-pi` and `pi-smoke`.
+file without one and refuses a marked file that has live tests again. Run
+with no argument (`bun scripts/validate-mode-manifest.ts`), it prints the
+count of entries and each quarantine with its reason. `bun run
+validate-mode-manifest` passes `--mode rust` and prints the retained set
+instead, the manifest's own list, one file a line, with no quarantine.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
 
@@ -159,7 +147,13 @@ into a failure of the qualification file.
 
 ## Prerequisites and skipping
 
-Every Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`.
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with three
+exceptions that are gated on the payload variable alone: the payload suites
+(`payload-fused-search`, `payload-gateway-memory`) and `fixture-production-search`. They skip
+only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an empty value names no payload and skips
+them as an unset one does). Once it names a directory, a missing payload file or a missing Rust
+prerequisite fails each of the three in `beforeAll`, and a missing OpenCode or Pi fails the
+payload suites.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -246,6 +240,12 @@ Environment:
   recall@5 and recall@10 of the legacy snapshot scan and of the production
   route for paraphrased questions over generic project memories, as one
   `[paraphrase-recall]` JSON line.
+- The same variable runs `tests/payload-gateway-memory.test.ts`, which starts
+  the payload daemon with no harness, writes one memory with each plugin's
+  `eidnara_memory` tool in one Git repository, and finds and reads both
+  through a `gateway` process of the payload's launcher, whose Find must leave
+  out a memory of another workspace that the launcher's seeding mode wrote. It
+  needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
 
 ### Production search in the direct-host fixture
 

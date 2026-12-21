@@ -4,7 +4,7 @@
   "steps": [
     {"workspace": {"name": "a"}},
     {"workspace": {"name": "b"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the first binding's memory", "writer": "agent:pi", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the first binding's memory", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "g", "workspace": "b", "principal": "q", "host_session": "t", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "already_bound"}}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find"], "expect": {"refused": "already_bound"}}},

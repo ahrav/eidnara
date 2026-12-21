@@ -8,7 +8,7 @@ tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline.
 
 Plan P4 R3: "The event row can be joined to the commit log entry carrying
 caller-asserted `actor`, `cause`, `session_id`, and `source_kind`
-(`project.rs:135-141`, `envelope.rs:1401-1410`)". Lens: claimed safety
+(`project.rs:135-141`, `envelope.rs:1387-1396`)". Lens: claimed safety
 guarantees, resolved against the schema. The record states what the row
 carries so R3's join is specified against the real columns.
 
@@ -19,17 +19,17 @@ carries so R3's join is specified against the real columns.
   (`crates/kernel/src/schema.rs:26`); update and delete triggers abort.
 - INSERT binds exactly `transaction_id, writer_epoch, producer,
   operation_key, request_digest, recorded_at, actor.text, cause.text`
-  (`crates/kernel/src/envelope.rs:1484-1499`).
+  (`crates/kernel/src/envelope.rs:1617-1633`).
 - `RedactedIntent::new` applies `identity()` to `producer` and
   `operation_key` and `redact()` to `actor` and `cause`
-  (`envelope.rs:1784-1798`); `RedactedIntent::record` writes a
+  (`envelope.rs:1770-1784`); `RedactedIntent::record` writes a
   `durable_text_redactions` row per detection for `actor` and `cause`
   (`:1800-1810`, called at `:1501`).
 - `IntentRequest` has `producer, operation_key, request_digest, actor,
   cause` and is `deny_unknown_fields` (`crates/daemon/src/kernel_routes/
   project.rs:138-146`); `into_intent` namespaces the key (`:148-163`).
 - `session_id` is an envelope key stripped before parsing
-  (`kernel_routes/mod.rs:468`); the binding knows the session but nothing
+  (`kernel_routes/mod.rs:487`); the binding knows the session but nothing
   writes it to the Kernel on this path. `source_kind` is consumed by
   `resolve_classes` (`commit.rs:1137-1144`) and copied into inserted specs
   (`:290-296`), never into `commit_log`.
@@ -62,7 +62,7 @@ record would miss.
 
 None in time. Depends on `RedactedIntent::new`'s validation
 (`request_digest` lowercase hex 64, non-blank producer and key,
-`envelope.rs:1784-1790`).
+`envelope.rs:1770-1776`).
 
 ## What a test must construct
 
@@ -80,8 +80,8 @@ None in time. Depends on `RedactedIntent::new`'s validation
 
 - Sources examined: P4 R3, U1 Verification ("the receipt and commit log
   carry actor, cause, and session for the event"), U3 (typed reporter
-  columns in Batch K1), OQ4-1; `schema.rs:26`; `envelope.rs:1484-1499`;
-  `mod.rs:468`.
+  columns in Batch K1), OQ4-1; `schema.rs:26`; `envelope.rs:1617-1633`;
+  `mod.rs:487`.
 - Findings: the commit log carries `actor` and `cause`. The session id is
   dropped at the envelope boundary. OQ4-1 puts the reporter class into a
   structured `reason` for PR A; nothing in the plan adds a session column

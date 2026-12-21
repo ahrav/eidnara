@@ -2,8 +2,8 @@
 //!
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
-//! error rolls back the transaction. Snapshot reads use deferred transactions so
-//! the reported tip and rows come from one database snapshot.
+//! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
+//! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -1107,21 +1107,7 @@ impl KernelStore {
     ) -> Result<(i64, T), KernelError> {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            read(&mut Preview {
-                envelope: Envelope {
-                    tx,
-                    commit_seq: tip + 1,
-                    changes: Vec::new(),
-                    admission_ordinal: 0,
-                    admission_latest: HashMap::new(),
-                    descriptor_objects: HashMap::new(),
-                    causality_objects: HashMap::new(),
-                    local_file_objects: HashMap::new(),
-                    accepted_decisions: HashMap::new(),
-                    receipt_redaction: None,
-                    poisoned: None,
-                },
-            })
+            read(&mut Preview::at_tip(tx, tip))
         })
     }
 
@@ -1788,7 +1774,7 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    tx.commit().map_err(map_sqlite)?;
+    tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
     Ok(CommitReceipt {
         commit_seq,
@@ -2221,6 +2207,87 @@ fn domain_name_is_redacted(tx: &Transaction<'_>, object_id: &str) -> Result<bool
     .map_err(map_sqlite)
 }
 
+/// How a snapshot read takes its pooled reader and whether a budget bounds it.
+#[derive(Clone, Copy)]
+pub(super) enum SnapshotReader<'b> {
+    /// The plain reader lock; nothing bounds the wait or the statements.
+    Pooled,
+    /// The wait for a free reader ends at the budget's deadline or interrupt.
+    Waited(&'b crate::applicability::EvalBudget),
+    /// The wait and every statement end there: the reader's progress handler asks the budget as the
+    /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
+    /// `LimitedConnection::new`): the snapshot's first statement, which takes its read lock, is tried again at
+    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries. A later
+    /// statement that meets a busy lock is not tried again and answers at once what its read maps a busy lock
+    /// to: [`KernelError::Busy`] from the reads that map SQLite's errors by kind, and [`KernelError::Io`] from
+    /// the outbox lag's statements, which map every SQL error to it.
+    Limited(&'b crate::applicability::EvalBudget),
+}
+
+impl KernelStore {
+    /// [`Self::read_snapshot`] on the reader `reader` names. A wait or statement the budget stops answers
+    /// [`KernelError::Deadline`], whatever error `read` mapped a stopped statement to; a stopped statement rolls its
+    /// transaction back, and the reader returns to the pool with its settings restored.
+    pub(super) fn read_snapshot_with<T>(
+        &self,
+        requested: i64,
+        reader: SnapshotReader<'_>,
+        read: impl FnOnce(&Transaction<'_>, i64) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        let budget = match reader {
+            SnapshotReader::Pooled => return self.read_snapshot(requested, read),
+            SnapshotReader::Waited(budget) => {
+                return self.read_snapshot_within_budget(requested, budget, read);
+            }
+            SnapshotReader::Limited(budget) => budget,
+        };
+        if requested < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let limit = budget.acquire_limit();
+        let mut reader = self.reader_with_limit(&limit)?;
+        let tx = reader.transaction(TransactionBehavior::Deferred)?;
+        let tip = tx.retry_busy(|| crate::slice::snapshot_tip(&tx, requested))?;
+        let result = read(&tx, tip);
+        let result = limit.check().and(result)?;
+        tx.commit()?;
+        Ok((tip, result))
+    }
+
+    /// [`Self::preview`] under `budget` in place of a deadline for the reader: the wait for a pooled reader and
+    /// each statement `read` runs end at the budget's deadline or interrupt with [`KernelError::Deadline`].
+    pub fn preview_within_budget<T>(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
+            read(&mut Preview::at_tip(tx, tip))
+        })
+    }
+}
+
+impl<'tx> Preview<'tx> {
+    /// An empty envelope over `tx`, numbered as the commit after `tip`.
+    fn at_tip(tx: &'tx Transaction<'tx>, tip: i64) -> Self {
+        Self {
+            envelope: Envelope {
+                tx,
+                commit_seq: tip + 1,
+                changes: Vec::new(),
+                admission_ordinal: 0,
+                admission_latest: HashMap::new(),
+                descriptor_objects: HashMap::new(),
+                causality_objects: HashMap::new(),
+                local_file_objects: HashMap::new(),
+                accepted_decisions: HashMap::new(),
+                receipt_redaction: None,
+                poisoned: None,
+            },
+        }
+    }
+}
+
 /// A staging request after identity checks, redaction, and provenance encoding.
 pub(super) struct RedactedCandidate {
     pub(super) extraction_run_id: String,
@@ -2578,6 +2645,70 @@ fn operation_identity(intent: &RedactedIntent) -> String {
     format!("{:x}", hash.finalize())
 }
 
+/// The caller holds the writer while settling an `Io` COMMIT failure, such as a failed log sync
+/// or a full device. The returned mapper yields the refused COMMIT's own mapped error, whatever
+/// the fence check or the settling write did; an error outside the `Io` class wrote no commit
+/// frame and starts no settling transaction.
+///
+/// A COMMIT whose final log sync failed after its frames were written leaves those frames in the
+/// log file past the log's index; a COMMIT whose log header sync failed after a log reset returns
+/// before it writes any frame, and nothing of it can be recovered. From frames left past the
+/// index, a reopen can recover the refused commit and the operation receipt that
+/// `commit_prepared_with_writer` inserted in the refused transaction. The settling transaction
+/// sets `user_version` to the value it already holds. SQLite writes page 1 for that statement
+/// whatever the value, so the log gains one commit frame: within the same log generation it
+/// replaces the refused commit's first frame and breaks the checksum chain behind it, and where
+/// the settling transaction restarts the log, the rewritten header's new salts invalidate the
+/// refused frames. The settling transaction preserves all reader-visible row values. It checks the
+/// writer's fence first, and a fence that cannot be read or names another writer leaves the log
+/// as it is.
+///
+/// What a reopen recovers stays best effort. Where the settling sync also fails, recovery ends at
+/// the settling frame only while the page cache still holds that frame, as the test layer of
+/// `tests/kernel_refused_commit.rs` keeps it; after power loss, or once a cache drops a page whose
+/// write-back failed, nobody knows what the device holds. Within the same log generation, from the
+/// moment the next commit writes a first frame equal byte for byte to the refused first frame
+/// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
+/// refused commit. If the settling frame write fails, or the fence cannot be read, a process exit
+/// before the next successful sync may expose the refused commit on reopen; the store then replays
+/// the recovered receipt when the caller resends the operation. When a later sync passes, whether
+/// the device holds a page whose write-back failed at the refused commit's sync stays unknown.
+fn settle_refusal(
+    writer: &mut Connection,
+    lease_epoch: u64,
+) -> impl FnOnce(rusqlite::Error) -> KernelError {
+    move |error| {
+        let error = map_sqlite(error);
+        if matches!(error, KernelError::Io) {
+            let _ = rewrite_user_version(writer, lease_epoch);
+        }
+        error
+    }
+}
+
+fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
+    let tx = super::retention::begin_fenced_write(writer, lease_epoch)?;
+    let user_version: i64 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(map_sqlite)?;
+    tx.pragma_update(None, "user_version", user_version)
+        .map_err(map_sqlite)?;
+    tx.commit().map_err(map_sqlite)
+}
+
+impl KernelStore {
+    /// [`Self::tip_within_budget`] on the limited reader: the statement's wait at a busy SQLite lock ends at the
+    /// budget's deadline or interrupt too, with [`KernelError::Deadline`], where the plain reader's busy wait
+    /// runs its five seconds out. A lock that outlasts the reader's own busy timeout answers [`KernelError::Busy`].
+    pub fn snapshot_tip_within_budget(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<i64, KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |_, _| Ok(()))
+            .map(|(tip, ())| tip)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CommitIntent, PreparedIntent, commit_intent_with_writer, recorded_receipt};
@@ -2787,6 +2918,119 @@ mod tests {
                 !(outside >= "srcdesc:ab:" && outside < bound.as_str()),
                 "{outside}"
             );
+        }
+    }
+
+    fn refusal(code: std::ffi::c_int) -> rusqlite::Error {
+        rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None)
+    }
+
+    fn log_of(store: &crate::KernelStore) -> Vec<u8> {
+        let mut log = store.db_path.clone().into_os_string();
+        log.push("-wal");
+        std::fs::read(log).unwrap()
+    }
+
+    /// A superseded writer preserves the log after an `Io` refusal, and the fence's own writer
+    /// appends its settling frame; both return the refusal's `Io`.
+    #[test]
+    fn a_refusal_settles_the_log_only_under_the_writers_own_fence() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let failed_sync = || refusal(rusqlite::ffi::SQLITE_IOERR_FSYNC);
+        let mut writer = store.lock_writer().unwrap();
+        let successor = store.lease_epoch() + 1;
+        writer
+            .execute(
+                "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+                [i64::try_from(successor).unwrap()],
+            )
+            .unwrap();
+        let before = log_of(&store);
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(failed_sync());
+        assert!(matches!(stale, crate::KernelError::Io), "{stale:?}");
+        assert!(
+            log_of(&store) == before,
+            "a superseded writer preserves the log"
+        );
+        let current = super::settle_refusal(&mut writer, successor)(failed_sync());
+        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
+        let settled = log_of(&store);
+        assert!(
+            settled.len() > before.len() && settled.starts_with(&before),
+            "the fence's own writer appends its settling frame"
+        );
+    }
+
+    /// A successor stamps its epoch while the settling transaction waits for the write lock. The
+    /// fence is read behind that lock, so the superseded writer leaves the log as the successor's
+    /// commit left it.
+    #[test]
+    fn a_refusal_reads_the_fence_behind_the_write_lock() {
+        use std::cell::RefCell;
+        thread_local! {
+            static SUCCESSOR: RefCell<Option<rusqlite::Connection>> = const { RefCell::new(None) };
+            static STAMPED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        fn stamp(_: i32) -> bool {
+            let Some(successor) = SUCCESSOR.take() else {
+                return false;
+            };
+            successor.execute_batch("COMMIT").unwrap();
+            let log = format!("{}-wal", successor.path().unwrap());
+            STAMPED.set(std::fs::read(log).unwrap());
+            true
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        let successor = rusqlite::Connection::open(&store.db_path).unwrap();
+        successor
+            .execute_batch(
+                "BEGIN IMMEDIATE; UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+            )
+            .unwrap();
+        SUCCESSOR.set(Some(successor));
+        writer.busy_handler(Some(stamp)).unwrap();
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(
+            rusqlite::ffi::SQLITE_IOERR_FSYNC,
+        ));
+        assert_eq!(stale, crate::KernelError::Io);
+        let stamped = STAMPED.take();
+        assert!(!stamped.is_empty(), "the successor stamped its epoch");
+        assert!(
+            log_of(&store) == stamped,
+            "a writer superseded while it waits for the lock preserves the log"
+        );
+    }
+
+    /// The settling helper, handed a constructed error of the kernel's `Io` class (a failed sync,
+    /// a full device, an allocation failure), appends a settling frame to a healthy log; handed
+    /// one of another class, it leaves the log as it was. Each call returns the error's own class.
+    /// No COMMIT is refused and no device is full here.
+    #[test]
+    fn a_refusal_settles_the_log_for_the_io_class_alone() {
+        use crate::KernelError::{Busy, Conflict, Deadline, Io};
+        use rusqlite::ffi;
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        for (code, class, settles) in [
+            (ffi::SQLITE_IOERR_FSYNC, Io, true),
+            (ffi::SQLITE_FULL, Io, true),
+            (ffi::SQLITE_NOMEM, Io, true),
+            (ffi::SQLITE_BUSY, Busy, false),
+            (ffi::SQLITE_CONSTRAINT, Conflict, false),
+            (ffi::SQLITE_INTERRUPT, Deadline, false),
+        ] {
+            let before = log_of(&store);
+            let mapped = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(code));
+            assert_eq!(mapped, class, "{code}");
+            let after = log_of(&store);
+            assert!(after.starts_with(&before), "{code}");
+            assert_eq!(after.len() > before.len(), settles, "{code}");
         }
     }
 }

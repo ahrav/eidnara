@@ -823,11 +823,21 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
         (format!("{lost}{}", read(r#"{"outcome": "missing"}"#)), "unavailable store is not missing"),
         (format!("{lost}{}", read(r#"{"outcome": "missing"}"#).replace(r#"{"latest": "kept"}"#, r#""unwritten""#)), "unavailable store is not missing"),
         (format!("{unresolved}{unreachable}"), "comes before daemon_unreachable"),
+        (format!("{unresolved}{}", unreachable.replace("daemon_unreachable", "daemon_busy")), "comes before daemon_unreachable and daemon_busy"),
+        (format!("{lost}{}", bind("h", "[1]", r#""expect": {"refused": "daemon_busy"}"#)), "refused with daemon_unreachable"),
+        (format!("{lost}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#)), "refused with daemon_unreachable"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
         assert!(got.contains(reason), "{steps}: {got}");
     }
+    assert_eq!(
+        refusal(&format!(
+            "{lost}{}",
+            bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#)
+        )),
+        None
+    );
     assert_eq!(
         refusal(&format!("{far}{}", find(r#"{"excludes": ["far"]}"#))),
         None
