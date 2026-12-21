@@ -1539,8 +1539,8 @@ fn running_generation_matches(
 /// credential helper runs the running image (`serve::aws_refresh`).
 ///
 /// Each launch validates the generation it selects. When the launcher's validation finds a staged file that
-/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a damaged tree
-/// only when no profile, pin, retained composition or running daemon protects it
+/// differs from its entry, the launch fails with `native_payload_invalid`. Staging the payload again replaces a
+/// damaged tree only when no profile, pin, retained composition or running daemon protects it
 /// (`GenerationStore::stage_and_promote`), and a launch of another payload validates that payload's generation.
 fn generation_staged_from(
     store: &GenerationStore,

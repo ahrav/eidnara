@@ -74,7 +74,7 @@ portfolio evaluation under its own directory; every per-record evidence file liv
   composed component (ModelExecution, LocalEmbeddings, the reserved route class), on the host's own `Client`, or
   on the daemon's probe and CLI paths are `test-only` here and say which caller reclassifies
   them. Whether the `run`-default records should also move until the daemon lands is bias B1 in
-  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1344`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:953`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1226`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1043-1045`, `:1250-1259`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
+  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1359`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1241`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1265-1274`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
 - Discovery at U3 for code the source catalogs did not cover (`model_execution/`, `local_embeddings/`, `harness_closure.rs`, `wire.rs`)
   is in the trailing "Discovered at U3" section; those records carry the status observed at discovery.
 
@@ -9962,7 +9962,7 @@ footprint.
 Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests: the launcher's
 `prepare` (`crates/daemon/src/bin/eidnara_host/serve.rs:262`), `clear_selection_at` (`:872`), and
-`harness_backend` (`:953`). In this crate `HarnessClosureStore::open` is called from
+`harness_backend` (`:965`). In this crate `HarnessClosureStore::open` is called from
 `crates/host-runtime/tests/harness_closure.rs` and `tests/model_execution_subprocess.rs:1111`, which
 opens a store to materialise a fixture closure. The label is retained under this catalog's definition
 of `default-production` (Provenance and scope) until the composed-component and daemon-path
@@ -9974,7 +9974,7 @@ production path
 Guarantee: A failure to open the harness closure store is reported as an `Err`
 whose `HarnessClosureError::detail` names its distinct cause, never as an `Ok`
 that looks like an absent store; the daemon's host binary opens the store at startup
-(`crates/daemon/src/bin/eidnara_host/serve.rs:953`), and its startup classification must carry that cause forward
+(`crates/daemon/src/bin/eidnara_host/serve.rs:965`), and its startup classification must carry that cause forward
 rather than silently selecting a different execution backend.
 Check: `always` - for every failure `open` (`harness_closure.rs:531`) can take,
 an unnormalized path, an anchor that cannot be opened, a directory that cannot be
@@ -9982,7 +9982,7 @@ created or opened, and a traversal failure (`open_or_create_store_path`,
 `:1043-1101`), assert the call returns `Err` and that `detail()` is the distinct
 string for that cause, so no two causes share a detail and none returns `Ok`.
 The host-startup half of the guarantee has callers in the daemon's host binary
-(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:953`) and no check there; it is deferred to the
+(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`) and no check there; it is deferred to the
 reclassification of the daemon-path records. `always` because every open failure must be classified; the
 store's absence is a legitimate state, but an indistinguishable one is not.
 Fault/timing angle: none timing-related. The window is startup. `open` fails on a
@@ -9995,7 +9995,7 @@ Required faults and enabling state: a
 group-writable, or owned by another uid. `tests/instance_security.rs` already
 builds hostile-path fixtures for the sibling walk in `instance.rs`.
 Confidence: medium - [evidence](evidence/rt-a-a-closure-store-open-failure-is-classified-not-swallowed.md).
-The `.ok()` at `serve.rs:953`, the one static reason at `serve.rs:262-263` and `:872-873`, and the distinct error strings are verified at this head. Medium
+The `.ok()` at `serve.rs:965`, the one static reason at `serve.rs:262-263` and `:872-873`, and the distinct error strings are verified at this head. Medium
 because the call sites are in
 `crates/daemon/src/bin/eidnara_host/serve.rs`, outside this sub-part's
 footprint, so I read only their immediate context and did not trace what the
@@ -10243,7 +10243,7 @@ Open questions: None.
 
 Type: safety
 Reachability: test-only - the daemon's host binary opens the store outside tests
-(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:953`) and computes `manifest_digest` for a
+(`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`) and computes `manifest_digest` for a
 supplied closure (`crates/daemon/src/bin/eidnara_host/serve.rs:603`); the store computes it when it
 materializes a candidate (`crates/host-runtime/src/harness_closure.rs:665`), and
 `tests/harness_closure.rs:410-413` calls it directly. The label is retained under this catalog's
@@ -10263,7 +10263,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1043-1045`, `:1250-1259`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3370`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1265-1274`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3370`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.
@@ -10374,7 +10374,7 @@ Open questions: None.
 ### model_execution-payload-hook-owns-the-generation-controls
 
 Type: safety
-Reachability: test-only - every Pi run loads the compiled-in hook as the last `--extension` after `--no-extensions` disables discovery, so the hook is the final `before_provider_request` handler on every provider request. The daemon's host binary constructs `PiBackend::new` when the Pi harness closure snapshot opens and its manifest names an interpreter and an entrypoint (`crates/daemon/src/bin/eidnara_host/serve.rs:984-1009`), so Pi runs reach the hook outside tests at this head. The label is retained until the ModelExecution records are reclassified together; the dated note for #1223 in the evidence record states that decision.
+Reachability: test-only - every Pi run loads the compiled-in hook as the last `--extension` after `--no-extensions` disables discovery, so the hook is the final `before_provider_request` handler on every provider request. The daemon's host binary constructs `PiBackend::new` when the Pi harness closure snapshot opens and its manifest names an interpreter and an entrypoint (`crates/daemon/src/bin/eidnara_host/serve.rs:996-1021`), so Pi runs reach the hook outside tests at this head. The label is retained until the ModelExecution records are reclassified together; the dated note for #1223 in the evidence record states that decision.
 Status: active
 Exercised: partial - a driver that registers a tampering handler ahead of the hook covers the OpenAI-style, Gemini-style, Bedrock-style, and mixed-spelling payloads plus one unrecognized shape with a temperature admitted, and, with the temperature variable removed, an OpenAI-style and a Bedrock-style payload for a request that admits none; a second driver passes extension contexts whose model is marked `compat.supportsTemperature: false`, marked accepting, unmarked, unreadable, and absent, and refusing contexts whose payloads already carry a `temperature`; a third driver covers cache markers on user messages and on the system prompt in the Bedrock Converse, Anthropic Messages, and OpenAI-completions shapes, and user blocks that carry a marker beside other members; nothing runs the hook inside a real Pi process or covers a non-numeric environment value; the fail-closed clause is unexercised: the first driver observes the hook's throw on an unrecognized payload and on a non-object `inferenceConfig`, and no check observes a failed run under a runner that catches the throw, as Pi 0.80.2's does.
 Guarantee: The provider payload Pi sends carries exactly the output-token bound the `session.send` request admitted and, when the request admitted a temperature, exactly that temperature: every recognized output-token spelling present on the payload, `generationConfig.maxOutputTokens`, and `inferenceConfig.maxTokens` are rewritten to the request's `max_output_tokens`; `temperature` follows it when admitted, is left untouched when the request omits it, and is absent from every spelling the hook owns when the request's model carries `compat.supportsTemperature: false` in Pi's registry, so the model's native decoding policy applies; a user message leaves the hook with no provider cache marker, while every marker the provider placed on the system prompt stays, so only the system prompt can carry cache markers in a single-turn run; every unrelated field survives; and a payload with no recognized output-token field or a non-object payload fails the request rather than running uncapped.
