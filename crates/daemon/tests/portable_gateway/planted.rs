@@ -846,9 +846,10 @@ const STATES: [State; 17] = [
 /// The comparison holds none of the handles and keys, which differ between two stores of the scripted provider (its
 /// revisions do not, and the real-build lane holds the revisions to the sequence's names). The answers of the lane's
 /// seeds reach each state the lane compares, the rare ones among them, so that a generator that never reaches a
-/// state fails here. And the loader takes each sequence's printed case with these answers as its expectations, so
-/// that no seed of the lane draws a Find or a Read with the handle of a gateway that holds no binding, which the
-/// loader refuses and whose denied answer no case file states.
+/// state fails here. And the loader takes each sequence's printed case with these answers as its expectations: a
+/// seed that draws a Find or a Read with the handle of a gateway that holds no binding fails here, since the loader
+/// refuses that member, and so does a printed case without a close of the runner's or with one that reached neither
+/// provider.
 #[test]
 fn the_scripted_provider_answers_every_sequence_alike_and_reaches_each_state_the_lane_compares() {
     let mut reached = [false; STATES.len()];
@@ -912,8 +913,8 @@ fn shows_at(defect: Defect, step: &Step) -> bool {
 
 /// For each planted defect some seed of the lane differs between the scripted provider and its planted copy, in the
 /// answers and at a call the defect's change reaches. The failure names its seed and its step, holds both answers and
-/// prints the sequence as the steps of a case file, under its scan bound, each of which with its expectation put back
-/// is the generated step, and the seed fails again at the same step on a second run.
+/// prints the steps that ran as a case file under the sequence's scan bound, which the loader takes whole with the
+/// first provider's answers as its expectations, and the seed fails again at the same step on a second run.
 #[test]
 fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() {
     let mut unseen = Vec::new();
@@ -952,31 +953,21 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
                 "{defect:?}: {shown}"
             );
         }
-        let case = case_json(seed, &difference.sequence, &difference.closed);
-        assert_eq!(
-            case.get("scan_bound").and_then(Value::as_u64),
-            difference.sequence.scan_bound.map(u64::from),
-            "{defect:?}: the printed case holds the sequence's scan bound"
-        );
+        let case = difference.case();
         let printed = serde_json::to_string_pretty(&case).expect("a case encodes");
         assert!(
             shown.contains(&format!("sequence {seed} differs at step {step}"))
                 && shown.ends_with(&printed),
             "{defect:?}: {shown}"
         );
-        let printed_steps = case["steps"].as_array().expect("the case's steps");
-        assert_eq!(printed_steps.len(), generated.len(), "{defect:?}");
-        for (printed_step, generated_step) in printed_steps.iter().zip(generated) {
-            let whole = serde_json::to_value(generated_step).expect("a step encodes");
-            let mut restored = printed_step.clone();
-            if let Some((kind, call)) = whole.as_object().and_then(|step| step.iter().next())
-                && let Some(expect) = call.get("expect")
-            {
-                restored[kind]["expect"] = expect.clone();
-            }
-            let restored = serde_json::from_value::<Step>(restored).ok();
-            assert_eq!(restored.as_ref(), Some(generated_step), "{defect:?}");
-        }
+        // The first provider answers the steps that ran as it answers them beside itself.
+        let memory_only = ScriptedProvider::memory_only;
+        let (answers, _) =
+            compare(seed, &mut memory_only(), &mut memory_only()).expect("one provider twice");
+        let (ran, closed) = (&generated[..=step], &difference.closed);
+        let whole = loaded(&case, ran, &answers[..=step], closed);
+        let bound = difference.sequence.scan_bound;
+        assert_eq!(whole.scan_bound, bound, "{defect:?}");
     }
     assert!(
         unseen.is_empty(),
@@ -1081,7 +1072,6 @@ fn expecting(step: &Step, answer: &Value) -> Step {
         }
         Step::Find(find) => {
             find.expect = FindExpect {
-                refused: word(&answer["refused"]),
                 count: answer["results"].as_array().map(Vec::len),
                 sources: word(&answer["sources"]),
                 ..FindExpect::default()
@@ -1095,7 +1085,6 @@ fn expecting(step: &Step, answer: &Value) -> Step {
                 _ => None,
             };
             read.expect = ReadExpect {
-                refused: word(&answer["refused"]),
                 outcome: word(&outcome["outcome"]),
                 memory,
                 ..ReadExpect::default()
@@ -1115,11 +1104,10 @@ fn loaded(printed: &Value, steps: &[Step], answers: &[Value], closed: &[(usize, 
         if answer != "closed already" {
             ran.push(expecting(step, answer));
         }
-        let ended = closed.iter().filter(|(behind, _)| *behind == at);
-        ran.extend(ended.map(|(_, gateway)| {
+        for (_, gateway) in closed.iter().filter(|(behind, _)| *behind == at) {
             let gateway = gateway.clone();
-            Step::Close(CloseCall { gateway })
-        }));
+            ran.push(Step::Close(CloseCall { gateway }));
+        }
     }
     let mut case = printed.clone();
     let slots = case["steps"].as_array_mut().into_iter().flatten();
@@ -1135,7 +1123,7 @@ fn loaded(printed: &Value, steps: &[Step], answers: &[Value], closed: &[(usize, 
         .unwrap_or_else(|error| panic!("the printed case decodes as no case, {error}: {printed}"));
     assert_eq!(
         case.steps, ran,
-        "the printed case holds other steps than the providers saw"
+        "the printed steps are those the providers saw"
     );
     if let Err(reason) = case.check() {
         panic!("the loader refuses the printed case, {reason}: {printed}");
@@ -1151,10 +1139,8 @@ fn loaded(printed: &Value, steps: &[Step], answers: &[Value], closed: &[(usize, 
 fn a_printed_case_holds_the_runner_s_close_and_runs_the_steps_of_its_sequence() {
     let workspace = json!({"workspace": {"name": "a"}});
     let lost = json!({"store": "unavailable"});
-    let sequence = written(
-        None,
-        json!([workspace, bind("g1"), lost, find("g1"), bind("g1")]),
-    );
+    let steps = json!([workspace, bind("g1"), lost, find("g1"), bind("g1")]);
+    let sequence = written(None, steps);
     let memory_only = ScriptedProvider::memory_only;
     let (answers, closed) = run(0, sequence.clone(), &mut memory_only(), &mut memory_only())
         .unwrap_or_else(|difference| panic!("{difference}"));

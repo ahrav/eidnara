@@ -863,6 +863,17 @@ pub struct Difference {
     pub closed: Vec<(usize, String)>,
 }
 
+impl Difference {
+    /// The steps that ran, up to the one that differs, as [`case_json`] prints them, so that the first provider
+    /// answered each printed step; every step where no store opened.
+    pub fn case(&self) -> Value {
+        let ran = self.step.map_or(usize::MAX, |at| at + 1);
+        let mut cut = self.sequence.clone();
+        cut.steps.truncate(ran);
+        case_json(self.seed, &cut, &self.closed)
+    }
+}
+
 impl fmt::Display for Difference {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let step = self.step.map_or_else(
@@ -874,7 +885,6 @@ impl fmt::Display for Difference {
             "sequence {} differs at {step}, in {}:",
             self.seed, self.what
         )?;
-        let case = case_json(self.seed, &self.sequence, &self.closed);
         if let Some(at) = self.step {
             let step = printed(&self.sequence.steps[at]);
             writeln!(formatter, "  the step: {step}")?;
@@ -888,10 +898,10 @@ impl fmt::Display for Difference {
                 "  the runner closed {gateway:?} behind step {at}"
             )?;
         }
-        let case = serde_json::to_string_pretty(&case).expect("a case encodes");
+        let case = serde_json::to_string_pretty(&self.case()).expect("a case encodes");
         write!(
             formatter,
-            "the sequence as the steps of a case file, each call without its expectation and each close of the \
+            "the steps that ran as the steps of a case file, each call without its expectation and each close of the \
              runner's behind the step it followed:\n{case}"
         )
     }
