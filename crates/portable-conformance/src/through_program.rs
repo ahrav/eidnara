@@ -18,7 +18,8 @@
 //!
 //! - It is for Unix hosts: the relay runs under `sh` with `cat`, the pipes are made with `mkfifo`, and a program
 //!   is ended with `kill`. A far end that waits in a pipe's open is released by an open of that pipe for reading
-//!   and writing at once, which Linux defines and POSIX leaves open.
+//!   and writing at once, which Linux defines and POSIX leaves open. The caller's directory must pass the real-build
+//!   provider's rule for a data root, for the running user, whom the form reads from `/proc/self`.
 //! - The program answers the lines the contract's decoding refuses itself, so those lines reach no provider; the
 //!   run at the interface holds a provider to them. Nothing checks the request id the program uses inside, and
 //!   nothing reads or counts the lines it writes to its gateway: a program that forwards a request the contract
@@ -267,18 +268,27 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         let Some((program, arguments)) = self.program.split_first() else {
             return Err(error("no client's program is named"));
         };
-        let mut pipes = loop {
+        // `/proc/self` is owned by the process's effective user.
+        let user =
+            std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause));
+        let user = user?.uid();
+        let scratch =
+            crate::build_provider::usable_root(&self.scratch, user, "the caller's directory")?;
+        let pipes = loop {
             let made = MADE.fetch_add(1, Ordering::Relaxed);
             let name = format!("through-program-{}-{made}", std::process::id());
-            let dir = self.scratch.join(name);
+            let dir = scratch.join(name);
             match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
                 Ok(()) => break Pipes(dir),
                 Err(cause) if cause.kind() == ErrorKind::AlreadyExists => {}
                 Err(cause) => return Err(failed("a directory for the named pipes", cause)),
             }
         };
-        let owner = std::fs::metadata(&pipes.0).map_or(u32::MAX, |made| made.uid());
-        pipes.0 = crate::build_provider::usable_root(&pipes.0, owner, "the pipes' directory")?;
+        // A read that follows no link: what stands at the name is the directory this call made.
+        let made = std::fs::symlink_metadata(&pipes.0);
+        if !made.is_ok_and(|made| made.is_dir() && made.uid() == user) {
+            return Err(error("the pipes' directory is not the running user's own"));
+        }
         let made = Command::new("mkfifo")
             .args(["-m", "600"])
             .arg(pipes.requests())

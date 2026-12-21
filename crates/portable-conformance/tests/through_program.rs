@@ -292,35 +292,38 @@ fn a_failure_of_the_wrapped_provider_fails_its_step_behind_a_program_that_keeps_
     );
 }
 
-/// Step 1 reports the caller's mode 0777 scratch directory as writable by others; the directory remains empty.
+/// Step 1 reports the caller's mode 0777 scratch directory as writable by others; the directory remains empty. So
+/// does a directory given through a link that others and not its owner may write, mode 0577, with that same reason:
+/// a form that made its pipes' directory ahead of the rule fails there on the reason, with what that making said.
 #[test]
 fn a_caller_s_directory_that_others_may_write_is_refused() {
-    let scratch = scratch("through-program-shared-parent");
-    let shared = std::os::unix::fs::PermissionsExt::from_mode(0o777);
-    std::fs::set_permissions(&scratch, shared).expect("the directory's mode");
-    let filter = vec![client_filter().into_os_string()];
-    let mut provider =
-        ThroughProgram::new(ScriptedProvider::new(), filter, Vec::new(), scratch.clone());
-    let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
-    drop(provider.into_inner().expect("each program ends"));
-    let left = entries(&scratch);
-    let resolved = std::fs::canonicalize(&scratch).expect("the directory resolves");
-    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
-    let results: Vec<&CaseResult> = report.cases.iter().map(|case| &case.result).collect();
-    let [CaseResult::Fail { step, reason }] = results.as_slice() else {
-        panic!("{results:?}");
-    };
-    let refused = format!("others may write {}, mode 777", resolved.display());
-    assert_eq!(
-        (*step, reason.contains(&refused)),
-        (Some(1), true),
-        "{reason}"
-    );
-    assert_eq!(
-        left,
-        Vec::<String>::new(),
-        "what stays in the caller's directory"
-    );
+    for (mode, linked) in [(0o777, false), (0o577, true)] {
+        let scratch = scratch("through-program-shared-parent");
+        let (shared, link) = (scratch.join("shared"), scratch.join("link"));
+        std::fs::create_dir(&shared).expect("a directory");
+        std::os::unix::fs::symlink(&shared, &link).expect("a link");
+        let others = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&shared, others).expect("the directory's mode");
+        let filter = vec![client_filter().into_os_string()];
+        let given = if linked { link } else { shared.clone() };
+        let mut provider = ThroughProgram::new(ScriptedProvider::new(), filter, Vec::new(), given);
+        let report = run(&mut provider, &bind_and_close(), HOST_REVISION);
+        drop(provider.into_inner().expect("each program ends"));
+        let left = entries(&shared);
+        let resolved = std::fs::canonicalize(&shared).expect("the directory resolves");
+        std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+        let results: Vec<&CaseResult> = report.cases.iter().map(|case| &case.result).collect();
+        let [CaseResult::Fail { step, reason }] = results.as_slice() else {
+            panic!("{results:?}");
+        };
+        let refused = format!("others may write {}, mode {mode:o}", resolved.display());
+        assert_eq!(
+            (*step, reason.contains(&refused)),
+            (Some(1), true),
+            "{reason}"
+        );
+        assert_eq!(left, Vec::<String>::new(), "what stays in it");
+    }
 }
 
 /// A case of one Bind on a gateway `g` and that gateway's close.
