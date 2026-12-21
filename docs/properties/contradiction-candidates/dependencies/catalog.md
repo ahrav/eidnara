@@ -258,7 +258,7 @@ Fault/timing angle: none; single snapshot.
 Required faults and enabling state: decisions in two domains at one snapshot;
 a corrupt or oversize payload in the other domain.
 Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain-and-kind-in-sql.md).
-Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465`.
+Read `admission.rs:4013-4024` (`ids_predicate`) and `:3406-3465` (the domain reads and `visible_selected_as_of`).
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
 in-module `admission.rs:7368-7384`. Status unaudited.
@@ -517,13 +517,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1614-1623`).
+(`checkout.rs:162-168`, `open.rs:1618-1627`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:622`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:626`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:570-598`, `:1669-1679`,
-`:1708-1737`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:574-602`, `:1673-1687`,
+`:1716-1745`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
