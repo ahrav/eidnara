@@ -16,8 +16,8 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
-    MAX_LINEAGE_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent, REJECTED_APPROACH, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Refusal, expired,
+    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, MemoryContent,
+    REJECTED_APPROACH, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, expired,
 };
 
 use serde::{Serialize, de::DeserializeOwned};
@@ -58,7 +58,7 @@ enum Defect {
     ForeignHandleServes,
     /// No defect: the wrapper alone, which answers as the scripted provider does; no entry of [`DEFECTS`].
     Inert,
-    /// No defect of the twelve: one member of an answer changed, the row of [`MEMBERS`] at this place.
+    /// No defect of the twelve: one member of an answer changed, the row of [`members`] at this place.
     Alters(usize),
     /// No defect of the twelve: `changed` names the key of another memory that stands at the same revision, which no
     /// one value of a row gives. The other memory holds that revision at the same place, so the answer differs in
@@ -85,38 +85,65 @@ const DEFECTS: [Defect; 12] = [
 const ANSWERS: &str = "the answers";
 const ERROR: &str = "a provider's error";
 
-/// A member of an answer that no defect of the twelve changes: the kind of step that is answered, as a case file
-/// names it, the member's place in the answer's line, a value the scripted provider never gives there (for a
-/// correction's revision, the one it gives a put), and what the lane then fails with. In a place, `*` takes each
-/// entry of a list and `member=word` goes on only in an object whose member is that word. The answer of a put and
-/// of a correction is the stored pair. The comparison holds each member whose row fails with the answers, so a
-/// comparison that leaves one out passes that row's planted copy; the runner's bounds hold each whose row fails
-/// with a provider's error: the request id an answer echoes, a handle's and a key's length, a revision's range,
-/// and one key for one memory, which every put under one key breaks at the second.
-const MEMBERS: [(&str, &str, &str, &str); 19] = [
-    ("put", "key", r#""""#, ERROR),
-    ("put", "key", r#""another""#, ERROR),
-    ("put", "revision", "9007199254740992", ERROR),
-    ("correct", "key", r#""another""#, ANSWERS),
-    ("correct", "revision", "100003", ANSWERS),
-    ("bind", "request_id", r#""another""#, ERROR),
-    ("bind", "handle", r#""""#, ERROR),
-    ("bind", "version", "2", ANSWERS),
-    ("bind", "capabilities", "[]", ANSWERS),
-    ("bind", "scope/principal", r#""another""#, ANSWERS),
-    ("bind", "versions", "[9]", ANSWERS),
-    ("find", "request_id", r#""another""#, ERROR),
-    ("find", "results/*/source", r#""another""#, ANSWERS),
-    ("find", "results/*/revision", "1", ANSWERS),
-    ("find", "results/*/label", r#""outdated""#, ANSWERS),
-    ("read", "request_id", r#""another""#, ERROR),
-    ("read", "outcome=content/revision", "1", ANSWERS),
-    ("read", "content/summary", r#""another""#, ANSWERS),
-    ("read", "provenance/label", r#""outdated""#, ANSWERS),
-];
+/// One change of a member of an answer: the kind of step that is answered, as a case file names it, the member's
+/// place in the answer's line, the value put there, and what the lane then fails with.
+type Member = (&'static str, &'static str, Value, &'static str);
+
+/// The members of an answer that no defect of the twelve changes, each with a value the scripted provider never
+/// gives there (for a correction's revision, the one it gives a put). In a place, `*` takes each entry of a list
+/// and `member=word` goes on only in an object whose member is that word. The answer of a put and of a correction
+/// is the stored pair. The comparison holds each member whose row fails with the answers, so a comparison that
+/// leaves one out passes that row's planted copy; the runner's bounds hold each whose row fails with a provider's
+/// error: the request id an answer echoes, both ends of a handle's and of a key's length, a revision's range, and
+/// one key for one memory, which every put under one key breaks at the second. A key's length is changed in a
+/// correction's pair, since every put under one key out of its bounds fails at the second put also where the
+/// runner holds no length. No row changes a provenance's scope, which has one word.
+fn members() -> Vec<Member> {
+    let another = || json!("another");
+    vec![
+        ("put", "key", another(), ERROR),
+        ("put", "revision", json!(MAX_REVISION + 1), ERROR),
+        ("correct", "key", json!(""), ERROR),
+        ("correct", "key", json!("k".repeat(KEY_BYTES.1 + 1)), ERROR),
+        ("correct", "key", another(), ANSWERS),
+        ("correct", "revision", json!(100_003), ANSWERS),
+        ("bind", "request_id", another(), ERROR),
+        ("bind", "handle", json!(""), ERROR),
+        (
+            "bind",
+            "handle",
+            json!("h".repeat(HANDLE_BYTES.1 + 1)),
+            ERROR,
+        ),
+        ("bind", "version", json!(2), ANSWERS),
+        ("bind", "capabilities", json!([]), ANSWERS),
+        (
+            "bind",
+            "capabilities/*/operations",
+            json!(["find"]),
+            ANSWERS,
+        ),
+        ("bind", "scope/workspace", another(), ANSWERS),
+        ("bind", "scope/principal", another(), ANSWERS),
+        ("bind", "versions", json!([9]), ANSWERS),
+        ("find", "request_id", another(), ERROR),
+        ("find", "results/*/source", another(), ANSWERS),
+        ("find", "results/*/revision", json!(1), ANSWERS),
+        ("find", "results/*/label", json!("outdated"), ANSWERS),
+        ("find", "sources/*/freshness", json!("stale"), ANSWERS),
+        ("read", "request_id", another(), ERROR),
+        ("read", "outcome=content/revision", json!(1), ANSWERS),
+        ("read", "content/category", another(), ANSWERS),
+        ("read", "content/summary", another(), ANSWERS),
+        ("read", "content/rationale", another(), ANSWERS),
+        ("read", "provenance/source_kind", another(), ANSWERS),
+        ("read", "provenance/lineage", another(), ANSWERS),
+        ("read", "provenance/label", json!("outdated"), ANSWERS),
+    ]
+}
 
 /// `answer` with the member at `place` replaced by `to`, in each object of its line that holds one there.
-fn altered<T: Serialize + DeserializeOwned>(answer: &T, place: &str, to: &str) -> T {
+fn altered<T: Serialize + DeserializeOwned>(answer: &T, place: &str, to: &Value) -> T {
     fn set(value: &mut Value, place: &[&str], to: &Value) {
         let Some((member, rest)) = place.split_first() else {
             *value = to.clone();
@@ -134,8 +161,7 @@ fn altered<T: Serialize + DeserializeOwned>(answer: &T, place: &str, to: &str) -
         }
     }
     let mut line = serde_json::to_value(answer).expect("an answer encodes");
-    let to = serde_json::from_str(to).expect("a row's value is JSON");
-    set(&mut line, &place.split('/').collect::<Vec<_>>(), &to);
+    set(&mut line, &place.split('/').collect::<Vec<_>>(), to);
     serde_json::from_value(line).expect("the changed answer decodes")
 }
 
@@ -195,12 +221,13 @@ impl Planted {
         }
     }
 
-    /// The answer of a step of `kind`, with the member changed that the defect's row of [`MEMBERS`] names there.
+    /// The answer of a step of `kind`, with the member changed that the defect's row of [`members`] names there.
     fn alter<T: Serialize + DeserializeOwned>(&self, kind: &str, answer: T) -> T {
-        match self.defect {
-            Defect::Alters(at) if MEMBERS[at].0 == kind => {
-                altered(&answer, MEMBERS[at].1, MEMBERS[at].2)
-            }
+        let Defect::Alters(at) = self.defect else {
+            return answer;
+        };
+        match &members()[at] {
+            (of, place, to, _) if *of == kind => altered(&answer, place, to),
             _ => answer,
         }
     }
@@ -221,12 +248,13 @@ impl Provider for Planted {
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
         let stored = self.inner.seed(statement)?;
-        match (statement, &stored) {
+        let kind = match (statement, &stored) {
             (Statement::Put { memory, .. }, Some(stored)) => {
                 self.revisions
                     .insert(stored.key.clone(), vec![stored.revision]);
                 self.texts
                     .insert(stored.key.clone(), memory.content.clone());
+                "put"
             }
             (
                 Statement::Correct {
@@ -239,12 +267,8 @@ impl Provider for Planted {
                     text.summary.clone_from(summary);
                     text.rationale.clone_from(rationale);
                 }
+                "correct"
             }
-            _ => {}
-        }
-        let kind = match statement {
-            Statement::Put { .. } => "put",
-            Statement::Correct { .. } => "correct",
             _ => return Ok(stored),
         };
         Ok(stored.map(|Stored { key, revision }| {
@@ -867,7 +891,7 @@ fn shows_at(defect: Defect, step: &Step) -> bool {
         }
         Defect::Alters(at) => {
             let step = serde_json::to_value(step).expect("a step encodes");
-            step.get(MEMBERS[at].0).is_some()
+            step.get(members()[at].0).is_some()
         }
         Defect::Inert => false,
     }
@@ -947,13 +971,13 @@ fn the_lane_fails_on_each_of_the_twelve_planted_defects_and_again_on_its_seed() 
     );
 }
 
-/// The lane fails on a change of each member of an answer that [`MEMBERS`] names, a Find result's label and the
+/// The lane fails on a change of each member of an answer that [`members`] names, a Find result's label and the
 /// label of a Read's content among them, and on a `changed` that names another memory: for each some sequence of
 /// the lane first differs at a step of its kind and with what its row says. So the comparison leaves out no member
 /// of an answer, and the runner holds each answer to its request and to the contract's bounds.
 #[test]
 fn the_lane_fails_on_a_change_of_each_member_of_an_answer() {
-    let rows = (MEMBERS.iter().enumerate())
+    let rows = (members().into_iter().enumerate())
         .map(|(at, row)| (Defect::Alters(at), row.3, format!("{row:?}")));
     let another = (
         Defect::ChangedNamesAnother,
