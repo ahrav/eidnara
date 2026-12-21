@@ -357,6 +357,50 @@ async fn close_rejects_new_sends() {
     host.shutdown_gracefully().await;
 }
 
+/// A writer channel closed under a live owner ends the generation. The client and its route are made on a runtime
+/// of their own, and that runtime is dropped, which closes the writer's queue while the owner keeps the client; a
+/// queue-full answer here would tell a gateway that the connection still lives.
+#[tokio::test]
+async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connection_retired() {
+    let host = TestHost::start().await;
+    let publication = host.publication_path();
+    let (made, bound) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .expect("client runtime");
+        let bound_client = runtime.block_on(async {
+            let client = Client::connect(&publication)
+                .await
+                .expect("client connects");
+            let route = client
+                .open_route(target(), identity("runtime-dropped"))
+                .await
+                .expect("route opens");
+            (client, route)
+        });
+        drop(runtime);
+        let _ = made.send(bound_client);
+    });
+    let (client, route) = bound
+        .await
+        .expect("the client thread hands the client over");
+    // The first call meets the closed channel and retires the generation; the next meets the recorded close, which
+    // every call that checks it answers `client_closed`. The gateway reads both as an ended connection.
+    for (call, code) in [("first", "connection_retired"), ("next", "client_closed")] {
+        let error = client
+            .request(route, call.as_bytes().to_vec(), RequestOptions::default())
+            .await
+            .expect_err("a client whose writer is gone sends nothing");
+        assert_eq!(error.outcome(), SendOutcome::NotSent, "the {call} call");
+        assert_eq!(error.code(), code, "the {call} call");
+    }
+    drop(client);
+    host.shutdown_gracefully().await;
+}
+
 /// Rust-client in-process witness for the payload-pool layout: a managed client attaches
 /// the sole profile, completes a daemon request in each direction at the maximum body,
 /// refuses one byte over it locally, and records the host's artifact identity and lifecycle
