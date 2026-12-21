@@ -397,6 +397,14 @@ fn an_answer_over_the_line_bound_or_of_another_shape_is_not_decoded() {
         missing
     );
     assert!(decode_answer::<ReadAnswer>(format!("{}\n", padded(bound)).as_bytes()).is_none());
+    // The carriage return counts toward the bound: at the bound with it the line decodes, one byte over it does not.
+    assert_eq!(
+        decode_answer(format!("{}\r\n", padded(bound - 2)).as_bytes()),
+        missing
+    );
+    assert!(decode_answer::<ReadAnswer>(format!("{}\r\n", padded(bound - 1)).as_bytes()).is_none());
+    // One line feed ends the line, and a second is a line feed within it.
+    assert!(decode_answer::<ReadAnswer>(format!("{line}\n\n").as_bytes()).is_none());
     assert!(decode_answer::<ReadAnswer>(br#"{"request_id":"r-1"}"#).is_none());
     assert!(decode_answer::<FindAnswer>(br#"{"request_id":"r-1","results":[]}"#).is_none());
 }
@@ -713,6 +721,23 @@ fn an_answer_object_that_repeats_a_defined_member_is_not_decoded() {
 }
 
 #[test]
+fn a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members() {
+    // `missing` reads neither `key` nor `content`, so a decoder that reads the outcome first and then that
+    // outcome's members alone passes over each of these lines as a `missing` Read.
+    for line in [
+        r#"{"request_id":"r-1","outcome":"missing","key":"k","key":"k"}"#,
+        r#"{"request_id":"r-1","outcome":"missing","content":{"summary":"s","summary":"s"}}"#,
+        r#"{"request_id":"r-1","outcome":"missing","content":{"summary\ud800":"s"}}"#,
+    ] {
+        assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
+    }
+    // The control: each member given once, under a valid name, leaves the answer `missing`.
+    let once: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"missing","key":"k","content":{"summary":"s"}}"#);
+    assert_eq!(read_outcome(once), ReadOutcome::Missing);
+}
+
+#[test]
 fn a_refusal_word_of_bind_alone_reads_as_unknown_on_find_and_read() {
     let line = r#"{"request_id":"r-1","refusal":"daemon_unreachable"}"#;
     let find: FindAnswer = decoded(line);
@@ -846,6 +871,29 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
             candidates: false,
         }]
     );
+}
+
+#[test]
+fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list() {
+    // Each entry lacks one of the two members alone, beside a whole one, so a default for either keeps it.
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+    );
+    assert_eq!(
+        capabilities(bound),
+        vec![Capability {
+            source: "memory".to_owned(),
+            operations: vec![Operation::Read],
+            candidates: false,
+        }]
+    );
+    // `capabilities` is no list where it is `null` or an object, so the binding lacks it and does not decode.
+    for value in ["null", r#"{"source":"memory","operations":["read"]}"#] {
+        let line = format!(
+            r#"{{"request_id":"b-1","version":1,"handle":"h","capabilities":{value},"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        );
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
 }
 
 #[test]
@@ -1359,6 +1407,40 @@ fn a_refusal_is_read_whatever_the_members_it_does_not_read_hold() {
     // A line with no `refusal` that holds a defined member twice stays undecodable.
     let twice = r#"{"request_id":"b-1","version":1,"handle":"h","handle":"h","capabilities":[],"scope":{"workspace":"ws","principal":"p"}}"#;
     assert_eq!(decode_answer::<BindAnswer>(twice.as_bytes()), None);
+}
+
+#[test]
+fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
+    // A double reads `1.0`, `1e0`, `1e1` and `-0` as integers, and a number past the width as the nearest one it
+    // holds; `1e400` is no JSON number of any width, so a decoder that reads it as the largest integer takes it.
+    for version in ["1.0", "1e0", "-0", "4294967296"] {
+        let line = format!(
+            r#"{{"request_id":"b-1","version":{version},"handle":"h","capabilities":[],"scope":{{"workspace":"ws","principal":"p"}}}}"#
+        );
+        assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    for revision in ["1.0", "1e1", "-0", "18446744073709551616", "1e400"] {
+        let changed = format!(
+            r#"{{"request_id":"r-1","outcome":"changed","key":"k","revision":{revision}}}"#
+        );
+        assert_eq!(
+            decode_answer::<ReadAnswer>(changed.as_bytes()),
+            None,
+            "{changed}"
+        );
+        let result = format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":{revision}}}],"sources":[]}}"#
+        );
+        assert_eq!(
+            decode_answer::<FindAnswer>(result.as_bytes()),
+            None,
+            "{result}"
+        );
+    }
+    // An outcome that carries no revision is delivered beside a revision past every width.
+    let missing: ReadAnswer =
+        decoded(r#"{"request_id":"r-1","outcome":"missing","revision":1e400}"#);
+    assert_eq!(read_outcome(missing), ReadOutcome::Missing);
 }
 
 #[test]

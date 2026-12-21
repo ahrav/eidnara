@@ -552,6 +552,21 @@ fn a_line_at_the_bound_with_its_newline_decodes_and_a_longer_one_is_refused_unre
         decode_request(format!("{}\n", padded(bound)).as_bytes()),
         Err(Malformed { request_id: None })
     );
+    // The carriage return counts toward the bound: at the bound with it the line decodes, one byte over it is
+    // refused unread.
+    assert_eq!(
+        decode_request(format!("{}\r\n", padded(bound - 2)).as_bytes()),
+        Ok(decoded(READ))
+    );
+    assert_eq!(
+        decode_request(format!("{}\r\n", padded(bound - 1)).as_bytes()),
+        Err(Malformed { request_id: None })
+    );
+    // One line feed ends the line, and a second is a line feed within it.
+    assert_eq!(
+        decode_request(format!("{READ}\n\n").as_bytes()),
+        Err(Malformed { request_id: None })
+    );
 }
 
 #[test]
