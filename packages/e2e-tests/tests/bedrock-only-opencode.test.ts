@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CAPTURED_FACT, RESEARCHER_ANSWER } from "../src/bedrock-peer/answers";
@@ -38,13 +38,22 @@ import { rustPrereqs } from "../src/rust-scenario-support";
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
 
+/** The project's command; OpenCode stores its body as the text of the user's message. */
+const COMMAND_SENTENCE = "Cut release branches from main every Tuesday.";
+const COMMAND_TYPED = "/release v2";
+
+interface StoredMessage {
+    info?: { id?: string; role?: string };
+    parts?: Array<{ text?: string; metadata?: Record<string, unknown> }>;
+}
+
 interface OpencodeClient {
     session: {
         create(args: unknown): Promise<{ data?: { id: string } }>;
         prompt(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
         command(args: unknown): Promise<{ data?: unknown; error?: unknown }>;
         messages(args: unknown): Promise<{
-            data?: Array<{ parts?: Array<{ text?: string }> }>;
+            data?: StoredMessage[];
         }>;
     };
 }
@@ -114,6 +123,11 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         });
         const fixtureBin = await buildDirectHostFixture();
         env = createIsolatedEnv();
+        mkdirSync(join(env.workdir, ".opencode", "command"), { recursive: true });
+        writeFileSync(
+            join(env.workdir, ".opencode", "command", "release.md"),
+            `Prepare the release notes for $ARGUMENTS.\n\n${COMMAND_SENTENCE}\n`,
+        );
         host = await HermeticHostStack.start({
             dataDir: env.dataDir,
             fixtureBin,
@@ -175,6 +189,58 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         );
         expect(status.failed).toBe(0);
         expect(served(peers.live, "memory_capture")).toBeGreaterThanOrEqual(1);
+    }, 180_000);
+
+    it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
+        await command("release", "v2");
+        const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
+        const expanded = messages.find(
+            (message) =>
+                message.info?.role === "user" &&
+                (message.parts ?? []).some((part) => part.text?.includes(COMMAND_SENTENCE)),
+        );
+        if (!expanded) throw new Error(`no stored command message\n${diagnostics()}`);
+        // OpenCode kept the adapter's record on the part and handed it back.
+        expect(
+            (expanded.parts ?? [])
+                .filter((part) => part.text?.includes(COMMAND_SENTENCE))
+                .map((part) => part.metadata?.["eidnara-typed"]),
+        ).toEqual([COMMAND_TYPED]);
+        const offeredSources = () =>
+            peers.live.requests
+                .filter((request) => request.caller === "memory_capture")
+                .flatMap((request) => {
+                    const body = request.lastUser.slice(request.lastUser.indexOf("{"));
+                    return (JSON.parse(body) as { messages: Array<Record<string, unknown>> })
+                        .messages;
+                });
+        // The extraction prompt names each source by an alias of its own, so the typed line is
+        // found by its role and text.
+        await waitFor(
+            "the command's typed line offered for capture",
+            async () =>
+                offeredSources().find(
+                    (source) => source.role === "user" && source.text === COMMAND_TYPED,
+                ),
+            120_000,
+            () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
+        );
+        // Every later checkpoint of the message has run once the queue holds nothing pending.
+        await waitFor(
+            "a drained capture queue",
+            async () => {
+                const status = await host.contextRequest(identity(), {
+                    method: "memory.capture.status",
+                    session_id: sessionId,
+                });
+                return status.pending === 0 ? status : undefined;
+            },
+            120_000,
+            diagnostics,
+        );
+        expect(
+            offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
+        ).toEqual([]);
     }, 180_000);
 
     it("augments a prompt through the context researcher", async () => {

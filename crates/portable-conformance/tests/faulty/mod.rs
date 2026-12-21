@@ -255,7 +255,9 @@ impl CaseClient for Faulty {
 
 /// One run of `cases` through a client with `fault` in front of `provider`; the provider comes back for its stop.
 /// The run fails where the client answered a step with its own `unavailable` or left a step's route, so that a
-/// load that moves an answer past its deadline names itself and changes no list.
+/// load that moves an answer past its deadline names itself and changes no list. One fault leaves a route by its
+/// own doing: a client that asks at most two results writes a line for the one Find of the release set that the
+/// contract refuses for a limit above its range, in `out-of-range.json`, and the adapter lists that step.
 pub fn through<P: Provider + Send + 'static>(
     provider: P,
     fault: Fault,
@@ -272,7 +274,11 @@ pub fn through<P: Provider + Send + 'static>(
         routes.unavailable, 0,
         "{fault:?}: steps the client answered itself"
     );
-    assert_eq!(routes.left, Vec::<String>::new(), "{fault:?}");
+    let left = routes.left.iter();
+    let left: Vec<_> = left.filter_map(|step| step.split(": ").last()).collect();
+    let lines = usize::from(fault == Fault::FindAsksAtMostTwoResults);
+    let expected = vec!["the client wrote a line for a request the contract refuses"; lines];
+    assert_eq!(left, expected, "{fault:?}: {:?}", routes.left);
     for case in &report.cases {
         if let CaseResult::Fail { reason, .. } = &case.result {
             let provider = reason.starts_with("the provider failed: ");

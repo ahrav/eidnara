@@ -12,7 +12,7 @@ use std::fmt;
 use std::time::Duration;
 
 use portable_contract::{
-    BindAnswer, BindRequest, FindAnswer, FindRequest, MAX_DIRECTORY_BYTES, MemoryContent,
+    BindAnswer, BindRequest, FindAnswer, FindRequest, Label, MAX_DIRECTORY_BYTES, MemoryContent,
     ReadAnswer, ReadRequest, Request,
 };
 use serde::{Deserialize, Serialize};
@@ -48,9 +48,10 @@ pub trait Provider {
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
 
     /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
-    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace and a retirement return
-    /// `None`, and the suite fails a case whose put or correction returns `None` or a pair out of those bounds
-    /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`).
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, a caution
+    /// and a hide return `None`, and the suite fails a case whose put or correction returns `None` or a pair out of
+    /// those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a caution or a
+    /// hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
 
     /// Puts the store into a state a case asks for.
@@ -126,6 +127,35 @@ pub enum Statement {
     },
     /// The retirement of the memory stored under this pair.
     Retire { key: String, revision: u64 },
+    /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
+    /// fresh record. A memory with no stated caution carries the label the provider gives it.
+    Caution {
+        key: String,
+        revision: u64,
+        caution: Caution,
+    },
+    /// The memory stored under this pair is hidden from every binding: no Find returns it or gives it a place, and
+    /// a Read of its pair answers as one of an unwritten key does.
+    Hide { key: String, revision: u64 },
+}
+
+/// A caution a store serves a memory with, as a case states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Caution {
+    Outdated,
+    Disputed,
+}
+
+impl Caution {
+    /// The label an answer carries for a memory under this caution.
+    #[must_use]
+    pub fn label(self) -> Label {
+        match self {
+            Self::Outdated => Label::Outdated,
+            Self::Disputed => Label::Disputed,
+        }
+    }
 }
 
 /// A memory's text and its writer, as a put states them.
@@ -157,10 +187,13 @@ pub enum StoreState {
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
-    /// copy of the records as they stood, and a copied record that the binding may no longer see is no result.
-    /// Freshness is a comparison made at each Find that reads a record: the answer says `stale` where the
-    /// binding's own visible records differ from the copy at that Find, and `current` where they are equal. A
-    /// Find with no term reads no record and answers `current`.
+    /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
+    /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
+    /// gap; Find matches corrected records by their copied text and returns each match with the label the store
+    /// assigns at response time. Freshness is a comparison made at
+    /// each Find whose query holds a term: the answer says `stale` where the binding's own visible records differ
+    /// from the copy at that Find, and `current` where they are equal. A Find with no term reads no record and
+    /// answers `current`.
     Behind { source: String },
 }
 

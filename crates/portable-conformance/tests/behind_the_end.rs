@@ -140,7 +140,7 @@ fn the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases
         std::fs::read_to_string(fixtures_dir().join("behind-the-end.json")).expect("the case file");
     let name = serde_json::from_str::<serde_json::Value>(&file).expect("a case")["name"].clone();
     let (case, others): (Vec<_>, Vec<_>) = cases.into_iter().partition(|case| case.name == name);
-    assert_eq!((case.len(), others.len()), (1, 29));
+    assert_eq!((case.len(), others.len()), (1, 35));
     for (fault, step) in [
         (Fault::LaterFindComplete, 6),
         (Fault::LaterReadMissing, 7),

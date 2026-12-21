@@ -1,14 +1,14 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
 //! the conformance crate's interface whose Bind, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! the `stale` cases alone go unserved.
+//! the `stale` cases, the cautions file and the hide file alone go unserved.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use portable_conformance::{
-    CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent, Statement,
-    StoreState, Stored, fixtures_dir, load_cases, run,
+    CAUTIONED_SOURCE, CaseResult, Memory, Needed, NotServed, Opened, Provider, ProviderError, Sent,
+    Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
@@ -293,6 +293,11 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
+            // The build is brought to a caution or a hidden record by no route of its own, so its Bind lists no Find on
+            // the cautioned source and no case sends it either statement.
+            Statement::Caution { .. } | Statement::Hide { .. } => Err(ProviderError(
+                "the library serves no caution and no hide".to_owned(),
+            )),
         }
     }
 
@@ -418,12 +423,16 @@ impl Provider for Library {
 }
 
 /// CF1: every case file of the conformance crate runs through the library. Every case passes but the `stale`
-/// cases, which need the derived source the library does not list and are reported as not served, and the run
-/// passes.
+/// cases, which need the derived source the library does not list, and the cautions file and the hide file, which
+/// need Find on the cautioned source it does not list; they are reported as not served, and the run passes.
 #[test]
 fn every_case_file_runs_through_the_library() {
     let stale = Needed {
         source: "derived".to_owned(),
+        operation: Operation::Find,
+    };
+    let cautioned = Needed {
+        source: CAUTIONED_SOURCE.to_owned(),
         operation: Operation::Find,
     };
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -432,24 +441,31 @@ fn every_case_file_runs_through_the_library() {
         .map(|case| case.name.clone())
         .collect();
     assert!(!unserved.is_empty(), "a case needs the derived source");
-    let stale_files = [
+    let named = |files: &[&str]| -> HashSet<String> {
+        (files.iter())
+            .map(|file| {
+                let path = fixtures_dir().join(format!("{file}.json"));
+                let text = std::fs::read_to_string(path).expect("a case file");
+                let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
+                case["name"].as_str().expect("a case name").to_owned()
+            })
+            .collect()
+    };
+    let stale_names = named(&[
         "find-stale",
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
-    ];
-    let stale_names: HashSet<String> = (stale_files.iter())
-        .map(|file| {
-            let path = fixtures_dir().join(format!("{file}.json"));
-            let text = std::fs::read_to_string(path).expect("a stale case file");
-            let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
-            case["name"].as_str().expect("a case name").to_owned()
-        })
-        .collect();
+    ]);
     assert_eq!(
         unserved, stale_names,
         "the stale cases need the derived source"
     );
+    let marked = named(&["label-cautioned", "hide"]);
+    let lacking = |name: &String| {
+        (unserved.contains(name).then(|| stale.clone()))
+            .or_else(|| marked.contains(name).then(|| cautioned.clone()))
+    };
     let mut library = Library::new();
     let report = run(&mut library, &cases, "gateway-library");
     let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
@@ -459,22 +475,19 @@ fn every_case_file_runs_through_the_library() {
     assert_eq!(ran, loaded, "each loaded case runs once, in order");
     let mismatched: Vec<String> = (report.cases.iter())
         .filter_map(|case| {
-            let expected = if unserved.contains(&case.name) {
-                CaseResult::NotServed {
-                    capability: stale.clone(),
-                }
-            } else {
-                CaseResult::Pass
+            let expected = match lacking(&case.name) {
+                Some(capability) => CaseResult::NotServed { capability },
+                None => CaseResult::Pass,
             };
             (case.result != expected).then(|| format!("{}: {:?}", case.name, case.result))
         })
         .collect();
     assert!(mismatched.is_empty(), "{mismatched:#?}");
     let not_served: Vec<NotServed> = (cases.iter())
-        .filter(|case| unserved.contains(&case.name))
-        .map(|case| NotServed {
-            case: case.name.clone(),
-            capability: stale.clone(),
+        .filter_map(|case| {
+            let capability = lacking(&case.name)?;
+            let case = case.name.clone();
+            Some(NotServed { case, capability })
         })
         .collect();
     assert_eq!(report.not_served, not_served);

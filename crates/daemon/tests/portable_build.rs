@@ -19,8 +19,9 @@ use std::process::Command;
 use std::time::Instant;
 
 use portable_conformance::{
-    BuildProvider, CaseResult, Launch, Memory, Needed, Provider, ProviderError, Routes, Sent,
-    Statement, StoreState, ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    BuildProvider, CAUTIONED_SOURCE, CaseResult, Caution, Launch, Memory, Needed, Provider,
+    ProviderError, Routes, Sent, Statement, StoreState, ThroughClient, comparison, fixtures_dir,
+    load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, FindAnswer, FindBody,
@@ -102,6 +103,13 @@ fn derived_find() -> Needed {
     }
 }
 
+fn cautioned_find() -> Needed {
+    Needed {
+        source: CAUTIONED_SOURCE.to_owned(),
+        operation: Operation::Find,
+    }
+}
+
 /// The names of the case files at `files` of the release's directory.
 fn case_names(files: &[&str]) -> Vec<String> {
     (files.iter())
@@ -114,12 +122,13 @@ fn case_names(files: &[&str]) -> Vec<String> {
 }
 
 /// CF1, C3, RT1, the isolation cases and the store's outage on a real build, with its data root given through a
-/// symbolic link: every case passes but the four `stale` cases, named here by their files, which need the derived
-/// source the build does not list and are the report's whole not-served list; a case behind the outage passes on a
+/// symbolic link: every case passes but the four `stale` cases, which need the derived source the build does not
+/// list, and the cautions file and the hide file, which need Find on the cautioned source it does not list; named
+/// here by their files, they are the report's whole not-served list. A case behind the outage passes on a
 /// store that is up again. The report names the contract version, the binary's SHA-256 and the host revision passed
 /// in, and is written beside the test's target files. No daemon is left behind the run.
 #[test]
-fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_served() {
+fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let stale_files = [
         "find-stale",
@@ -131,6 +140,13 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     for case in cases.iter().filter(|case| stale.contains(&case.name)) {
         assert_eq!(case.capability, Some(derived_find()), "{}", case.name);
     }
+    let marked: HashSet<String> = case_names(&["label-cautioned", "hide"])
+        .into_iter()
+        .collect();
+    let lacking = |name: &String| {
+        (stale.contains(name).then(derived_find))
+            .or_else(|| marked.contains(name).then(cautioned_find))
+    };
     let [outage] = case_names(&["unavailable"]).try_into().expect("one name");
     let outage = (cases.iter())
         .position(|case| case.name == outage)
@@ -159,12 +175,9 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     assert_eq!(report.cases.len(), cases.len());
     let mismatched: Vec<String> = (report.cases.iter())
         .filter(|case| {
-            let expected = if stale.contains(&case.name) {
-                CaseResult::NotServed {
-                    capability: derived_find(),
-                }
-            } else {
-                CaseResult::Pass
+            let expected = match lacking(&case.name) {
+                Some(capability) => CaseResult::NotServed { capability },
+                None => CaseResult::Pass,
             };
             case.result != expected
         })
@@ -174,7 +187,7 @@ fn every_case_file_passes_on_a_real_build_but_the_stale_cases_which_are_not_serv
     let not_served: HashSet<String> = (report.not_served.iter())
         .map(|case| case.case.clone())
         .collect();
-    assert_eq!(not_served, stale);
+    assert_eq!(not_served, &stale | &marked);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
     let after = (report.cases.iter()).skip(outage + 1);
     assert!(
@@ -1130,11 +1143,26 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
     provider
         .seed(&correct(1))
         .expect("the memory stays under its pair");
+    // The build serves neither a caution nor a hide: each is an error of the provider and sends nothing.
+    let caution = Statement::Caution {
+        key: "o-1".to_owned(),
+        revision: 2,
+        caution: Caution::Outdated,
+    };
+    let hide = Statement::Hide {
+        key: "o-1".to_owned(),
+        revision: 2,
+    };
+    assert!(provider.seed(&caution).is_err(), "a caution");
+    assert!(provider.seed(&hide).is_err(), "a hide");
     drop(provider);
     let seeds = (recorded.calls().iter())
         .filter(|call| call.starts_with("gateway"))
         .count();
-    assert_eq!(seeds, 2, "the stale correction sent nothing");
+    assert_eq!(
+        seeds, 2,
+        "the stale correction, the caution and the hide sent nothing"
+    );
 
     // A head that names another write than the one sent fails the statement: a put's must be a first revision, a
     // correction's a new object at the next revision, a retirement's the head it retired, in its object id and in its
@@ -1745,9 +1773,10 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
 }
 
 /// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
-/// cases not served in both runs, no step leaves its route, and the counts by route are 250 sent, none refused and
-/// 14 raw, with no step answered by the client's own `unavailable`: the scripted provider's 289 steps less the 25
-/// of the `stale` cases, which stop at their first Bind.
+/// cases, the cautions file and the hide file not served in both runs, no step leaves its route, and the counts by
+/// route are 266 sent, 6 refused and 14 raw, with no step answered by the client's own `unavailable`: the scripted
+/// provider's 340 steps less the 54 of the six cases not served, which stop at their first Bind (31 of the `stale`
+/// cases, 9 of the cautions file and 14 of the hide file).
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -1763,11 +1792,13 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "cases whose results differ"
     );
-    let stale: HashSet<String> = case_names(&[
+    let unserved: HashSet<String> = case_names(&[
         "find-stale",
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "label-cautioned",
+        "hide",
     ])
     .into_iter()
     .collect();
@@ -1777,7 +1808,7 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
             .iter()
             .map(|case| case.case.clone())
             .collect();
-        assert_eq!(not_served, stale);
+        assert_eq!(not_served, unserved);
     }
     assert_eq!(
         routes.left,
@@ -1786,13 +1817,13 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
     );
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (250, 0, 14, 0)
+        (266, 6, 14, 0)
     );
 }
 
 /// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
 /// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
-/// set catches there, where the four `stale` cases are not served.
+/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served.
 #[test]
 fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build() {
     use faulty::{FAULTS, Fault};
@@ -1822,18 +1853,12 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
     }
     let (uncaught, passing) = faulty::lists(&at_interface, &reports);
     let expected = [
-        // Only the `stale` cases catch this fault, and they are not served here.
+        // Only the `stale` cases and the hide file catch this fault, and they are not served here.
         Fault::BindAllowsItsFirstSourceAlone,
         // As on the scripted provider: no answer carries the host session back.
         Fault::BindNamesAFixedHostSession,
-        // Dropping the `inferred` label from each seeded memory preserves every case's expected Find results.
-        Fault::FindDropsTheLabels,
         // Only the `stale` cases answer `stale`, and they are not served here.
         Fault::FindReadsStaleAsCurrent,
-        // As on the scripted provider: every refused Read of the set is a raw line.
-        Fault::ReadReadsARefusalAsUnavailable,
-        // As for Find.
-        Fault::ReadDropsTheLabel,
     ];
     assert_eq!(uncaught, expected, "the faults no case catches");
     // The suite's own word passes the run under one more, which the comparison alone catches.
@@ -1841,10 +1866,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
         Fault::BindAllowsItsFirstSourceAlone,
         Fault::BindNamesAFixedHostSession,
         Fault::BindDropsTheCapabilities,
-        Fault::FindDropsTheLabels,
         Fault::FindReadsStaleAsCurrent,
-        Fault::ReadReadsARefusalAsUnavailable,
-        Fault::ReadDropsTheLabel,
     ];
     assert_eq!(passing, expected, "the faults under which the run passes");
 }

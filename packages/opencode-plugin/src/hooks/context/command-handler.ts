@@ -16,6 +16,7 @@ import {
     withDiskAuthority,
 } from "../../shared/fold-authority-status";
 import type { KernelClientResolver } from "../../shared/kernel-client";
+import { markOpenCodeCommandParts } from "../../shared/memory-capture";
 import {
     formatMemoryMarkOutcome,
     MEMORY_MARK_COMMAND,
@@ -494,7 +495,7 @@ export function createEidnaraCommandHandler(deps: {
     return {
         "command.execute.before": async (
             input: CommandExecuteInput,
-            _output: CommandExecuteOutput,
+            output: CommandExecuteOutput,
             params: NotificationParams,
         ): Promise<void> => {
             const isStatus = isStatusCommand(input.command);
@@ -505,6 +506,9 @@ export function createEidnaraCommandHandler(deps: {
             const isMemoryMark = isMemoryMarkCommand(input.command);
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
+                // The parts hold the command's body, which the user did not type; capture reads
+                // the mark as the message's text.
+                markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
                 return;
             }
 
