@@ -354,6 +354,13 @@ fn each_unknown_word_decodes_to_its_fallback() {
         ReadOutcome::Unavailable,
         "an unknown Read outcome reads as unavailable"
     );
+    assert_eq!(
+        read_outcome(decoded(
+            r#"{"request_id":"r-1","outcome":"miss\u0069ng\u0000"}"#
+        )),
+        ReadOutcome::Unavailable,
+        "a known word with a NUL behind it is another word"
+    );
     let refused: BindAnswer = decoded(r#"{"request_id":"b-1","refusal":"quota_exceeded"}"#);
     let BindBody::Refused { refusal, .. } = refused.body else {
         panic!("a refusal decodes as refused")
@@ -709,6 +716,11 @@ fn an_answer_object_that_repeats_a_defined_member_is_not_decoded() {
     let unknown_twice: ReadAnswer =
         decoded(r#"{"request_id":"r-1","outcome":"missing","later":1,"later":2}"#);
     assert_eq!(read_outcome(unknown_twice), ReadOutcome::Missing);
+    // A refusal's `versions` is a defined member on Find and Read too, though they keep none.
+    let versions_twice =
+        r#"{"request_id":"r-1","refusal":"malformed_request","versions":[1],"versi\u006fns":[1]}"#;
+    assert_eq!(decode_answer::<FindAnswer>(versions_twice.as_bytes()), None);
+    assert_eq!(decode_answer::<ReadAnswer>(versions_twice.as_bytes()), None);
 }
 
 #[test]

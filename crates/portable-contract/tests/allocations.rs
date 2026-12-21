@@ -132,9 +132,10 @@ fn a_line_at_the_bound_costs_its_answer_alone_whatever_its_other_members_hold() 
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
     assert_eq!(answer, missing());
     assert_eq!(bytes, 3);
-    // An outcome word longer than any word, with an escape, is a word this crate does not know.
+    // An outcome word longer than any word, with an escape, is a word this crate does not know, also where a
+    // known word stands at its start.
     let line = format!(
-        r#"{{"request_id":"r-1","outcome":"{}\n"}}"#,
+        r#"{{"request_id":"r-1","outcome":"missin\u0067{}"}}"#,
         "x".repeat(4096)
     );
     let (answer, bytes) = asked(|| decode_answer::<ReadAnswer>(line.as_bytes()));
@@ -162,6 +163,20 @@ fn a_line_that_is_no_answer_costs_nothing_where_it_holds_no_list() {
     );
     let (answer, bytes) = asked(|| decode_answer::<BindAnswer>(unbound.as_bytes()));
     assert_eq!((answer, bytes), (None, 0), "{unbound}");
+    // The checks that come last: a Bind's capabilities, a Find's lists, and the end of each line.
+    let bound = format!(
+        r#""request_id":"{id}","version":1,"handle":"h","scope":{{"workspace":"ws","principal":"p"}}"#
+    );
+    let late = [
+        format!("{{{bound}}}"),
+        format!(r#"{{"request_id":"{id}"}}"#),
+        format!(r#"{{{bound},"capabilities":[]}} x"#),
+        format!(r#"{{"request_id":"{id}","results":[],"sources":[]}} x"#),
+        format!(r#"{{"request_id":"{id}","outcome":"changed","key":"k","revision":1}} x"#),
+    ];
+    for line in late {
+        assert_eq!(as_each(line.as_bytes()), [(false, 0); 3], "{line}");
+    }
 }
 
 #[test]
@@ -290,4 +305,26 @@ fn an_operation_word_this_crate_does_not_know_costs_nothing() {
     assert!(plain.is_some());
     assert_eq!(longer, plain);
     assert_eq!(longer_bytes, plain_bytes);
+    // An escaped word reads as its plain spelling and costs what the plain line costs, a word known or not.
+    let refusal = |word: &str| format!(r#"{{"request_id":"b-1","refusal":"{word}"}}"#);
+    let spelled: String = "malformed_request"
+        .bytes()
+        .map(|b| format!("\\u{b:04x}"))
+        .collect();
+    for (plain, escaped) in [
+        (known.clone(), known.replace(r#""find""#, r#""f\u0069nd""#)),
+        (
+            later.clone(),
+            later.replace(r#""write""#, r#""wr\u0069te""#),
+        ),
+        (refusal("malformed_request"), refusal(&spelled)),
+    ] {
+        let plain = asked(|| decode_answer::<BindAnswer>(plain.as_bytes()));
+        assert!(plain.0.is_some());
+        assert_eq!(
+            asked(|| decode_answer(escaped.as_bytes())),
+            plain,
+            "{escaped}"
+        );
+    }
 }

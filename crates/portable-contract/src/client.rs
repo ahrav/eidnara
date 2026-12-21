@@ -1392,6 +1392,7 @@ mod tests {
             r#"{"request_id":"c7","version":2"#,
             "{\"request_id\":\"c7\",\n\"version\":2}",
             r#"{"request_id":"c8","version":2}"#,
+            r#"{"request_id":"c7\u0000","version":2}"#,
             r#"{"request_id":7,"version":2}"#,
             r#"{"version":2}"#,
             r#"{"request_id":"c7","version":2,"version":2}"#,
