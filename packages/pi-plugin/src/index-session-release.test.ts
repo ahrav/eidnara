@@ -758,6 +758,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             const input = handlerOf(registrations, "input");
             await input({ type: "input", text: typed, source: "interactive" }, ctx);
             branch.push(userEntry("expanded", body));
+            // A model call writes the record too, where the run may never end.
+            await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            expect(branch.slice(1)).toEqual([
+                expect.objectContaining({
+                    customType: "eidnara-typed",
+                    data: { entry: "expanded", text: typed },
+                }),
+            ]);
             await input({ type: "input", text: "Note the deploy.", source: "extension" }, ctx);
             branch.push(userEntry("extension", "Note the deploy."));
             await input({ type: "input", text: "Use port 4321.", source: "interactive" }, ctx);
@@ -912,6 +920,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
             await context({ type: "context", messages: [] }, ctx);
             await input({ type: "input", text: "Also tag it.", source: "interactive" }, ctx);
+            // The model's answer is appended ahead of the steer; it takes no typing event.
+            branch.push({
+                type: "message",
+                id: "answer",
+                timestamp: new Date().toISOString(),
+                message: {
+                    role: "assistant",
+                    content: [{ type: "text", text: "The branch is cut." }],
+                    stopReason: "stop",
+                },
+            });
             branch.push(userEntry("steer", "Also tag it."));
             await context({ type: "context", messages: [] }, ctx);
             await Promise.race([steerSent.promise, Bun.sleep(2000)]);
@@ -1013,15 +1032,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "input", text: typed, source: "interactive" },
                 ctx,
             );
+            // A steer typed ahead of the first model call waits through that call's pairing.
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Also tag it.", source: "interactive" },
+                ctx,
+            );
             branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
             await context({ type: "context", messages: [] }, ctx);
             await offeredEarly.promise;
             expect(offered).toEqual([{ id: "expanded", role: "user", text: typed }]);
             // A later model call of the run pairs only the entries appended since this read.
-            await handlerOf(registrations, "input")(
-                { type: "input", text: "Also tag it.", source: "interactive" },
-                ctx,
-            );
             branch.push(userEntry("steer", "Also tag it."));
             reads.splice(0);
             await context({ type: "context", messages: [] }, ctx);
@@ -1164,22 +1184,66 @@ describe("Pi daemon transport across runtime teardown", () => {
             const { registrations } = await typingExtension(branch);
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             const input = handlerOf(registrations, "input");
-            for (let index = 0; index <= 64; index += 1)
+            const settled = handlerOf(registrations, "agent_settled");
+            const agentEnd = handlerOf(registrations, "agent_end");
+            let queued = true;
+            Object.assign(ctx, { hasPendingMessages: () => queued });
+            // The event the bound drops is stamped `droppedAt`.
+            const droppedAt = Date.now();
+            const clock = spyOn(Date, "now").mockReturnValue(droppedAt);
+            await input({ type: "input", text: "/typed 0", source: "interactive" }, ctx);
+            clock.mockRestore();
+            for (let index = 1; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             await Bun.sleep(2);
             for (let index = 0; index <= 64; index += 1)
                 branch.push(userEntry(`queued-${index}`, `The body of template ${index}.`));
-            await handlerOf(registrations, "agent_end")({}, ctx);
+            await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const users = offered.filter(({ role }) => role === "user");
-            expect(users.filter(({ text }) => !text.startsWith("/typed "))).toEqual([]);
-            expect(users.filter(({ id }) => id === "queued-64")).toEqual([]);
+            const users = () => offered.filter(({ role }) => role === "user");
+            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([]);
+            expect(users().filter(({ id }) => id === "queued-64")).toEqual([]);
             expect(branch).toContainEqual(
                 expect.objectContaining({
                     customType: "eidnara-typed",
                     data: { entry: "queued-64" },
                 }),
             );
+            // While Pi's queue holds a message the loss stands, from the dropped event's own
+            // millisecond on: an earlier entry is offered as stored.
+            await settled({}, ctx);
+            branch.push(
+                {
+                    ...userEntry("same-instant", "The body of a template the dropped event typed."),
+                    timestamp: new Date(droppedAt).toISOString(),
+                },
+                {
+                    ...userEntry("earlier", "Stamped before the dropped event."),
+                    timestamp: new Date(droppedAt - 1000).toISOString(),
+                },
+            );
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            // A settle that finds Pi's queue empty ends the loss.
+            queued = false;
+            await settled({}, ctx);
+            branch.push(userEntry("afterwards", "Appended with no input once the queue emptied."));
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([
+                { id: "earlier", role: "user", text: "Stamped before the dropped event." },
+                {
+                    id: "afterwards",
+                    role: "user",
+                    text: "Appended with no input once the queue emptied.",
+                },
+            ]);
+            expect(
+                branch.flatMap((entry) => {
+                    const data = (entry as { data?: { entry: string; text?: string } }).data;
+                    return data && data.text === undefined ? [data.entry] : [];
+                }),
+            ).toEqual(["queued-64", "same-instant"]);
         } finally {
             call.mockRestore();
         }
@@ -1500,6 +1564,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         const cases = [
             { name: "no interface", hasUI: false, source: "interactive", offered: [] },
             {
+                name: "no word of an interface",
+                hasUI: undefined,
+                source: "interactive",
+                offered: [],
+            },
+            {
                 name: "a terminal",
                 hasUI: true,
                 source: "interactive",
@@ -1558,62 +1628,121 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("offers the prompt /eidnara-aug sends as the user's, as before", async () => {
-        const run = mock(async () => ({
-            ok: true,
-            assistantText: "Memory context.",
-            durationMs: 1,
-        }));
+    /**
+     * Loads the extension with `/eidnara-aug` configured and a researcher that answers `result`.
+     * `sendUserMessage` fires `input` with the source `extension` before it returns, as Pi does,
+     * in a session whose context has an interface where `hasUI` is set.
+     */
+    async function augExtension(result: unknown, hasUI: boolean) {
         const runner = spyOn(subagentModule, "PiSubagentRunner").mockImplementation(
-            () => ({ harness: "pi", run }) as never,
+            () => ({ harness: "pi", run: mock(async () => result) }) as never,
         );
-        const { offered, call } = captureCalls();
-        try {
-            const branch: unknown[] = [];
-            isolateXdgEnv();
-            const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
-            mkdirSync(configDir, { recursive: true });
-            writeFileSync(
-                join(configDir, "eidnara.jsonc"),
-                JSON.stringify({ context_researcher: { model: "test/model" } }),
-            );
-            delete process.env[EIDNARA_PI_SUBAGENT_ENV];
-            __test.clearPiEidnaraActive();
-            const registrations = createCountingPi();
-            const commands = new Map<
-                string,
-                { handler: (args: string, ctx: unknown) => unknown }
-            >();
-            const sent: string[] = [];
-            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
-            Object.assign(registrations.pi, {
-                registerCommand: (name: string, command: { handler: () => unknown }) =>
-                    commands.set(name, command),
-                // The test models Pi firing `input` before `sendUserMessage` returns.
-                sendUserMessage: (text: string) => {
-                    sent.push(text);
-                    void handlerOf(registrations, "input")(
-                        { type: "input", text, source: "extension" },
-                        ctx,
-                    );
-                },
-                appendEntry: (customType: string, data: unknown) =>
-                    branch.push({ type: "custom", id: "record", customType, data }),
-            });
-            await eidnaraPiExtension(registrations.pi);
-            await commands.get("eidnara-aug")?.handler("tidy the README", {
+        const branch: unknown[] = [];
+        isolateXdgEnv();
+        const configDir = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara");
+        mkdirSync(configDir, { recursive: true });
+        writeFileSync(
+            join(configDir, "eidnara.jsonc"),
+            JSON.stringify({ context_researcher: { model: "test/model" } }),
+        );
+        delete process.env[EIDNARA_PI_SUBAGENT_ENV];
+        __test.clearPiEidnaraActive();
+        const registrations = createCountingPi();
+        const commands = new Map<string, { handler: (args: string, ctx: unknown) => unknown }>();
+        const sent: string[] = [];
+        const ctx = {
+            ...captureContext({ model: { provider: "openai", id: "test" }, branch }),
+            hasUI,
+        };
+        Object.assign(registrations.pi, {
+            registerCommand: (name: string, command: { handler: () => unknown }) =>
+                commands.set(name, command),
+            sendUserMessage: (text: string) => {
+                sent.push(text);
+                void handlerOf(registrations, "input")(
+                    { type: "input", text, source: "extension" },
+                    ctx,
+                );
+            },
+            appendEntry: (customType: string, data: unknown) =>
+                branch.push({ type: "custom", id: `record-${branch.length}`, customType, data }),
+        });
+        await eidnaraPiExtension(registrations.pi);
+        const aug = async (args: string) => {
+            await commands.get("eidnara-aug")?.handler(args, {
                 ...ctx,
                 hasUI: false,
                 sessionManager: { ...ctx.sessionManager, getBranch: () => [] },
             });
             const [prompt] = sent;
             if (prompt === undefined) throw new Error("/eidnara-aug sent nothing");
-            expect(prompt).toContain("<context_researcher-augmentation>");
-            branch.push(userEntry("augmented", prompt));
+            return prompt;
+        };
+        const records = () =>
+            branch.flatMap((entry) =>
+                (entry as { type: string }).type === "custom"
+                    ? [(entry as { data: unknown }).data]
+                    : [],
+            );
+        return { registrations, branch, ctx, aug, records, runner };
+    }
+
+    it.each([
+        ["augmented", { ok: true, assistantText: "Memory context.", durationMs: 1 }, true],
+        [
+            "as typed after the researcher failed",
+            { ok: false, reason: "error", error: "no model answered", durationMs: 1 },
+            false,
+        ],
+        [
+            "as typed after the researcher found nothing",
+            { ok: true, assistantText: "No relevant memories found.", durationMs: 1 },
+            false,
+        ],
+    ] as const)("offers the prompt /eidnara-aug sends as the user's, as before: %s", async (_name, result, augmented) => {
+        const { offered, call } = captureCalls();
+        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+            result,
+            true,
+        );
+        try {
+            const prompt = await aug("tidy the README");
+            if (augmented) expect(prompt).toContain("<context_researcher-augmentation>");
+            else expect(prompt).toBe("tidy the README");
+            branch.push(userEntry("sent", prompt));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered).toEqual([{ id: "augmented", role: "user", text: prompt }]);
+            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
             expect(branch).toHaveLength(1);
+            // The command's own event spent the name: another extension's message of the same
+            // text types nothing.
+            await handlerOf(registrations, "input")(
+                { type: "input", text: prompt, source: "extension" },
+                ctx,
+            );
+            branch.push(userEntry("repeated", prompt));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
+            expect(records()).toEqual([{ entry: "repeated" }]);
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
+
+    it("offers the prompt /eidnara-aug sends under no user role in a session with no interface", async () => {
+        const { offered, call } = captureCalls();
+        const { registrations, branch, ctx, aug, records, runner } = await augExtension(
+            { ok: true, assistantText: "Memory context.", durationMs: 1 },
+            false,
+        );
+        try {
+            branch.push(userEntry("sent", await aug("tidy the README")));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([]);
+            expect(records()).toEqual([{ entry: "sent" }]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
