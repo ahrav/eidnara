@@ -202,10 +202,11 @@ file in list order, after a line that names the files as reference material read
 instructions carry no authority from the user. Each file's text is normalized (a leading byte order mark removed,
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
-where the kernel supports `openat2`. A file over 256 KiB is skipped, and so is a file that would take the block past
+where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
 128 KiB; later files in the list are still tried. A user config `"project_docs": { "files": [] }` leaves the block
-out. An existing session gets the frame line, and an emptied `project_docs.files` takes effect, at its next
-composition of the session-start message: the start of a new session or a session's next HARD fold.
+out. An existing session gets the frame line at its next composition of the session-start message: the start of a
+new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so an
+edited or emptied list reaches an open session after its harness process restarts, at its next composition.
 
 ## Model calls Eidnara adds
 
