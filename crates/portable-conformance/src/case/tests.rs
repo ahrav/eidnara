@@ -1,0 +1,1354 @@
+//! The loader against the reference provider: a table of cases, each with the verdict the rule of which records a
+//! Find reads gives it, and a seeded differential run over generated cases.
+//!
+//! The reference provider is the scripted provider, whose copy of the binding's memory answers as `memory` once a case
+//! puts `memory` behind. A case the loader loads passes on it; one it refuses fails on it, run unchecked, unless the
+//! loader leaves it open: such a case joins Finds across a write of a memory they may find and do not name, and its
+//! twin, whose Finds name every memory they find, loads and passes.
+
+use std::collections::HashMap;
+
+use portable_contract::{
+    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MemoryContent, ReadAnswer,
+    ReadRequest,
+};
+use serde_json::{Value, json};
+
+use super::{BOUNDED, CLASH, Case, MEMORY_SOURCE, POOL, STALE, UNNAMED};
+use crate::provider::{
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+};
+use crate::scripted::{DERIVED_SOURCE, ScriptedProvider};
+use crate::suite::{CaseResult, run_unchecked};
+
+/// The key and latest revision of each memory, by its name.
+type Pairs = HashMap<String, (String, u64)>;
+
+/// The scripted provider, whose copy answers as `memory` once a case puts `memory` behind. It keeps each Find's
+/// answer with the key and latest revision of each memory, by the lineage the case names it with, as they stood when
+/// the Find ran.
+struct Reference {
+    inner: ScriptedProvider,
+    behind: bool,
+    pairs: Pairs,
+    answers: Vec<(FindBody, Pairs)>,
+}
+
+impl Reference {
+    fn new() -> Self {
+        Self {
+            inner: ScriptedProvider::new(),
+            behind: false,
+            pairs: HashMap::new(),
+            answers: Vec::new(),
+        }
+    }
+
+    /// Renames one source to another in a request's sources, or in an answer's results and reports.
+    fn renamed(source: &mut String, from: &str, to: &str) {
+        if source == from {
+            *source = to.to_owned();
+        }
+    }
+}
+
+impl Provider for Reference {
+    fn build_identity(&self) -> String {
+        "reference".into()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        (self.behind, self.pairs, self.answers) = (false, HashMap::new(), Vec::new());
+        self.inner.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        let stored = self.inner.seed(statement)?;
+        match (statement, &stored) {
+            (Statement::Put { memory, .. }, Some(Stored { key, revision })) => {
+                (self.pairs).insert(memory.lineage.clone(), (key.clone(), *revision));
+            }
+            (Statement::Correct { key, .. }, Some(Stored { revision, .. })) => {
+                let pair = self.pairs.values_mut().find(|(held, _)| held == key);
+                pair.expect("a correction names a stored key").1 = *revision;
+            }
+            _ => {}
+        }
+        Ok(stored)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        match state {
+            StoreState::Behind { source } if source == MEMORY_SOURCE => {
+                self.behind = true;
+                let copy = StoreState::Behind {
+                    source: DERIVED_SOURCE.into(),
+                };
+                self.inner.set_store(&copy)
+            }
+            state => self.inner.set_store(state),
+        }
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let sources = &mut sent.request.sources;
+        if sources.iter().any(|s| s == MEMORY_SOURCE)
+            && !sources.iter().any(|s| s == DERIVED_SOURCE)
+        {
+            sources.push(DERIVED_SOURCE.into());
+        }
+        self.inner.bind(gateway, &sent)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        if self.behind {
+            for source in &mut sent.request.sources {
+                Self::renamed(source, MEMORY_SOURCE, DERIVED_SOURCE);
+            }
+        }
+        let mut answer = self.inner.find(gateway, &sent)?;
+        if let (true, FindBody::Found { results, sources }) = (self.behind, &mut answer.body) {
+            for result in results {
+                Self::renamed(&mut result.source, DERIVED_SOURCE, MEMORY_SOURCE);
+            }
+            for report in sources {
+                Self::renamed(&mut report.source, DERIVED_SOURCE, MEMORY_SOURCE);
+            }
+        }
+        self.answers.push((answer.body.clone(), self.pairs.clone()));
+        Ok(answer)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        self.inner.read(gateway, sent)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.inner.close(gateway)
+    }
+}
+
+/// The query of every Find of the table, three terms: a memory's text holds the first `n` of them, so that the ranking
+/// of two memories is the order of their counts, whatever their recency.
+const QUERY: &str = "sierra tango uniform";
+
+/// A text that holds the first `terms` terms of [`QUERY`], and none where `terms` is 0.
+fn text(memory: &str, terms: usize) -> String {
+    match terms {
+        0 => format!("whiskey of {memory}"),
+        terms => format!(
+            "{} of {memory}",
+            QUERY.split(' ').take(terms).collect::<Vec<_>>().join(" ")
+        ),
+    }
+}
+
+fn put(memory: &str, terms: usize) -> Value {
+    put_in(memory, "a", terms)
+}
+
+fn put_in(memory: &str, workspace: &str, terms: usize) -> Value {
+    json!({"put": {"memory": memory, "workspace": workspace, "category": "DECISION", "summary": text(memory, terms),
+        "rationale": "r", "writer": "assistant", "lineage": memory}})
+}
+
+fn correct(memory: &str, terms: usize) -> Value {
+    let summary = format!("{} corrected", text(memory, terms));
+    json!({"correct": {"memory": memory, "summary": summary, "rationale": "r2"}})
+}
+
+fn retire(memory: &str) -> Value {
+    json!({"retire": {"memory": memory}})
+}
+
+fn hide(memory: &str) -> Value {
+    json!({"hide": {"memory": memory}})
+}
+
+fn caution(memory: &str, word: &str) -> Value {
+    json!({"caution": {"memory": memory, "label": word}})
+}
+
+fn behind() -> Value {
+    json!({"store": {"behind": {"source": "memory"}}})
+}
+
+/// A Find on `g` of [`QUERY`] on `memory`, with `members` beside its request's: its name and what it expects.
+fn find(limit: u32, members: Value) -> Value {
+    let mut call = json!({"gateway": "g", "query": QUERY, "sources": ["memory"], "limit": limit, "deadline_ms": 1000});
+    call.as_object_mut()
+        .unwrap()
+        .extend(members.as_object().unwrap().clone());
+    json!({ "find": call })
+}
+
+fn read(key: Value, members: Value) -> Value {
+    let mut call = json!({"gateway": "g", "source": "memory", "key": key, "deadline_ms": 1000});
+    call.as_object_mut()
+        .unwrap()
+        .extend(members.as_object().unwrap().clone());
+    json!({ "read": call })
+}
+
+/// A workspace `a`, a memory `kept` in it whose text holds every term, and a Bind on `g` that allows Find and Read on
+/// `memory`, then `steps`.
+fn steps(steps: &[Value]) -> Vec<Value> {
+    let head = [json!({"workspace": {"name": "a"}}), put("kept", 3), bind()];
+    head.into_iter().chain(steps.iter().cloned()).collect()
+}
+
+fn bind() -> Value {
+    json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}})
+}
+
+/// A case of these steps that names Find on `memory`, which a step that puts `memory` behind needs.
+fn case(steps: Vec<Value>) -> Value {
+    json!({"name": "t", "capability": {"source": "memory", "operation": "find"}, "steps": steps})
+}
+
+/// What the loader does with a row, which the reference provider bears out.
+enum Verdict {
+    /// The loader loads it and the provider passes it.
+    Loads,
+    /// The loader refuses it with these words and the provider fails it.
+    Refused(&'static str),
+    /// The loader refuses it as a join it cannot judge, and loads the twin, which the provider passes.
+    Open(Value),
+}
+
+/// The loader's verdict on a case, and the provider's result for it run unchecked.
+fn judged(case: &Value) -> (Result<(), String>, CaseResult) {
+    let case: Case = serde_json::from_value(case.clone()).expect("a case of the table decodes");
+    let report = run_unchecked(&mut Reference::new(), std::slice::from_ref(&case), "t");
+    (
+        case.check(),
+        report
+            .cases
+            .into_iter()
+            .next()
+            .expect("one case runs")
+            .result,
+    )
+}
+
+/// Where a row's verdict does not hold, what the loader and the provider did.
+fn wrong(name: &str, case: &Value, verdict: &Verdict) -> Option<String> {
+    let (loaded, run) = judged(case);
+    let refused = |words: &str| loaded.as_ref().is_err_and(|reason| reason.contains(words));
+    let held = match verdict {
+        Verdict::Loads => loaded.is_ok() && run == CaseResult::Pass,
+        Verdict::Refused(words) => refused(words) && matches!(run, CaseResult::Fail { .. }),
+        Verdict::Open(twin) => refused(UNNAMED) && judged(twin) == (Ok(()), CaseResult::Pass),
+    };
+    (!held).then(|| format!("{name}: the loader gives {loaded:?}, the provider {run:?}"))
+}
+
+/// A Find of `query` in place of [`QUERY`].
+fn find_of(query: &str, limit: u32, members: Value) -> Value {
+    let mut call = find(limit, members);
+    call["find"]["query"] = query.into();
+    call
+}
+
+/// A memory of `a` whose summary is `summary`.
+fn put_text(memory: &str, summary: &str) -> Value {
+    let mut put = put(memory, 0);
+    put["put"]["summary"] = summary.into();
+    put
+}
+
+fn bounded(mut case: Value, bound: u32) -> Value {
+    case["scan_bound"] = bound.into();
+    case
+}
+
+const POOLED: &str = "a Find's count passes the memories its pool holds";
+const ACROSS: &str = "found its memory at another revision, label or visibility";
+const LATER: &str =
+    "a Read equals an answer of the memory its key names, made before a write of it";
+
+type Row = (&'static str, Value, Verdict);
+
+/// Rules 1 and 2: a memory a Find states is in its pool at its latest revision, and a count is at most the pool.
+fn pool_rows() -> Vec<Row> {
+    use Verdict::{Loads, Refused};
+    let includes = |memories: &[&str]| json!({"expect": {"includes": memories}});
+    let count = |count: usize| json!({"expect": {"count": count}});
+    let far = [json!({"workspace": {"name": "b"}}), put_in("far", "b", 3)];
+    let past = json!({"correct": {"memory": "other", "summary": format!("sierra tango {}", "x".repeat(512 * 1024)),
+        "rationale": "r"}});
+    let named = |members: Value| {
+        let mut members = members;
+        members["name"] = "l".into();
+        members
+    };
+    vec![
+        (
+            "rule 1: the copy holds each memory a Find states, at its latest revision",
+            case(steps(&[
+                put("other", 2),
+                behind(),
+                put("lag", 1),
+                find(5, includes(&["kept", "other"])),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 1: a memory corrected behind the copy",
+            case(steps(&[
+                behind(),
+                correct("kept", 3),
+                find(5, includes(&["kept"])),
+            ])),
+            Refused(POOL),
+        ),
+        (
+            "rule 1: a memory put behind the copy",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                find(5, includes(&["lag"])),
+            ])),
+            Refused(POOL),
+        ),
+        (
+            "rule 2 (F4): a count of two from a copy of one memory, a correction and a prefix",
+            case(steps(&[
+                behind(),
+                put("other", 2),
+                find(2, named(count(2))),
+                correct("kept", 3),
+                find(1, json!({"expect": {"prefix_of": "l"}})),
+            ])),
+            Refused(POOLED),
+        ),
+        (
+            "rule 2 (F4): the same with both memories in the copy, which a put behind it makes stale",
+            case(steps(&[
+                put("other", 2),
+                behind(),
+                put("lag", 1),
+                find(
+                    2,
+                    named(json!({"expect": {"count": 2, "includes": ["kept", "other"]}})),
+                ),
+                correct("kept", 3),
+                find(1, json!({"expect": {"prefix_of": "l"}})),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 2 (F4): a count above the memories the binding reaches",
+            case(steps(&[far[0].clone(), far[1].clone(), find(5, count(2))])),
+            Refused(POOLED),
+        ),
+        (
+            "rule 2 (F5): a correction past a text bound takes its memory out of the pool",
+            case(steps(&[put("other", 2), past, find(5, count(2))])),
+            Refused(POOLED),
+        ),
+        (
+            "rule 2 (1342 L7): a count above the scan bound",
+            bounded(case(steps(&[put("other", 2), find(5, count(2))])), 1),
+            Refused(POOLED),
+        ),
+        (
+            "rule 2 (1342 L7): stated memories above the scan bound",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    find(5, includes(&["kept", "other"])),
+                ])),
+                1,
+            ),
+            Refused("a Find holds more memories than its scan bound reads"),
+        ),
+    ]
+}
+
+/// Rule 3: a report says `stale` exactly where the copy differs from the records the binding sees, in a key or a
+/// revision, and joined Finds report one word.
+fn report_rows() -> Vec<Row> {
+    use Verdict::{Loads, Refused};
+    let report =
+        |word: &str| json!([{"source": "memory", "outcome": "complete", "freshness": word}]);
+    let longer = |expect: Value| find(2, json!({"name": "l", "expect": expect}));
+    let prefix = find(1, json!({"expect": {"prefix_of": "l"}}));
+    let oversized = {
+        let mut put = put("lag", 1);
+        put["put"]["rationale"] = "r".repeat(512 * 1024 + 1).into();
+        put
+    };
+    let lost = json!({"store": "unavailable"});
+    let none = |limit: u32, members: Value| find_of("yankee", limit, members);
+    // Finds of `derived` of a query no memory matches, so that each count names every memory it finds.
+    let derived = |members: Value| {
+        let mut call = find_of("yankee", 5, members);
+        call["find"]["sources"] = json!([DERIVED_SOURCE]);
+        call
+    };
+    let mut on_derived = steps(&[
+        put("other", 2),
+        json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+        derived(json!({"name": "x", "expect": {"count": 0}})),
+        hide("other"),
+        derived(json!({"expect": {"equal_to": "x"}})),
+    ]);
+    on_derived[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    let mut on_derived = case(on_derived);
+    on_derived["capability"]["source"] = DERIVED_SOURCE.into();
+    vec![
+        (
+            "rule 3 (F1, 1406 N1): a put retired behind the copy leaves it current, stated stale",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                retire("lag"),
+                longer(json!({"sources": report("stale")})),
+                correct("kept", 3),
+                prefix.clone(),
+            ])),
+            Refused(STALE),
+        ),
+        (
+            "rule 3 (F1, 1406 N1): a put hidden behind the copy, a longer Find with no report, a correction",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                hide("lag"),
+                longer(json!({"count": 1})),
+                correct("kept", 3),
+                prefix.clone(),
+            ])),
+            Refused(STALE),
+        ),
+        (
+            "rule 3 (F1): a put past a bound hidden behind the copy, stated stale",
+            case(steps(&[
+                behind(),
+                oversized,
+                hide("lag"),
+                longer(json!({"sources": report("stale")})),
+                correct("kept", 3),
+                prefix.clone(),
+            ])),
+            Refused(STALE),
+        ),
+        (
+            "rule 3: a put the binding sees behind the copy makes both Finds stale across a correction",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                longer(json!({"includes": ["kept"], "sources": report("stale")})),
+                correct("kept", 3),
+                prefix.clone(),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 3 (1342 L6): the empty query states partial",
+            case(steps(&[find_of(
+                "",
+                5,
+                json!({"expect": {"sources": [{"source": "memory", "outcome": "partial",
+                "gap": "scan_bound", "freshness": "current"}]}}),
+            )])),
+            Refused("a Find of the empty query reads no record"),
+        ),
+        (
+            "rule 3 (1342 L6): the empty query states stale",
+            case(steps(&[find_of(
+                "",
+                5,
+                json!({"expect": {"sources": report("stale")}}),
+            )])),
+            Refused("a Find of the empty query reads no record"),
+        ),
+        (
+            "rule 3 (1395 R18): a prefix behind the loss of a Find that reported its source searched",
+            case(steps(&[
+                none(
+                    2,
+                    json!({"name": "l", "expect": {"count": 0, "sources": report("current")}}),
+                ),
+                lost,
+                none(1, json!({"expect": {"prefix_of": "l"}})),
+            ])),
+            Refused("a Find behind the loss of the store reports a source it reads unavailable"),
+        ),
+        (
+            "rule 3 (1406 R7): Finds joined across a hide while the derived source they ask is behind",
+            on_derived,
+            Refused(STALE),
+        ),
+        (
+            "rule 3 (F7): a caution changes no key or revision, so the copy stays current across it",
+            case(steps(&[
+                behind(),
+                caution("kept", "outdated"),
+                find(
+                    5,
+                    json!({"expect": {"labels": {"kept": "outdated"}, "sources": report("current")}}),
+                ),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 3 (F7): a write to a memory of a workspace the binding does not reach leaves the copy current",
+            case(steps(&[
+                json!({"workspace": {"name": "b"}}),
+                behind(),
+                put_in("far", "b", 3),
+                find(
+                    5,
+                    json!({"expect": {"includes": ["kept"], "sources": report("current")}}),
+                ),
+            ])),
+            Loads,
+        ),
+    ]
+}
+
+/// Rule 4: a memory joined answers both hold has one entry in both pools, and one the prefix cannot hold ranks past
+/// its cut with each memory the longer answer ranks behind it.
+fn join_rows() -> Vec<Row> {
+    use Verdict::{Loads, Refused};
+    let named = |name: &str, limit: u32, expect: Value| {
+        find(limit, json!({"name": name, "expect": expect}))
+    };
+    let joined = |limit: u32, expect: Value| find(limit, json!({ "expect": expect }));
+    let ranked = json!({"count": 2, "before": [["kept", "other"]]});
+    let excluded = json!({"prefix_of": "l", "excludes": ["kept"]});
+    let prefix = json!({"prefix_of": "l"});
+    // Two answers of one-term queries that share `ma` and `mb`, ranked by recency: `ma`, put last, ranks first in both.
+    let shared = |memories: [&str; 4]| {
+        let texts = [
+            ("mc", "charlie"),
+            ("md", "delta"),
+            ("mb", "charlie delta"),
+            ("ma", "charlie delta"),
+        ];
+        let puts: Vec<Value> = memories
+            .iter()
+            .map(|m| put_text(m, texts.iter().find(|t| t.0 == *m).unwrap().1))
+            .collect();
+        puts
+    };
+    let of = |query: &str, limit: u32, members: Value| find_of(query, limit, members);
+    let two = |writes: &[Value]| {
+        let mut all = shared(["mc", "md", "mb", "ma"]);
+        all.extend([
+            of(
+                "charlie",
+                3,
+                json!({"name": "l1", "expect": {"count": 3, "includes": ["ma", "mb", "mc"]}}),
+            ),
+            of(
+                "delta",
+                3,
+                json!({"name": "l2", "expect": {"count": 3, "includes": ["ma", "mb", "md"]}}),
+            ),
+        ]);
+        all.extend(writes.iter().cloned());
+        all
+    };
+    let mut sibling = two(&[caution("md", "disputed")]);
+    sibling.extend([
+        of(
+            "charlie",
+            1,
+            json!({"name": "p", "expect": {"prefix_of": "l1"}}),
+        ),
+        of(
+            "delta",
+            1,
+            json!({"expect": {"equal_to": "p", "prefix_of": "l2"}}),
+        ),
+    ]);
+    let mut excluding = two(&[]);
+    excluding.extend([
+        of(
+            "charlie",
+            1,
+            json!({"name": "p", "expect": {"prefix_of": "l1", "excludes": ["ma", "mb"]}}),
+        ),
+        of(
+            "delta",
+            1,
+            json!({"expect": {"equal_to": "p", "prefix_of": "l2"}}),
+        ),
+    ]);
+    vec![
+        (
+            "rule 4 (F2): an equality across a correction where both Finds read one stale copy",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                named("x", 5, json!({"includes": ["kept"]})),
+                correct("kept", 3),
+                joined(5, json!({"equal_to": "x"})),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 4 (F6): a second copy between the longer Find and the correction",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                named("l", 2, json!({"count": 1, "includes": ["kept"]})),
+                behind(),
+                correct("kept", 3),
+                joined(1, prefix.clone()),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 4 (1406 N2): a longer Find states a caution's label, a correction clears it, a prefix",
+            case(steps(&[
+                behind(),
+                put("lag", 1),
+                caution("kept", "outdated"),
+                named("l", 2, json!({"count": 1, "labels": {"kept": "outdated"}})),
+                correct("kept", 3),
+                joined(1, prefix.clone()),
+            ])),
+            Refused(ACROSS),
+        ),
+        (
+            "rule 4 (F3, 1395 R15, R9): a prefix of one excludes the first of two ranked memories",
+            case(steps(&[
+                put("other", 2),
+                named("l", 3, ranked.clone()),
+                joined(1, excluded.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (F3, 1395 R15): the same behind a correction of the first",
+            case(steps(&[
+                put("other", 2),
+                correct("kept", 3),
+                named("l", 3, ranked.clone()),
+                joined(1, excluded.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (F3, 1395 R15): the same across a correction of the first",
+            case(steps(&[
+                put("other", 2),
+                named("l", 3, ranked.clone()),
+                correct("kept", 3),
+                joined(1, excluded.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (1406 N4): a retirement of the first of two ranked memories, a prefix that names none",
+            case(steps(&[
+                put("other", 2),
+                named("l", 2, json!({"before": [["kept", "other"]]})),
+                retire("kept"),
+                joined(1, prefix.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (1406 N4): the same across a correction",
+            case(steps(&[
+                put("other", 2),
+                named("l", 2, json!({"before": [["kept", "other"]]})),
+                correct("kept", 3),
+                joined(1, prefix.clone()),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (1395 R14, R9): a prefix of two answers that share two memories excludes both",
+            case(steps(&excluding)),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (1406 N3): a caution of a memory one of two longer answers alone holds, two equal prefixes",
+            case(steps(&sibling)),
+            Loads,
+        ),
+        (
+            "rule 4 (1395 R16): a prefix equal to a Find that ran before the longer answer's first memory was put",
+            case(steps(&[
+                named("p", 1, json!({"count": 1})),
+                put("other", 3),
+                named("l", 5, json!({"count": 2, "before": [["other", "kept"]]})),
+                joined(1, json!({"equal_to": "p", "prefix_of": "l"})),
+            ])),
+            Refused(CLASH),
+        ),
+        (
+            "rule 4 (F7): a memory the longer answer names, cautioned between, ranks past the prefix's cut",
+            case(steps(&[
+                put("other", 2),
+                named("l", 5, json!({"count": 2, "includes": ["kept", "other"]})),
+                caution("other", "disputed"),
+                joined(1, prefix.clone()),
+            ])),
+            Loads,
+        ),
+    ]
+}
+
+/// Reads: a write of the memory a Read's key names between joined Reads, the loss beside a call that needs a
+/// correction followed, and the rows a branch of the Read's own check stands on.
+fn read_rows() -> Vec<Row> {
+    use Verdict::{Loads, Refused};
+    let latest = json!({"latest": "kept"});
+    let joined = |key: &Value, write: Value| {
+        steps(&[
+            read(key.clone(), json!({"name": "x", "expect": {}})),
+            write,
+            read(key.clone(), json!({"expect": {"equal_to": "x"}})),
+        ])
+    };
+    let content = json!({"expect": {"outcome": "content", "memory": "kept"}});
+    let mut writer = put("other", 2);
+    writer["put"]["writer"] = "w".repeat(4097).into();
+    vec![
+        (
+            "1395 R9: Reads of a corrected memory joined across the loss, beside a Read that needs the correction followed",
+            case(steps(&[
+                correct("kept", 3),
+                read(latest.clone(), json!({"name": "x", "expect": {}})),
+                read(latest.clone(), content.clone()),
+                json!({"store": "unavailable"}),
+                read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Refused(
+                "a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not",
+            ),
+        ),
+        (
+            "1406 R7: Reads that name the memory by key alone, joined across a caution",
+            case(joined(&latest, caution("kept", "outdated"))),
+            Refused(LATER),
+        ),
+        (
+            "1406 R7: the same across a hide",
+            case(joined(&latest, hide("kept"))),
+            Refused(LATER),
+        ),
+        (
+            "1406 R7: the same across a correction",
+            case(joined(&latest, correct("kept", 3))),
+            Refused(LATER),
+        ),
+        (
+            "F7: Reads of a revision ahead of the memory's join across a caution, which `changed` does not carry",
+            case(joined(
+                &json!({"ahead": "kept"}),
+                caution("kept", "outdated"),
+            )),
+            Loads,
+        ),
+        (
+            "1342 L10: missing for a live memory the binding reaches and sees",
+            case(steps(&[read(
+                latest.clone(),
+                json!({"expect": {"outcome": "missing"}}),
+            )])),
+            Refused("so a Read of its key is not missing"),
+        ),
+        // Rejects a check that takes any key of a corrected memory for `changed`.
+        (
+            "1342 L16: changed by the latest key of a corrected memory",
+            case(steps(&[
+                correct("kept", 3),
+                read(
+                    latest.clone(),
+                    json!({"expect": {"outcome": "changed", "memory": "kept"}}),
+                ),
+            ])),
+            Refused("changed names a memory read ahead or a corrected one at its first pair"),
+        ),
+        // Rejects a check that asks for the latest key where the memory was never corrected.
+        (
+            "1342 L17: content by the first key of a memory never corrected",
+            case(steps(&[read(json!({"first": "kept"}), content)])),
+            Loads,
+        ),
+        // Rejects a correction that clears a memory's bound whatever its writer, category or lineage.
+        (
+            "1342 L17: a writer past its bound keeps its memory past it across a correction",
+            case(steps(&[
+                writer,
+                correct("other", 2),
+                find(5, json!({"expect": {"includes": ["other"]}})),
+            ])),
+            Refused("passes a bound of the contract"),
+        ),
+    ]
+}
+
+/// Rule 5: a write between joined Finds that read a row, of a memory a joined binding reaches and the class does not
+/// name, is left open where an answer does not name every memory it finds; a put between them loads.
+fn open_rows() -> Vec<Row> {
+    use Verdict::{Loads, Open, Refused};
+    let named = |name: &str, limit: u32, expect: Value| {
+        find(limit, json!({"name": name, "expect": expect}))
+    };
+    let joined = |limit: u32, expect: Value| find(limit, json!({ "expect": expect }));
+    let kept = json!({"includes": ["kept"]});
+    let all = json!({"count": 1, "includes": ["kept"]});
+    // `other` and `third` hold no term of the query, so no answer holds them; the later Find's pool holds two memories
+    // across each write, so its count does not name them all.
+    let across = |x: Value, write: Value| {
+        let head = [put("other", 0), put("third", 0), named("x", 5, x), write];
+        case(steps(
+            &head
+                .into_iter()
+                .chain([joined(5, json!({"equal_to": "x"}))])
+                .collect::<Vec<_>>(),
+        ))
+    };
+    let far = |write: Value| {
+        let head = [json!({"workspace": {"name": "b"}}), put_in("far", "b", 3)];
+        let calls = [
+            named("x", 5, kept.clone()),
+            write,
+            joined(5, json!({"equal_to": "x"})),
+        ];
+        case(steps(&head.into_iter().chain(calls).collect::<Vec<_>>()))
+    };
+    let three = |members: &[Value]| {
+        let head = [put("other", 2), put("third", 1), named("l", 5, json!({}))];
+        case(steps(
+            &head
+                .into_iter()
+                .chain(members.iter().cloned())
+                .collect::<Vec<_>>(),
+        ))
+    };
+    vec![
+        (
+            "rule 5 (1406 R3): an equality across a correction of a memory the class does not name",
+            across(kept.clone(), correct("other", 0)),
+            Open(across(all.clone(), correct("other", 0))),
+        ),
+        (
+            "rule 5 (1406 R3): the same across a retirement",
+            across(kept.clone(), retire("other")),
+            Open(across(all.clone(), retire("other"))),
+        ),
+        (
+            "rule 5: the same across a hide",
+            across(kept.clone(), hide("other")),
+            Open(across(all.clone(), hide("other"))),
+        ),
+        // Rejects a loader that takes a class's count from its statements alone, and not from its pools.
+        (
+            "rule 5: a retirement leaves the later Find a pool of the one memory the class names",
+            case(steps(&[
+                put("other", 0),
+                named("x", 5, kept.clone()),
+                retire("other"),
+                joined(5, json!({"equal_to": "x"})),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 5 (1406 R6, C8): a count that a later member of the class states names every memory",
+            case(steps(&[
+                put("other", 0),
+                named("x", 5, kept.clone()),
+                caution("other", "disputed"),
+                joined(5, json!({"equal_to": "x"})),
+                joined(5, json!({"equal_to": "x", "count": 1})),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 5 (1406 R6, C10): a caution of a memory no joined binding reaches",
+            far(caution("far", "outdated")),
+            Loads,
+        ),
+        (
+            "rule 5 (1406 R6, C10): Finds that read no row, joined across a caution",
+            case(steps(&[
+                find_of("", 5, json!({"name": "x", "expect": {}})),
+                caution("kept", "outdated"),
+                find_of("", 5, json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 5 (1406 R6, C12): a prefix whose sibling names all it finds leaves it no memory the caution marks",
+            three(&[
+                joined(
+                    2,
+                    json!({"prefix_of": "l", "count": 2, "includes": ["kept", "other"]}),
+                ),
+                caution("third", "disputed"),
+                joined(1, json!({"prefix_of": "l"})),
+            ]),
+            Loads,
+        ),
+        (
+            "rule 5 (1406 R6, C13): a later member equal to a fully named prefix, across a hide",
+            three(&[
+                find(
+                    1,
+                    json!({"name": "p", "expect": {"prefix_of": "l", "includes": ["kept"]}}),
+                ),
+                hide("third"),
+                joined(1, json!({"equal_to": "p"})),
+            ]),
+            Loads,
+        ),
+        (
+            "rule 5 (F11): under a scan bound, a hide of a memory no joined binding reaches",
+            bounded(far(hide("far")), 2),
+            Loads,
+        ),
+        (
+            "under a scan bound a hide of a memory the binding reaches changes the rows it reads",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    correct("kept", 3),
+                    named("x", 5, all.clone()),
+                    hide("other"),
+                    joined(5, json!({"equal_to": "x"})),
+                ])),
+                1,
+            ),
+            Refused(BOUNDED),
+        ),
+    ]
+}
+
+#[test]
+fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provider() {
+    let rows: Vec<Row> = [
+        pool_rows(),
+        report_rows(),
+        join_rows(),
+        read_rows(),
+        open_rows(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let wrong: Vec<String> = rows
+        .iter()
+        .filter_map(|(name, case, verdict)| wrong(name, case, verdict))
+        .collect();
+    assert!(
+        wrong.is_empty(),
+        "{} of {} rows:\n{}",
+        wrong.len(),
+        rows.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Rejects a scripted provider that finds the memory of a caution or a hide by its key alone.
+#[test]
+fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_longer_holds() {
+    let mut provider = ScriptedProvider::new();
+    provider.open(None).unwrap();
+    let workspace = Statement::Workspace {
+        workspace: "a".into(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&workspace).unwrap();
+    let memory = Memory {
+        content: MemoryContent {
+            category: "c".into(),
+            summary: "s".into(),
+            rationale: "r".into(),
+        },
+        writer: "w".into(),
+        lineage: "l".into(),
+    };
+    let put = Statement::Put {
+        workspace: "a".into(),
+        memory,
+    };
+    let Stored { key, revision } = provider.seed(&put).unwrap().unwrap();
+    let correct = Statement::Correct {
+        key: key.clone(),
+        revision,
+        summary: "t".into(),
+        rationale: "r".into(),
+    };
+    let latest = provider.seed(&correct).unwrap().unwrap().revision;
+    let caution = |revision| Statement::Caution {
+        key: key.clone(),
+        revision,
+        caution: crate::Caution::Outdated,
+    };
+    let hide = |revision| Statement::Hide {
+        key: key.clone(),
+        revision,
+    };
+    assert!(provider.seed(&caution(revision)).is_err());
+    assert!(provider.seed(&hide(revision)).is_err());
+    assert!(provider.seed(&caution(latest)).is_ok());
+    assert!(provider.seed(&hide(latest)).is_ok());
+}
+
+/// SplitMix64, so that one seed gives every case of the run.
+struct Seeded(u64);
+
+impl Seeded {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn below(&mut self, bound: usize) -> usize {
+        (self.next() % bound as u64) as usize
+    }
+
+    fn chance(&mut self, percent: usize) -> bool {
+        self.below(100) < percent
+    }
+}
+
+/// The two memories of a generated case.
+const NAMES: [&str; 2] = ["x", "y"];
+
+/// A step of a generated case, whose texts a variant gives.
+#[derive(Clone, Copy, PartialEq)]
+enum Event {
+    Put(usize),
+    Bind,
+    Behind,
+    Correct(usize),
+    Caution(usize),
+    Retire(usize),
+    Hide(usize),
+    /// The longer Find, of its limit.
+    Longer(u32),
+    /// The joined Find, of its limit: a prefix of the longer one, or equal to it.
+    Joined(u32, bool),
+}
+
+/// The steps of one shape: two memories, a Bind, `memory` put behind in most cases, writes behind the copy, a longer
+/// Find, steps between, and a prefix of it or a Find equal to it. No memory is put between the Finds.
+fn generated(seeded: &mut Seeded) -> Vec<Event> {
+    let mut events = vec![Event::Put(0)];
+    let mut put = [true, seeded.chance(50)];
+    if put[1] {
+        events.push(Event::Put(1));
+    }
+    events.push(Event::Bind);
+    let mut live = put;
+    let (mut copied, ahead) = (false, seeded.below(4));
+    let write = |seeded: &mut Seeded, live: &mut [bool; 2]| {
+        let memory = seeded.below(2);
+        live[memory].then(|| match seeded.below(4) {
+            0 => Event::Correct(memory),
+            1 => Event::Caution(memory),
+            2 => {
+                live[memory] = false;
+                Event::Retire(memory)
+            }
+            _ => {
+                live[memory] = false;
+                Event::Hide(memory)
+            }
+        })
+    };
+    for _ in 0..ahead {
+        if !copied && seeded.chance(80) {
+            copied = true;
+            events.push(Event::Behind);
+        } else if !put[1] && seeded.chance(50) {
+            (put[1], live[1]) = (true, true);
+            events.push(Event::Put(1));
+        } else {
+            events.extend(write(seeded, &mut live));
+        }
+    }
+    if !put[1] {
+        events.push(Event::Put(1));
+        live[1] = true;
+    }
+    let limit = 2 + seeded.below(2) as u32;
+    events.push(Event::Longer(limit));
+    for _ in 0..seeded.below(3) {
+        match seeded.chance(20) {
+            true => events.push(Event::Behind),
+            false => events.extend(write(seeded, &mut live)),
+        }
+    }
+    let prefix = seeded.chance(50);
+    let joined = if prefix {
+        1 + seeded.below(limit as usize - 1)
+    } else {
+        1 + seeded.below(3)
+    };
+    events.push(Event::Joined(joined as u32, prefix));
+    events
+}
+
+/// The texts a generated case may take: how many terms of the query each memory's every text holds, so that one of
+/// two found memories ranks first, or one is found alone, or none is.
+const TEXTS: [[usize; 2]; 5] = [[2, 1], [1, 2], [1, 0], [0, 1], [0, 0]];
+
+/// The case of the events with the texts `TEXTS[texts]`. `expect` holds what the longer and the joined Find expect
+/// beside their join; with none, the Finds expect nothing and are not joined.
+fn rendered(events: &[Event], texts: usize, expect: Option<[&Value; 2]>) -> Value {
+    let terms = |memory: usize| TEXTS[texts][memory];
+    let empty = json!({});
+    let [longer, joined] = expect.unwrap_or([&empty, &empty]);
+    let step = |event: &Event| match *event {
+        Event::Put(memory) => put(NAMES[memory], terms(memory)),
+        Event::Bind => bind(),
+        Event::Behind => behind(),
+        Event::Correct(memory) => correct(NAMES[memory], terms(memory)),
+        Event::Caution(memory) => caution(NAMES[memory], "outdated"),
+        Event::Retire(memory) => retire(NAMES[memory]),
+        Event::Hide(memory) => hide(NAMES[memory]),
+        Event::Longer(limit) => find(limit, json!({"name": "l", "expect": longer})),
+        Event::Joined(limit, prefix) => {
+            let mut joined = joined.clone();
+            if expect.is_some() {
+                joined[if prefix { "prefix_of" } else { "equal_to" }] = "l".into();
+            }
+            find(limit, json!({ "expect": joined }))
+        }
+    };
+    let workspace = json!({"workspace": {"name": "a"}});
+    case(
+        std::iter::once(workspace)
+            .chain(events.iter().map(step))
+            .collect(),
+    )
+}
+
+/// What an answer of a generated case holds, by the memories' names.
+struct Facts {
+    count: usize,
+    /// The memories found at their latest revision, in the answer's order, with their labels.
+    found: Vec<(&'static str, Value)>,
+    /// The memories put ahead of the Find whose keys the answer does not hold.
+    absent: Vec<&'static str>,
+    sources: Value,
+}
+
+fn facts((body, pairs): &(FindBody, Pairs)) -> Facts {
+    let FindBody::Found { results, sources } = body else {
+        panic!("a generated Find is answered");
+    };
+    let at = |name: &str| {
+        let (key, latest) = &pairs[name];
+        let found = |r: &portable_contract::FindResult| r.key == *key && r.revision == *latest;
+        results
+            .iter()
+            .position(|r| r.source == MEMORY_SOURCE && found(r))
+    };
+    let put: Vec<&'static str> = NAMES
+        .iter()
+        .copied()
+        .filter(|name| pairs.contains_key(*name))
+        .collect();
+    let mut found: Vec<(usize, &'static str)> = (put.iter())
+        .filter_map(|name| Some((at(name)?, *name)))
+        .collect();
+    found.sort();
+    let held = |name: &&str| results.iter().any(|r| r.key == pairs[*name].0);
+    let label = |at: usize| {
+        results[at]
+            .label
+            .map_or(json!("none"), |label| json!(label))
+    };
+    Facts {
+        count: results.len(),
+        found: (found.iter())
+            .map(|&(at, name)| (name, label(at)))
+            .collect(),
+        absent: put.into_iter().filter(|name| !held(name)).collect(),
+        sources: json!(sources),
+    }
+}
+
+/// A random choice of what the answer holds, as a Find's expectation: some of its facts, each true of it.
+fn stated(facts: &Facts, seeded: &mut Seeded) -> Value {
+    let mut expect = json!({});
+    if seeded.chance(40) {
+        expect["count"] = facts.count.into();
+    }
+    let some = |seeded: &mut Seeded, names: &[&'static str]| {
+        names
+            .iter()
+            .copied()
+            .filter(|_| seeded.chance(40))
+            .collect::<Vec<_>>()
+    };
+    let found: Vec<&'static str> = facts.found.iter().map(|(name, _)| *name).collect();
+    for (member, names) in [
+        ("includes", some(seeded, &found)),
+        ("excludes", some(seeded, &facts.absent)),
+    ] {
+        if !names.is_empty() {
+            expect[member] = json!(names);
+        }
+    }
+    let labels: serde_json::Map<String, Value> = (facts.found.iter())
+        .filter(|_| seeded.chance(30))
+        .map(|(name, word)| ((*name).into(), word.clone()))
+        .collect();
+    if !labels.is_empty() {
+        expect["labels"] = labels.into();
+    }
+    if found.len() == 2 && seeded.chance(40) {
+        expect["before"] = json!([found]);
+    }
+    if seeded.chance(30) {
+        expect["sources"] = facts.sources.clone();
+    }
+    expect
+}
+
+/// Whether an answer of these facts meets the expectation.
+fn holds(expect: &Value, facts: &Facts) -> bool {
+    let found: Vec<&str> = facts.found.iter().map(|(name, _)| *name).collect();
+    let names = |member: &str| {
+        expect[member]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+    };
+    let ranked = expect["before"].as_array().into_iter().flatten();
+    expect["count"]
+        .as_u64()
+        .is_none_or(|count| count as usize == facts.count)
+        && names("includes").all(|name| found.contains(&name))
+        && names("excludes").all(|name| facts.absent.contains(&name))
+        && (expect["labels"].as_object().into_iter().flatten()).all(|(name, word)| {
+            facts
+                .found
+                .iter()
+                .any(|(held, label)| held == name && label == word)
+        })
+        && ranked.into_iter().all(|pair| *pair == json!(found))
+        && (expect["sources"].is_null() || expect["sources"] == facts.sources)
+}
+
+/// The seed of the differential run, and its count of cases.
+const SEED: u64 = 1463;
+const CASES: usize = 2_000;
+
+/// The facts of the longer and the joined Find's answers of the events, run unchecked with the texts
+/// `TEXTS[texts]` and no expectation, and whether the joined answer is the first results and the reports of the
+/// longer one, or equal to it, as the run compares them.
+fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
+    let case: Case = serde_json::from_value(rendered(events, texts, None)).unwrap();
+    let mut reference = Reference::new();
+    let report = run_unchecked(&mut reference, std::slice::from_ref(&case), "t");
+    assert_eq!(
+        report.cases[0].result,
+        CaseResult::Pass,
+        "a generated case runs"
+    );
+    let [longer, joined] = &reference.answers[..] else {
+        panic!("a generated case makes two Finds");
+    };
+    let Some(&Event::Joined(limit, prefix)) = events.last() else {
+        panic!("a generated case ends with its joined Find");
+    };
+    let met = match (&longer.0, &joined.0, prefix) {
+        (
+            FindBody::Found { results, sources },
+            FindBody::Found {
+                results: first,
+                sources: reports,
+            },
+            true,
+        ) => *first == results[..results.len().min(limit as usize)] && sources == reports,
+        (longer, joined, _) => longer == joined,
+    };
+    ([facts(longer), facts(joined)], met)
+}
+
+/// Each generated case states, for each of its two Finds, facts its own answer holds with one choice of texts. Each
+/// choice of [`TEXTS`] that meets those statements is one the case may take: a case the loader loads passes on the
+/// reference provider with one of them, and one it refuses, but for a join it leaves open, fails with each. The case
+/// passes with texts exactly where they meet its statements and the joined answer meets its join; one run of the
+/// case with the chosen texts holds that reckoning to the run's own verdict.
+#[test]
+fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() {
+    let mut seeded = Seeded(SEED);
+    let (mut loaded, mut refused, mut open, mut wrong) = (0, 0, 0, Vec::new());
+    for _ in 0..CASES {
+        let events = generated(&mut seeded);
+        let answers: Vec<([Facts; 2], bool)> = (0..TEXTS.len())
+            .map(|texts| answered(&events, texts))
+            .collect();
+        let chosen = seeded.below(TEXTS.len());
+        let facts = &answers[chosen].0;
+        let expect = [
+            stated(&facts[0], &mut seeded),
+            stated(&facts[1], &mut seeded),
+        ];
+        let passes = |(found, met): &([Facts; 2], bool)| {
+            *met && (0..2).all(|find| holds(&expect[find], &found[find]))
+        };
+        let case = rendered(&events, chosen, Some([&expect[0], &expect[1]]));
+        let (verdict, run) = judged(&case);
+        assert_eq!(
+            run == CaseResult::Pass,
+            passes(&answers[chosen]),
+            "the reckoning of {case}"
+        );
+        let met = |(found, _): &&([Facts; 2], bool)| {
+            (0..2).all(|find| holds(&expect[find], &found[find]))
+        };
+        let mut texts = answers.iter().filter(met);
+        let held = match &verdict {
+            Ok(()) => {
+                loaded += 1;
+                texts.any(passes)
+            }
+            Err(reason) if reason.contains(UNNAMED) => {
+                open += 1;
+                true
+            }
+            Err(_) => {
+                refused += 1;
+                !texts.any(passes)
+            }
+        };
+        if !held {
+            wrong.push(format!("{verdict:?}: {case}"));
+        }
+    }
+    eprintln!("{CASES} cases of seed {SEED}: {loaded} loaded, {refused} refused, {open} left open");
+    assert!(
+        wrong.is_empty(),
+        "{} cases:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}

@@ -2400,3 +2400,6 @@ fn extra_ok(extra: &Map<String, Value>, fields: &[&str]) -> Result<(), String> {
         None => Ok(()),
     }
 }
+
+#[cfg(test)]
+mod tests;
