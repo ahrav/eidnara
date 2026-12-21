@@ -288,7 +288,7 @@ export function createPiTransform(options: PiTransformOptions) {
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
         const userOffer = (entryId: string, stored: string) =>
-            piUserOffer(stored, typed?.(entryId), branch.recordedText(entryId));
+            piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {

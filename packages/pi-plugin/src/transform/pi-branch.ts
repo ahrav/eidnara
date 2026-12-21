@@ -37,6 +37,11 @@ class EntryRecords<T> {
         return this.values.get(id)?.at(-1);
     }
 
+    /** Every value on the branch naming `id`, in branch order. */
+    all(id: string): readonly T[] {
+        return this.values.get(id) ?? [];
+    }
+
     truncate(length: number): void {
         while ((this.order.at(-1)?.index ?? -1) >= length) {
             const { id } = this.order.pop() as { id: string };
@@ -125,11 +130,11 @@ export class PiBranchIndex {
     }
 
     /**
-     * The typed text of the latest record on the branch naming user entry `id`, as the checkpoint
-     * reads the records among its entries: a string, `null` for no text, `undefined` for no record.
+     * The typed texts of the records on the branch naming user entry `id`, in branch order, as the
+     * checkpoint reads the records among its entries: a string, or `null` for no text.
      */
-    recordedText(id: string): string | null | undefined {
-        return this.typed.latest(id);
+    recordedTexts(id: string): readonly (string | null)[] {
+        return this.typed.all(id);
     }
 
     /**

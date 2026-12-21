@@ -1475,20 +1475,24 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect((await marks(manager)).offered).toEqual([expanded, extension]);
     });
 
-    it("follows the latest record on the branch, and the earlier one after a switch back", async () => {
-        const { manager, expanded } = session();
+    it("keeps an entry a record took out of the user's words, and drops a record a switch leaves behind", async () => {
+        const { manager, expanded, typed } = session();
         const first = manager.getLeafId() as string;
         const branch = new PiBranchIndex();
-        // A later record that holds the stored text puts the row back in the user's words.
+        // A later record that holds the stored text puts nothing back: the newest record does not decide.
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, BODY));
+        // A record that names the typed entry takes it out, on this branch alone.
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(typed, "/other"));
         manager.appendMessage(user("next"));
         let read = await marks(manager, undefined, branch);
-        expect(read.marked).not.toContain(expanded);
+        expect(read.marked).toContain(expanded);
+        expect(read.marked).toContain(typed);
         expect(read.offered).toEqual(read.marked);
         manager.branch(first);
         manager.appendMessage(user("elsewhere"));
         read = await marks(manager, undefined, branch);
         expect(read.marked).toContain(expanded);
+        expect(read.marked).not.toContain(typed);
         expect(read.offered).toEqual(read.marked);
     });
 });
