@@ -1,0 +1,73 @@
+import { describe, expect, it } from "bun:test";
+import { openCodeCommandWord } from "./opencode-command-word";
+
+const OPENCODE = ["bun", "/$bunfs/root/opencode"];
+
+/**
+ * `process.argv` as a probe plugin read it at its load in real OpenCode 1.19.6 processes started
+ * through the installed launcher, with the model `fake/m` of the probe's configuration.
+ */
+const PROCESSES: Array<[string, string[], string | undefined]> = [
+    ["run", [...OPENCODE, "run", "-m", "fake/m", "Why does the export job fail?"], "run"],
+    [
+        "run with a prompt that reads run",
+        [...OPENCODE, "run", "--print-logs", "-m", "fake/m", "hello run"],
+        "run",
+    ],
+    [
+        "run behind --print-logs --log-level INFO",
+        [...OPENCODE, "--print-logs", "--log-level", "INFO", "run", "-m", "fake/m", "pl prompt"],
+        "run",
+    ],
+    ["run behind -m MODEL", [...OPENCODE, "-m", "fake/m", "run", "mfirst prompt"], "run"],
+    [
+        "run behind --printLogs",
+        [...OPENCODE, "--printLogs", "run", "-m", "fake/m", "camel prompt"],
+        "run",
+    ],
+    [
+        "run behind --pure false",
+        [...OPENCODE, "--pure", "false", "run", "-m", "fake/m", "pure prompt"],
+        "run",
+    ],
+    [
+        "run behind --variant -1",
+        [...OPENCODE, "--variant", "-1", "run", "-m", "fake/m", "variant prompt"],
+        "run",
+    ],
+    // The process runs `run` with the message `run "cdd prompt"`; the search ends at `--`, so the
+    // rule reads no word and the message is offered as before.
+    ["-c -- run", [...OPENCODE, "-c", "--", "run", "cdd prompt"], undefined],
+    ["the terminal client's worker", ["bun", "/$bunfs/root/src/cli/tui/worker.js"], undefined],
+    ["serve", [...OPENCODE, "serve", "--port", "47123", "--hostname", "127.0.0.1"], "serve"],
+    [
+        "--mini with --prompt",
+        [...OPENCODE, "--mini", "--prompt", "mini prompt", "-m", "fake/m"],
+        undefined,
+    ],
+];
+
+/** Lists no process gave, most where an argument reads `run` and the command is not `run`. */
+const WRITTEN: Array<[string[], string | undefined]> = [
+    [["serve", "--hostname", "run"], "serve"],
+    [["--log-level", "run", "serve"], "serve"],
+    [["--mini", "--prompt", "run"], undefined],
+    [["github", "run"], "github"],
+    [["run", "--", "run"], "run"],
+    [["--pure=false", "run"], "run"],
+    [["--no-replay", "run"], "run"],
+    [["-h", "true", "run"], "run"],
+    [["-m", "-", "run"], "run"],
+    [["--prompt", "-", "run"], "-"],
+    [["-1", "run"], "-1"],
+];
+
+describe("OpenCode command word", () => {
+    it.each(PROCESSES)("reads the command of %s", (_, argv, word) => {
+        expect(openCodeCommandWord(argv.slice(2))).toBe(word);
+    });
+
+    it.each(WRITTEN)("reads %j as the command %j", (args, word) => {
+        expect(openCodeCommandWord(args)).toBe(word);
+    });
+});

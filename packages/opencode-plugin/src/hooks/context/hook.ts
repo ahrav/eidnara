@@ -20,6 +20,7 @@ import {
     createMemoryCaptureDrain,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
+    markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     openCodeCaptureMessages,
@@ -27,6 +28,7 @@ import {
     openCodeMessagesSince,
 } from "../../shared/memory-capture";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
+import { openCodeCommandWord } from "../../shared/opencode-command-word";
 import type { PromptSurfaceConfig } from "../../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../../shared/prompt-surface-runtime";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
@@ -107,6 +109,8 @@ export interface EidnaraDeps {
     foldAuthority?: PluginFoldAuthority;
     /** The daemon client the caller owns and disconnects; the hook never dials a transport of its own. */
     rustModeModuleClient: RustModeModuleClient;
+    /** The process's argument list, read once at load; `process.argv` where absent. */
+    processArgv?: readonly string[];
 }
 
 /**
@@ -680,6 +684,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             : undefined,
     });
     const commandExecuteBefore = createCommandExecuteBeforeHook(commandHandler);
+    const chatMessage = createChatMessageHook({
+        checkpointUser,
+        liveModelBySession,
+        variantBySession,
+        agentBySession,
+    });
+    // The process's own command, read once. In OpenCode 1.19.6 a `run` hosts its own server and
+    // posts the prompt of its command line; the terminal client's server, a worker thread, reads
+    // no command word.
+    const untypedRun = openCodeCommandWord((deps.processArgv ?? process.argv).slice(2)) === "run";
 
     const eventHook = createEventHook({
         eventHandler,
@@ -703,12 +717,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
         "experimental.text.complete": createTextCompleteHandler(),
-        "chat.message": createChatMessageHook({
-            checkpointUser,
-            liveModelBySession,
-            variantBySession,
-            agentBySession,
-        }),
+        "chat.message": (
+            input: Parameters<typeof chatMessage>[0],
+            output?: Parameters<typeof chatMessage>[1],
+        ) => {
+            // `opencode run` hosts its own server and sends its prompt, joined to any piped input,
+            // as the user's message, which nobody typed. The mark is written whether capture is on
+            // or not, so a client opened later on the session offers the same nothing.
+            const parts = untypedRun ? readOwnDataProperty(output, "parts") : undefined;
+            if (Array.isArray(parts)) markOpenCodeUntypedParts(parts);
+            return chatMessage(input, output);
+        },
         event: eventHook,
         "command.execute.before": (input: unknown, output: unknown) => {
             const name = (input as { command?: unknown } | null)?.command;

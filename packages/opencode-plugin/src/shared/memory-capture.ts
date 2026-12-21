@@ -194,9 +194,10 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
  * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A message
  * whose text part carries the mark `command.execute.before` set offers the line the user typed in
  * place of the command's body, once for the message. The server takes a posted part's metadata
- * as it stands, so a mark counts only where it holds a command line of a command in `commands`:
- * a slash, the name, and its arguments. A mark of that shape that names no such command offers
- * nothing for its message; any other value leaves the part's stored text offered.
+ * as it stands, so a mark counts only where it is `false`, which says nobody typed the message,
+ * or holds a command line of a command in `commands`: a slash, the name, and its arguments. A
+ * part's `false`, or a mark of a command line's shape that names no such command, offers nothing
+ * for its message; any other value leaves the part's stored text offered.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
@@ -217,10 +218,11 @@ export function* openCodeCaptureMessages(
         const marks =
             info.role === "user"
                 ? parts.map((part) =>
-                      commandLine(record(part.metadata)?.[TYPED_RECORD], options.commands),
+                      typedMark(record(part.metadata)?.[TYPED_RECORD], options.commands),
                   )
                 : [];
-        // One part's line of an unknown command offers nothing, whatever the other parts hold.
+        // One part's `false`, or line of an unknown command, offers nothing, whatever the other
+        // parts hold.
         const typed = marks.includes(null) ? null : marks.find((line) => line !== undefined);
         const text = typed === undefined ? parts.map((part) => part.text).join("\n") : typed;
         if (text?.trim()) yield { id: info.id, role: info.role, text };
@@ -241,13 +243,15 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 
 /**
  * The mark's value where it is the line of a known command, `/<name>` and, after a space, its
- * arguments; `null` where it has a command line's shape and names no known command, the shape
- * the adapter writes, for a command this instance may not know; `undefined` for any other value.
+ * arguments; `null` where it is `false`, or has a command line's shape and names no known
+ * command, the shape the adapter writes, for a command this instance may not know; `undefined`
+ * for any other value.
  */
-function commandLine(
+function typedMark(
     value: unknown,
     commands: ReadonlySet<string> | undefined,
 ): string | null | undefined {
+    if (value === false) return null;
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
@@ -265,10 +269,21 @@ export function markOpenCodeCommandParts(
     args: string | undefined,
     parts: Iterable<unknown>,
 ): void {
-    const typed = `/${command}${args?.trim() ? ` ${args}` : ""}`;
+    markOpenCodeParts(`/${command}${args?.trim() ? ` ${args}` : ""}`, parts);
+}
+
+/**
+ * Marks each text part of a message nobody typed with `false`, over a command's line; synthetic
+ * and ignored parts stay unmarked.
+ */
+export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
+    markOpenCodeParts(false, parts);
+}
+
+function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): void {
     for (const value of parts) {
         const part = sourceTextPart(value);
-        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: typed };
+        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
     }
 }
 
