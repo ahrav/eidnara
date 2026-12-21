@@ -2,7 +2,8 @@
 //!
 //! The daemon here is a test host: this binary, re-executed as a child, runs a `host-runtime` host at a private data
 //! root whose health carries one recorded kernel block of `tests/fixtures/kernel-health-blocks.json`. A host stopped
-//! by `SIGSTOP` holds its fences and its publication and answers nothing, which is a daemon that does not answer.
+//! by `SIGSTOP` holds its fences and its publication and answers nothing, which is a daemon that does not answer; a
+//! host told to hold `host.status` authenticates a client and then leaves that one request unanswered.
 #![cfg(target_os = "linux")]
 
 use std::path::{Path, PathBuf};
@@ -22,10 +23,21 @@ const CHILD_ROOT: &str = "EIDNARA_STATUS_QUERY_HOST_ROOT";
 const QUERY_BOUND: Duration = Duration::from_secs(2);
 /// How long the parent waits for the test host to publish and report its first health sample.
 const HOST_READY: Duration = Duration::from_secs(30);
+/// The key of a test host that reports the healthy block and holds every `host.status` request unanswered.
+const HOLDS_STATUS: &str = "holds-host-status";
+/// The key of a test host that reports the latched block under a daemon version outside the supported range.
+const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
 
 /// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the latch's member removed, as
-/// a daemon of an earlier version reports it.
+/// a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
+/// of an unsupported version the latched one.
 fn fixture_block(key: &str) -> Value {
+    if key == HOLDS_STATUS {
+        return fixture_block("healthy");
+    }
+    if key == UNSUPPORTED_AND_LATCHED {
+        return fixture_block("kernel_ingestion_fail_closed");
+    }
     if key == "healthy-before-the-member" {
         let mut block = fixture_block("healthy");
         block
@@ -107,12 +119,20 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         return;
     };
     let root = PathBuf::from(std::env::var_os(CHILD_ROOT).expect("child root"));
+    if key == HOLDS_STATUS {
+        host_runtime::hold_host_status_for_test();
+    }
     let handler = BlockHost {
         block: fixture_block(&key),
     };
+    let daemon_ver = if key == UNSUPPORTED_AND_LATCHED {
+        "eidnara-host/0.0.9"
+    } else {
+        daemon::release_contract::DAEMON_VERSION
+    };
     let config = HostConfig {
         data_dir: Some(root),
-        daemon_ver: daemon::release_contract::DAEMON_VERSION.to_owned(),
+        daemon_ver: daemon_ver.to_owned(),
         ..HostConfig::default()
     };
     tokio::runtime::Runtime::new()
@@ -128,7 +148,8 @@ struct TestHost {
 }
 
 impl TestHost {
-    /// Starts the host and waits until its `host.status` carries the block, so the commands below read a sampled host.
+    /// Starts the host and waits until its `host.status` carries the block, so the commands below read a sampled host;
+    /// a host that holds its status is ready once it has authenticated this client.
     async fn start(key: &str) -> Self {
         let root = tempfile::tempdir().expect("root");
         let child = Command::new(std::env::current_exe().expect("test binary"))
@@ -150,12 +171,13 @@ impl TestHost {
         let started = Instant::now();
         loop {
             if let Ok(client) = host_runtime::Client::connect(&publication).await {
-                let status = client.host_status().await;
+                let ready = key == HOLDS_STATUS
+                    || client.host_status().await.is_ok_and(|status| {
+                        status.metrics["components"]["context"]["metrics"]["kernel"]
+                            == fixture_block(key)
+                    });
                 let _ = client.close().await;
-                if status.is_ok_and(|status| {
-                    status.metrics["components"]["context"]["metrics"]["kernel"]
-                        == fixture_block(key)
-                }) {
+                if ready {
                     return host;
                 }
             }
@@ -225,6 +247,33 @@ fn check_ids(result: &Value) -> Vec<&str> {
         .iter()
         .map(|check| check["id"].as_str().expect("check id"))
         .collect()
+}
+
+/// What `status` prints where its one query got no usable reply inside the bound: the probe's healthy verdict, and
+/// the warning check `readiness.transport` beside the two lifecycle checks.
+fn assert_unobserved(code: i32, result: &Value) {
+    assert_eq!(code, 0, "{result}");
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["state"], "running");
+    assert_eq!(result["reason"], "healthy");
+    assert_eq!(result["remediation"], Value::Null);
+    assert_eq!(
+        check(result, "readiness.transport"),
+        Some(&serde_json::json!({
+            "id": "readiness.transport",
+            "status": "warn",
+            "reason": "host_status_unobserved",
+            "remediation": "inspect_daemon_process",
+        }))
+    );
+    assert_eq!(
+        check_ids(result),
+        [
+            "lifecycle.fences",
+            "lifecycle.publication",
+            "readiness.transport"
+        ]
+    );
 }
 
 /// L1: a daemon whose `host.status` carries the latch fails `status` with the latch's reason and the remedy of a
@@ -307,28 +356,7 @@ async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
         elapsed < QUERY_BOUND + Duration::from_secs(1),
         "{elapsed:?}"
     );
-    assert_eq!(code, 0, "{result}");
-    assert_eq!(result["ok"], true);
-    assert_eq!(result["state"], "running");
-    assert_eq!(result["reason"], "healthy");
-    assert_eq!(result["remediation"], Value::Null);
-    assert_eq!(
-        check(&result, "readiness.transport"),
-        Some(&serde_json::json!({
-            "id": "readiness.transport",
-            "status": "warn",
-            "reason": "host_status_unobserved",
-            "remediation": "inspect_daemon_process",
-        }))
-    );
-    assert_eq!(
-        check_ids(&result),
-        [
-            "lifecycle.fences",
-            "lifecycle.publication",
-            "readiness.transport"
-        ]
-    );
+    assert_unobserved(code, &result);
 
     let (code, probed, elapsed) = host.run("probe");
     assert!(
@@ -340,4 +368,62 @@ async fn status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask() {
         check_ids(&probed),
         ["lifecycle.fences", "lifecycle.publication"]
     );
+}
+
+/// L3: a daemon that authenticates the client and then leaves its `host.status` unanswered is reported unobserved
+/// inside the bound and one second, with a warning that leaves the verdict healthy. The stopped daemon above never
+/// completes the connect, whose own handshake timeout equals the bound, so it does not judge the bound over the
+/// call; here the test's own client connected to the same host first, so the wait is the query's over its call. A
+/// deadline that covers the connect alone waits out the client's 30 s request timeout, a longer bound waits longer,
+/// and a failed call read as a reply with no latch prints no check: each fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request() {
+    let host = TestHost::start(HOLDS_STATUS).await;
+
+    let (code, result, elapsed) = host.run("status");
+    assert!(
+        elapsed >= QUERY_BOUND,
+        "the query ended before its bound, so it did not wait on the held call: {elapsed:?}"
+    );
+    assert!(
+        elapsed < QUERY_BOUND + Duration::from_secs(1),
+        "{elapsed:?}"
+    );
+    assert_unobserved(code, &result);
+}
+
+/// Where the probe finds no compatible running daemon `status` makes no query and prints what `probe` prints. At a
+/// data root no daemon ran on it adds no `readiness.transport` check and creates nothing; of a running daemon of an
+/// unsupported version whose status carries the latch it keeps the probe's refusal. A `status` that queries whatever
+/// the probe found reports the first unobserved, and one that queries every running daemon puts the latch's reason
+/// over the refusal: each fails here. The tests above show both checks where they are due.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn status_asks_nothing_where_the_probe_finds_no_compatible_running_daemon() {
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let (status_code, status, _) = run_at(&data, "status");
+    let (probe_code, probed, _) = run_at(&data, "probe");
+    assert_eq!(
+        (probe_code, &probed["state"], &probed["reason"]),
+        (1, &Value::from("stopped"), &Value::from("not_running"))
+    );
+    assert_eq!((status_code, &status), (probe_code, &probed));
+    assert_eq!(
+        check_ids(&status),
+        ["lifecycle.fences", "lifecycle.publication"]
+    );
+    assert!(!data.exists(), "status created the data root");
+
+    let host = TestHost::start(UNSUPPORTED_AND_LATCHED).await;
+    let (status_code, status, _) = host.run("status");
+    let (probe_code, probed, _) = host.run("probe");
+    assert_eq!(
+        (probe_code, &probed["state"], &probed["reason"]),
+        (
+            1,
+            &Value::from("running"),
+            &Value::from("incompatible_daemon")
+        )
+    );
+    assert_eq!((status_code, &status), (probe_code, &probed));
 }

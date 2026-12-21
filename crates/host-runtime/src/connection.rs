@@ -661,6 +661,11 @@ pub(crate) async fn handle_control<H: HostHandler>(
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
                 let _pending_permit = pending_permit;
+                #[cfg(feature = "test-support")]
+                if HOLD_HOST_STATUS.load(Ordering::Acquire) {
+                    gen_task.read_cancel.cancelled().await;
+                    return;
+                }
                 // Sanitizing from the borrowed snapshot avoids one unbudgeted deep clone of the raw metrics per request; the guard drops before the await.
                 let body = {
                     let report = shared_task
@@ -896,6 +901,17 @@ async fn liveness_loop(
             }
         }
     }
+}
+
+#[cfg(feature = "test-support")]
+static HOLD_HOST_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Test hook: from this call on, this process's host admits each `host.status` request and never answers it. The
+/// request holds its pending permit and its credit until its connection's read side ends, so a client that connected
+/// and authenticated gets no reply to its status call.
+#[cfg(feature = "test-support")]
+pub fn hold_host_status_for_test() {
+    HOLD_HOST_STATUS.store(true, Ordering::Release);
 }
 
 #[cfg(test)]
