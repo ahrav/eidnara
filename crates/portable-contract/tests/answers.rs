@@ -722,18 +722,22 @@ fn an_answer_object_that_repeats_a_defined_member_is_not_decoded() {
 
 #[test]
 fn a_defined_member_that_the_outcome_does_not_read_keeps_the_rules_of_defined_members() {
-    // `missing` reads neither `key` nor `content`, so a decoder that reads the outcome first and then that
-    // outcome's members alone passes over each of these lines as a `missing` Read.
+    // `missing` reads none of `key`, `revision`, `content` and `provenance`, so a decoder that reads the outcome
+    // first and then that outcome's members alone, or that passes one of the four over where the outcome does not
+    // read it, takes each of these lines as a `missing` Read.
     for line in [
         r#"{"request_id":"r-1","outcome":"missing","key":"k","key":"k"}"#,
+        r#"{"request_id":"r-1","outcome":"missing","revision":1,"revision":1}"#,
         r#"{"request_id":"r-1","outcome":"missing","content":{"summary":"s","summary":"s"}}"#,
         r#"{"request_id":"r-1","outcome":"missing","content":{"summary\ud800":"s"}}"#,
+        r#"{"request_id":"r-1","outcome":"missing","provenance":{"lineage":"a","lineage":"a"}}"#,
     ] {
         assert_eq!(decode_answer::<ReadAnswer>(line.as_bytes()), None, "{line}");
     }
     // The control: each member given once, under a valid name, leaves the answer `missing`.
-    let once: ReadAnswer =
-        decoded(r#"{"request_id":"r-1","outcome":"missing","key":"k","content":{"summary":"s"}}"#);
+    let once: ReadAnswer = decoded(
+        r#"{"request_id":"r-1","outcome":"missing","key":"k","revision":1,"content":{"summary":"s"},"provenance":{"lineage":"a"}}"#,
+    );
     assert_eq!(read_outcome(once), ReadOutcome::Missing);
 }
 
