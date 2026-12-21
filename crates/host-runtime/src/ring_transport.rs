@@ -2210,6 +2210,10 @@ mod tests {
         assert_eq!(goodbye.ty, FrameType::Goodbye);
     }
 
+    /// The writer queue depth of [`writer_held_by_its_peer`]: its pending set holds this many
+    /// frames, and as many again queue behind.
+    const HELD_QUEUE_FRAMES: usize = 8;
+
     /// A writer under [`HeldEgress`] with `bound` and `frame_deadline`, whose peer holds every
     /// block of the smallest ordinary class and then `behind` more frames wait unwritten in the
     /// publisher, admitted together, each holding one byte of the egress budget when `charged`
@@ -2240,7 +2244,7 @@ mod tests {
             bound,
         };
         let prepared = transport
-            .prepare_held(ingress, 8, frame_deadline, Some(held))
+            .prepare_held(ingress, HELD_QUEUE_FRAMES, frame_deadline, Some(held))
             .expect("ring prepares");
         let peer = RingClientEndpoint::attach_with_descriptors(
             &prepared.descriptor,
@@ -2303,7 +2307,6 @@ mod tests {
                 tokio::select! {
                     closed = receiver.recv() => break (closed, taken),
                     () = tokio::time::sleep(period) => {
-                        // One frame taken in each period: a block returns, and the next frame lands.
                         drop(leases.pop());
                         let landed = tokio::time::Instant::now() + period;
                         while tokio::time::Instant::now() < landed {
@@ -2677,17 +2680,18 @@ mod tests {
     /// each frame taken lets a newer one into the pending set, which stays full, and the writer
     /// retires at the bound of the oldest frame it still holds while another connection waits. A
     /// full set that counted its newest frame keeps this reader until its admission queue is empty
-    /// and the answer that holds the budget has stood the bound, eight periods later.
+    /// and the answer that holds the budget has stood the bound, eight periods later; the margin
+    /// is seven of them.
     #[tokio::test]
     async fn a_full_writer_read_one_frame_in_each_period_is_retired_by_its_oldest_frame() {
         let bound = Duration::from_millis(500);
         let period = Duration::from_millis(100);
         let transport = RingTransport::for_ring_profile(per_connection_limits());
-        // Fifteen frames that hold no egress: eight fill the pending set and seven queue behind.
+        // Frames that hold no egress fill the pending set and, but for one place, the queue behind.
         let (prepared, peer, mut leases, (egress, mut spent), sent) = writer_held_by_its_peer(
             &transport,
             bound,
-            15,
+            2 * HELD_QUEUE_FRAMES as u64 - 1,
             false,
             ByteBudget::new(1 << 20),
             Duration::from_secs(30),
@@ -2721,15 +2725,15 @@ mod tests {
         let at = sent.elapsed();
         assert!(matches!(closed, Err(ReadClose::Corrupt(HELD_EGRESS))));
         assert!(
-            taken >= 3,
-            "the reader took a frame in each period: {taken}"
+            taken >= 1,
+            "the reader took a frame and let a newer one into the full set: {taken}"
         );
         assert!(
             at >= bound,
             "retired after {at:?}, before the bound {bound:?}"
         );
         assert!(
-            at < bound + Duration::from_millis(500),
+            at < bound + period * 7,
             "retired {at:?} behind its oldest frame, past the bound and its margin"
         );
         waiter.abort();

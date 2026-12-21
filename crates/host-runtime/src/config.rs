@@ -776,9 +776,14 @@ mod tests {
 
     /// The wire document states the stall bound's default (Section 7.6), and the daemon's
     /// stopped-reader test allows a round that bound and a margin of 1.5 s, so a default of 3 s
-    /// passes there. A default that leaves the stated 2 s fails here.
+    /// passes there. A default that leaves the stated 2 s fails here, and so does a document that
+    /// no longer states it.
     #[test]
     fn the_stall_bound_defaults_to_the_two_seconds_the_wire_document_states() {
+        assert!(
+            include_str!("../../../docs/host-wire-protocol.md")
+                .contains("(`stall_bound`, default 2 s)")
+        );
         assert_eq!(HostTiming::default().stall_bound, Duration::from_secs(2));
     }
 

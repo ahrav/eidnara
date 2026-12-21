@@ -134,7 +134,8 @@ struct Inner {
     block_runtime_drop: AtomicBool,
     runtime_drop_started: AtomicBool,
     runtime_drop_gate: (Mutex<bool>, Condvar),
-    /// The `blocking_hold` closure waits on this gate from its blocking thread.
+    /// The `blocking_hold` and `blocking_hold_egress` closures wait on this gate from their
+    /// blocking thread.
     blocking_gate: Arc<(Mutex<bool>, Condvar)>,
     blocking_started: Arc<AtomicUsize>,
     /// Incremented when the `blocking_hold` closure's captured charge is dropped.
@@ -209,7 +210,7 @@ impl TestHandler {
         }
     }
 
-    /// How many `blocking_hold` closures have started on their thread.
+    /// How many `blocking_hold` and `blocking_hold_egress` closures have started on their thread.
     pub fn blocking_started(&self) -> usize {
         self.inner.blocking_started.load(Ordering::SeqCst)
     }
@@ -229,7 +230,7 @@ impl TestHandler {
         self.inner.blocking_refused.load(Ordering::SeqCst)
     }
 
-    /// Lets every held `blocking_hold` closure finish.
+    /// Lets every held `blocking_hold` and `blocking_hold_egress` closure finish.
     pub fn release_blocking(&self) {
         let (lock, ready) = &*self.inner.blocking_gate;
         *lock.lock().expect("blocking gate lock") = true;
@@ -563,32 +564,6 @@ impl HostHandler for TestHandler {
                     binary: false,
                 }
             }
-            // An output reservation held through blocking work, which a cancellation does not end
-            // as it ends a wait: the reservation stands until `release_blocking`.
-            "reserve_then_blocking_hold" => {
-                let len = request["bytes"].as_u64().unwrap_or(1) as usize;
-                let Ok(body) = ctx.reserve_output(len).await else {
-                    return output_error();
-                };
-                let gate = Arc::clone(&self.inner.blocking_gate);
-                let started = Arc::clone(&self.inner.blocking_started);
-                let held = ctx.run_blocking(move || {
-                    started.fetch_add(1, Ordering::SeqCst);
-                    let (lock, ready) = &*gate;
-                    let mut released = lock.lock().expect("blocking gate lock");
-                    while !*released {
-                        released = ready.wait(released).expect("blocking gate lock");
-                    }
-                    body
-                });
-                match held.await {
-                    Ok(body) => RequestOutcome::Response {
-                        body,
-                        binary: false,
-                    },
-                    Err(_) => RequestOutcome::error("internal_error", "blocking work failed"),
-                }
-            }
             "oversize_response" => {
                 let _ = ctx.reserve_output(64 * 1024 * 1024 + 1).await;
                 output_error()
@@ -676,7 +651,22 @@ impl HostHandler for TestHandler {
                 });
                 response
             }
-            "blocking_hold" | "blocking_detached" | "blocking_panic" | "blocking_cooperative" => {
+            "blocking_hold"
+            | "blocking_hold_egress"
+            | "blocking_detached"
+            | "blocking_panic"
+            | "blocking_cooperative" => {
+                // `blocking_hold_egress` also carries a reservation of every ordinary egress byte
+                // (`EGRESS_RESERVED_BYTES` with the header) into its closure, where a cancellation
+                // does not end it as it ends a handler's wait.
+                let reserved = if mode == "blocking_hold_egress" {
+                    let Ok(reserved) = ctx.reserve_output(64 * 1024 * 1024).await else {
+                        return output_error();
+                    };
+                    Some(reserved)
+                } else {
+                    None
+                };
                 let Some(charge) = ctx.try_reserve_resident(1024) else {
                     return RequestOutcome::error(
                         "scratch_exhausted",
@@ -714,6 +704,7 @@ impl HostHandler for TestHandler {
                             .0;
                     }
                     drop(charge);
+                    drop(reserved);
                     b"held-done".to_vec()
                 });
                 if mode == "blocking_detached" || cooperative {

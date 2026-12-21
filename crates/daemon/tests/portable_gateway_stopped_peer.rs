@@ -216,8 +216,8 @@ async fn beside_stopped_peers(peers: u32) {
         .expect("a round met the stall")
         .await
         .expect("the Bind's task joins");
-    // The stopped child is resumed and reaped by its drop: each process stands to the end of the watch, the
-    // control that the probe sees a process, and none does once the peers are dropped.
+    // Each stopped peer's process stands to the end of the watch, which is the control that the
+    // probe sees a process, and none does once the peers are dropped.
     let peer_ids: Vec<u32> = stopped.iter().map(StoppedPeer::id).collect();
     assert!(
         peer_ids.iter().all(|id| process_exists(*id)),
@@ -226,7 +226,7 @@ async fn beside_stopped_peers(peers: u32) {
     drop(stopped);
     assert!(
         !peer_ids.iter().any(|id| process_exists(*id)),
-        "dropping a stopped peer resumes its process, kills it and reaps it"
+        "dropping a stopped peer kills its process and reaps it"
     );
     late.close().await;
     watched.close().await;
