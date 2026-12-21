@@ -18,10 +18,13 @@ use crate::{Operation, WORD_BYTES};
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
-/// and object, and a number outside the representable JSON range read as `null`. At a member defined as a number or a
-/// boolean, the decoder preserves a valid Unicode string, and typed decoding fails if the answer reads that member; a
-/// quoted value with a lone surrogate escape reads as `null`. Where the answer reads that member, `null` there fails
-/// the typed decode too. A capability entry that is no object, lacks `source` or `operations`, or holds a defined
+/// and object, is passed over and is no value of its member. A member defined as a number or a boolean is passed
+/// over with its form checked alone and parsed from its own text on the line: a whole number that its type holds,
+/// written with its digits alone, or `true` or `false`, is its value, and every other text is none. So a number
+/// of another form or past the type's width (`1.0`, `1e400`) is no value, and neither is a quoted string whatever
+/// it holds, a lone surrogate escape included, since such a string is not read as text; `null` is none either. A
+/// member with no value fails the answer only where the answer reads that member. A capability entry that is no
+/// object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
