@@ -397,10 +397,7 @@ fn opencode_assistant(id: &str, completed: u64) -> Value {
 }
 
 fn opencode_user(id: &str, text: &str, created: u64) -> Value {
-    json!({
-        "info": { "id": id, "sessionID": SESSION, "role": "user", "time": { "created": created } },
-        "parts": [ { "type": "text", "text": text } ]
-    })
+    opencode_user_marked(id, created, &[(text, None)])
 }
 
 /// An OpenCode user record whose text parts are `parts`, each part carrying, where `Some`, the value under the plugin's `eidnara-typed` key of its `metadata`.
@@ -1817,14 +1814,15 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             )),
             vec![UNTYPED, UNTYPED],
         ),
-        // A part whose flag is present and not `false` is not the message's own, as the plugin reads it: it is no unit, and its record is not read.
+        // A part whose flag is present and not `false` is not the message's own, as the plugin reads it, and a part of another kind is no text: neither is a unit, and the record on each is not read.
         (
             opencode(json!({
                 "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
                 "parts": [
                     { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
-                    { "type": "text", "text": "set aside", "ignored": "yes" },
+                    { "type": "text", "text": "set aside", "ignored": "yes", "metadata": { "eidnara-typed": "/release v2" } },
                     { "type": "text", "text": "typed" },
+                    { "type": "file", "url": "file:///notes.md", "metadata": { "eidnara-typed": false } },
                 ],
             })),
             vec![USER],
@@ -2174,20 +2172,24 @@ fn a_marked_unit_published_before_the_record_replays_with_its_class() {
     )
     .unwrap();
     let tip = corpus.tip();
-    let again = publisher.publish(&marked[0], NOW).unwrap();
-    assert!(again.replayed, "the offer replays from the receipt");
-    // The answer names the class the rule gives the unit now; the Kernel's row, below, keeps the class it was recorded under.
-    assert_eq!(
-        again.admission,
-        (
-            SourceClass::UntrustedRepoText,
-            TaintClass::RepoUntrustedText
-        )
-    );
-    assert_eq!(
-        (again.object_id.as_str(), again.evidence_object_id.as_str()),
-        (first.object_id.as_str(), first.evidence_object_id.as_str())
-    );
+    let single = publisher.publish(&marked[0], NOW).unwrap();
+    // Capture offers a window through the screened batch, whose replay reads the receipt on a path of its own.
+    let batch = publish_screened(&publisher, &marked, NOW, None).unwrap();
+    for again in [&single, published(&batch[0])] {
+        assert!(again.replayed, "the offer replays from the receipt");
+        // The answer names the class the rule gives the unit now; the Kernel's row, below, keeps the class it was recorded under.
+        assert_eq!(
+            again.admission,
+            (
+                SourceClass::UntrustedRepoText,
+                TaintClass::RepoUntrustedText
+            )
+        );
+        assert_eq!(
+            (again.object_id.as_str(), again.evidence_object_id.as_str()),
+            (first.object_id.as_str(), first.evidence_object_id.as_str())
+        );
+    }
     assert_eq!(corpus.tip(), tip, "the replay commits nothing");
     let kernel_db = Connection::open_with_flags(
         dir.path().join("kernel/kernel.sqlite"),
