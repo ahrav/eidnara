@@ -11,11 +11,11 @@
 use std::time::{Duration, Instant};
 
 use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessors};
+use kernel::{Envelope, KernelError, SupersessionPredecessors, SupersessionRow};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::commit::scoped_object_state;
+use super::commit::names_bound_project;
 use super::project::ScopeFilter;
 use super::{KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
@@ -158,22 +158,6 @@ impl From<KernelError> for Stop {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Direction {
-    /// Along the supersession link, to the object that has none.
-    Forward,
-    /// While exactly one object was superseded into the current one by the
-    /// commit that created it. That count is fixed once the creating commit
-    /// closes, so a first id never changes. The step examines, and the row
-    /// total counts, each row whose link names the current object, whatever
-    /// its scope, until the total runs out: on a store the daemon wrote these
-    /// are the bound project's rows, because the commit route admits a
-    /// supersession only between objects that pass the same project's scope
-    /// test. A writer that links objects of two projects would let another
-    /// project's rows spend this total.
-    Backward,
-}
-
 /// The walks' bounds: hops for each walk, the rows left to the request, and
 /// the bytes left for JSON-encoded entries from `Ok` results of `resolve`.
 pub(crate) struct Bounds {
@@ -182,114 +166,116 @@ pub(crate) struct Bounds {
     pub(crate) reply_bytes: usize,
 }
 
-/// The object when it passes the bound project's scope test, else `None`. The
-/// test reports an unwritten or foreign object, and an object of a row with no
-/// scope, as `NotFound`, which here answers for this id alone instead of
-/// refusing the request.
+/// The supersession columns of `object_id` when it passes the bound project's
+/// scope test, else `None`: an unwritten or foreign object, and an object of a
+/// row with no scope, answer for this id alone instead of refusing the
+/// request, as the `NotFound` of the commit route's scoped object-state test
+/// would. The test is that route's, on the scope the kernel reads for both.
 fn in_project(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     object_id: &str,
-) -> Result<Option<ObjectState>, KernelError> {
-    match scoped_object_state(envelope, filter, object_id) {
-        Ok(state) => Ok(Some(state)),
-        Err(KernelError::NotFound) => Ok(None),
-        Err(error) => Err(error),
-    }
+) -> Result<Option<SupersessionRow>, KernelError> {
+    let Some(row) = envelope.supersession_row(object_id)? else {
+        return Ok(None);
+    };
+    Ok(names_bound_project(envelope, filter, row.scope_id.as_deref())?.then_some(row))
 }
 
-/// Walks from `start` in `direction` to the walk's end. Each object the walk
-/// steps onto, and each predecessor of a merge a backward step meets, is
-/// scope-tested, and its load is one row of the request's total.
-fn walk(
+/// Walks from `named` along the supersession link to the object that has
+/// none, the head, and returns its id and columns. Each object the walk steps
+/// onto is scope-tested, and its load is one row of the request's total.
+fn walk_to_head(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
-    start: ObjectState,
-    direction: Direction,
-) -> Result<ObjectState, Stop> {
-    let mut current = start;
+    named_id: &str,
+    named: SupersessionRow,
+) -> Result<(String, SupersessionRow), Stop> {
+    let mut current = (named_id.to_string(), named);
     let mut hops = 0;
-    loop {
-        let next = match direction {
-            Direction::Forward => current.object.superseded_by.clone(),
-            Direction::Backward => sole_predecessor(envelope, filter, bounds, &current)?,
-        };
-        let Some(next) = next else {
-            return Ok(current);
-        };
+    while let Some(next) = current.1.superseded_by.take() {
         if hops == bounds.max_hops {
             return Err(Stop::HopBound);
         }
         hops += 1;
-        current = member(envelope, filter, bounds, &next)?;
+        bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::Spent)?;
+        let row = in_project(envelope, filter, &next)?.ok_or(Stop::Outside)?;
+        current = (next, row);
     }
+    Ok(current)
 }
 
-/// The one object superseded into `current` by the commit that created it,
-/// or `None` where that commit superseded none or several. The predecessors
-/// of a merge end the walk, and each is loaded, counted and scope-tested
-/// first, since the first id rests on each of them.
-fn sole_predecessor(
-    envelope: &Envelope<'_>,
-    filter: &mut ScopeFilter,
-    bounds: &mut Bounds,
-    current: &ObjectState,
-) -> Result<Option<String>, Stop> {
-    let SupersessionPredecessors::Read(mut predecessors) = envelope.supersession_predecessors(
-        &current.object.object_id,
-        current.object.created_commit_seq,
-        &mut bounds.rows,
-    )?
-    else {
-        return Err(Stop::Spent);
-    };
-    if predecessors.len() == 1 {
-        return Ok(predecessors.pop());
-    }
-    for object_id in &predecessors {
-        member(envelope, filter, bounds, object_id)?;
-    }
-    Ok(None)
-}
-
-/// Loads `object_id` for one row of the total and scope-tests it.
-fn member(
+/// Walks back from `object_id`, created at `created_commit_seq`, while exactly
+/// one object was superseded into the current one by the commit that created
+/// it, and returns the id the walk ends at, the first id. That count is fixed
+/// once the creating commit closes, so a first id never changes. Each step
+/// examines, and the row total counts, each row whose link names the current
+/// object, whatever its scope, until the total runs out: on a store the daemon
+/// wrote these are the bound project's rows, because the commit route admits a
+/// supersession only between objects that pass the same project's scope test.
+/// A writer that links objects of two projects would let another project's
+/// rows spend this total. The object the walk steps onto, and each
+/// predecessor of a merge, which ends the walk, is one more row of the total
+/// and is scope-tested, since the first id rests on each of them; the kernel's
+/// read of the linked rows returns their scopes, so the walk loads none of
+/// them again.
+fn walk_to_first_id(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
     object_id: &str,
-) -> Result<ObjectState, Stop> {
-    bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::Spent)?;
-    in_project(envelope, filter, object_id)?.ok_or(Stop::Outside)
+    created_commit_seq: i64,
+) -> Result<String, Stop> {
+    let mut current = (object_id.to_string(), created_commit_seq);
+    let mut hops = 0;
+    loop {
+        let SupersessionPredecessors::Read(mut predecessors) =
+            envelope.supersession_predecessors(&current.0, current.1, &mut bounds.rows)?
+        else {
+            return Err(Stop::Spent);
+        };
+        let sole = predecessors.len() == 1;
+        if sole && hops == bounds.max_hops {
+            return Err(Stop::HopBound);
+        }
+        for predecessor in &predecessors {
+            bounds.rows = bounds.rows.checked_sub(1).ok_or(Stop::Spent)?;
+            if !names_bound_project(envelope, filter, predecessor.scope_id.as_deref())? {
+                return Err(Stop::Outside);
+            }
+        }
+        let Some(predecessor) = predecessors.pop().filter(|_| sole) else {
+            return Ok(current.0);
+        };
+        hops += 1;
+        current = (predecessor.object_id, predecessor.created_commit_seq);
+    }
 }
 
-/// The resolved entry of `named`: its head, then its own first id, then the
-/// head's.
+/// The resolved entry of `named_id`: its head, then its own first id, then
+/// the head's.
 fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     bounds: &mut Bounds,
-    named: ObjectState,
+    named_id: &str,
+    named: SupersessionRow,
 ) -> Result<ChainEntry, Stop> {
-    let head = walk(envelope, filter, bounds, named.clone(), Direction::Forward)?;
-    let same = head.object.object_id == named.object.object_id;
-    let first_id = walk(envelope, filter, bounds, named, Direction::Backward)?
-        .object
-        .object_id;
-    let head_first_id = if same {
+    let created = named.created_commit_seq;
+    let (head_id, head) = walk_to_head(envelope, filter, bounds, named_id, named)?;
+    let first_id = walk_to_first_id(envelope, filter, bounds, named_id, created)?;
+    let head_first_id = if head_id == named_id {
         first_id.clone()
     } else {
-        walk(envelope, filter, bounds, head.clone(), Direction::Backward)?
-            .object
-            .object_id
+        walk_to_first_id(envelope, filter, bounds, &head_id, head.created_commit_seq)?
     };
     Ok(ChainEntry::Resolved {
         first_id,
-        head_id: head.object.object_id,
+        head_id,
         head_first_id,
-        head_revision: head.object.source_revision,
-        head_live: head.object.invalidated_commit_seq.is_none(),
+        head_revision: head.source_revision,
+        head_live: head.invalidated_commit_seq.is_none(),
     })
 }
 
@@ -311,11 +297,13 @@ pub(crate) fn chain_entries(
             if spent {
                 return Ok(ChainEntry::Unresolved);
             }
-            let entry = resolve(envelope, filter, &mut bounds, named).and_then(|entry| {
-                let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
-                bounds.reply_bytes = bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
-                Ok(entry)
-            });
+            let entry =
+                resolve(envelope, filter, &mut bounds, object_id, named).and_then(|entry| {
+                    let encoded = crate::dispatch::measure_serialize(&entry).unwrap_or(usize::MAX);
+                    bounds.reply_bytes =
+                        bounds.reply_bytes.checked_sub(encoded).ok_or(Stop::Spent)?;
+                    Ok(entry)
+                });
             match entry {
                 Ok(entry) => Ok(entry),
                 Err(Stop::Outside) => Ok(ChainEntry::Absent),

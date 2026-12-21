@@ -196,15 +196,36 @@ pub struct DependentObservationQuery<'a> {
     pub scope_id: Option<&'a str>,
 }
 
-/// The predecessor ids [`Envelope::supersession_predecessors`] returns for
-/// one invalidating commit when the row allowance covers every linked row, or
+/// The predecessors [`Envelope::supersession_predecessors`] returns for one
+/// invalidating commit when the row allowance covers every linked row, or
 /// `RowsSpent` when it does not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SupersessionPredecessors {
-    /// Every predecessor id that matches the invalidating commit.
-    Read(Vec<String>),
+    /// Every predecessor that matches the invalidating commit.
+    Read(Vec<SupersessionPredecessor>),
     /// The row allowance ran out before the read ended.
     RowsSpent,
+}
+
+/// One object superseded into another, as
+/// [`Envelope::supersession_predecessors`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupersessionPredecessor {
+    pub object_id: String,
+    pub created_commit_seq: i64,
+    /// The scope [`ObjectState::scope_id`] holds for the object.
+    pub scope_id: Option<String>,
+}
+
+/// The registry columns a walk of supersession links reads of one object, and
+/// the scope [`ObjectState::scope_id`] holds for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupersessionRow {
+    pub source_revision: i64,
+    pub created_commit_seq: i64,
+    pub invalidated_commit_seq: Option<i64>,
+    pub superseded_by: Option<String>,
+    pub scope_id: Option<String>,
 }
 
 /// Why a mutation token no longer names the object the caller read.
@@ -550,27 +571,63 @@ impl Envelope<'_> {
         load_object_state(self.tx, object_id)
     }
 
-    /// The ids of the objects whose supersession link names `object_id` and
-    /// whose invalidating commit is `invalidated_commit_seq`. The read spends
-    /// one unit of `rows` per linked row it examines for a commit match, rows
-    /// invalidated at another commit among them, and returns
-    /// [`SupersessionPredecessors::RowsSpent`] at the first linked row it
-    /// meets with `rows` at zero.
+    /// The supersession columns and the scope of `object_id`, as
+    /// [`Self::object_state`] reads them, without that read's evidence and
+    /// change-event lookups; `None` for an id the registry never held.
+    pub fn supersession_row(
+        &self,
+        object_id: &str,
+    ) -> Result<Option<SupersessionRow>, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,
+                        o.superseded_by,{OBJECT_SCOPE_SQL}
+                   FROM object_registry o WHERE o.object_id=?1"
+            )
+        });
+        self.tx
+            .prepare_cached(SQL.as_str())
+            .and_then(|mut statement| {
+                statement
+                    .query_row([object_id], |row| {
+                        Ok(SupersessionRow {
+                            source_revision: row.get(0)?,
+                            created_commit_seq: row.get(1)?,
+                            invalidated_commit_seq: row.get(2)?,
+                            superseded_by: row.get(3)?,
+                            scope_id: row.get(4)?,
+                        })
+                    })
+                    .optional()
+            })
+            .map_err(map_sqlite)
+    }
+
+    /// The objects whose supersession link names `object_id` and whose
+    /// invalidating commit is `invalidated_commit_seq`, each with its creating
+    /// commit and its scope. The read spends one unit of `rows` per linked row
+    /// it examines for a commit match, rows invalidated at another commit
+    /// among them, and returns [`SupersessionPredecessors::RowsSpent`] at the
+    /// first linked row it meets with `rows` at zero. It looks up the scope of
+    /// the matching rows alone.
     pub fn supersession_predecessors(
         &self,
         object_id: &str,
         invalidated_commit_seq: i64,
         rows: &mut usize,
     ) -> Result<SupersessionPredecessors, KernelError> {
-        let mut statement = self
-            .tx
-            .prepare_cached(
-                "SELECT object_id,invalidated_commit_seq
-                   FROM object_registry INDEXED BY idx_objects_superseded_fk
-                  WHERE superseded_by=?1",
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id,o.invalidated_commit_seq,o.created_commit_seq,
+                        CASE WHEN o.invalidated_commit_seq=?2 THEN {OBJECT_SCOPE_SQL} END
+                   FROM object_registry o INDEXED BY idx_objects_superseded_fk
+                  WHERE o.superseded_by=?1"
             )
+        });
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let mut linked = statement
+            .query(params![object_id, invalidated_commit_seq])
             .map_err(map_sqlite)?;
-        let mut linked = statement.query([object_id]).map_err(map_sqlite)?;
         let mut predecessors = Vec::new();
         while let Some(row) = linked.next().map_err(map_sqlite)? {
             let Some(left) = rows.checked_sub(1) else {
@@ -578,7 +635,11 @@ impl Envelope<'_> {
             };
             *rows = left;
             if row.get::<_, Option<i64>>(1).map_err(map_sqlite)? == Some(invalidated_commit_seq) {
-                predecessors.push(row.get::<_, String>(0).map_err(map_sqlite)?);
+                predecessors.push(SupersessionPredecessor {
+                    object_id: row.get(0).map_err(map_sqlite)?,
+                    created_commit_seq: row.get(2).map_err(map_sqlite)?,
+                    scope_id: row.get(3).map_err(map_sqlite)?,
+                });
             }
         }
         Ok(SupersessionPredecessors::Read(predecessors))
@@ -2106,6 +2167,13 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
     }
     TokenCheck::Unchanged
 }
+
+/// The scope of the typed row of registry row `o`, a decision's or else an
+/// observation's: the value [`object_state_sql`] selects as
+/// `COALESCE(dec.scope_id,obs.scope_id)` over its two joins, as subqueries a
+/// statement runs only where it reads the column.
+const OBJECT_SCOPE_SQL: &str = "COALESCE((SELECT scope_id FROM decisions WHERE object_id=o.object_id),\
+              (SELECT scope_id FROM observations WHERE object_id=o.object_id))";
 
 fn object_state_sql(where_clause: &str) -> String {
     format!(

@@ -836,12 +836,21 @@ pub(crate) fn scoped_object_state(
     let state = envelope
         .object_state(object_id)?
         .ok_or(KernelError::NotFound)?;
-    if !filter.matches(state.scope_id.as_deref(), &mut |scope_id| {
-        envelope.scope_terms(scope_id)
-    })? {
+    if !names_bound_project(envelope, filter, state.scope_id.as_deref())? {
         return Err(KernelError::NotFound);
     }
     Ok(state)
+}
+
+/// Whether a row's scope `scope_id` names the bound project: the scope test
+/// [`scoped_object_state`] applies to an object's state. A row with no scope
+/// does not.
+pub(crate) fn names_bound_project(
+    envelope: &Envelope<'_>,
+    filter: &mut ScopeFilter,
+    scope_id: Option<&str>,
+) -> Result<bool, KernelError> {
+    filter.matches(scope_id, &mut |scope_id| envelope.scope_terms(scope_id))
 }
 
 /// The admission request `event` makes against a live decision of the bound
