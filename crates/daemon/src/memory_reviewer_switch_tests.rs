@@ -1058,6 +1058,7 @@ fn opencode_user(session: &str, id: &str, at_ms: u64, text: &str, typed: Option<
 async fn a_commands_body_is_no_evidence_against_the_users_statement() {
     let rig = Rig::open(ReviewApply::Apply).await;
     rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
     rig.publish_window(
         SerializerProfile::OpencodeAiSdk,
         "s2",
@@ -1070,12 +1071,26 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
         )],
     )
     .await;
-    rig.settle_capture().await;
+    rig.candidate_row_arrives(before, "the command's body")
+        .await;
     assert_eq!(rig.drain().await, 0, "the body changes no user statement");
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
 
-    rig.user_says_later("later-1", 1_700_000_100_000, TUESDAY)
-        .await;
+    // The same words in a message with no record, in the same harness: the user typed them.
+    let before = rig.candidate_rows();
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "typed-1",
+            1_700_000_100_000,
+            TUESDAY,
+            None,
+        )],
+    )
+    .await;
+    rig.candidate_row_arrives(before, "the typed message").await;
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
     assert_eq!(rig.attempts().len(), 1);

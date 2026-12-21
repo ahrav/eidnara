@@ -32,7 +32,11 @@ import {
     type SpawnedOpencode,
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
-import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import {
+    buildDirectHostFixture,
+    HermeticHostStack,
+    type LiveSourceDescriptor,
+} from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const sources = detectHarnessRuntimeSources();
@@ -134,7 +138,11 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             startTimeoutMs: 180_000,
             harnessRuntime,
             credentialSource: AWS_ENV,
-            daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
+            daemonConfig: {
+                history_summarizer: { module_model: MODEL_REF },
+                // Source capture retains the command's stored body, so its admission can be read.
+                source_capture: { enabled: true },
+            },
         });
         opencode = await spawnOpencode({
             mockProviderURL: peers.sentinel.http1Url,
@@ -153,8 +161,6 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 history_summarizer: { model: MODEL_REF },
                 context_researcher: { model: MODEL_REF },
                 memory: { auto_capture: true },
-                // Source capture retains the command's stored body, so its admission can be read.
-                source_capture: { enabled: true },
             },
             extraEnv: AWS_ENV,
         });
@@ -244,33 +250,42 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
         ).toEqual([]);
         // The transform window handed the daemon the part's record too: source capture admits
-        // the command's stored body as text nobody vouches for, not as the user's.
+        // the command's stored body as text nobody vouches for, and the prompt the user typed in
+        // the first case as the user's.
+        const idOf = (sentence: string) =>
+            messages.find(
+                (message) =>
+                    message.info?.role === "user" &&
+                    (message.parts ?? []).some((part) => part.text?.includes(sentence)),
+            )?.info?.id;
         const commandId = expanded.info?.id;
-        const admitted = await waitFor(
+        const typedId = idOf(CAPTURED_FACT);
+        if (!commandId || !typedId) throw new Error(`a stored message has no id\n${diagnostics()}`);
+        const classesOf = (descriptors: LiveSourceDescriptor[], id: string) =>
+            descriptors
+                .filter(
+                    (descriptor) =>
+                        descriptor.class === "messages" && descriptor.identity.message_id === id,
+                )
+                .map((descriptor) => descriptor.sourceClass);
+        const descriptors = await waitFor(
             "the command's text units retained by source capture",
             async () => {
-                await host.settledSourceCapture();
-                const units = (await host.liveSourceDescriptors()).filter(
-                    (descriptor) =>
-                        descriptor.class === "messages" &&
-                        descriptor.identity.message_id === commandId,
+                const settled = await host.settledSourceCapture().then(
+                    () => true,
+                    () => false,
                 );
-                return units.length > 0 ? units : undefined;
+                if (!settled) return undefined;
+                const rows = await host.liveSourceDescriptors();
+                return classesOf(rows, commandId).length > 0 ? rows : undefined;
             },
             120_000,
             diagnostics,
         );
-        expect(admitted.map((descriptor) => descriptor.sourceClass)).toEqual(
-            admitted.map(() => "untrusted_repo_text"),
-        );
-        // The prompt the user typed earlier in the session stays the user's.
-        expect(
-            (await host.liveSourceDescriptors()).some(
-                (descriptor) =>
-                    descriptor.class === "messages" && descriptor.sourceClass === "explicit_user",
-            ),
-        ).toBe(true);
-    }, 180_000);
+        const body = classesOf(descriptors, commandId);
+        expect(body).toEqual(body.map(() => "untrusted_repo_text"));
+        expect(classesOf(descriptors, typedId)).toEqual(["explicit_user"]);
+    }, 300_000);
 
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");

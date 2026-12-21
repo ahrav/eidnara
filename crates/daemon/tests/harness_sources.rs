@@ -1786,7 +1786,10 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         // The shape is read by JavaScript's white space, the plugin's: U+0085 is none of it and U+FEFF is.
         (marked("msg_nel", 115, json!("/\u{85}release")), vec![UNTYPED]),
         (marked("msg_bom", 116, json!("/\u{FEFF}release")), vec![USER]),
-        // The record is read for the message: one marked part leaves none of its text the user's.
+        // A slash alone, or a slash and white space, is no command line.
+        (marked("msg_slash", 120, json!("/")), vec![USER]),
+        (marked("msg_space", 121, json!("/ release")), vec![USER]),
+        // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
         (
             opencode_units(
                 &opencode_session(),
@@ -1794,8 +1797,8 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
                     "msg_mixed",
                     117,
                     &[
-                        ("the command's body", Some(json!("/release v2"))),
                         ("a part with no record", None),
+                        ("the command's body", Some(json!("/release v2"))),
                     ],
                 ),
             )
@@ -1810,12 +1813,28 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
                     "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
                     "parts": [
                         { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
+                        { "type": "text", "text": "set aside", "ignored": "yes" },
                         { "type": "text", "text": "typed" },
                     ],
                 }),
             )
             .unwrap(),
             vec![USER],
+        ),
+        // A flag that is present and `false` leaves the part the message's own, and its record is read.
+        (
+            opencode_units(
+                &opencode_session(),
+                &json!({
+                    "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
+                    "parts": [
+                        { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
+                          "metadata": { "eidnara-typed": "/release v2" } },
+                    ],
+                }),
+            )
+            .unwrap(),
+            vec![UNTYPED],
         ),
         (
             opencode_units(&opencode_session(), &opencode_assistant("msg_a", 5000)).unwrap(),
@@ -1888,7 +1907,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (15, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (18, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1957,12 +1976,15 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_bom".to_string(), "0".to_string()),
             ("msg_cmd".to_string(), "0".to_string()),
             ("msg_false".to_string(), "0".to_string()),
-            ("msg_flagged".to_string(), "1".to_string()),
+            ("msg_flagged".to_string(), "2".to_string()),
             ("msg_mixed".to_string(), "0".to_string()),
             ("msg_mixed".to_string(), "1".to_string()),
             ("msg_nel".to_string(), "0".to_string()),
             ("msg_number".to_string(), "0".to_string()),
+            ("msg_own".to_string(), "0".to_string()),
             ("msg_sentence".to_string(), "0".to_string()),
+            ("msg_slash".to_string(), "0".to_string()),
+            ("msg_space".to_string(), "0".to_string()),
             ("msg_true".to_string(), "0".to_string()),
             ("msg_u".to_string(), "0".to_string()),
             ("pi-a1".to_string(), "1".to_string()),
@@ -1981,7 +2003,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         }
     }
 
-    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical.
+    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical. The pass takes every block of the table at once.
     let engine = TestEngine::new();
     let local_embeddings = component(&engine, LocalEmbeddingsLimits::default());
     let project = ProjectScope::new(PROJECT).unwrap();
@@ -1991,7 +2013,10 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         dispatcher
             .run_pass(
                 eligibility(&project),
-                &bounds(),
+                &DispatchBounds {
+                    max_jobs: NonZeroUsize::new(32).unwrap(),
+                    ..bounds()
+                },
                 &budget(Duration::from_secs(30)),
                 NOW,
                 &mut |event| events.push(event),
@@ -2143,6 +2168,14 @@ fn a_marked_unit_published_before_the_record_replays_with_its_class() {
     let tip = corpus.tip();
     let again = publisher.publish(&marked[0], NOW).unwrap();
     assert!(again.replayed, "the offer replays from the receipt");
+    // The answer names the class the rule gives the unit now; the Kernel's row, below, keeps the class it was recorded under.
+    assert_eq!(
+        again.admission,
+        (
+            SourceClass::UntrustedRepoText,
+            TaintClass::RepoUntrustedText
+        )
+    );
     assert_eq!(
         (again.object_id.as_str(), again.evidence_object_id.as_str()),
         (first.object_id.as_str(), first.evidence_object_id.as_str())

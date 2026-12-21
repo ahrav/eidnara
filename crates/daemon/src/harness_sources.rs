@@ -305,7 +305,7 @@ fn untyped_mark(part: &Value) -> bool {
             // JavaScript's `\s` is Unicode white space without U+0085, and with U+FEFF.
             chars.next() == Some('/')
                 && chars.next().is_some_and(|next| {
-                    next != '\u{FEFF}' && (next == '\u{85}' || !next.is_whitespace())
+                    !(next == '\u{FEFF}' || (next != '\u{85}' && next.is_whitespace()))
                 })
         }
         _ => false,
@@ -593,7 +593,7 @@ pub struct Published {
     pub replaced_object_id: Option<String>,
     /// The kernel answered from a stored receipt: the same unit was published before.
     pub replayed: bool,
-    /// The admission classes the commit recorded. A replay names the classes the unit's rule names now; the Kernel's admission row keeps the classes of the commit that first published the unit.
+    /// The classes this call's rule resolved: for a new publication, those its commit recorded; on a replay, those the rule names now, while the Kernel's admission row keeps the classes of the commit that first published the unit.
     pub admission: (SourceClass, TaintClass),
 }
 
