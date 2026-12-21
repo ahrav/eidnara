@@ -2064,6 +2064,40 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         r#", {"store": {"behind": {"source": "memory"}}}"#,
     );
     let copy = format!("{behind}{lag}");
+    const STALE: &str =
+        r#""sources": [{"source": "memory", "outcome": "complete", "freshness": "stale"}]"#;
+    // The steps `ahead`, a Find of two stated stale on `memory`, a correction of `kept` and a prefix of one. `longer`
+    // and `short` are the members that the two Finds expect beside those.
+    let stated = |ahead: &str, longer: &str, short: &str| {
+        let short = format!(r#"{{"prefix_of": "all"{short}}}"#);
+        let calls = format!(
+            "{ahead}{}{CORRECT}{}",
+            named("g", one, 2, "all", &format!("{{{longer}{STALE}}}")),
+            of("g", one, 1, &short)
+        );
+        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+    };
+    let (holds, alone) = (
+        r#", "includes": ["kept"]"#,
+        r#""count": 1, "includes": ["kept"], "#,
+    );
+    // A Find of three, a correction of `kept`, a prefix of two of that Find and a prefix of one of the prefix, which
+    // alone states `kept`.
+    let innermost = {
+        let calls = format!(
+            "{copy}{}{CORRECT}{}{}",
+            named("g", one, 3, "top", &format!("{{{STALE}}}")),
+            named("g", one, 2, "mid", r#"{"prefix_of": "top"}"#),
+            of("g", one, 1, &format!(r#"{{"prefix_of": "mid"{holds}}}"#))
+        );
+        base(r#"{"source": "memory", "operation": "find"}"#, &calls)
+    };
+    // The tail form and, behind its prefix, the steps `again` and a Find joined to neither Find that states `kept`.
+    let apart = |again: &str| {
+        let tail = copied(&copy, CORRECT, "stale", false);
+        let find = of("g", one, 5, r#"{"includes": ["kept"]}"#);
+        format!("{}{again}{find}]}}", tail.strip_suffix("]}").unwrap())
+    };
     let near = |text: String| text.replace(&on("k", "n"), &on("k", "a"));
     rows(&[
         (disjoint("d"), Some(NONE)),
@@ -2246,6 +2280,42 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             copied(&copy, &format!("{CORRECT}{behind}"), "stale", false),
             Some(CLASH),
         ),
+        // A Find behind a copy of `memory` states each memory at its latest revision, which the copy lacks where the
+        // memory was corrected or put behind it. `kept` stated behind its correction: by the prefix, with the longer
+        // Find stating it or not, and by the innermost of two prefix links.
+        (
+            stated(&copy, r#""includes": ["kept"], "#, holds),
+            Some("found its memory at another revision: the Finds at steps 5, 7"),
+        ),
+        (stated(&copy, "", holds), Some(REVISION)),
+        (innermost, Some(REVISION)),
+        // The prefix of the ranked form ranks `kept` behind its correction.
+        (
+            copied(&copy, CORRECT, "stale", true).replace(
+                r#""includes": ["other"]"#,
+                r#""before": [["kept", "other"]]"#,
+            ),
+            Some(REVISION),
+        ),
+        // The longer Find holds `kept` alone and states it: ahead of each correction, and behind one.
+        (stated(&copy, alone, ""), None),
+        (
+            stated(&format!("{behind}{CORRECT}"), alone, ""),
+            Some(REVISION),
+        ),
+        // The longer Find states `lag`, which was put behind the copy.
+        (
+            stated(
+                &copy,
+                r#""includes": ["kept", "lag"], "#,
+                r#", "excludes": ["lag"]"#,
+            ),
+            Some(CLASH),
+        ),
+        // A Find joined to neither Find states `kept` behind its correction: read from the copy that both Finds
+        // read, and from one taken behind the correction.
+        (apart(""), Some(CLASH)),
+        (apart(behind), None),
     ]);
 }
 

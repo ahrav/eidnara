@@ -782,6 +782,19 @@ impl Declared {
             };
             r.source == MEMORY_SOURCE && *freshness == portable_contract::Freshness::Current
         };
+        // The run holds each memory a Find states to its latest revision. A Find behind a copy of `memory` is answered
+        // from the copy, which lacks that revision of a memory put or corrected between the copy and the Find, so no
+        // provider that answers from a copy passes a case with such a Find.
+        let copy = |step: usize| self.behind.iter().filter(|&&at| at < step).max();
+        let moves = || {
+            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
+            puts.chain(self.writes.iter().map(|(at, memory, _)| (*at, memory)))
+        };
+        let unmet = finds.held.iter().flat_map(|class| &class.calls).any(|m| {
+            let (stated, taken) = (m.call.expect.found(), copy(m.step));
+            let since = |at| taken.is_some_and(|&taken| (taken..m.step).contains(&at));
+            moves().any(|(at, memory)| since(at) && stated.contains(memory))
+        });
         for &(prefix, of, limit) in &edges {
             let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
             let (first, last) = (
@@ -790,22 +803,22 @@ impl Declared {
             );
             let span = first.unwrap_or(0)..last.unwrap_or(0);
             // Both Finds read one copy of `memory` that predates each correction between them where no report is stated
-            // current and the copy was taken ahead of the span and is stale by a write that each call's binding
-            // reaches. A retirement hides its memory from the copy.
+            // current, the copy was taken ahead of the span and is stale by a write that each call's binding reaches,
+            // and each Find of the case states what its copy holds. A retirement hides its memory from the copy.
             let both = || {
                 [prefix, of]
                     .into_iter()
                     .flat_map(|class| finds.held[class].calls.iter())
             };
-            let taken = self.behind.iter().filter(|&&at| at < span.start).max();
+            let taken = copy(span.start);
             let lags = |(at, memory): (usize, &String)| {
                 taken.is_some_and(|&taken| (taken..span.start).contains(&at))
                     && both().all(|m| self.reaches(m.grant.as_ref(), memory).is_ok())
             };
-            let puts = self.puts.iter().map(|(memory, &at)| (at, memory));
-            let copied = !reports.iter().any(current)
+            let copied = !unmet
+                && !reports.iter().any(current)
                 && !self.behind.iter().any(|at| span.contains(at))
-                && (puts.chain(self.writes.iter().map(|(at, memory, _)| (*at, memory)))).any(lags);
+                && moves().any(lags);
             let written = |memory: &&String| {
                 (self.writes.iter()).any(|(at, w, retired)| {
                     w == *memory && span.contains(at) && (*retired || !copied)
