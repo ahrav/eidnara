@@ -53,8 +53,8 @@ one snapshot through `served_rows` (`:3589-3605`), which runs
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:479-610`: SQL
-prefilter with `project.scope_term()` (`:469`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:479-610`; a SQL
+prefilter with `project.scope_term()` (`:498`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
 `MAX_READ_ROWS = 8192` (`read.rs:27`, `:148-181`, `:480-488`), then payload
