@@ -1296,6 +1296,32 @@ async fn beside_a_still_client(status: bool) {
     host.shutdown_gracefully().await;
 }
 
+/// E2: a client that stands still with only its own answers waiting on the egress budget keeps
+/// its connection past the stall bound and then reads every answer. A host that recorded a
+/// handler's wait under another id than its writer's reads those waits as another connection's
+/// and closes the client here.
+#[tokio::test]
+async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
+    let bound = Duration::from_millis(300);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut still = host.client().await;
+    owe_answers_unread(&host, &mut still, "still").await;
+    tokio::time::sleep(bound * 4).await;
+    let mut answered = 0;
+    while answered < OWED_ANSWERS {
+        let frame = still
+            .frame_within(BUDGET)
+            .await
+            .expect("the still client keeps its connection and every answer");
+        answered += usize::from(frame.ty == TY_RESPONSE);
+    }
+    host.shutdown_gracefully().await;
+}
+
 /// E3: a client that stops reading for less than the stall bound, while another client's answer
 /// waits behind its own, keeps its connection and every call, and the other answer is served
 /// after them. A host that retired a reader at a pause shorter than the bound, or on a clock
