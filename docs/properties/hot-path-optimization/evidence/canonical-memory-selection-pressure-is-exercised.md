@@ -15,7 +15,7 @@ from a premature row limit. Row and byte pressure need separate witnesses.
 - [read.rs:164-170][heap] drops the serving-order-last retained row on overflow.
 - [read.rs:528-580][cutoff] filters before heap admission and then applies the
   cumulative payload cutoff to the retained newest-first rows.
-- [kernel_routes.rs:1958][row-test] and [2112][byte-test] contain generic cap
+- [kernel_routes.rs:1959][row-test] and [2112][byte-test] contain generic cap
   tests. Their existence is not this campaign's pressure evidence. Their
   over-cap and over-budget reads carry no `object_ids`, so `newest_page`
   serves them and neither puts pressure on the heap or the cutoff above.
@@ -60,6 +60,6 @@ This record remains unexercised and the existing checks are unaudited.
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L27-L31
 [heap]: ../../../../crates/daemon/src/kernel_routes/read.rs#L164-L170
 [cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L528-L580
-[row-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L1958
-[byte-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2112
+[row-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L1959
+[byte-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2113
 [byte-record]: ../catalog.md#canonical-memory-byte-pressure-is-exercised

@@ -76,7 +76,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | Applicability step | `crates/daemon/src/attestation_verifier/bounded_pass.rs:821-822` (`ProjectRun::applicability`), cycle commit at `:824-826`, page bound at `:828`, page transaction at `:834`, N bound at `:992`, cycle end at `:861`; `:972` (`read_page`); `:881` (`ProjectRun::applicable`), commit poll at `:895` | at most N `Active` attestations evaluated per project per pass from a process-local cursor that returns to the start on a page shorter than `PAGE_ROWS`, each cycle paging through the commit its first pass captured; at most N pages read per pass, each in one read transaction whose page statement stops at the first `Active` attestation past the N bound; the deadline is polled before each page and each commit | unaudited |
 | Source-kind decision page | `crates/kernel/src/slice/read.rs:732` (`SnapshotRead::scope_source_decisions_after`), page statement at `:810` | a scope's live decisions of one source kind after a registry `(source_id, object_id)` pair in that order, at most a row cap, read by seeking `idx_objects_source` at the pair's `source_id` and handed to the caller one row at a time | unaudited |
 | Lineage descriptor read | `crates/kernel/src/source_descriptor.rs:1252` (`SnapshotRead::live_source_descriptor_of_lineage`) through `Envelope::lineage_descriptor` (`:974`); `:1268` (`SnapshotRead::live_source_descriptor_digest_of_lineage`) | the one live descriptor of a class in a lineage at a sequence, with the page read's row checks; the digest read runs the checked read's statement over the same lineage range and liveness predicate and returns the live row's evidence digest | unaudited |
-| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2112` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
+| Verifier block sanitizer | `crates/host-runtime/src/control.rs:2117` (`VERIFIER_COUNTERS`) through `sanitize_counters` | `metrics.verifier` keeps each allowlisted unsigned integer no greater than 2^53, the three applicability counters included, and drops every other field | unaudited |
 
 ## Tests
 
@@ -100,10 +100,10 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `policy_revision_matches_policy_content` | `crates/kernel/src/admission.rs:6525` | policy digest | unaudited |
 | `the_served_fold_is_under_the_serving_digest` | `crates/kernel/src/admission.rs:6482` | policy digest | unaudited |
 | `observe_code` (fixture) | `crates/daemon/src/lib.rs:14420` | positive witness | unaudited |
-| `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1875` | positive witness; object-subject provenance | unaudited |
-| `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5120` | positive witness; object-subject provenance | unaudited |
-| `a_plugin_route_cannot_declare_a_class_above_the_derived_one` | `crates/daemon/tests/kernel_routes.rs:1145` | plugin table | unaudited |
-| `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition` | `crates/daemon/tests/kernel_routes.rs:4398` | mark stale | unaudited |
+| `reads_at_a_snapshot_return_what_was_visible_then` | `crates/daemon/tests/kernel_routes.rs:1876` | positive witness; object-subject provenance | unaudited |
+| `a_disposition_preview_reports_visibility_per_surface_and_writes_nothing` | `crates/daemon/tests/kernel_routes.rs:5121` | positive witness; object-subject provenance | unaudited |
+| `a_plugin_route_cannot_declare_a_class_above_the_derived_one` | `crates/daemon/tests/kernel_routes.rs:1146` | plugin table | unaudited |
+| `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition` | `crates/daemon/tests/kernel_routes.rs:4399` | mark stale | unaudited |
 | `a_plugin_write_is_capped_at_inference_classes` | `crates/daemon/src/kernel_routes/commit.rs:1249` | plugin table | unaudited |
 | `corrections_preserve_old_rows_and_reauthor_observation_dependencies` | `crates/kernel/tests/kernel_slice.rs:607` | successor identity | unaudited |
 | `corrections_reject_cross_domain_replacements` | `crates/kernel/tests/kernel_slice.rs:1003` | successor identity | unaudited |
@@ -183,8 +183,8 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_repository_binds_to_the_first_matching_root_in_bound_order` | `crates/daemon/tests/attestation_verifier_classify.rs:1080` | verifier input (binding) | unaudited |
 | `the_document_kind_path_rule_is_a_closed_table` | `crates/daemon/tests/attestation_verifier_classify.rs:1119` | document kind for #1172's classes (F15) | unaudited |
 | `the_evaluation_names_the_blob_the_path_resolved_to` | `crates/daemon/tests/attestation_verifier.rs:1418` | the blob id the write set records | unaudited |
-| `a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code` | `crates/daemon/tests/kernel_routes.rs:6778` | plugin table; party (AC14) | unaudited |
-| `a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes` | `crates/daemon/tests/kernel_routes.rs:6834` | party (AC14, the verifier's id prefixes) | unaudited |
+| `a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code` | `crates/daemon/tests/kernel_routes.rs:6779` | plugin table; party (AC14) | unaudited |
+| `a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes` | `crates/daemon/tests/kernel_routes.rs:6835` | party (AC14, the verifier's id prefixes) | unaudited |
 | `a_match_commits_the_attestation_with_every_companion_row` | `crates/daemon/tests/attestation_verifier_attest.rs:431` | classes and cited fields; sibling; verified via witness; degradation oracle; party (AC15); validated witness; derived reinjection (AC6, AC7, F14) | unaudited |
 | `the_attestation_serves_at_the_model_decisions_sensitivity` | `crates/daemon/tests/attestation_verifier_attest.rs:572` | classes and cited fields (F14); FK fold | unaudited |
 | `a_mismatch_marks_the_model_decision_stale_once` | `crates/daemon/tests/attestation_verifier_attest.rs:597` | stale path (AC8); mark stale | unaudited |
@@ -306,7 +306,7 @@ line 1393 (the row said 1262, inside the source-capture parity block).
 | `the_source_decision_page_seeks_the_registry_source_index` | `crates/kernel/src/slice/read.rs:938` | stale on byte change (page read plan) | unaudited |
 | `a_page_statement_with_its_bound_in_the_text_is_prepared_once` | `crates/kernel/src/slice/read.rs:911` | pass bounds (a page statement keeps its prepared plan across executions) | unaudited |
 | `a_row_bound_past_i64_max_reads_the_page` | `crates/kernel/tests/kernel_scope_decisions.rs:284` | pass bounds (a row bound above `i64::MAX` is clamped in the statement text, and both page reads return their rows) | unaudited |
-| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2179` | counters block on the wire | unaudited |
+| `the_verifier_block_is_sanitized_field_by_field_and_documented` | `crates/host-runtime/src/control.rs:2184` | counters block on the wire | unaudited |
 
 ## Categories with no check found
 

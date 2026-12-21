@@ -33,7 +33,7 @@ and what each failure answers.
   invalid/admission_policy` (`kernel_routes/state.rs:275-276`).
 - Both preview and commit call the same function (`commit.rs:796` in
   `record_disposition`, `:851` in `PreviewRun::disposition`), so a refusal is identical in both modes
-  (`kernel_routes.rs:5355`).
+  (`kernel_routes.rs:5356`).
 - Tests: retired subject and unadmitted subject (`kernel_routes.rs:4888-
   4941`); missing id (`:5078-5086`); foreign approval chains of three
   shapes (`:4568-4577`, `:4635`); chain depth (`:4579`).

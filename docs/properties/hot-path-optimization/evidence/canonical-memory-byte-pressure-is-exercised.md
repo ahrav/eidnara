@@ -18,7 +18,7 @@ mechanism to remain unchallenged. K4 requires byte pressure separately from K3.
   (`crates/daemon/src/canonical_memory.rs:426-430`).
 - [slice/read.rs:140-158][sizes] queries `length(decision_payload)` at the
   requested snapshot. This is BLOB byte length, not rendered summary length.
-- [kernel_routes.rs:2112-2152][test] asserts a nonempty truncated newest prefix;
+- [kernel_routes.rs:2113-2153][test] asserts a nonempty truncated newest prefix;
   it does not independently assert exact byte usage or maximal fitting count.
   It reads through `kernel.read` with no `object_ids`, which `newest_page`
   serves, so it does not run the cutoff above.
@@ -64,4 +64,4 @@ Existing checks remain unaudited; no pressure fixture or campaign runs here.
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L27-L31
 [cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L528-L580
 [sizes]: ../../../../crates/kernel/src/slice/read.rs#L140-L158
-[test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2112-L2152
+[test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2113-L2153

@@ -10,7 +10,7 @@ routed-versus-control asymmetry.
 ## Evidence trail
 
 **Path 1: semantic rejection.** `ControlAction::Reject` from `parse_control`
-reaches `connection.rs:638-655`:
+reaches `connection.rs:639-670`:
 
 ```
 ControlAction::Reject { code, message } => {
@@ -35,7 +35,7 @@ The bound is the pending permit acquired at `connection.rs:625`, drawn from
 **host-global** pool of 928 at defaults. No `written` hook.
 
 **Path 2: capacity rejection.** When the pending permit itself cannot be acquired,
-`connection.rs:625-635` calls `emit_rejection`, which draws on the
+`connection.rs:625-636` calls `emit_rejection`, which draws on the
 per-generation `busy_rejects` semaphore of 32 (`dispatch.rs:620`,
 `connection.rs:42`, `:244`). No `written` hook. Past the bound it cancels the
 generation and discards the writer queue (`dispatch.rs:637-638`).

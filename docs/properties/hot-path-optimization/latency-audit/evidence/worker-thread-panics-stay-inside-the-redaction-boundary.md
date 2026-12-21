@@ -62,7 +62,7 @@ widens to every pass.
   (`finish_upload`, which calls [`store.ingest_artifact`][route-ingest] with
   the upload payload at `:577`), [`read.rs:291`][blk-read-gate], and
   [`:311`][blk-read-rows].
-- Three direct `spawn_blocking` calls: [`health.rs:224`][spawn-health];
+- Three direct `spawn_blocking` calls: [`health.rs:227`][spawn-health];
   [`mod.rs:358`][spawn-kernel-open], where a `JoinError` is printed with
   `eprintln!` and mapped to `KernelError::Fault` (`:360-362`); and
   [`lib.rs:3808`][spawn-store-open], where a `JoinError` re-panics on the

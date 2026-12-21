@@ -55,7 +55,7 @@ extend. This property does not create a source ingestion or retention contract.
   and verifies SHA-256. Descriptor succession preserves the original evidence's
   eligibility for this read; missing/corrupt objects and retirement/purge can
   still make the read fail.
-- [Open, lines 283-287, 354-370](../../../../../crates/kernel/src/open.rs#L286)
+- [Open, lines 283-287, 354-370](../../../../../crates/kernel/src/open.rs#L289)
   acquires a new lease; [lease acquisition, lines 686-743](../../../../../crates/lease/src/lib.rs#L686)
   increments its persisted epoch. [Hold loading, lines 1045-1078](../../../../../crates/kernel/src/source_hold.rs#L1045)
   rejects the old epoch/binding. [Reconciliation, lines 997-1035](../../../../../crates/kernel/src/source_hold.rs#L997)

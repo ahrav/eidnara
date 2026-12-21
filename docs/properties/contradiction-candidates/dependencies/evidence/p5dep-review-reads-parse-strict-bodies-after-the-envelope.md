@@ -13,7 +13,7 @@ C13; D6.
 
 ## Evidence trail
 
-- `docs/host-wire-protocol.md:795` opens section 7.8; `:797`: the envelope
+- `docs/host-wire-protocol.md:805` opens section 7.8; `:807`: the envelope
   is `method`, `session_id`, `project_root`; twelve method literals (#1157
   added `review.use_outcome`, making four `review.*` methods); "a strict body
   that carries a field named `v` answers `invalid_params` as any unknown
@@ -50,7 +50,7 @@ C13; D6.
   `kernel.read` with `deny_unknown_fields`; `read.rs:1-4` header.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:15` (`disabled`
   without MODULE at `:25-34`; strict bodies at `:238-252`); `:409` (`v` field
-  on `review.accept` at `:643-649`); `crates/daemon/tests/kernel_routes.rs:1487`
+  on `review.accept` at `:643-649`); `crates/daemon/tests/kernel_routes.rs:1488`
   `a_request_naming_another_project_root_is_refused_before_any_work`.
 - `wire.rs:448-463+`: a test that parses the wire doc's `review.accept`
   paragraph and compares the documented terminal set to the produced set.
@@ -82,7 +82,7 @@ there is `store_unavailable`.
 
 ### Q: D6. Is `kind` an intended envelope key?
 
-- Sources examined: `crates/daemon/src/kernel_routes/mod.rs:487-500`, `host-wire-protocol.md:829`, `:861`.
+- Sources examined: `crates/daemon/src/kernel_routes/mod.rs:487-500`, `host-wire-protocol.md:839`, `:871`.
 - Findings: the code strips `kind` with the three documented keys; the doc
   does not name it. A body with a `kind` field is accepted silently.
 - Missing evidence: author intent; whether the transport ever adds `kind`.

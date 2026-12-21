@@ -121,7 +121,7 @@ prepared fields. Coverage is not balanced inside those surfaces.
    protects accounting, and E3 witnesses overlap. None states that work which
    observes cancellation before its commit point cannot later commit. The
    unconditional form "Cancel means no effect" is not the existing contract:
-   cancellation is best effort in `docs/host-wire-protocol.md:794-797`.
+   cancellation is best effort in `docs/host-wire-protocol.md:804-807`.
 3. **Durability, UNCERTAIN only at the optimization bridge.** The relationship
    map retains `protected-transactions-pin-fence-durability`
    (`catalog.md:456-461`). That canonical record requires WAL and
@@ -218,7 +218,7 @@ APIs.
   isolated stores and controlled lineage facts are feasible.
 - **K3, yes but expensive.** Existing tests seed more than 8192 rows and a
   payload over the byte budget at
-  `crates/daemon/tests/kernel_routes.rs:1958-2013,2112-2152`.
+  `crates/daemon/tests/kernel_routes.rs:1959-2014,2113-2153`.
 - **E1, no for the proposed worker.** The transform closure runs synchronously
   at `crates/daemon/src/lib.rs:8164-8229`. Host tracking covers the callback at
   `crates/host-runtime/src/dispatch.rs:873-934`, not a future detached worker.

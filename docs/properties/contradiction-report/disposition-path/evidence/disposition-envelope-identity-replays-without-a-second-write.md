@@ -39,7 +39,7 @@ per report.
 - Reissue: the client reissues a write once under the same identity after
   an ambiguous send (`client.ts:300-301`, `:462-468`), relying on this
   property.
-- Tests: `kernel_routes.rs:4982-5088` (replay equal `dispositions` and
+- Tests: `kernel_routes.rs:4983-5089` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the
   whole envelope), `:931`; TypeScript `:321`, `:332`.
 

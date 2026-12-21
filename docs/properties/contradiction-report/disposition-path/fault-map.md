@@ -11,8 +11,8 @@ constant.
 
 | Class | What it is | Available today | How |
 |---|---|---|---|
-| F1 subject class divergence | subject's prior classes differ from the caller's derived pair | yes, store API | `seed_approval` (`kernel_routes.rs:4362`) writes an `ExplicitUser`/`UserExplicit` `adr_accepted` decision; `store_decision` plus `record_admission` with any pair |
-| F2 elevated prior maturity | subject at `Verified`/`Approved`/`Enforced` effective maturity | yes, store API | `CodeObserved` trigger (`kernel_routes.rs:5134-5166`) or `Verify` with a valid approval (`:4747-4757`) |
+| F1 subject class divergence | subject's prior classes differ from the caller's derived pair | yes, store API | `seed_approval` (`kernel_routes.rs:4363`) writes an `ExplicitUser`/`UserExplicit` `adr_accepted` decision; `store_decision` plus `record_admission` with any pair |
+| F2 elevated prior maturity | subject at `Verified`/`Approved`/`Enforced` effective maturity | yes, store API | `CodeObserved` trigger (`kernel_routes.rs:5135-5167`) or `Verify` with a valid approval (`:4748-4758`) |
 | F3 non-Active prior disposition | subject already Stale, Disputed, Rejected, Contradicted, Quarantined, Superseded | yes, route | a prior disposition commit; Superseded via `supersede_decision` |
 | F4 approval validity | valid, revoked, out-of-scope, non-`adr_accepted`, chain over depth | yes, route and store API | `seed_approval` with `scope_id` None or another project; quarantine the approval; `approval_chain_reader_sees_envelope_writes_and_refuses_truncation` (`:4652`) builds depth |
 | F5 retired evidence | `evidence_meta` row with `invalidated_commit_seq` set | yes, store API or sweep | `ingest_evidence` (`kernel_admission.rs:92`) then retire; retention sweep for `harness_capture` |
@@ -21,11 +21,11 @@ constant.
 | F8 oversize reason | reason above 512 KiB | yes, store API only | `"a".repeat(MAX_REDACTABLE_BYTES + 1)` |
 | F9 unknown body key | extra key on the disposition operation | yes, route | raw JSON with a key outside the six fields; at the PR A tip `evidence_id` and `evidence_ref` are fields |
 | F10 identity replay | same `(producer, operation_key)` with equal digest | yes, route | repeat the request |
-| F11 identity reuse | same key, different digest | yes, route | `wire_intent("dispose", "other-bytes")` (`kernel_routes.rs:5032`) |
+| F11 identity reuse | same key, different digest | yes, route | `wire_intent("dispose", "other-bytes")` (`kernel_routes.rs:5033`) |
 | F12 lost response | transport drops the reply after the commit | partial | `FakeKernelTransport` can simulate `outcome_unknown`; no route-level harness drops a reply |
 | F13 interleaved commit | another commit moves the subject between preview and commit | yes, route | two sequential requests from two sessions |
 | F14 evidence object as target | an evidence `object_id` in a scoped position | yes, store API | ingest evidence, use its registry `object_id` |
-| F15 authority bearer subject | an `adr_accepted` decision with at least one dependent citing it | yes, store API | `seed_approval` then promote a dependent citing it (`kernel_routes.rs:4747-4757`) |
+| F15 authority bearer subject | an `adr_accepted` decision with at least one dependent citing it | yes, store API | `seed_approval` then promote a dependent citing it (`kernel_routes.rs:4748-4758`) |
 | F16 version skew | new-shape client against HEAD daemon | yes, raw JSON | same as F9 |
 | F17 writer contention | `deadline_ms` exceeded waiting for the writer | yes, hard to time | hold the writer in another transaction; answers `unavailable/store_busy` |
 | F18 caller-asserted identity | `actor`, `cause`, `producer`, or `source_kind` claiming another surface | yes, route | raw body; the test daemon binds harness `test` (`crates/daemon/tests/kernel_routes.rs:70`) |
@@ -97,19 +97,19 @@ constructs the state a marker would observe, verified by reading the test.
 
 | Marker | Constructing test | What it constructs |
 |---|---|---|
-| `disposition_subject_above_candidate` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` (`crates/kernel/src/admission.rs:5214`); `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (`crates/daemon/tests/kernel_routes.rs:6219`) | the grid judges disputes against every effective maturity, including above Candidate; the route test disputes an `AcceptedAdr` approval whose historical maturity it asserts is not `candidate` (the prior's effective maturity is not asserted) |
-| `disposition_lateral_move_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6146`) | `mark_disputed` against a `stale` prior, an equal-rank move that lands `disputed` with `denied: false`; the other equal-rank pairs are not constructed |
-| `disposition_relaxation_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6166`); the grid (`admission.rs:5214`) | `mark_disputed` against `rejected`, `contradicted`, and `quarantined` priors, recorded `denied: true` |
-| `admission_write_with_evidence_id` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (`kernel_routes.rs:5723`); `kernel_routes.rs:6146`, `:6199` | route disputes whose admission row carries the cited `evidence_id` |
-| `disposition_identity_replayed` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` (`kernel_routes.rs:6080`); `memory-mark-command.test.ts:212` | a byte-identical repeat returns `replayed: true` with no new row |
-| `disposition_identity_reused` | `kernel_routes.rs:6080` | the same key with another `request_digest` answers `operation_key_reused` |
-| `preview_then_commit_same_tip` | `a_dispute_citing_a_repository_file_records_it_in_the_reason` (`kernel_routes.rs:5880`); `assert_refused_without_writing` (`kernel_routes.rs:5703`) used by `:5801`, `:5880`, `:5971` | a preview and a commit of the same operations with no intervening commit |
-| `disposition_on_authority_bearer` | `kernel_routes.rs:6199` | a route dispute on an approval that a verified dependent cites |
-| `disposition_cascade_demoted_dependents` | `kernel_routes.rs:6199` | the dependent's `approval_revoked` row at the dispute's `commit_seq`, in the same commit as the bearer's row |
+| `disposition_subject_above_candidate` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` (`crates/kernel/src/admission.rs:5214`); `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` (`crates/daemon/tests/kernel_routes.rs:6220`) | the grid judges disputes against every effective maturity, including above Candidate; the route test disputes an `AcceptedAdr` approval whose historical maturity it asserts is not `candidate` (the prior's effective maturity is not asserted) |
+| `disposition_lateral_move_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6147`) | `mark_disputed` against a `stale` prior, an equal-rank move that lands `disputed` with `denied: false`; the other equal-rank pairs are not constructed |
+| `disposition_relaxation_attempted` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` (`kernel_routes.rs:6167`); the grid (`admission.rs:5214`) | `mark_disputed` against `rejected`, `contradicted`, and `quarantined` priors, recorded `denied: true` |
+| `admission_write_with_evidence_id` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (`kernel_routes.rs:5724`); `kernel_routes.rs:6147`, `:6200` | route disputes whose admission row carries the cited `evidence_id` |
+| `disposition_identity_replayed` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` (`kernel_routes.rs:6081`); `memory-mark-command.test.ts:212` | a byte-identical repeat returns `replayed: true` with no new row |
+| `disposition_identity_reused` | `kernel_routes.rs:6081` | the same key with another `request_digest` answers `operation_key_reused` |
+| `preview_then_commit_same_tip` | `a_dispute_citing_a_repository_file_records_it_in_the_reason` (`kernel_routes.rs:5881`); `assert_refused_without_writing` (`kernel_routes.rs:5704`) used by `:5802`, `:5881`, `:5972` | a preview and a commit of the same operations with no intervening commit |
+| `disposition_on_authority_bearer` | `kernel_routes.rs:6200` | a route dispute on an approval that a verified dependent cites |
+| `disposition_cascade_demoted_dependents` | `kernel_routes.rs:6200` | the dependent's `approval_revoked` row at the dispute's `commit_seq`, in the same commit as the bearer's row |
 
 The same tests also construct `disposition_subject_classes_differ_from_caller`
-(`kernel_routes.rs:5723` disputes route-written subjects under
-`source_kind: "user"`; `:6199` disputes an `ExplicitUser` approval under
+(`kernel_routes.rs:5724` disputes route-written subjects under
+`source_kind: "user"`; `:6200` disputes an `ExplicitUser` approval under
 `assistant`).
 
 Every other marker in the table above stays a queued coverage check with

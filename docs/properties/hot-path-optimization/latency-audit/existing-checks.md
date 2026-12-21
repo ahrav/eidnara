@@ -635,7 +635,7 @@ not a claim that no related check exists anywhere in the repository.
 [t-prep]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/tests/prepared_output.rs#L104
 [t-budget]: ../../../../crates/host-runtime/src/wire.rs#L839
 [t-budget-charge]: ../../../../crates/host-runtime/src/wire.rs#L863
-[t-pools]: ../../../../crates/host-runtime/src/config.rs#L481
+[t-pools]: ../../../../crates/host-runtime/src/config.rs#L484
 
 [gate-prefix]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/transform.rs#L2250
 [assert-prefix]: https://github.com/ahrav/eidnara/blob/704568ec/crates/daemon/src/transform.rs#L2265
@@ -796,7 +796,7 @@ not a claim that no related check exists anywhere in the repository.
 [t-retained]: ../../../../crates/kernel/tests/kernel_cas.rs#L355
 [t-reclaim]: ../../../../crates/kernel/tests/kernel_gc.rs#L536
 [t-payload]: ../../../../crates/kernel/tests/kernel_cas.rs#L214
-[t-route-cap]: ../../../../crates/daemon/tests/kernel_routes.rs#L3601
+[t-route-cap]: ../../../../crates/daemon/tests/kernel_routes.rs#L3602
 [t-orphan]: ../../../../crates/kernel/tests/kernel_gc.rs#L634
 [t-cancel]: ../../../../crates/kernel/tests/kernel_gc.rs#L584
 [t-no-walk]: ../../../../crates/kernel/tests/kernel_gc.rs#L557

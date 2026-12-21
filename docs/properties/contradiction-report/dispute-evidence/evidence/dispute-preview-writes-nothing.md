@@ -42,7 +42,7 @@ preview and a commit at the same tip.
 All constructed:
 
 - `assert_refused_without_writing`
-  (`crates/daemon/tests/kernel_routes.rs:5703-5715`) previews then commits
+  (`crates/daemon/tests/kernel_routes.rs:5704-5716`) previews then commits
   one body under one key, asserts the same refusal name from both, and
   compares `commit_log`, `admission_decisions`, `operation_receipts`, and
   `durable_text_redactions` counts before and after (`write_counts`,
@@ -50,14 +50,14 @@ All constructed:
   foreign ids (`:5801`), every malformed reference (`:5880`), and missing,
   empty, and misplaced fields (`:5971`).
 - A valid reference previews with counts unchanged, then commits
-  (`kernel_routes.rs:5880`).
+  (`kernel_routes.rs:5881`).
 - The command reports `refused` at the preview step, writes no receipt,
   and makes one call (`memory-mark-command.test.ts:325`).
 - A tip that moves between preview and commit: the preview answers
   `available`, the evidence's only project citer retires, and the commit
   answers `not_found` with nothing written
   (`a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`,
-  `kernel_routes.rs:6422`). The commit's verdict is the one recorded.
+  `kernel_routes.rs:6423`). The commit's verdict is the one recorded.
 
 ## Investigation log
 

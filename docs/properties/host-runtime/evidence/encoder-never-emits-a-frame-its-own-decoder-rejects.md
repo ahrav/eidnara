@@ -135,7 +135,7 @@ storage." That sentence names three of this record's four holes explicitly.
 
 **Reachability.** The two production encoders are called from
 `dispatch.rs:292`, `:329` (`encode_split_frame`), `dispatch.rs:723`, `:802`,
-`:1458`, `connection.rs:779`, `:866`, `client.rs:1329`, `:2092`
+`:1458`, `connection.rs:806`, `:893`, `client.rs:1329`, `:2092`
 (`encode_owned_frame`). None is `cfg`-gated. `wire.rs`'s only `#[cfg]`
 attributes are `:541` and `:646`.
 

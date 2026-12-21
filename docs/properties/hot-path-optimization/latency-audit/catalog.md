@@ -3121,7 +3121,7 @@ evaluation of this area and its disposition are recorded in
 
 [wire63]: ../../../host-wire-protocol.md#L308
 [wire751]: ../../../host-wire-protocol.md#L440
-[wire77]: ../../../host-wire-protocol.md#L666
+[wire77]: ../../../host-wire-protocol.md#L676
 
 [handle]: ../../../../crates/daemon/src/lib.rs#L12604
 [bytecap]: ../../../../crates/daemon/src/lib.rs#L16617-L16635
@@ -3149,7 +3149,7 @@ evaluation of this area and its disposition are recorded in
 [capacity]: ../../../../crates/host-runtime/src/handler.rs#L577
 [outcome]: ../../../../crates/host-runtime/src/handler.rs#L231
 [pools]: ../../../../crates/host-runtime/src/runtime.rs#L817-L825
-[scratchconst]: ../../../../crates/host-runtime/src/config.rs#L21-L31
+[scratchconst]: ../../../../crates/host-runtime/src/config.rs#L21-L33
 [paging]: ../../../../packages/opencode-plugin/src/hooks/context/module-wire.ts#L666-L676
 [fixture]: ../../../../crates/daemon/tests/direct_host.rs#L285-L290
 
@@ -3332,7 +3332,7 @@ evaluation of this area and its disposition are recorded in
 [publish-direct]: ../../../../crates/host-runtime/src/ring_transport.rs#L1452
 [commit-before]: ../../../../crates/host-runtime/src/ring_transport.rs#L1485
 [res-writer]: ../../../../crates/host-runtime/src/ring_transport.rs#L1497
-[config-validate]: ../../../../crates/host-runtime/src/config.rs#L127-L131
+[config-validate]: ../../../../crates/host-runtime/src/config.rs#L130-L134
 [outbuf]: ../../../../crates/host-runtime/src/handler.rs#L327-L332
 [into-parts]: ../../../../crates/host-runtime/src/handler.rs#L394
 [from-writer]: ../../../../crates/host-runtime/src/handler.rs#L554
@@ -3363,12 +3363,12 @@ evaluation of this area and its disposition are recorded in
 [scan-objects]: ../../../../crates/kernel/src/cas/gc.rs#L663
 [purge-unlink]: ../../../../crates/kernel/src/cas/deletion.rs#L535
 [delete]: ../../../../crates/kernel/src/cas/deletion.rs#L239
-[cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L24
-[cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L318-L325
-[latch]: ../../../../crates/kernel/src/cas/mod.rs#L631
-[recover]: ../../../../crates/kernel/src/open.rs#L467-L472
-[lock-writer]: ../../../../crates/kernel/src/open.rs#L484-L493
-[facts]: ../../../../crates/kernel/src/facts.rs#L145
+[cap-default]: ../../../../crates/kernel/src/cas/mod.rs#L23
+[cap-error]: ../../../../crates/kernel/src/cas/mod.rs#L317-L324
+[latch]: ../../../../crates/kernel/src/cas/mod.rs#L630
+[recover]: ../../../../crates/kernel/src/open.rs#L470-L475
+[lock-writer]: ../../../../crates/kernel/src/open.rs#L487-L496
+[facts]: ../../../../crates/kernel/src/facts.rs#L148
 [maintenance]: ../../../../crates/kernel/src/retention.rs#L197
 [restore]: ../../../../crates/kernel/src/backup.rs#L422-L424
 [busy]: ../../../../crates/daemon/src/kernel_routes/state.rs#L290-L295
@@ -3382,8 +3382,8 @@ evaluation of this area and its disposition are recorded in
 [usage-unlink]: ../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../crates/kernel/src/open.rs#L440
-[open-census]: ../../../../crates/kernel/src/open.rs#L323
+[open-seed]: ../../../../crates/kernel/src/open.rs#L443
+[open-census]: ../../../../crates/kernel/src/open.rs#L326
 [usage-seed]: ../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [walk-concurrent]: ../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608

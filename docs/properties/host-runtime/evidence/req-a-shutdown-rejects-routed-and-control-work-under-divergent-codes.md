@@ -99,7 +99,7 @@ valid routed `Request`", not to `route.open`.
    retry with a new correlation inside its 30-second route deadline.
 5. Each retry costs the draining host: a pending permit
    (`connection.rs:625`, class-selected), a `spawn_lifecycle` task
-   (`connection.rs:721`), and a trip through `open_route` to the same rejection.
+   (`connection.rs:748`), and a trip through `open_route` to the same rejection.
 
 So the host sheds the traffic it can afford to shed and invites un-backed-off
 retries of the traffic that costs it more, from exactly the clients it is trying

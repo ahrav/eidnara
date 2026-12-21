@@ -61,7 +61,7 @@ runs before body parsing for every `kernel.*` route.
 ## What a test must construct
 
 - An `actor` naming a harness other than the binding's, stored as sent.
-  Constructed: `kernel_routes.rs:5723` sends `user:opencode` and
+  Constructed: `kernel_routes.rs:5724` sends `user:opencode` and
   `agent:opencode` on a `test` binding (`route_identity(&project, "test",
   "session-a")`, `crates/daemon/tests/kernel_routes.rs:70`) and reads them
   back from `commit_log`.

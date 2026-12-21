@@ -14,7 +14,7 @@ lifecycle transitions; data integrity; C12; L1.
 
 ## Evidence trail
 
-- `crates/kernel/src/cas/mod.rs:155` `HARNESS_CAPTURE_RETENTION_CLASS =
+- `crates/kernel/src/cas/mod.rs:154` `HARNESS_CAPTURE_RETENTION_CLASS =
   "harness_capture"`.
 - `crates/daemon/src/harness_sources.rs:637-639`
   `HARNESS_CAPTURE_RETENTION_MS = CAPTURE_REPLAY_RETENTION_MS` (30 days,

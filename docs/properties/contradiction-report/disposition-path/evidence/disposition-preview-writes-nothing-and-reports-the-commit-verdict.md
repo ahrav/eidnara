@@ -39,8 +39,8 @@ contracts and idempotency.
 - `refuse_changed_authority` makes the preview refuse what the commit
   would judge differently after a cascade (`admission.rs:1948-1961`,
   mapped at `commit.rs:1208-1214`).
-- Tests: `kernel_routes.rs:5120` (counts unchanged, surfaces), `:5277`
-  (in-request prior), `:5355` (denials and refusals match), `:5493`
+- Tests: `kernel_routes.rs:5121` (counts unchanged, surfaces), `:5278`
+  (in-request prior), `:5356` (denials and refusals match), `:5494`
   (changed authority).
 
 ## Failure scenario

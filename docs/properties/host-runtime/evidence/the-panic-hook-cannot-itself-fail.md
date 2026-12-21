@@ -56,7 +56,7 @@ std::panic::set_hook(Box::new(move |info| {
 `MustAbort::PanicInHook` is exactly this case, and `:813` is `process::abort()` - not an unwind, not a
 `HostError`, no destructors.
 
-**The daemon's stderr is a log file.** `crates/daemon/src/bin/eidnara-host.rs:424-428` resolves
+**The daemon's stderr is a log file.** `crates/daemon/src/bin/eidnara-host.rs:430-434` resolves
 `daemon_log_path()` to `coordination_dir_path(None)?.join("daemon.log")`, and
 `crates/daemon/src/bin/eidnara_host/spawn.rs` opens it (`:40-53`) and redirects both standard
 streams into it in the child:
@@ -159,7 +159,7 @@ No test covers either case. There is no test in the tree that makes a write to f
 
 ### Q: Where does the daemon's stderr actually go - is the disk-full trigger real or assumed?
 
-- Sources examined: `crates/daemon/src/bin/eidnara-host.rs:424-428`, `:733-737`;
+- Sources examined: `crates/daemon/src/bin/eidnara-host.rs:430-434`, `:740-744`;
   `crates/daemon/src/bin/eidnara_host/spawn.rs:37-53`, `:136-151`, `:249-250`.
 - Findings: real. `daemon_log_path()` returns `<coordination dir>/daemon.log` (`:428`), `open_log`
   opens it with owner-only permissions and symlink refusal (`:40-53`), and the child `dup2`s that

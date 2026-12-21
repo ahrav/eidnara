@@ -19,8 +19,8 @@ reports equals the disk.
   otherwise [`regular_file_bytes`][walk]; [`check_budget`][check-budget] reads
   the same count under the writer lock. Only one usage source exists.
 - `KernelStore::open` runs [`recover_interrupted_work`][recover] at
-  [open.rs:445][open-recover], which calls [`run_artifact_recovery`][recovery].
-- Publish: the reservation row commits at [`:430`][ingest-reservation],
+  [open.rs:448][open-recover], which calls [`run_artifact_recovery`][recovery].
+- Publish: the reservation row commits at [`:433`][ingest-reservation],
   the rename lands at [`:479`][ingest-publish], and the reference commits
   at [`:583`][ingest-commit]. Between the rename and the reference commit
   the bytes are on disk with a `Live` row and no reference.
@@ -344,12 +344,12 @@ sources because only one exists.
 [scan-objects]: ../../../../../crates/kernel/src/cas/gc.rs#L663
 [object-usage]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
 [purge-unlink]: ../../../../../crates/kernel/src/cas/deletion.rs#L535-L558
-[latch]: ../../../../../crates/kernel/src/cas/mod.rs#L631
-[open-recover]: ../../../../../crates/kernel/src/open.rs#L445
-[recover]: ../../../../../crates/kernel/src/open.rs#L463-L473
-[facts]: ../../../../../crates/kernel/src/facts.rs#L144
+[latch]: ../../../../../crates/kernel/src/cas/mod.rs#L630
+[open-recover]: ../../../../../crates/kernel/src/open.rs#L448
+[recover]: ../../../../../crates/kernel/src/open.rs#L466-L476
+[facts]: ../../../../../crates/kernel/src/facts.rs#L147
 [restore]: ../../../../../crates/kernel/src/backup.rs#L424
-[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L226
+[sampler-facts]: ../../../../../crates/daemon/src/kernel_routes/health.rs#L229
 [t-oracle]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L350-L382
 [t-recover-twice]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L384-L389
 [t-faults]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L426-L494
@@ -361,13 +361,13 @@ sources because only one exists.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L440
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L467-L472
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L443
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L470-L475
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L222-L223
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [walk-head]: ../../../../../crates/kernel/src/cas/ingest.rs#L1517-L1701
 [walk-concurrent]: ../../../../../crates/kernel/src/cas/ingest.rs#L1539-L1608
-[open-census]: ../../../../../crates/kernel/src/open.rs#L323
+[open-census]: ../../../../../crates/kernel/src/open.rs#L326
 [usage-seed]: ../../../../../crates/kernel/src/cas/usage.rs#L170-L190
 [usage-census]: ../../../../../crates/kernel/src/cas/usage.rs#L278-L299
 [t-oracle-head]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L350-L382

@@ -190,23 +190,23 @@ read at `crates/daemon/src/canonical_memory.rs:61-134`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:2155`);
+(`crates/daemon/src/canonical_memory.rs:2156`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2480`);
+(`crates/daemon/src/canonical_memory.rs:2481`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2497`);
+(`crates/daemon/src/canonical_memory.rs:2498`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs:2519-2520`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2446`);
+(`crates/daemon/src/canonical_memory.rs:2447`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2385`);
+(`crates/daemon/src/canonical_memory.rs:2386`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2600`);
+(`crates/daemon/src/canonical_memory.rs:2601`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2647`);
+(`crates/daemon/src/canonical_memory.rs:2648`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2981`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -609,7 +609,7 @@ Confidence: high -
 Existing check: `route_teardown_keeps_an_admitted_checkpoint_alive`
 (`crates/daemon/src/lib.rs:26856`);
 `route_teardown_releases_the_staged_upload_while_the_session_stays_bound`
-(`crates/daemon/tests/kernel_routes.rs:3862`);
+(`crates/daemon/tests/kernel_routes.rs:3863`);
 `a_route_torn_down_after_a_hard_fold_leaves_its_records_live`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:215`). Status: unaudited.
 Impact: A teardown that wrote `deleted_at` would mark a live session deleted
@@ -661,8 +661,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:804`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:860`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:807`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:863`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`
@@ -722,13 +722,13 @@ out-of-vocabulary egress string by SQL.
 Confidence: high -
 [evidence](evidence/uo-sensitive-class-denies-remote-and-unknown-egress-is-local-only.md).
 `denies_destination` (`crates/kernel/src/envelope.rs:71`);
-`crates/kernel/src/cas/mod.rs:109`.
+`crates/kernel/src/cas/mod.rs:108`.
 Existing check: `eligibility_matrix_includes_secret_unknown_and_tombstone`
 (`crates/kernel/tests/kernel_cas.rs:452`);
 `egress_facts_carry_the_eligibility_verdict_and_the_stored_class`
 (`crates/kernel/tests/kernel_cas.rs:545`);
 `unrecognized_stored_classes_read_back_restrictive`
-(`crates/kernel/src/cas/mod.rs:797`);
+(`crates/kernel/src/cas/mod.rs:814`);
 `a_serve_creates_no_registry_or_evidence_row_and_its_class_denies_remote`
 (`crates/kernel/tests/kernel_use_outcome.rs:382`). Status: unaudited.
 Impact: A use-outcome row presented to egress would leave the host.
@@ -1142,11 +1142,11 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:2117`);
+(`crates/daemon/src/canonical_memory.rs:2118`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs:2519-2520`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`);
+(`crates/daemon/src/canonical_memory.rs:2981`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs:1246`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`

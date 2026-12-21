@@ -25,7 +25,7 @@ all 14 `always` checks hold over per-request state.
 
 | Record | Route | Why |
 |---|---|---|
-| classes | route-level daemon test | reads the written row; store helpers exist (`kernel_routes.rs:4340`) |
+| classes | route-level daemon test | reads the written row; store helpers exist (`kernel_routes.rs:4341`) |
 | maturity | kernel unit (evaluator) plus one route row read | `evaluate_admission` is pure (`admission.rs:280-367`) |
 | restrictiveness | kernel unit (7x5 grid) plus route cases for lateral moves | table at `admission.rs:4324-4331` |
 | no-evidence | route-level, raw JSON body | parse refusal at `mod.rs:470-478` |
@@ -36,7 +36,7 @@ all 14 `always` checks hold over per-request state.
 | preview | route-level grid test | re-route from stateful-workload-design (R10) |
 | replay | route-level for replay and reuse; TypeScript unit for the reissue | `client.ts:462-466` owns the reissue |
 | command | TypeScript unit test | `FakeKernel` exists |
-| cascade | route-level, store-API seeding | `seed_approval` (`kernel_routes.rs:4362`) |
+| cascade | route-level, store-API seeding | `seed_approval` (`kernel_routes.rs:4363`) |
 | commit-log | route-level daemon test | reads the `commit_log` row |
 | reason | kernel unit (store API) | route reason is constant (`commit.rs:100`) |
 
