@@ -98,6 +98,9 @@ describe("the gateway's root vectors", () => {
                 expect(vector.crate).toBeUndefined();
                 expect(got).toBe(vector.root as string | null);
             } else {
+                // The case compares the plugin's answer alone, so a missing `crate` would pass here: both members
+                // must stand.
+                expect("plugin" in vector && "crate" in vector).toBe(true);
                 expect(typeof vector.why).toBe("string");
                 expect(vector.plugin).not.toBe(vector.crate);
                 expect(got).toBe(vector.plugin as string | null);
