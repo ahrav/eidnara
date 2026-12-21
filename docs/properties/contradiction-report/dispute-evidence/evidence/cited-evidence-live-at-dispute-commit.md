@@ -55,7 +55,7 @@ read inside the transaction, the dispute either sees the retirement
   project citer retires in a separate commit, and the commit answers
   `not_found` with nothing written
   (`a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`,
-  `crates/daemon/tests/kernel_routes.rs:6422`). The evidence row stays
+  `crates/daemon/tests/kernel_routes.rs:6424`). The evidence row stays
   live; the refusal comes from the citer walk that shares the read, so
   the test shows the read runs again inside the commit transaction.
 - A later retirement is permitted: the check is stated as of the row's
@@ -66,12 +66,12 @@ read inside the transaction, the dispute either sees the retirement
 - A retired evidence row cited by a dispute: `not_found` from preview and
   commit, counts unchanged. Constructed by
   `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
-  (`crates/daemon/tests/kernel_routes.rs:5801`), which retires through
+  (`crates/daemon/tests/kernel_routes.rs:5803`), which retires through
   `retire_evidence`.
 - A never-ingested id: same answer. Constructed by the same test.
 - A live, cited id that lands with the id on the row. Constructed by
   `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`
-  (`kernel_routes.rs:5723`).
+  (`kernel_routes.rs:5725`).
 - The Kernel read's answer for a retired row and an unknown id (cited
   nowhere) and for a live cited row. Constructed by
   `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`

@@ -252,7 +252,7 @@ derived observation. All rows PROPOSED unless marked FACT.
 | A1 | A `mark_disputed` or `contradict` operation on `kernel.commit` carries `evidence_id`, `evidence_ref`, or both; otherwise the envelope is refused by name and nothing is written. Other events keep today's shape (R1). | IA | INT | Daemon route | Body parse / plan build, before any store access | Request with `evidence_ref` only lands | A row with `event_kind=mark_disputed`, `evidence_id NULL`, and no `evidence_ref` in `reason`, written after PR A |
 | A2 | A cited `evidence_id` names an `evidence_meta` row with `invalidated_commit_seq IS NULL` as observed inside the committing transaction (KTD2, R2). | SP at commit | CUR | Daemon route, inside the Kernel writer transaction | Commit of the envelope | Dispute citing a fresh capture lands; `admission_decisions.evidence_id` equals it | Row whose evidence `invalidated_commit_seq <= row.commit_seq`, or whose evidence does not exist |
 | A3 | A cited `evidence_id` is visible to the bound project. Definition chosen here (recommendation; see conflicts Q1): the evidence is live AND at least one live `decisions`, `observations`, `decision_events` (through its decision), or `asserted_edges` row cites it and carries a `scope_id` that `ScopeFilter::matches` accepts for the bound project. Refusal is `not_found`, the same name as for a nonexistent id. | SP at commit | CUR | Daemon route | Commit | Evidence cited by this project's own decision is accepted | A dispute in project P lands citing evidence cited only by project Q's objects |
-| A4 | `evidence_ref.git_object_id` is 40 or 64 lowercase hex bytes (`is_lower_hex_oid`, `crates/kernel/src/scope.rs:710-716`; `pub(crate)` at `3a3b916b7`, PR A: `pub` and re-exported as `kernel::is_lower_hex_oid`, `crates/kernel/src/lib.rs:161`); `evidence_ref.path` is at most 1024 bytes (`MAX_PATH_BYTES = kernel::MAX_TEXT_FIELD_BYTES`, `project_text.rs:37`; `cas/mod.rs:35`), passes `confined_path::check` (`crates/daemon/src/confined_path.rs:29-41`: relative, no `.`/`..`/empty component, at most 16 components, protected components refused), and is unchanged by the redaction scanner. Otherwise refused `invalid_input`. | IA | INT | Daemon route | Plan build | `src/lib.rs@<40 hex>` lands | A row whose `reason` carries a path containing the redaction placeholder, or an uppercase oid |
+| A4 | `evidence_ref.git_object_id` is 40 or 64 lowercase hex bytes (`is_lower_hex_oid`, `crates/kernel/src/scope.rs:710-716`; `pub(crate)` at `3a3b916b7`, PR A: `pub` and re-exported as `kernel::is_lower_hex_oid`, `crates/kernel/src/lib.rs:161`); `evidence_ref.path` is at most 1024 bytes (`MAX_PATH_BYTES = kernel::MAX_TEXT_FIELD_BYTES`, `project_text.rs:37`; `cas/mod.rs:34`), passes `confined_path::check` (`crates/daemon/src/confined_path.rs:29-41`: relative, no `.`/`..`/empty component, at most 16 components, protected components refused), and is unchanged by the redaction scanner. Otherwise refused `invalid_input`. | IA | INT | Daemon route | Plan build | `src/lib.rs@<40 hex>` lands | A row whose `reason` carries a path containing the redaction placeholder, or an uppercase oid |
 | A5 | The reporter's recorded taint class equals `derive_classes(source_kind)` lowered only by an asserted class at or below it; the subject row's `source_class`/`taint_class` are the subject's prior (R3, D3). | TS | INT + CUR | Daemon derives (FACT: `resolve_classes` `commit.rs:413-442`); Kernel refuses a subject class change (FACT: `admission.rs:288-294`) | Commit | Command dispute records `user_inferred`; tool dispute records `assistant_inference`; subject classes unchanged | A row recording reporter `explicit_user`, or a subject row whose classes differ from its prior |
 | A6 | A dispute never raises historical or effective maturity and never relaxes the disposition (R4, KTD4). FACT today for the event table; PROPOSED that adding `evidence_id` does not change it (`has_evidence` gates only `Enforce`, `admission.rs:295-297`). | TS | CUR | Kernel `evaluate_admission` | Commit | After dispute: `outcome=deny`, `effective_maturity=candidate`, historical unchanged | `outcome=promote` or `effective_maturity` above the prior's after a `mark_disputed` carrying evidence |
 | A7 | Filing against a prior whose disposition is more restrictive than the requested one (`Rejected`, `Contradicted`, `Quarantined` for `mark_disputed`; `Quarantined` for `contradict`) is recorded with `denied=true` and the prior disposition kept (FACT for the event table: `admission.rs:341-354`). PROPOSED: the evidence is still written on that row. | TS | CUR | Kernel | Commit | `mark_disputed` on a `Rejected` decision returns `denied: true`, disposition `rejected` | The disposition moves to `disputed` without a valid approval |
@@ -289,7 +289,7 @@ can be invalidated later without violating any rule here.
   row; one receipt; redaction rows for `reason` detections; no change to
   the subject object row or its token (FACT: test
   `a_disposition_leaves_the_object_token_valid`,
-  `crates/daemon/tests/kernel_routes.rs:4947`).
+  `crates/daemon/tests/kernel_routes.rs:4949`).
 - Postcondition: L1 to L9.
 - Effects outside the transaction: none. Serving surfaces read the new row
   on their next query; no push.
@@ -301,7 +301,7 @@ can be invalidated later without violating any rule here.
     replayed preview returns `previews: []` with the receipt
     (`commit.rs:1199-1206`); a replayed commit returns the stored
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
-    response at `kernel_routes.rs:6114-6121`), so the TS command reports
+    response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
     branch (`memory-mark-command.ts:299-300`) covers a commit response
     that omits the verdict (Q8).
@@ -397,7 +397,7 @@ conflict.
 
 Existing Kernel mechanism (`evaluate_admission`, `admission.rs:284-408`),
 covered by `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`
-(`kernel_routes.rs:4398`) and
+(`kernel_routes.rs:4400`) and
 `a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`
 (`:4458`). The dispute adds `evidence_id` to the event; the only evidence
 gate in the evaluator is for `Enforce` (`:275-277`), so the new field has

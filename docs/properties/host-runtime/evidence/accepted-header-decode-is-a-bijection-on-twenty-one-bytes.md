@@ -74,7 +74,7 @@ Encode direction: `EnvelopeHeader::encode` at `wire.rs:205`, reached from
 with the call at `:593`, and from `encode_split_frame`, whose chain is `:622-631`
 with the call at `:631`, plus that function's small-body delegation to
 `encode_owned_frame` at `:615`. Those two encoders are called from
-`dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:779`, `:866`,
+`dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:811`, `:898`,
 `client.rs:1329` and `:2092`. None is `cfg`-gated.
 
 ## Failure scenario

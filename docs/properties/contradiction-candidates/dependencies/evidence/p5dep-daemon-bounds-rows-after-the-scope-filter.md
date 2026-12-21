@@ -80,14 +80,14 @@ arguments. Lens: resource boundaries; C6.
 - `read.rs:92-102` `ReadResponse.truncated` doc: byte-budget truncation also
   happens at serialization (`encode_page`, `:733-771`), so the wire flag can
   be `true` while this one is `false`.
-- Tests: `crates/daemon/tests/kernel_routes.rs:1978`
+- Tests: `crates/daemon/tests/kernel_routes.rs:1980`
   `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`;
   `:2100` `bounded_selection_matches_a_full_sort_and_truncate`; `:2132`
   `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`; `:6993`
   `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-  (the row bound with a `before` cursor); `:7129`
-  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:7917`
-  `a_page_serves_the_decisions_its_chunk_carried_by_size_alone`; `:7968`
+  (the row bound with a `before` cursor); `:7131`
+  `a_read_continues_past_the_rows_its_scope_filter_drops`; `:7919`
+  `a_page_serves_the_decisions_its_chunk_carried_by_size_alone`; `:7970`
   `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`;
   `:8016`
   `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`;
@@ -137,7 +137,7 @@ read at `requested`.
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
-  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7273` ends the
+  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7275` ends the
   decision row at the tip).
 
 ## Investigation log

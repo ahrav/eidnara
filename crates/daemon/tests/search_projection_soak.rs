@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 use daemon::dispatch::PreparedOutcome;
 use daemon::projection_gates::ProjectionHook;
 use daemon::query_route::QueryRouteLimits;
+use daemon::search_lifecycle_owner::SliceEvent;
+use kernel::applicability::EvalBudget;
 use kernel::source_identity::Occurrence;
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, CommitIntent, DomainSpec, EventKind,
@@ -846,4 +848,207 @@ async fn unit_sized_limits_stop_serving_a_grown_store_and_the_status_names_the_b
         "lane_unavailable:evidence_missing"
     );
     daemon.shutdown().await;
+}
+
+/// L2: what the fused search and the lifecycle status answer for a memory committed behind a latched artifact store.
+///
+/// The family is built and caught up, and a memory committed then is ranked. One ingest then fails at its file
+/// sync, the kernel's own test fault for a storage failure other than a full device, which latches the artifact
+/// store: every later ingest is refused with `IngestionFailClosed`, so the claim-source runner publishes no
+/// descriptor for a later memory. A second memory is committed, and the slice loop gets four idle periods.
+///
+/// A reader is told the truth in either of two ways: the search ranks the second memory, or the status does not
+/// read caught up (admission refused, a lag above zero, or a `blocked` reason). The test holds the daemon to one
+/// of them, and behind the latch to the second: `progress.blocked` is a text that names the claim-source slice and
+/// holds the kernel's first failure in its words, as the log's line for that slice does, through the lifecycle
+/// slices that ran meanwhile. The reason is the last claim-source slice's: once the runner is paused its slice
+/// reports nothing, and `blocked` is null again. The slice loop keeps the reason in one assignment for every end
+/// of a slice; the test reaches it through the paused runner, since a latched store unblocks only on a restart.
+/// Behind the latch the search route itself keeps answering `fused`: for the first memory, which it still ranks,
+/// and 75 s on for the second, whatever it ranks then; a terminal or an error there fails.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_memory_committed_behind_a_latched_artifact_store_is_ranked_or_the_status_says_why_not() {
+    let _clock = CLOCK.lock().await;
+    let (daemon, route, _scope) = daemon_with(fixture_manifest).await;
+    let ranked_within = |index: u64, limit: Duration| {
+        let daemon = &daemon;
+        async move {
+            let started = Instant::now();
+            loop {
+                let answer = query(daemon, &marker(index)).await;
+                if answer.as_ref().is_ok_and(|answer| ranks(answer, index)) {
+                    return Ok(started.elapsed());
+                }
+                if started.elapsed() >= limit {
+                    return Err(answer);
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        }
+    };
+    remember(&daemon, 1).await;
+    let first = ranked_within(1, Duration::from_secs(60)).await;
+    println!("the memory committed before the latch is ranked: {first:?}");
+    assert!(first.is_ok(), "the memory before the latch was not ranked");
+
+    let kernel = daemon.store();
+    let failed = kernel.ingest_artifact_with_fault_for_test(
+        evidence("latch", "latch"),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    let refused = kernel.ingest_exact_artifact(evidence("behind", "behind"));
+    println!("the faulted ingest: {failed:?}; the next ingest: {refused:?}");
+    assert!(
+        failed.is_err() && refused.is_err(),
+        "the artifact store did not latch"
+    );
+
+    remember(&daemon, 2).await;
+    let committed = Instant::now();
+    let second = ranked_within(2, 4 * SLICE_IDLE).await;
+    let observed = status(&daemon, route).await;
+    let still = query(&daemon, &marker(1)).await;
+    // What the search answered for the second memory's own word: the route's terminal, or the memories it ranked.
+    let second = second.map_err(|answer| match answer {
+        Ok(answer) => format!(
+            "fused, degraded {}, ranking {:?}",
+            answer["degraded"],
+            (answer["entries"].as_array().into_iter().flatten())
+                .filter_map(|entry| entry["canonical"]["decision_object_id"].as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+        ),
+        Err(terminal) => terminal,
+    });
+    println!("the memory committed behind the latch, four idle periods on: {second:?}");
+    println!("the status then: {observed}");
+    let still = still.map(|answer| ranks(&answer, 1));
+    println!("the first memory behind the latch: {still:?}");
+    let said = !caught_up(&observed) || observed["progress"]["blocked"] != Value::Null;
+    // The gated reads' freshness counts the claim consumer once its oldest unconsumed row is a minute old
+    // (`LAG_AGE_THRESHOLD_MS`), so the same questions are asked again 75 s behind the second commit.
+    tokio::time::sleep(
+        (committed + Duration::from_secs(75)).saturating_duration_since(Instant::now()),
+    )
+    .await;
+    let late = query(&daemon, &marker(2)).await.map(|answer| {
+        format!(
+            "fused, degraded {}, ranks it: {}",
+            answer["degraded"],
+            ranks(&answer, 2)
+        )
+    });
+    let late_status = status(&daemon, route).await;
+    println!("75 s behind the commit the search answers: {late:?}");
+    println!(
+        "the status then: {}",
+        json!({"admission": late_status["admission"], "progress": late_status["progress"]})
+    );
+    let mut gated = Vec::new();
+    for surface in ["explicit_search", "auto_inject"] {
+        let read = daemon
+            .call(json!({
+                "method": "kernel.read",
+                "session_id": SESSION,
+                "project_root": daemon.project().to_str().unwrap(),
+                "surface": surface,
+                "as_of": null,
+                "gated": true,
+            }))
+            .await;
+        let rows = read["rows"].as_array().map(Vec::len);
+        println!(
+            "a gated kernel.read of {surface} then: state {}, rows {rows:?}",
+            read["state"]
+        );
+        gated.push(read["state"]["kind"].clone());
+    }
+    // The reason is the last claim-source slice's: with the runner paused its slice reports nothing, and `blocked`
+    // is asked for up to four idle periods.
+    daemon.handler().pause_claim_sources_for_test();
+    let paused = Instant::now();
+    let dropped = loop {
+        let blocked = status(&daemon, route).await["progress"]["blocked"].clone();
+        if blocked == Value::Null || paused.elapsed() >= 4 * SLICE_IDLE {
+            break blocked;
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    println!("with the claim-source runner paused `blocked` reads: {dropped}");
+    let cause = kernel
+        .artifact_latch_cause()
+        .expect("the failed sync names the first failure")
+        .to_owned();
+    daemon.shutdown().await;
+    assert!(
+        second.is_ok() || said,
+        "the search does not rank the memory committed behind the latch ({second:?}), and the status reads caught \
+         up with no blocked reason: {observed}"
+    );
+    let blocked = observed["progress"]["blocked"].as_str();
+    let blocked =
+        blocked.unwrap_or_else(|| panic!("behind the latch `blocked` is a text: {observed}"));
+    assert!(
+        blocked.starts_with("claim sources blocked: ") && blocked.contains(&cause),
+        "`blocked` names the claim-source slice and the first failure ({cause}): {blocked}"
+    );
+    let late_blocked = late_status["progress"]["blocked"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        late_blocked.starts_with("claim sources blocked: ") && late_blocked.contains(&cause),
+        "the next lifecycle slices keep the claim-source reason: {late_blocked}"
+    );
+    // The claim consumer trails the tip by more than a minute, so the gated reads say so in the open.
+    assert_eq!(
+        gated,
+        [json!("stale"), json!("abstained")],
+        "the gated reads 75 s behind the commit"
+    );
+    assert_eq!(
+        dropped,
+        Value::Null,
+        "a claim-source slice that reported nothing left the earlier reason standing"
+    );
+    // The route's own answer behind the latch stays `fused`, and the memory published before it stays ranked.
+    assert_eq!(
+        still,
+        Ok(true),
+        "behind the latch the search answers fused and ranks the first memory"
+    );
+    assert!(
+        late.is_ok(),
+        "75 s behind the commit the search answers fused: {late:?}"
+    );
+}
+
+/// Behind a store latched before the claim-source runner's first slice, the scan page that cannot publish an earlier
+/// memory ends blocked, and the change pages that alternate with it and end at their target leave that reason alone:
+/// the status carries it at each of the last three lifecycle slices. A reason the last slice alone decides drops.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_scan_page_blocked_behind_the_latch_stays_in_the_status_through_the_change_pages() {
+    let _clock = CLOCK.lock().await;
+    let daemon = KernelDaemon::start_in(tempfile::tempdir().unwrap(), None).await;
+    remember(&daemon, 0).await;
+    let fault = kernel::ArtifactIngestFault::FileSync;
+    let _ = (daemon.store()).ingest_artifact_with_fault_for_test(evidence("latch", "latch"), fault);
+    let started = Instant::now();
+    while daemon.handler().search_lifecycle().is_none() {
+        assert!(started.elapsed() < SLICE_IDLE, "no search lifecycle owner");
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let (tap_owner, tap_seen) = (Arc::downgrade(&owner), Arc::clone(&seen));
+    owner.tap_slice_events_for_test(move |event| {
+        if let (SliceEvent::Waiting { .. }, Some(owner)) = (event, tap_owner.upgrade()) {
+            let blocked = owner.progress(&EvalBudget::unbounded()).0.blocked_text();
+            let claims = blocked.is_some_and(|text| text.starts_with("claim sources blocked: "));
+            tap_seen.lock().unwrap().push(claims);
+        }
+    });
+    daemon.handler().resume_claim_sources_for_test();
+    tokio::time::sleep(3 * SLICE_IDLE).await;
+    let seen = seen.lock().unwrap().clone();
+    daemon.shutdown().await;
+    assert!(seen.iter().rev().take(3).all(|claims| *claims), "{seen:?}");
 }

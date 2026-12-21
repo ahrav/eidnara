@@ -62,7 +62,7 @@ route-gone must not run beside it (comment at `:1171-1173`).
 
 1. Client sends `route.open` with correlation N.
 2. `handle_control` acquires a pending permit (`connection.rs:625`) and spawns
-   `open_route` on `spawn_lifecycle` (`:721`).
+   `open_route` on `spawn_lifecycle` (`:753`).
 3. `registry.reserve` succeeds; the handle exists.
 4. The handler's `bind` panics. `panic_boundary::redact` catches and redacts, the
    task's join is `Err(is_panic)`.
@@ -105,7 +105,7 @@ Exit 6's window is between `registry.reserve` (`dispatch.rs:1127`) and
 seconds wide.
 
 Dependency: `open_route` is spawned on `spawn_lifecycle`
-(`connection.rs:721`), which deliberately does **not** register an abort handle
+(`connection.rs:753`), which deliberately does **not** register an abort handle
 (`runtime.rs:157-168`), so `abort_all` on the forced shutdown path cannot cancel
 it. That is why the mid-bind route must be marked rather than drained, and it is
 why exit 6 exists at all.

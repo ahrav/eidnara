@@ -2,7 +2,7 @@
 
 ## Discovery trigger
 
-`docs/host-wire-protocol.md:563` lists "token mismatch" among the conditions
+`docs/host-wire-protocol.md:572` lists "token mismatch" among the conditions
 that "retire the connection before application traffic", which reads as though a
 wrong activation token prevented the peer from reaching the ring. Reading
 `activate_server` shows the descriptors are already gone by then.
@@ -117,7 +117,7 @@ tears something down.
 ### Q: Is the descriptor-before-validation order a documented contract or an accident?
 
 - Sources examined: `docs/shm-transport.md:38-49`,
-  `docs/host-wire-protocol.md:559-564`.
+  `docs/host-wire-protocol.md:559-573`.
 - Findings: `host-shm-transport.md:40-45` numbers the phases explicitly:
   1 authenticate, 2 admit charge, 3 transfer descriptors, 4 validate profile,
   wire version, schema, grants and token, 5 attach and commit. So transfer before

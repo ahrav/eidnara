@@ -79,8 +79,8 @@ comment. A repo-wide search returns **six** occurrences and nothing else:
 
 | Site | Role |
 | --- | --- |
-| `crates/host-runtime/src/config.rs:250` | the declaration |
-| `crates/host-runtime/src/config.rs:262` | the `Debug` render |
+| `crates/host-runtime/src/config.rs:253` | the declaration |
+| `crates/host-runtime/src/config.rs:265` | the `Debug` render |
 | `crates/daemon/src/bin/eidnara_host/serve.rs:487` | write, `Vec::new()` |
 | `crates/daemon/examples/direct_host_fixture.rs:577` | write, `Vec::new()` |
 | `crates/daemon/tests/host_adapter.rs:29` | write, `Vec::new()` |

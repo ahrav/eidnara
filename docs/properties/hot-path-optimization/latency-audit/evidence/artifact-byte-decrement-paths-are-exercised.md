@@ -165,8 +165,8 @@ enumerating the paths.
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120
 [usage-reconcile]: ../../../../../crates/kernel/src/cas/usage.rs#L135-L204
 [usage-reported]: ../../../../../crates/kernel/src/cas/usage.rs#L208-L216
-[open-seed]: ../../../../../crates/kernel/src/open.rs#L462
-[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L489-L494
+[open-seed]: ../../../../../crates/kernel/src/open.rs#L465
+[recover-reconcile]: ../../../../../crates/kernel/src/open.rs#L492-L497
 [maintenance-reconcile]: ../../../../../crates/kernel/src/retention.rs#L222-L223
 [t-usage]: ../../../../../crates/kernel/tests/kernel_artifact_usage.rs
 [daemon-maintenance]: ../../../../../crates/daemon/src/memory_reviewer/lifecycle.rs#L311-L325

@@ -1325,3 +1325,74 @@ async fn a_lifecycle_join_does_not_read_the_thread_cpu_clock() {
     assert!(matches!(joined, Ok(7)));
     assert_eq!(crate::lifecycle_deadline::test_cpu::reads(), reads);
 }
+
+/// `host.status` is answered while the egress pool is spent, from the terminal reserve, and each answer holds one of
+/// its connection's terminal credits until its block returns: a connection that asks for status and reads nothing
+/// holds no more of the reserve than its credits' answers, and its next status request is refused `server_busy`.
+/// An answer charged to the egress pool, or one that takes no credit, fails here.
+#[tokio::test]
+async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer() {
+    let shared = shared();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let token = CancellationToken::new();
+    let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+    let generation = Arc::new(GenerationCore {
+        id: 1,
+        token,
+        read_cancel: CancellationToken::new(),
+        read_tasks: TaskTracker::new(),
+        shutdown_complete: CancellationToken::new(),
+        writer,
+        pending: Mutex::new(HashMap::new()),
+        pings: Mutex::new(HashMap::new()),
+        busy_rejects: Arc::new(Semaphore::new(4)),
+        terminal_credits: Arc::new(Semaphore::new(2)),
+        next_ping_corr: AtomicU64::new(1),
+    });
+    let reserve = shared.terminal_budget.available();
+    let mut ask = async |corr: u64| {
+        crate::connection::handle_control(
+            &shared,
+            &generation,
+            corr,
+            crate::control::ControlAction::HostStatus,
+        )
+        .await;
+        let frame = tokio::time::timeout(Duration::from_secs(5), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        let header = crate::wire::decode_header(&frame.bytes).unwrap();
+        assert_eq!(header.corr, corr);
+        (header.ty, frame)
+    };
+
+    let mut unread = Vec::new();
+    for corr in 1..=2 {
+        let (ty, frame) = ask(corr).await;
+        assert_eq!(
+            ty,
+            crate::wire::FrameType::Response,
+            "status {corr} is answered"
+        );
+        assert!(frame.bytes.len() <= crate::config::TERMINAL_FRAME_BYTES as usize);
+        unread.push(frame);
+    }
+    assert_eq!(generation.terminal_credits.available_permits(), 0);
+    let held: usize = unread.iter().map(|frame| frame.bytes.len()).sum();
+    assert_eq!(shared.terminal_budget.available(), reserve - held);
+
+    let (ty, rejected) = ask(3).await;
+    assert_eq!(ty, crate::wire::FrameType::Error);
+    let body: serde_json::Value =
+        serde_json::from_slice(&rejected.bytes[crate::wire::HEADER_LEN..]).unwrap();
+    assert_eq!(body["code"], crate::control::CODE_SERVER_BUSY);
+    drop(rejected);
+    assert_eq!(shared.terminal_budget.available(), reserve - held);
+
+    // A returned block returns its credit, and the next status is answered again.
+    drop(unread.pop());
+    assert_eq!(generation.terminal_credits.available_permits(), 1);
+    let (ty, _answer) = ask(4).await;
+    assert_eq!(ty, crate::wire::FrameType::Response);
+}

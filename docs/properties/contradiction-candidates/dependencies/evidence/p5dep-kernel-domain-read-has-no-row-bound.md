@@ -23,7 +23,7 @@ resource boundaries, vacuity.
   `sort_unstable_by`. Every matching row is materialized.
 - `admission.rs:3767-3783` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
-- `crates/kernel/src/open.rs:773-788` `lock_reader`: the plain reader lock
+- `crates/kernel/src/open.rs:776-791` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
 - Daemon: `read.rs:548-549`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
@@ -38,7 +38,7 @@ resource boundaries, vacuity.
   `visible_chunk_as_of_in_scope_within_budget` (`read.rs:326-338`), which ends a chunk at
   the first commit boundary that holds `min_rows` rows or passes
   `text_budget` bytes of row text (`admission.rs:3292-3342`).
-- The daemon cap test `kernel_routes.rs:1958` constructs over-cap rows, reads
+- The daemon cap test `kernel_routes.rs:1960` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
   response. `crates/daemon/src/kernel_routes/read.rs:1196`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193

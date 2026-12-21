@@ -29,13 +29,13 @@ lifecycle transitions.
 - `approval_valid` comes from `validate_approval` over the cited or
   back-filled stored approval (`:1628-1645`); the route scopes the same
   approval (`commit.rs:720-723`) so an out-of-scope approval is
-  `not_found` before evaluation (`kernel_routes.rs:4508-4519`).
+  `not_found` before evaluation (`kernel_routes.rs:4510-4521`).
 - The route derives `denied` as `requested_disposition() != disposition`
   (`commit.rs:774-777`); `requested_disposition` reads the same
   `event_effect` table (`admission.rs:5225-5227`).
 - A denial still writes one `admission_decisions` row with
-  `outcome = deny` (`kernel_routes.rs:4500-4503`).
-- Tests: route `:4398` (Active to each), `:4458` (Quarantined to Stale
+  `outcome = deny` (`kernel_routes.rs:4502-4505`).
+- Tests: route `:4400` (Active to each), `:4460` (Quarantined to Stale
   both ways); evaluator `:5208` (Rejected, Contradicted, Quarantined to
   Stale and Disputed), `:5407`.
 
@@ -56,7 +56,7 @@ The approval's authority is read at evaluation time inside the writer
 transaction. In one envelope, an earlier operation that quarantines the
 approval changes the later operation's answer; the preview refuses that
 combination (`commit.rs:1208-1214`) while the commit judges it
-(`kernel_routes.rs:5493`).
+(`kernel_routes.rs:5495`).
 
 ## What a test must construct
 

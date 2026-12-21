@@ -25,6 +25,8 @@ pub struct KernelFacts {
     pub outbox_lag: OutboxLag,
     pub retained_outbox_rows: u64,
     pub artifact_budget: ArtifactBudgetFacts,
+    /// [`KernelStore::artifact_ingestion_fail_closed`] read when the sample was taken.
+    pub artifact_ingestion_fail_closed: bool,
 }
 
 /// `warn` becomes true at 80 percent of `cap_bytes`. Saturating arithmetic also makes
@@ -124,6 +126,7 @@ impl KernelStore {
             outbox_lag: lag,
             retained_outbox_rows,
             artifact_budget,
+            artifact_ingestion_fail_closed: self.artifact_ingestion_fail_closed(),
         }))
     }
 

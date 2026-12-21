@@ -48,15 +48,15 @@ named function; no wrong file, no wrong claim).
 | `schema.rs:136` retention comment | confirmed |
 | `kernel_routes/mod.rs:487` `ENVELOPE_KEYS` includes `kind` | confirmed (D6 holds) |
 | `wire.rs:131-139` `authority_project` | confirmed |
-| `host-wire-protocol.md:823-827`, `:847-851` | confirmed |
+| `host-wire-protocol.md:833-837`, `:857-861` | confirmed |
 | `types.ts:6`, `:24`, `:27-29`; `tools.ts:72-74`, `:125-138` | confirmed at `3a3b916b7`; at the #1164 tip the allowlist default is `tools.ts:103-106` and `isEidnaraMemoryMutation` is `types.ts:26-29` (#1161) |
 | pi `eidnara-memory.ts:155-169`, no `allowedActions` | confirmed at `3a3b916b7` (grep count 0); at the #1164 tip #1161 added `allowedActions` (`eidnara-memory.ts:146-151`) and D7 is resolved |
 | `config.rs:154`; `memory-store/src/lib.rs:335-340`; `storage/src/lib.rs:2631` | confirmed |
 | `activation.rs:174`; `lifecycle.rs:16-18`, `:327` | confirmed |
 | `tool-registry.ts:58`; `subagent-entry.ts:63` | `tool-registry.ts:58` now passes `EIDNARA_MEMORY_DEFAULT_ACTIONS` (#1161); confirmed at `packages/opencode-plugin/src/plugin/tool-registry.ts:58` and `packages/pi-plugin/src/subagent-entry.ts:63`; the catalog gives bare file names |
-| 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2232`; `source_capture.rs:1798`; `kernel_routes.rs:1958,2080,2112,1803`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,432`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
+| 22 test function locations (`source_capture_tests.rs:312,335,442,666,783,931,2232`; `source_capture.rs:1798`; `kernel_routes.rs:1960,2082,2114,1805`; `kernel_scope.rs:235`; `kernel_canonical_read.rs:228,502`; `kernel_claim_facts.rs:466`; `claims.rs:993`; `embedding_dispatch.rs:1102`; `search_catchup.rs:1876`; `memory_reviewer_wire.rs:15,260`; `baseline.rs:492`; `lifecycle.rs:704`; `local_file.rs:710,722,791,889`; `tools.test.ts:1185,1193`) | all confirmed |
 | `query_route.rs:1055`; `lexical/index.rs:50`; `daemon/Cargo.toml:45`; `admission.rs:4341` | confirmed |
-| `harness_sources.rs:614-618`, `:1233`; `open.rs:795` `hold_readers_for_test` | confirmed |
+| `harness_sources.rs:614-618`, `:1233`; `open.rs:798` `hold_readers_for_test` | confirmed |
 
 ## 2. Check-semantics audit against METHOD.md
 
@@ -133,7 +133,7 @@ Uncovered high-risk areas:
   system model's own product lens names "cross-project leakage" as the S2
   failure, and `existing-checks.md` lists
   `rows_serve_only_to_the_project_their_scope_names`
-  (`kernel_routes.rs:1803`) without a record. P5 R2 calls the Kernel API
+  (`kernel_routes.rs:1805`) without a record. P5 R2 calls the Kernel API
   directly, so it must re-implement this filter; the property it must
   preserve is absent. Gap G1, high.
 - Snapshot stability. Plan U3 requires that the table "can be truncated and
@@ -163,7 +163,7 @@ on well-tested code (Exercised yes or partial for all six).
 - `p5dep-kernel-domain-read-has-no-row-bound` names `read.rs:190` as the
   observation point. `visible.rows` is consumed by the `for` loop at `:192`
   with no intermediate binding, so observing its length in production needs
-  a marker. The fixture at `kernel_routes.rs:1958` already builds the state;
+  a marker. The fixture at `kernel_routes.rs:1960` already builds the state;
   calling the Kernel API directly there and asserting `rows.len() > 8192`
   needs no production change. R6.
 - `p5dep-response-never-waits-on-the-capture-job` asserts
@@ -175,7 +175,7 @@ on well-tested code (Exercised yes or partial for all six).
   kernel call occurs. R4 restates the check as a non-waiting clause plus the
   byte-identity oracle already tested.
 - `p5dep-budget-exhaustion-stops-a-budgeted-kernel-read` depends on
-  `hold_readers_for_test` (`open.rs:795`, `test-support`), so a default
+  `hold_readers_for_test` (`open.rs:798`, `test-support`), so a default
   build can never exercise it; Exercised stays `partial` by construction.
   Fine, but the record should say so.
 - `p5dep-cited-evidence-survives-the-harness-sweep` asserts
@@ -228,7 +228,7 @@ on well-tested code (Exercised yes or partial for all six).
 
 | Id | Priority | Gap | Discovery target |
 | --- | --- | --- | --- |
-| G1 | high | Scope soundness of the composite read | `read_visible` and `ScopeFilter::matches` (`project.rs:186-222`): every served row's scope `names_project`; `None` scope dropped; `set` operator and `Dimension::Project` exact-match semantics; link `kernel_routes.rs:1803` |
+| G1 | high | Scope soundness of the composite read | `read_visible` and `ScopeFilter::matches` (`project.rs:186-221`): every served row's scope `names_project`; `None` scope dropped; `set` operator and `Dimension::Project` exact-match semantics; link `kernel_routes.rs:1805` |
 | G2 | medium | Snapshot stability and visibility of the candidate read | `visible_domain_decisions_as_of_in_scope(requested)` set equality across later commits; `tip`/`known_as_of`; `Surface::ExplicitSearch` visibility rules (`admission.rs:3211`, `:3404`) |
 | G3 | medium | Publication identity: replay and revision | `Published.replayed`, `replaced_object_id` (`harness_sources.rs:521-532`); same-commit predecessor invalidation; memo dedupe interaction (`source_capture.rs:5`) |
 | G4 | medium | Retirement observability for a derived-row sweep | which Kernel read exposes `invalidated_commit_seq` for observations and evidence at tip; behaviour of `visible_as_of_in_scope(Some(ids))` on retired ids |
@@ -307,7 +307,7 @@ R6. `p5dep-kernel-domain-read-has-no-row-bound`: Guarantee: "The situation
 `EvalBudget` parameter and materializes every matching row
 (`admission.rs:3207-3220`)". Check: observe `rows.len() > MAX_READ_ROWS` on
 the Kernel API's return value inside the over-cap fixture
-(`kernel_routes.rs:1958`), not at `read.rs:190`. Fix the evidence file's
+(`kernel_routes.rs:1960`), not at `read.rs:190`. Fix the evidence file's
 `read.rs:190-195`/`:191` to `:191-192`.
 
 R7. Line corrections from section 1: `admission.rs:3748` to `:3741` and the
@@ -377,8 +377,8 @@ resolved by the catalog.
 Refinements applied in this bundle: R1 (both S6 records, their index rows,
 and the reachability-classes note), R2 (applied with a correction: the bundle
 pass found a production caller of `decision_page_within_budget` at
-`crates/daemon/src/claim_sources.rs:803`, reached from
-`crates/daemon/src/search_lifecycle_owner.rs:596`, so the record keeps
+`crates/daemon/src/claim_sources.rs:808`, reached from
+`crates/daemon/src/search_lifecycle_owner.rs:610`, so the record keeps
 `default-production` and names that caller; the `test-only` label proposed
 by R2 rests on a claim that does not hold at HEAD), R3, R4, R5 (both S6
 records), R6 (catalog record and evidence file), R7 (catalog, system-model

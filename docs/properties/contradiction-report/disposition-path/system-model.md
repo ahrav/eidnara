@@ -83,7 +83,7 @@ the difference noted.
   `source_class`/`taint_class` are what the request carried,
   `reason TEXT NOT NULL`, `evidence_id TEXT REFERENCES
   evidence_meta(evidence_id) ON DELETE RESTRICT`. No length CHECK on
-  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1220`.
+  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1223`.
 - `evidence_meta` (`schema.rs:139`): live means `invalidated_commit_seq IS
   NULL`. The table has no `scope_id` column.
 - `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
@@ -183,7 +183,7 @@ disposition row.
   512 KiB).
 - A relaxation without approval is not a refusal: it writes a `Deny` row
   and the response carries `denied: true` (`commit.rs:767-787`;
-  `kernel_routes.rs:4479-4503`).
+  `kernel_routes.rs:4481-4505`).
 - TypeScript: a commit whose verdict list does not match the sent
   operation is `unavailable(outcome_unknown)` because a receipt exists
   (`memory-mark-command.ts:298-300`).
@@ -215,7 +215,7 @@ disposition row.
   scope) that ends the approval's authority
   (`approval_row_fields` requires `disposition='active'`,
   `admission.rs:870`) and demotes every dependent in the same commit.
-  Route test `kernel_routes.rs:5493` quarantines an approval and observes
+  Route test `kernel_routes.rs:5495` quarantines an approval and observes
   the dependent relaxation denied afterwards; no route test files
   `mark_disputed` against an approval.
 - `Preview` with an already recorded identity replays the receipt and

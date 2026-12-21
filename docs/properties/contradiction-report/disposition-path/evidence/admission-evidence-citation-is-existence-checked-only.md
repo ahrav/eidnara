@@ -26,7 +26,7 @@ daemon check is specified against it.
   `Enforce` (`:291-293`).
 - Schema: `evidence_id TEXT REFERENCES evidence_meta(evidence_id) ON
   DELETE RESTRICT` (`crates/kernel/src/schema.rs:164`); `PRAGMA
-  foreign_keys=ON` at `schema.rs:250` and `crates/kernel/src/open.rs:1220`;
+  foreign_keys=ON` at `schema.rs:250` and `crates/kernel/src/open.rs:1223`;
   `sqlite_runtime.rs:127-129` reports a disabled pragma as a violation.
 - `map_sqlite`: `ConstraintViolation => KernelError::Conflict`
   (`crates/kernel/src/lib.rs:227-243`). The route's `run` turns a

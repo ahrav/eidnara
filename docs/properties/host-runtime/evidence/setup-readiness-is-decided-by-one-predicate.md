@@ -10,13 +10,13 @@ produces, so the duplication is worth its own record even though the two copies
 currently agree.
 
 The second half of the trigger was the doc-to-code state mapping: the document
-names eight states (`docs/host-wire-protocol.md:653-670`) and the code has four
+names eight states (`docs/host-wire-protocol.md:663-680`) and the code has four
 variants, so a reader tracing the document cannot find a guard for four of them
 and needs the mapping written down.
 
 ## Evidence trail
 
-The function, `crates/host-runtime/src/connection.rs:832-837`:
+The function, `crates/host-runtime/src/connection.rs:864-869`:
 
 ```rust
 fn transport_ready(setup: &ConnectionSetup) -> bool {
@@ -27,7 +27,7 @@ fn transport_ready(setup: &ConnectionSetup) -> bool {
 }
 ```
 
-The inline copy, `connection.rs:642-647`:
+The inline copy, `connection.rs:643-662`:
 
 ```rust
 if !matches!(
@@ -42,7 +42,7 @@ Textually identical predicates over the same field. Call sites of the function:
 `:430`, `:483`, `:495`, `:552`. Call site of the copy: `:642`. Nothing forces the
 two to agree; no test reads the setup state at all.
 
-The variant set, `connection.rs:785-793`: `BootstrapTcp`, `TcpCommitted`,
+The variant set, `connection.rs:817-825`: `BootstrapTcp`, `TcpCommitted`,
 `CandidateSetup`, `ProviderActive`. The `matches!` shape is the fail-closed
 direction: a fifth variant is refused by both copies until an author explicitly
 adds it. That is the good news, and it is also the trap, because adding it to one
@@ -84,8 +84,8 @@ failing test.
 
 The blast radius of the control half is larger than it looks: the control gate is
 what stands between an un-negotiated generation and `route.open`
-(`connection.rs:753-765`), `host.shutdown` (`:721-728`), and `host.status`
-(`:729-752`).
+(`connection.rs:785-797`), `host.shutdown` (`:753-760`), and `host.status`
+(`:761-784`).
 
 ## Timing windows and dependencies
 
@@ -119,8 +119,8 @@ that `matches!` fails closed, which the language already guarantees.
 
 ### Q: Is the inline copy at `:642-645` deliberate?
 
-- Sources examined: `connection.rs:626-647` (`handle_control`'s prologue),
-  `:832-837` (`transport_ready`), the four function call sites, and the negotiation
+- Sources examined: `connection.rs:626-662` (`handle_control`'s prologue),
+  `:864-869` (`transport_ready`), the four function call sites, and the negotiation
   interception at `:636-641`.
 - Findings: no comment explains the duplication. There is a plausible mechanical
   reason: `handle_control` runs the negotiation interception first (`:636-641`) and

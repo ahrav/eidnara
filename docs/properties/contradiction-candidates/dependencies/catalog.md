@@ -324,9 +324,9 @@ read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:1958`, `:7225`, and `:7414` construct
-over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2080`
+`crates/daemon/tests/kernel_routes.rs:1960`, `:7227`, and `:7416` construct
+over-cap row counts, and `:2114` and `:7176` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2082`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1196` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
@@ -369,9 +369,9 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:6973`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7106`),
-`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7174`),
+(`crates/daemon/tests/kernel_routes.rs:6975`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7108`),
+`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7176`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:7225`), and
 `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`
@@ -409,7 +409,7 @@ matching row (`admission.rs:3424-3444`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:1958`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:1960`), calling the Kernel
 API directly rather than probing `read.rs:500`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -424,7 +424,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:1196`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:1958`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:1960`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -519,13 +519,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1808-1817`).
+(`checkout.rs:162-168`, `open.rs:1811-1820`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:795`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:798`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:742-771`, `:1876-1886`,
-`:1915-1942`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:241`, `open.rs:745-774`, `:1879-1889`,
+`:1918-1945`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -548,8 +548,8 @@ Open questions:
 Type: safety
 Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
-bootstrap page (`crates/daemon/src/claim_sources.rs:803`), run from the
-search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:596`).
+bootstrap page (`crates/daemon/src/claim_sources.rs:808`), run from the
+search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:610`).
 Tests call it at `crates/kernel/tests/kernel_slice.rs:1813-1951`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the
 bundle pass found the production caller and kept the label.)
@@ -912,11 +912,11 @@ Impact: P5 U4's owner read "in the same family" inherits this contract; a
 P5 route that parsed its body before the project check, or accepted unknown
 fields, would break the family's stated order. `review.use_outcome` (#1157)
 joined the family after `3a3b916b7`: it reads the Kernel alone and has no
-`disabled` terminal (`host-wire-protocol.md:855`); this record does not
+`disabled` terminal (`host-wire-protocol.md:865`); this record does not
 cover it.
 Open questions:
 - D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:497`, `:503-506`) but the doc at
-  `host-wire-protocol.md:829` names three envelope fields. Is a body field
+  `host-wire-protocol.md:839` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part

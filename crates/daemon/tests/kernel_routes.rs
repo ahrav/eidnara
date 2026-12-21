@@ -405,12 +405,14 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             artifact_usage_bytes: if artifact_warn { cap - cap / 5 } else { 0 },
             artifact_cap_bytes: cap,
             artifact_warn,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(0),
             oldest_unconsumed_age_ms: None,
             retained_outbox_rows: 1,
             required_consumer_count: 1,
             lag_threshold_tripped: false,
         }),
+        latched: false,
     };
     host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
@@ -9680,5 +9682,59 @@ async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() 
         .await;
     assert_state(&response, "unavailable", Some("store_unavailable"));
     assert!(response.get("chains").is_none(), "{response}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
+/// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
+/// daemon read `false` before the fault, also with the capacity warning raised on its sampled facts. A member set by
+/// the capacity warning, or cleared by a later sample, fails, and so does a latch that changes the health status.
+#[tokio::test]
+async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    assert_matches_fixture(
+        &sanitized_kernel_block(&healthy),
+        &fixture["healthy"],
+        "healthy",
+    );
+    // The block's member is the latch alone: the store's own facts with the capacity warning raised still read false.
+    let mut warned = store.facts(now_ms()).unwrap();
+    warned.artifact_budget.warn = true;
+    let block = daemon::kernel_routes::health::KernelFactsBlock::from_facts(&warned);
+    assert!(block.artifact_warn, "the block carries the warning");
+    assert!(!block.artifact_ingestion_fail_closed);
+
+    let failed = store.ingest_artifact_with_fault_for_test(
+        ingest_request("latch", b"latch", kernel::Sensitivity::Normal),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    assert!(failed.is_err(), "the faulted ingest fails");
+    for _ in 0..2 {
+        daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        let latched = daemon.handler.health().await;
+        // The latch does not itself degrade `health`: the fixture's block holds the lag flag false, so the status
+        // is the one this daemon reported before the fault.
+        assert_eq!(
+            latched.status, healthy.status,
+            "the latch alone changes no health status"
+        );
+        assert_matches_fixture(
+            &sanitized_kernel_block(&latched),
+            &fixture["kernel_ingestion_fail_closed"],
+            "kernel_ingestion_fail_closed",
+        );
+    }
     daemon.handler.shutdown().await.unwrap();
 }

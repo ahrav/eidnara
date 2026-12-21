@@ -71,18 +71,18 @@ versus `not_found`) would reveal that E exists.
   citer retires, the commit answers `not_found` with nothing written) is
   constructed by
   `a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`
-  (`crates/daemon/tests/kernel_routes.rs:6422`).
+  (`crates/daemon/tests/kernel_routes.rs:6424`).
 
 ## What a test must construct
 
 - Two projects bound in one store; evidence cited only by the other
   project's decision: `not_found`, nothing written. Constructed in
   `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
-  (`crates/daemon/tests/kernel_routes.rs:5801`) with `bind_project("project-b")`.
+  (`crates/daemon/tests/kernel_routes.rs:5803`) with `bind_project("project-b")`.
 - Evidence cited only by an unscoped decision, and evidence nothing cites:
   `not_found`. Constructed in the same test.
 - Evidence cited by a decision of the bound project: lands. Constructed by
-  `project_evidence` in `kernel_routes.rs:5723`.
+  `project_evidence` in `kernel_routes.rs:5725`.
 - Kernel read: an unscoped citer and a retired citer offer no scope; an
   observation and a decision event (through a live decision) offer theirs;
   each scope is offered once and the walk stops at the first accepted one.
@@ -99,11 +99,11 @@ versus `not_found`) would reveal that E exists.
   scope: `not_found`.
   Constructed by
   `a_dispute_judges_every_citer_and_both_evidence_fields_together`
-  (`kernel_routes.rs:6291`).
+  (`kernel_routes.rs:6293`).
 - An `insert_decision` citing uncited evidence earlier in the dispute's
   envelope: lands; the same dispute alone: `not_found`. Constructed by
   `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-  (`kernel_routes.rs:6522`).
+  (`kernel_routes.rs:6524`).
 - Not constructed: an asserted-edge citer. The `asserted_edges` branch of
   the SQL (`crates/kernel/src/envelope.rs:561-563`) is read, not
   exercised, and no Rust code under `crates/` writes `asserted_edges`, so
@@ -134,7 +134,7 @@ versus `not_found`) would reveal that E exists.
 - Sources examined: `insert_decision` and `insert_observation` wire
   fields (`commit.rs:276`, `:316`); `require_parents`
   (`crates/kernel/src/slice/write.rs:1114-1126`); `apply`
-  (`commit.rs:917-1060`); `kernel_routes.rs:6522`.
+  (`commit.rs:926-1069`); `kernel_routes.rs:6524`.
 - Findings: yes. The inserts accept any live evidence id; the Kernel
   checks liveness only. The test refuses a dispute citing uncited live
   evidence with `not_found`, then lands one envelope holding an

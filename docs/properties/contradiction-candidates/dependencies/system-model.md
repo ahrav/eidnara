@@ -122,7 +122,7 @@ differing term; the live value is `memory_store::baseline_digest()`
 (`worker.rs:175`).
 
 S6 harness-capture retention. `HARNESS_CAPTURE_RETENTION_CLASS =
-"harness_capture"` (`crates/kernel/src/cas/mod.rs:155`); evidence ingest sets
+"harness_capture"` (`crates/kernel/src/cas/mod.rs:154`); evidence ingest sets
 `retain_until = observed_at + HARNESS_CAPTURE_RETENTION_MS` (30 days,
 `harness_sources.rs:607-608`, `:991`). Sweep:
 `KernelStore::expire_harness_captures` (`crates/kernel/src/local_file.rs:245-247`)
@@ -140,8 +140,8 @@ edges). Descriptor retirement is `retire_capture_observation`
 is installed (`lib.rs:4000-4008`), with `SAMPLE_INTERVAL = 30 s` and
 `SAMPLE_RETRY_INTERVAL = 5 s` (`lifecycle.rs:16-18`).
 
-S7 routed reads. `docs/host-wire-protocol.md:824-828` and `:848-856`
-(`:855` is `review.use_outcome`, added by #1157).
+S7 routed reads. `docs/host-wire-protocol.md:834-838` and `:858-866`
+(`:865` is `review.use_outcome`, added by #1157).
 `crates/daemon/src/memory_reviewer/wire.rs:1-26`; strict request structs
 (`:33-60`, `deny_unknown_fields`); `bind_review` (`:203-220`) calls
 `kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:472-481`) which
@@ -195,9 +195,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:742-771`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:745-774`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1900-1942`).
+  timeout only when the limit has control (`:1903-1945`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 
@@ -228,7 +228,7 @@ C11 `storage/AGENTS.md`: single baseline; reject mismatches.
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
-C13 `host-wire-protocol.md:827`, `:847`: strict bodies, project checked before
+C13 `host-wire-protocol.md:837`, `:857`: strict bodies, project checked before
 the body is read, `disabled`/`store_unavailable` terminals.
 C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
@@ -304,7 +304,7 @@ for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.
 
-D6 `host-wire-protocol.md:825` names the envelope as `method`, `session_id`,
+D6 `host-wire-protocol.md:835` names the envelope as `method`, `session_id`,
 `project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:487`) also strips
 `kind`. A body field named `kind` is therefore not `invalid_params`. The doc
 is silent on `kind`; recorded as a lead, not a defect.

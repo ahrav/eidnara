@@ -118,7 +118,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:601`,
   holds it. For the cited evidence row this state is not constructible:
   `retire_evidence` refuses evidence a live row cites
   (`crates/kernel/src/slice/write.rs:598-621`). The reachable form is a
-  citer retirement queued behind the dispute; `kernel_routes.rs:6422`
+  citer retirement queued behind the dispute; `kernel_routes.rs:6424`
   constructs its sequential form only.
 - No test cites evidence through an asserted-edge citer, and no Rust code
   under `crates/` writes `asserted_edges`.

@@ -21,20 +21,20 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   `is_exhausted()` checks own flag, then parent flag (and stores into own),
   then deadline (and stores into own); `:235-238` `acquire_limit()` =
   `AcquireLimit::new(deadline, Some(interrupt)).with_parent(parent)`.
-- `crates/kernel/src/open.rs:1735-1751` `AcquireLimit::check` ->
+- `crates/kernel/src/open.rs:1738-1754` `AcquireLimit::check` ->
   `Deadline` when `should_stop()`; `run` checks then runs.
-- `open.rs:1800-1829` `should_stop`: own interrupt, parent (stores into own),
+- `open.rs:1803-1832` `should_stop`: own interrupt, parent (stores into own),
   deadline.
-- `open.rs:1783-1796` `install_progress_handler` /
+- `open.rs:1786-1799` `install_progress_handler` /
   `set_progress_handler(steps, || self.should_stop())`.
-- `open.rs:742-771` `acquire_within`: `limit.check()` before each `try_lock`
+- `open.rs:745-774` `acquire_within`: `limit.check()` before each `try_lock`
   and after; `should_stop()` -> `Deadline` after a full pass; sleeps
   `WRITER_ACQUIRE_POLL` between passes.
-- `open.rs:568-577` `lock_reader_within(limit)` -> `acquire_within(readers,
+- `open.rs:571-580` `lock_reader_within(limit)` -> `acquire_within(readers,
   ..)`.
-- `open.rs:1876-1886` `reader_with_limit`: `lock_reader_within` when the
+- `open.rs:1879-1889` `reader_with_limit`: `lock_reader_within` when the
   limit has control, then `limited_connection` ->
-  `LimitedConnection::new` (`:1915-1942`): `limit.check()`, zero busy timeout,
+  `LimitedConnection::new` (`:1918-1945`): `limit.check()`, zero busy timeout,
   `set_progress_handler(.., SQL_BUDGET_PROGRESS_STEPS)` when the limit has
   control.
 - `claim_facts.rs:248` `limit.run`; `:313` `reader_with_limit(limit)`;
@@ -52,7 +52,7 @@ interrupt." Lens: failure recovery; C7, C8; D2.
   `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`;
   `crates/retrieval/tests/claims.rs:993`;
   `crates/daemon/tests/search_catchup.rs:1876`. `hold_readers_for_test`
-  (`open.rs:795-800`, `test-support`) holds every reader for a duration.
+  (`open.rs:798-803`, `test-support`) holds every reader for a duration.
 
 ## Failure scenario
 
@@ -84,7 +84,7 @@ poll.
 
 ### Q: D2. Does the page API honor the budget inside the statement?
 
-- Sources examined: `slice/read.rs:126-220`, `open.rs:568-577`, `:1876-1942`.
+- Sources examined: `slice/read.rs:126-220`, `open.rs:571-580`, `:1879-1945`.
 - Findings: no. Only the acquisition wait is bounded; the scan is bounded by
   `max_rows`. The doc comment at `:121` states the wait bound accurately.
 - Missing evidence: none for the fact; the P5 author's requirement is open.
