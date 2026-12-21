@@ -521,6 +521,9 @@ describe("eidnara hook", () => {
             ["the terminal client's server", WORKER],
             ["serve", ["bun", "/$bunfs/root/opencode", "serve", "--hostname", "run"]],
             ["--mini", ["bun", "/$bunfs/root/opencode", "--mini", "--prompt", "run"]],
+            // The word is `run` exactly: one that begins with it, or reads it in capitals, is not.
+            ["a process whose word is runs", ["bun", "/$bunfs/root/opencode", "runs", "Why?"]],
+            ["a process whose word is RUN", ["bun", "/$bunfs/root/opencode", "RUN", "Why?"]],
         ])("marks no part in %s and offers its text byte for byte", async (_, processArgv) => {
             useTempDataHome("capture-run-other-");
             const parts: unknown[] = [{ type: "text", text: PROMPT }];

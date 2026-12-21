@@ -476,6 +476,9 @@ describe("capture native source adapters", () => {
             user("true", { type: "text", text: "Typed two.", ...mark(true) }),
             user("number", { type: "text", text: "Typed three.", ...mark(0) }),
             user("string-false", { type: "text", text: "Typed four.", ...mark("false") }),
+            user("null", { type: "text", text: "Typed six.", ...mark(null) }),
+            // A message of blank text offers nothing, as before the mark.
+            user("blank", { type: "text", text: " \n" }),
         ];
         expect([...openCodeCaptureMessages(messages, { commands: new Set(["release"]) })]).toEqual([
             { id: "synthetic-not-typed", role: "user", text: "Typed five." },
@@ -484,6 +487,7 @@ describe("capture native source adapters", () => {
             { id: "true", role: "user", text: "Typed two." },
             { id: "number", role: "user", text: "Typed three." },
             { id: "string-false", role: "user", text: "Typed four." },
+            { id: "null", role: "user", text: "Typed six." },
         ]);
     });
 

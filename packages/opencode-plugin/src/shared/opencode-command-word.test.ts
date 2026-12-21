@@ -83,16 +83,26 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["completion", "serve", "run"], "serve"],
     [["completion"], undefined],
     [["completion", "--", "run"], undefined],
+    // Each `completion` is passed over, wherever it stands among the positional arguments; the
+    // word in capitals is not.
+    [["--pure", "completion", "completion", "run"], "run"],
+    [["COMPLETION", "run"], "COMPLETION"],
     [["run", "--", "run"], "run"],
     [["--pure=false", "run"], "run"],
     [["--no-replay", "run"], "run"],
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
     [["--log-level", "--", "run"], undefined],
+    // A switch takes `true` or `false` in lower case alone, so `TRUE` is the word, as written.
+    [["--pure", "TRUE", "run"], "TRUE"],
     // A lone `-` is no two-hyphen option's value, and is the word; a leading negative number is the
     // word too.
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
+    // What only begins like a negative number is a group of options: `-1x` is no value of `-m`,
+    // and its `x` takes `run`; `-1e5` holds the value of its `e`.
+    [["-m", "-1x", "run"], undefined],
+    [["-1e5", "run"], "run"],
     // The parser finds the value inside a group (`5`, `/bar`, `-1.5e3`, `x`, `/x`) and takes no
     // next argument for it, nor for a group that ends in a hyphen.
     [["-m5", "github", "run"], "github"],
@@ -102,8 +112,15 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-ab=x", "run"], "run"],
     [["-m5/x", "run"], "run"],
     [["-c-", "run"], "run"],
-    // A group that holds no value gives the next argument to its last character.
+    // The value may be a number of several digits, stand behind an upper-case letter, or hold `_`.
+    [["-p123", "run"], "run"],
+    [["-A5", "run"], "run"],
+    [["-f/tmp/export_rows.log", "run"], "run"],
+    // A group that holds no value gives the next argument to its last character: a leading `=`
+    // names an option, and a number is a value behind a letter alone.
     [["-m5x", "run", "serve"], "serve"],
+    [["-=x", "run", "serve"], "serve"],
+    [["-/55", "run", "serve"], "serve"],
     // A dotted one-hyphen key takes the next argument only where it begins with no hyphen, so it
     // takes no negative number; a group with `_` among its options sets the option `_`, which
     // ends the search.
@@ -111,6 +128,8 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-a.b", "-1", "run"], "-1"],
     [["-a.b=c", "run"], "run"],
     [["-a_/x", "run"], undefined],
+    // `-m.`, with nothing behind its point, is no dotted key: its last character takes a lone `-`.
+    [["-m.", "-", "run"], "run"],
     // A run of three hyphens, alone or before `=`, is positional, and the value of a one-hyphen
     // option alone.
     [["---", "run", "run"], "---"],
@@ -151,6 +170,7 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["--_=serve", "run"], undefined],
     [["--no-_", "run"], undefined],
     [["--_.x", "serve", "run"], undefined],
+    [["--no-_.x", "run"], undefined],
     // An option whose name only begins with `_`, and `--no-_` holding a value, are options of their own.
     [["--_x", "serve", "run"], "run"],
     [["--no-_=x", "run"], "run"],
