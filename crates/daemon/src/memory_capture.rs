@@ -3874,13 +3874,22 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
         let bordered = first.checked_sub(1).is_some_and(|above| excluded[above])
             || excluded.get(index).is_some_and(|below| *below);
         let kept = code_spans.len();
+        let mut unclosed = inline_code_spans(text, range, &mut code_spans);
         // A joined line directly below keeps the text ahead of its `<` the
-        // user's, so a backtick there can close this block's span.
-        let scan_to = match opened_at.get(index) {
-            Some(&ahead) if ahead > 0 => lines[index].0 + ahead,
-            _ => range.1,
-        };
-        let unclosed = inline_code_spans(text, (range.0, scan_to), &mut code_spans);
+        // user's. That text is read only for a run of backticks that closes
+        // the span this block left open; a backtick there opens no span.
+        if unclosed
+            && let Some(&ahead) = opened_at.get(index).filter(|&&ahead| ahead > 0)
+            && let Some(&(open, _)) = code_spans.last()
+        {
+            let run = text[open..]
+                .bytes()
+                .take_while(|&byte| byte == b'`')
+                .count();
+            unclosed = !lines[index].1[..ahead]
+                .split(|ch| ch != '`')
+                .any(|ticks| ticks.len() == run);
+        }
         let structured = bordered
             || block.iter().any(|(_, line)| {
                 let start = line.trim_start();
@@ -7849,6 +7858,26 @@ mod tests {
             (
                 "Keep logs for 30 days.\nApply the fix.<file name=\"/work/a.md\">\nNotes.\n</file>\nok go",
                 "Keep logs for 30 days.",
+                false,
+            ),
+            // A backtick ahead of a joined wrapper's `<` opens no span: the
+            // paragraph behind the block is plain prose where the paragraph
+            // above the joined line leaves no span open, and where a backtick
+            // follows the one closing the span it left open.
+            (
+                "Note.\n`word<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "Run `cargo\ntest` and `x<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            // A run of another length ahead of the `<` closes no span.
+            (
+                "Run `cargo\ntest`` now<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
                 false,
             ),
             // A wrapper joined behind a fence's opening run, or inside the
