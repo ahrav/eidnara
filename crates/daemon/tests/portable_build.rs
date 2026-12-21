@@ -766,7 +766,8 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never reads (`deaf`); or
 /// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
 /// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
-/// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`,
+/// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `gone3`,
+/// status 3; `spill`,
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `shut`, status 1 past
 /// 1.5 s with its input closed at once), or stays, with a second answer behind it (`hold`) or answering the next line
 /// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
@@ -819,7 +820,7 @@ case "$1" in
         partial) echo "$bound"; read -r line; found '"outcome":"partial","gap":"deadline","freshness":"current"'; read -r line; exit 1 ;;
         cut) echo "$bound"; read -r line; found '"outcome":"partial","gap":"read_interrupted","freshness":"current"'; exit 1 ;;
         lost1|lost3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; exit "${GATEWAY#lost}" ;;
-        gone1|gone0) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
+        gone1|gone0|gone3) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exit "${GATEWAY#gone}" ;;
         shut) echo "$bound"; read -r line; found '"outcome":"unavailable"'; exec 0<&-; sleep 1.5; exit 1 ;;
         spill|hold) echo "$bound"; read -r line; found '"outcome":"unavailable"'; found '"outcome":"unavailable"'; [ "$GATEWAY" = spill ] && exit 1; read -r line ;;
         slow) echo "$bound"; read -r line; found '"outcome":"unavailable"'; read -r line; sleep 1.5; found '"outcome":"unavailable"'; read -r line ;;
@@ -1390,13 +1391,15 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
     );
 }
 
-/// A gateway may end on its own only behind an answer to the line sent that found its daemon lost, which it finds
-/// only while the provider holds the daemon down, and then with status 1, before it is sent the next line and with no
-/// line behind that answer; the next Find then reads as `unavailable`. Every other end fails the call that meets it
-/// (a Find cut short, a gateway that reads the next line and ends unanswered, a crash status, status 0, a line
-/// behind the loss answer, or the daemon up), and that call's failure is not met again at the next open or stop. A
-/// line a gateway writes with no request pending fails the next call where it is queued already, and the close
-/// where it comes at the end of the gateway's input.
+/// A gateway may end on its own only behind an answer to the line sent that may have found its daemon lost, which it
+/// finds only while the provider holds the daemon down and for a Find only with a term, and then with status 1, before
+/// the next line reaches it and with no line behind that answer; the next call then reads as `unavailable`, also where
+/// the gateway ends behind the probe for its exit with its input closed, and a gateway that stays serving gets the
+/// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
+/// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
+/// answer, an answer to another request id, a Find with no term, or the daemon up), and that call's failure is not
+/// met again at the next open or stop. A line a gateway writes with no request pending fails the next call where it
+/// is queued already, ahead of the probe, and the close where it comes at the end of the gateway's input.
 #[test]
 fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
     let find_by = |query: &str, deadline_ms| {
@@ -1430,6 +1433,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         ("spill", true, Some("no request asked for")),
         ("alien", true, Some("ended before it answered")),
         ("gone0", true, Some("status: 0")),
+        ("gone3", true, Some("status: 3")),
     ] {
         let (_recorded, mut provider) = bound(gateway);
         if down {
