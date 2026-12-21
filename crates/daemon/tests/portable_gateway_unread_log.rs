@@ -235,4 +235,55 @@ fn a_reader_that_comes_back_reads_the_count_of_the_lines_it_lost() {
         "the lines and the counts cover every answer"
     );
     assert!(counts >= 1, "no line was dropped while nobody read the log");
+    // A count is followed by an answer's line: a log that stopped writing answers at its first overflow, and counted
+    // them, would follow a count with another count or with `input_ended`.
+    assert!(
+        lines.windows(2).all(|pair| {
+            !pair[0].contains("log_lines_dropped") || pair[1].contains(r#""event":"answered""#)
+        }),
+        "a count of dropped lines is followed by no answered line"
+    );
+}
+
+/// A gateway with no data directory, started behind a standard-error pipe that is already full, answers its Bind
+/// `daemon_unreachable`: its notice of the missing directory goes through the log's queue like every later line. A
+/// shell fills the pipe ahead of the gateway's start, with a writer that stays blocked on it. A gateway that wrote
+/// that notice to standard error itself would wait there before it read its first line.
+#[test]
+fn a_gateway_with_no_data_directory_answers_its_bind_behind_a_full_log() {
+    let mut child = Command::new("/bin/sh")
+        .args([
+            "-c",
+            "head -c 1048576 /dev/zero >&2 & sleep 0.5; exec \"$0\" gateway",
+            BIN,
+        ])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("a shell starts eidnara-host gateway");
+    let mut input = child.stdin.take().expect("standard input");
+    let output = child.stdout.take().expect("standard output");
+    // The read end stays open and unread, so the pipe stays full to the end of the test.
+    let _unread_log = child.stderr.take().expect("standard error");
+    let _gateway = Gateway(child);
+    let bind = json!({"bind": {"request_id": "b-1", "versions": [1], "workspace": "ws-rootless",
+        "principal": "p-1", "host_session": "s-1", "sources": ["memory"], "operations": ["find"]}});
+    writeln!(input, "{bind}").expect("the Bind line");
+    let (sender, answers) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut answer = String::new();
+        let _ = BufReader::new(output).read_line(&mut answer);
+        let _ = sender.send(answer);
+    });
+    let answer = answers
+        .recv_timeout(WAIT)
+        .unwrap_or_else(|_| panic!("the Bind had no answer within {WAIT:?} behind a full log"));
+    let answer: Value = serde_json::from_str(&answer).expect("an answer line is JSON");
+    assert_eq!(
+        answer,
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
 }

@@ -7,8 +7,8 @@
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
-//! read input, or write output.
+//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime
+//! or its log's writer thread, read input, or write output.
 
 #![deny(unsafe_code)]
 
@@ -489,12 +489,9 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
 /// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
-/// `daemon_unreachable`.
+/// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
-    let connection_file = publication_path().unwrap_or_else(|_| {
-        gateway_error("no data directory, so Bind answers daemon_unreachable");
-        PathBuf::new()
-    });
+    let connection_file = publication_path().ok();
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
         Ok(up) => up,
@@ -503,7 +500,12 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    let config = portable_gateway::GatewayConfig::new(connection_file);
+    if connection_file.is_none() {
+        let notice =
+            b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n";
+        let _ = log.write_all(notice);
+    }
+    let config = portable_gateway::GatewayConfig::new(connection_file.unwrap_or_default());
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
