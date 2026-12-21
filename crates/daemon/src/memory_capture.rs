@@ -13667,11 +13667,23 @@ mod tests {
         format!("mem_{}", &digest[..32])
     }
 
-    /// The writers of a correction's successor.
-    #[derive(Debug, Clone, Copy)]
+    /// The callers that write a correction's successor at a derived id.
+    #[derive(Debug, Clone, Copy, PartialEq)]
     enum Writer {
+        /// A capture job's memory replaces the statement.
         Capture,
+        /// The reviewer's contest of the statement by a later memory.
         Review,
+        /// A capture job's memory contests the statement.
+        Contest,
+        /// A capture job repeats the contested statement, which settles it.
+        Settle,
+        /// A capture job's status statement ends the work in progress.
+        End,
+        /// Change detection retires the statement as replaced.
+        Retire,
+        /// Change detection ends the work in progress.
+        EndWork,
     }
 
     /// The project whose row stands at the derived successor id, if any.
@@ -13685,9 +13697,12 @@ mod tests {
     }
 
     /// `writer` corrects a project's approved statement at a derived
-    /// successor id. When the id is free, the correction commits with the
-    /// derived id as the successor. When a memory one revision above the
-    /// statement occupies the id, `writer` returns a conflict and the commit
+    /// successor id: a rule, the work in progress that `End` and `EndWork`
+    /// end, or the contested revision that `Settle` settles. A capture job
+    /// corrects with its second memory. When the id is free, the correction
+    /// commits with the derived id as the successor. When a memory one
+    /// revision above the statement occupies the id, `writer` returns a
+    /// conflict and the commit
     /// writes nothing: on capture's lineage the Kernel's fold would take that
     /// memory as the successor, and on another lineage the Kernel would
     /// refuse the fold as invalid input. The statement is then live with no
@@ -13743,36 +13758,108 @@ mod tests {
             Occupant::Other => (Some(&other), CAPTURE_SOURCE_ID),
             Occupant::Lineage => (Some(&project), "another-lineage"),
         };
-        let (source, output) = stated_job("job-rule", &["The retry budget is five.".into()]);
+        // The stored row `id`, as the plan of a later job names it.
+        let held = |id: &str| {
+            let (_, states) = kernel.object_states(&[id.to_owned()]).unwrap();
+            let row = &states[0].as_ref().unwrap().object;
+            ExistingCaptureMemory {
+                id: id.to_owned(),
+                category: "CONFIG_VALUES".into(),
+                content: String::new(),
+                can_replace: true,
+                source_revision: row.source_revision,
+                created_commit_seq: row.created_commit_seq,
+                automatic: true,
+                contested: false,
+                current_work: false,
+                lead: None,
+            }
+        };
+        // A later capture job of two statements whose second memory states
+        // `text` and is linked to the row `target`, with that memory's id.
+        let later = |key: &str, text: &str, target: &str, link: fn(&mut CapturedMemory, String)| {
+            let (job, mut plan) = stated_job(key, &[format!("Dana owns {key}."), text.into()]);
+            link(&mut plan.memories[1], target.to_owned());
+            plan.existing = vec![held(target)];
+            (derived_id(&format!("{}:1", job.job_id)), job, plan)
+        };
+        let rule = "The retry budget is five.";
+        let (source, mut output) = stated_job("job-rule", &[rule.into()]);
+        if matches!(writer, Writer::End | Writer::EndWork) {
+            output.memories[0].lifetime = Some(Lifetime::CurrentWork);
+        }
         let stated = publish(&source, &output).unwrap().commit_seq;
-        let statement = derived_id(&format!("{}:0", source.job_id));
+        let mut statement = derived_id(&format!("{}:0", source.job_id));
+        let contests = |memory: &mut CapturedMemory, target| memory.contests = vec![target];
+        if writer == Writer::Settle {
+            let (doubt, job, plan) =
+                later("job-doubt", "The budget reads 7.", &statement, contests);
+            publish(&job, &plan).unwrap();
+            statement = derived_id(&format!("{statement}:contested:{doubt}"));
+        }
         let occupy = |id: &str| {
             if let Some(owner) = owner {
-                plant(owner, id, lineage, 2);
+                plant(owner, id, lineage, held(&statement).source_revision + 1);
             }
             (owner.map(&delivered), kernel.tip().unwrap())
         };
         let (id, before, result) = match writer {
-            Writer::Capture => {
-                let (fix, mut plan) = stated_job("job-fix", &["The budget is 7.".into()]);
-                plan.memories[0].replaces = Some(statement.clone());
-                plan.existing = vec![current(&kernel, &project)];
-                let id = derived_id(&format!("{}:0", fix.job_id));
+            Writer::Capture | Writer::Contest | Writer::Settle | Writer::End => {
+                let (text, link): (_, fn(&mut CapturedMemory, String)) = match writer {
+                    Writer::Capture => ("The budget is 7.", |memory, target| {
+                        memory.replaces = Some(target);
+                    }),
+                    Writer::Contest => ("The budget reads 7.", contests),
+                    Writer::Settle => (rule, |memory, target| {
+                        memory.duplicate_of = Some(target);
+                    }),
+                    _ => ("The budget moved.", |memory, target| {
+                        memory.replaces = Some(target);
+                        memory.lifetime = Some(Lifetime::Status);
+                    }),
+                };
+                let (fix, job, plan) = later("job-fix", text, &statement, link);
+                let id = match writer {
+                    Writer::Capture => fix,
+                    Writer::Contest => derived_id(&format!("{statement}:contested:{fix}")),
+                    Writer::Settle => derived_id(&format!("{statement}:settled:{}", job.job_id)),
+                    _ => derived_id(&format!("{statement}:ended:{fix}")),
+                };
                 let before = occupy(&id);
-                (id, before, publish(&fix, &plan))
+                (id, before, publish(&job, &plan))
             }
-            Writer::Review => {
+            Writer::Review | Writer::Retire | Writer::EndWork => {
                 plant(&project, "mem_later", CAPTURE_SOURCE_ID, 1);
                 let read =
                     kernel.decisions_for_objects_as_of(std::slice::from_ref(&statement), stated);
                 let row = read.unwrap().pop().unwrap();
-                let contest = |envelope: &mut kernel::Envelope<'_>| {
-                    contest_reviewed_statement(envelope, &project, &row, "mem_later", 0)
-                        .map(Option::unwrap_or_default)
+                let seed = match writer {
+                    Writer::Review => "contested:mem_later",
+                    Writer::Retire => "changed:replaced:message",
+                    _ => "ended:mem_later",
                 };
-                let id = derived_id(&format!("{statement}:contested:mem_later"));
+                let rewrite = |envelope: &mut kernel::Envelope<'_>| {
+                    let (later, session, at) = ("mem_later", "session", 0);
+                    let rewritten = match writer {
+                        Writer::Review => {
+                            contest_reviewed_statement(envelope, &project, &row, later, at)
+                        }
+                        Writer::Retire => {
+                            let change = Change {
+                                effect: "replaced".into(),
+                                memory: later.into(),
+                                session: session.into(),
+                                message: "message".into(),
+                            };
+                            retire_reviewed_statement(envelope, &project, &row, change, at)
+                        }
+                        _ => end_reviewed_work(envelope, &project, &row, later, session, at),
+                    };
+                    rewritten.map(Option::unwrap_or_default)
+                };
+                let id = derived_id(&format!("{statement}:{seed}"));
                 let before = occupy(&id);
-                (id, before, kernel.commit(intent("contest"), contest))
+                (id, before, kernel.commit(intent("review"), rewrite))
             }
         };
         let (_, states) = kernel
@@ -13808,6 +13895,30 @@ mod tests {
         use Occupant::{Lineage, Nobody, Other, Own};
         for occupant in [Nobody, Own, Other, Lineage] {
             check_correction_at_derived_id(Writer::Review, occupant);
+        }
+    }
+
+    /// S1 and S2 for `rewrite_statement`, through a capture job's own
+    /// contest, settled and ended rewrites.
+    #[test]
+    fn a_capture_rewrite_whose_successor_id_holds_a_row_is_refused() {
+        use Occupant::{Lineage, Nobody, Other, Own};
+        for writer in [Writer::Contest, Writer::Settle, Writer::End] {
+            for occupant in [Nobody, Own, Other, Lineage] {
+                check_correction_at_derived_id(writer, occupant);
+            }
+        }
+    }
+
+    /// S1 and S2 for `rewrite_statement`, through change detection's changed
+    /// and ended rewrites.
+    #[test]
+    fn a_change_detection_rewrite_whose_successor_id_holds_a_row_is_refused() {
+        use Occupant::{Lineage, Nobody, Other, Own};
+        for writer in [Writer::Retire, Writer::EndWork] {
+            for occupant in [Nobody, Own, Other, Lineage] {
+                check_correction_at_derived_id(writer, occupant);
+            }
         }
     }
 
