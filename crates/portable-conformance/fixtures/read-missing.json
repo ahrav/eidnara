@@ -3,8 +3,8 @@
   "capability": {"source": "memory", "operation": "read"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that stays", "writer": "agent:pi", "lineage": "kept"}},
-    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that is retired", "writer": "agent:opencode", "lineage": "gone"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that stays", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a memory that is retired", "writer": "assistant", "lineage": "gone"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "g", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
     {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "gone"}}},

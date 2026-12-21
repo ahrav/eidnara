@@ -197,7 +197,12 @@ fn expected(cases: &[Case]) -> Expected {
 #[test]
 fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
     // The words no statement of the case format builds, which the gateway tickets test instead.
-    const LEFT_OUT: [&str; 3] = ["ReservedPathPresent", "Deadline", "ReadInterrupted"];
+    const LEFT_OUT: [&str; 4] = [
+        "ReservedPathPresent",
+        "DaemonBusy",
+        "Deadline",
+        "ReadInterrupted",
+    ];
     let named = |words: Vec<String>| -> HashSet<String> {
         (words.into_iter())
             .filter(|word| !LEFT_OUT.contains(&word.as_str()))
@@ -253,9 +258,23 @@ fn the_case_files_reach_every_outcome_word_gap_and_refusal_a_case_can_build() {
         Refusal::DirectoryUnresolved,
         Refusal::ReservedPathPresent,
         Refusal::DaemonUnreachable,
+        Refusal::DaemonBusy,
     ];
     let refusals = named(refusals.iter().map(|word| format!("{word:?}")).collect());
     assert_eq!(expected.bind_refusals, refusals);
+}
+
+/// The contract's rule for a source kind past its bound, which no release case holds since no build of this
+/// product stores one: in `tests/cases/writer-bound`, the scripted provider leaves a memory whose writer passes
+/// 4,096 bytes out of Find and reads its key `missing`, while a memory beside it whose writer is at the bound is
+/// found and read with that writer as its source kind.
+#[test]
+fn a_writer_past_the_bound_is_not_served() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/writer-bound");
+    let report =
+        run_dir(&mut ScriptedProvider::new(), &dir, HOST_REVISION).expect("the case loads");
+    assert_eq!(report.cases.len(), 1);
+    assert_eq!(report.cases[0].result, CaseResult::Pass, "{report:?}");
 }
 
 fn sent<T>(request: T) -> Sent<T> {
@@ -473,6 +492,53 @@ fn correct(stored: &Stored, rationale: &str) -> Statement {
         summary: "kilo".into(),
         rationale: rationale.into(),
     }
+}
+
+/// A store stated unavailable takes no memory write: a put, a correction and a retirement behind the statement are
+/// errors of the provider, where each applied before it, as on a provider whose store no longer runs. A workspace
+/// statement, which writes no memory, still applies.
+#[test]
+fn an_unavailable_store_takes_no_memory_write() {
+    let mut provider = opened();
+    let stored = put(&mut provider, "a", "stored before the outage");
+    let corrected = seed(
+        &mut provider,
+        correct(&stored, "corrected before the outage"),
+    );
+    let doomed = put(&mut provider, "a", "retired before the outage");
+    let retire = |stored: &Stored| Statement::Retire {
+        key: stored.key.clone(),
+        revision: stored.revision,
+    };
+    assert_eq!(provider.seed(&retire(&doomed)), Ok(None));
+    (provider.set_store(&StoreState::Unavailable)).expect("the store state applies");
+    let memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".into(),
+            summary: "put behind the outage".into(),
+            rationale: String::new(),
+        },
+        writer: "assistant".into(),
+        lineage: "test".into(),
+    };
+    let writes = [
+        Statement::Put {
+            workspace: "a".into(),
+            memory,
+        },
+        correct(&corrected, "corrected behind the outage"),
+        retire(&corrected),
+    ];
+    for statement in &writes {
+        assert!(provider.seed(statement).is_err(), "{statement:?}");
+    }
+    let workspace = Statement::Workspace {
+        workspace: "c".into(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    assert_eq!(provider.seed(&workspace), Ok(None));
 }
 
 #[test]

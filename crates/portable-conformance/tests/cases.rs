@@ -823,11 +823,21 @@ fn check_refuses_what_the_workspace_the_store_or_the_capability_rules_out() {
         (format!("{lost}{}", read(r#"{"outcome": "missing"}"#)), "unavailable store is not missing"),
         (format!("{lost}{}", read(r#"{"outcome": "missing"}"#).replace(r#"{"latest": "kept"}"#, r#""unwritten""#)), "unavailable store is not missing"),
         (format!("{unresolved}{unreachable}"), "comes before daemon_unreachable"),
+        (format!("{unresolved}{}", unreachable.replace("daemon_unreachable", "daemon_busy")), "comes before daemon_unreachable and daemon_busy"),
+        (format!("{lost}{}", bind("h", "[1]", r#""expect": {"refused": "daemon_busy"}"#)), "refused with daemon_unreachable"),
+        (format!("{lost}{}", bind("h", "[1]", r#""expect": {"bound": {}}"#)), "refused with daemon_unreachable"),
     ];
     for (steps, reason) in refused {
         let got = refusal(&steps).unwrap_or_else(|| panic!("{steps} is refused"));
         assert!(got.contains(reason), "{steps}: {got}");
     }
+    assert_eq!(
+        refusal(&format!(
+            "{lost}{}",
+            bind("h", "[1]", r#""expect": {"refused": "daemon_unreachable"}"#)
+        )),
+        None
+    );
     assert_eq!(
         refusal(&format!("{far}{}", find(r#"{"excludes": ["far"]}"#))),
         None
@@ -1351,15 +1361,53 @@ fn l4_l5_a_find_behind_the_loss_expects_a_result_only_of_a_source_that_can_give_
 #[test]
 fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() {
     let latest = r#"{"latest": "kept"}"#;
-    let across = |gateway: &str, expect: &str| {
+    let across_key = |gateway: &str, key: &str, expect: &str| {
         let ahead = read_on(
             gateway,
             "memory",
-            latest,
+            key,
             &format!(r#""name": "x", "expect": {expect}"#),
         );
-        let behind = read_on(gateway, "memory", latest, r#""expect": {"equal_to": "x"}"#);
+        let behind = read_on(gateway, "memory", key, r#""expect": {"equal_to": "x"}"#);
         format!("{ahead}{LOST}{behind}")
+    };
+    let across = |gateway: &str, expect: &str| across_key(gateway, latest, expect);
+    // Past a provider's bound on corrections a Read ahead of the loss answers `unavailable` too, for a key of a
+    // memory its binding reaches that was corrected when the Read ran, and for no other key.
+    let corrected = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let retired = r#", {"retire": {"memory": "kept"}}"#;
+    let moved =
+        |key: &str, expect: &str| base("", &format!("{corrected}{}", across_key("g", key, expect)));
+    let unwritten = format!(
+        "{corrected}{}{}",
+        read_on(
+            "g",
+            "memory",
+            r#""unwritten""#,
+            r#""name": "x", "expect": {}"#
+        ),
+        across("g", "{}").replace(
+            r#""name": "x", "expect": {}"#,
+            r#""expect": {"equal_to": "x"}"#
+        )
+    );
+    // A memory `far` of a workspace mapped to `directory`, corrected, and a class across the loss of Reads of its
+    // key on a binding of a workspace mapped to `p`.
+    let far = |directory: &str| {
+        let mapped = |name: &str, directory: &str| {
+            format!(
+                r#", {{"workspace": {{"name": "{name}", "directory": "{directory}", "existing_project": true}}}}"#
+            )
+        };
+        let put = r#", {"put": {"memory": "far", "workspace": "n", "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}, {"correct": {"memory": "far", "summary": "s2", "rationale": "r2"}}"#;
+        let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#)
+            .replace(r#""workspace": "a""#, r#""workspace": "m""#);
+        let reads = across_key("h", r#"{"latest": "far"}"#, "{}");
+        format!(
+            "{}{}{put}{bound}{reads}",
+            mapped("m", "p"),
+            mapped("n", directory)
+        )
     };
     let find_only = bind("h", "[1]", r#""expect": {"bound": {}}"#)
         .replace(r#"["find", "read"]"#, r#"["find"]"#);
@@ -1392,6 +1440,28 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
         ),
         (base("", &format!("{}{derived}", derived_binding())), None),
         (base("", &format!("{LOST}{unreachable}")), None),
+        (
+            moved(r#"{"first": "kept"}"#, r#"{"outcome": "unavailable"}"#),
+            None,
+        ),
+        (moved(latest, "{}"), None),
+        (moved(r#"{"ahead": "kept"}"#, "{}"), None),
+        // Past the bound a provider reaches no head, so a retired memory's key answers as a live one's.
+        (
+            moved(latest, "{}").replace(corrected, &format!("{corrected}{retired}")),
+            None,
+        ),
+        // The memory is corrected behind the Read ahead of the loss, which read it uncorrected.
+        (
+            base(
+                "",
+                &across("g", "{}").replace(LOST, &format!("{corrected}{LOST}")),
+            ),
+            Some(ACROSS),
+        ),
+        (base("", &unwritten), Some(ACROSS)),
+        (base("", &far("q")), Some(ACROSS)),
+        (base("", &far("p")), None),
     ]);
 }
 

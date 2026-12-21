@@ -15,11 +15,7 @@ use daemon::query_route::{
 };
 use daemon::vector_admission::{Census, ResourceClass};
 use daemon::vector_reader::RescoreEvent;
-use host_runtime::{
-    BindOutcome, Client, ClientRoute, CompositeComponent, HealthReport, HostConfig, HostHandler,
-    HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOptions, RequestOutcome,
-    ResourceDeclaration, RouteHandle, RouteIdentity, RouteTarget, TargetKind,
-};
+use host_runtime::{CompositeComponent, RequestOptions};
 use kernel::KernelStore;
 use retrieval::batch::ProjectionCheckpoint;
 use retrieval::dense::export::{ExportedRow, LiveRows};
@@ -27,11 +23,11 @@ use retrieval::dense::{CandidatePolicy, ScanBounds, StorageBounds, Window};
 use retrieval::fusion::{FusionParameters, LaneWeights};
 use serde_json::{Value, json};
 use support::embedding_fixtures::{generation, identity, kernel_incarnation_id};
+use support::in_process_host::{Host, watchdog};
 use support::kernel_daemon::{KernelDaemon, SESSION};
 use support::projection_gate::{campaign_json, manifest_json_with, open_gate, write_records};
 use support::vector_reads::acquire_view;
 use support::vector_store::Fixture as Vectors;
-use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 fn now() -> i64 {
@@ -263,160 +259,25 @@ fn composition(
     (store, view)
 }
 
-struct Hosted {
+/// When each routed `Error` terminal was published, and the ledger's census at that moment.
+type Published = Arc<Mutex<Vec<(Instant, Census)>>>;
+
+/// A host whose publish hook records each routed `Error` terminal in the returned [`Published`].
+async fn census_host(
     daemon: Arc<KernelDaemon>,
-    activated: Mutex<Option<oneshot::Sender<()>>>,
-}
-
-impl HostHandler for Hosted {
-    fn manifests(&self) -> Vec<ManifestSnapshot> {
-        vec![CompositeComponent::manifest(self.daemon.handler())]
-    }
-
-    fn resource_declarations(&self) -> Vec<ResourceDeclaration> {
-        vec![CompositeComponent::resources(self.daemon.handler())]
-    }
-
-    async fn initialize(&self, _init: HostInit) -> Result<(), InitError> {
-        Ok(())
-    }
-
-    async fn activate(&self) -> Result<(), InitError> {
-        if let Some(sender) = self.activated.lock().unwrap().take() {
-            let _ = sender.send(());
+    ledger: Arc<daemon::vector_admission::Ledger>,
+) -> (Host, Published) {
+    let published: Published = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&published);
+    let hook: host_runtime::ring_transport::PublishHook = Arc::new(move |kind, channel| {
+        if kind == host_runtime::wire::FrameType::Error && channel != 0 {
+            recorded
+                .lock()
+                .unwrap()
+                .push((Instant::now(), ledger.census()));
         }
-        Ok(())
-    }
-
-    async fn bind(
-        &self,
-        route: RouteHandle,
-        _target: RouteTarget,
-        identity: RouteIdentity,
-    ) -> BindOutcome {
-        CompositeComponent::bind(self.daemon.handler(), route, identity).await
-    }
-
-    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
-        CompositeComponent::handle(self.daemon.handler(), ctx).await
-    }
-
-    async fn route_gone(&self, route: RouteHandle) {
-        CompositeComponent::route_gone(self.daemon.handler(), route).await;
-    }
-
-    async fn health(&self) -> HealthReport {
-        CompositeComponent::health(self.daemon.handler()).await
-    }
-
-    async fn shutdown(&self) {}
-}
-
-struct Host {
-    client: Client,
-    route: ClientRoute,
-    published: Arc<Mutex<Vec<(Instant, Census)>>>,
-    join: tokio::task::JoinHandle<Result<(), host_runtime::HostError>>,
-    stop: CancellationToken,
-    _dir: tempfile::TempDir,
-}
-
-async fn watchdog<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(30), future)
-        .await
-        .expect("the operation finishes before the watchdog")
-}
-
-impl Host {
-    async fn start(
-        daemon: Arc<KernelDaemon>,
-        ledger: Arc<daemon::vector_admission::Ledger>,
-    ) -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        let (activated, ready) = oneshot::channel();
-        let project = daemon.project().to_owned();
-        let module_id = CompositeComponent::manifest(daemon.handler()).module_id;
-        let hosted = Hosted {
-            daemon,
-            activated: Mutex::new(Some(activated)),
-        };
-        let mut config = HostConfig {
-            data_dir: Some(dir.path().join("host")),
-            ..HostConfig::default()
-        };
-        config.limits.max_resident_bytes = u64::from(u32::MAX);
-        config.timing.route_close_budget = Duration::from_secs(5);
-        config.timing.shutdown_deadline = Duration::from_secs(10);
-        let publication = host_runtime::runtime_dir_path(config.data_dir.as_deref())
-            .unwrap()
-            .join(host_runtime::CONNECTION_FILE_NAME);
-        let published = Arc::new(Mutex::new(Vec::new()));
-        let hook = {
-            let published = Arc::clone(&published);
-            Arc::new(move |kind, channel| {
-                if kind == host_runtime::wire::FrameType::Error && channel != 0 {
-                    published
-                        .lock()
-                        .unwrap()
-                        .push((Instant::now(), ledger.census()));
-                }
-            })
-        };
-        let stop = CancellationToken::new();
-        let mut join = tokio::spawn(host_runtime::run_with_publish_hook(
-            hosted,
-            config,
-            stop.clone(),
-            Some(hook),
-        ));
-        watchdog(async {
-            tokio::select! {
-                result = ready => {
-                    if result.is_err() {
-                        panic!("the host stopped before activation: {:?}", (&mut join).await);
-                    }
-                }
-                result = &mut join => panic!("the host stopped before activation: {result:?}"),
-            }
-        })
-        .await;
-        let client = watchdog(Client::connect(publication)).await.unwrap();
-        let route = watchdog(client.open_route(
-            RouteTarget {
-                module_id,
-                kind: TargetKind::ToolProvider,
-            },
-            RouteIdentity {
-                project_root: project,
-                harness: "test".to_owned(),
-                session: SESSION.to_owned(),
-                consumer_module_id: None,
-                consumer_launch_nonce: None,
-                consumer_capabilities: Vec::new(),
-                admission_facts: None,
-                credential_fingerprints: Default::default(),
-            },
-        ))
-        .await
-        .unwrap();
-        Self {
-            client,
-            route,
-            published,
-            join,
-            stop,
-            _dir: dir,
-        }
-    }
-
-    async fn stop(self) {
-        watchdog(self.client.close()).await.unwrap();
-        self.stop.cancel();
-        watchdog(self.join)
-            .await
-            .unwrap()
-            .expect("the host stops cleanly");
-    }
+    });
+    (Host::start(daemon, Some(hook)).await, published)
 }
 
 type Stage = fn(&RescoreEvent<'_>) -> bool;
@@ -504,7 +365,7 @@ async fn client_cancellation_reaches_the_dense_scan_validation_and_original_read
         .set_dense_vectors(Some(vectors.clone()))
         .unwrap();
     let daemon = Arc::new(daemon);
-    let host = Host::start(Arc::clone(&daemon), Arc::clone(&store.ledger)).await;
+    let (host, terminals) = census_host(Arc::clone(&daemon), Arc::clone(&store.ledger)).await;
     let project = daemon.project().to_owned();
 
     let served = watchdog(host.client.request(
@@ -547,7 +408,7 @@ async fn client_cancellation_reaches_the_dense_scan_validation_and_original_read
     for (name, stage) in stages {
         let (held, hold) = hold_at(vectors.clone(), Arc::clone(&store.ledger), stage);
         daemon.handler().set_dense_vectors(Some(held)).unwrap();
-        let errors_before = host.published.lock().unwrap().len();
+        let errors_before = terminals.lock().unwrap().len();
         let token = CancellationToken::new();
         let Hold {
             entered,
@@ -564,7 +425,7 @@ async fn client_cancellation_reaches_the_dense_scan_validation_and_original_read
             token.cancel();
             tokio::time::sleep(Duration::from_millis(200)).await;
             assert_eq!(
-                host.published.lock().unwrap().len(),
+                terminals.lock().unwrap().len(),
                 errors_before,
                 "{name}: the request settles only after its work ends"
             );
@@ -618,7 +479,7 @@ async fn client_cancellation_reaches_the_dense_scan_validation_and_original_read
         );
         let started = Instant::now();
         let (published, census_at_publication) = loop {
-            if let Some(published) = host.published.lock().unwrap().get(errors_before) {
+            if let Some(published) = terminals.lock().unwrap().get(errors_before) {
                 break published.clone();
             }
             assert!(

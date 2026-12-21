@@ -315,6 +315,12 @@ impl Provider for ScriptedProvider {
     }
 
     fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        // A store that cannot be reached takes no write, as a provider over a real store cannot make one.
+        if self.store.unavailable && !matches!(statement, Statement::Workspace { .. }) {
+            return Err(ProviderError(
+                "the store is unavailable and takes no write".into(),
+            ));
+        }
         match statement {
             Statement::Workspace {
                 workspace,

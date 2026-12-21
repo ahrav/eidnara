@@ -1,5 +1,6 @@
 //! The portable gateway against the fixture daemon: Bind's answers and refusals, the identity of a mapped and an
-//! unmapped workspace, the internal session, the handle, and the seeding function.
+//! unmapped workspace, the internal session, the handle, the seeding function, and the `gateway` subcommand of
+//! `eidnara-host` as a process.
 //!
 //! Expected digests are reference vectors computed outside this code with `sha256sum` and Python's `hashlib`;
 //! the scope id of a directory's own path is computed here over the path's bytes, the daemon's documented rule.
@@ -8,6 +9,19 @@
 #![forbid(unsafe_code)]
 
 mod support;
+
+#[path = "portable_gateway/conformance.rs"]
+mod conformance;
+#[path = "portable_gateway/find.rs"]
+mod find;
+#[path = "portable_gateway/label.rs"]
+mod label;
+#[path = "portable_gateway/process.rs"]
+mod process;
+#[path = "portable_gateway/read.rs"]
+mod read;
+#[path = "portable_gateway/scripted.rs"]
+mod scripted;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -23,10 +37,12 @@ use host_runtime::{
     HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOutcome, RouteHandle, RouteIdentity,
     RouteTarget, TargetKind,
 };
-use portable_contract::{BindAnswer, BindBody, BindRequest, MAX_REVISION, Operation, Refusal};
+use portable_contract::{
+    BindAnswer, BindBody, BindRequest, FindAnswer, FindRequest, MAX_REVISION, Operation, Refusal,
+};
 use portable_gateway::{
-    Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, SeedError, SeedStatement, Written,
-    internal_session, seed, unmapped_root,
+    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError,
+    SeedMemory, SeedStatement, Written, internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -42,6 +58,13 @@ const BETA_ROOT: &str =
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+
+/// The instant the fixture-daemon tests receive their Finds and Reads at, and where their gateways' clock stands, so
+/// the fixture's own work spends none of a request's budget.
+fn start() -> std::time::Instant {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    *START.get_or_init(std::time::Instant::now)
+}
 
 /// A fixture daemon whose stores are open, a client of the test's own, and a scratch directory.
 struct Daemon {
@@ -99,21 +122,25 @@ impl Daemon {
 
     /// The row `object_id` as a route at `root` reads it, or `None` where the route is served no such row.
     async fn row(&self, root: &Path, object_id: &str) -> Option<Value> {
-        let read = self.read(root, object_id).await;
+        let read = self.read(root, Some(&[object_id])).await;
         read["rows"].as_array().unwrap().first().cloned()
     }
 
     /// The store's tip, the sequence of its latest commit, as a read reports it.
     async fn tip(&self) -> i64 {
-        let read = self.read(Path::new(ALPHA_ROOT), "no-such-object").await;
+        let read = self
+            .read(Path::new(ALPHA_ROOT), Some(&["no-such-object"]))
+            .await;
         read["tip"].as_i64().expect("a read reports the tip")
     }
 
-    /// A read of `object_id` through a route at `root`.
-    async fn read(&self, root: &Path, object_id: &str) -> Value {
+    /// A read through a route at `root` of the rows `object_ids`, or of the surface's first page with none.
+    async fn read(&self, root: &Path, object_ids: Option<&[&str]>) -> Value {
         let route = self.route(root, "opencode", "reader").await;
         let mut request = read_request(root, "reader", "explicit_search", None);
-        request["object_ids"] = json!([object_id]);
+        if let Some(object_ids) = object_ids {
+            request["object_ids"] = json!(object_ids);
+        }
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
         assert_eq!(read["state"]["kind"], "available", "{read}");
@@ -123,25 +150,45 @@ impl Daemon {
     /// Writes one memory through a plugin's route at `root`, as the memory tool does.
     async fn plugin_put(&self, root: &Path, object_id: &str) {
         let route = self.route(root, "opencode", "plugin-session").await;
-        self.commit(route, root, "plugin-session", object_id).await;
+        self.commit_memory(route, root, "plugin-session", object_id)
+            .await;
         self.client.close_route(route).await.expect("route closes");
     }
 
     /// Writes the memory `object_id` through `route` at `root`, as the memory tool does.
-    async fn commit(&self, route: ClientRoute, root: &Path, session: &str, object_id: &str) {
-        let operation = json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("dec-{object_id}"),
-            "object_id": object_id,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": "written by a plugin", "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-        }});
-        let mut request = commit_request(root, session, object_id, vec![operation], vec![]);
+    async fn commit_memory(&self, route: ClientRoute, root: &Path, session: &str, object_id: &str) {
+        let operation = insert_decision(object_id, "written by a plugin", json!({}));
+        self.commit_through(route, root, session, object_id, vec![operation])
+            .await;
+    }
+
+    /// Commits `operations` under `key` through a plugin's route at `root` and answers the daemon's answer.
+    async fn commit(&self, root: &Path, key: &str, operations: Vec<Value>) -> Value {
+        let route = self.route(root, "opencode", "plugin-session").await;
+        let answer = self
+            .commit_through(route, root, "plugin-session", key, operations)
+            .await;
+        self.client.close_route(route).await.expect("route closes");
+        answer
+    }
+
+    /// Commits `operations` under `key` through `route` at `root` as the memory tool does, with a digest of the
+    /// operations, and checks that the daemon took it.
+    async fn commit_through(
+        &self,
+        route: ClientRoute,
+        root: &Path,
+        session: &str,
+        key: &str,
+        operations: Vec<Value>,
+    ) -> Value {
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let mut request = commit_request(root, session, key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
         let answer = request_json(&self.client, route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        answer
     }
 
     /// The object id and scope id of each row a read through `route` at `root` serves.
@@ -176,6 +223,31 @@ impl Daemon {
             .expect("host.status counts ended connections")
     }
 
+    /// The connections the daemon holds: those it activated less those that ended, as `host.status` reports them.
+    /// A closed connection stays held for some milliseconds behind its close.
+    async fn live_connections(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        count("activation") - count("reclamation")
+    }
+
+    /// Waits until the daemon holds at most `held` connections, so a gateway process that starts behind another's
+    /// end finds the closed connection released and room for its own.
+    async fn await_live_connections(&self, held: u64) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.live_connections().await > held {
+            assert!(
+                Instant::now() < deadline,
+                "a closed connection was never released"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// Waits until the daemon counts `count` ended connections, as it does once a gateway closed its route.
     async fn await_ended_connections(&self, count: u64) {
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -206,34 +278,72 @@ impl Daemon {
             .expect("the object is registered")
     }
 
-    /// `seed`, sent again while the daemon still ends the connection of the call before it, which the crate's
-    /// note on connections says a call sent right after another's end can meet. A refused attempt wrote nothing:
-    /// the store's tip stands where it stood before it, so no answer of a later attempt hides a first commit.
+    /// `seed`, sent once, with the store's tip held around a refusal. A seed sent right after another's end can find
+    /// the daemon still ending that connection; the route's open behind `seed` sends its connect again within its
+    /// window, so one call stands for the seed. A refused seed wrote nothing: the store's tip stands where it stood
+    /// before it.
     async fn admitted(
         &self,
         config: &GatewayConfig,
         request: &BindRequest,
         statement: &SeedStatement<'_>,
     ) -> Result<Written, SeedError> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let tip = self.tip().await;
-            match seed(config, request, statement).await {
-                Err(SeedError::Refused(Refusal::DaemonUnreachable))
-                    if Instant::now() < deadline =>
-                {
-                    assert_eq!(self.tip().await, tip, "a refused seed wrote nothing");
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                }
-                answer => return answer,
-            }
+        let tip = self.tip().await;
+        let answer = seed(config, request, statement).await;
+        if let Err(SeedError::Refused(_)) = answer {
+            assert_eq!(self.tip().await, tip, "a refused seed wrote nothing");
         }
+        answer
     }
+}
+
+/// Fields in `extra` override matching fields in the spec.
+fn insert_decision(object_id: &str, summary: &str, extra: Value) -> Value {
+    let mut spec = json!({
+        "decision_id": format!("dec-{object_id}"),
+        "object_id": object_id,
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": {"summary": summary, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    });
+    spec.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    json!({"op": "insert_decision", "spec": spec})
 }
 
 /// The daemon's scope id for a route bound at `path`: `project:` and the SHA-256 of the path's bytes.
 fn scope_of(path: &Path) -> String {
     format!("project:{}", sha256_hex(path.as_os_str().as_bytes()))
+}
+
+/// Seeds `statement` in the unmapped workspace `workspace` once, through the daemon's helper that holds the store's
+/// tip around a refusal, and waits until the daemon has ended the seed's connection, so the call that follows finds
+/// that connection released.
+async fn seeded(daemon: &Daemon, workspace: &str, statement: &SeedStatement<'_>) -> Written {
+    let ended = daemon.ended_connections().await;
+    let request = bind_request("s", &[1], workspace, "p-1");
+    let written = daemon
+        .admitted(&daemon.config(), &request, statement)
+        .await
+        .expect("seeded");
+    daemon.await_ended_connections(ended + 1).await;
+    written
+}
+
+async fn find<D: portable_gateway::Daemon>(gateway: &Gateway<D>, request: &FindRequest) -> Vec<u8> {
+    let received = Received {
+        at: start(),
+        ..Received::now()
+    };
+    let answer: FindAnswer = gateway.find(request, received).await;
+    serde_json::to_vec(&answer).unwrap()
+}
+
+fn decoded(answer: &[u8]) -> Value {
+    serde_json::from_slice(answer).unwrap()
 }
 
 fn bind_request(
@@ -268,8 +378,7 @@ fn mapped(request_id: &str, workspace: &str, directory: &Path) -> BindRequest {
 fn put<'a>(name: &'a str, text: &'a str) -> SeedStatement<'a> {
     SeedStatement::Put {
         name,
-        category: "DECISION",
-        text,
+        memory: SeedMemory::tool("DECISION", text),
         writer: "agent:test",
     }
 }
@@ -470,30 +579,25 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     let config = daemon.config();
     let put = |name| put(name, "kept in one workspace");
     let seeded = |workspace, principal| bind_request("s", &[1], workspace, principal);
-    // The first seed follows no call whose connection the daemon still ends, so it is sent once.
     let alpha = seed(&config, &seeded("ws-alpha", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-alpha");
     assert!(daemon.tip().await > tip, "a seed writes");
-    let again = daemon
-        .admitted(&config, &with_directory, &put("m"))
+    let again = seed(&config, &with_directory, &put("m"))
         .await
         .expect("replayed");
     assert_eq!(again, alpha);
-    let other_principal = daemon
-        .admitted(&config, &seeded("ws-alpha", "p-2"), &put("m"))
+    let other_principal = seed(&config, &seeded("ws-alpha", "p-2"), &put("m"))
         .await
         .expect("seeded by a second principal");
     let other_session = BindRequest {
         host_session: "s-2".to_owned(),
         ..seeded("ws-alpha", "p-1")
     };
-    let other_session = daemon
-        .admitted(&config, &other_session, &put("m"))
+    let other_session = seed(&config, &other_session, &put("m"))
         .await
         .expect("seeded in a second host session");
-    let beta = daemon
-        .admitted(&config, &seeded("ws-beta", "p-1"), &put("m"))
+    let beta = seed(&config, &seeded("ws-beta", "p-1"), &put("m"))
         .await
         .expect("seeded in ws-beta");
     assert_ne!(other_principal.object_id, alpha.object_id);
@@ -664,48 +768,120 @@ async fn a_change_between_the_two_resolutions_closes_the_route_and_refuses() {
     }
 }
 
-/// A Bind takes one of the daemon's connections, and a bound gateway keeps it until it closes: once they are all
-/// taken, a further Bind and a seed are refused with `daemon_unreachable`, and a closed binding's connection admits
-/// a Bind again.
+/// The daemon admits five connections for all of its clients, and the fixture's own client holds one: four gateways
+/// bind, each taking one connection. While they hold them, a further Bind tries its connect again until the
+/// gateway's window has passed and answers `daemon_busy`, and so does a seed; neither writes. Each bound gateway
+/// still answers a Find for its own workspace, and the refused gateway binds once a bound one has closed.
 #[tokio::test]
-async fn bindings_hold_daemon_connections_until_they_close() {
+async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_serve() {
     let daemon = Daemon::start().await;
-    let request = bind_request("b-1", &[1], "ws-alpha", "p-1");
+    let config = daemon.config();
     let mut bound = Vec::new();
-    let refusal = loop {
-        assert!(bound.len() < 64, "the daemon admitted 64 bindings");
+    for index in 0..4 {
+        let request = bind_request("b-1", &[1], &format!("ws-{index}"), "p-1");
+        let text = format!("bounded memory {index}");
+        let memory = seed(&config, &request, &put("m", &text))
+            .await
+            .expect("seeded");
         let activated = daemon.activated_connections().await;
         let mut gateway = daemon.gateway();
-        match gateway.bind(&request).await.body {
-            BindBody::Bound { .. } => {
-                assert_eq!(
-                    daemon.activated_connections().await,
-                    activated + 1,
-                    "a Bind takes one connection"
-                );
-                bound.push(gateway);
-            }
-            BindBody::Refused { refusal, .. } => break refusal,
+        let handle = handle_of(&gateway.bind(&request).await);
+        assert_eq!(
+            daemon.activated_connections().await,
+            activated + 1,
+            "a Bind takes one connection"
+        );
+        bound.push((gateway, handle, memory));
+    }
+    let tip = daemon.tip().await;
+    let further = bind_request("b-2", &[1], "ws-further", "p-1");
+    let mut refused = daemon.gateway();
+    // The second Bind on the same gateway shows that a refused one leaves it open to another. I2: the refusal's line
+    // holds the request's id and the word and no other member, `versions` among them.
+    for _ in 0..2 {
+        let started = Instant::now();
+        assert_eq!(
+            serde_json::to_value(refused.bind(&further).await).unwrap(),
+            json!({"request_id": "b-2", "refusal": "daemon_busy"})
+        );
+        assert!(
+            started.elapsed() >= BUSY_WINDOW,
+            "the Bind tried its connect through the window"
+        );
+    }
+    let started = Instant::now();
+    assert_eq!(
+        seed(&config, &further, &put("m", "never written")).await,
+        Err(SeedError::Refused(Refusal::DaemonBusy))
+    );
+    assert!(
+        started.elapsed() >= BUSY_WINDOW,
+        "the seed tried its connect through the window"
+    );
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a refused Bind and seed write nothing"
+    );
+    // At the daemon's bound, bound gateways still serve Find requests even as a further Bind receives `daemon_busy`.
+    let finds = async {
+        for (gateway, handle, memory) in &bound {
+            let request = FindRequest {
+                request_id: "f-1".to_owned(),
+                handle: handle.clone(),
+                query: "bounded".to_owned(),
+                sources: vec!["memory".to_owned()],
+                limit: 32,
+                deadline_ms: 5000,
+                candidates: None,
+            };
+            let answer =
+                serde_json::to_value(gateway.find(&request, Received::now()).await).unwrap();
+            // A seeded memory is the assistant's, which the store serves as inferred.
+            let result = json!({"source": "memory", "key": memory.object_id, "revision": memory.revision, "label": "inferred"});
+            assert_eq!(answer["results"], json!([result]), "{answer}");
+            let complete =
+                json!({"source": "memory", "outcome": "complete", "freshness": "current"});
+            assert_eq!(answer["sources"], json!([complete]), "{answer}");
         }
     };
-    assert_eq!(refusal, Refusal::DaemonUnreachable);
-    assert!(!bound.is_empty(), "a binding holds a connection");
-    assert_eq!(
-        seed(&daemon.config(), &request, &put("m", "never written")).await,
-        Err(SeedError::Refused(Refusal::DaemonUnreachable))
-    );
-    bound.pop().unwrap().close().await;
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut gateway = daemon.gateway();
-    while let BindBody::Refused { refusal, .. } = gateway.bind(&request).await.body {
-        assert_eq!(refusal, Refusal::DaemonUnreachable);
-        assert!(
-            Instant::now() < deadline,
-            "the closed binding's connection never returned"
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    let (busy, ()) = tokio::join!(refused.bind(&further), finds);
+    assert_eq!(refusal_of(&busy), Refusal::DaemonBusy);
+    let (closed, ..) = bound.remove(0);
+    closed.close().await;
+    handle_of(&refused.bind(&further).await);
+    refused.close().await;
+    for (gateway, ..) in bound {
+        gateway.close().await;
     }
-    gateway.close().await;
+}
+
+/// With the daemon at its bound, a Bind sent at once behind another gateway's close is bound: the daemon releases
+/// the closed connection a moment after the close returns, and the next Bind tries its connect again until then,
+/// inside the gateway's window. Twenty cycles of a close and a Bind meet no refusal.
+#[tokio::test]
+async fn at_the_daemons_bound_a_bind_right_behind_a_close_is_bound() {
+    let daemon = Daemon::start().await;
+    let request = |index: usize| bind_request("b-1", &[1], &format!("ws-{index}"), "p-1");
+    let mut bound = std::collections::VecDeque::new();
+    for index in 0..4 {
+        let mut gateway = daemon.gateway();
+        handle_of(&gateway.bind(&request(index)).await);
+        bound.push_back(gateway);
+    }
+    assert_eq!(
+        refusal_of(&daemon.gateway().bind(&request(4)).await),
+        Refusal::DaemonBusy,
+        "the daemon is at its bound"
+    );
+    for cycle in 0..20 {
+        bound.pop_front().unwrap().close().await;
+        let mut gateway = daemon.gateway();
+        if let BindBody::Refused { refusal, .. } = gateway.bind(&request(cycle)).await.body {
+            panic!("cycle {cycle}: the Bind behind the close was refused with {refusal:?}");
+        }
+        bound.push_back(gateway);
+    }
     for gateway in bound {
         gateway.close().await;
     }
@@ -727,7 +903,7 @@ async fn a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity() {
 
     let before = daemon.route(&spelled, HARNESS, "before").await;
     daemon
-        .commit(before, &spelled, "before", "memory-before")
+        .commit_memory(before, &spelled, "before", "memory-before")
         .await;
     let kept = [("memory-before".to_owned(), scope_of(&spelled))];
     assert_eq!(daemon.served(before, &spelled, "before").await, kept);
@@ -737,7 +913,7 @@ async fn a_directory_at_a_roots_resolved_path_takes_a_later_binds_identity() {
     let after = daemon.route(&spelled, HARNESS, "after").await;
     assert_eq!(daemon.served(after, &spelled, "after").await, []);
     daemon
-        .commit(after, &spelled, "after", "memory-after")
+        .commit_memory(after, &spelled, "after", "memory-after")
         .await;
     let taken = [("memory-after".to_owned(), scope_of(&directory))];
     assert_eq!(daemon.served(after, &spelled, "after").await, taken);
@@ -761,7 +937,7 @@ fn assert_no_git_above(tree: &Path) {
 /// above the directory's real path that holds `.git` as a directory, a file or a link to a directory, past a `.git`
 /// link whose target is absent, or the real path itself where no `.git` stands at or above it. A real path that is
 /// not UTF-8 is refused with nothing written, also where the root above it is UTF-8. Two workspaces at one root
-/// seed under sessions of their own.
+/// seed under sessions of their own. ID5: a mapped Bind leaves the store's tip as it was.
 #[tokio::test]
 async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let daemon = Daemon::start().await;
@@ -810,22 +986,24 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     let mut seeded_ids = std::collections::BTreeMap::new();
     for (case, directory, root) in cases {
         let workspace = format!("ws-{case}");
+        let tip = daemon.tip().await;
         let mut gateway = daemon.gateway();
         let bound = gateway.bind(&mapped("b-1", &workspace, &directory)).await;
         let binding = gateway.binding(&handle_of(&bound)).unwrap();
         assert_eq!(binding.project_root(), root, "{case}");
         gateway.close().await;
+        daemon.await_live_connections(1).await;
+        assert_eq!(daemon.tip().await, tip, "a mapped Bind wrote: {case}");
 
         let plugin_id = format!("plugin-{case}");
         daemon.plugin_put(&root, &plugin_id).await;
-        let seeded = daemon
-            .admitted(
-                &daemon.config(),
-                &mapped("s", &workspace, &directory),
-                &statement,
-            )
-            .await
-            .expect("seeded");
+        let seeded = seed(
+            &daemon.config(),
+            &mapped("s", &workspace, &directory),
+            &statement,
+        )
+        .await
+        .expect("seeded");
         let plugin_row = daemon.row(&root, &plugin_id).await.expect("plugin row");
         let seeded_row = daemon
             .row(&root, &seeded.object_id)
@@ -846,23 +1024,21 @@ async fn a_mapped_workspace_takes_the_root_a_plugin_binds() {
     );
 
     let config = daemon.config();
-    let mapped_seed = daemon
-        .admitted(
-            &config,
-            &mapped("s", "ws-dir", &dir_repo.join("a/b")),
-            &statement,
-        )
-        .await
-        .expect("the mapped statement replays");
+    let mapped_seed = seed(
+        &config,
+        &mapped("s", "ws-dir", &dir_repo.join("a/b")),
+        &statement,
+    )
+    .await
+    .expect("the mapped statement replays");
     assert_eq!(mapped_seed.object_id, seeded_ids["dir"]);
-    let unmapped_seed = daemon
-        .admitted(
-            &config,
-            &bind_request("s", &[1], "ws-dir", "p-1"),
-            &statement,
-        )
-        .await
-        .expect("the same names under another root write another memory");
+    let unmapped_seed = seed(
+        &config,
+        &bind_request("s", &[1], "ws-dir", "p-1"),
+        &statement,
+    )
+    .await
+    .expect("the same names under another root write another memory");
     assert_ne!(mapped_seed.object_id, unmapped_seed.object_id);
 
     // A starting directory whose real path is not UTF-8 is refused, in Bind and in a seed, which writes nothing:
@@ -1006,7 +1182,7 @@ fn sessions_differ_by_workspace_principal_and_host_session() {
 
 /// ID1: two gateways issue different handles for equal Bind requests, each 64 lower-case hexadecimal characters,
 /// and the gateway's debug form holds neither, nor the workspace id, the principal or the workspace's root. The
-/// crate writes no log line at all; the gateway process's own standard error is checked with that process.
+/// crate writes no log line of its own; the gateway process's own standard error is checked with that process.
 #[tokio::test]
 async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
     let daemon = Daemon::start().await;
@@ -1042,9 +1218,10 @@ async fn equal_binds_get_different_handles_that_no_debug_form_holds() {
 }
 
 /// CF3: the seeding function writes under the scope of the binding Bind gives the workspace, with the memory
-/// tool's values, the statement's category and its writer as the commit's actor; a correct supersedes its
-/// predecessor on the lineage at the next revision under a new object id, and a retire invalidates. Each statement
-/// replays as sent and is rejected under another writer or with other content.
+/// tool's values or the source kind, lineage and rationale a statement names, the statement's category and its
+/// writer as the commit's actor; a correct supersedes its predecessor on the lineage at the next revision under a
+/// new object id and keeps the source kind it names, and a retire invalidates. Each statement replays as sent and
+/// is rejected under another writer, with another source kind or with other content.
 #[tokio::test]
 async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let daemon = Daemon::start().await;
@@ -1061,20 +1238,13 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let style = |text, writer| SeedStatement::Put {
         name: "style",
-        category: "PROJECT_RULES",
-        text,
+        memory: SeedMemory::tool("PROJECT_RULES", text),
         writer,
     };
     let put = style("tabs, not spaces", "agent:seeder");
-    let first = daemon.admitted(&config, &request, &put).await.expect("put");
+    let first = seed(&config, &request, &put).await.expect("put");
     assert_eq!(first.revision, 1);
-    assert_eq!(
-        daemon
-            .admitted(&config, &request, &put)
-            .await
-            .expect("replay"),
-        first
-    );
+    assert_eq!(seed(&config, &request, &put).await.expect("replay"), first);
     assert!(
         !format!("{put:?}").contains("tabs") && !format!("{put:?}").contains("style"),
         "the debug form holds neither the memory's name nor its text"
@@ -1082,25 +1252,35 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
+    let tip = daemon.tip().await;
     let other_text = style("a reused name with other text", "agent:seeder");
-    assert_eq!(
-        daemon.admitted(&config, &request, &other_text).await,
-        reused
-    );
+    assert_eq!(seed(&config, &request, &other_text).await, reused);
     let other_writer = style("tabs, not spaces", "agent:other");
     assert_eq!(
         daemon.admitted(&config, &request, &other_writer).await,
         reused
     );
+    let other_kind = SeedStatement::Put {
+        name: "style",
+        memory: SeedMemory {
+            source_kind: "user",
+            ..SeedMemory::tool("PROJECT_RULES", "tabs, not spaces")
+        },
+        writer: "agent:seeder",
+    };
+    assert_eq!(
+        daemon.admitted(&config, &request, &other_kind).await,
+        reused,
+        "a reused name with another source kind is no replay"
+    );
+    assert_eq!(daemon.tip().await, tip, "a rejected put writes nothing");
     // A second name is a second memory, also with the first one's category, text and writer.
     let named_apart = SeedStatement::Put {
         name: "layout",
-        category: "PROJECT_RULES",
-        text: "tabs, not spaces",
+        memory: SeedMemory::tool("PROJECT_RULES", "tabs, not spaces"),
         writer: "agent:seeder",
     };
-    let apart = daemon
-        .admitted(&config, &request, &named_apart)
+    let apart = seed(&config, &request, &named_apart)
         .await
         .expect("a put under a second name");
     assert_ne!(apart.object_id, first.object_id);
@@ -1123,21 +1303,18 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
 
     let correct = |predecessor, text, writer| SeedStatement::Correct {
         predecessor,
-        category: "DECISION",
-        text,
+        memory: SeedMemory::tool("DECISION", text),
         writer,
     };
-    let second = daemon
-        .admitted(
-            &config,
-            &request,
-            &correct(&first, "spaces, after all", "agent:corrector"),
-        )
-        .await
-        .expect("correct");
+    let second = seed(
+        &config,
+        &request,
+        &correct(&first, "spaces, after all", "agent:corrector"),
+    )
+    .await
+    .expect("correct");
     let again = correct(&second, "tabs again", "agent:corrector");
-    let third = daemon
-        .admitted(&config, &request, &again)
+    let third = seed(&config, &request, &again)
         .await
         .expect("a second correct");
     assert_eq!([second.revision, third.revision], [2, 3]);
@@ -1166,8 +1343,7 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
         writer,
     };
     assert_eq!(
-        daemon
-            .admitted(&config, &request, &retire("agent:retirer"))
+        seed(&config, &request, &retire("agent:retirer"))
             .await
             .expect("retire"),
         third
@@ -1177,29 +1353,84 @@ async fn seeding_puts_corrects_and_retires_under_the_binding_scope() {
     // Each statement replays as it was sent, writes nothing more, and is rejected under another writer; the first
     // Put replays although its memory has since been corrected and retired.
     let tip = daemon.tip().await;
+    assert_eq!(seed(&config, &request, &again).await, Ok(third.clone()));
     assert_eq!(
-        daemon.admitted(&config, &request, &again).await,
+        seed(&config, &request, &retire("agent:retirer")).await,
         Ok(third.clone())
     );
-    assert_eq!(
-        daemon
-            .admitted(&config, &request, &retire("agent:retirer"))
-            .await,
-        Ok(third.clone())
-    );
-    assert_eq!(
-        daemon.admitted(&config, &request, &put).await,
-        Ok(first.clone())
-    );
+    assert_eq!(seed(&config, &request, &put).await, Ok(first.clone()));
     assert_eq!(daemon.tip().await, tip, "replays write nothing");
     let other = correct(&second, "tabs again", "agent:other");
-    assert_eq!(daemon.admitted(&config, &request, &other).await, reused);
+    assert_eq!(seed(&config, &request, &other).await, reused);
     assert_eq!(
-        daemon
-            .admitted(&config, &request, &retire("agent:other"))
-            .await,
+        seed(&config, &request, &retire("agent:other")).await,
         reused
     );
+    assert_eq!(
+        daemon.tip().await,
+        tip,
+        "a rejected correction or retirement writes nothing"
+    );
+
+    let mark = SeedMemory {
+        category: "PATTERN",
+        summary: "a user's mark",
+        rationale: "why it was marked",
+        source_kind: "user",
+        lineage: "marks",
+    };
+    let marked = SeedStatement::Put {
+        name: "marked",
+        memory: mark,
+        writer: "agent:test",
+    };
+    let marked = daemon
+        .admitted(&config, &request, &marked)
+        .await
+        .expect("a user's mark");
+    let row = daemon
+        .row(&root, &marked.object_id)
+        .await
+        .expect("the mark's row");
+    assert_eq!(row["object"]["source_kind"], "user");
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(row["decision"]["decision_kind"], "PATTERN");
+    assert_eq!(row["decision"]["payload"]["summary"], "a user's mark");
+    assert_eq!(row["decision"]["payload"]["rationale"], "why it was marked");
+    let revised = SeedStatement::Correct {
+        predecessor: &marked,
+        memory: SeedMemory {
+            summary: "a user's mark, revised",
+            ..mark
+        },
+        writer: "agent:test",
+    };
+    let revised = daemon
+        .admitted(&config, &request, &revised)
+        .await
+        .expect("a revised mark");
+    let row = daemon
+        .row(&root, &revised.object_id)
+        .await
+        .expect("the revised mark's row");
+    assert_eq!(
+        row["object"]["source_kind"], "user",
+        "a correct keeps the source kind it names"
+    );
+    assert_eq!(row["object"]["source_id"], "marks");
+    assert_eq!(
+        row["decision"]["payload"]["summary"],
+        "a user's mark, revised"
+    );
+    let retired = SeedStatement::Retire {
+        memory: &revised,
+        writer: "agent:test",
+    };
+    daemon
+        .admitted(&config, &request, &retired)
+        .await
+        .expect("a retired mark");
+    assert_eq!(daemon.row(&root, &revised.object_id).await, None);
 }
 
 /// K9: with no daemon at the connection file, Bind is refused with `daemon_unreachable`, the gateway stays
@@ -1353,8 +1584,7 @@ async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &at_the_bound,
-        category: "DECISION",
-        text: "past the range",
+        memory: SeedMemory::tool("DECISION", "past the range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -1372,8 +1602,7 @@ async fn a_correct_past_the_highest_revision_is_rejected_unsent() {
     };
     let correct = SeedStatement::Correct {
         predecessor: &below_the_bound,
-        category: "DECISION",
-        text: "the last revision in range",
+        memory: SeedMemory::tool("DECISION", "the last revision in range"),
         writer: "agent:test",
     };
     assert_eq!(
@@ -1466,9 +1695,11 @@ fn the_gateway_depends_on_no_logging_crate() {
         "host-runtime",
         "portable-contract",
         "portable-gateway",
+        "serde",
         "serde_json",
         "sha2",
         "subtle",
+        "tokio",
     ]
     .map(str::to_owned)
     .into();
@@ -1660,23 +1891,16 @@ impl Drop for ScriptedHost {
     }
 }
 
-/// Evaluates `$call` until its route's open reaches `$host`. A call sent right after another's end can find the
-/// host still ending that connection and is then refused with no open, as the crate's note on connections says.
 macro_rules! reached {
     ($host:expr, $call:expr) => {{
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let seen = $host.opens().len();
-            let answer = $call;
-            if $host.opens().len() > seen {
-                break answer;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "no open reached the scripted host"
-            );
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        let seen = $host.opens().len();
+        let answer = $call;
+        assert_eq!(
+            $host.opens().len(),
+            seen + 1,
+            "one open reached the scripted host"
+        );
+        answer
     }};
 }
 
@@ -1727,8 +1951,7 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
     let unknown = |word: &str| Err(SeedError::Unknown(word.to_owned()));
     let statement = SeedStatement::Put {
         name: "m",
-        category: "PROJECT_RULES",
-        text: "sent to a scripted host",
+        memory: SeedMemory::tool("PROJECT_RULES", "sent to a scripted host"),
         writer: "agent:seeder",
     };
     host.answer(json!({"state": {"kind": "unavailable", "reason": "store_busy"}}));
@@ -1792,8 +2015,7 @@ async fn a_route_carries_the_cli_harness_and_the_requests_identity() {
     // A correct's fresh answer names its predecessor too; that alone does not show the successor written.
     let correct = SeedStatement::Correct {
         predecessor: &written,
-        category: "DECISION",
-        text: "corrected",
+        memory: SeedMemory::tool("DECISION", "corrected"),
         writer: "agent:seeder",
     };
     let predecessor_alone = reached!(host, seed(&config, &request, &correct).await);

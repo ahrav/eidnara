@@ -227,7 +227,8 @@ pub struct FindCall {
     /// Records the host owns. After the case's first accepted Bind, the Find is answered where its line is well
     /// formed and the build's capabilities list `candidates` for a source it asks and for each entry's source,
     /// and refused elsewhere. The flag is no capability a case needs: where the build takes none, a case that
-    /// expects results fails.
+    /// expects results fails. A candidate decodes as the contract crate's `Candidate`, so a case file whose
+    /// candidate holds more fields than the contract's bound does not load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidates: Option<Vec<Candidate>>,
     /// Another gateway whose binding's handle the call sends in place of its own gateway's.
@@ -732,8 +733,22 @@ impl Declared {
             let allowed = |m: &Member<ReadCall>| m.allows(&m.call.source, operation);
             let served =
                 |m: &Member<ReadCall>| allowed(m) && self.serves(&m.call.source, operation);
-            let memory =
-                |lost: bool| members().any(|m| m.lost == lost && m.call.source == MEMORY_SOURCE);
+            // Ahead of the loss a Read of `memory` answers `unavailable` past the bound on corrections alone: for the
+            // key of a memory its binding reaches that was corrected when the Read ran.
+            let past = |m: &Member<ReadCall>| {
+                let (KeyRef::First(of) | KeyRef::Latest(of) | KeyRef::Ahead(of)) = &m.call.key
+                else {
+                    return false;
+                };
+                let moved = |then: &Declared| {
+                    then.corrections(of) > 0 && then.reaches(m.grant.as_ref(), of).is_ok()
+                };
+                m.then.as_ref().is_some_and(moved)
+            };
+            let memory = |lost: bool| {
+                let held = |m: &Member<ReadCall>| m.lost == lost && m.call.source == MEMORY_SOURCE;
+                members().any(|m| held(m) && (lost || !past(m)))
+            };
             if !members().all(|member| member.call.reply() == Some(false)) {
                 continue;
             } else if class.expect.outcome == Some(ReadWord::Denied) || !members().all(allowed) {
@@ -1425,8 +1440,10 @@ impl BindCall {
                     "a mapped workspace whose directory does not resolve is never bound".into(),
                 );
             }
-            BindExpect::Refused(Refusal::DaemonUnreachable) if unresolved => {
-                return Err("directory_unresolved comes before daemon_unreachable".into());
+            BindExpect::Refused(Refusal::DaemonUnreachable | Refusal::DaemonBusy) if unresolved => {
+                return Err(
+                    "directory_unresolved comes before daemon_unreachable and daemon_busy".into(),
+                );
             }
             BindExpect::Refused(Refusal::DaemonUnreachable) if !declared.unavailable => {
                 return Err("no Bind ahead of the loss is refused with daemon_unreachable".into());
@@ -1436,6 +1453,14 @@ impl BindCall {
             }
             BindExpect::Refused(Refusal::ReservedPathPresent) if mapped => {
                 return Err("reserved_path_present refuses an unmapped workspace alone".into());
+            }
+            BindExpect::Bound { .. } | BindExpect::Refused(Refusal::DaemonBusy)
+                if declared.unavailable =>
+            {
+                return Err(
+                    "a Bind that passes the checks ahead of an unavailable store is refused with daemon_unreachable"
+                        .into(),
+                );
             }
             _ => {}
         }

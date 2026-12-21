@@ -3,23 +3,27 @@
 //! kernel store's read preview, so a lookup appends nothing to the commit log.
 //!
 //! The answer holds one entry for each position of `ids`, in request order,
-//! so a repeated id is answered at each of its positions. An entry applies
-//! the bound project's scope test alone: a surface's visibility is
+//! so a repeated id is answered at each of its positions. An entry's walks
+//! apply the bound project's scope test alone: a surface's visibility is
 //! `kernel.read`'s, so a caller serves or names a head once `kernel.read`
-//! returns its row.
+//! returns its row. A resolved entry also reads the explicit-search surface's
+//! verdict on its head, at the same state, and names the head's caution where
+//! that surface serves the head with a label.
 
-use std::time::{Duration, Instant};
-
-use host_runtime::RouteHandle;
-use kernel::{Envelope, KernelError, ObjectState, SupersessionPredecessors};
+use context_core::redaction::reject_secret_text;
+use kernel::{
+    Disposition, Envelope, KernelError, ObjectState, SupersessionPredecessors, Surface,
+    SurfaceVisibility,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::commit::scoped_object_state;
 use super::project::ScopeFilter;
-use super::{KernelOutcome, blocking, kernel_response, state_only};
+use super::{KernelOutcome, kernel_response, read_unit, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
+use crate::transform_unit::PassEntry;
 
 const OPERATION: &str = "kernel.chain";
 
@@ -32,16 +36,10 @@ pub const MAX_CHAIN_IDS: usize = 64;
 /// `unresolved`. A product writer grows a chain by ordinary work (the
 /// failed-command recorder supersedes a command's live record at each later
 /// failure it records), and what the method promises inside its bounds is
-/// narrower than the bounds: every id resolves when it is asked first in a
-/// request where the corrections from its own first id to the head it leads
-/// to number at most 65,000, merges on the way included, each of up to 20
-/// records, and its own entry fits the reply's byte cap
-/// ([`MAX_CHAIN_REPLY_BYTES`]). A merge on the way is one correction of each
-/// record it merges, and so is a fold; behind a fold the head belongs to a
-/// chain with a first id of its own, and the corrections from that first id to
-/// the head number at most 65,000 as well. Later folds into the members a
-/// backward walk crosses spend the rows left over, each up to twice (see
-/// [`MAX_CHAIN_ROWS`]).
+/// narrower than the bounds: [`MAX_CHAIN_ROWS`] states the promise, under
+/// which no walk passes 65,000 hops. A merge on the way is one correction of
+/// each record it merges, and so is a fold; behind a fold the head belongs to
+/// a chain with a first id of its own.
 pub const MAX_CHAIN_HOPS: usize = 65_536;
 
 /// Registry rows the walks of one request read, past which the id being
@@ -62,13 +60,20 @@ pub const MAX_CHAIN_HOPS: usize = 65_536;
 /// when it is asked first in a request where the corrections from its own
 /// first id to the head it leads to number at most 65,000, merges on the way
 /// included, each of up to 20 records, and, behind a fold on the way, those
-/// from the head's first id to the head number no more, and its own entry
-/// fits the reply's byte cap ([`MAX_CHAIN_REPLY_BYTES`]): no walk passes 65,000
-/// hops, and the id reads at most 260,079 rows, one forward, 129,998 back and
+/// from the head's first id to the head number no more, the merge that made
+/// its own first id and the one that made the head's first id each merged at
+/// most 20 records, the latter also where it lies off the id's way behind a
+/// fold, and its own entry fits the reply's byte cap
+/// ([`MAX_CHAIN_REPLY_BYTES`]): no walk passes 65,000 hops, and the id reads
+/// at most 260,079 rows before fold rows, one forward, 129,998 back and
 /// 130,000 back from the head, with 40 at each first id. A row folded later
 /// into a member costs one more row on each backward walk that crosses the
-/// member, a fold on the way among them, and the 2,065 rows left hold such
-/// rows.
+/// member, a fold on the way among them, and both backward walks share the
+/// 2,065 rows left: every such id resolves with up to 1,032 fold rows on its
+/// two backward walks, and the condition is sufficient, so an id outside it
+/// that fits the bounds resolves too. The head of 64,999 corrections begun at
+/// a merge of 20, folded into the head of 65,000 begun at another, reads
+/// 260,080 rows.
 pub const MAX_CHAIN_ROWS: usize = 262_144;
 
 // The costliest member of a plain chain at the hop bound, the one below its
@@ -90,9 +95,6 @@ const _: () = assert!(
 /// that passes it and each remaining id of the bound project answer
 /// `unresolved`, each after its own scope test.
 pub const MAX_CHAIN_REPLY_BYTES: usize = crate::dispatch::MAX_WIRE_BODY_BYTES / 8;
-
-/// How long the route waits for a pooled reader.
-const READER_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -135,7 +137,79 @@ pub(crate) enum ChainEntry {
         /// Whether the head has no invalidating commit. Whether a read surface
         /// serves it is `kernel.read`'s.
         head_live: bool,
+        /// The head's caution, as the function `caution` maps it; left out for a head
+        /// with no caution.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caution: Option<Caution>,
     },
+}
+
+/// The caution a label names: the portable contract's label words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Caution {
+    Inferred,
+    Outdated,
+    Disputed,
+}
+
+/// The caution of a head the explicit-search surface serves as `served`,
+/// whose own latest admission holds `disposition`: a head served with a label
+/// is `disputed` where its own disposition is disputed, `outdated` where it is
+/// stale, and `inferred` otherwise, as for a head active below verified
+/// maturity or labeled through its lineage alone. A head served with no label
+/// or hidden has none. No live head of a store the daemon wrote holds
+/// `superseded`, so it has no word of its own.
+pub(crate) fn caution(
+    served: SurfaceVisibility,
+    disposition: Option<Disposition>,
+) -> Option<Caution> {
+    if served != SurfaceVisibility::Labeled {
+        return None;
+    }
+    Some(match disposition {
+        Some(Disposition::Disputed) => Caution::Disputed,
+        Some(Disposition::Stale) => Caution::Outdated,
+        Some(
+            Disposition::Active
+            | Disposition::Superseded
+            | Disposition::Rejected
+            | Disposition::Contradicted
+            | Disposition::Quarantined,
+        )
+        | None => Caution::Inferred,
+    })
+}
+
+/// The caution of `head`, read at the preview's state: the surface's verdict
+/// on the head by its id alone, since the walk has scope-tested it, then the
+/// head's own admission for a labeled head alone. A head that is not live has
+/// none. Each read names the head alone and stands outside the walks' row
+/// total.
+fn head_caution(
+    envelope: &Envelope<'_>,
+    head: &ObjectState,
+) -> Result<Option<Caution>, KernelError> {
+    if head.object.invalidated_commit_seq.is_some() {
+        return Ok(None);
+    }
+    let head_id = head.object.object_id.as_str();
+    let Some(row) = envelope.served_rows_for(&[head_id], None)?.remove(head_id) else {
+        return Ok(reject_secret_text(head_id)
+            .is_err()
+            .then_some(Caution::Disputed));
+    };
+    let served = row.visibility(Surface::ExplicitSearch);
+    let disposition = if served == SurfaceVisibility::Labeled {
+        match envelope.subject_admission(head_id) {
+            Ok(own) => own.map(|(own, _)| own.disposition),
+            Err(KernelError::AdmissionPolicy) => return Ok(Some(Caution::Disputed)),
+            Err(error) => return Err(error),
+        }
+    } else {
+        None
+    };
+    Ok(caution(served, disposition))
 }
 
 /// Why a walk ended short of its end, or why a resolved entry did not fit the
@@ -265,7 +339,7 @@ fn member(
 }
 
 /// The resolved entry of `named`: its head, then its own first id, then the
-/// head's.
+/// head's, then the head's caution.
 fn resolve(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -284,12 +358,14 @@ fn resolve(
             .object
             .object_id
     };
+    let caution = head_caution(envelope, &head)?;
     Ok(ChainEntry::Resolved {
         first_id,
         head_id: head.object.object_id,
         head_first_id,
         head_revision: head.object.source_revision,
         head_live: head.object.invalidated_commit_seq.is_none(),
+        caution,
     })
 }
 
@@ -333,14 +409,14 @@ pub(crate) fn chain_entries(
 impl HandlerCore {
     pub(crate) async fn handle_kernel_chain(
         &self,
-        channel: RouteHandle,
+        entry: &PassEntry<'_>,
         request: Value,
     ) -> PreparedOutcome {
-        let (scope, parsed) = match self.kernel_request::<ChainRequest>(channel, request, OPERATION)
-        {
-            Ok(bound) => bound,
-            Err(outcome) => return outcome,
-        };
+        let (scope, parsed) =
+            match self.kernel_request::<ChainRequest>(entry.route, request, OPERATION) {
+                Ok(bound) => bound,
+                Err(outcome) => return outcome,
+            };
         if parsed.ids.is_empty() || parsed.ids.len() > MAX_CHAIN_IDS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} ids must name 1 to {MAX_CHAIN_IDS} objects"
@@ -348,25 +424,26 @@ impl HandlerCore {
         }
         let store = scope.store;
         let project = scope.project;
-        let result = blocking(move || {
+        // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
+        // the request.
+        read_unit(entry.runner, move |budget| {
             let mut filter = ScopeFilter::new(&project);
             let bounds = Bounds {
                 max_hops: MAX_CHAIN_HOPS,
                 rows: MAX_CHAIN_ROWS,
                 reply_bytes: MAX_CHAIN_REPLY_BYTES,
             };
-            store.preview(Instant::now() + READER_WAIT, |preview| {
+            let result = store.preview_within_budget(budget, |preview| {
                 chain_entries(preview, &mut filter, &parsed.ids, bounds)
-            })
-        })
-        .await;
-        match result {
-            Ok(Ok((_, chains))) => {
-                kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
+            });
+            match result {
+                Ok((_, chains)) => {
+                    kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
+                }
+                Err(error) => state_only(KernelOutcome::from(error)),
             }
-            Ok(Err(error)) => state_only(KernelOutcome::from(error)),
-            Err(outcome) => state_only(outcome),
-        }
+        })
+        .await
     }
 }
 
