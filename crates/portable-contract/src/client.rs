@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::answer::{Members, Shape, known_members};
+use crate::answer::{Shape, known_members, members};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
     ReadAnswer, ReadRequest, Request, decode_answer,
@@ -514,10 +514,7 @@ fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
         return false;
     }
-    let Some(Members(entries)) = std::str::from_utf8(line)
-        .ok()
-        .and_then(|text| serde_json::from_str(text).ok())
-    else {
+    let Some(entries) = std::str::from_utf8(line).ok().and_then(members) else {
         return false;
     };
     let Some(stable) = known_members(entries, STABLE) else {

@@ -1,9 +1,8 @@
 //! Answers are open: decoding ignores unknown fields and capabilities, and each unknown word decodes to the
 //! fallback the contract states for it.
 
-use serde::de::{DeserializeOwned, Error as _, MapAccess, Visitor};
+use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use crate::{MAX_LINE_BYTES, Operation};
@@ -32,7 +31,7 @@ pub fn decode_answer<T: Answer>(line: &[u8]) -> Option<T> {
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
         return None;
     }
-    let Members(entries) = serde_json::from_str(std::str::from_utf8(line).ok()?).ok()?;
+    let entries = members(std::str::from_utf8(line).ok()?)?;
     let refused = entries.iter().any(|(name, _)| name == "refusal");
     let mut known = known_members(entries, if refused { REFUSAL } else { T::SHAPE })?;
     if known.get("request_id").is_some_and(|id| !id.is_string()) {
@@ -146,7 +145,7 @@ impl Sealed for ReadAnswer {
 
 /// Keeps the members that `members` names, each as its shape reads it; `None` where one appears twice.
 pub(crate) fn known_members(
-    entries: Vec<(String, &RawValue)>,
+    entries: Vec<(String, &str)>,
     members: Fields,
 ) -> Option<Map<String, Value>> {
     let mut object = Map::new();
@@ -154,10 +153,7 @@ pub(crate) fn known_members(
         let Some((_, member)) = members.iter().find(|(known, _)| *known == name) else {
             continue;
         };
-        if object
-            .insert(name, known_value(value.get(), member)?)
-            .is_some()
-        {
+        if object.insert(name, known_value(value, member)?).is_some() {
             return None;
         }
     }
@@ -168,17 +164,17 @@ pub(crate) fn known_members(
 fn known_value(text: &str, shape: &Shape) -> Option<Value> {
     let first = text.trim_start().bytes().next();
     match (shape, first) {
-        (Shape::Object(members), Some(b'{')) => {
-            let Members(entries) = serde_json::from_str(text).ok()?;
-            known_members(entries, members).map(Value::Object)
+        (Shape::Object(fields), Some(b'{')) => {
+            known_members(members(text)?, fields).map(Value::Object)
         }
         (Shape::List(entry), Some(b'[')) => {
-            let entries: Vec<&RawValue> = serde_json::from_str(text).ok()?;
-            entries
-                .iter()
-                .map(|value| known_value(value.get(), entry))
-                .collect::<Option<Vec<_>>>()
-                .map(Value::Array)
+            let mut entries = Vec::new();
+            parts(text, ('[', ']'), |rest| {
+                let (value, behind) = value(rest)?;
+                entries.push(known_value(value, entry)?);
+                Some(behind)
+            })?;
+            Some(Value::Array(entries))
         }
         (Shape::Scalar | Shape::Plain, Some(b'{' | b'['))
         | (Shape::Object(_) | Shape::List(_), _) => Some(Value::Null),
@@ -189,28 +185,60 @@ fn known_value(text: &str, shape: &Shape) -> Option<Value> {
     }
 }
 
-pub(crate) struct Members<'a>(pub(crate) Vec<(String, &'a RawValue)>);
+/// JSON's white space.
+const SPACE: [char; 4] = [' ', '\n', '\t', '\r'];
 
-impl<'de> Deserialize<'de> for Members<'de> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct MembersVisitor;
-        impl<'de> Visitor<'de> for MembersVisitor {
-            type Value = Members<'de>;
+/// The members of the JSON object `text`, in the line's order: each name read as text, beside its value's own
+/// text. `None` where `text` is not one object with white space alone around it. The decoder splits the text
+/// itself and holds no raw value of the JSON library, whose capture refuses, from one release on, an object that
+/// its private marker names.
+pub(crate) fn members(text: &str) -> Option<Vec<(String, &str)>> {
+    let mut entries = Vec::new();
+    parts(text, ('{', '}'), |rest| {
+        let (name, behind) = leading::<String>(rest)?;
+        let behind = behind.trim_start_matches(SPACE).strip_prefix(':')?;
+        let (value, behind) = value(behind.trim_start_matches(SPACE))?;
+        entries.push((name, value));
+        Some(behind)
+    })?;
+    Some(entries)
+}
 
-            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("an answer object")
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Members<'de>, A::Error> {
-                let mut entries = Vec::new();
-                while let Some(entry) = map.next_entry::<String, &'de RawValue>()? {
-                    entries.push(entry);
-                }
-                Ok(Members(entries))
+/// Walks one JSON object or list, whose opening and closing marks are `marks`: `part` reads one part from the
+/// start of the text it is given and returns the text behind it. `None` where `text` is not the opening mark,
+/// parts with a comma between each two, the closing mark, and white space alone around them.
+fn parts<'a>(
+    text: &'a str,
+    marks: (char, char),
+    mut part: impl FnMut(&'a str) -> Option<&'a str>,
+) -> Option<()> {
+    let inside = text.trim_start_matches(SPACE).strip_prefix(marks.0)?;
+    let mut rest = inside.trim_start_matches(SPACE);
+    if !rest.starts_with(marks.1) {
+        loop {
+            rest = part(rest)?.trim_start_matches(SPACE);
+            match rest.strip_prefix(',') {
+                Some(more) => rest = more.trim_start_matches(SPACE),
+                None => break,
             }
         }
-        deserializer.deserialize_map(MembersVisitor)
     }
+    let behind = rest.strip_prefix(marks.1)?;
+    behind.trim_start_matches(SPACE).is_empty().then_some(())
+}
+
+/// The text of the JSON value that `text` starts with, and the text behind it. The value is passed over as an
+/// ignored value is, so nothing in it is read.
+fn value(text: &str) -> Option<(&str, &str)> {
+    let (IgnoredAny, behind) = leading(text)?;
+    Some(text.split_at(text.len() - behind.len()))
+}
+
+/// The JSON value that `text` starts with, read as `T`, and the text behind it.
+fn leading<'a, T: Deserialize<'a>>(text: &'a str) -> Option<(T, &'a str)> {
+    let mut values = serde_json::Deserializer::from_str(text).into_iter::<T>();
+    let value = values.next()?.ok()?;
+    Some((value, &text[values.byte_offset()..]))
 }
 
 /// A refusal word. A provider sends the defined words alone.

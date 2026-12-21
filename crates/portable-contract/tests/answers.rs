@@ -1073,6 +1073,13 @@ fn an_answer_line_reads_whatever_its_white_space_and_key_order_and_no_more_than_
         format!("{line}x"),
         format!("{line}\n{line}"),
         line.replace(r#","outcome""#, ",\n\"outcome\""),
+        // The decoder splits the line's members itself, so JSON's own grammar is its to keep: a comma stands
+        // between two members alone, a colon behind each name, and white space is the four characters JSON names.
+        line.replace('}', ",}"),
+        line.replace(r#","outcome""#, r#" "outcome""#),
+        line.replace(r#""request_id":"#, r#""request_id" "#),
+        line.replace('{', "{\u{a0}"),
+        line.replace('}', "\u{c}}"),
     ] {
         assert_eq!(decode_answer::<ReadAnswer>(bad.as_bytes()), None, "{bad:?}");
     }
