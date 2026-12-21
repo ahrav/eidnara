@@ -60,7 +60,11 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         const settled = Date.now() + 10_000;
         while (!ended() && Date.now() < settled) await Bun.sleep(100);
         await stopChild(child);
-        const error = await closed;
+        // A process the run left holding its pipes would keep them open; the test ends instead.
+        const error = await Promise.race([
+            closed,
+            Bun.sleep(5_000).then(() => new Error(`opencode run kept its pipes open\n${output}`)),
+        ]);
         if (error) throw error;
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
         return output;

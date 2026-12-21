@@ -716,7 +716,6 @@ export const __spawnOpencodeTest = {
     canonicalizeSpawnConfigs,
     isInheritableEnvKey,
     rejectOnSpawnError,
-    stopChild,
     spawnOpencodeWithProvision,
     writeConfigs,
 };
