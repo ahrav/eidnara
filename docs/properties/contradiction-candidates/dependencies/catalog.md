@@ -258,7 +258,7 @@ Fault/timing angle: none; single snapshot.
 Required faults and enabling state: decisions in two domains at one snapshot;
 a corrupt or oversize payload in the other domain.
 Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain-and-kind-in-sql.md).
-Read `admission.rs:4158-4169` (`ids_predicate`) and `:3424-3518`.
+Read `admission.rs:4158-4169` (`ids_predicate`) and `:3424-3518` (the domain reads and `visible_selected_as_of`).
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
 in-module `admission.rs:8288-8304`. Status unaudited.
@@ -344,7 +344,7 @@ decision ids before loading any payload and only then loads
 `decisions_for_objects_as_of` for the retained ids, and `newest_page` takes
 each row's text bytes from its chunk row and loads `decisions_for_objects_as_of`
 only for the retained decisions whose stored payload it cannot serve as
-stored; under `kernel.read` each of these is the read's `_within_budget`
+stored; under `kernel.read` each of these is the read's `_limited`
 sibling, taken with the request's budget.
 Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
 8192 || byte_cut)`, where the filtered set holds the rows that pass the
@@ -519,13 +519,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1811-1820`).
+(`checkout.rs:162-168`, `open.rs:1815-1824`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:798`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:802`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:745-774`, `:1879-1889`,
-`:1918-1945`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:749-778`, `:1883-1901`,
+`:1930-1957`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,

@@ -132,8 +132,7 @@ impl KernelStore {
 
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative or
-    /// [`KernelError::Io`] if a database operation fails.
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding).
     pub fn outbox_lag(&self, now_ms: i64) -> Result<OutboxLag, KernelError> {
         self.outbox_lag_excluding(now_ms, &[])
     }
@@ -142,8 +141,9 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative or
-    /// [`KernelError::Io`] if a database operation fails.
+    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative; from the watermark read, which runs where a
+    /// remaining consumer has a checkpoint and maps SQLite's errors by kind, [`KernelError::Busy`],
+    /// [`KernelError::Conflict`] or [`KernelError::Io`]; and [`KernelError::Io`] if another database operation fails.
     pub fn outbox_lag_excluding(
         &self,
         now_ms: i64,
@@ -159,10 +159,11 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding); [`KernelError::Deadline`] for a budget that runs
-    /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the
-    /// tip's statement at the snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's
-    /// busy timeout and [`KernelError::Io`] for another failure of that statement.
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding), but for BEGIN and COMMIT, which on the limited reader map SQLite's errors
+    /// by kind ([`KernelError::Busy`], [`KernelError::Conflict`] or [`KernelError::Io`]); [`KernelError::Deadline`] for a budget that runs
+    /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the tip's statement at the
+    /// snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's busy timeout and [`KernelError::Io`] for another
+    /// failure of that statement.
     pub fn outbox_lag_excluding_within_budget(
         &self,
         now_ms: i64,

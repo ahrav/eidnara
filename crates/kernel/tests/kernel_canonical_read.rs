@@ -1167,7 +1167,8 @@ use wal_recovery_lock::WalRecoveryLock;
 /// R4: a live read on the limited reader is not refused at a transient SQLite lock. The limited reader's busy
 /// timeout is zero, so its snapshot's first statement, the one that takes the read lock, is tried again under the
 /// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot, the budgeted
-/// outbox lag, the snapshot's tip and a scope's terms each answer what they answer alone once the lock goes; each,
+/// outbox lag, the snapshot's tip, a scope's terms, and the decisions' payload sizes and the decisions each answer
+/// what they answer alone once the lock goes; each,
 /// with its budget raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy
 /// timeout of five seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first
 /// statement once answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its
@@ -1259,6 +1260,16 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             .scope_terms_within_budget("scope", budget)
             .map(|terms| vec![format!("{terms:?}")])
     };
+    let sizes = |budget: &EvalBudget| {
+        store
+            .decision_payload_sizes_as_of_limited(&named, tip, budget)
+            .map(|sizes| vec![format!("{sizes:?}")])
+    };
+    let decisions = |budget: &EvalBudget| {
+        store
+            .decisions_for_objects_as_of_limited(&named, tip, budget)
+            .map(|rows| vec![format!("{rows:?}")])
+    };
     let plain_chunk = store
         .visible_chunk_as_of_in_scope(surface, tip, None, ROWS, u64::MAX, None, None, None)
         .unwrap();
@@ -1272,8 +1283,11 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
     let plain_lag = store.outbox_lag_excluding(1, &[]).unwrap();
     assert_eq!(plain_lag.consumer_count, 1);
     let plain_scope_terms = Some(store.scope_terms("scope").unwrap());
+    let plain_sizes = store.decision_payload_sizes_as_of(&named, tip).unwrap();
+    let plain_decisions = store.decisions_for_objects_as_of(&named, tip).unwrap();
+    assert_eq!((plain_sizes.len(), plain_decisions.len()), (ROWS, ROWS));
     type Read<'a> = &'a dyn Fn(&EvalBudget) -> Result<Vec<String>, KernelError>;
-    let reads: [(&str, Read<'_>, Vec<String>); 6] = [
+    let reads: [(&str, Read<'_>, Vec<String>); 8] = [
         ("chunk", &chunk, object_ids(visible_rows(&plain_chunk.rows))),
         ("by ids", &by_ids, object_ids(plain_by_ids.rows)),
         ("lookup", &lookup, plain_lookup),
@@ -1283,6 +1297,12 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             "scope terms",
             &scope_terms,
             vec![format!("{plain_scope_terms:?}")],
+        ),
+        ("sizes", &sizes, vec![format!("{plain_sizes:?}")]),
+        (
+            "decisions",
+            &decisions,
+            vec![format!("{plain_decisions:?}")],
         ),
     ];
     for (name, _, alone) in &reads[..3] {
@@ -1335,6 +1355,10 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
         let waited = started.elapsed();
         assert_eq!(stopped, Err(KernelError::Deadline), "{name}");
         assert!(
+            store.readers_are_free_for_test(),
+            "{name}: a stopped read gives its reader back"
+        );
+        assert!(
             waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
             "{name}: stopped after {waited:?}"
         );
@@ -1354,6 +1378,7 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
 
     // Both pooled readers serve again, and the index was recovered.
     lock.release();
+    assert!(store.readers_are_free_for_test(), "both readers are free");
     for (name, read, alone) in &reads {
         for reader in 0..2 {
             assert_eq!(

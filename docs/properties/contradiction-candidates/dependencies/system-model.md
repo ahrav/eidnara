@@ -53,8 +53,8 @@ one snapshot through `served_rows` (`:3589-3605`), which runs
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:506-643`: SQL
-prefilter with `project.scope_term()` (`:491`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:504-641`; a SQL
+prefilter with `project.scope_term()` (`:524`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
 `MAX_READ_ROWS = 8192` (`read.rs:27`, `:153-186`, `:499-508`), then payload
@@ -75,9 +75,9 @@ S3 budgeted Kernel reads. `decision_page_within_budget`
 `decisions` table (`:139-146`, no domain or scope predicate), `max_rows`
 examined live or invalidated, byte cut that never stops before the first live
 row (`:161-170`), `lock_reader_within(&budget.acquire_limit())` (`:134`).
-`decisions_for_objects_as_of_within_budget` (`:236-243`) is the same acquire
-plus `decisions_for_objects_on`. `decision_payload_sizes_as_of` (`:330-366`)
-reads `length(decision_payload)` only, no budget. `claim_facts_at_within_budget`
+`decisions_for_objects_as_of_within_budget` (`crates/kernel/src/slice/read.rs:237-244`) is the same acquire
+plus `decisions_for_objects_on`. `decision_payload_sizes_as_of` (`crates/kernel/src/slice/read.rs:357-364`,
+`crates/kernel/src/slice/read.rs:401-418`) reads `length(decision_payload)` only, no budget. `claim_facts_at_within_budget`
 (`crates/kernel/src/claim_facts.rs:240-257`): `limit.run(..)` then
 `claim_facts_inner` (`:301-333`), which calls `check_claim_bounds` (`:336-358`)
 before `reader_with_limit`. `ClaimFactBounds` (`:41-44`), `TooManyClaims`
@@ -195,9 +195,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:745-774`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:749-778`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1903-1945`).
+  timeout only when the limit has control (`:1915-1957`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 
@@ -268,7 +268,7 @@ D1 Plan R2 says decision summaries come "through `claim_facts_at_within_budget`"
 `ClaimFacts` (`claim_facts.rs:146-156`) and `ClaimDecisionFacts` (`:90-97`)
 carry no `summary` or `rationale`. Summary text at HEAD comes only from
 `DecisionRow.payload` via `decisions_for_objects_as_of[_within_budget]`
-(`slice/read.rs:221-243`) or `decision_page_within_budget`
+(`slice/read.rs:221-244`) or `decision_page_within_budget`
 (`:126`, `PagedDecision.decision`). Plan versus code; the code is the fact.
 
 D2 Plan OQ5-1 treats `decision_page_within_budget` as a budgeted

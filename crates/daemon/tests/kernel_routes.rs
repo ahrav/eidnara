@@ -9371,12 +9371,13 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// R1: every wait for a pooled reader that a served `kernel.read` makes is bounded by its request's budget. The
-/// kernel counts the readers taken through its plain lock, which nothing bounds. The count stands still across a
+/// R1: every reader a served `kernel.read` takes runs its statements on the limited reader, under its request's
+/// budget. The kernel counts the readers whose statements run on the plain connection, taken through its plain lock
+/// or under a budget that bounds the wait alone. The count stands still across a
 /// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
 /// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
-/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read at
-/// one of those waits moves it at every read.
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read, or one
+/// that bounds its wait alone, at one of those reads moves it at every read.
 #[tokio::test]
 async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.
@@ -9402,16 +9403,27 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     let before = plain();
     store.tip().unwrap();
     assert!(plain() > before, "a plain read moves the count");
+    let before = plain();
+    store
+        .tip_within_budget(&kernel::applicability::EvalBudget::unbounded())
+        .unwrap();
+    assert!(
+        plain() > before,
+        "a read that bounds its wait alone moves the count"
+    );
 
     let page = read_request(&daemon.project, SESSION, "explicit_search", None);
     let mut by_ids = page.clone();
     by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
     let gated = gated_read_request(&daemon.project, "explicit_search", 1);
     for (name, request) in [("page", page), ("by ids", by_ids), ("gated", gated)] {
-        // The daemon's facts sampler reads through the plain lock once in thirty seconds, so one of two reads
-        // runs clear of it.
+        // This fixture turns the facts sampler off. One pass of the memory reviewer's lifecycle takes the plain lock
+        // several times and can span reads in a row; its passes stand five seconds apart at the least, so the reads go
+        // on until one runs clear of a pass, for twice that at the most. A route that takes a plain reader moves the
+        // count at every read.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let mut moved = Vec::new();
-        for _ in 0..2 {
+        while !moved.contains(&0) && std::time::Instant::now() < deadline {
             let before = plain();
             let read = daemon.call(daemon.route, request.clone()).await;
             assert_state(&read, "available", None);
@@ -9433,7 +9445,9 @@ async fn a_served_read_takes_no_reader_through_the_plain_lock() {
         }
         assert!(
             moved.contains(&0),
-            "{name}: readers taken through the plain lock at each read: {moved:?}"
+            "{name}: readers off the limited reader at each of {} reads, the first {:?}",
+            moved.len(),
+            &moved[..moved.len().min(8)]
         );
     }
     daemon.handler.shutdown().await.unwrap();
