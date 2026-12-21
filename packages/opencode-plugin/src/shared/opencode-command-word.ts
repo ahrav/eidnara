@@ -17,6 +17,12 @@ const NEGATIVE = /^-([0-9]+(\.[0-9]+)?|\.[0-9]+)$/;
 /** Three or more hyphens, alone or before `=`, which the parser reads as a positional argument. */
 const HYPHENS = /^---+(=|$)/;
 
+/** An option that holds its value after `=`, or a negated switch, which take no next argument. */
+const HOLDS_VALUE = /^(--.+=|--no-.|-[^-]=.)/;
+
+/** A one-hyphen group of letters, whose last letter takes the next argument. */
+const LETTERS = /^-[A-Za-z]+$/;
+
 /** What the parser does not take as the value of a one-hyphen option: `-x` or `--x`. */
 const OPTION_AFTER_SHORT = /^(-|--)[^-]/;
 
@@ -45,9 +51,9 @@ export function openCodeCommandWord(args: readonly string[]): string | undefined
         const arg = args[index] ?? "";
         if (arg === "--") return undefined;
         if (arg === "-" || positional(arg) || HYPHENS.test(arg)) return arg;
-        if (/^--.+=/.test(arg) || /^--no-./.test(arg) || /^-[^-]=./.test(arg)) continue;
+        if (HOLDS_VALUE.test(arg)) continue;
         const short = !arg.startsWith("--");
-        if (short && arg.length > 2 && !/^-[A-Za-z]+$/.test(arg)) return undefined;
+        if (short && arg.length > 2 && !LETTERS.test(arg)) return undefined;
         const next = args[index + 1];
         if (next === undefined) continue;
         const value = SWITCHES.has(arg)
