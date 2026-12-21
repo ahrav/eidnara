@@ -221,6 +221,12 @@ pub(crate) struct ProjectMemo<'a> {
 }
 
 impl ProjectMemo<'_> {
+    /// Whether this memo was taken for the history `preview` reads. A lookup
+    /// consults a memo for its own preview alone.
+    pub(crate) fn reads(&self, preview: &Preview<'_>) -> bool {
+        self.history == preview.incarnation()
+    }
+
     /// A fact's key: the project's digest, then the object id; `None` for an
     /// id no fact can hold.
     fn key(&self, object_id: &str) -> Option<String> {

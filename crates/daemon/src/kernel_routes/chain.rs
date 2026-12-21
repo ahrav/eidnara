@@ -591,7 +591,8 @@ impl Walks<'_, '_> {
 /// the request. On a store the kernel's writers wrote the answer is the same
 /// with a memo and with none. The lookup
 /// takes a preview and no envelope of a commit, so what it learns for the
-/// memo is committed state.
+/// memo is committed state. A memo taken for another history than
+/// `preview`'s is left unread and learns nothing: the lookup walks.
 pub(crate) fn chain_entries(
     preview: &Preview<'_>,
     filter: &mut ScopeFilter,
@@ -603,7 +604,7 @@ pub(crate) fn chain_entries(
         envelope: preview,
         filter,
         bounds,
-        memo,
+        memo: memo.filter(|memo| memo.reads(preview)),
     };
     let mut spent = false;
     ids.iter()

@@ -1150,7 +1150,11 @@ fn a_restore_empties_the_memo() {
 /// second store then moves the memo to that store's history and learns `c2`
 /// ahead of `c0`. The first request replays nothing of it, answers `c1`, and
 /// leaves none of its own walk in the memo: the second store's history holds
-/// no backward walk of `c1` afterwards.
+/// no backward walk of `c1` afterwards. Its handle reads neither fact of the
+/// second history, and a member ahead it learns under `d0`, a first id that
+/// history lacks, is not kept there. A handle taken for a preview of the
+/// second store, whose tip is the fixture's, is no memo of a lookup on the
+/// fixture's preview: that lookup walks, and learns nothing into its history.
 #[test]
 fn a_request_reads_and_learns_no_fact_under_another_history() {
     let fixture = Fixture::new();
@@ -1223,6 +1227,14 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
                 (chained.clone(), 2),
                 "the second store's lookup is replayed"
             );
+            assert!(memo.ahead("c0").is_none() && memo.back("c2").is_none());
+            let lacking = super::Ahead {
+                to: "d1".to_string(),
+                hops: 1,
+                known_at: 0,
+                scopes: Vec::new(),
+            };
+            memo.learn_ahead("d0", lacking);
             Ok(lookup(&memo, preview))
         })
         .unwrap()
@@ -1244,6 +1256,18 @@ fn a_request_reads_and_learns_no_fact_under_another_history() {
         [true, true, false],
         "the second history keeps its facts and gains none"
     );
+    assert_eq!(second.tip().unwrap(), fixture.store.tip().unwrap());
+    let crossed = second
+        .preview(deadline, |other| {
+            let memo = fixture.memo.of(&binding, other);
+            let walk = |preview: &mut Preview<'_>| Ok(lookup(&memo, preview));
+            let walked = fixture.store.preview(deadline, walk)?.1;
+            let learned = memo.ahead("d0").is_some() || memo.back("c1").is_some();
+            Ok((walked, learned))
+        })
+        .unwrap()
+        .1;
+    assert_eq!(crossed, ((vec![resolved("c0", "c1", "c0", 2)], 0), false));
 }
 
 /// What the memo keeps is bounded in bytes as well as in number: a fact
