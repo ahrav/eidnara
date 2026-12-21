@@ -5,7 +5,7 @@
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -696,7 +696,6 @@ impl Declared {
                 .filter(|s| !m.allows(s, Operation::Find));
             closed.extend(unallowed.map(String::as_str));
         }
-        let mut spans: BTreeMap<&String, (usize, usize)> = BTreeMap::new();
         for (class, member) in members() {
             let held = &facts[&class];
             if held.lo > held.hi || held.must.iter().any(|memory| held.out.contains(memory)) {
@@ -706,8 +705,6 @@ impl Declared {
                 if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
                     return refuse(&reason);
                 }
-                let span = spans.entry(memory).or_insert((member.step, member.step));
-                *span = (span.0.min(member.step), span.1.max(member.step));
             }
             if held.lo == 0 {
                 continue;
@@ -728,11 +725,20 @@ impl Declared {
                 });
             }
         }
-        let between = |(memory, (first, last)): (&&String, &(usize, usize))| {
-            (self.writes.iter()).any(|(at, of)| of == *memory && (first..last).contains(&at))
-        };
-        if spans.iter().any(between) {
-            return refuse("a Find equals an answer that found its memory at another revision");
+        // Both ends of an edge hold the same entry of a memory they both hold.
+        for &(prefix, of, _) in &edges {
+            let at = [prefix, of].map(|class| finds.held[class].calls.iter().map(|m| m.step));
+            let (first, last) = (
+                at.clone().into_iter().flatten().min(),
+                at.into_iter().flatten().max(),
+            );
+            let span = first.unwrap_or(0)..last.unwrap_or(0);
+            let mut shared = facts[&prefix].must.intersection(&facts[&of].must);
+            if shared
+                .any(|memory| (self.writes.iter()).any(|(at, w)| w == *memory && span.contains(at)))
+            {
+                return refuse("a Find equals an answer that found its memory at another revision");
+            }
         }
         Ok(())
     }

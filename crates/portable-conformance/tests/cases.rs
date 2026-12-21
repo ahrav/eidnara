@@ -1731,6 +1731,15 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
             r#"{{"count": 1, "sources": [{{"source": "memory", "outcome": "complete", "freshness": "current"}}, {{"source": "derived", "outcome": "{derived}"}}]}}"#
         )
     };
+    let chained = |top: &str| {
+        let calls = format!(
+            "{}{}{LOST}{}",
+            named("g", one, 5, "top", top),
+            named("g", one, 4, "mid", r#"{"prefix_of": "top"}"#),
+            of("g", one, 2, r#"{"prefix_of": "mid"}"#)
+        );
+        base("", &calls)
+    };
     let written = |write: &str, between: bool| {
         let all = named("g", one, 5, "all", r#"{"count": 1, "includes": ["kept"]}"#);
         let short = of("g", one, 2, r#"{"prefix_of": "all"}"#);
@@ -1780,17 +1789,27 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (lost("h", kept), Some(LOSS)),
         (pair(1), Some(STEPS)),
         (hops(r#""count": 0"#), Some(CLASH)),
+        (hops(r#""count": 1"#), None),
+        (chained(r#"{"includes": ["kept"]}"#), Some(LOSS)),
+        (chained("{}"), None),
         (
             base(
                 "",
                 &format!(
-                    "{}{}{LOST}{}",
-                    named("g", one, 5, "top", r#"{"includes": ["kept"]}"#),
-                    named("g", one, 4, "mid", r#"{"prefix_of": "top"}"#),
-                    of("g", one, 2, r#"{"prefix_of": "mid"}"#)
+                    "{OTHER}{}{}{CORRECT}{}{}",
+                    named("g", one, 5, "a", r#"{"includes": ["kept", "other"]}"#),
+                    named(
+                        "g",
+                        one,
+                        1,
+                        "p",
+                        r#"{"prefix_of": "a", "includes": ["other"]}"#
+                    ),
+                    named("g", one, 5, "b", r#"{"includes": ["kept"]}"#),
+                    of("g", one, 1, r#"{"equal_to": "p", "prefix_of": "b"}"#)
                 ),
             ),
-            Some(LOSS),
+            None,
         ),
         (lost("h", &reported("denied")), Some(LOSS)),
         (lost("h", &reported("unavailable")), Some(LOSS)),
