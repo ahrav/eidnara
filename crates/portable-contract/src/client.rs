@@ -8,12 +8,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
-
-use crate::answer::{Members, Shape, known_members};
+use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindRequest, MAX_LINE_BYTES,
-    ReadAnswer, ReadRequest, Request, decode_answer,
+    REQUEST_ID_BYTES, ReadAnswer, ReadRequest, Refusal, Request, decode_answer,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -317,9 +315,8 @@ impl Client {
             };
             self.answer(taken, request.request_id(), offer, wait, line, called_at)
         } else {
-            let refusal =
-                json!({"request_id": request.request_id(), "refusal": "malformed_request"});
-            Outcome::Answer(serde_json::from_value(refusal).expect("a refusal decodes"))
+            let request_id = Some(request.request_id().to_owned());
+            Outcome::Answer(T::refused(request_id, Refusal::MalformedRequest, None))
         };
         // One place decides a cancel against an answer or an end met while the request was pending: a recorded
         // cancel wins over both, the client's own refusal among the answers. A gateway that had ended before the
@@ -499,37 +496,31 @@ fn reply<T>(outcome: Outcome<T>) -> Reply<T> {
     }
 }
 
-/// The members of a Bind's answer that keep their names, types and meanings in every version.
-const STABLE: &[(&str, Shape)] = &[
-    ("request_id", Shape::Scalar),
-    ("refusal", Shape::Scalar),
-    ("version", Shape::Plain),
-];
-
 /// Whether `line` binds the Bind `request_id` to a version `offer` does not list, read from the members that
 /// keep their meaning in every version ahead of the rest of the line, under the decoder's framing and its rule on
 /// a member that appears twice: a line under `request_id` that holds no `refusal` and a whole number `version`
 /// outside `offer`. A line that holds `refusal` is a refusal whatever version stands beside it, and every other
 /// line is left to the typed decode.
 fn unoffered(line: &[u8], request_id: &str, offer: &[u32]) -> bool {
-    let line = line.strip_suffix(b"\n").unwrap_or(line);
-    if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') {
-        return false;
-    }
-    let Some(Members(entries)) = std::str::from_utf8(line)
-        .ok()
-        .and_then(|text| serde_json::from_str(text).ok())
-    else {
+    let Some(mut line) = text(line).map(Reader::new) else {
         return false;
     };
-    let Some(stable) = known_members(entries, STABLE) else {
-        return false;
-    };
-    !stable.contains_key("refusal")
-        && stable.get("request_id").and_then(Value::as_str) == Some(request_id)
-        && stable
-            .get("version")
-            .and_then(Value::as_u64)
+    let (mut id, mut version) = (None, None);
+    // The members of a Bind's answer that keep their names, types and meanings in every version.
+    let read = line.object(&["request_id", "version", "refusal"], |line, member| {
+        match member {
+            0 => id = line.string()?,
+            1 => version = line.raw()?.parse::<u64>().ok(),
+            _ => return None,
+        }
+        Some(())
+    });
+    // No request id is longer than the buffer, so one that decodes to more bytes is another one's.
+    let mut spelled = [0; REQUEST_ID_BYTES.1];
+    read.is_some()
+        && line.ended()
+        && id.is_some_and(|id| id.word(&mut spelled) == request_id)
+        && version
             .is_some_and(|version| !offer.iter().any(|&offered| u64::from(offered) == version))
 }
 
@@ -1392,17 +1383,17 @@ mod tests {
 
     /// A Read answer whose decoding cancels the pending request, as a cancel does that lands while the client
     /// decodes the answer it then returns.
+    #[derive(serde::Deserialize)]
     struct CancelOnDecode(ReadAnswer);
 
-    impl<'de> serde::Deserialize<'de> for CancelOnDecode {
-        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            let answer = ReadAnswer::deserialize(deserializer)?;
+    impl CancelOnDecode {
+        fn decoded(answer: ReadAnswer) -> Self {
             CANCEL_ON_DECODE.with(|canceller| {
                 if let Some(canceller) = canceller.borrow().as_ref() {
                     canceller.cancel();
                 }
             });
-            Ok(Self(answer))
+            Self(answer)
         }
     }
 
@@ -1415,8 +1406,15 @@ mod tests {
     impl Answer for CancelOnDecode {}
 
     impl crate::answer::Sealed for CancelOnDecode {
-        const SHAPE: &'static [(&'static str, crate::answer::Shape)] =
-            <ReadAnswer as crate::answer::Sealed>::SHAPE;
+        fn body(line: &mut Reader) -> Option<Self> {
+            <ReadAnswer as crate::answer::Sealed>::body(line).map(Self::decoded)
+        }
+
+        /// The client's own refusal is built through this.
+        fn refused(id: Option<String>, refusal: Refusal, versions: Option<&str>) -> Self {
+            let refused = <ReadAnswer as crate::answer::Sealed>::refused(id, refusal, versions);
+            Self::decoded(refused)
+        }
     }
 
     #[test]
@@ -1450,6 +1448,41 @@ mod tests {
         let outcome = client.exchange::<CancelOnDecode>(&read_request(0), Duration::from_secs(5));
         assert!(matches!(outcome, Outcome::Cancelled));
         assert!(queue.try_recv().is_err());
+    }
+
+    /// A line binds an unoffered version only where it is one whole line under the request's id that holds no
+    /// `refusal` and a whole number `version` outside the offer; each row that reads false lacks one of these.
+    #[test]
+    fn a_line_binds_an_unoffered_version_only_as_the_stable_members_say() {
+        let unoffered = |line: &str| unoffered(line.as_bytes(), "c7", &[1]);
+        for line in [
+            r#"{"request_id":"c7","version":2}"#,
+            "{\"request_id\":\"c7\",\"version\":2}\n",
+            r#" {"later":[1],"version":2,"handle":7,"request_id":"c\u0037"} "#,
+        ] {
+            assert!(unoffered(line), "{line}");
+        }
+        for line in [
+            r#"{"request_id":"c7","version":1}"#,
+            r#"{"request_id":"c7","version":2} x"#,
+            r#"{"request_id":"c7","version":2"#,
+            "{\"request_id\":\"c7\",\n\"version\":2}",
+            r#"{"request_id":"c8","version":2}"#,
+            r#"{"request_id":"c7\u0000","version":2}"#,
+            r#"{"request_id":7,"version":2}"#,
+            r#"{"version":2}"#,
+            r#"{"request_id":"c7","version":2,"version":2}"#,
+            r#"{"request_id":"c7","request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2,"refusal":"already_bound"}"#,
+            r#"{"refusal":7,"request_id":"c7","version":2}"#,
+            r#"{"request_id":"c7","version":2.0}"#,
+            r#"{"request_id":"c7","version":-0}"#,
+            r#"{"request_id":"c7","version":"2"}"#,
+            r#"{"request_id":"c7","version":18446744073709551616}"#,
+            r#"{"request_id":"c7","later\ud800":1,"version":2}"#,
+        ] {
+            assert!(!unoffered(line), "{line}");
+        }
     }
 
     /// A host moves its client to the thread that serves the gateway, and a canceller to any thread.

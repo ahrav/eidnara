@@ -231,6 +231,29 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         : undefined;
     const moduleClient = deps.rustModeModuleClient;
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
+    // The names of this instance's commands, so that capture takes a part's mark only for one: those it
+    // ran, and those the server lists, read once a transcript is to be offered.
+    const knownCommands = new Set<string>();
+    let commandsListed = false;
+    const listCommands = async (directory: string): Promise<void> => {
+        if (commandsListed) return;
+        const listed = normalizeSDKResponse<unknown>(
+            await withTimeout(
+                Promise.resolve(deps.client.command.list({ query: { directory } } as never)),
+                HOST_SDK_READ_TIMEOUT_MS,
+                "command list read timed out",
+            ),
+            undefined,
+            { preferResponseOnMissingData: true },
+        );
+        // An answer that is no list, an error envelope among them, is asked again.
+        if (!Array.isArray(listed)) throw new Error("command list read failed");
+        for (const command of listed) {
+            const name = (command as { name?: unknown } | null)?.name;
+            if (typeof name === "string") knownCommands.add(name);
+        }
+        commandsListed = true;
+    };
     const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
     const notifyCaptureIncomplete = () =>
         deps.client.tui.showToast({
@@ -316,12 +339,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (captureClosed || captureDisabled()) return;
         try {
             const messages = [
-                ...openCodeCaptureMessages([
-                    {
-                        info: readOwnDataProperty(output, "message"),
-                        parts: readOwnDataProperty(output, "parts"),
-                    },
-                ]),
+                ...openCodeCaptureMessages(
+                    [
+                        {
+                            info: readOwnDataProperty(output, "message"),
+                            parts: readOwnDataProperty(output, "parts"),
+                        },
+                    ],
+                    { commands: knownCommands },
+                ),
             ];
             if (messages.length === 0) return;
             // Checkpoints for one session run in order, so the newest promise covers every earlier one.
@@ -403,12 +429,15 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                           since,
                           CAPTURE_TAIL_MESSAGES,
                       ) ?? (await readTranscript()));
+            // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
+            await listCommands(projectRoot).catch(() => undefined);
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
             if (guard.stop()) return;
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
                     notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
+                    commands: knownCommands,
                 }),
                 stop: guard.stop,
             });
@@ -650,6 +679,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
               }
             : undefined,
     });
+    const commandExecuteBefore = createCommandExecuteBeforeHook(commandHandler);
 
     const eventHook = createEventHook({
         eventHandler,
@@ -680,7 +710,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             agentBySession,
         }),
         event: eventHook,
-        "command.execute.before": createCommandExecuteBeforeHook(commandHandler),
+        "command.execute.before": (input: unknown, output: unknown) => {
+            const name = (input as { command?: unknown } | null)?.command;
+            if (typeof name === "string") knownCommands.add(name);
+            return commandExecuteBefore(input, output);
+        },
         "tool.execute.after": createToolExecuteAfterHook({
             subagentSessions,
             client: deps.client,
