@@ -1440,22 +1440,25 @@ fn a_version_or_a_revision_that_is_no_integer_of_its_width_is_no_value() {
             r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":{revision}}}],"sources":[]}}"#
         )
     };
-    // The control: each line decodes with the integer 1, so only the number makes a row undecodable.
+    // The control: each line decodes with the integer 1, and a revision also at 2^53-1, the largest the contract
+    // defines, which a decoder of a narrower width refuses; so only the number makes a row undecodable.
     assert!(matches!(
         decoded::<BindAnswer>(&bound("1")).body,
         BindBody::Bound { version: 1, .. }
     ));
-    assert_eq!(
-        read_outcome(decoded(&changed("1"))),
-        ReadOutcome::Changed {
-            key: "k".to_owned(),
-            revision: 1
-        }
-    );
-    assert!(matches!(
-        decoded::<FindAnswer>(&result("1")).body,
-        FindBody::Found { ref results, .. } if results.len() == 1 && results[0].revision == 1
-    ));
+    for revision in [1, 9_007_199_254_740_991_u64] {
+        assert_eq!(
+            read_outcome(decoded(&changed(&revision.to_string()))),
+            ReadOutcome::Changed {
+                key: "k".to_owned(),
+                revision
+            }
+        );
+        assert!(matches!(
+            decoded::<FindAnswer>(&result(&revision.to_string())).body,
+            FindBody::Found { ref results, .. } if results.len() == 1 && results[0].revision == revision
+        ));
+    }
     for version in ["1.0", "1e0", "-0", "4294967296"] {
         let line = bound(version);
         assert_eq!(decode_answer::<BindAnswer>(line.as_bytes()), None, "{line}");
