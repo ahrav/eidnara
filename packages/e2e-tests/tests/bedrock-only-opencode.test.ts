@@ -32,7 +32,11 @@ import {
     type SpawnedOpencode,
     spawnOpencode,
 } from "../src/opencode-runner/spawn";
-import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import {
+    buildDirectHostFixture,
+    HermeticHostStack,
+    type LiveSourceDescriptor,
+} from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const sources = detectHarnessRuntimeSources();
@@ -134,7 +138,11 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
             startTimeoutMs: 180_000,
             harnessRuntime,
             credentialSource: AWS_ENV,
-            daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
+            daemonConfig: {
+                history_summarizer: { module_model: MODEL_REF },
+                // Source capture retains the command's stored body, so its admission can be read.
+                source_capture: { enabled: true },
+            },
         });
         opencode = await spawnOpencode({
             mockProviderURL: peers.sentinel.http1Url,
@@ -194,11 +202,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
     it("stores a command's typed line on its text part and offers capture that line, not the body", async () => {
         await command("release", "v2");
         const messages = (await client.session.messages({ path: { id: sessionId } })).data ?? [];
-        const expanded = messages.find(
-            (message) =>
-                message.info?.role === "user" &&
-                (message.parts ?? []).some((part) => part.text?.includes(COMMAND_SENTENCE)),
-        );
+        const userMessage = (sentence: string) =>
+            messages.find(
+                (message) =>
+                    message.info?.role === "user" &&
+                    (message.parts ?? []).some((part) => part.text?.includes(sentence)),
+            );
+        const expanded = userMessage(COMMAND_SENTENCE);
         if (!expanded) throw new Error(`no stored command message\n${diagnostics()}`);
         // OpenCode kept the adapter's record on the part and handed it back.
         expect(
@@ -241,7 +251,55 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(
             offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
         ).toEqual([]);
-    }, 180_000);
+        // The transform window handed the daemon the part's record too: source capture admits
+        // the command's stored body as text nobody vouches for, and the prompt the user typed in
+        // the first case as the user's.
+        const commandId = expanded.info?.id;
+        const typed = userMessage(CAPTURED_FACT);
+        if (!typed) {
+            throw new Error(
+                `this case reads the prompt the file's first case typed, and the session holds none: run it with that case\n${diagnostics()}`,
+            );
+        }
+        const typedId = typed.info?.id;
+        if (!commandId || !typedId) throw new Error(`a stored message has no id\n${diagnostics()}`);
+        const classesOf = (descriptors: LiveSourceDescriptor[], id: string) =>
+            descriptors
+                .filter(
+                    (descriptor) =>
+                        descriptor.class === "messages" && descriptor.identity.message_id === id,
+                )
+                .map((descriptor) => descriptor.sourceClass);
+        // The wait goes on while capture is busy, while the Kernel refuses one read within its
+        // budget, and while the units of either message are not there yet. Any other failure of a
+        // probe ends the case at once with its own error: the control client does not recover
+        // from it, so a later probe would only report that the client is gone.
+        let lastError = "none";
+        const descriptors = await waitFor(
+            "the text units of the command and of the typed prompt retained by source capture",
+            async () => {
+                lastError = "none";
+                try {
+                    await host.settledSourceCapture(10_000);
+                    const rows = await host.liveSourceDescriptors();
+                    return [commandId, typedId].every((id) => classesOf(rows, id).length > 0)
+                        ? rows
+                        : undefined;
+                } catch (error) {
+                    lastError = String(error);
+                    if (!/never settled|rejected: kernel_unavailable/.test(lastError)) {
+                        throw new Error(`${lastError}\n${diagnostics()}`);
+                    }
+                    return undefined;
+                }
+            },
+            120_000,
+            () => `last probe error: ${lastError}\n${diagnostics()}`,
+        );
+        const body = classesOf(descriptors, commandId);
+        expect(body).toEqual(body.map(() => "untrusted_repo_text"));
+        expect(classesOf(descriptors, typedId)).toEqual(["explicit_user"]);
+    }, 480_000);
 
     it("augments a prompt through the context researcher", async () => {
         await command("eidnara-aug", "Which port does the build listen on?");

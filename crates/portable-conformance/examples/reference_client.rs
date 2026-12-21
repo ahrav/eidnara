@@ -10,7 +10,6 @@
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, ExitCode};
-use std::time::Duration;
 
 use portable_contract::{
     BindBody, BindReply, BindRequest, CONTRACT_VERSION, Client, FindBody, FindRequest, ReadBody,
@@ -73,7 +72,8 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         directory: None,
         existing_project: false,
     };
-    let BindReply::Answer(bound) = client.bind(bind, Duration::from_secs(30)) else {
+    let BindReply::Answer(bound) = client.bind(bind, portable_conformance::REFERENCE_BIND_WAIT)
+    else {
         return false;
     };
     let (true, BindBody::Bound { handle, .. }) = (relayed(&bound), bound.body) else {

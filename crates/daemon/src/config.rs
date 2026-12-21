@@ -1858,7 +1858,8 @@ pub(crate) fn has_variable_reference(text: &str) -> bool {
     text.contains("{env:") || text.contains("{file:")
 }
 
-fn is_ecmascript_whitespace(c: char) -> bool {
+/// JavaScript's `\s`: Unicode white space without U+0085, and with U+FEFF.
+pub(crate) fn is_ecmascript_whitespace(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 
