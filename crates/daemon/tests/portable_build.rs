@@ -759,20 +759,20 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// payload manifest stands in the directory it names, and answers as the lifecycle commands do. `START` and `STOP`
 /// list the answers of successive starts and stops (`refused`, `adopted` or `fail`; any other word answers as the
 /// product does on success); `SEED_ANSWERS` lists the seeding mode's answers in order, `ok` for the head `o-1` at
-/// revision 1, `ok2` for `o-2` at revision 2, and any other
-/// word for the standard error line `SAY_<word>` holds. A served gateway, by `GATEWAY`, reads one line and answers
-/// with a member the contract does not define (`extra`) or never (`silent`), answers and then ends with status 3
-/// (`exit3`), binds and then refuses its second Bind `daemon_unreachable` and answers a third line `missing`
-/// (`rebind`), binds and ends with status 0, its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never
-/// reads (`deaf`); or it binds and then answers one Find as cut short at its deadline and ends with status 1 at
-/// the next line (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and ends with status 1 or 3 at the next line (`lost1`,
-/// `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`, status 1 behind a second answer; `alien`, status 1
-/// behind an answer to another request id; `shut`, status 1 past 1.5 s with its input closed at once), or answers
-/// one Find `unavailable` and stays, with a second answer behind it (`hold`) or answering the next line 1.5 s after
-/// it reads it (`slow`),
-/// writes a second line with its Bind answer (`surplus`), or writes one at the end of its input (`late`). `SEARCH`
-/// has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds its
-/// standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
+/// revision 1, `ok2` for `o-2` at revision 2, and any other word for the standard error line `SAY_<word>` holds. A
+/// served gateway, by `GATEWAY`, reads one line and answers with a member the contract does not define, its process
+/// id in `pid` (`extra`), or never (`silent`), answers and then ends with status 3 (`exit3`), binds and then refuses
+/// its second Bind `daemon_unreachable` and answers a third line `missing` (`rebind`), binds and ends with status 0,
+/// its process id in `pid` (`quit`), refuses each Bind `daemon_unreachable` (`refuse`), or never reads (`deaf`); or
+/// it binds and then answers one Find as cut short at its deadline and ends with status 1 at the next line
+/// (`partial`) or at once behind one cut short by an interrupted read (`cut`), answers one Find `unavailable` and
+/// ends with status 1 or 3 at the next line (`lost1`, `lost3`) or at once (`gone1`, `gone0`, status 0; `spill`,
+/// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `shut`, status 1 past
+/// 1.5 s with its input closed at once), or stays, with a second answer behind it (`hold`) or answering the next line
+/// 1.5 s after it reads it (`slow`), writes a second line with its Bind answer (`surplus`), or writes one at the end
+/// of its input (`late`). `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a
+/// grandchild that holds its standard output (`held`), print a terminal word with no terminal record (`bare`), or
+/// answer `store_starting`
 /// as often as `STARTING` lists a word (`starting`).
 const RECORDING_LAUNCHER: &str = r#"#!/bin/sh
 echo "$*" >> "$XDG_DATA_HOME/calls"
@@ -808,7 +808,7 @@ case "$1" in
     if [ "$2" != --seed ]; then
       [ "$GATEWAY" = deaf ] && sleep 30
       read -r line
-      [ "$GATEWAY" = extra ] && echo '{"request_id":"b","refusal":"already_bound","more":1}'
+      [ "$GATEWAY" = extra ] && echo $$ > "$XDG_DATA_HOME/pid" && echo '{"request_id":"b","refusal":"already_bound","more":1}'
       [ "$GATEWAY" = silent ] && sleep 30
       [ "$GATEWAY" = exit3 ] && echo '{"request_id":"b","refusal":"already_bound"}' && read -r line
       [ "$GATEWAY" = exit3 ] && exit 3
@@ -882,15 +882,17 @@ impl Recorded {
         calls.lines().map(str::to_owned).collect()
     }
 
-    /// Waits until the gateway whose process id the launcher wrote has exited and awaits its reaping.
+    /// Waits until the gateway whose process id the launcher wrote has exited, awaiting its reaping or reaped.
     fn exited(&self) {
         let pid = self.scratch.path().join("data/pid");
         for _ in 0..500 {
             let stat = std::fs::read_to_string(&pid)
-                .and_then(|pid| std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())));
+                .map(|pid| std::fs::read_to_string(format!("/proc/{}/stat", pid.trim())));
             if stat.is_ok_and(|stat| {
-                stat.rsplit_once(')')
-                    .is_some_and(|(_, rest)| rest.starts_with(" Z"))
+                stat.map_or(true, |stat| {
+                    stat.rsplit_once(')')
+                        .is_some_and(|(_, rest)| rest.starts_with(" Z"))
+                })
             }) {
                 return;
             }
@@ -1168,8 +1170,9 @@ fn bind_ws() -> BindRequest {
     }
 }
 
-/// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call; and a
-/// gateway that never answers fails a Find at its deadline and the client's grace, not later.
+/// A gateway's answer must encode back to its line, so a member the contract's decoding drops fails the call, and
+/// that call alone: the gateway, which then ends with status 0, leaves the case's set, so the next open does not
+/// meet it; and a gateway that never answers fails a Find at its deadline and the client's grace, not later.
 #[test]
 fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
     let request = bind_ws();
@@ -1183,6 +1186,10 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
             .is_some_and(|error| error.0.contains("does not keep")),
         "{refused:?}"
     );
+    recorded.exited();
+    provider
+        .open(None)
+        .expect("the failure is the Bind's alone");
     let recorded = Recorded::new();
     let mut provider = recorded.provider(&[("GATEWAY", "silent")]);
     provider.open(None).expect("the launcher starts");

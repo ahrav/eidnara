@@ -474,15 +474,16 @@ impl BuildProvider {
     }
 
     /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
-    /// and waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says. A failure is the call's, so the
-    /// gateway leaves the case's set and its end is judged no second time.
-    fn call(
+    /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
+    /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
+    /// no second time.
+    fn call<T: Answer + Serialize>(
         &mut self,
         name: &str,
         restart_ended: bool,
         line: &[u8],
         wait: Duration,
-    ) -> Result<Option<Vec<u8>>, ProviderError> {
+    ) -> Result<Option<T>, ProviderError> {
         let restart = match self.store.gateways.get_mut(name) {
             None => true,
             Some(gateway) => restart_ended && matches!(gateway.child.try_wait(), Ok(Some(_))),
@@ -503,7 +504,8 @@ impl BuildProvider {
             self.store.gateways.insert(name.to_owned(), gateway);
         }
         let gateway = self.store.gateways.get_mut(name).expect("started");
-        let answer = gateway.answer(line, wait);
+        let answer = (gateway.answer(line, wait))
+            .and_then(|answer| answer.as_deref().map(decoded).transpose());
         if answer.is_err() {
             self.store.gateways.remove(name);
         }
@@ -667,10 +669,9 @@ impl Provider for BuildProvider {
         loop {
             // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
             // one, and `call` fails a new gateway whose output ends before it answers.
-            let Some(answered) = self.call(gateway, true, &line, READY_WAIT)? else {
+            let Some(answer) = self.call::<BindAnswer>(gateway, true, &line, READY_WAIT)? else {
                 continue;
             };
-            let answer: BindAnswer = decoded(&answered)?;
             let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
             // The child that answered, which `call` may have started in place of one that ended.
             let answering = self.store.gateways.get_mut(gateway).expect("called");
@@ -695,8 +696,7 @@ impl Provider for BuildProvider {
         request: &Sent<FindRequest>,
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
-        if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
-            let answer: FindAnswer = decoded(&answered)?;
+        if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
             // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line.
             let lost = !self.ready
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
@@ -729,8 +729,7 @@ impl Provider for BuildProvider {
         request: &Sent<ReadRequest>,
     ) -> Result<ReadAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
-        if let Some(answered) = self.call(gateway, false, &request.line(), wait)? {
-            let answer: ReadAnswer = decoded(&answered)?;
+        if let Some(answer) = self.call::<ReadAnswer>(gateway, false, &request.line(), wait)? {
             let lost = !self.ready
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
