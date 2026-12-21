@@ -2140,7 +2140,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     const STATED: &str = "served with its stated caution";
     const EQUAL: &str = "before a caution or hide of it";
     const ACROSS: &str = "found its memory at another revision, label or visibility";
-    const UNNAMED: &str = "unless its count names every memory it finds";
+    const UNNAMED: &str = "unless each Find's count names every memory it finds";
     const LABELLED: &str = "also states the outcome content and its memory";
     const JOINED: &str = "another answer than the earlier one it equals";
     let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
@@ -2173,6 +2173,8 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     let caution_of =
         |memory: &str| format!(r#", {{"caution": {{"memory": "{memory}", "label": "disputed"}}}}"#);
     // A hide of a memory neither end names, joined by `equal_to` or by `prefix_of`, with a scan bound or none.
+    let bounded =
+        |text: String| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 2, "#, 1);
     let across_hide = |joined: &str, bound: bool| {
         let all = find(
             5,
@@ -2180,14 +2182,9 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
         );
         let hidden = r#", {"hide": {"memory": "third"}}"#;
         let text = steps(&[OTHER, &third, &all, hidden, joined]);
-        match bound {
-            true => text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 2, "#, 1),
-            false => text,
-        }
+        if bound { bounded(text) } else { text }
     };
     let to_prefix = find(2, r#""expect": {"prefix_of": "x", "includes": ["kept"]}"#);
-    let bounded =
-        |text: String| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 2, "#, 1);
     rows(&[
         // A word outside the format's.
         (
@@ -2456,15 +2453,59 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ])),
             None,
         ),
-        // A limit of 1 that a named memory fills names every memory the answer holds.
+        // A limit of 1 that a named memory fills names every memory the answer holds, whatever the joined Find's limit.
         (
             steps(&[
                 OTHER,
                 &find(1, r#""name": "x", "expect": {"includes": ["kept"]}"#),
                 &caution_of("other"),
-                &find(1, r#""expect": {"equal_to": "x"}"#),
+                &find(5, r#""expect": {"equal_to": "x"}"#),
             ]),
             None,
+        ),
+        // The class answers a refusal where any of its calls' forms forces one, the joining call's or not.
+        (
+            bounded(steps(&[
+                &find(0, r#""name": "x", "expect": {}"#),
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+                hide,
+                &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
+            ])),
+            None,
+        ),
+        // A correction of a memory the longer end names, between the ends, may change the shorter's entry.
+        (
+            steps(&[
+                OTHER,
+                &find(
+                    5,
+                    r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
+                ),
+                r#", {"correct": {"memory": "other", "summary": "s2", "rationale": "r2"}}"#,
+                &find(1, r#""expect": {"prefix_of": "all"}"#),
+            ]),
+            Some(ACROSS),
+        ),
+        // Where the longer end's count does not name all it finds, a caution or a hide between refuses the link.
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
+                &caution_of("third"),
+                &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
+            ]),
+            Some(UNNAMED),
+        ),
+        (
+            steps(&[
+                OTHER,
+                &third,
+                &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
+                r#", {"hide": {"memory": "third"}}"#,
+                &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
+            ]),
+            Some(UNNAMED),
         ),
         (
             steps(&[

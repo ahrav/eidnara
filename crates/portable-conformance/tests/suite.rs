@@ -1752,10 +1752,12 @@ fn a_label_none_and_a_stated_caution_hold_the_answer_where_the_case_states_no_la
         );
         let result = alone(&mut Stub::new(memory_only), &case);
         assert!(failed_at(&result, 3), "{call}: {result:?}");
-        // The reason names the label as the case file writes it.
-        let named = |reason: &String| reason.contains(r#"than "none""#);
-        let reads = call.contains("\"read\"");
-        assert!(matches!(&result, CaseResult::Fail { reason, .. } if reads || named(reason)));
+        // The reason names the label as the case file writes it; a Read's reason names the field alone.
+        if !call.contains("\"read\"") {
+            let named = |reason: &String| reason.contains(r#"than "none""#);
+            let held = matches!(&result, CaseResult::Fail { reason, .. } if named(reason));
+            assert!(held, "{call}: {result:?}");
+        }
     }
     // A memory under a stated caution is held to its word where the case states no label.
     let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;

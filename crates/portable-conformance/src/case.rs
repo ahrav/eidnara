@@ -41,8 +41,8 @@ const ACROSS: &str = "a Find equals or is a prefix of an answer that found its m
                       visibility";
 
 /// The refusal of Finds joined across a caution or a hide where an answer may hold a memory it does not name.
-const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution or a hide, unless its count names \
-                       every memory it finds";
+const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution or a hide, unless each Find's count \
+                       names every memory it finds";
 
 /// The refusal of Finds joined across a hide where a scan bound is stated: the hide changes the rows it reaches.
 const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound, which changes \
@@ -55,6 +55,16 @@ enum Write {
     Change,
     Caution,
     Hide,
+}
+
+impl Write {
+    /// Whether the write is a caution or a hide.
+    fn marks(self) -> bool {
+        match self {
+            Self::Change => false,
+            Self::Caution | Self::Hide => true,
+        }
+    }
 }
 
 /// The loader evaluates expiry at a fixed instant: 9 September 2001 UTC, 10^12 ms after the epoch.
@@ -869,23 +879,23 @@ impl Declared {
             let span = first.unwrap_or(0)..last.unwrap_or(0);
             let mut between = (self.writes.iter()).filter(|(at, ..)| span.contains(at));
             let (short, long) = (&facts[&prefix], &facts[&of]);
-            // Whether an end's own count names every memory it finds.
-            let named = |facts: &Facts| facts.hi <= facts.must.len();
+            // Whether an end's count, after propagation along the links, names every memory it finds.
+            let full = |facts: &Facts| facts.hi <= facts.must.len();
             // A memory the shorter end holds, or one the longer holds where the shorter does not name all it finds.
             let held = |memory: &String| {
-                short.must.contains(memory) || (long.must.contains(memory) && !named(short))
+                short.must.contains(memory) || (long.must.contains(memory) && !full(short))
             };
             if between.clone().any(|(_, memory, _)| held(memory)) {
                 return refuse(ACROSS);
             }
             // An answer of an end whose count does not name all it finds may hold a memory marked in between; a hide
-            // may also take one out of an earlier answer, so each end names all it finds by its own count.
-            let marks = |write: &Write| match write {
+            // may also take one out of an earlier answer, so each end's count names all it finds.
+            let unnamed = |write: &Write| match write {
                 Write::Change => false,
                 Write::Caution => !(short.pure && long.pure),
-                Write::Hide => !(named(short) && named(long)),
+                Write::Hide => !(full(short) && full(long)),
             };
-            if between.clone().any(|(.., write)| marks(write)) {
+            if between.clone().any(|(.., write)| unnamed(write)) {
                 return refuse(UNNAMED);
             }
             if self.bounded && between.any(|(.., write)| *write == Write::Hide) {
@@ -1118,6 +1128,9 @@ impl Case {
                 let held = &class.expect;
                 let found = held.found();
                 let reply = find.reply();
+                // A class answers a refusal where the form of any of its calls forces one.
+                let forced_refused = reply == Some(true)
+                    || (class.calls.iter()).any(|member| member.call.reply() == Some(true));
                 // Where the class needs a found answer, every call of it is answered, to one list of sources.
                 let needs_found = held.expects_results()
                     || (class.calls.iter()).any(|member| member.call.expect.prefix_of.is_some());
@@ -1140,11 +1153,10 @@ impl Case {
                         return Err(ACROSS.into());
                     }
                     // An unnamed memory the class finds may be the one a caution or a hide changed.
-                    let refused = held.refused.is_some() || !found_both;
+                    let refused = held.refused.is_some() || forced_refused;
                     let most = held.count.unwrap_or(usize::MAX).min(class.limit as usize);
                     let names_all = most <= found.len() || refused;
-                    let marks = |write: &Write| matches!(write, Write::Caution | Write::Hide);
-                    if !names_all && after.clone().any(|(.., write)| marks(write)) {
+                    if !names_all && after.clone().any(|(.., write)| write.marks()) {
                         return Err(UNNAMED.into());
                     }
                     if declared.bounded
@@ -1207,8 +1219,7 @@ impl Case {
                 let content = class.expect.outcome == Some(ReadWord::Content);
                 let marked = |step| {
                     (declared.writes_after(step)).any(|(_, memory, write)| {
-                        matches!(write, Write::Caution | Write::Hide)
-                            && class.expect.memory.as_ref() == Some(memory)
+                        write.marks() && class.expect.memory.as_ref() == Some(memory)
                     })
                 };
                 for member in &class.calls {
@@ -1757,6 +1768,8 @@ struct Facts<'a> {
     out: BTreeSet<&'a String>,
     /// The label each memory of `must` is expected with, where one is.
     labels: BTreeMap<&'a String, LabelWord>,
+    /// Every result is a memory of `must`: the class's own count names all it finds, or it holds no more than a class
+    /// along its links whose count does.
     pure: bool,
 }
 
