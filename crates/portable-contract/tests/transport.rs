@@ -178,6 +178,32 @@ fn an_answer_with_another_request_id_is_discarded_and_the_pending_request_runs_o
     assert_eq!(peer.join().unwrap(), 0, "the client sent its request once");
 }
 
+/// A refusal that carries no request id reaches no pending request: a gateway writes one for a line it could not
+/// read, and the pending Bind, Find and Read each run on to their own answers. A client that pairs a line under no
+/// id with the request it has pending, as one that reads an absent id as a match does, takes the refusal for
+/// each and fails here.
+#[test]
+fn a_refusal_with_no_request_id_is_discarded_and_the_pending_request_runs_on() {
+    const UNPAIRED: &str = r#"{"refusal":"malformed_request"}"#;
+    let (reply, client, peer) = bind_with(&[UNPAIRED, BOUND_ANSWER], Duration::from_secs(5));
+    assert_eq!(handle(&reply), "h-1");
+    drop((client, peer.join().unwrap()));
+    let (mut client, peer) = connect(move |mut peer, _| {
+        let id = peer.request_id();
+        peer.send(UNPAIRED);
+        peer.send(&found_answer(&id));
+        let id = peer.request_id();
+        peer.send(UNPAIRED);
+        peer.send(&read_answer(&id, "missing"));
+    });
+    assert_eq!(found(client.find(find_request(2000))), 1);
+    assert_eq!(
+        outcome(client.read(read_request(2000))),
+        ReadOutcome::Missing
+    );
+    peer.join().unwrap();
+}
+
 #[test]
 fn an_unknown_field_is_ignored_and_an_unknown_outcome_reads_as_unavailable() {
     let (mut client, peer) = connect(|mut peer, _| {
