@@ -3022,6 +3022,7 @@ mod tests {
             (ffi::SQLITE_FULL, Io, true),
             (ffi::SQLITE_NOMEM, Io, true),
             (ffi::SQLITE_BUSY, Busy, false),
+            (ffi::SQLITE_LOCKED, Busy, false),
             (ffi::SQLITE_CONSTRAINT, Conflict, false),
             (ffi::SQLITE_INTERRUPT, Deadline, false),
         ] {
