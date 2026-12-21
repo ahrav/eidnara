@@ -761,6 +761,25 @@ mod tests {
             config.validate(),
             Err(ConfigError::ZeroDuration { .. })
         ));
+
+        // A zero stall bound would retire a writer for any unwritten egress frame the moment
+        // another connection's charge waits; a validation that left the bound out admits it.
+        let mut config = HostConfig::default();
+        config.timing.stall_bound = Duration::ZERO;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::ZeroDuration {
+                name: "stall_bound"
+            })
+        ));
+    }
+
+    /// The wire document states the stall bound's default (Section 7.6), and the daemon's
+    /// stopped-reader test allows a round that bound and a margin of 1.5 s, so a default of 3 s
+    /// passes there. A default that leaves the stated 2 s fails here.
+    #[test]
+    fn the_stall_bound_defaults_to_the_two_seconds_the_wire_document_states() {
+        assert_eq!(HostTiming::default().stall_bound, Duration::from_secs(2));
     }
 
     #[test]
