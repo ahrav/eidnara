@@ -591,7 +591,10 @@ impl<D: Daemon> Gateway<D> {
     /// read returns a complete page with no row, the key is looked up once
     /// more: the same head answers `missing`, and a head that moved is read and answered from the new state; where
     /// that read returns no row either, the same rule decides once more, and a head that moved again to another
-    /// live head answers `unavailable`. Then a key that is not the head's current key, or another revision than the
+    /// live head answers `unavailable`. The second and the third lookup hold the head they name to the first's
+    /// checks, so one that is not live, whose current key lies outside a key's bytes or whose revision lies outside
+    /// the contract's range answers `missing` there too. Then a key that is not the head's current key, or another
+    /// revision than the
     /// head's, answers `changed` with the current key and revision; the current key at an equal revision answers
     /// the head's content and provenance from that same read, with the label the lookup that resolved the key gave
     /// the head. The Read has one budget, `deadline_ms` from

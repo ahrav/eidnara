@@ -2598,6 +2598,18 @@ async fn a_head_with_no_row_is_looked_up_again_until_one_state_answers() {
             "missing",
             "the record moved twice and is retired",
         ),
+        // The third lookup holds the head it names to the first's checks: a live head with no key or no revision of
+        // the contract is `missing`, which a third lookup that asks for a live head alone answers `unavailable`.
+        (
+            chain_to("h-3", &"k".repeat(513), 1, true),
+            "missing",
+            "the record moved twice, to a head whose key is past a key's bytes",
+        ),
+        (
+            chain_to("h-3", "k", -1, true),
+            "missing",
+            "the record moved twice, to a head at no revision of the contract",
+        ),
         (
             chain_to("h-3", "k", 1, true),
             "unavailable",
