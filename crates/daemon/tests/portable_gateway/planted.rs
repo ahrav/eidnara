@@ -457,8 +457,9 @@ fn a_seed_names_its_sequence() {
     assert_eq!(sequences[0].steps[..4], first);
 }
 
-/// Each entry of the mask holds each kind of step it names and no other entry does, and a put at the text bound
-/// holds none, so that the runner refuses a masked step and lets the steps up to the bounds through.
+/// Each entry of the mask holds each kind of step it names and no other entry does, and a put and a correction with
+/// every field at its bound hold none, so that the runner refuses a masked step and lets the steps up to the bounds
+/// through.
 #[test]
 fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     let drawn = generate(0).steps;
@@ -563,10 +564,19 @@ fn each_entry_of_the_mask_holds_the_steps_it_names_alone() {
     for (step, entry) in &masked {
         assert_eq!(holding(step), [*entry], "{step:?}");
     }
+    let at_bound = "x".repeat(MAX_TEXT_FIELD_BYTES);
     let admitted = [
         Step::Put(PutStatement {
-            summary: "x".repeat(MAX_TEXT_FIELD_BYTES),
+            category: at_bound.clone(),
+            summary: at_bound.clone(),
+            rationale: at_bound.clone(),
+            lineage: "l".repeat(MAX_LINEAGE_BYTES),
             ..put.clone()
+        }),
+        Step::Correct(CorrectStatement {
+            memory: put.memory.clone(),
+            summary: at_bound.clone(),
+            rationale: at_bound,
         }),
         writer("assistant"),
         writer("memory_classifier"),
