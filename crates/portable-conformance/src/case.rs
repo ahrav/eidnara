@@ -44,9 +44,8 @@ const ACROSS: &str = "a Find equals or is a prefix of an answer that found its m
 const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution or a hide, unless each Find's count \
                        names every memory it finds";
 
-/// The refusal of Finds joined across a hide where a scan bound is stated: the hide changes the rows it reaches.
-const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound, which changes \
-                       the rows the scan reaches";
+/// A hide can change which rows a bounded scan reaches.
+const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide under a scan bound";
 
 /// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
 /// caution or a hide marks it.
@@ -165,17 +164,19 @@ pub struct RetireStatement {
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
 /// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and ahead of the loss
-/// of the store.
+/// of the store. Each accepted Find in a join across a caution must count every matching memory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CautionStatement {
     pub memory: String,
+    /// The case file's `label` member accepts `outdated` or `disputed`.
     #[serde(rename = "label")]
     pub caution: Caution,
 }
 
 /// A memory no binding sees again: a Find leaves it out, and a Read of its pair answers as an unwritten key does.
-/// Every other rule of the format reads a hidden memory as a retired one.
+/// Liveness rules treat hidden memories as retired. Each accepted Find in a join across a hide must count every
+/// matching memory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HideStatement {
@@ -596,13 +597,18 @@ impl Declared {
         }
     }
 
-    /// Holds a caution or a hide of the memory, which stands behind the Bind that classes the case.
+    /// A caution or hide must follow the `Bind` that classes the case and target a live memory.
     fn mark(&mut self, memory: &str, write: Write) -> Result<(), String> {
         if !self.classed {
             return Err("a caution or a hide follows the Bind that classes the case".into());
         }
         self.live(memory)?;
         self.writes.push((self.step, memory.to_owned(), write));
+        let cautioned = Needed {
+            source: CAUTIONED_SOURCE.into(),
+            operation: Operation::Find,
+        };
+        union(&mut self.needed, &[cautioned]);
         Ok(())
     }
 
@@ -748,7 +754,6 @@ impl Declared {
         Ok(())
     }
 
-    /// `bounds` rejects the component if, after propagation, any class has `lo > hi`.
     fn bounds(&self, component: &[usize], reports: &[SourceReport]) -> Result<(), String> {
         let finds = &self.equal_finds;
         let members = || {
@@ -811,8 +816,7 @@ impl Declared {
                     held.pure |= held.hi <= held.must.len();
                 }
                 // A memory both ends hold is one entry of both answers, so it carries one label.
-                let shared: Vec<&String> = short.must.intersection(&long.must).copied().collect();
-                for memory in shared {
+                for &memory in &short.must {
                     let words = (short.labels.get(memory), long.labels.get(memory));
                     match words {
                         (Some(one), Some(other)) if one != other => return refuse(CLASH),
@@ -964,17 +968,8 @@ impl Case {
     }
 
     fn walk(&self) -> Result<Vec<Needed>, String> {
-        let mut needed: Vec<Needed> = self.capability.iter().cloned().collect();
-        let marks = |step: &Step| matches!(step, Step::Caution(_) | Step::Hide(_));
-        if self.steps.iter().any(marks) {
-            let cautioned = Needed {
-                source: CAUTIONED_SOURCE.into(),
-                operation: Operation::Find,
-            };
-            union(&mut needed, &[cautioned]);
-        }
         let mut declared = Declared {
-            needed,
+            needed: self.capability.iter().cloned().collect(),
             bounded: self.scan_bound.is_some(),
             ..Declared::default()
         };
@@ -1826,12 +1821,13 @@ impl Declared {
         self.corrected.get(memory).map_or(0, |n| *n)
     }
 
-    /// The case as it stands, without its classes of equal calls.
+    /// The snapshot starts with empty `equal_finds`, `equal_reads`, and `writes`; the live case retains their contents.
     fn snapshot(&mut self) -> Declared {
         let finds = std::mem::take(&mut self.equal_finds);
         let reads = std::mem::take(&mut self.equal_reads);
+        let writes = std::mem::take(&mut self.writes);
         let then = self.clone();
-        (self.equal_finds, self.equal_reads) = (finds, reads);
+        (self.equal_finds, self.equal_reads, self.writes) = (finds, reads, writes);
         then
     }
 

@@ -2044,10 +2044,7 @@ fn l13_a_find_expects_no_rejected_approach_that_has_expired() {
 
 #[test]
 fn l14_a_caution_or_a_hide_names_a_memory_that_stands_behind_the_classing_bind() {
-    let caution = |memory: &str, word: &str| {
-        format!(r#", {{"caution": {{"memory": "{memory}", "label": "{word}"}}}}"#)
-    };
-    let hide = |memory: &str| format!(r#", {{"hide": {{"memory": "{memory}"}}}}"#);
+    let (caution, hide) = (caution_of, hide_of);
     let find = |expect: &str| find_on("g", r#"["memory"]"#, 5, &format!(r#""expect": {expect}"#));
     let retire = r#", {"retire": {"memory": "kept"}}"#;
     let bound = bind("g", "[1]", r#""expect": {"bound": {}}"#);
@@ -2115,11 +2112,19 @@ fn l14_a_caution_or_a_hide_names_a_memory_that_stands_behind_the_classing_bind()
     ]);
 }
 
-#[test]
-fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
-    let caution =
-        |word: &str| format!(r#", {{"caution": {{"memory": "kept", "label": "{word}"}}}}"#);
-    let hide = r#", {"hide": {"memory": "kept"}}"#;
+fn caution_of(memory: &str, word: &str) -> String {
+    format!(r#", {{"caution": {{"memory": "{memory}", "label": "{word}"}}}}"#)
+}
+
+fn hide_of(memory: &str) -> String {
+    format!(r#", {{"hide": {{"memory": "{memory}"}}}}"#)
+}
+
+/// The four groups cover label expectations, Find joins across cautions or hides, refused Finds under a scan bound,
+/// and Read joins across cautions or hides.
+fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
+    let caution = |word: &str| caution_of("kept", word);
+    let hide = &hide_of("kept");
     let correct = r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
     let find = |limit: u32, rest: &str| find_on("g", r#"["memory"]"#, limit, rest);
     let labelled = |word: &str| {
@@ -2170,8 +2175,6 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
     );
     let holds = r#""includes": ["kept"]"#;
     let third = OTHER.replace("other", "third");
-    let caution_of =
-        |memory: &str| format!(r#", {{"caution": {{"memory": "{memory}", "label": "disputed"}}}}"#);
     // A hide of a memory neither end names, joined by `equal_to` or by `prefix_of`, with a scan bound or none.
     let bounded =
         |text: String| text.replacen(r#"{"name": "t", "#, r#"{"name": "t", "scan_bound": 2, "#, 1);
@@ -2180,12 +2183,12 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             5,
             r#""name": "x", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
         );
-        let hidden = r#", {"hide": {"memory": "third"}}"#;
+        let hidden = &hide_of("third");
         let text = steps(&[OTHER, &third, &all, hidden, joined]);
         if bound { bounded(text) } else { text }
     };
     let to_prefix = find(2, r#""expect": {"prefix_of": "x", "includes": ["kept"]}"#);
-    rows(&[
+    let mut labels = vec![
         // A word outside the format's.
         (
             steps(&[&labelled("stale")]),
@@ -2285,12 +2288,14 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             Some("a prefix expects another answer"),
         ),
         (labels_along(holds, &[inferred, holds, inferred]), None),
+    ];
+    let mut finds = vec![
         // A prefix link across a caution or a hide, where an end's count does not name every memory it finds.
         (
             steps(&[
                 OTHER,
                 &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
             Some(UNNAMED),
@@ -2299,7 +2304,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             steps(&[
                 OTHER,
                 &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
-                r#", {"hide": {"memory": "other"}}"#,
+                &hide_of("other"),
                 &find(2, r#""expect": {"prefix_of": "all"}"#),
             ]),
             Some(UNNAMED),
@@ -2312,7 +2317,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
             Some(ACROSS),
@@ -2328,7 +2333,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
             None,
@@ -2341,7 +2346,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                r#", {"hide": {"memory": "third"}}"#,
+                &hide_of("third"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
             Some(UNNAMED),
@@ -2354,7 +2359,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
             None,
@@ -2386,7 +2391,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             steps(&[
                 OTHER,
                 &x(r#"{"count": 2, "includes": ["kept"]}"#),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &equal,
             ]),
             Some(UNNAMED),
@@ -2400,8 +2405,10 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ]),
             Some(UNNAMED),
         ),
-        // A refused Find, stated or forced by its form, holds no memory a caution or a hide can change.
-        // Under a scan bound a hide changes the rows the scan reaches, so no Find is joined across it.
+    ];
+    // A refused Find, stated or forced by its form, holds no memory a caution or a hide can change.
+    // Under a scan bound a hide changes the rows the scan reaches, so no Find is joined across it.
+    let mut refused = vec![
         (across_hide(&equal, false), None),
         (
             across_hide(&equal, true),
@@ -2453,17 +2460,19 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ])),
             None,
         ),
-        // A limit of 1 that a named memory fills names every memory the answer holds, whatever the joined Find's limit.
-        (
-            steps(&[
-                OTHER,
-                &find(1, r#""name": "x", "expect": {"includes": ["kept"]}"#),
-                &caution_of("other"),
-                &find(5, r#""expect": {"equal_to": "x"}"#),
-            ]),
-            None,
-        ),
-        // The class answers a refusal where any of its calls' forms forces one, the joining call's or not.
+    ];
+    // A limit of 1 that a named memory fills names every memory the answer holds, whatever the joined Find's limit.
+    finds.push((
+        steps(&[
+            OTHER,
+            &find(1, r#""name": "x", "expect": {"includes": ["kept"]}"#),
+            &caution_of("other", "disputed"),
+            &find(5, r#""expect": {"equal_to": "x"}"#),
+        ]),
+        None,
+    ));
+    // The class answers a refusal where any of its calls' forms forces one, the joining call's or not.
+    refused.extend([
         (
             bounded(steps(&[
                 &find(0, r#""name": "x", "expect": {}"#),
@@ -2478,7 +2487,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 OTHER,
                 &find(33, r#""name": "x", "expect": {}"#),
                 &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(5, &format!(r#"{CANDIDATE}, "expect": {{"equal_to": "x"}}"#)),
             ]),
             None,
@@ -2501,7 +2510,9 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ])),
             None,
         ),
-        // A memory a class two links away names, cautioned between the ends of a link whose ends name none.
+    ]);
+    // A memory a class two links away names, cautioned between the ends of a link whose ends name none.
+    finds.extend([
         (
             steps(&[
                 OTHER,
@@ -2511,7 +2522,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
                 ),
                 &find(2, r#""name": "mid", "expect": {"prefix_of": "all"}"#),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
             Some(ACROSS),
@@ -2524,7 +2535,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
             None,
@@ -2541,7 +2552,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     2,
                     r#""name": "mid", "expect": {"prefix_of": "all", "count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
             None,
@@ -2558,7 +2569,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     3,
                     r#""name": "mid", "expect": {"prefix_of": "all", "includes": ["kept", "other"]}"#,
                 ),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
             Some(ACROSS),
@@ -2575,7 +2586,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     2,
                     r#""name": "mid", "expect": {"prefix_of": "all", "excludes": ["other"]}"#,
                 ),
-                &caution_of("other"),
+                &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
             None,
@@ -2603,7 +2614,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     5,
                     r#""name": "all", "expect": {"count": 2, "includes": ["kept", "other"]}"#,
                 ),
-                r#", {"hide": {"memory": "other"}}"#,
+                &hide_of("other"),
                 &find(
                     1,
                     r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
@@ -2622,7 +2633,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                     r#""name": "all", "expect": {"count": 3, "includes": ["kept", "other", "third"]}"#,
                 ),
                 &find(2, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
-                r#", {"hide": {"memory": "fourth"}}"#,
+                &hide_of("fourth"),
                 &find(4, r#""expect": {"prefix_of": "all", "count": 3}"#),
             ]),
             None,
@@ -2646,7 +2657,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 OTHER,
                 &third,
                 &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
             Some(UNNAMED),
@@ -2656,7 +2667,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 OTHER,
                 &third,
                 &find(5, r#""name": "all", "expect": {"includes": ["kept"]}"#),
-                r#", {"hide": {"memory": "third"}}"#,
+                &hide_of("third"),
                 &find(1, r#""expect": {"prefix_of": "all", "includes": ["kept"]}"#),
             ]),
             Some(UNNAMED),
@@ -2666,7 +2677,7 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
                 OTHER,
                 &third,
                 &x(r#"{"count": 2, "includes": ["kept", "other"]}"#),
-                &caution_of("third"),
+                &caution_of("third", "disputed"),
                 &equal,
             ]),
             None,
@@ -2691,6 +2702,8 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
         ),
         (prefix(&caution("outdated")), Some(ACROSS)),
         (prefix(""), None),
+    ]);
+    let reads = vec![
         (
             steps(&[
                 &read_x(latest, found),
@@ -2731,7 +2744,9 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             ]),
             None,
         ),
-        // Joined calls that expect two labels of one memory.
+    ];
+    // Joined calls that expect two labels of one memory.
+    labels.extend([
         (
             steps(&[
                 &x(r#"{"labels": {"kept": "inferred"}}"#),
@@ -2779,4 +2794,25 @@ fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
             None,
         ),
     ]);
+    [labels, finds, refused, reads]
+}
+
+#[test]
+fn l15_a_label_is_the_word_of_the_memory_s_stated_caution_and_joins_no_other() {
+    rows(&caution_and_hide_rows()[0]);
+}
+
+#[test]
+fn l16_finds_are_joined_across_a_caution_or_a_hide_where_each_names_every_memory_it_finds() {
+    rows(&caution_and_hide_rows()[1]);
+}
+
+#[test]
+fn l17_a_refused_find_joins_across_a_hide_and_under_a_scan_bound_no_other_does() {
+    rows(&caution_and_hide_rows()[2]);
+}
+
+#[test]
+fn l18_a_read_of_content_equals_no_read_made_before_a_caution_or_a_hide_of_its_memory() {
+    rows(&caution_and_hide_rows()[3]);
 }
