@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { waitFor } from "../src/harness-primitives";
-import { MOCK_MODEL_ID, openCodeChildEnv } from "../src/opencode-runner/spawn";
+import { MOCK_MODEL_ID, openCodeChildEnv, stopChild } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
+import { captureJobs } from "../src/rust-runner/capture-jobs";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 
 const prereqs = RustTestHarness.detectPrereqs();
@@ -17,38 +17,10 @@ const PIPED = `The export job fails on rows that hold a null owner. ${UNTYPED}\n
 const QUESTION = "Why does the export job fail?";
 /** What a person types through a client of the listening server. */
 const TYPED = "Use port 4321 for the staging deploys of this project.";
+/** What a person types later on the run's session through that client. */
+const TYPED_LATER = "Keep the export job's retries at three.";
 /** The mock model's answer to every request. */
 const ANSWER = "Done.";
-
-interface CaptureJob {
-    session_id: string;
-    role: string;
-    text: string;
-}
-
-/** Every capture source the daemon queued, read from its store file. */
-function captureJobs(dataDir: string): CaptureJob[] {
-    for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
-        if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
-        const db = new Database(join(dataDir, name), { readonly: true });
-        try {
-            const table = db
-                .query(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
-                )
-                .get();
-            if (!table) continue;
-            return db
-                .query<CaptureJob, []>(
-                    "SELECT session_id, role, text FROM memory_capture_jobs ORDER BY rowid",
-                )
-                .all();
-        } finally {
-            db.close();
-        }
-    }
-    return [];
-}
 
 describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => {
     let h: RustTestHarness<HermeticHostStack>;
@@ -70,16 +42,26 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         child.stderr.on("data", (chunk) => {
             output += String(chunk);
         });
-        const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+        const closed = new Promise<Error | undefined>((resolve) => {
+            child.once("close", () => resolve(undefined));
+            child.once("error", resolve);
+        });
+        let failed = false;
+        void closed.then((error) => {
+            failed = error !== undefined;
+        });
+        // A run that exits before it reads its input closes the pipe; its output says why.
+        child.stdin.on("error", () => undefined);
         child.stdin.end(input);
+        const ended = () => failed || child.exitCode !== null || child.signalCode !== null;
         const answered = Date.now() + 180_000;
-        while (child.exitCode === null && !output.includes(ANSWER) && Date.now() < answered)
-            await Bun.sleep(100);
+        while (!ended() && !output.includes(ANSWER) && Date.now() < answered) await Bun.sleep(100);
         // The run's end checkpoints before it exits; one that stays up is ended as a script ends it.
         const settled = Date.now() + 10_000;
-        while (child.exitCode === null && Date.now() < settled) await Bun.sleep(100);
-        if (child.exitCode === null) child.kill("SIGTERM");
-        await exited;
+        while (!ended() && Date.now() < settled) await Bun.sleep(100);
+        await stopChild(child);
+        const error = await closed;
+        if (error) throw error;
         if (!output.includes(ANSWER)) throw new Error(`opencode run gave no answer\n${output}`);
         return output;
     }
@@ -141,11 +123,20 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
         // The listening server, another process, reads the run's message with the mark on its part.
         const db = new Database(join(h.env.dataDir, "opencode", "opencode.db"), { readonly: true });
         const sessions = db
-            .query<{ id: string }, [string]>("SELECT id FROM session WHERE id != ?")
+            .query<{ id: string }, [string]>(
+                "SELECT id FROM session WHERE id != ? AND parent_id IS NULL",
+            )
             .all(typedSession);
         db.close();
         expect(sessions).toHaveLength(1);
-        const stored = (await h.client.session.messages({ path: { id: sessions[0]?.id ?? "" } }))
+        const runSession = sessions[0]?.id ?? "";
+        // The run offered its own answer: capture still takes assistant text in a `run`.
+        expect(
+            captureJobs(h.env.dataDir).filter(
+                (job) => job.session_id === runSession && job.role === "assistant",
+            ),
+        ).toEqual([{ session_id: runSession, role: "assistant", text: ANSWER }]);
+        const stored = (await h.client.session.messages({ path: { id: runSession } }))
             .data as Array<{ info: { role: string }; parts: Array<Record<string, unknown>> }>;
         const prompt = stored.filter((message) => message.info.role === "user");
         expect(prompt.flatMap((message) => message.parts)).toEqual([
@@ -154,6 +145,25 @@ describe.skipIf(!prereqs.ok)("OpenCode capture of a prompt nobody typed", () => 
                 text: expect.stringContaining(UNTYPED),
                 metadata: { "eidnara-typed": false },
             }),
+        ]);
+        // A message typed on the run's session through the listening server is the user's; that
+        // server's idle read of the whole session, which offers the second answer, offers no prompt.
+        await h.sendPrompt(runSession, TYPED_LATER);
+        const later = await waitFor(
+            "the listening server's read of the run's session",
+            () => {
+                const jobs = captureJobs(h.env.dataDir).filter(
+                    (job) => job.session_id === runSession,
+                );
+                return jobs.filter((job) => job.role === "assistant").length >= 2
+                    ? jobs
+                    : undefined;
+            },
+            30_000,
+            () => JSON.stringify(captureJobs(h.env.dataDir)),
+        );
+        expect(later.filter((job) => job.role === "user").map((job) => job.text)).toEqual([
+            TYPED_LATER,
         ]);
     }, 300_000);
 });

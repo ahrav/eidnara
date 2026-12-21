@@ -467,7 +467,7 @@ function rejectOnSpawnError(child: ChildProcess, cancellation?: AbortSignal): Pr
     });
 }
 
-async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
+export async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
 
     const exitedAfterTerm = waitForChildExit(child, timeoutMs);
@@ -477,7 +477,7 @@ async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> 
     const exitedAfterKill = waitForChildExit(child, timeoutMs);
     child.kill("SIGKILL");
     if (!(await exitedAfterKill)) {
-        throw new Error("opencode serve did not exit after SIGKILL");
+        throw new Error("opencode did not exit after SIGKILL");
     }
 }
 
