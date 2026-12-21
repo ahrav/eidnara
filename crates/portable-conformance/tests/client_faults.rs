@@ -16,7 +16,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_the_scripted
         .collect();
     let (uncaught, passing) = lists(&at_interface, &reports);
     let expected = [
-        // Every case binds under one host session, and no answer of the contract carries it back.
+        // Each case observes identical contract answers for its bound host session and a fixed host session.
         Fault::BindNamesAFixedHostSession,
         // No memory of the set holds a label until issue 1387's cases land, so a dropped label changes no result.
         Fault::FindDropsTheLabels,

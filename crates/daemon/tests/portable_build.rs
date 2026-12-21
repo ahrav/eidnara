@@ -1826,7 +1826,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
         Fault::BindAllowsItsFirstSourceAlone,
         // As on the scripted provider: no answer carries the host session back.
         Fault::BindNamesAFixedHostSession,
-        // As on the scripted provider: no memory of the set holds a label.
+        // Dropping the `inferred` label from each seeded memory preserves every case's expected Find results.
         Fault::FindDropsTheLabels,
         // Only the `stale` cases answer `stale`, and they are not served here.
         Fault::FindReadsStaleAsCurrent,

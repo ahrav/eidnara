@@ -5,7 +5,9 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use portable_conformance::{Case, CaseClient, Provider, Report, ThroughClient, comparison, run};
+use portable_conformance::{
+    Case, CaseClient, CaseResult, Provider, Report, ThroughClient, comparison, run,
+};
 use portable_contract::{
     BindBody, BindReply, BindRequest, Client, Coverage, FindAnswer, FindBody, FindRequest,
     Freshness, Gap, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, SourceReport,
@@ -264,13 +266,21 @@ pub fn through<P: Provider + Send + 'static>(
         Ok(Faulty { client, fault })
     });
     let report = run(&mut provider, cases, HOST_REVISION);
-    let routes = provider.routes();
+    let routes = provider.routes().clone();
+    let inner = provider.into_inner();
     assert_eq!(
         routes.unavailable, 0,
         "{fault:?}: steps the client answered itself"
     );
     assert_eq!(routes.left, Vec::<String>::new(), "{fault:?}");
-    (report, provider.into_inner())
+    for case in &report.cases {
+        if let CaseResult::Fail { reason, .. } = &case.result {
+            let provider = reason.starts_with("the provider failed: ");
+            let failed = provider && !reason.contains("through the client");
+            assert!(!failed, "{fault:?}: {}: {reason}", case.name);
+        }
+    }
+    (report, inner)
 }
 
 /// The faults the comparison of each run with `at_interface` does not catch, and the faults under which the suite's
