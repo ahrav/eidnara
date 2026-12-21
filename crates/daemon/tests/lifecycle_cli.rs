@@ -46,7 +46,7 @@ const BUDGET: Duration = Duration::from_secs(30);
 const RELEASE_CONTRACT_SHA256: &str =
     "36afb934a7dabb937612f07a6953377829a68da5a141eb5dd642dee8bca86ea5";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "f34d1d0eaf4dab3bc6505d1551506ddbf4974ee9e35f3614c584968aab43bc7c";
+    "a9007df6002cdfc275b0d87ec990470f5a93296c7f2f12e6bfb95259c62bae1f";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
