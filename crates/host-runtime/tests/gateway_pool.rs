@@ -1,6 +1,6 @@
 //! The gateway pool through a live handshake: a client that names `host-gateway-pool` in its hello is admitted
 //! beside five connections of the production profile, and its connection carries a request past the 8 MiB class
-//! and a reply of the heaviest row a page serves.
+//! and a reply of the profile's frame bound.
 
 #![cfg(unix)]
 
@@ -77,11 +77,12 @@ async fn a_client_that_asks_for_the_gateway_pool_is_admitted_beside_five_that_do
 }
 
 /// The gateway profile's largest class holds 32 MiB + 4 KiB less the 20-byte header. A request of 9 MiB, past the
-/// 8 MiB class, goes out and comes back whole, and a reply of 31 MiB, the weight the daemon's page read states for
-/// the heaviest row a store holds, arrives whole. A profile whose largest class stayed at 8 MiB or at 16 MiB would
-/// carry neither the request nor the reply.
+/// 8 MiB class, goes out and comes back whole, and a reply of 33,554,432 bytes, the profile's frame bound, arrives
+/// whole: it lies above the 31 MiB that the daemon's page read states for the heaviest row a store holds. A profile
+/// whose largest class stayed at 8 MiB or at 16 MiB would carry neither the request nor the reply, and a largest
+/// block of 32 MiB with no room for the header would not carry the reply.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_gateway_connection_carries_a_reply_of_the_heaviest_row_a_page_serves() {
+async fn a_gateway_connection_carries_a_reply_of_its_frame_bound() {
     let host = support::TestHost::start().await;
     let gateway = gateway_client(&host.publication_path())
         .await
@@ -101,14 +102,13 @@ async fn a_gateway_connection_carries_a_reply_of_the_heaviest_row_a_page_serves(
         .await
         .expect("a request inside the frame bound");
     assert!(response.body == request, "the request came back whole");
-    let heaviest = 31 * 1024 * 1024;
-    let asked =
-        support::mode_body(serde_json::json!({"mode": "response_bytes", "bytes": heaviest}));
+    let bound = 32 * 1024 * 1024;
+    let asked = support::mode_body(serde_json::json!({"mode": "response_bytes", "bytes": bound}));
     let response = gateway
         .request(route, asked, RequestOptions::default())
         .await
         .expect("a reply inside the frame bound");
-    assert_eq!(response.body.len(), heaviest);
+    assert_eq!(response.body.len(), bound);
     gateway.close().await.unwrap();
     host.shutdown_gracefully().await;
 }
