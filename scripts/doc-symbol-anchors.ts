@@ -163,7 +163,7 @@ function tokens(source: string): Token[] {
                 index++;
                 while (index < length && /[0-9A-Za-z_]/.test(source[index] ?? "")) index++;
             }
-            out.push({ type: "literal", text: "0", line });
+            out.push({ type: "literal", text: source.slice(at, index), line });
             at = index;
         } else {
             out.push({ type: "punct", text: char, line });
@@ -215,13 +215,23 @@ class Scanner {
         return last;
     }
 
-    /** Moves to the first `{` or `;` outside parentheses and brackets, and returns which it is. */
+    /**
+     * Moves to the first `{` or `;` outside parentheses, brackets and generic arguments, and returns which it
+     * is. A braced const argument, as in `Foo<{ N }>`, is passed over.
+     */
     private header(): string {
+        let angles = 0;
         while (this.at < this.toks.length) {
             const text = this.type() === "punct" ? this.text() : "";
-            if (text === "(" || text === "[") this.skipGroup();
-            else if (text === "{" || text === ";") return text;
-            else this.at++;
+            if (text === "(" || text === "[" || (text === "{" && angles > 0)) {
+                this.skipGroup();
+                continue;
+            }
+            if (text === "{" || text === ";") return text;
+            if (text === "-" && this.type(1) === "punct" && this.text(1) === ">") this.at++;
+            else if (text === "<") angles++;
+            else if (text === ">" && angles > 0) angles--;
+            this.at++;
         }
         return "";
     }
@@ -322,7 +332,8 @@ class Scanner {
                 return true;
             } else break;
         }
-        if (this.type() !== "ident") return fail();
+        const rooted = this.type() === "punct" && this.text() === ":" && this.text(1) === ":";
+        if (this.type() !== "ident" && !rooted) return fail();
         if (this.text() === "pub") {
             this.at++;
             if (this.type() === "punct" && this.text() === "(") this.skipGroup();
@@ -356,10 +367,12 @@ class Scanner {
         const nested = scope === "impl" || scope === "trait";
         if (word === "fn" && name !== "") {
             this.at += 2;
-            const item = this.enter(name, name, "fn", start);
             const opens = this.header();
             this.at++;
-            this.leave(item, opens === "{" ? this.walk(false) : this.line(-1));
+            if (opens === "{") {
+                const item = this.enter(name, name, "fn", start);
+                this.leave(item, this.walk(false));
+            } else if (scope === "trait") this.leave(this.enter(name, name, "fn", start), this.line(-1));
             return true;
         }
         if ((word === "struct" || word === "enum" || word === "union") && name !== "" && !nested) {
@@ -427,7 +440,7 @@ class Scanner {
             return true;
         }
         // A macro invocation in an item's place: `path!`, an optional name, and one group.
-        let ahead = 0;
+        let ahead = this.type() === "punct" && this.text() === ":" && this.text(1) === ":" ? 2 : 0;
         while (this.type(ahead) === "ident" && this.text(ahead + 1) === ":" && this.text(ahead + 2) === ":") ahead += 3;
         if (this.type(ahead) !== "ident" || this.type(ahead + 1) !== "punct" || this.text(ahead + 1) !== "!") return false;
         const invoked = this.text(ahead);
@@ -479,9 +492,9 @@ function implNames(header: Token[]): [string, string] {
             break;
         }
     }
-    const last = (begin: number, stop: number): string => {
+    const last = (begin: number, stop: number, marks: string[]): string => {
         let index = begin;
-        while (index < stop && (["&", "!", "?", "mut"].includes(text(index)) || header[index]?.type === "lifetime")) index++;
+        while (index < stop && (["&", "mut", ":", ...marks].includes(text(index)) || header[index]?.type === "lifetime")) index++;
         if (header[index]?.type !== "ident" || ["dyn", "impl", "fn", "unsafe", "extern"].includes(text(index))) {
             return header.slice(index, stop).map((token) => token.text).join("");
         }
@@ -496,11 +509,12 @@ function implNames(header: Token[]): [string, string] {
         return found;
     };
     if (split < 0) {
-        const self = last(from, end);
+        const self = last(from, end, []);
         return [self, self];
     }
-    const self = last(split + 1, end);
-    return [self, `<${self} as ${last(from, split)}>`];
+    const self = last(split + 1, end, []);
+    // A negative impl and a relaxed bound are named by their trait.
+    return [self, `<${self} as ${last(from, split, ["!", "?"])}>`];
 }
 
 const scanned = new Map<string, Item[]>();

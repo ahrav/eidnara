@@ -15,7 +15,7 @@ import {
 } from "./doc-symbol-anchors";
 
 // The line of each entry is its index plus one. The expected items below are worked by hand from these lines,
-// and the syn crate's parser gives the same eighteen for this text.
+// and the syn crate's parser gives the same twenty-one for this text.
 const SOURCE = [
     "//! Module docs.",
     "use std::fmt;",
@@ -88,6 +88,15 @@ const SOURCE = [
     "    }",
     "}",
     "",
+    "#[cfg(windows)]",
+    "::targets::link!(\"k.dll\" fn open());",
+    "",
+    "impl ::std::fmt::Debug for Buffer<{ SIZE }> {",
+    "    fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result { Ok(()) }",
+    "}",
+    "",
+    "fn declared(dest: &mut [u8]) -> usize;",
+    "",
 ].join("\n");
 
 function listed(items: Item[]): string[] {
@@ -97,7 +106,9 @@ function listed(items: Item[]): string[] {
 describe("rustItems", () => {
     test("names each item with the lines of its doc comment, its attributes and its body", () => {
         // A scanner that counts the brace of a char literal, a string, a raw string or a comment ends `take`
-        // at another line; one that reads a macro's tokens reports `not_an_item`, `SLOT` or `abort`.
+        // at another line; one that reads a macro's tokens reports `not_an_item`, `SLOT` or `abort`; one that
+        // takes `{ SIZE }` for the block's body ends `Buffer` at line 75 and loses its `fmt`; one that starts a
+        // macro at its path's first name gives `link!` line 73 alone; and `declared`, with no body, is no item.
         expect(listed(rustItems(SOURCE))).toEqual([
             "struct Pool | Pool 4-9",
             "impl Pool | Pool 11-23",
@@ -117,6 +128,9 @@ describe("rustItems", () => {
             "macro twice | twice 54-56",
             "mod tests | tests 62-70",
             "fn tests::takes | tests::takes 66-69",
+            "macro link! | link! 72-73",
+            "impl Buffer | <Buffer as Debug> 75-77",
+            "fn Buffer::fmt | <Buffer as Debug>::fmt 76-76",
         ]);
     });
 });
