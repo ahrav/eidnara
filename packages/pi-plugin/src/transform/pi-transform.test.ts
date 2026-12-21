@@ -1569,10 +1569,18 @@ describe("Pi user rows carry the plugin's record that the user did not type them
         expect((await marks(manager, undefined, branch)).marked).not.toContain(typed);
         // A later record that holds the stored text puts nothing back: the newest record does not decide.
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, BODY));
+        // A record that holds the typed entry's stored text takes nothing out, alone or ahead of another text.
+        manager.appendCustomEntry(
+            TYPED_RECORD,
+            piTypedRecordData(typed, "please update the changelog"),
+        );
+        let read = await marks(manager, undefined, branch);
+        expect(read.marked).not.toContain(typed);
+        expect(read.offered).toEqual(read.marked);
         // A record that names the typed entry takes it out, on this branch alone.
         manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(typed, "/other"));
         manager.appendMessage(user("next"));
-        let read = await marks(manager, undefined, branch);
+        read = await marks(manager, undefined, branch);
         expect(read.marked).toContain(expanded);
         expect(read.marked).toContain(typed);
         expect(read.offered).toEqual(read.marked);
