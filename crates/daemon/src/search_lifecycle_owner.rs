@@ -2515,17 +2515,15 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             Ok(Ok(None)) => (false, None, None),
             Ok(Ok(Some(report))) => {
                 // A blocked end names the first storage failure, where the store's own mapping latched it.
-                let blocked = match &report.end {
-                    MaterializationEnd::Blocked(end) => {
-                        let latch = owner
-                            .kernel
-                            .artifact_latch_cause()
-                            .map(|cause| format!("; the artifact store latched at {cause}"));
-                        Some(format!("blocked: {end:?}{}", latch.unwrap_or_default()))
-                    }
+                let texts = match &report.end {
+                    MaterializationEnd::Blocked(end) => Some(claim_blocked_texts(
+                        end,
+                        owner.kernel.artifact_latch_cause(),
+                    )),
                     _ => None,
                 };
-                (report.advanced(), blocked.clone(), blocked)
+                let (detail, blocked) = texts.unzip();
+                (report.advanced(), detail, blocked)
             }
             Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
             Err(join) => (false, Some(format!("slice ended abnormally: {join}")), None),
@@ -2642,6 +2640,26 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             () = owner.requested.notified() => {}
         }
     }
+}
+
+/// A blocked claim-source end as the log line and as the status carry it: `blocked: <end>`, and behind it, where the
+/// store recorded its first failure, `; the artifact store latched at <cause>`. The log's text holds the end whole.
+/// The status's holds the end cut to the characters that leave room for its own prefix and for the latch clause
+/// inside the wire's bound on `progress.blocked`, so a long object id shortens the end and not the first failure;
+/// a cause longer than the bound is still cut by the wire.
+pub(crate) fn claim_blocked_texts(
+    end: &dyn std::fmt::Debug,
+    cause: Option<&str>,
+) -> (String, String) {
+    let end = format!("blocked: {end:?}");
+    let latch = cause
+        .map(|cause| format!("; the artifact store latched at {cause}"))
+        .unwrap_or_default();
+    // `ProjectionProgress::blocked_text` puts `claim sources ` ahead of the text.
+    let taken = "claim sources ".len() + latch.chars().count();
+    let room = crate::search_lifecycle_wire::REASON_CHARS.saturating_sub(taken);
+    let kept: String = end.chars().take(room).collect();
+    (format!("{end}{latch}"), format!("{kept}{latch}"))
 }
 
 /// What the slice loop records after a slice.
