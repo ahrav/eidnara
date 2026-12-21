@@ -9174,12 +9174,13 @@ async fn a_chain_request_outside_its_shape_is_refused() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// R1: every wait for a pooled reader that a served `kernel.read` makes is bounded by its request's budget. The
-/// kernel counts the readers taken through its plain lock, which nothing bounds. The count stands still across a
+/// R1: every reader a served `kernel.read` takes runs its statements on the limited reader, under its request's
+/// budget. The kernel counts the readers whose statements run on the plain connection, taken through its plain lock
+/// or under a budget that bounds the wait alone. The count stands still across a
 /// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
 /// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
-/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read at
-/// one of those waits moves it at every read.
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read, or one
+/// that bounds its wait alone, at one of those reads moves it at every read.
 #[tokio::test]
 async fn a_served_read_takes_no_reader_through_the_plain_lock() {
     // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.

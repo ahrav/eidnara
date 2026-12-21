@@ -189,7 +189,8 @@ pub struct KernelStore {
     /// `controlled_acquisitions` counts pooled connections whose busy allowance and progress handler use a caller budget.
     #[cfg(feature = "test-support")]
     pub(super) controlled_acquisitions: AtomicUsize,
-    /// `plain_reader_acquisitions` counts reader acquisitions through the plain lock, which no budget bounds.
+    /// `plain_reader_acquisitions` counts acquisitions of a reader whose statements run on the plain connection,
+    /// through the plain lock or under a budget that bounds the wait alone.
     #[cfg(feature = "test-support")]
     pub(super) plain_reader_acquisitions: AtomicUsize,
     pub(super) db_path: PathBuf,
@@ -517,6 +518,9 @@ impl KernelStore {
         &self,
         limit: &AcquireLimit,
     ) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
+        #[cfg(feature = "test-support")]
+        self.plain_reader_acquisitions
+            .fetch_add(1, Ordering::SeqCst);
         let start = self.next_reader.fetch_add(1, Ordering::Relaxed);
         self.acquire_within(&self.readers, start, limit)
     }
@@ -1659,8 +1663,8 @@ impl KernelStore {
         self.controlled_acquisitions.load(Ordering::SeqCst)
     }
 
-    /// Reader acquisitions through the plain lock so far: a read that took every reader under a budget leaves
-    /// it where it stood.
+    /// Acquisitions of a reader whose statements run on the plain connection so far, through the plain lock or under a
+    /// budget that bounds the wait alone: a read that took every reader on the limited reader leaves it where it stood.
     #[cfg(feature = "test-support")]
     pub fn plain_reader_acquisitions_for_test(&self) -> usize {
         self.plain_reader_acquisitions.load(Ordering::SeqCst)
@@ -1671,7 +1675,11 @@ impl KernelStore {
         limit: &AcquireLimit,
     ) -> Result<LimitedConnection<'_>, KernelError> {
         let connection = if limit.has_control() {
-            self.lock_reader_within(limit)?
+            self.acquire_within(
+                &self.readers,
+                self.next_reader.fetch_add(1, Ordering::Relaxed),
+                limit,
+            )?
         } else {
             self.lock_reader()?
         };
