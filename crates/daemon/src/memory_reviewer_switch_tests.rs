@@ -1094,6 +1094,34 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
     rig.decides(&[KEEP]);
     assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
     assert_eq!(rig.attempts().len(), 1);
+
+    // Today's state, which the capture cycle's next ticket changes: a statement captured from the command's typed line holds words no block of its message holds, so it cites the message's lowest block, the body, and the reviewer reads the statement's source as repository text, where one captured under the typed message's id cites the user's.
+    const LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = switch_config(ReviewApply::Apply);
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting =
+        |text: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(text, "lasting")];
+    let line = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &line, lasting).await;
+    let (_, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
+    assert_eq!(rationale["citation_block"], "first", "{rationale}");
+    let cited = rationale["citation_evidence"][0].as_str().unwrap();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let tip = kernel.tip().unwrap();
+    let messages = kernel::source_identity::OccurrenceClass::Messages;
+    let body = kernel.source_descriptor_citing_evidence(messages, cited, tip, &budget);
+    let Ok(kernel::CitingDescriptor::Live(body)) = body else {
+        panic!("the cited block is live")
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let admitted = kernel.preview(deadline, |preview| {
+        preview.subject_admission(&body.object_id)
+    });
+    let class = admitted.unwrap().1.unwrap().0.source_class;
+    assert_eq!(class, kernel::SourceClass::UntrustedRepoText);
 }
 
 /// In `contest` a `revise` of a fact the assistant reported writes nothing: the proposal says part of the fact still holds, so the row keeps its text and its place on search and the review hold ends. A `retire` of the same fact on the user's later message disputes it, and so does a `revise` of a note, which carries no writer's label.
