@@ -283,11 +283,11 @@ const MIN_CHUNK_ROWS: usize = 1024;
 /// most this much past the page.
 const MIN_CHUNK_PAYLOAD_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 
-/// The first rows of the project's surface after `before` in serving order, within [`MAX_READ_ROWS`] and with
-/// decision payloads within [`MAX_READ_ROW_BYTES`]. The kernel serves the surface in chunks of whole commits,
-/// newest first, each decision object with its decision, so the read stops once the page and one further row are
-/// in hand; a chunk the scope filter thins is followed by the next. Each wait for a pooled reader and each chunk's
-/// statements end at `budget`'s deadline or interrupt, so a stopped page reads no further.
+/// The first rows of the project's surface after `before` in serving order, within [`MAX_READ_ROWS`] and with decision payloads
+/// within [`MAX_READ_ROW_BYTES`]. The kernel serves the surface in chunks of whole commits, newest first, each decision object with
+/// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
+/// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
+/// further. The decision read behind the chunks bounds its wait alone: it runs on the plain connection and ends within its busy timeout.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -472,9 +472,9 @@ pub(crate) fn read_visible_within(
     read_visible_page(store, project, surface, as_of, selection, None, caps, None)
 }
 
-/// The selected rows of the project's surface under the given row and payload-byte caps. When `before` is set,
-/// `read_visible_page` applies the caps to rows after `before` in serving order. With a `budget`, each wait for a
-/// pooled reader ends at its deadline or interrupt, and a read by ids ends there inside its statement.
+/// The selected rows of the project's surface under the given row and payload-byte caps, applied to rows after `before` in serving
+/// order when `before` is set. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
+/// there inside its statement; the decision payload-size and decision reads run on the plain connection and end within its busy timeout.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
