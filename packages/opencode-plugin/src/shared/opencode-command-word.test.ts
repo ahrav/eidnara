@@ -36,6 +36,25 @@ const PROCESSES: Array<[string, string[], string | undefined]> = [
         [...OPENCODE, "--variant", "-1", "run", "-m", "fake/m", "variant prompt"],
         "run",
     ],
+    // A one-hyphen group that holds its last letter's value: each process ran `run`, the first
+    // with the file attached.
+    [
+        "run behind -fFILE",
+        [...OPENCODE, "-f/tmp/export.log", "run", "-m", "fake/m", "fattached prompt"],
+        "run",
+    ],
+    ["run behind -m5", [...OPENCODE, "-m5", "run", "m5 prompt"], "run"],
+    [
+        "run behind a dotted key",
+        [...OPENCODE, "-p.secret=1", "run", "-m", "fake/m", "dotted p prompt"],
+        "run",
+    ],
+    // OpenCode passes over the word `completion`: the process ran `run`.
+    [
+        "run behind completion",
+        [...OPENCODE, "completion", "run", "-m", "fake/m", "completion prompt"],
+        "run",
+    ],
     // A one-letter option takes a lone `--` as its value: each process runs `run`, the first with
     // the message `run "cdd prompt"`.
     ["run behind -c --", [...OPENCODE, "-c", "--", "run", "cdd prompt"], "run"],
@@ -61,6 +80,9 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["--log-level", "run", "serve"], "serve"],
     [["--mini", "--prompt", "run"], undefined],
     [["github", "run"], "github"],
+    [["completion", "serve", "run"], "serve"],
+    [["completion"], undefined],
+    [["completion", "--", "run"], undefined],
     [["run", "--", "run"], "run"],
     [["--pure=false", "run"], "run"],
     [["--no-replay", "run"], "run"],
@@ -71,10 +93,24 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     // word too.
     [["--prompt", "-", "run"], "-"],
     [["-1", "run"], "-1"],
-    // The parser finds the value inside the group (`5`, `/bar`) and reads `github`; the rule
-    // stops with no word, which leaves the messages offered.
-    [["-m5", "github", "run"], undefined],
-    [["-mfoo/bar", "github", "run"], undefined],
+    // The parser finds the value inside a group (`5`, `/bar`, `-1.5e3`, `x`, `/x`) and takes no
+    // next argument for it, nor for a group that ends in a hyphen.
+    [["-m5", "github", "run"], "github"],
+    [["-mfoo/bar", "github", "run"], "github"],
+    [["-f/tmp/x", "serve", "run"], "serve"],
+    [["-cm-1.5e3", "run"], "run"],
+    [["-ab=x", "run"], "run"],
+    [["-m5/x", "run"], "run"],
+    [["-c-", "run"], "run"],
+    // A group that holds no value gives the next argument to its last character.
+    [["-m5x", "run", "serve"], "serve"],
+    // A dotted one-hyphen key takes the next argument only where it begins with no hyphen, so it
+    // takes no negative number; a group with `_` among its options sets the option `_`, which
+    // ends the search.
+    [["-f./export.log", "run", "serve"], "serve"],
+    [["-a.b", "-1", "run"], "-1"],
+    [["-a.b=c", "run"], "run"],
+    [["-a_/x", "run"], undefined],
     // A run of three hyphens, alone or before `=`, is positional, and the value of a one-hyphen
     // option alone.
     [["---", "run", "run"], "---"],
@@ -82,14 +118,19 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["---=x", "run", "serve"], "---=x"],
     [["-m", "---", "github", "run"], "github"],
     [["--log-level", "---", "run"], "---"],
-    // A one-hyphen option takes a negative number, and not `--x`.
+    // A one-hyphen option takes a negative number, with a fraction too, and neither `--x` nor `-x`.
     [["-m", "-1", "run"], "run"],
+    [["-m", "-1.5", "run"], "run"],
+    [["-m", "-.5", "run"], "run"],
+    [["--variant", "-.5", "run"], "run"],
     [["-m", "--log-level", "run", "serve"], "serve"],
+    [["-m", "-c", "run", "serve"], "serve"],
+    [["-c", "-m", "x", "run"], "run"],
     // An `=` holds the value.
     [["-m=fake/m", "run"], "run"],
     // A group of letters, and a one-hyphen option of one character, take the next argument, as the
     // parser's last character does.
-    [["-mc", "--", "run"], "run"],
+    [["-cm", "--", "run"], "run"],
     [["-.", "x", "run"], "run"],
     // `--h`, `--v` and a letter group ending in `h` or `v` are the help or version switch;
     // `--no-help` or `--no-version` clears it, so the parser runs the word.
@@ -97,9 +138,9 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["-cv", "serve", "--no-version", "run"], "serve"],
     [["--h", "serve", "--no-help", "run"], "serve"],
     [["--v", "serve", "--no-version", "run"], "serve"],
-    // Forms the parser reads as an option that takes the next argument, `-m=` as a group that
-    // ends the search; `--no-` and `--=x` take `run`.
-    [["-m=", "run", "serve"], undefined],
+    // Forms the parser reads as an option that takes the next argument: the `=` of `-m=`, `--no-`
+    // and `--=x` take `run`.
+    [["-m=", "run", "serve"], "serve"],
     [["--no-", "run", "serve"], "serve"],
     [["--=x", "run", "serve"], "serve"],
     // An option named `_`, negated or dotted, puts its value among the parser's positional
