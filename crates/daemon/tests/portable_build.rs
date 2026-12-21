@@ -1774,9 +1774,12 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
 
 /// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
 /// cases, the cautions file and the hide file not served in both runs, no step leaves its route, and the counts by
-/// route are 266 sent, 6 refused and 14 raw, with no step answered by the client's own `unavailable`: the scripted
-/// provider's 340 steps less the 54 of the six cases not served, which stop at their first Bind (31 of the `stale`
-/// cases, 9 of the cautions file and 14 of the hide file).
+/// route are 266 sent, 6 refused and 14 raw: the scripted provider's 340 steps less the 54 of the six cases not
+/// served, which stop at their first Bind (31 of the `stale` cases, 9 of the cautions file and 14 of the hide file).
+/// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
+/// its gateway's own `unavailable` answer, where the provider waits for the gateway's exit up to its probe of 6 s
+/// and the client 1,250 ms, so a slow teardown lets the client answer first, with the answer the provider gives.
+/// At a step that expects another answer, the client's own `unavailable` fails its case.
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_real_build() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -1815,15 +1818,16 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!(
-        (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (266, 6, 14, 0)
-    );
+    assert_eq!((routes.sent, routes.refused, routes.raw), (266, 6, 14));
+    let own = routes.unavailable;
+    assert!(own <= 3, "{own} steps the client answered itself");
 }
 
 /// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
 /// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
-/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served.
+/// set catches there, where the four `stale` cases, the cautions file and the hide file are not served. Each run
+/// allows the client's own `unavailable` at three steps, the calls behind a gateway's end, as the run with no fault
+/// does.
 #[test]
 fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build() {
     use faulty::{FAULTS, Fault};
@@ -1842,7 +1846,7 @@ fn the_release_set_catches_all_but_the_listed_faults_of_a_client_on_a_real_build
                     scope.spawn(move || {
                         let build = Build::new();
                         let (report, mut provider) =
-                            faulty::through(build.provider(), fault, cases);
+                            faulty::through(build.provider(), fault, cases, 3);
                         provider.stop().expect("the daemon stops");
                         (fault, report)
                     })

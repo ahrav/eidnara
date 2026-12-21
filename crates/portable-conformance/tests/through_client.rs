@@ -372,8 +372,8 @@ enum Act {
     Unavailable,
     /// Tells the receiver the wait each Bind was given.
     Waits(Sender<Duration>),
-    /// Answers each Find with a refusal of its own under an id of this many bytes and writes no line.
-    Refuses(usize),
+    /// Answers each Find with a refusal of its own under an id of this many bytes, or under none, and writes no line.
+    Refuses(Option<usize>),
 }
 
 struct Stub {
@@ -462,7 +462,7 @@ impl CaseClient for Stub {
             }
             Act::Unavailable => Reply::Unavailable,
             Act::Refuses(bytes) => Reply::Answer(FindAnswer {
-                request_id: Some("i".repeat(bytes)),
+                request_id: bytes.map(|bytes| "i".repeat(bytes)),
                 body: FindBody::Refused {
                     refusal: Refusal::MalformedRequest,
                 },
@@ -562,12 +562,25 @@ fn an_answer_under_the_id_the_client_was_given_fails_the_case() {
 #[test]
 fn a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds() {
     for bytes in [1, 128] {
-        let (result, _) = through_stub(Act::Refuses(bytes), json!([find_refused()]));
+        let (result, _) = through_stub(Act::Refuses(Some(bytes)), json!([find_refused()]));
         assert_eq!(result, CaseResult::Pass, "an id of {bytes} bytes");
     }
-    let (result, _) = through_stub(Act::Refuses(129), json!([find_refused()]));
+    let (result, _) = through_stub(Act::Refuses(Some(129)), json!([find_refused()]));
     let reason = failed_at(&result, 3);
     assert!(reason.contains("the answer's request id is"), "{reason}");
+}
+
+/// The client's own refusal under no request id fails its step also where the case's line yields none at the
+/// interface, a line of `MAX_LINE_BYTES` bytes or more, with an error that says so. An adapter that leaves such a
+/// refusal as the client gave it passes the suite's echo check, which expects no id there, and fails the test.
+#[test]
+fn a_refusal_of_the_client_s_own_under_no_id_fails_a_step_whose_line_yields_none() {
+    let long = "x".repeat(portable_contract::MAX_LINE_BYTES);
+    let find = json!({"find": {"gateway": "g", "query": long, "sources": ["memory"], "limit": 5,
+        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
+    let (result, _) = through_stub(Act::Refuses(None), json!([find]));
+    let reason = failed_at(&result, 3);
+    assert!(reason.contains("carries no request id"), "{reason}");
 }
 
 #[test]
@@ -646,10 +659,49 @@ fn a_client_that_writes_two_lines_for_a_step_is_listed_off_its_route() {
     );
 }
 
-/// The contract crate's client, which leaves the first byte of a further line on its writer behind each Find.
+/// The contract crate's client, which leaves the first byte of a further line on its writer behind each Find and,
+/// where `parting`, writes a line on it in its own drop.
 struct Trails {
     client: Client,
     requests: Shared,
+    parting: bool,
+}
+
+impl Drop for Trails {
+    fn drop(&mut self) {
+        if self.parting {
+            let _ = std::io::Write::write_all(&mut self.requests, b"{}\n");
+        }
+    }
+}
+
+/// The function that makes a [`Trails`] over each gateway's pipes.
+fn trails(parting: bool) -> impl Fn(Answers, Requests) -> std::io::Result<Trails> {
+    move |answers, requests| {
+        let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
+        let client = Client::new(answers, requests.clone())?;
+        Ok(Trails {
+            client,
+            requests,
+            parting,
+        })
+    }
+}
+
+/// A line a client writes in its own drop is listed at the retirement that drops it, here its gateway's close. An
+/// adapter that looks at a client's lines ahead of the client's drop fails the test.
+#[test]
+fn a_line_the_client_writes_in_its_own_drop_is_listed() {
+    let mut provider = ThroughClient::new(counted(), trails(true));
+    let steps = json!([{"close": {"gateway": "g"}}]);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    assert!(report.passed, "{report:?}");
+    assert_eq!(
+        routes.left,
+        ["the client of gateway g in case 1: a line written outside any step"]
+    );
 }
 
 impl CaseClient for Trails {
@@ -672,9 +724,11 @@ impl CaseClient for Trails {
 /// when its input ends: behind the one line of a sent step it is a second line, and in a refused step it is a line
 /// for a request the contract refuses. A case of one such step alone passes, and the step is listed once, with
 /// nothing more at the client's retirement. Where a second sent step follows the first, its one line ends the line
-/// left unended, and the line it leaves in turn lists it too. An adapter that counts a step's lines at their line
-/// feeds alone lists no step, and one that looks for a line left unended only where none stood at the step's start
-/// misses the second sent step; each fails the test.
+/// left unended, and the line it leaves in turn lists it too. Where a step the client refuses itself follows it, the
+/// byte that step adds to the line left unended lists that step too. An adapter that counts a step's lines at their
+/// line feeds alone lists no step, one that looks for a line left unended only where none stood at the step's start
+/// misses the second sent step, and one that records whether a line stands unended and not how many bytes it holds
+/// misses the refused step behind a sent one; each fails the test.
 #[test]
 fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step() {
     let second = "the client wrote more than one line for one request";
@@ -683,15 +737,13 @@ fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step(
         (json!([find_victor()]), vec![second]),
         (json!([find_refused()]), vec![refused]),
         (json!([find_victor(), find_victor()]), vec![second, second]),
+        (
+            json!([find_victor(), find_refused()]),
+            vec![second, refused],
+        ),
     ] {
-        let make = |answers, requests: Requests| {
-            let requests = Shared(Arc::new(std::sync::Mutex::new(requests)));
-            let client = Client::new(answers, requests.clone())?;
-            Ok(Trails { client, requests })
-        };
-        let mut provider = ThroughClient::new(counted(), make);
+        let mut provider = ThroughClient::new(counted(), trails(false));
         let report = run(&mut provider, &[case(finds)], HOST_REVISION);
-        drop(provider.open(None));
         let routes = provider.routes().clone();
         drop(provider.into_inner());
         if listed.len() == 1 {
@@ -703,6 +755,76 @@ fn a_line_the_client_begins_in_a_step_and_leaves_unended_is_a_line_of_that_step(
             .collect();
         assert_eq!(routes.left, listed);
     }
+}
+
+/// Bytes a client adds outside any step, with no line feed, to a line it had left unended are listed like a line
+/// written there: at the gateway's next step, and at its close. The case's first Find leaves one byte unended and
+/// is listed for it, and the function that makes the client of the case's second gateway adds one byte on the
+/// writer of the first. An adapter that records whether a line stands unended, and not how many bytes it holds,
+/// lists the first Find alone and fails the test.
+#[test]
+fn bytes_added_outside_any_step_to_a_line_left_unended_are_listed() {
+    let of = |step: usize, left: &str| format!("step {step} of the run, a find of case 1: {left}");
+    let refused = "the client wrote a line for a request the contract refuses";
+    let ahead = "the client wrote a line outside any step, ahead of this one";
+    let at_close = "the client of gateway g in case 1: a line written outside any step".to_owned();
+    for (rest, listed) in [
+        (find_refused(), vec![of(4, ahead), of(4, refused)]),
+        (json!({"close": {"gateway": "g"}}), vec![at_close]),
+    ] {
+        let first = std::sync::Mutex::new(None::<Shared>);
+        let make = move |answers, requests: Requests| {
+            let made = trails(false)(answers, requests)?;
+            let mut first = first.lock().expect("the first");
+            match first.take() {
+                Some(mut first) => std::io::Write::write_all(&mut first, b"{")?,
+                None => *first = Some(made.requests.clone()),
+            }
+            Ok(made)
+        };
+        let mut provider = ThroughClient::new(counted(), make);
+        let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
+            "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+        let steps = json!([find_victor(), bind, rest]);
+        let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+        let routes = provider.routes().clone();
+        drop(provider.into_inner());
+        assert!(report.passed, "{report:?}");
+        let second = "the client wrote more than one line for one request";
+        assert_eq!(routes.left, [vec![of(2, second)], listed].concat());
+    }
+}
+
+/// A byte a client adds to a line it had left unended over the line bound is listed like any other. The function
+/// that makes the client of the case's second gateway writes the bound and one byte on the writer of the first,
+/// outside any step and with no line feed, and the Find the first client then refuses itself adds one byte more.
+/// An adapter that records the length of the line it keeps, which ends at the bound and one byte, and not the
+/// length of each part, lists the write outside any step alone and fails the test.
+#[test]
+fn a_byte_added_to_a_line_left_unended_over_the_line_bound_is_listed() {
+    let first = std::sync::Mutex::new(None::<Shared>);
+    let make = move |answers, requests: Requests| {
+        let made = trails(false)(answers, requests)?;
+        let mut first = first.lock().expect("the first");
+        let over = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
+        match first.take() {
+            Some(mut first) => std::io::Write::write_all(&mut first, &over)?,
+            None => *first = Some(made.requests.clone()),
+        }
+        Ok(made)
+    };
+    let mut provider = ThroughClient::new(counted(), make);
+    let bind = json!({"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s",
+        "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}});
+    let steps = json!([bind, find_refused()]);
+    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let routes = provider.routes().clone();
+    drop(provider.into_inner());
+    assert!(report.passed, "{report:?}");
+    let of = |left: &str| format!("step 3 of the run, a find of case 1: {left}");
+    let ahead = "the client wrote a line outside any step, ahead of this one";
+    let refused = "the client wrote a line for a request the contract refuses";
+    assert_eq!(routes.left, [of(ahead), of(refused)]);
 }
 
 /// The client's own `unavailable` to a Find and a Read becomes the answer a provider gives under the case's id,
@@ -1099,10 +1221,11 @@ fn a_line_written_outside_any_step_is_listed() {
 /// line feed, a short one, which a gateway serves when its input ends, and one over the bound: the function that
 /// makes the client of the case's second gateway writes on the writer of the first, which handed the first
 /// gateway's Bind on in two parts. Where a step of the first gateway follows, here one the client refuses itself
-/// with no line, that step lists the unended line; where no close follows, the next case's open does. An adapter
-/// that looks for a line outside a step only ahead of the next step or only at a close, one that counts a line at
-/// its line feed alone, one that keeps a line for unended once its line feed came, and one that looks ahead of a
-/// step at the count of lines alone, each fails the test.
+/// with no line, that step lists the unended line; where no close follows, the next case's open does, and where the
+/// case is the run's last, the taking of the run's routes does. An adapter that looks for a line outside a step
+/// only ahead of the next step or only at a close, one that looks at no client the run's last case left open, one
+/// that counts a line at its line feed alone, one that keeps a line for unended once its line feed came, and one
+/// that looks ahead of a step at the count of lines alone, each fails the test.
 #[test]
 fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() {
     let at_close = "the client of gateway g in case 1: a line written outside any step";
@@ -1111,12 +1234,13 @@ fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() 
     let mut unended = bind_line("late");
     unended.pop();
     let over = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
-    for (late, rest, listed) in [
-        (bind_line("late"), vec![close.clone()], at_close),
-        (unended.clone(), vec![close.clone()], at_close),
-        (over, vec![close.clone()], at_close),
-        (unended.clone(), vec![find_refused(), close], ahead),
-        (unended, Vec::new(), at_close),
+    for (late, rest, later, listed) in [
+        (bind_line("late"), vec![close.clone()], 1, at_close),
+        (unended.clone(), vec![close.clone()], 1, at_close),
+        (over, vec![close.clone()], 1, at_close),
+        (unended.clone(), vec![find_refused(), close], 1, ahead),
+        (unended.clone(), Vec::new(), 1, at_close),
+        (unended, Vec::new(), 0, at_close),
     ] {
         let bytes = late.len();
         let first = std::sync::Mutex::new((0, None::<Shared>));
@@ -1139,11 +1263,15 @@ fn a_line_written_behind_a_step_is_listed_at_the_gateway_s_next_step_or_close() 
         let mut steps = vec![bind];
         steps.extend(rest);
         let cases = [case(Value::Array(steps)), case(json!([]))];
-        let report = run(&mut provider, &cases, HOST_REVISION);
+        let report = run(&mut provider, &cases[..=later], HOST_REVISION);
         let routes = provider.routes().clone();
         drop(provider.into_inner());
         assert!(report.passed, "{bytes} bytes: {report:?}");
-        assert_eq!(routes.left, [listed], "a late write of {bytes} bytes");
+        assert_eq!(
+            routes.left,
+            [listed],
+            "a late write of {bytes} bytes with {later} cases behind"
+        );
     }
 }
 
