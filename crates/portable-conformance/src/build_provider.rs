@@ -1,0 +1,1126 @@
+//! The real-build provider: [`BuildProvider`] runs the suite against a build started as child processes, and links
+//! neither the internal client nor the daemon.
+//!
+//! Every child of the launcher gets the caller's environment alone and the data root's real path, since the product
+//! refuses a path with a symbolic link. Before startup, the provider takes a lock on the data root for its life and
+//! rejects a data root that contains a managed directory or has a directory at or above it that a user other than
+//! the running one and root owns or that its group or others can write with the sticky bit clear. One provider
+//! serves one run with one daemon, which the first `open` starts with standard input closed. The daemon is ready
+//! when `search status` leaves `store_starting` with its status record and status 0, or the terminal record
+//! `unavailable` and status 1. Each case gets its own directory and fresh
+//! workspace IDs. If a case stops the daemon, the next `open` restarts it. A daemon that `start` reports
+//! `already_running` at the provider's first start stays running. [`BuildProvider::stop`] and the provider's `Drop`
+//! implementation both run `stop`, the latter also while a panic unwinds; a process that ends without unwinding
+//! leaves the daemon running, which `eidnara-host stop` under the data root ends.
+//!
+//! The provider makes its scratch directory private to the running user and addresses it, a launcher and a build
+//! file by path. A process of the same user that replaces an entry between two of the provider's steps is outside
+//! its model, as it is outside the suite's, which runs a build that user chose. The provider reads the running user
+//! from `/proc/self`, so it needs the process file system, and a child's standard error past 1 MiB comes back empty.
+
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::path::{Component, Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use portable_contract::{
+    Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, Coverage, DEADLINE_MS, FindAnswer,
+    FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request, SourceReport, decode_answer, query_terms,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::provider::{
+    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+};
+
+const DATA_ROOT_VARIABLE: &str = "XDG_DATA_HOME";
+const MANAGED_DIR: &str = "eidnara";
+const SEEDING_MARKER: &str = "portable-seeding.marker";
+const MAX_ARGUMENT_BYTES: usize = 131_071;
+const MAX_MANIFEST_BYTES: u64 = 1 << 20;
+const MAX_OUTPUT_BYTES: u64 = 1 << 20;
+const SEED_REFUSED: &str = "seeding refused with ";
+const SEED_UNKNOWN: &str = "seeding outcome unknown (";
+/// The bound of a lifecycle command, a seed and a status read; `start` bounds its own work at 60 s.
+const COMMAND_WAIT: Duration = Duration::from_secs(90);
+const READY_WAIT: Duration = Duration::from_secs(60);
+const RESEND_WINDOW: Duration = Duration::from_secs(10);
+const RESEND_PAUSE: Duration = Duration::from_millis(20);
+const CLOSE_WAIT: Duration = Duration::from_secs(10);
+/// How long a call waits for a gateway's exit behind an answer it may end behind, ahead of the next line: the waits
+/// of the teardown `eidnara-host` runs behind a lost daemon with its input still open, which are the host runtime
+/// client's `CLIENT_SHUTDOWN_TIMEOUT` of 5 s for the close of the gateway's client and the 100 ms its log's `finish`
+/// takes, and 900 ms for the steps between them and the exit.
+const EXIT_PROBE: Duration = Duration::from_secs(6);
+const MAX_UNKNOWN_RESENDS: usize = 8;
+
+/// How a build is started: the launcher's path, the arguments `start` takes after its name, and the environment
+/// every child runs with beside the data root variable.
+#[derive(Debug, Clone, Default)]
+pub struct Launch {
+    /// The launcher, which every command runs by this path, so it must stay unchanged for the provider's life.
+    pub launcher: PathBuf,
+    pub start_args: Vec<OsString>,
+    pub env: Vec<(OsString, OsString)>,
+}
+
+/// The provider over a build started as child processes; the module documentation states its rules.
+pub struct BuildProvider {
+    launch: Launch,
+    data_root: PathBuf,
+    /// The lock on the data root, held for the provider's life.
+    _lease: std::fs::File,
+    identity: String,
+    /// Whether `identity` is the launcher's own digest, which each start checks again.
+    direct: bool,
+    scratch: Scratch,
+    /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
+    running: bool,
+    /// Whether the daemon is up with its store ready, so that `open` starts no other.
+    ready: bool,
+    marked: bool,
+    cases: u64,
+    puts: u64,
+    stated: HashSet<String>,
+    store: Store,
+}
+
+#[derive(Default)]
+struct Store {
+    scan_bound: Option<u32>,
+    gateways: HashMap<String, Gateway>,
+    workspaces: HashMap<String, Value>,
+    memories: HashMap<String, Kept>,
+}
+
+struct Kept {
+    workspace: String,
+    head: Written,
+    memory: Memory,
+}
+
+#[derive(PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    object_id: String,
+    revision: u64,
+}
+
+fn error(text: impl Into<String>) -> ProviderError {
+    ProviderError(text.into())
+}
+
+fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
+    error(format!("{what}: {cause}"))
+}
+
+impl BuildProvider {
+    /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
+    /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
+    /// again. Both constructors fail where the data root, the temporary directory or a directory above either breaks
+    /// the product's ownership and mode rule, and where the data root holds a managed directory.
+    pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
+        let launcher = std::path::absolute(&launch.launcher);
+        launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
+        regular(&launch.launcher, "the launcher")?;
+        let scratch = Scratch::new()?;
+        let identity = sha256(&launch.launcher)?;
+        let mut provider = Self::with(launch, data_root, identity, scratch)?;
+        provider.direct = true;
+        Ok(provider)
+    }
+
+    /// A provider over a release's build file, the base32 text of a `tar.xz`. It decodes the file with `base32 -d`,
+    /// unpacks the archive into a temporary directory and starts the launcher at `launcher` there with the payload
+    /// directory at `payload_dir` there and the payload manifest's digest, the SHA-256 of its
+    /// `payload-manifest.json` without one trailing newline. Both paths are relative with normal components alone,
+    /// and with their links resolved name a regular file, a directory and, in it, a manifest of at most 1 MiB inside
+    /// the archive. The build identity is the SHA-256 of the build file, read from the copy the provider unpacks.
+    pub fn from_build_file(
+        build_file: &Path,
+        launcher: &Path,
+        payload_dir: &Path,
+        env: Vec<(OsString, OsString)>,
+        data_root: &Path,
+    ) -> Result<Self, ProviderError> {
+        let normal =
+            |path: &Path| (path.components()).all(|part| matches!(part, Component::Normal(_)));
+        if !normal(launcher) || !normal(payload_dir) {
+            return Err(error("a path in the build file leaves the archive"));
+        }
+        let scratch = Scratch::new()?;
+        let copy = scratch.path.join("build.base32");
+        regular(build_file, "the build file")?;
+        // The opened file is checked again, since the path may have changed since.
+        let input =
+            std::fs::File::open(build_file).and_then(|file| match file.metadata()?.is_file() {
+                true => Ok(file),
+                false => Err(std::io::Error::other("it is no longer a regular file")),
+            });
+        let staged = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&copy);
+        (input.and_then(|mut input| {
+            staged.and_then(|mut copy| std::io::copy(&mut input, &mut copy))
+        }))
+        .map_err(|cause| failed("the build file's copy", cause))?;
+        let identity = sha256(&copy)?;
+        let unpacked = scratch.path.join("build");
+        std::fs::create_dir(&unpacked).map_err(|cause| failed("the build directory", cause))?;
+        let unpack = "base32 -d -- \"$0\" > \"$1/../build.tar.xz\" && tar -xJf \"$1/../build.tar.xz\" -C \"$1\"";
+        let unpack = [
+            "-c".as_ref(),
+            unpack.as_ref(),
+            copy.as_os_str(),
+            unpacked.as_os_str(),
+        ];
+        // The unpack sees `PATH` alone, so no ambient option of tar or xz changes what it extracts.
+        let mut command = Command::new("sh");
+        command.args(unpack).stdin(Stdio::null()).env_clear();
+        command.envs(std::env::var_os("PATH").map(|path| ("PATH", path)));
+        let ran = finish(&mut command)?;
+        if !ran.status.success() {
+            let said = String::from_utf8_lossy(&ran.stderr);
+            let said = format!("{}: {said}", ran.status);
+            return Err(failed("unpacking the build file", said.trim()));
+        }
+        let _ = std::fs::remove_file(&copy);
+        let _ = std::fs::remove_file(scratch.path.join("build.tar.xz"));
+        let inside = |path: &Path, kind: fn(&std::fs::Metadata) -> bool| {
+            let named = path.display();
+            let real = std::fs::canonicalize(unpacked.join(path));
+            let real =
+                real.map_err(|cause| failed(&format!("{named} in the build file"), cause))?;
+            if !real.starts_with(&unpacked) {
+                return Err(error("a path in the build file leaves the archive"));
+            }
+            let typed = std::fs::metadata(&real).is_ok_and(|meta| kind(&meta));
+            typed
+                .then_some(real)
+                .ok_or_else(|| error(format!("{named} has the wrong file type")))
+        };
+        inside(launcher, std::fs::Metadata::is_file)?;
+        inside(payload_dir, std::fs::Metadata::is_dir)?;
+        let manifest = inside(
+            &payload_dir.join("payload-manifest.json"),
+            std::fs::Metadata::is_file,
+        )?;
+        let payload = unpacked.join(payload_dir);
+        let mut bytes = Vec::new();
+        let read = std::fs::File::open(manifest).map(|file| file.take(MAX_MANIFEST_BYTES + 1));
+        (read.and_then(|mut file| file.read_to_end(&mut bytes)))
+            .map_err(|cause| failed("the payload manifest", cause))?;
+        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+            return Err(error("the payload manifest is over 1 MiB"));
+        }
+        let canonical = scratch.path.join("payload-manifest");
+        let canonical_bytes = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
+        let written = std::fs::write(&canonical, canonical_bytes);
+        written.map_err(|cause| failed("the payload manifest", cause))?;
+        let digest = sha256(&canonical)?;
+        let _ = std::fs::remove_file(&canonical);
+        let start_args = vec![
+            "--payload-dir".into(),
+            payload.into_os_string(),
+            "--payload-manifest-digest".into(),
+            digest.into(),
+        ];
+        let launch = Launch {
+            launcher: unpacked.join(launcher),
+            start_args,
+            env,
+        };
+        Self::with(launch, data_root, identity, scratch)
+    }
+
+    fn with(
+        launch: Launch,
+        data_root: &Path,
+        identity: String,
+        scratch: Scratch,
+    ) -> Result<Self, ProviderError> {
+        let data_root = usable_root(data_root, scratch.user, "the data root")?;
+        // The lock keeps a second provider off the root, so a failed start stops no daemon of another's.
+        let lease =
+            std::fs::File::open(&data_root).map_err(|cause| failed("the data root", cause))?;
+        match lease.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(error("the data root is in use by another provider"));
+            }
+            Err(std::fs::TryLockError::Error(cause)) => {
+                return Err(failed("the data root cannot be locked", cause));
+            }
+        }
+        let managed = std::fs::symlink_metadata(data_root.join(MANAGED_DIR));
+        if managed.map(drop).map_err(|cause| cause.kind()) != Err(std::io::ErrorKind::NotFound) {
+            let root = data_root.display();
+            return Err(error(format!(
+                "the data root {root} holds a managed directory"
+            )));
+        }
+        Ok(Self {
+            launch,
+            data_root,
+            _lease: lease,
+            identity,
+            direct: false,
+            scratch,
+            running: false,
+            ready: false,
+            marked: false,
+            cases: 0,
+            puts: 0,
+            stated: HashSet::new(),
+            store: Store::default(),
+        })
+    }
+
+    /// Ends every gateway and stops the daemon the provider started, and fails where a gateway did not close cleanly
+    /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
+    /// standard error.
+    pub fn stop(&mut self) -> Result<(), ProviderError> {
+        match (self.end_case(), self.stop_daemon()) {
+            (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
+                Err(error(format!("{closed}; and {stopped}")))
+            }
+            (closed, stopped) => closed.and(stopped),
+        }
+    }
+
+    fn stop_daemon(&mut self) -> Result<(), ProviderError> {
+        if !self.running {
+            return Ok(());
+        }
+        self.ready = false;
+        self.lifecycle(&["stop"], "stopped")?;
+        self.running = false;
+        Ok(())
+    }
+}
+
+impl Drop for BuildProvider {
+    fn drop(&mut self) {
+        if let Err(ProviderError(mut said)) = self.stop() {
+            // A daemon that may still run keeps the scratch directory, which can hold the only launcher that stops it.
+            if self.running {
+                let (root, kept) = (
+                    self.data_root.display(),
+                    std::mem::take(&mut self.scratch.path),
+                );
+                let kept = kept.display();
+                said = format!("the daemon under {root} may still run, and {kept} stays: {said}");
+            }
+            let _ = writeln!(std::io::stderr(), "portable-conformance: {said}");
+        }
+    }
+}
+
+impl BuildProvider {
+    fn command<S: AsRef<OsStr>>(&self, args: &[S]) -> Command {
+        let mut command = Command::new(&self.launch.launcher);
+        command.args(args).stdin(Stdio::null()).env_clear();
+        command.envs(self.launch.env.iter().map(|(name, value)| (name, value)));
+        command.env(DATA_ROOT_VARIABLE, &self.data_root);
+        command
+    }
+
+    fn lifecycle<S: AsRef<OsStr>>(&self, args: &[S], state: &str) -> Result<Value, ProviderError> {
+        let ran = finish(&mut self.command(args))?;
+        let value: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
+        if ran.status.success() && value["ok"] == true && value["state"] == state {
+            return Ok(value);
+        }
+        let name = args[0].as_ref().to_string_lossy();
+        let (state, reason) = (&value["state"], &value["reason"]);
+        let status = ran.status;
+        Err(error(format!(
+            "`{name}` ended with {status}, {state}, {reason}"
+        )))
+    }
+
+    /// Starts the daemon and waits for its store. A daemon that was running already is not the provider's: the start
+    /// fails and leaves it alone. Any other failed start is followed by a `stop`, since it can leave a daemon behind.
+    fn start(&mut self) -> Result<(), ProviderError> {
+        if self.direct {
+            regular(&self.launch.launcher, "the launcher")?;
+            if sha256(&self.launch.launcher)? != self.identity {
+                return Err(error("the launcher changed after it was hashed"));
+            }
+        }
+        // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
+        let owned = std::mem::replace(&mut self.running, true);
+        let mut args = vec![OsString::from("start")];
+        args.extend(self.launch.start_args.iter().cloned());
+        match self.lifecycle(&args, "running") {
+            Ok(value) if value["reason"] == "already_running" && !owned => {
+                self.running = false;
+                return Err(error("a daemon the provider did not start runs there"));
+            }
+            Ok(_) => {}
+            Err(cause) => {
+                let _ = self.stop_daemon();
+                return Err(cause);
+            }
+        }
+        if let Err(cause) = self.wait_ready() {
+            let _ = self.stop_daemon();
+            return Err(cause);
+        }
+        self.ready = true;
+        Ok(())
+    }
+
+    /// A ready store answers `search status` with the lifecycle record and status 0, or `unavailable` and status 1.
+    fn wait_ready(&self) -> Result<(), ProviderError> {
+        let deadline = Instant::now() + READY_WAIT;
+        loop {
+            let ran = finish(&mut self.command(&["search", "status"]))?;
+            let value: Value = serde_json::from_slice(&ran.stdout).unwrap_or_default();
+            if value.is_object() && value["state"]["reason"] != "store_starting" {
+                let code = ran.status.code();
+                let ready = (value["kind"] == "status" && code == Some(0))
+                    || (value["kind"] == "terminal"
+                        && value["terminal"] == "unavailable"
+                        && code == Some(1));
+                let unready = || error(format!("`search status` answered {value}"));
+                return ready.then_some(()).ok_or_else(unready);
+            }
+            if Instant::now() >= deadline {
+                return Err(error("the store did not leave store_starting"));
+            }
+            thread::sleep(RESEND_PAUSE);
+        }
+    }
+
+    /// Closes each gateway a case left open, keeping the first failure, which the next `open` or `stop` returns. The
+    /// interface has no call at a case's end, so the failure names the case that left the gateway open by its
+    /// number among the provider's opens.
+    fn end_case(&mut self) -> Result<(), ProviderError> {
+        let mut closed = Ok(());
+        let case = self.cases;
+        for (name, gateway) in self.store.gateways.drain() {
+            let failure = gateway.close().map_err(|ProviderError(cause)| {
+                failed(
+                    &format!("the gateway {name:?} that case {case} of the run left open"),
+                    cause,
+                )
+            });
+            closed = closed.and(failure);
+        }
+        closed
+    }
+
+    fn mark(&mut self) -> Result<(), ProviderError> {
+        let path = self.data_root.join(MANAGED_DIR).join(SEEDING_MARKER);
+        if !self.marked {
+            std::fs::write(path, b"").map_err(|cause| failed("the seeding marker", cause))?;
+            self.marked = true;
+        }
+        Ok(())
+    }
+
+    /// Writes `write` for `workspace` through the seeding mode and returns the head it printed. A retryable refusal
+    /// is sent again while the daemon is up, within [`RESEND_WINDOW`]; an unknown outcome is sent again with the same
+    /// arguments, and fails at the same word twice in a row or past [`MAX_UNKNOWN_RESENDS`] resends.
+    fn seeded(&mut self, workspace: &str, write: Value) -> Result<Written, ProviderError> {
+        let stated = (self.store.workspaces.get(workspace))
+            .ok_or_else(|| error(format!("no statement names the workspace {workspace:?}")))?;
+        let mut statement = stated.clone();
+        statement["write"] = write;
+        self.mark()?;
+        let text = statement.to_string();
+        let mut args = vec!["gateway"];
+        for part in arguments(&text) {
+            args.extend(["--seed", part]);
+        }
+        let deadline = Instant::now() + RESEND_WINDOW;
+        let (mut unknown, mut unknown_sends) = (None::<String>, 0);
+        loop {
+            let ran = finish(&mut self.command(&args))?;
+            if ran.status.success() {
+                let head = serde_json::from_slice(&ran.stdout);
+                return head.map_err(|cause| failed("the seeding mode's head", cause));
+            }
+            let said = String::from_utf8_lossy(&ran.stderr).trim().to_owned();
+            let refused =
+                (said.split_once(SEED_REFUSED)).and_then(|(_, rest)| rest.split_once(';'));
+            if refused.is_some_and(|(word, _)| retryable(word))
+                && self.ready
+                && Instant::now() < deadline
+            {
+                unknown = None;
+                thread::sleep(RESEND_PAUSE);
+                continue;
+            }
+            let word = (said.split_once(SEED_UNKNOWN)).and_then(|(_, rest)| rest.split_once(')'));
+            match word {
+                Some((word, _))
+                    if unknown.as_deref() != Some(word) && unknown_sends < MAX_UNKNOWN_RESENDS =>
+                {
+                    unknown = Some(word.to_owned());
+                    unknown_sends += 1;
+                }
+                _ => return Err(failed("the seeding mode failed", said)),
+            }
+        }
+    }
+
+    /// Sends `line` on the gateway `name`, started at its first call and with `restart_ended` again once it ended,
+    /// waits at most [`EXIT_PROBE`] and `wait`, as [`Gateway::answer`] says, and decodes the answer. A failure is the
+    /// call's, an answer that does not decode among them, so the gateway leaves the case's set and its end is judged
+    /// no second time.
+    fn call<T: Answer + Serialize>(
+        &mut self,
+        name: &str,
+        restart_ended: bool,
+        line: &[u8],
+        wait: Duration,
+    ) -> Result<Option<T>, ProviderError> {
+        let restart = match self.store.gateways.get_mut(name) {
+            None => true,
+            Some(gateway) => restart_ended && matches!(gateway.child.try_wait(), Ok(Some(_))),
+        };
+        if restart {
+            if let Some(ended) = self.store.gateways.remove(name) {
+                // A gateway ends with its input open only behind an answer that found its daemon lost.
+                if !ended.may_end {
+                    return Err(error("the gateway ended before its input closed"));
+                }
+                ended.close()?;
+            }
+            let mut args = vec!["gateway".to_owned()];
+            if let Some(rows) = self.store.scan_bound {
+                args.extend(["--scan-bound".to_owned(), rows.to_string()]);
+            }
+            let gateway = Gateway::start(&mut self.command(&args))?;
+            self.store.gateways.insert(name.to_owned(), gateway);
+        }
+        let gateway = self.store.gateways.get_mut(name).expect("started");
+        let answer = (gateway.answer(line, wait))
+            .and_then(|answer| answer.as_deref().map(decoded).transpose());
+        if answer.is_err() {
+            self.store.gateways.remove(name);
+        }
+        answer
+    }
+
+    fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
+        let held = self
+            .store
+            .memories
+            .get(key)
+            .is_some_and(|kept| kept.head.revision == revision);
+        (held.then(|| self.store.memories.remove(key)).flatten())
+            .ok_or_else(|| error("no memory is stored under that pair"))
+    }
+}
+
+fn retryable(word: &str) -> bool {
+    serde_json::from_value::<Refusal>(json!(word)).is_ok_and(Refusal::retryable)
+}
+
+/// A head the seeding mode printed for another write than the one sent leaves that write's outcome unknown.
+fn receipt(head: Written, sent: impl FnOnce(&Written) -> bool) -> Result<Written, ProviderError> {
+    let names = sent(&head);
+    (names.then_some(head)).ok_or_else(|| {
+        error("the seeding mode's head names another write, so the write's outcome is unknown")
+    })
+}
+
+fn arguments(mut text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    while text.len() > MAX_ARGUMENT_BYTES {
+        let (part, rest) = text.split_at(text.floor_char_boundary(MAX_ARGUMENT_BYTES));
+        parts.push(part);
+        text = rest;
+    }
+    parts.push(text);
+    parts
+}
+
+fn text(memory: &Memory) -> Value {
+    let content = &memory.content;
+    json!({"category": content.category, "summary": content.summary, "rationale": content.rationale,
+        "source_kind": memory.writer, "lineage": memory.lineage})
+}
+
+fn with_grace(deadline_ms: u32) -> Duration {
+    Duration::from_millis(u64::from(deadline_ms.min(DEADLINE_MS.1)) + u64::from(CLIENT_GRACE_MS))
+}
+
+impl Provider for BuildProvider {
+    fn build_identity(&self) -> String {
+        self.identity.clone()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        let left = self.end_case();
+        self.cases += 1;
+        left?;
+        if !self.ready {
+            self.start()?;
+        }
+        let root = self.scratch.path.join("cases").join(self.cases.to_string());
+        std::fs::create_dir_all(&root).map_err(|cause| failed("the case's root", cause))?;
+        self.store = Store {
+            scan_bound,
+            ..Store::default()
+        };
+        let root = root.into_os_string().into_string();
+        let root = root.map_err(|_| error("the case's root is not UTF-8"))?;
+        Ok(Opened { root })
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        let (key, kept) = match statement {
+            Statement::Workspace {
+                workspace,
+                directory,
+                existing_project,
+                resolves,
+            } => {
+                if !self.stated.insert(workspace.clone()) {
+                    return Err(error("a workspace id stated twice: one provider, one run"));
+                }
+                if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
+                    std::fs::create_dir_all(Path::new(directory).join(".git"))
+                        .map_err(|cause| failed("a project directory", cause))?;
+                }
+                let mut stated =
+                    json!({"workspace": workspace, "existing_project": existing_project});
+                if let Some(directory) = directory {
+                    stated["directory"] = json!(directory);
+                }
+                self.store.workspaces.insert(workspace.clone(), stated);
+                return Ok(None);
+            }
+            Statement::Put { workspace, memory } => {
+                self.puts += 1;
+                let put =
+                    json!({"put": {"name": format!("put-{}", self.puts), "memory": text(memory)}});
+                let kept = Kept {
+                    head: receipt(self.seeded(workspace, put)?, |head| head.revision == 1)?,
+                    workspace: workspace.clone(),
+                    memory: memory.clone(),
+                };
+                (kept.head.object_id.clone(), kept)
+            }
+            Statement::Correct {
+                key,
+                revision,
+                summary,
+                rationale,
+            } => {
+                let mut kept = self.take(key, *revision)?;
+                kept.memory.content.summary.clone_from(summary);
+                kept.memory.content.rationale.clone_from(rationale);
+                let correct =
+                    json!({"correct": {"predecessor": kept.head, "memory": text(&kept.memory)}});
+                let head = self.seeded(&kept.workspace, correct)?;
+                kept.head = receipt(head, |head| {
+                    head.revision == kept.head.revision + 1 && head.object_id != kept.head.object_id
+                })?;
+                (key.clone(), kept)
+            }
+            Statement::Retire { key, revision } => {
+                let kept = self.take(key, *revision)?;
+                let retire = json!({"retire": {"memory": kept.head}});
+                receipt(self.seeded(&kept.workspace, retire)?, |head| {
+                    *head == kept.head
+                })?;
+                return Ok(None);
+            }
+            Statement::Caution { .. } => return Err(error("the build serves no caution")),
+            Statement::Hide { .. } => return Err(error("the build serves no hide")),
+        };
+        let stored = Stored {
+            key: key.clone(),
+            revision: kept.head.revision,
+        };
+        self.store.memories.insert(key, kept);
+        Ok(Some(stored))
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        match state {
+            StoreState::Unavailable => self.stop_daemon(),
+            StoreState::Behind { .. } => Err(error("the build serves no derived state")),
+        }
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let line = request.line();
+        // Only a Bind the contract decodes is resent: a refusal of any other line is the suite's to judge.
+        let valid = matches!(
+            portable_contract::decode_request(&line),
+            Ok(Request::Bind(_))
+        );
+        let deadline = Instant::now() + RESEND_WINDOW;
+        loop {
+            // `None`: the gateway ended for a lost daemon before it read the line, so the next pass starts a new
+            // one, and `call` fails a new gateway whose output ends before it answers.
+            let Some(answer) = self.call::<BindAnswer>(gateway, true, &line, READY_WAIT)? else {
+                continue;
+            };
+            let echoed = answer.request_id.as_deref() == Some(request.request.request_id.as_str());
+            // The child that answered, which `call` may have started in place of one that ended.
+            let answering = self.store.gateways.get_mut(gateway).expect("called");
+            let held = answering.bound;
+            answering.bound |= echoed && matches!(answer.body, BindBody::Bound { .. });
+            answering.may_end = false;
+            let refused = echoed
+                && valid
+                && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
+            // A refusal on a gateway whose Bind was accepted is that gateway's answer: never resent or closed.
+            if held || !(refused && self.ready && Instant::now() < deadline) {
+                return Ok(answer);
+            }
+            self.close(gateway)?;
+            thread::sleep(RESEND_PAUSE);
+        }
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        let wait = with_grace(request.request.deadline_ms);
+        if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
+            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line,
+            // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
+            // none; one to a query with a term may hold one, or none where its budget was spent before its first page.
+            let lost = !self.ready
+                && !query_terms(&request.request.query).is_empty()
+                && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
+                && matches!(&answer.body, FindBody::Found { sources, .. }
+                if sources.iter().any(|report| report.coverage == Coverage::Unavailable));
+            self.store
+                .gateways
+                .get_mut(gateway)
+                .expect("called")
+                .may_end = lost;
+            return Ok(answer);
+        }
+        let unavailable = |source: &String| SourceReport {
+            source: source.clone(),
+            coverage: Coverage::Unavailable,
+        };
+        let sources = request.request.sources.iter().map(unavailable).collect();
+        Ok(FindAnswer {
+            request_id: Some(request.request.request_id.clone()),
+            body: FindBody::Found {
+                results: Vec::new(),
+                sources,
+            },
+        })
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        let wait = with_grace(request.request.deadline_ms);
+        if let Some(answer) = self.call::<ReadAnswer>(gateway, false, &request.line(), wait)? {
+            let lost = !self.ready
+                && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
+                && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+            self.store
+                .gateways
+                .get_mut(gateway)
+                .expect("called")
+                .may_end = lost;
+            return Ok(answer);
+        }
+        Ok(ReadAnswer {
+            request_id: Some(request.request.request_id.clone()),
+            body: ReadBody::Answered(ReadOutcome::Unavailable),
+        })
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        match self.store.gateways.remove(gateway) {
+            Some(gateway) => gateway.close(),
+            None => Ok(()),
+        }
+    }
+}
+
+fn decoded<T: Answer + Serialize>(line: &[u8]) -> Result<T, ProviderError> {
+    let answer: T =
+        decode_answer(line).ok_or_else(|| error("the gateway's answer does not decode"))?;
+    let kept = (serde_json::to_value(&answer))
+        .is_ok_and(|value| serde_json::from_slice::<Value>(line).is_ok_and(|read| read == value));
+    kept.then_some(answer)
+        .ok_or_else(|| error("the gateway's answer holds what its decoding does not keep"))
+}
+
+struct Gateway {
+    child: Child,
+    /// The writer's queue; dropping it closes the gateway's input.
+    lines: Option<SyncSender<Vec<u8>>>,
+    /// Each answer line, or `None` for a line past [`MAX_LINE_BYTES`].
+    answers: Receiver<Option<Vec<u8>>>,
+    /// The bytes of each queued line's first write, one report a line, and the count of reports not yet read.
+    reports: Receiver<usize>,
+    unreported: usize,
+    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
+    /// daemon lost: an unavailable source of a Find whose query has a term, or a Read answered unavailable. Behind it
+    /// the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
+    /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
+    /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the
+    /// wire from one that found the daemon lost. `bound` that its Bind was accepted.
+    may_end: bool,
+    bound: bool,
+}
+
+impl Gateway {
+    fn start(command: &mut Command) -> Result<Self, ProviderError> {
+        let child = (command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()))
+        .spawn();
+        let mut child = child.map_err(|cause| failed("a gateway", cause))?;
+        let mut input = child.stdin.take().expect("standard input is piped");
+        let output = child.stdout.take().expect("standard output is piped");
+        let (lines, queue) = mpsc::sync_channel::<Vec<u8>>(1);
+        let (sender, answers) = mpsc::sync_channel(1);
+        let (report, reports) = mpsc::channel();
+        let gateway = Self {
+            child,
+            lines: Some(lines),
+            answers,
+            reports,
+            unreported: 0,
+            may_end: false,
+            bound: false,
+        };
+        spawn(move || {
+            // A first write that takes no byte reports 0: the line never reached the gateway.
+            for line in queue {
+                let first = input.write(&line).unwrap_or(0);
+                let whole = first > 0 && input.write_all(&line[first..]).is_ok();
+                if report.send(first).is_err() || !whole {
+                    return;
+                }
+            }
+        })?;
+        spawn(move || {
+            let mut output = BufReader::new(output);
+            let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
+            loop {
+                let mut line = Vec::new();
+                let read = output.by_ref().take(bound).read_until(b'\n', &mut line);
+                // An unterminated last line shorter than `bound` is an answer; one of `bound` bytes is not.
+                let over =
+                    matches!(read, Ok(read) if read as u64 == bound) && !line.ends_with(b"\n");
+                let ended = matches!(read, Ok(0) | Err(_));
+                if ended || sender.send((!over).then_some(line)).is_err() || over {
+                    return;
+                }
+            }
+        })?;
+        Ok(gateway)
+    }
+
+    /// Hands `line` to the writer and waits at most `wait` from that handoff for the answer line, or else for the
+    /// end of the output and the writer's report, so at most `wait` in all: `Err` with the bytes of the writer's first
+    /// write of the line, 0 for an output closed before the line was queued, and taken as written past `wait`. A line
+    /// queued before the send, a full writer queue, an oversized answer or a timeout ends the gateway.
+    fn exchange(
+        &mut self,
+        line: &[u8],
+        wait: Duration,
+    ) -> Result<Result<Vec<u8>, usize>, ProviderError> {
+        let Some(lines) = &self.lines else {
+            return Ok(Err(0));
+        };
+        // Only a gateway that answered each line before gets another, so a full slot is a writer still blocked.
+        let failure = match self.answers.try_recv() {
+            Ok(_) => "the gateway wrote a line no request asked for".to_owned(),
+            Err(mpsc::TryRecvError::Disconnected) => return Ok(Err(0)),
+            Err(mpsc::TryRecvError::Empty) => match lines.try_send(line.to_vec()) {
+                Err(mpsc::TrySendError::Full(_)) => {
+                    "the gateway does not read its input".to_owned()
+                }
+                queued => {
+                    let (queued, handed) = (queued.is_ok(), Instant::now());
+                    self.unreported += usize::from(queued);
+                    match self.answers.recv_timeout(wait) {
+                        Ok(Some(answer)) => return Ok(Ok(answer)),
+                        Ok(None) => "the gateway's answer line passes MAX_LINE_BYTES".to_owned(),
+                        Err(RecvTimeoutError::Disconnected) => {
+                            self.lines = None;
+                            let left = wait.saturating_sub(handed.elapsed());
+                            let wrote = if queued { self.written(left) } else { 0 };
+                            return Ok(Err(wrote));
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            format!("no answer within {} ms", wait.as_millis())
+                        }
+                    }
+                }
+            },
+        };
+        self.lines = None;
+        let _ = self.child.kill();
+        Err(error(failure))
+    }
+
+    /// The bytes of its first write that the writer reports for the last queued line within `wait`, or 1 past it.
+    fn written(&mut self, wait: Duration) -> usize {
+        let (deadline, mut wrote) = (Instant::now() + wait, 1);
+        for _ in 0..std::mem::take(&mut self.unreported) {
+            let left = deadline.saturating_duration_since(Instant::now());
+            wrote = self.reports.recv_timeout(left).unwrap_or(1);
+        }
+        wrote
+    }
+
+    /// Answers `line`, failing or answering `None` within [`EXIT_PROBE`] and `wait` behind it. Behind an answer the
+    /// gateway may end behind ([`Gateway::may_end`]), a line queued already fails the call at once, and the gateway
+    /// seen ended within [`EXIT_PROBE`] is judged by [`Gateway::ended`] within `wait`; so is one whose output closed
+    /// before the line was queued or whose input took no byte of it, within the rest of `wait` from the handoff.
+    /// Every other gateway gets the line and the whole of `wait` from its handoff to the writer to answer it. The probe
+    /// returns at the gateway's exit, so a gateway that ends at once costs the call nothing, and one that stays serving
+    /// behind such an answer costs its next call the whole of [`EXIT_PROBE`] before the line is sent.
+    fn answer(&mut self, line: &[u8], wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
+        let may_end = std::mem::take(&mut self.may_end);
+        if may_end {
+            if self.answers.try_recv().is_ok() {
+                return Err(error("the gateway wrote a line no request asked for"));
+            }
+            if exited(&mut self.child, EXIT_PROBE)?.is_some() {
+                return self.ended(wait);
+            }
+        }
+        let began = Instant::now();
+        match self.exchange(line, wait)? {
+            Ok(answer) => Ok(Some(answer)),
+            Err(0) if may_end => self.ended(wait.saturating_sub(began.elapsed())),
+            Err(_) => Err(error("the gateway's output ended before it answered")),
+        }
+    }
+
+    /// `None` once the gateway exits with a lost daemon's status 1 within `wait` and its output ends behind its last
+    /// answer within the rest, with no line behind it; any other end fails.
+    fn ended(&mut self, wait: Duration) -> Result<Option<Vec<u8>>, ProviderError> {
+        let began = Instant::now();
+        let status = exited(&mut self.child, wait)?;
+        self.may_end = status.is_some_and(|status| status.code() == Some(1));
+        match status {
+            _ if self.may_end => {}
+            Some(status) => return Err(error(format!("the gateway ended with {status}"))),
+            None => return Err(error("the gateway took no line and did not end")),
+        }
+        match (self.answers).recv_timeout(wait.saturating_sub(began.elapsed())) {
+            Err(RecvTimeoutError::Disconnected) => Ok(None),
+            Ok(_) => Err(error("the gateway wrote a line no request asked for")),
+            Err(RecvTimeoutError::Timeout) => Err(error("the gateway's output stayed open")),
+        }
+    }
+
+    /// Closes the input and reaps the gateway within [`CLOSE_WAIT`]: status 0, or 1 where `may_end` is set, and
+    /// then the end of its output within [`CLOSE_WAIT`] with no line behind the last answer.
+    fn close(mut self) -> Result<(), ProviderError> {
+        // One that exited with its input open ended on its own, which only a lost daemon's status 1 may do.
+        let early = self.child.try_wait().ok().flatten();
+        if let Some(status) = early.filter(|status| !(status.code() == Some(1) && self.may_end)) {
+            return Err(error(format!("the gateway ended on its own with {status}")));
+        }
+        self.lines = None;
+        let surplus = || error("the gateway wrote a line no request asked for");
+        // A line queued already was written with no request pending; the gateway's drop ends it.
+        if self.answers.try_recv().is_ok() {
+            return Err(surplus());
+        }
+        let status = wait_for(&mut self.child, CLOSE_WAIT)?;
+        if !(status.code() == Some(0) || status.code() == Some(1) && self.may_end) {
+            return Err(error(format!("the gateway ended with {status}")));
+        }
+        match self.answers.recv_timeout(CLOSE_WAIT) {
+            Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Ok(_) => Err(surplus()),
+            Err(RecvTimeoutError::Timeout) => {
+                Err(error("the gateway's output stayed open behind its exit"))
+            }
+        }
+    }
+}
+
+impl Drop for Gateway {
+    fn drop(&mut self) {
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn spawn(work: impl FnOnce() + Send + 'static) -> Result<(), ProviderError> {
+    let spawned = thread::Builder::new()
+        .name("portable-conformance".to_owned())
+        .spawn(work);
+    spawned.map(drop).map_err(|cause| failed("a thread", cause))
+}
+
+/// Polls `child` for its exit for at most `wait`, and leaves it running past that.
+fn exited(child: &mut Child, wait: Duration) -> Result<Option<ExitStatus>, ProviderError> {
+    let deadline = Instant::now() + wait;
+    loop {
+        match child.try_wait() {
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            polled => return polled.map_err(|cause| failed("a child's status", cause)),
+        }
+    }
+}
+
+fn wait_for(child: &mut Child, wait: Duration) -> Result<ExitStatus, ProviderError> {
+    exited(child, wait)?.ok_or_else(|| {
+        let _ = child.kill();
+        let _ = child.wait();
+        error(format!("a child ran past {} s", wait.as_secs()))
+    })
+}
+
+/// `finish` waits up to [`COMMAND_WAIT`] for the child, then up to [`CLOSE_WAIT`] for both streams on detached
+/// threads, which keep [`MAX_OUTPUT_BYTES`] of each and drain the rest. A standard output past that bound or still
+/// open at that wait, held by a grandchild, fails; a standard error then comes back empty.
+fn finish(command: &mut Command) -> Result<Output, ProviderError> {
+    fn collect(
+        pipe: Option<impl Read + Send + 'static>,
+    ) -> Result<Receiver<Option<Vec<u8>>>, ProviderError> {
+        let (sender, collected) = mpsc::channel();
+        spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe
+                    .by_ref()
+                    .take(MAX_OUTPUT_BYTES + 1)
+                    .read_to_end(&mut bytes);
+                let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+            }
+            let _ = sender.send((bytes.len() as u64 <= MAX_OUTPUT_BYTES).then_some(bytes));
+        })?;
+        Ok(collected)
+    }
+    let child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = child.map_err(|cause| failed("a child", cause))?;
+    let (stdout, stderr) = (collect(child.stdout.take()), collect(child.stderr.take()));
+    let status = wait_for(&mut child, COMMAND_WAIT)?;
+    let deadline = Instant::now() + CLOSE_WAIT;
+    let read = |collected: Receiver<Option<Vec<u8>>>| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match collected.recv_timeout(left) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => Err(error(format!(
+                "a child's output passes {MAX_OUTPUT_BYTES} bytes"
+            ))),
+            Err(_) => Err(error("a child's output stayed open behind its exit")),
+        }
+    };
+    Ok(Output {
+        status,
+        stdout: read(stdout?)?,
+        stderr: read(stderr?).unwrap_or_default(),
+    })
+}
+
+/// Refuses a path that is no regular file before anything opens it, so a FIFO cannot hold the caller.
+fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
+    let meta = std::fs::metadata(path).map_err(|cause| failed(what, cause))?;
+    (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
+}
+
+fn sha256(path: &Path) -> Result<String, ProviderError> {
+    let file =
+        std::fs::File::open(path).map_err(|cause| failed(&path.display().to_string(), cause))?;
+    let mut command = Command::new("sha256sum");
+    let ran = finish(command.stdin(file))?;
+    let digest = (ran.stdout.get(..64))
+        .filter(|digest| ran.status.success() && digest.iter().all(u8::is_ascii_hexdigit));
+    let digest = digest.ok_or_else(|| error("sha256sum printed no digest"))?;
+    Ok(String::from_utf8_lossy(digest).to_ascii_lowercase())
+}
+
+fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
+    let shown = root.display();
+    let unusable = |why: String| error(format!("{what} {shown} is unusable: {why}"));
+    let resolved = std::fs::canonicalize(root).map_err(|cause| unusable(cause.to_string()))?;
+    if !resolved.is_dir() {
+        return Err(unusable("it is not a directory".to_owned()));
+    }
+    for directory in resolved.ancestors() {
+        let metadata = std::fs::metadata(directory).map_err(|cause| unusable(cause.to_string()))?;
+        let (owner, mode, shown) = (metadata.uid(), metadata.mode(), directory.display());
+        if owner != user && owner != 0 {
+            return Err(unusable(format!("{shown} is owned by uid {owner}")));
+        }
+        if mode & 0o022 != 0 && mode & 0o1000 == 0 {
+            let mode = mode & 0o7777;
+            return Err(unusable(format!("others may write {shown}, mode {mode:o}")));
+        }
+    }
+    Ok(resolved)
+}
+
+/// The provider's own directory, made under the temporary directory once that passes `usable_root` for the running
+/// user, who must then own it.
+struct Scratch {
+    path: PathBuf,
+    user: u32,
+}
+
+impl Scratch {
+    fn new() -> Result<Self, ProviderError> {
+        static MADE: AtomicU64 = AtomicU64::new(0);
+        let nanos =
+            (SystemTime::now().duration_since(UNIX_EPOCH)).map_or(0, |since| since.subsec_nanos());
+        let count = MADE.fetch_add(1, Ordering::Relaxed);
+        let name = format!(
+            "portable-conformance-{}-{nanos}-{count}",
+            std::process::id()
+        );
+        // `/proc/self` is owned by the process's effective user.
+        let user =
+            std::fs::metadata("/proc/self").map_err(|cause| failed("the running user", cause));
+        let user = user?.uid();
+        let path = usable_root(&std::env::temp_dir(), user, "the temporary directory")?.join(name);
+        let mut directory = std::fs::DirBuilder::new();
+        (directory.mode(0o700).create(&path))
+            .map_err(|cause| failed("the scratch directory", cause))?;
+        let made = std::fs::symlink_metadata(&path)
+            .map_err(|cause| failed("the scratch directory", cause))?;
+        if !(made.is_dir() && made.uid() == user) {
+            let _ = std::fs::remove_dir(&path);
+            return Err(error("the scratch directory is not the running user's own"));
+        }
+        Ok(Self { path, user })
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}

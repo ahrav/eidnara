@@ -6,7 +6,8 @@
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
 //! fails or is not served, and the [`Report`] names the contract version, the build identity the provider
 //! supplied and the host revision its caller passed in. [`ScriptedProvider`] serves every case of
-//! [`fixtures_dir`], the cases of the release, from statements it holds in memory.
+//! [`fixtures_dir`], the cases of the release, from statements it holds in memory, and [`BuildProvider`] runs them
+//! against a build of the product started as child processes.
 //!
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
@@ -18,6 +19,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(unix)]
+mod build_provider;
 mod case;
 mod provider;
 mod scripted;
@@ -25,6 +28,8 @@ mod suite;
 
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+pub use build_provider::{BuildProvider, Launch};
 pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, FindCall, FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement,

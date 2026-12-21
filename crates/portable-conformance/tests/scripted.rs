@@ -616,15 +616,32 @@ fn results_of(
 #[test]
 fn a_find_cut_at_a_limit_holds_the_head_of_the_same_find_at_a_wider_limit() {
     let mut provider = opened();
-    for summary in ["kilo lima", "kilo", "kilo lima", "kilo", "lima"] {
-        put(&mut provider, "a", summary);
-    }
+    // Eight rows, more than the limits below and a few: seven match "kilo lima", one matches nothing.
+    let summaries = [
+        "kilo lima",
+        "kilo",
+        "kilo lima",
+        "lima",
+        "kilo",
+        "kilo lima",
+        "mike",
+        "lima",
+    ];
+    let stored: Vec<Stored> = (summaries.iter())
+        .map(|summary| put(&mut provider, "a", summary))
+        .collect();
+    // Worked by hand: the rows with both terms, newest first, then the rows with one term, newest first.
+    let order = [5, 2, 0, 7, 4, 3, 1];
     let handle = handle(&mut provider);
-    let all = results_of(&mut provider, &handle, "kilo lima", 5);
-    assert_eq!(all.len(), 5);
-    for limit in 1..5 {
-        let cut = results_of(&mut provider, &handle, "kilo lima", limit);
-        assert_eq!(cut, all[..limit as usize], "limit {limit}");
+    for limit in 1..=8 {
+        let cut: Vec<(String, u64)> = (results_of(&mut provider, &handle, "kilo lima", limit)
+            .into_iter())
+        .map(|result| (result.key, result.revision))
+        .collect();
+        let expected: Vec<(String, u64)> = (order.iter().take(limit as usize))
+            .map(|&row| (stored[row].key.clone(), stored[row].revision))
+            .collect();
+        assert_eq!(cut, expected, "limit {limit}");
     }
 }
 
