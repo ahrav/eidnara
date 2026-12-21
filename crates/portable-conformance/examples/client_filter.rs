@@ -5,7 +5,9 @@
 //!
 //! `client_filter <gateway program> [<argument>...]` starts the gateway with the contract crate's `Client` and
 //! serves its standard input as a gateway does. Each line that decodes as a request goes through the client, under
-//! a request id of the client's own, and the answer the client delivers is written under the line's id. A line the
+//! a request id of the client's own, and the answer the client delivers is written under the line's id. The
+//! client's id can be longer than the line's, so a request within a few bytes of the line bound can reach the bound
+//! under it: the client then refuses it itself, and the log counts that refusal as `client`. A line the
 //! contract's decoding refuses, one with a member the contract does not define or a typed value out of its range,
 //! is refused here with `malformed_request` and never reaches the gateway. The client's own `unavailable` to a
 //! Find or a Read is written as the contract's `unavailable` answer, also once the client has taken the gateway's
