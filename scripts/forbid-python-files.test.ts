@@ -75,6 +75,7 @@ test.each([
     ["a bare interpreter path", "#!/usr/bin/python\n"],
     ["a dotted version and an argument", `#! /usr/local/bin/${PY}3.12 -u\n`],
     ["env with an option", `#!/usr/bin/env -S ${PY}3 -u\n`],
+    ["env with an option and its operand", `#!/usr/bin/env -S -u DEBUG ${PY}3\n`],
     ["no path", `#!${PY}\n`],
     ["another interpreter of the language", `#!/usr/bin/env ${PYPY}\n`],
     ["upper case", `#!/USR/BIN/ENV ${PY.toUpperCase()}3\n`],
@@ -91,6 +92,9 @@ test.each([
 test.each([
     ["src/holder.rs", `    let child = std::process::Command::new("/usr/bin/${PY}3")`],
     ["src/versioned.rs", `    Command::new("${PY}3.12").arg("-c");`],
+    ["src/pathed.rs", `    Command::new("/opt/build=v2/bin/${PY}3");`],
+    ["src/inline.ts", `/* start */ spawnSync("${PY}3", []);`],
+    ["ci/quoted.sh", `sh -c "true; ${PY}3"`],
     ["src/run.ts", `const child = spawnSync("${PY}3", ["-c", "1"]);`],
     ["src/run.mjs", `Bun.spawn(["${PY}", "tool"]);`],
     ["src/run.tsx", `execFileSync('${PY}2', []);`],
@@ -120,13 +124,14 @@ test("accepts files that only look close or only mention Python", () => {
     track("src/lib.rs", `#![doc = "Bindings that replace the ${PY} ones."]\n`);
     track("bin/wrapped", `#!/opt/${PY}-tools/bin/bash\n`);
     track("bin/node", `#!/usr/bin/env -S node --conditions=${PY}\n`);
-    track("src/data.rs", `let seen = ["${PY}3", "${PY}3 scripts/migrate"];\nCommand::new("pythonic")\n`);
+    track("bin/assigned", `#!/usr/bin/env -S TOOL=/opt/${PYPY} node\n`);
+    track("src/data.rs", `let seen = ["${PY}3", "${PY}3 scripts/migrate"];\nCommand::new("pythonic")\nCommand::new("${PY}...")\n`);
     track("src/tool.ts", `spawnSync("node", ["${PY}3"]);\nconst match = /x/.exec("${PY}3 tool");\n`);
     // Full-line comments that spell a start, and an assignment that starts nothing.
     track("src/docs.rs", `/// Was: Command::new("${PY}3")\n`);
     track("src/docs.ts", `// spawnSync("${PY}3", [])\n/**\n * execSync("${PY}3 tool")\n */\n`);
     track("ci/notes.sh", `# gone; ${PY}3 tool (${PY} too)\n# run: ${PY}3 tool\nTOOL=/usr/bin/${PY}3\n`);
-    const workflow = [`python-version: "3.12"`, `- name: "${PY} tests"`, "- name: python tests", `# run: ${PY}3 tool`];
+    const workflow = [`python-version: "3.12"`, `- name: "${PY} tests"`, `- name: "Default shell: ${PY}3"`, `# was; ${PY}3 tool`];
     track(".github/workflows/ci.yml", `${workflow.join("\n")}\n`);
     track("package.json", `{ "keywords": ["python"], "description": "no python here" }\n`);
     track("fixtures/tools.json", `{ "command": "${PY}3 tool" }\n`);
@@ -193,10 +198,10 @@ test.each([
 });
 
 test("exits 2 where git cannot read a blob it searches", () => {
-    git(["update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},src/gone.rs`]);
+    git(["update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},data/gone.bin`]);
     const { status, stderr } = run();
     expect(status).toBe(2);
-    expect(stderr).toContain("src/gone.rs");
+    expect(stderr).toContain("data/gone.bin");
 });
 
 test("scans the whole index from a subdirectory", () => {
