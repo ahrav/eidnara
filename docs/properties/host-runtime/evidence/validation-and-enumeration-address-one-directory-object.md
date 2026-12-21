@@ -48,7 +48,7 @@ First, at the `ValidatedGeneration::descriptor_root_path()` boundary. That
 accessor (`:589`) is
 the deliberate escape hatch, documented at `:580-586` as requiring every consumer
 to perform its own validation. One consumer honours the descriptor:
-`generation_launcher` (`crates/daemon/src/bin/eidnara-host.rs:962-978`) uses
+`generation_launcher` (`crates/daemon/src/bin/eidnara-host.rs:964-980`) uses
 `open_verified_file`. The other does not:
 `crates/daemon/src/bin/eidnara_host/serve.rs:509` and `:529` hand
 `generation.path().join(BUNDLE_DIR)` and `generation.path().join(ORT_LIBRARY)`
@@ -120,7 +120,7 @@ prevents a fourth instance appearing at the `path()` boundary.
   `renameat`, `renameat_with`, `Dir::read_from`), production code only;
   `git show a9489c35` and `git show 0827dbc8` for both diffs; all consumers of
   `ValidatedGeneration::path()` and `open_verified_file`
-  (`eidnara-host.rs:962-978`, `serve.rs:492-533`).
+  (`eidnara-host.rs:964-980`, `serve.rs:492-533`).
 - Findings: as above. Zero remaining instances of the directory-level shape
   inside `generation.rs`; two pathname handoffs of store objects at
   `serve.rs:509` and `:529`; three entry-level double resolutions under an

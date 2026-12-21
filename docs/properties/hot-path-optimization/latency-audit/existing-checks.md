@@ -796,7 +796,7 @@ not a claim that no related check exists anywhere in the repository.
 [t-retained]: ../../../../crates/kernel/tests/kernel_cas.rs#L355
 [t-reclaim]: ../../../../crates/kernel/tests/kernel_gc.rs#L536
 [t-payload]: ../../../../crates/kernel/tests/kernel_cas.rs#L214
-[t-route-cap]: ../../../../crates/daemon/tests/kernel_routes.rs#L3602
+[t-route-cap]: ../../../../crates/daemon/tests/kernel_routes.rs#L3603
 [t-orphan]: ../../../../crates/kernel/tests/kernel_gc.rs#L634
 [t-cancel]: ../../../../crates/kernel/tests/kernel_gc.rs#L584
 [t-no-walk]: ../../../../crates/kernel/tests/kernel_gc.rs#L557

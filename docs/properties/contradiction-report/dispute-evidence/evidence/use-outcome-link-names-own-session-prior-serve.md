@@ -63,7 +63,7 @@ served the subject, and a serve recorded after the dispute. Both
 `a_dispute_links_the_reporting_sessions_latest_prior_serve_of_its_subject`
 (`crates/kernel/tests/kernel_use_outcome.rs:1371`) and
 `a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`
-(`crates/daemon/tests/kernel_routes.rs:6652`) construct these.
+(`crates/daemon/tests/kernel_routes.rs:6653`) construct these.
 `a_session_is_recorded_once_and_its_decision_rows_copy_their_record`
 (`crates/kernel/tests/kernel_use_outcome.rs:1610`) checks that a session is
 recorded once, that another session, harness, or project gets its own
@@ -91,7 +91,7 @@ the ticket's definition.
 - Conclusion: needs human input.
 
 ### Q: Does the link survive the P3 sweep?
-- Sources examined: route test `kernel_routes.rs:6652`.
+- Sources examined: route test `kernel_routes.rs:6653`.
 - Findings: after `expire_use_outcomes` at a time past the record's
   retention, the sweep reports one cited record and the linked record
   stays live.

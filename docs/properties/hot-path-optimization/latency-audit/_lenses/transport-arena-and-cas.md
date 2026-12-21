@@ -658,4 +658,4 @@ the kernel. Five adjacent observations, not disagreements:
 [t-gcfaults]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L497-L582
 [t-gone]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L838
 [t-crash]: ../../../../../crates/kernel/tests/cas_fault_injection.rs#L902-L969
-[t-route-cap]: ../../../../../crates/daemon/tests/kernel_routes.rs#L3601-L3630
+[t-route-cap]: ../../../../../crates/daemon/tests/kernel_routes.rs#L3602-L3631

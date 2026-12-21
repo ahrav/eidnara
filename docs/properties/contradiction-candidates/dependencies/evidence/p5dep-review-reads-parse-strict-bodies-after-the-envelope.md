@@ -50,7 +50,7 @@ C13; D6.
   `kernel.read` with `deny_unknown_fields`; `read.rs:1-4` header.
 - Tests: `crates/daemon/tests/memory_reviewer_wire.rs:15` (`disabled`
   without MODULE at `:25-34`; strict bodies at `:238-252`); `:409` (`v` field
-  on `review.accept` at `:643-649`); `crates/daemon/tests/kernel_routes.rs:1488`
+  on `review.accept` at `:643-649`); `crates/daemon/tests/kernel_routes.rs:1489`
   `a_request_naming_another_project_root_is_refused_before_any_work`.
 - `wire.rs:448-463+`: a test that parses the wire doc's `review.accept`
   paragraph and compares the documented terminal set to the produced set.

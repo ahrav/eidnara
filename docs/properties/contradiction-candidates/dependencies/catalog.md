@@ -324,9 +324,9 @@ read of the `memory` domain and the classifier's named-id read
 (`crates/daemon/src/lib.rs:15250`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:1959`, `:7226`, and `:7415` construct
-over-cap row counts, and `:2113` and `:7175` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2081`
+`crates/daemon/tests/kernel_routes.rs:1960`, `:7227`, and `:7416` construct
+over-cap row counts, and `:2114` and `:7176` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2082`
 constructs over-cap inputs for `NewestRows` alone,
 `crates/daemon/src/kernel_routes/read.rs:1149` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
@@ -367,8 +367,8 @@ Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_trunca
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:6974`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7107`),
+(`crates/daemon/tests/kernel_routes.rs:6975`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7108`),
 `a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7175`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
 (`:7225`), and
@@ -407,7 +407,7 @@ matching row (`admission.rs:3406-3411`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:1959`), calling the Kernel
+inside the over-cap fixture (`kernel_routes.rs:1960`), calling the Kernel
 API directly rather than probing `read.rs:481`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
@@ -422,7 +422,7 @@ Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
 (`crates/daemon/src/kernel_routes/read.rs:1149`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:1959`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:1960`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls

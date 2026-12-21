@@ -37,7 +37,7 @@ downstream comparison treats them as trustworthy timestamps.
   reader (`:1108`), so a step between the two is invisible to both. `Instant` is
   used in the CLI, but only for `settle_probe`'s deadline
   (`eidnara-host.rs:414-424`), never for freshness.
-- There is no skew allowance beyond the window itself: `window_ms` at `:1104` is
+- There is no skew allowance beyond the window itself: `window_ms` at `:1123` is
   the sole tolerance, and the same 60 s serves as both the expiry bound and the
   future bound.
 

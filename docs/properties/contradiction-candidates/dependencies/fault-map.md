@@ -8,7 +8,7 @@ today, which records need it, and the cheapest valid oracle.
 | Class | Available at HEAD | Seam |
 | --- | --- | --- |
 | F1 oversize input (bytes, atoms) | yes | construct a `&str`; pure function |
-| F2 large same-project domain (> 8192 decisions) | yes, slow | commit decisions in a fixture (`kernel_routes.rs:1959` does this for the daemon cap) |
+| F2 large same-project domain (> 8192 decisions) | yes, slow | commit decisions in a fixture (`kernel_routes.rs:1960` does this for the daemon cap) |
 | F3 scope shapes: no term, non-exact operator, redacted term, redacted filter, NULL scope | yes | `insert_scope` with `ScopeTermSpec`; `SECRET` fixture for redaction (`kernel_scope.rs:235`) |
 | F4 corrupt payload in another domain | yes | raw SQL `UPDATE decisions SET decision_payload=...` (`kernel_canonical_read.rs:432`) |
 | F5 held reader pool | `test-support` only | `hold_readers_for_test` (`open.rs:798`) |

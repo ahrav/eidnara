@@ -16,7 +16,7 @@ None`. PR A adds the fields and the requirement.
   `reason` field is `#[serde(skip)]` (`:168-171`), so a body that sends
   `reason` is refused as an unknown field and the caller cannot supply it.
   `a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`
-  (`crates/daemon/tests/kernel_routes.rs:6259`) sends such a body and
+  (`crates/daemon/tests/kernel_routes.rs:6260`) sends such a body and
   asserts an error with the four row counts unchanged; it asserts the
   error variant, not the refusal name.
 - `compose_reason` (`commit.rs:208-236`) routes dispute events to
@@ -74,7 +74,7 @@ share it.
 - The same shapes through the command parser: usage text.
 
 All four are constructed: `a_dispute_needs_evidence_and_other_events_take_none`
-(`crates/daemon/tests/kernel_routes.rs:5972`), the unit test of the same
+(`crates/daemon/tests/kernel_routes.rs:5973`), the unit test of the same
 name (`dispute.rs:401`), and the parser test at
 `memory-mark-command.test.ts:137`. The tool arm (#1161) refuses before
 sending: `refuses missing evidence and unsupported events before sending;

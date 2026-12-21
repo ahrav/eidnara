@@ -315,7 +315,7 @@ Fact: a replayed preview returns `previews: []` with the receipt
 receipt and returns its `dispositions` (`commit.rs:1224-1240`), and
 `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`
 asserts the replayed list equals the first response
-(`kernel_routes.rs:6115-6122`). The TS command therefore reports the
+(`kernel_routes.rs:6116-6123`). The TS command therefore reports the
 stored verdict with `replayed: true`; its `outcome_unknown` branch
 (`memory-mark-command.ts:299-300`) covers a commit response that omits
 the verdict.

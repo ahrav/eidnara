@@ -46,12 +46,12 @@ All constructed, the tool arm with #1161:
 - `asserted_taint_class: user_explicit` under `assistant` and `user`:
   `class_over_declared`, nothing written; an unknown `source_kind`:
   `invalid_input` (`a_dispute_reporter_class_is_derived_and_never_asserted_up`,
-  `crates/daemon/tests/kernel_routes.rs:6026`).
+  `crates/daemon/tests/kernel_routes.rs:6027`).
 - `user` lowered to `assistant_inference`: the reason records
   `AssistantInference` (same test).
 - A command-shaped and a tool-shaped intent on one store: `user_inferred`
   and `assistant_inference`, row classes equal to the prior
-  (`kernel_routes.rs:5724`). The subject was written under `assistant`, so
+  (`kernel_routes.rs:5725`). The subject was written under `assistant`, so
   the `user` dispute constructs a reporter class that differs from the
   subject's.
 - The command sends `source_kind: "user"` on preview and commit

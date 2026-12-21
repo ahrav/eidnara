@@ -48,7 +48,7 @@ not relabeled independent, and disposition is not independent re-review.
 
 - **Refinement:** The host-runtime catalog's `test-only` rationale for the
   generic generation property is stale. The CLI calls `stage_and_promote` at
-  `crates/daemon/src/bin/eidnara-host.rs:1021` under a supplied-payload path.
+  `crates/daemon/src/bin/eidnara-host.rs:1028` under a supplied-payload path.
   It is an established explicit-input path, not an RP2.1 search implementation.
   Do not copy that old reachability classification into new records.
 - **Refinement:** The facade catalog's invalidated claim-effects entries still

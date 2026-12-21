@@ -56,22 +56,22 @@ All constructed:
   `admission.rs:5214`; it counts `15 * |Disposition| * 2 * 2` cases).
 - A dispute with evidence through the route reads `outcome = deny`,
   `maturity` equal to the prior, `effective_maturity = candidate`
-  (`crates/daemon/tests/kernel_routes.rs:5724`).
+  (`crates/daemon/tests/kernel_routes.rs:5725`).
 - `rejected`, `contradicted`, `quarantined` priors: `denied: true`, prior
   kept, evidence on the row; `stale` prior: lands `disputed`
   (`a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`,
-  `kernel_routes.rs:6147`).
+  `kernel_routes.rs:6148`).
 - A `contradicted` prior disputed with evidence: without an approval,
   `denied: true` and `contradicted` kept; with a valid
   `approval_object_id`, `denied: false`, `disputed`, `outcome = deny`, and
   the evidence id on the row
   (`a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval`,
-  `kernel_routes.rs:6466`). The grid test fixes `approval_valid: false`
+  `kernel_routes.rs:6467`). The grid test fixes `approval_valid: false`
   (`admission.rs:4736`), so this route test is the only one that
   constructs the approved relaxation.
 - An approval above Candidate disputed through the route: historical
   maturity kept, effective maturity `candidate`
-  (`kernel_routes.rs:6200`). The test asserts the prior's historical
+  (`kernel_routes.rs:6201`). The test asserts the prior's historical
   maturity is not `candidate`; it does not assert the prior's effective
   maturity.
 
@@ -79,7 +79,7 @@ All constructed:
 
 ### Q: Should a dispute against a more restrictive prior be refused instead of recorded denied?
 
-- Sources examined: `kernel_routes.rs:6147`; the specification's Q9 in
+- Sources examined: `kernel_routes.rs:6148`; the specification's Q9 in
   [`../open-questions.md`](../open-questions.md).
 - Findings: the route records the row with `outcome = deny`,
   `denied: true`, and the cited evidence id; the test pins that form.

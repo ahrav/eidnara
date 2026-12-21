@@ -289,7 +289,7 @@ can be invalidated later without violating any rule here.
   row; one receipt; redaction rows for `reason` detections; no change to
   the subject object row or its token (FACT: test
   `a_disposition_leaves_the_object_token_valid`,
-  `crates/daemon/tests/kernel_routes.rs:4948`).
+  `crates/daemon/tests/kernel_routes.rs:4949`).
 - Postcondition: L1 to L9.
 - Effects outside the transaction: none. Serving surfaces read the new row
   on their next query; no push.
@@ -301,7 +301,7 @@ can be invalidated later without violating any rule here.
     replayed preview returns `previews: []` with the receipt
     (`commit.rs:1199-1206`); a replayed commit returns the stored
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
-    response at `kernel_routes.rs:6115-6122`), so the TS command reports
+    response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
     branch (`memory-mark-command.ts:299-300`) covers a commit response
     that omits the verdict (Q8).
@@ -397,7 +397,7 @@ conflict.
 
 Existing Kernel mechanism (`evaluate_admission`, `admission.rs:280-404`),
 covered by `disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`
-(`kernel_routes.rs:4399`) and
+(`kernel_routes.rs:4400`) and
 `a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`
 (`:4458`). The dispute adds `evidence_id` to the event; the only evidence
 gate in the evaluator is for `Enforce` (`:275-277`), so the new field has

@@ -102,12 +102,12 @@ receipt without `dispositions`.
 
 | Location | Test | Records here | Status |
 |---|---|---|---|
-| `kernel_routes.rs:5724` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` | classes, maturity, commit-log row, caller-asserted fields | unaudited |
-| `kernel_routes.rs:5802` | `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing` | existence-only (route gate), evidence scope (re-labelled) | unaudited |
-| `kernel_routes.rs:5972` | `a_dispute_needs_evidence_and_other_events_take_none` | invalidated no-evidence record (other events keep `evidence_id IS NULL`) | unaudited |
-| `kernel_routes.rs:6081` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` | replay | unaudited |
-| `kernel_routes.rs:6147` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` | restrictiveness (Stale to Disputed) | unaudited |
-| `kernel_routes.rs:6200` | `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | authority-bearer cascade, classes, maturity | unaudited |
+| `kernel_routes.rs:5725` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` | classes, maturity, commit-log row, caller-asserted fields | unaudited |
+| `kernel_routes.rs:5803` | `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing` | existence-only (route gate), evidence scope (re-labelled) | unaudited |
+| `kernel_routes.rs:5973` | `a_dispute_needs_evidence_and_other_events_take_none` | invalidated no-evidence record (other events keep `evidence_id IS NULL`) | unaudited |
+| `kernel_routes.rs:6082` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` | replay | unaudited |
+| `kernel_routes.rs:6148` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` | restrictiveness (Stale to Disputed) | unaudited |
+| `kernel_routes.rs:6201` | `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | authority-bearer cascade, classes, maturity | unaudited |
 | `admission.rs:5214` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | maturity, restrictiveness (dispute events) | unaudited |
 | `memory-mark-command.test.ts:185` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
 | `memory-mark-command.test.ts:212` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
@@ -128,17 +128,17 @@ At authoring (`3a3b916b7`), with the PR A state noted:
 - No test sends a disposition operation with an unknown key.
 - No test writes an admission row citing a retired evidence id through the
   Kernel API. The route now refuses one before the write
-  (`kernel_routes.rs:5802`).
+  (`kernel_routes.rs:5803`).
 - No test names an evidence object id as a disposition subject, approval,
   or token.
 - No test read the `commit_log` row of a disposition commit. PR A reads
-  `actor` and `cause` (`kernel_routes.rs:5724`); no test reads the column
+  `actor` and `cause` (`kernel_routes.rs:5725`); no test reads the column
   set.
 - No test drove `mark_disputed` on an approval through the route and read
-  the dependents' rows. PR A does (`kernel_routes.rs:6200`); `mark_stale`
+  the dependents' rows. PR A does (`kernel_routes.rs:6201`); `mark_stale`
   on an approval is still not driven.
 - No test drove Stale to Disputed or Disputed to Stale. PR A drives Stale
-  to Disputed (`kernel_routes.rs:6147`); Disputed to Stale is not driven.
+  to Disputed (`kernel_routes.rs:6148`); Disputed to Stale is not driven.
 - No TypeScript test asserted the commit body equals the preview body. PR
   A matches both bodies against one expected operation
   (`memory-mark-command.test.ts:185`).
@@ -149,7 +149,7 @@ At authoring (`3a3b916b7`), with the PR A state noted:
 
 - The disposition row's class and maturity columns for the three
   non-dispute events: those route tests read `disposition` only
-  (`stored_disposition`, `kernel_routes.rs:4349`).
+  (`stored_disposition`, `kernel_routes.rs:4350`).
 - The admission path's `evidence_id` handling: one production writer sets
   it (`harness_sources.rs:976`); the `memory_reviewer/lifecycle.rs:649`
   citation is an `ObservationSpec` inside `#[cfg(test)]` (module at

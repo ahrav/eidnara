@@ -155,7 +155,7 @@ or a refusal after an unrecovered orphan publish.
 [t-cap]: ../../../../../crates/kernel/tests/kernel_cas.rs#L355-L379
 [t-payload]: ../../../../../crates/kernel/tests/kernel_cas.rs#L214-L242
 [t-reclaim]: ../../../../../crates/kernel/tests/kernel_gc.rs#L535-L554
-[t-route-cap]: ../../../../../crates/daemon/tests/kernel_routes.rs#L3651-L3679
+[t-route-cap]: ../../../../../crates/daemon/tests/kernel_routes.rs#L3652-L3680
 [usage-count]: ../../../../../crates/kernel/src/cas/usage.rs#L52-L59
 [usage-publish]: ../../../../../crates/kernel/src/cas/usage.rs#L66-L88
 [usage-unlink]: ../../../../../crates/kernel/src/cas/usage.rs#L96-L120

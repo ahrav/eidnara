@@ -38,7 +38,7 @@ resource boundaries, vacuity.
   `visible_chunk_as_of_in_scope_within_budget` (`read.rs:320-330`), which ends a chunk at
   the first commit boundary that holds `min_rows` rows or passes
   `payload_budget` bytes (`admission.rs:3277-3326`).
-- The daemon cap test `kernel_routes.rs:1959` constructs over-cap rows, reads
+- The daemon cap test `kernel_routes.rs:1960` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
   response. `crates/daemon/src/kernel_routes/read.rs:1149`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193

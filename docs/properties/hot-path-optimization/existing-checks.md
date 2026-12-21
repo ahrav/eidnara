@@ -474,8 +474,8 @@ that no related check exists anywhere in the repository.
 [lag-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L242
 [disabled-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L349
 [configured-budget-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L385
-[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1959
-[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2113
+[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1960
+[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2114
 [permits]: ../../../crates/host-runtime/src/dispatch.rs#L981-L1008
 [handler-fence]: ../../../crates/host-runtime/src/dispatch.rs#L1028-L1184
 [close-gate]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
@@ -522,11 +522,11 @@ that no related check exists anywhere in the repository.
 [json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
 [trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
 [served-columns]: ../../../crates/kernel/src/admission.rs#L4487
-[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1367
-[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1804
-[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1876
-[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2017
-[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2081
+[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1368
+[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1805
+[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1877
+[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2018
+[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2082
 [render-category]: ../../../crates/daemon/src/memory_render.rs#L257
 [render-markup]: ../../../crates/daemon/src/memory_render.rs#L284
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308

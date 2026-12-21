@@ -76,7 +76,7 @@ arguments. Lens: resource boundaries; C6.
 - `read.rs:87-97` `ReadResponse.truncated` doc: byte-budget truncation also
   happens at serialization (`encode_page`, `:639-671`), so the wire flag can
   be `true` while this one is `false`.
-- Tests: `crates/daemon/tests/kernel_routes.rs:1959`
+- Tests: `crates/daemon/tests/kernel_routes.rs:1960`
   `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`;
   `:2080` `bounded_selection_matches_a_full_sort_and_truncate`; `:2112`
   `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`; `:6973`
@@ -133,7 +133,7 @@ read at `requested`.
   cannot serve as stored on `newest_page` (an instrumented store or a count
   of ids in the call).
 - A decision row deleted via raw SQL; assert `CorruptCanonicalRow` (existing
-  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7274` ends the
+  for `newest_page`: `crates/daemon/tests/kernel_routes.rs:7275` ends the
   decision row at the tip).
 
 ## Investigation log

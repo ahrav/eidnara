@@ -1035,7 +1035,7 @@ None.
    evaluation gave: `routing.rs:591` is inside `#[cfg(test)] mod tests`
    (`crates/host-runtime/src/routing.rs:458-459`) and is not a production
    tenant. The production tenants at HEAD are the eight
-   `kernel_routes::blocking` sites, `health.rs:227`, `mod.rs:358`, and
+   `kernel_routes::blocking` sites, `health.rs:241`, `mod.rs:358`, and
    `lib.rs:3808`.
 3. Gap 5, the Emergency95 rerun witness, remains for the parent's queued
    gap 4 as the evaluation proposed.
@@ -1047,7 +1047,7 @@ None.
   Wildcard 1) is eight through `blocking` (`commit.rs:1034`, `:1059`,
   `egress.rs:201`, `eligibility.rs:419`, `ingest.rs:722`, `:797`,
   `read.rs:291`, `:311`) plus two direct `spawn_blocking` calls in
-  `kernel_routes` (`health.rs:227`, `mod.rs:358`). The evaluation body is
+  `kernel_routes` (`health.rs:241`, `mod.rs:358`). The evaluation body is
   left as written; W12 carries the corrected inventory.
 - `routing.rs:591` as a production pool tenant (Wildcard 2, gap 4): test
   code, as above.

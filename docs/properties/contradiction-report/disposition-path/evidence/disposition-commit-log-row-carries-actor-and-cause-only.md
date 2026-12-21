@@ -42,10 +42,10 @@ carries so R3's join is specified against the real columns.
   `--path <path>@<oid>` when present (`memory-mark-command.ts:165-167`,
   set at `:260`); `producer` defaults to the client's (`client.ts:603`).
 - PR A's `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`
-  (`kernel_routes.rs:5724`) reads `actor` and `cause` from the
+  (`kernel_routes.rs:5725`) reads `actor` and `cause` from the
   `commit_log` row of two dispute commits (`commit_actor_and_cause`,
   `:5651-5659`) and asserts them equal to the request's. No test reads the
-  column set; `commit_log_count` (`kernel_routes.rs:4341`) counts rows
+  column set; `commit_log_count` (`kernel_routes.rs:4342`) counts rows
   only. This record stays a pin until PR B (#1162) adds the typed reporter
   columns.
 

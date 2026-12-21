@@ -33,7 +33,7 @@ reading; code resolves which describes the disposition path.
   `:1617-1618`, `:1720-1721`).
 - Route test `:5569` quarantines `approval-1`, an `ExplicitUser`/
   `UserExplicit` subject seeded by `seed_approval`
-  (`kernel_routes.rs:4363-4394`), through a route whose caller derives
+  (`kernel_routes.rs:4364-4395`), through a route whose caller derives
   (`ModelInference`, `AssistantInference`); the commit is `available`, so
   the copy is observable at the route today for one event.
 
@@ -57,7 +57,7 @@ latest row, not the lineage row (`admission.rs:2248-2257` doc).
   not (`ModelInference`, `AssistantInference`) or (`ModelInference`,
   `UserInferred`): `seed_approval` gives (`ExplicitUser`, `UserExplicit`);
   a `CodeObserved` admission gives (`TrustedLocalCode`, `CurrentCode`)
-  (`kernel_routes.rs:5137-5147`).
+  (`kernel_routes.rs:5138-5148`).
 - A `kernel.commit` disposition under `source_kind: "assistant"` and
   under `"user"`.
 - A read of the written row's `source_class`, `taint_class`, and

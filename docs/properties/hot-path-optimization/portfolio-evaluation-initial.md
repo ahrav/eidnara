@@ -218,7 +218,7 @@ APIs.
   isolated stores and controlled lineage facts are feasible.
 - **K3, yes but expensive.** Existing tests seed more than 8192 rows and a
   payload over the byte budget at
-  `crates/daemon/tests/kernel_routes.rs:1959-2014,2113-2153`.
+  `crates/daemon/tests/kernel_routes.rs:1960-2015,2114-2154`.
 - **E1, no for the proposed worker.** The transform closure runs synchronously
   at `crates/daemon/src/lib.rs:8164-8229`. Host tracking covers the callback at
   `crates/host-runtime/src/dispatch.rs:873-934`, not a future detached worker.
