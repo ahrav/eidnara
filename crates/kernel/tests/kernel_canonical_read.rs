@@ -1054,7 +1054,8 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
 }
 
 /// The page statement returns a payload with its row up to 64 KiB. A chunk carries a larger decision by its
-/// size alone under any budget, and holds the decisions at or under the limit against the budget.
+/// size alone under any budget, and holds the decisions at or under the limit against the budget, which counts a
+/// held decision's kind with its payload.
 #[test]
 fn a_chunk_holds_a_payload_up_to_the_inline_size() {
     const INLINE_BYTES: u64 = 64 * 1024;
@@ -1081,7 +1082,7 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
         })
         .unwrap();
     let tip = store.tip().unwrap();
-    for budget in [u64::MAX, INLINE_BYTES] {
+    for budget in [u64::MAX, INLINE_BYTES + "preference".len() as u64] {
         let chunk = store
             .visible_chunk_as_of_in_scope(
                 Surface::ExplicitSearch,

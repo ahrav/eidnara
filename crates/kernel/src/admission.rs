@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "de1dadb63bdca30f7c404704b88872ba66de1e1ff3049107501cc61b91a09ff1";
+    "2a74cf25fc7963006e7ef29c31b3a4c46fe8a1fb246c0e1c9cd1b922e1863996";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -275,8 +275,8 @@ pub struct ChunkRow {
 pub struct ChunkDecision {
     /// `length(decision_payload)` in bytes.
     pub payload_bytes: u64,
-    /// The decision's kind and stored payload, held while the payload bytes the chunk holds stay within the
-    /// caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
+    /// The decision's kind and stored payload, held while the kind and payload bytes the chunk holds stay within
+    /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
 }
@@ -3928,10 +3928,10 @@ fn served_chunk(
 }
 
 /// The decision the page statement joined to a decision object, when the snapshot holds one. `held_bytes` counts
-/// the payload bytes of the decisions held so far; a decision's payload is held while that count stays within
-/// `payload_budget`, which bounds the payloads a chunk holds to the budget. The payload stays as stored, so a
-/// caller that serves the stored text of a row reads each payload once. Beside the decision, the row text bytes the
-/// chunk counts for it: its payload's and its kind's, as stored.
+/// the kind and payload bytes of the decisions held so far; a decision's kind and payload are held while that count
+/// stays within `payload_budget`, which bounds what a chunk holds of its decisions to the budget. The payload stays
+/// as stored, so a caller that serves the stored text of a row reads each payload once. Beside the decision, the row
+/// text bytes the chunk counts for it: its payload's and its kind's, as stored.
 fn chunk_decision(
     row: &rusqlite::Row<'_>,
     requested: i64,
@@ -3950,26 +3950,23 @@ fn chunk_decision(
         return Ok(None);
     }
     let payload_bytes = row.get::<_, i64>(first + 2)?.max(0) as u64;
+    let decision_bytes = payload_bytes.saturating_add(column_bytes(row, first + 4)?);
     let mut content = None;
-    if held_bytes.saturating_add(payload_bytes) <= payload_budget
+    if held_bytes.saturating_add(decision_bytes) <= payload_budget
         && let Some(payload) = bytes_column(row, first + 3)?
     {
-        *held_bytes = held_bytes.saturating_add(payload_bytes);
+        *held_bytes = held_bytes.saturating_add(decision_bytes);
         content = Some(DecisionContent {
             decision_kind: row.get(first + 4)?,
             stored_payload: payload.to_vec(),
         });
     }
-    let kind_bytes = match &content {
-        Some(content) => content.decision_kind.len() as u64,
-        None => column_bytes(row, first + 4)?,
-    };
     Ok(Some((
         ChunkDecision {
             payload_bytes,
             content,
         },
-        payload_bytes.saturating_add(kind_bytes),
+        decision_bytes,
     )))
 }
 

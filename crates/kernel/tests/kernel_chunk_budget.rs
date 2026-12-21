@@ -33,10 +33,15 @@ fn intent(key: &str) -> CommitIntent {
     }
 }
 
-/// A store with one project scope and `rows` decisions of that scope, each in a commit of its own, with `kind` as
+/// A store with one project scope and `rows` decisions of that scope, `per_commit` to a commit, with `kind` as
 /// its decision kind, its object id, a space and `summary` as its summary, and its object id and `-lineage-é` as
 /// its `source_id`.
-fn store_of(rows: usize, kind: &str, summary: &str) -> (tempfile::TempDir, KernelStore) {
+fn store_of(
+    rows: usize,
+    per_commit: usize,
+    kind: &str,
+    summary: &str,
+) -> (tempfile::TempDir, KernelStore) {
     let directory = tempfile::tempdir().unwrap();
     let store = KernelStore::open(directory.path()).unwrap();
     store
@@ -68,41 +73,43 @@ fn store_of(rows: usize, kind: &str, summary: &str) -> (tempfile::TempDir, Kerne
             Ok(String::new())
         })
         .unwrap();
-    for index in 0..rows {
-        let object = format!("d-{index:04}");
+    for first in (0..rows).step_by(per_commit) {
         store
-            .commit(intent(&object), |envelope| {
-                envelope.insert_decision(DecisionSpec {
-                    decision_id: format!("decision-{object}"),
-                    object_id: object.clone(),
-                    domain_id: "fixture-domain".to_string(),
-                    proposition_id: None,
-                    scope_id: Some("one".to_string()),
-                    anchor_id: None,
-                    evidence_id: None,
-                    decision_kind: kind.to_string(),
-                    payload: DecisionPayload {
-                        summary: format!("{object} {summary}"),
-                        rationale: String::new(),
-                    },
-                    source_kind: "fixture".to_string(),
-                    source_id: format!("{object}-lineage-é"),
-                    source_revision: 1,
-                    sensitivity: Sensitivity::Normal,
-                })?;
-                envelope.record_admission(AdmissionRequest {
-                    candidate_id: None,
-                    subject_object_id: Some(object.clone()),
-                    source_class: Some(SourceClass::TrustedLocalCode),
-                    taint_class: Some(TaintClass::CurrentCode),
-                    event: AdmissionEvent {
-                        kind: EventKind::Other,
-                        trigger_object_id: None,
-                        approval_object_id: None,
+            .commit(intent(&format!("d-{first:04}")), |envelope| {
+                for index in first..rows.min(first + per_commit) {
+                    let object = format!("d-{index:04}");
+                    envelope.insert_decision(DecisionSpec {
+                        decision_id: format!("decision-{object}"),
+                        object_id: object.clone(),
+                        domain_id: "fixture-domain".to_string(),
+                        proposition_id: None,
+                        scope_id: Some("one".to_string()),
+                        anchor_id: None,
                         evidence_id: None,
-                        reason: "fixture".to_string(),
-                    },
-                })?;
+                        decision_kind: kind.to_string(),
+                        payload: DecisionPayload {
+                            summary: format!("{object} {summary}"),
+                            rationale: String::new(),
+                        },
+                        source_kind: "fixture".to_string(),
+                        source_id: format!("{object}-lineage-é"),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.record_admission(AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some(object.clone()),
+                        source_class: Some(SourceClass::TrustedLocalCode),
+                        taint_class: Some(TaintClass::CurrentCode),
+                        event: AdmissionEvent {
+                            kind: EventKind::Other,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "fixture".to_string(),
+                        },
+                    })?;
+                }
                 Ok(String::new())
             })
             .unwrap();
@@ -160,7 +167,7 @@ fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
     // A payload under the page statement's inline bound of 64 KiB, which the chunk therefore holds.
     let summary = "s".repeat(60 * 1024);
     let rows = 3 * PAGE_BUDGET as usize / summary.len();
-    let (_directory, store) = store_of(rows, "architecture", &summary);
+    let (_directory, store) = store_of(rows, 1, "architecture", &summary);
     let (served, bytes) = held(&first_chunk(&store));
     assert!(
         served < rows,
@@ -184,7 +191,7 @@ fn a_chunk_of_heavy_payloads_holds_its_budget_and_one_commit() {
 fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
     let kind = "k".repeat(FIELD_BYTES);
     let rows = 3 * PAGE_BUDGET as usize / FIELD_BYTES;
-    let (_directory, store) = store_of(rows, &kind, "light");
+    let (_directory, store) = store_of(rows, 1, &kind, "light");
     let (served, bytes) = held(&first_chunk(&store));
     assert!(
         bytes <= PAGE_BUDGET as usize + FIELD_BYTES + 64 * 1024,
@@ -195,6 +202,31 @@ fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
     assert_eq!(served, 16);
 }
 
+/// The same kinds in one commit, which a chunk reads whole: the chunk serves every row of the commit and holds the
+/// kinds and payloads that fit its budget, so the decisions past it are left for the caller to read by id as a
+/// heavy payload's are. A chunk that held each decision whose payload fits would hold all 48 kinds, 24 MiB under a
+/// budget of 8 MiB, since only a commit's boundary ends it.
+#[test]
+fn a_commit_of_heavy_kinds_holds_no_more_than_its_budget() {
+    let kind = "k".repeat(FIELD_BYTES);
+    let rows = 3 * PAGE_BUDGET as usize / FIELD_BYTES;
+    let (_directory, store) = store_of(rows, rows, &kind, "light");
+    let chunk = first_chunk(&store);
+    let (served, bytes) = held(&chunk);
+    let unheld = chunk
+        .rows
+        .iter()
+        .filter(|entry| entry.decision.as_ref().unwrap().content.is_none())
+        .count();
+    // Each row's ids, source kind and lineage take under 64 bytes, which the budget does not hold back.
+    assert!(
+        bytes <= PAGE_BUDGET as usize + rows * 64,
+        "the chunk holds {bytes} bytes of row text in {served} rows under a budget of {PAGE_BUDGET}"
+    );
+    // 15 kinds of 512 KiB and their payloads fit in 8 MiB; the 16th passes it.
+    assert_eq!((served, unheld), (rows, rows - 15));
+}
+
 /// A row's count is its stored bytes, worked by hand: the object id `d-0000` (6), the kind `decision` (8), the domain
 /// `fixture-domain` (14), the source kind `fixture` (7), the lineage `d-0000-lineage-é` (17 bytes in 16 characters),
 /// the scope `one` (3), the decision's kind `ééééé` (10 bytes in five characters), and its stored payload
@@ -203,7 +235,7 @@ fn a_chunk_of_heavy_kinds_holds_its_budget_and_one_commit() {
 /// figure.
 #[test]
 fn a_rows_count_is_its_stored_bytes() {
-    let (_directory, store) = store_of(1, "ééééé", "ü");
+    let (_directory, store) = store_of(1, 1, "ééééé", "ü");
     let chunk = first_chunk(&store);
     let counts: Vec<u64> = chunk.rows.iter().map(|entry| entry.text_bytes).collect();
     assert_eq!(counts, [103]);
@@ -215,7 +247,7 @@ fn a_rows_count_is_its_stored_bytes() {
 /// 67,680 for a count of the kind's characters.
 #[test]
 fn an_unheld_rows_count_is_its_stored_bytes() {
-    let (_directory, store) = store_of(1, "ééééé", &"ü".repeat(33 * 1024));
+    let (_directory, store) = store_of(1, 1, "ééééé", &"ü".repeat(33 * 1024));
     let chunk = first_chunk(&store);
     let entry = &chunk.rows[0];
     let held = entry.decision.as_ref().unwrap().content.is_some();
