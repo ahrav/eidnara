@@ -1,7 +1,8 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, the expiry rule,
 //! the reference ranking, the cut at the limit, a chain lookup that maps each result to its key, with a further
 //! lookup for ids the first left `unresolved`, and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it.
+//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
+//! budgeted calls.
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -56,11 +57,11 @@ pub(crate) type Clock = std::sync::Arc<dyn Fn() -> Instant + Send + Sync>;
 /// A page of `kernel.read`, with the members the scan uses; the others are ignored. An answer that holds no page,
 /// as one whose state is not available, does not decode.
 #[derive(Deserialize)]
-struct Page {
+pub(crate) struct Page {
     state: State,
     known_as_of: u64,
-    rows: Vec<Row>,
-    truncated: bool,
+    pub(crate) rows: Vec<Row>,
+    pub(crate) truncated: bool,
 }
 
 #[derive(Deserialize)]
@@ -153,14 +154,14 @@ impl Row {
     /// `0..=MAX_REVISION`, a source kind of at most `MAX_SOURCE_KIND_BYTES`, a lineage (`source_id`) of at most
     /// `MAX_LINEAGE_BYTES`, and decision text fields of at most `MAX_TEXT_FIELD_BYTES` each. The row's own object id is
     /// not tested: the contract bounds the key, a chain's first id, and a corrected record's head has another id.
-    fn ranks(&self) -> bool {
+    pub(crate) fn ranks(&self) -> bool {
         let object = &self.object;
         let text = |field: &String| field.len() <= MAX_TEXT_FIELD_BYTES;
         object.domain_id == MEMORY_DOMAIN
             && matches!(self.visibility.as_str(), "visible" | "labeled")
             && self.labeled == (self.visibility == "labeled")
             && matches!(object.sensitivity.as_str(), "normal" | "sensitive")
-            && u64::try_from(object.source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
+            && revision_in_contract(object.source_revision)
             && object.source_kind.len() <= MAX_SOURCE_KIND_BYTES
             && object.source_id.len() <= MAX_LINEAGE_BYTES
             && self.decision.as_ref().is_some_and(|decision| {
@@ -175,6 +176,18 @@ impl Row {
     pub(crate) fn in_contract(&self) -> bool {
         self.ranks() && named(&self.object.object_id)
     }
+
+    /// The label Find and Read answer the row with: `inferred` for a row the read marks, and none for any other.
+    /// The read's mark does not say which caution the store holds the record under, so a stale or a disputed
+    /// record is answered `inferred` as well.
+    pub(crate) fn label(&self) -> Option<Label> {
+        self.labeled.then_some(Label::Inferred)
+    }
+}
+
+/// Whether a stored `source_revision` is a revision of the contract: `0..=MAX_REVISION`.
+pub(crate) fn revision_in_contract(source_revision: i64) -> bool {
+    u64::try_from(source_revision).is_ok_and(|revision| revision <= MAX_REVISION)
 }
 
 /// Whether the gateway names the object id `id` in a chain lookup and in a read of the heads: an id of a key's
@@ -193,17 +206,25 @@ struct Chains {
 
 #[derive(Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
-enum Chain {
+pub(crate) enum Chain {
     Resolved {
         first_id: String,
         head_id: String,
+        /// The first id of the head's own chain: the record's current key, which Read names.
+        head_first_id: String,
+        /// The head's stored `source_revision`, which Read holds to the contract's range before it reads the head and
+        /// which the head's row must then hold.
+        head_revision: i64,
         head_live: bool,
     },
     /// The walk passed a bound of the lookup; the request's row total depends on the ids asked beside the id.
     Unresolved,
     /// `absent`: the id leads to no key.
-    #[serde(other)]
     Absent,
+    /// A state word this gateway does not know: Find leaves the id out with `read_interrupted`, and Read answers
+    /// `unavailable`, since no answer reads it as proof that a record is gone.
+    #[serde(other)]
+    Unknown,
 }
 
 const COMPLETE: Coverage = Coverage::Complete {
@@ -275,14 +296,21 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
         .collect()
 }
 
-/// The time a Find has left at the clock's present instant.
-struct Budget<'a> {
+/// The time a Find or a Read has left at the clock's present instant.
+pub(crate) struct Budget<'a> {
     deadline: Instant,
     clock: &'a Clock,
 }
 
-impl Budget<'_> {
-    fn left(&self) -> Duration {
+impl<'a> Budget<'a> {
+    /// The one budget of a request received at `received` on `clock`, which ends `deadline_ms` later; `None` where
+    /// the clock holds no such instant.
+    pub(crate) fn starting(received: Instant, deadline_ms: u32, clock: &'a Clock) -> Option<Self> {
+        let deadline = received.checked_add(Duration::from_millis(deadline_ms.into()))?;
+        Some(Self { deadline, clock })
+    }
+
+    pub(crate) fn left(&self) -> Duration {
         self.deadline.saturating_duration_since((self.clock)())
     }
 
@@ -316,13 +344,9 @@ pub(crate) async fn search<D: Daemon>(
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
     let terms = query_terms(&request.query);
-    let Some(deadline) = received
-        .at
-        .checked_add(Duration::from_millis(request.deadline_ms.into()))
-    else {
+    let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock) else {
         return (Vec::new(), Coverage::Unavailable);
     };
-    let budget = Budget { deadline, clock };
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -408,14 +432,15 @@ pub(crate) async fn search<D: Daemon>(
     (results, gap.map_or(COMPLETE, partial))
 }
 
-/// The daemon was lost during a Find: a call's connection ended while the budget lasted, or an answer read while the
-/// budget lasted says the daemon no longer accepts the route's root. The whole Find then answers `unavailable`, on a
-/// later call as on the first. Once the budget has ended neither is looked at: the Find answers by the deadline's rule.
-struct Lost;
+/// The daemon was lost during a Find or a Read: a call's connection ended while the budget lasted, or an answer read
+/// while the budget lasted says the daemon no longer accepts the route's root. The whole operation then answers
+/// `unavailable`, on a later call as on the first. Once the budget has ended neither is looked at: the operation
+/// answers by the deadline's rule.
+pub(crate) struct Lost;
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
 /// it, the daemon answers it with an error, or the answer holds no page.
-async fn page<D: Daemon>(
+pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
@@ -517,6 +542,7 @@ async fn keys<D: Daemon>(
                 first_id,
                 head_id,
                 head_live: true,
+                ..
             } if head_id == memory.object_id
                 && (KEY_BYTES.0..=KEY_BYTES.1).contains(&first_id.len()) =>
             {
@@ -540,11 +566,11 @@ async fn keys<D: Daemon>(
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(Some(labeled)) => results.push(FindResult {
+            Some(Some(label)) => results.push(FindResult {
                 source: MEMORY_SOURCE.to_owned(),
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
-                label: labeled.then_some(Label::Inferred),
+                label,
             }),
             _ => gap = Some(Gap::ReadInterrupted),
         }
@@ -554,7 +580,7 @@ async fn keys<D: Daemon>(
 
 /// The entries of one `kernel.chain` for `ids`, while the budget lasts: `None` when no time is left, the call
 /// outlasts it, the daemon answers it with an error, or the answer does not hold one entry for each id.
-async fn lookup<D: Daemon>(
+pub(crate) async fn lookup<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
@@ -575,8 +601,9 @@ async fn lookup<D: Daemon>(
 struct Keyed {
     memory: Memory,
     first_id: String,
-    /// A read by id determines whether the daemon serves the head.
-    served: Option<Option<bool>>,
+    /// What a read by id says of the head: nothing yet, that the daemon no longer serves it as it was scanned, or
+    /// the label it is served with.
+    served: Option<Option<Option<Label>>>,
 }
 
 /// Reads the heads of `keyed` by id at the tip and marks each one the daemon serves, with its label, or as left
@@ -628,7 +655,7 @@ async fn served<D: Daemon>(
             let same = head.in_contract()
                 && revision == Ok(keyed.memory.revision)
                 && head.object.created_commit_seq == keyed.memory.recency;
-            keyed.served = Some(same.then_some(head.labeled));
+            keyed.served = Some(same.then(|| head.label()));
             progressed = true;
         }
         if !heads.truncated || !progressed {

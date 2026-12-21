@@ -3,7 +3,7 @@
   "capability": {"source": "derived", "operation": "find"},
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra", "rationale": "the first text, which the derived state copies", "writer": "agent:pi", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra", "rationale": "the first text, which the derived state copies", "writer": "assistant", "lineage": "kept"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "sierra", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
