@@ -351,15 +351,14 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    let augmentedPrompt: string;
+    let augmentation: string | undefined;
     if (context_researcherResult) {
-        augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`;
+        augmentation = `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`;
         sessionLog(
             sessionId,
             `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
         );
     } else {
-        augmentedPrompt = prompt;
         sessionLog(
             sessionId,
             "/eidnara-aug: context_researcher returned no result, sending prompt as-is",
@@ -371,8 +370,9 @@ async function executeAugmentation(
         await sendUserPrompt(
             deps.context_researcher.client,
             sessionId,
-            augmentedPrompt,
+            prompt,
             promptContext,
+            augmentation,
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

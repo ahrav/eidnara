@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
     type RpcNotification,
@@ -855,7 +856,7 @@ describe("createEidnaraCommandHandler", () => {
     });
 
     describe("eidnara-aug", () => {
-        it("runs context_researcher in a child session and sends the augmented prompt", async () => {
+        it("sends the prompt as the message's own text and the researcher's block as a synthetic part", async () => {
             const context_researcherClient = {
                 session: {
                     create: mock(async () => ({ data: { id: "context_researcher-child" } })),
@@ -906,13 +907,24 @@ describe("createEidnaraCommandHandler", () => {
                     model: { providerID: "anthropic", modelID: "claude-opus-4-8" },
                     variant: "thinking",
                     parts: [
+                        { type: "text", text: "Implement context_researcher migration" },
                         {
                             type: "text",
-                            text: "Implement context_researcher migration\n\n<context_researcher-augmentation>\nUse Bun for commands\n</context_researcher-augmentation>",
+                            text: "<context_researcher-augmentation>\nUse Bun for commands\n</context_researcher-augmentation>",
+                            synthetic: true,
                         },
                     ],
                 },
             });
+
+            // The capture reader, given the stored user message of the sent parts, offers the prompt alone.
+            const [sent] = context_researcherClient.session.promptAsync.mock.calls.at(
+                -1,
+            ) as unknown as [{ body: { parts: unknown[] } }];
+            const stored = { info: { id: "msg-aug", role: "user" }, parts: sent.body.parts };
+            expect([...openCodeCaptureMessages([stored])]).toEqual([
+                { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
+            ]);
         });
 
         it("reports when context_researcher is not configured", async () => {

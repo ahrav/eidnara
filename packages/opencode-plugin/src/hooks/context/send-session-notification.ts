@@ -430,12 +430,17 @@ export function dropQueuedIgnoredMessages(sessionId: string, prefixes: readonly 
     else queuedIgnoredNotifications.set(sessionId, kept);
 }
 
-/** Propagates session prompt failures so callers replacing user input can report the loss. */
+/**
+ * Propagates session prompt failures so callers replacing user input can report the loss. An
+ * `augmentation` goes in a second text part marked `synthetic`: the model receives it, and neither
+ * capture reader counts it as the user's text.
+ */
 export async function sendUserPrompt(
     client: unknown,
     sessionId: string,
     text: string,
     promptContext: NotificationParams = {},
+    augmentation?: string,
 ): Promise<void> {
     if (!hasNotificationSessionClient(client)) {
         throw new Error("session prompt API unavailable for user prompt");
@@ -452,7 +457,10 @@ export async function sendUserPrompt(
             ...(promptContext.agent ? { agent: promptContext.agent } : {}),
             ...(model ? { model } : {}),
             ...(promptContext.variant ? { variant: promptContext.variant } : {}),
-            parts: [{ type: "text", text }],
+            parts: [
+                { type: "text", text },
+                ...(augmentation ? [{ type: "text", text: augmentation, synthetic: true }] : []),
+            ],
         },
     };
 
