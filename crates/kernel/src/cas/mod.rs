@@ -641,6 +641,14 @@ impl KernelStore {
         self.cas_failed.store(true, Ordering::Release);
     }
 
+    /// The first storage failure that latched the artifact store through [`Self::map_cas_storage_error`], as the
+    /// place that mapped it and the system's words for it; `None` while the store is not latched, and for a latch
+    /// that no failed call set, such as a usage count that disagrees with a walk.
+    pub fn artifact_latch_cause(&self) -> Option<&str> {
+        self.cas_failure_cause.get().map(String::as_str)
+    }
+
+    #[track_caller]
     pub(super) fn map_cas_storage_error(
         &self,
         error: StorageError,
@@ -648,7 +656,10 @@ impl KernelStore {
     ) -> ArtifactError {
         match error {
             StorageError::Exhausted(_) => ArtifactError::new(ArtifactErrorKind::StorageExhausted),
-            StorageError::Other(_) => {
+            StorageError::Other(source) => {
+                let at = std::panic::Location::caller();
+                let cause = format!("{}:{}: {source}", at.file(), at.line());
+                let _ = self.cas_failure_cause.set(cause);
                 self.latch_cas_failure();
                 ArtifactError::new(non_capacity_kind)
             }

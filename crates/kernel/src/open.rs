@@ -145,6 +145,9 @@ pub struct KernelStore {
     // records that an unrecoverable restore left the family unusable.
     poisoned: AtomicBool,
     pub(super) cas_failed: AtomicBool,
+    /// The first storage failure that latched the artifact store: the place in this crate that mapped it and the
+    /// system's own words for it, which hold no path.
+    pub(super) cas_failure_cause: std::sync::OnceLock<String>,
     /// Artifacts that reached the staging step on this store. A refusal decided before
     /// admission leaves the count unchanged, which is what a test observes to show that no
     /// temporary file was ever created for it.
@@ -410,6 +413,7 @@ impl KernelStore {
             next_reader: AtomicUsize::new(0),
             poisoned: AtomicBool::new(false),
             cas_failed: AtomicBool::new(false),
+            cas_failure_cause: std::sync::OnceLock::new(),
             #[cfg(feature = "test-support")]
             staged_artifacts: std::sync::atomic::AtomicUsize::new(0),
             artifact_cap,

@@ -2502,7 +2502,13 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             Ok(Ok(Some(report))) => (
                 report.advanced(),
                 match &report.end {
-                    MaterializationEnd::Blocked(blocked) => Some(format!("blocked: {blocked:?}")),
+                    MaterializationEnd::Blocked(blocked) => {
+                        // Prototype (outside seat h27): the failed call behind a latched artifact store.
+                        let latch = owner.kernel.artifact_latch_cause();
+                        let latch =
+                            latch.map(|cause| format!("; the artifact store latched at {cause}"));
+                        Some(format!("blocked: {blocked:?}{}", latch.unwrap_or_default()))
+                    }
                     _ => None,
                 },
             ),

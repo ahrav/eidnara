@@ -467,6 +467,8 @@ struct Publication {
     status: String,
     /// The artifact files thirty seconds behind a stop and a start.
     behind_a_restart: usize,
+    /// What the daemon's log said of its publication.
+    log: Vec<String>,
 }
 
 /// Seeds one memory and waits for its artifact; attaches `strace` with `fault` to the calls that name the artifact
@@ -518,6 +520,13 @@ async fn publication_through(fault: &[&str]) -> Publication {
         "a Find behind the fault"
     );
     let status = host.status();
+    let log = std::fs::read_to_string(host.data.join(".eidnara-coordination/eidnara.log"))
+        .unwrap_or_default();
+    let log = (log
+        .lines()
+        .filter(|line| line.contains("claim sources"))
+        .map(str::to_owned))
+    .collect();
     gateway.close().await;
     host.stop();
     host.started();
@@ -528,6 +537,7 @@ async fn publication_through(fault: &[&str]) -> Publication {
         behind_the_lift,
         status,
         behind_a_restart,
+        log,
     };
     println!("{fault:?}: {seen:#?}");
     seen
@@ -541,6 +551,12 @@ async fn the_daemons_publication_returns_behind_a_full_artifact_store() {
         publication_through(&["-e", "trace=openat", "-e", "inject=openat:error=ENOSPC"]).await;
     assert!(seen.injected >= 1, "the fault was not made");
     assert_eq!((seen.at_the_lift, seen.behind_the_lift), (1, 3));
+    let named = |line: &String| line.contains("StorageExhausted");
+    assert!(
+        seen.log.iter().any(named),
+        "the log names no full device: {:?}",
+        seen.log
+    );
 }
 
 /// One failed sync: the first sync of the artifact store's temporary directory fails with `EIO`, once, and every
@@ -556,8 +572,8 @@ async fn the_daemons_publication_returns_behind_one_failed_sync_of_the_artifact_
     assert_eq!(
         seen.behind_the_lift, 3,
         "thirty seconds behind one failed sync the artifact store holds {} of three artifacts, the host's status \
-         reads `{}`, and behind a stop and a start it holds {}",
-        seen.behind_the_lift, seen.status, seen.behind_a_restart
+         reads `{}`, behind a stop and a start it holds {}, and its log says {:?}",
+        seen.behind_the_lift, seen.status, seen.behind_a_restart, seen.log
     );
 }
 
