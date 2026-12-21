@@ -941,9 +941,17 @@ mod unix {
                     .live_source_descriptors(class, tip, after.as_deref(), page_rows, &budget)
                     .map_err(|_| "kernel_unavailable")?;
                 for row in page.rows {
+                    // The class the Kernel admitted the descriptor under, which a capture rule decides.
+                    let (_, admission) = kernel
+                        .preview(
+                            std::time::Instant::now() + Duration::from_secs(5),
+                            |preview| preview.subject_admission(&row.object_id),
+                        )
+                        .map_err(|_| "kernel_unavailable")?;
                     rows.push(serde_json::json!({
                         "class": row.detail.class,
                         "identity": row.detail.identity,
+                        "source_class": admission.map(|(prior, _)| prior.source_class.as_str()),
                     }));
                 }
                 match page.next {

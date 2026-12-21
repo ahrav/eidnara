@@ -153,6 +153,8 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
                 history_summarizer: { model: MODEL_REF },
                 context_researcher: { model: MODEL_REF },
                 memory: { auto_capture: true },
+                // Source capture retains the command's stored body, so its admission can be read.
+                source_capture: { enabled: true },
             },
             extraEnv: AWS_ENV,
         });
@@ -241,6 +243,33 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(
             offeredSources().filter((source) => String(source.text).includes(COMMAND_SENTENCE)),
         ).toEqual([]);
+        // The transform window handed the daemon the part's record too: source capture admits
+        // the command's stored body as text nobody vouches for, not as the user's.
+        const commandId = expanded.info?.id;
+        const admitted = await waitFor(
+            "the command's text units retained by source capture",
+            async () => {
+                await host.settledSourceCapture();
+                const units = (await host.liveSourceDescriptors()).filter(
+                    (descriptor) =>
+                        descriptor.class === "messages" &&
+                        descriptor.identity.message_id === commandId,
+                );
+                return units.length > 0 ? units : undefined;
+            },
+            120_000,
+            diagnostics,
+        );
+        expect(admitted.map((descriptor) => descriptor.sourceClass)).toEqual(
+            admitted.map(() => "untrusted_repo_text"),
+        );
+        // The prompt the user typed earlier in the session stays the user's.
+        expect(
+            (await host.liveSourceDescriptors()).some(
+                (descriptor) =>
+                    descriptor.class === "messages" && descriptor.sourceClass === "explicit_user",
+            ),
+        ).toBe(true);
     }, 180_000);
 
     it("augments a prompt through the context researcher", async () => {

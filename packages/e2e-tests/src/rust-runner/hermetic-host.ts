@@ -912,9 +912,13 @@ class FixtureControlClient {
                     pair.every((part) => typeof part === "string"),
             );
             if (!valid) throw new Error("fixture control descriptor identity was malformed");
+            if (object.source_class !== null && typeof object.source_class !== "string") {
+                throw new Error("fixture control descriptor admission was malformed");
+            }
             return {
                 class: object.class,
                 identity: Object.fromEntries(pairs as [string, string][]),
+                sourceClass: object.source_class,
             };
         });
     }
@@ -1133,6 +1137,8 @@ export interface HermeticHostOptions {
 export interface LiveSourceDescriptor {
     readonly class: string;
     readonly identity: Readonly<Record<string, string>>;
+    /** The source class the Kernel admitted the descriptor under; `null` where it holds no admission. */
+    readonly sourceClass: string | null;
 }
 
 type OptionalHostOptions = "harnessRuntime" | "credentialSource" | "productionSearchManifest";
