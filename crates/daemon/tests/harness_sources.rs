@@ -1189,6 +1189,38 @@ fn pi_refusals_name_the_first_failing_field() {
     );
 }
 
+/// The Pi plugin's record on a row is `false` beside a user message: a `userTyped` of any other value, or beside another role, gives no unit and is refused, as a bad `type` is; `false` keeps the unit's identity, role, and text and marks it alone.
+#[test]
+fn pi_reads_only_false_beside_a_user_message_as_the_record() {
+    let with = |mut row: Value, member: Value| {
+        row["userTyped"] = member;
+        pi_units(&pi_session(), &row)
+    };
+    let refused = Err(AdapterRefusal::UnsupportedShape("userTyped"));
+    for member in [json!(true), json!("/release v2"), Value::Null, json!(0)] {
+        assert_eq!(
+            with(pi_user("pi-u1", "hello", 100), member.clone()),
+            refused,
+            "{member}"
+        );
+    }
+    assert_eq!(with(pi_assistant("pi-a1", 200), json!(false)), refused);
+    assert_eq!(
+        with(pi_tool_result("pi-t1", "pi-a1", false, 300), json!(false)),
+        refused
+    );
+    let bare = pi_units(&pi_session(), &pi_user("pi-u1", "hello", 100)).unwrap();
+    let marked = with(pi_user("pi-u1", "hello", 100), json!(false)).unwrap();
+    assert_eq!(
+        (marked.len(), marked[0].not_typed, bare[0].not_typed),
+        (1, true, false)
+    );
+    assert_eq!(
+        (identity_of(&marked[0]), &marked[0].role, &marked[0].text),
+        (identity_of(&bare[0]), &bare[0].role, &bare[0].text)
+    );
+}
+
 #[test]
 fn publication_receipt_conflicts_on_provider_egress_change() {
     let dir = tempfile::tempdir().unwrap();
@@ -1848,6 +1880,19 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             pi_units(&pi_session(), &pi_user("pi-u1", "run it", 5500)).unwrap(),
             vec![USER],
         ),
+        // The Pi plugin's record on a user row, `userTyped: false`, says nobody typed any of the message's text.
+        (
+            pi_units(
+                &pi_session(),
+                &json!({ "type": "message", "id": "pi-tpl", "parentId": null, "userTyped": false,
+                         "message": { "role": "user", "timestamp": 5600, "content": [
+                             { "type": "text", "text": "a template's body" },
+                             { "type": "text", "text": "and its second block" },
+                         ] } }),
+            )
+            .unwrap(),
+            vec![UNTYPED, UNTYPED],
+        ),
         (
             pi_units(&pi_session(), &pi_assistant("pi-a1", 6000)).unwrap(),
             vec![ASSISTANT],
@@ -1911,7 +1956,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (22, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (24, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1996,6 +2041,8 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             ("msg_true".to_string(), "0".to_string()),
             ("msg_u".to_string(), "0".to_string()),
             ("pi-a1".to_string(), "1".to_string()),
+            ("pi-tpl".to_string(), "0".to_string()),
+            ("pi-tpl".to_string(), "1".to_string()),
             ("pi-u1".to_string(), "0".to_string()),
         ]
     );
@@ -3409,6 +3456,7 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
     .unwrap();
     let rows = fixture["rows"].as_array().unwrap();
     let mut messages = 0;
+    let mut marked_rows = 0;
     for row in rows {
         let adapted = pi_units(&pi_session(), row);
         if row["type"] == "message" {
@@ -3422,6 +3470,16 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
                 "{}: {adapted:?}",
                 row["id"]
             );
+            // The plugin's record on a user row marks every unit of that row, and no other.
+            if let Ok(units) = &adapted {
+                let marked = row.get("userTyped") == Some(&json!(false));
+                marked_rows += usize::from(marked);
+                assert!(
+                    units.iter().all(|unit| unit.not_typed == marked),
+                    "{}",
+                    row["id"]
+                );
+            }
         } else {
             assert_eq!(
                 adapted,
@@ -3441,6 +3499,10 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
         }
     }
     assert!(messages > 0 && messages < rows.len());
+    assert_eq!(
+        marked_rows, 1,
+        "the fixture holds a user row with the record"
+    );
 }
 
 /// `(retention_class, retain_until, invalidated_commit_seq)` of an evidence row, read straight from the store.

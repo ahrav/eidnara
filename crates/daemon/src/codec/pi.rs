@@ -1245,7 +1245,7 @@ fn encode_with_meta(
     Some(Arc::new(row))
 }
 
-/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` travel on the request only, so a response is the same bytes with or without them.
+/// The row a re-rendered message is set into: its id alone. The session entry's `type` and `parentId` and the adapter's `userTyped` travel on the request only, so a response is the same bytes with or without them.
 fn row_shell(raw: &Value) -> Value {
     let mut row = serde_json::Map::new();
     if let Some(id) = raw.get("id") {
@@ -2500,7 +2500,7 @@ mod tests {
         );
     }
 
-    /// A row the daemon re-renders carries its id and message alone, so a request whose rows carry their entry's `type` and `parentId` encodes the same rows as one whose rows do not.
+    /// A row the daemon re-renders carries its id and message alone, so a request whose rows carry their entry's `type` and `parentId`, and a user row the adapter's `userTyped`, encodes the same rows as one whose rows do not; a row the daemon keeps is the row as submitted.
     #[test]
     fn re_rendered_rows_carry_no_entry_identity() {
         let golden: Value =
@@ -2518,10 +2518,17 @@ mod tests {
                 let mut row = (**row).clone();
                 row["type"] = json!("message");
                 row["parentId"] = json!("parent");
+                if row["message"]["role"] == "user" {
+                    row["userTyped"] = json!(false);
+                }
                 Arc::new(row)
             })
             .collect();
-        let edit = |rows: &[Arc<Value>]| {
+        let user = typed
+            .iter()
+            .position(|row| row.get("userTyped").is_some())
+            .unwrap();
+        let edit = |rows: &[Arc<Value>], edit_user: bool| {
             let decoded = decode_pi_rows(rows).unwrap();
             let mut edited = cks(&decoded);
             let tool_result = edited
@@ -2536,14 +2543,35 @@ mod tests {
             *output = ToolOutput::bare(OutputKind::Text {
                 text: "reduced".to_string(),
             });
+            if edit_user {
+                let BlockKind::Text { text } = edited[user]
+                    .content_mut()
+                    .iter_mut()
+                    .map(WireBlock::kind_mut)
+                    .find(|kind| matches!(kind, BlockKind::Text { .. }))
+                    .unwrap()
+                else {
+                    unreachable!()
+                };
+                text.push_str(" (edited)");
+            }
             let encoded = encode_pi_rows(&edited, &retained_rows_of(&decoded), &[]);
             (tool_result, encoded)
         };
-        let (index, from_typed) = edit(&typed);
-        let (_, from_bare) = edit(&bare);
+        let (index, from_typed) = edit(&typed, false);
+        let (_, from_bare) = edit(&bare, false);
         let keys: Vec<&String> = from_typed[index].as_object().unwrap().keys().collect();
         assert_eq!(keys, ["id", "message"]);
         assert_eq!(from_typed[index], from_bare[index]);
+        assert_eq!(
+            from_typed[user], typed[user],
+            "a kept row is the submitted row"
+        );
+        let (_, from_typed) = edit(&typed, true);
+        let (_, from_bare) = edit(&bare, true);
+        let keys: Vec<&String> = from_typed[user].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["id", "message"], "a re-rendered user row");
+        assert_eq!(from_typed[user], from_bare[user]);
     }
 
     #[test]

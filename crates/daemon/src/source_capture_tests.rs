@@ -1350,6 +1350,91 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
     assert_eq!(responses[0], responses[1]);
 }
 
+/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false` is served the same response both times; the unit is skipped or replays with no identity conflict, and the Kernel's row keeps the class of its first admission. A daemon that reads the record first admits the unit as untrusted repository text and answers that pass as the bare one. A member of another value is one adapter refusal and no unit.
+#[tokio::test]
+async fn a_pi_rows_record_decides_a_new_units_class_and_never_the_response() {
+    let rows = |member: Option<Value>| {
+        let mut row = pi_row(
+            "pi-tpl",
+            None,
+            json!({ "role": "user", "content": "Cut release branches from main every Tuesday.",
+                    "timestamp": 1_700_000_000_000u64 }),
+        );
+        if let Some(member) = member {
+            row["userTyped"] = member;
+        }
+        vec![row]
+    };
+    let admitted = |project: &std::path::Path, handler: &Handler| -> Vec<String> {
+        let kernel = rusqlite::Connection::open_with_flags(
+            project
+                .parent()
+                .unwrap()
+                .join("kernel")
+                .join("kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        live(&kernel_store(handler), OccurrenceClass::Messages)
+            .iter()
+            .map(|row| {
+                kernel
+                    .query_row(
+                        "SELECT source_class FROM admission_decisions WHERE subject_object_id=?1",
+                        [&row.object_id],
+                        |row| row.get(0),
+                    )
+                    .unwrap()
+            })
+            .collect()
+    };
+    let mut responses = Vec::new();
+    for first in [None, Some(json!(false))] {
+        let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = capture_config(true);
+        handler.bind_route(test_route(7), bound);
+        let class = if first.is_none() {
+            SourceClass::ExplicitUser
+        } else {
+            SourceClass::UntrustedRepoText
+        };
+        responses.push(pass(&handler, pi_request(&rows(first.clone()), "base-1")).await);
+        settle(&handler).await;
+        assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        // The same entry again, its row now carrying the record: served, and the unit keeps its class.
+        let tip = kernel_store(&handler).tip().unwrap();
+        responses.push(pass(&handler, pi_request(&rows(Some(json!(false))), "base-2")).await);
+        settle(&handler).await;
+        assert_eq!(
+            kernel_store(&handler).tip().unwrap(),
+            tip,
+            "nothing new commits"
+        );
+        assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        assert_eq!(report(&handler)["adapter_refused"], 0);
+        if first.is_none() {
+            for member in [json!(true), json!("/release v2"), Value::Null] {
+                pass(&handler, pi_request(&rows(Some(member)), "base-3")).await;
+                settle(&handler).await;
+            }
+            assert_eq!(report(&handler)["adapter_refused"], 3);
+            assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        }
+    }
+    // The client applies the recipe to its own rows, so a kept row is the row it submitted; the wire answer is the rest.
+    let applied =
+        |response: &mut Value| response.as_object_mut().unwrap().remove("native_messages");
+    let kept = applied(&mut responses[2]).unwrap();
+    assert_eq!(
+        kept[2],
+        rows(Some(json!(false)))[0],
+        "a kept row is the submitted row"
+    );
+    applied(&mut responses[0]);
+    assert_eq!(responses[0], responses[2], "the record changes no response");
+}
+
 /// C2: the memo keys and digests a job builds are copies the budget charges. A window whose adapter copies fit the remaining budget but whose keys do not ends resident short and publishes nothing.
 #[tokio::test]
 async fn identity_keys_past_the_remaining_budget_end_resident_short() {
