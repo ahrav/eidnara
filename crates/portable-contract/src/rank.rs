@@ -132,3 +132,235 @@ pub fn rank_counted(limit: usize, entries: &[Counted<'_>]) -> Vec<usize> {
     matched.truncate(limit);
     matched
 }
+
+/// The fewest terms a [`TermMatcher`] builds its automaton for. With fewer, searching the text for each term
+/// costs less than reading it once through the automaton's table, which takes a load for every byte.
+const AUTOMATON_TERMS: usize = 32;
+
+/// The most entries of an automaton's table, which then takes 16 MiB, and its two lists of states at most as
+/// much again: sixteen times what the terms of a query of [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) of ASCII
+/// take. Terms that would need more are searched for one by one.
+const MOST_TABLE_ENTRIES: usize = 1 << 22;
+
+/// No term ends at a state.
+const NO_TERM: u32 = u32::MAX;
+
+/// The bit of a transition whose target state ends a term, itself or through a suffix.
+const HIT: u32 = 1 << 31;
+
+/// The words of the set of terms met that a count keeps on the stack: enough for the 1,365 terms a query of
+/// [`MAX_QUERY_BYTES`](crate::MAX_QUERY_BYTES) can hold.
+const INLINE_WORDS: usize = 22;
+
+/// The [`query_terms`] of one query, ready to count the terms a text contains.
+///
+/// [`TermMatcher::matched`] answers what [`matched_terms`] answers for the query's terms, for every text. From
+/// 32 terms up it counts them in one pass over the text, so the work of one text grows with its bytes and no
+/// longer with the count of terms; with fewer terms, or with terms whose table would pass its bound, it searches
+/// as [`matched_terms`] does. A provider that ranks page by page builds the matcher once for a Find and counts
+/// each entry with it.
+#[derive(Debug, Clone)]
+pub struct TermMatcher {
+    terms: Vec<String>,
+    /// The terms as one automaton, where they are many enough and their table is within its bound.
+    automaton: Option<Automaton>,
+}
+
+impl TermMatcher {
+    /// The matcher of the terms of `query`.
+    #[must_use]
+    pub fn new(query: &str) -> Self {
+        let terms = query_terms(query);
+        let automaton = if terms.len() < AUTOMATON_TERMS {
+            None
+        } else {
+            Automaton::new(&terms)
+        };
+        Self { terms, automaton }
+    }
+
+    /// Whether the query holds no term, so that no text is a result.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.terms.is_empty()
+    }
+
+    /// The count of the query's terms: the most [`TermMatcher::matched`] answers.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.terms.len()
+    }
+
+    /// How many of the query's terms the lowered `text` contains: what [`matched_terms`] answers for the
+    /// [`query_terms`] of the query.
+    #[must_use]
+    pub fn matched(&self, text: &str) -> usize {
+        match &self.automaton {
+            Some(automaton) => automaton.matched(text),
+            None => matched_terms(&self.terms, text),
+        }
+    }
+}
+
+/// The dictionary automaton of Aho and Corasick over the bytes of a query's terms, with every transition
+/// tabled: it reads a text once and meets each term that ends at each byte.
+///
+/// The table holds a row for each state and, in a row, a column for each distinct byte of the terms and one
+/// more, rounded up to a power of two. The terms of a query of 4,096 bytes of ASCII take about 1 MiB.
+#[derive(Debug, Clone)]
+struct Automaton {
+    /// The column of each byte: zero for a byte no term holds. `A` to `Z` take the columns of `a` to `z`, since
+    /// no term holds an upper-case ASCII letter and no lowered text does.
+    columns: [u8; 256],
+    /// A row holds two to this power columns.
+    shift: u32,
+    /// For each state and column, the place of the next state's row in this table, with [`HIT`] set where that
+    /// state ends a term.
+    next: Vec<u32>,
+    /// The term that ends at each state, or [`NO_TERM`].
+    term: Vec<u32>,
+    /// For each state, its longest proper suffix that ends a term, or zero.
+    shorter: Vec<u32>,
+    /// The count of terms.
+    terms: usize,
+}
+
+impl Automaton {
+    /// The automaton of `terms`, which are distinct and not empty, or `None` where its table would pass
+    /// [`MOST_TABLE_ENTRIES`].
+    fn new(terms: &[String]) -> Option<Self> {
+        // A term is UTF-8, which never holds 13 of the byte values, so a column fits a byte.
+        let mut columns = [0u8; 256];
+        let mut distinct = 1usize;
+        for byte in terms.iter().flat_map(|term| term.bytes()) {
+            let column = &mut columns[usize::from(byte)];
+            if *column == 0 {
+                *column = u8::try_from(distinct).ok()?;
+                distinct += 1;
+            }
+        }
+        for upper in b'A'..=b'Z' {
+            columns[usize::from(upper)] = columns[usize::from(upper.to_ascii_lowercase())];
+        }
+        let shift = distinct.next_power_of_two().trailing_zeros();
+        let width = 1usize << shift;
+        // A state for each byte of the terms at most, and the start.
+        let most_states = 1 + terms.iter().map(String::len).sum::<usize>();
+        if most_states > MOST_TABLE_ENTRIES >> shift {
+            return None;
+        }
+
+        // The trie of the terms: a zero entry is no child, since no edge leads to the start.
+        let mut next = vec![0u32; width];
+        let mut term = vec![NO_TERM];
+        for (index, text) in terms.iter().enumerate() {
+            let mut state = 0usize;
+            for byte in text.bytes() {
+                let entry = (state << shift) | usize::from(columns[usize::from(byte)]);
+                if next[entry] == 0 {
+                    next[entry] = u32::try_from(term.len()).ok()?;
+                    next.resize(next.len() + width, 0);
+                    term.push(NO_TERM);
+                }
+                state = next[entry] as usize;
+            }
+            term[state] = u32::try_from(index).ok()?;
+        }
+
+        // Breadth first, so the row of a state's longest proper suffix is whole before the state's own row
+        // takes from it what the trie leaves open.
+        let mut suffix = vec![0u32; term.len()];
+        let mut shorter = vec![0u32; term.len()];
+        let mut queue: std::collections::VecDeque<usize> = next[..width]
+            .iter()
+            .filter(|&&child| child != 0)
+            .map(|&child| child as usize)
+            .collect();
+        while let Some(state) = queue.pop_front() {
+            let fallback = suffix[state] as usize;
+            shorter[state] = if term[fallback] == NO_TERM {
+                shorter[fallback]
+            } else {
+                suffix[state]
+            };
+            for column in 0..width {
+                let through_suffix = next[(fallback << shift) | column];
+                let entry = &mut next[(state << shift) | column];
+                if *entry == 0 {
+                    *entry = through_suffix;
+                } else {
+                    suffix[*entry as usize] = through_suffix;
+                    queue.push_back(*entry as usize);
+                }
+            }
+        }
+        // Each entry becomes the place of its state's row, which the bound above keeps under the hit bit.
+        for entry in &mut next {
+            let state = *entry as usize;
+            let hit = term[state] != NO_TERM || shorter[state] != 0;
+            *entry = (*entry << shift) | if hit { HIT } else { 0 };
+        }
+        Some(Self {
+            columns,
+            shift,
+            next,
+            term,
+            shorter,
+            terms: terms.len(),
+        })
+    }
+
+    /// How many of the terms the lowered `text` contains. A text of ASCII alone is read as it stands, since the
+    /// columns fold `A` to `Z` onto `a` to `z`, which is what lowering does to such a text; any other text is
+    /// lowered first, as [`matched_terms`] lowers it.
+    fn matched(&self, text: &str) -> usize {
+        if text.is_ascii() {
+            self.count(text.as_bytes())
+        } else {
+            self.count(text.to_lowercase().as_bytes())
+        }
+    }
+
+    /// The count of terms that end somewhere in `bytes`.
+    fn count(&self, bytes: &[u8]) -> usize {
+        let words = self.terms.div_ceil(64);
+        let mut inline = [0u64; INLINE_WORDS];
+        let mut spilled = Vec::new();
+        let met: &mut [u64] = if words <= INLINE_WORDS {
+            &mut inline[..words]
+        } else {
+            spilled.resize(words, 0);
+            &mut spilled
+        };
+        let mut found = 0usize;
+        let mut row = 0usize;
+        for &byte in bytes {
+            let entry = self.next[row | usize::from(self.columns[usize::from(byte)])];
+            row = (entry & !HIT) as usize;
+            if entry & HIT == 0 {
+                continue;
+            }
+            // The terms that end at this byte: the state's own, and each shorter one that is its suffix.
+            let mut ending = row >> self.shift;
+            while ending != 0 {
+                let index = self.term[ending] as usize;
+                // A state that ends no term of its own names no word of the set.
+                if let Some(word) = met.get_mut(index / 64) {
+                    let bit = 1u64 << (index % 64);
+                    if *word & bit != 0 {
+                        // The walk that met this term went on to every shorter one, so the steps of all
+                        // walks together stay within the bytes read and the terms.
+                        break;
+                    }
+                    *word |= bit;
+                    found += 1;
+                    if found == self.terms {
+                        return found;
+                    }
+                }
+                ending = self.shorter[ending] as usize;
+            }
+        }
+        found
+    }
+}

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, expired,
-    matched_terms, query_terms, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
+    expired, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -249,7 +249,7 @@ struct Memory {
 }
 
 impl Memory {
-    fn of(row: Row, terms: &[String], unix_ms: u64) -> Option<Self> {
+    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         if !row.ranks() {
             return None;
         }
@@ -265,7 +265,7 @@ impl Memory {
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
         text.push_str(&rationale);
-        let matched = matched_terms(terms, &text);
+        let matched = terms.matched(&text);
         let mut object_id = row.object.object_id;
         // An id the gateway does not name is kept for its place in the rank alone, which its first bytes past a
         // key's length decide against every id that is named.
@@ -380,7 +380,7 @@ pub(crate) async fn search<D: Daemon>(
     received: Received,
     scan_bound: usize,
 ) -> (Vec<FindResult>, Coverage) {
-    let terms = query_terms(&request.query);
+    let terms = TermMatcher::new(&request.query);
     let Some(budget) = Budget::starting(received.at, request.deadline_ms, clock, lost) else {
         return (Vec::new(), Coverage::Unavailable);
     };
