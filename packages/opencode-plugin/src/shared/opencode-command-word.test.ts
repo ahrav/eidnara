@@ -89,6 +89,7 @@ const WRITTEN: Array<[string[], string | undefined]> = [
     [["COMPLETION", "run"], "COMPLETION"],
     [["run", "--", "run"], "run"],
     [["--pure=false", "run"], "run"],
+    [["--title=", "run"], "run"],
     [["--no-replay", "run"], "run"],
     [["-h", "true", "run"], "run"],
     [["-h", "--", "run"], undefined],
