@@ -29,14 +29,15 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
 
-use std::io::{BufRead as _, BufReader, Write as _};
+mod support;
+
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::Value;
+use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-h48";
@@ -182,12 +183,7 @@ impl Host {
     fn seed(&self, name: &str, text: &str) -> Result<Value, String> {
         let marker = self.data.join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
-        let memory = json!({"category": "FACT", "summary": text, "rationale": "",
-            "source_kind": "assistant", "lineage": "eidnara_memory"});
-        let statement =
-            json!({"workspace": WORKSPACE, "write": {"put": {"name": name, "memory": memory}}});
-        let output = self
-            .command(&["gateway", "--seed", &statement.to_string()])
+        let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
             .stdin(Stdio::null())
             .output()
             .expect("the seeding mode runs");
@@ -198,65 +194,23 @@ impl Host {
         }
     }
 
-    /// A gateway process's Bind of the workspace and its Find of `query`: the report's outcome word, or what took
-    /// its place, and the results' keys. Each answer is waited for at most thirty seconds.
+    /// A gateway process's Bind of the workspace and its Find of `query`, through the driver of the gateway tests:
+    /// the report's outcome word, or Bind's refusal, and the results' keys.
     fn find(&self, query: &str) -> (String, Vec<String>) {
-        let mut child = self
-            .command(&["gateway"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("eidnara-host gateway starts");
-        let mut input = child.stdin.take().expect("standard input");
-        let output = child.stdout.take().expect("standard output");
-        let (sender, answers) = mpsc::channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
-                if sender.send(line).is_err() {
-                    break;
-                }
-            }
-        });
-        let mut exchange = |request: Value| -> Option<Value> {
-            let mut line = request.to_string().into_bytes();
-            line.push(b'\n');
-            input.write_all(&line).and_then(|()| input.flush()).ok()?;
-            let answer = answers.recv_timeout(Duration::from_secs(30)).ok()?;
-            serde_json::from_str(&answer).ok()
+        let mut gateway = GatewayProcess::start(&self.data, &[]);
+        let bound = gateway.exchange(&bind("b", WORKSPACE));
+        let Some(handle) = bound["handle"].as_str() else {
+            return (format!("Bind refused: {}", bound["refusal"]), Vec::new());
         };
-        let bound = exchange(json!({"bind": {"request_id": "b", "versions": [1],
-            "workspace": WORKSPACE, "principal": "p-1", "host_session": "s-1",
-            "sources": ["memory"], "operations": ["find", "read"]}}));
-        let none = Vec::new();
-        let said = match bound
-            .as_ref()
-            .map(|bound| (&bound["handle"], &bound["refusal"]))
-        {
-            None => ("no answer to Bind".to_owned(), none),
-            Some((Value::String(handle), _)) => {
-                let answer = exchange(json!({"find": {"request_id": "f", "handle": handle,
-                    "query": query, "sources": ["memory"], "limit": 32, "deadline_ms": 5000}}));
-                match answer {
-                    None => ("no answer to Find".to_owned(), none),
-                    Some(answer) => {
-                        let outcome = answer["sources"][0]["outcome"].as_str();
-                        let keys = answer["results"].as_array().into_iter().flatten();
-                        (
-                            outcome.unwrap_or("no outcome").to_owned(),
-                            keys.filter_map(|result| result["key"].as_str())
-                                .map(str::to_owned)
-                                .collect(),
-                        )
-                    }
-                }
-            }
-            Some((_, refusal)) => (format!("Bind refused: {refusal}"), none),
-        };
-        drop(input);
-        let _ = child.kill();
-        let _ = child.wait();
-        said
+        let answer = gateway.exchange(&find_line("f", handle, query));
+        let outcome = answer["sources"][0]["outcome"].as_str();
+        let keys = answer["results"].as_array().into_iter().flatten();
+        (
+            outcome.unwrap_or("no outcome").to_owned(),
+            keys.filter_map(|result| result["key"].as_str())
+                .map(str::to_owned)
+                .collect(),
+        )
     }
 
     /// [`Host::find`] as one line: the outcome word and the count of results.
