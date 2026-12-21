@@ -408,8 +408,8 @@ mod wal_recovery_lock;
 
 /// A bounded commit whose marked writer is replaced while another connection holds the locks of the log's index
 /// tries the lock again under its budget, where the engine's own busy wait would hold the commit and the writer
-/// for five seconds: a budget of 300 ms answers `Deadline`, and with the locks gone a bounded commit after the
-/// interval is written.
+/// for five seconds: a budget of 300 ms answers `Deadline`. A bounded commit after the interval meets the locks
+/// again, which go 200 ms into its budget of 5 s, and is written: its replacement tried the lock again.
 #[test]
 fn a_bounded_replacement_waits_on_a_lock_under_its_budget() {
     let cold = Cold::start();
@@ -427,9 +427,13 @@ fn a_bounded_replacement_waits_on_a_lock_under_its_budget() {
         "it waited on a lock"
     );
     assert_eq!(cold.store.writer_replacements_for_test(), (1, 0));
-    lock.release();
     std::thread::sleep(PAST_THE_INTERVAL);
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        lock.release();
+    });
     assert_eq!((BOUNDED_WRITER.run)(&cold.store, 2), Ok(()));
+    freed.join().unwrap();
     assert_eq!(cold.store.writer_replacements_for_test(), (2, 1));
     assert_eq!(cold.store.writer_profile_for_test(), WRITER_PROFILE);
 }
