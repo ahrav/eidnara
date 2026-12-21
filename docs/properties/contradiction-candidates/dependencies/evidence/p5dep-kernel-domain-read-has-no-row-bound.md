@@ -23,7 +23,7 @@ resource boundaries, vacuity.
   `sort_unstable_by`. Every matching row is materialized.
 - `admission.rs:3767-3783` `served_rows`: `served_classes_selected(..)?
   .into_iter().map(..).collect()`; also a full `Vec`.
-- `crates/kernel/src/open.rs:776-791` `lock_reader`: the plain reader lock
+- `crates/kernel/src/open.rs:780-795` `lock_reader`: the plain reader lock
   used by `read_snapshot` has no deadline.
 - Daemon: `read.rs:548-549`, in `read_visible_page`, applies `NewestRows`
   after the full `Vec` is returned; `visible.rows` is consumed by the `for`
@@ -40,7 +40,7 @@ resource boundaries, vacuity.
   `text_budget` bytes of row text (`admission.rs:3292-3342`).
 - The daemon cap test `kernel_routes.rs:1960` constructs over-cap rows, reads
   them through `kernel.read` with no `object_ids`, and observes only the wire
-  response. `crates/daemon/src/kernel_routes/read.rs:1196`
+  response. `crates/daemon/src/kernel_routes/read.rs:1194`
   `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` puts 8,193
   same-project `memory` decisions through the domain read by way of
   `read_visible` and observes the daemon's `truncated` flag; the Kernel-side
@@ -67,7 +67,7 @@ None; the cost is in the read itself.
 
 - At least 8193 visible same-project `memory` decisions at one snapshot.
 - Inside an over-cap fixture of `memory` decisions
-  (`crates/daemon/src/kernel_routes/read.rs:1196` builds one), call the Kernel API
+  (`crates/daemon/src/kernel_routes/read.rs:1194` builds one), call the Kernel API
   directly and record `rows.len()` on its return value; assert
   `sometimes(len > MAX_READ_ROWS)` across the campaign. No production marker
   is needed.
@@ -78,7 +78,7 @@ None; the cost is in the read itself.
 ### Q: OQ5-1. What bounded alternative exists at HEAD?
 
 - Sources examined: `slice/read.rs:126-220` (`decision_page_within_budget`),
-  `:236-243` (`decisions_for_objects_as_of_within_budget`),
+  `:237-244` (`decisions_for_objects_as_of_within_budget`),
   `claim_facts.rs:240-257`, `admission.rs:3242-3258`
   (`visible_as_of_in_scope` with `ids`), `admission.rs:3292-3342`
   (`visible_chunk_as_of_in_scope`).
@@ -87,7 +87,7 @@ None; the cost is in the read itself.
   `visible_as_of_in_scope` narrows before SQL but needs the ids first.
   `visible_chunk_as_of_in_scope` takes a row count, a budget of row text, and the
   scope prefilter, but its statement selects every object kind and domain
-  (`admission.rs:4058-4059`). No bounded, domain- and scope-filtered read
+  (`admission.rs:4055-4056`). No bounded, domain- and scope-filtered read
   exists.
 - Missing evidence: the P5 author's choice between adding a bounded variant
   and accepting a page-then-filter design.

@@ -10,15 +10,15 @@ The preservation target is the selected result, not a particular SQL shape.
 
 ## Evidence trail
 
-- [daemon/lib.rs:8190-8270][pass] pins one read before the synchronous transform.
-  Reruns at [8264, 8291, 8317, and 8372][reruns] reuse that captured result.
+- [daemon/lib.rs:9951-9972][pass] pins one read before the synchronous transform.
+  Reruns at lines 10261, 10309, 10332 and 10447 ([lib.rs:10261-10447][reruns]) reuse that captured result.
 - [canonical_memory.rs:219-244][entry] captures the tip and passes it to the
   auto-inject read; failures become withheld outcomes, and consumer lag leaves
   the read served.
-- [admission.rs:4083-4686][query] builds the served query over admission
+- [admission.rs:4080-4683][query] builds the served query over admission
   decisions, folds own/lineage authority and sensitivity in Rust, and collects
   rows. [admission.rs:3509][order] sorts the collected rows by object ID.
-- [read.rs:498-630][selection] applies domain/kind and scope selection, keeps
+- [read.rs:504-641][selection] applies domain/kind and scope selection, keeps
   newest rows, checks typed-row completeness, and trims the payload prefix.
 - [canonical_memory.rs:882-935][conversion] applies Visible and positive-category
   filters only after those caps, then trims memory and creates the snapshot.
@@ -70,10 +70,10 @@ baseline commit's rendered bytes does not run yet.
   Oracle packaging as a test-only adapter or reference executable is a test-design
   choice, not an open semantic acceptance rule; candidate helpers are not oracles.
 
-[pass]: ../../../../crates/daemon/src/lib.rs#L8215-L8295
-[reruns]: ../../../../crates/daemon/src/lib.rs#L8362-L8466
+[pass]: ../../../../crates/daemon/src/lib.rs#L9951-L9972
+[reruns]: ../../../../crates/daemon/src/lib.rs#L10261-L10447
 [entry]: ../../../../crates/daemon/src/canonical_memory.rs#L219-L244
-[query]: ../../../../crates/kernel/src/admission.rs#L4083-L4686
+[query]: ../../../../crates/kernel/src/admission.rs#L4080-L4683
 [order]: ../../../../crates/kernel/src/admission.rs#L3509
-[selection]: ../../../../crates/daemon/src/kernel_routes/read.rs#L506-L643
+[selection]: ../../../../crates/daemon/src/kernel_routes/read.rs#L504-L641
 [conversion]: ../../../../crates/daemon/src/canonical_memory.rs#L882-L935

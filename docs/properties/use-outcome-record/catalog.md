@@ -322,7 +322,7 @@ Confidence: high -
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
 (`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:637`).
+(`crates/daemon/src/kernel_routes/read.rs:635`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions
@@ -415,10 +415,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs:5312`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs:5021`).
+(`crates/kernel/src/admission.rs:5309`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:5018`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs:5907`);
+(`crates/kernel/src/admission.rs:5904`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -476,7 +476,7 @@ its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs:6237`). Status: unaudited.
+(`crates/kernel/src/admission.rs:6234`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -506,9 +506,9 @@ Confidence: high -
 (`crates/kernel/src/local_file.rs:476`).
 Existing check:
 `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3559`);
+(`crates/daemon/tests/harness_sources.rs:3636`);
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3703`);
+(`crates/daemon/tests/harness_sources.rs:3780`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
 (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
@@ -534,7 +534,7 @@ Confidence: high -
 `crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3703`);
+(`crates/daemon/tests/harness_sources.rs:3780`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
@@ -573,11 +573,11 @@ handler `handle_session_delete_value` (`crates/daemon/src/lib.rs:7121`); gate
 `crates/daemon/src/lib.rs:7174`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-(`crates/daemon/src/source_capture_tests.rs:1575`);
+(`crates/daemon/src/source_capture_tests.rs:1678`);
 `session_delete_with_the_kernel_starting_deletes_nothing`
-(`crates/daemon/src/source_capture_tests.rs:1645`);
+(`crates/daemon/src/source_capture_tests.rs:1748`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
-(`crates/daemon/src/source_capture_tests.rs:1717`);
+(`crates/daemon/src/source_capture_tests.rs:1820`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs:28018`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
@@ -661,8 +661,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:984`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:1040`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:988`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1044`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`

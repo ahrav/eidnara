@@ -244,7 +244,7 @@ K3 needs more than 8192 admitted visible candidates; K4 needs more than 8 MiB
 of stored payload before a target. Both are seed-size questions, not
 mechanism questions. K1's owner gate is resolved: the domain read matches
 domain and kind in the served-row query before any row is decoded
-(`crates/kernel/src/admission.rs:3424-3426`, `:4165-4169`), so a corrupt row
+(`crates/kernel/src/admission.rs:3424-3426`, `:4162-4166`), so a corrupt row
 outside the domain does not fail the read. The owner approved that
 suppression during #443, and the catalog records it (`catalog.md:114-116`).
 
@@ -291,10 +291,10 @@ were read at HEAD.
 | `crates/daemon/src/lib.rs:11830-11851` (parse admission) | verified | `_parse_charge` at 11813; only `ctx.route` forwarded at 11824. |
 | `crates/daemon/src/lib.rs:15442-15488` (footprint) | verified | Doc at 15408, `VALUE_ENVELOPE_BYTES` at 15454. |
 | `crates/daemon/src/canonical_memory.rs:141-212` | verified | `read_project_memory` 141-175, `injectable_snapshot` 184-212. |
-| `crates/daemon/src/kernel_routes/read.rs:27-31`, `:434-643` | verified | Caps at 28 and 31; `read_visible` 434-449, `read_visible_within` 486-497, and `read_visible_page` 506-643; cutoff loop 592-613. |
-| `crates/kernel/src/admission.rs:4083-4686` | verified | SQL 4006-4171; the sort by `object_id` is in Rust at 3454; decode 4267-4352. |
-| `crates/kernel/src/admission.rs:3786-3798` | verified | `visible_row`, which `visible_as_of_in_scope` applies through `visible_selected_as_of` at 3278. |
-| `crates/kernel/src/slice/read.rs:140-158` | verified | Payload-size query doc and return. |
+| `crates/daemon/src/kernel_routes/read.rs:27-31`, `:433-641` | verified | Caps at 28 and 31; `read_visible` 433-448, `read_visible_within` 485-496, and `read_visible_page` 504-641; cutoff loop 590-611. |
+| `crates/kernel/src/admission.rs:4080-4683` | verified | SQL 4080-4274; the sort by `object_id` is in Rust at 3509; decode 4688-4703. |
+| `crates/kernel/src/admission.rs:3786-3798` | verified | `visible_row`, which `visible_as_of_in_scope` applies through `visible_selected_as_of` at 3289. |
+| `crates/kernel/src/slice/read.rs:354-364` | verified | Payload-size query doc and return. |
 | `crates/daemon/src/config.rs:304` | verified | `memory_enabled: true`, read in the current tree by #1308 (corrected by symbol from line 151). |
 | `crates/host-runtime/src/dispatch.rs:823-855`, `:857-934`, `:937-954`, `:1226-1268` | verified | Permits, tracked spawn, cancel arm, close gate. |
 | `crates/host-runtime/tests/dispatch.rs:832-887` | verified | `closing_a_route_settles_its_admitted_work`. |

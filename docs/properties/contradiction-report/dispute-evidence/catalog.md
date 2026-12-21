@@ -491,7 +491,7 @@ Reachability: default-production - every dispute reaches
 Status: active
 Exercised: yes - the evaluator grid test
 `a_dispute_with_evidence_never_raises_standing_across_the_grid`
-(`admission.rs:5596`) judges both dispute events with and without
+(`admission.rs:5593`) judges both dispute events with and without
 evidence against every consistent `(historical, effective)` maturity pair
 and every prior disposition. Route tests: `kernel_routes.rs:5725` reads
 `outcome = deny`, unchanged `maturity`, and `effective_maturity =
@@ -534,7 +534,7 @@ Check: `always` - for every dispute row `r` and its prior `p`:
 `rank(r.effective_maturity) <= rank(p.effective_maturity)`, and
 `disposition_restrictiveness(r.disposition) >=
 disposition_restrictiveness(p.disposition)`
-(`admission.rs:4706-4713`) unless `r.approval_object_id` names an
+(`admission.rs:4703-4710`) unless `r.approval_object_id` names an
 approval the evaluator judged valid for `r`'s subject in `r`'s
 transaction (`validate_approval`, `admission.rs:1645-1649`; the
 relaxation rule at `admission.rs:341-354`). This matches AC8: no
@@ -550,9 +550,9 @@ valid approval named on a dispute against a more restrictive prior. The
 only evaluator gate on evidence is `Enforce` (`admission.rs:295`), so the
 field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
-Read `event_effect` (`admission.rs:5225-5226`), the restrictiveness table,
+Read `event_effect` (`admission.rs:5222-5223`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:5596`; `kernel_routes.rs:5745`, `:6168`,
+Existing check: `admission.rs:5593`; `kernel_routes.rs:5745`, `:6168`,
 `:6201`, `:6467`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:

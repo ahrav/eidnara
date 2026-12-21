@@ -83,7 +83,7 @@ the difference noted.
   `source_class`/`taint_class` are what the request carried,
   `reason TEXT NOT NULL`, `evidence_id TEXT REFERENCES
   evidence_meta(evidence_id) ON DELETE RESTRICT`. No length CHECK on
-  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1223`.
+  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1227`.
 - `evidence_meta` (`schema.rs:139`): live means `invalidated_commit_seq IS
   NULL`. The table has no `scope_id` column.
 - `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
@@ -136,7 +136,7 @@ the difference noted.
 - Plan P4 R4: "the report never raises maturity or relaxes a disposition;
   Active to Disputed needs no approval and lands regardless of source
   class". Code: `event_effect` returns `(current, Some(Disputed), Deny)`
-  for MarkDisputed (`admission.rs:4699`); `historical = current.max(target)`
+  for MarkDisputed (`admission.rs:4696`); `historical = current.max(target)`
   with `target == current` (`admission.rs:356-357`); approval is required
   only when `relaxes_disposition` (`:341-350`); the class check compares
   the request to the prior (`:284-289`) and the route sends the prior's
@@ -153,7 +153,7 @@ the difference noted.
   evidence field and `deny_unknown_fields` refused one. Claim under test.
   PR A: the request carries the dispute's `evidence_id` (`commit.rs:738`).
 - Index D3: "Authority never derives from model confidence". Code: no
-  disposition event is in `event_can_raise_support` (`admission.rs:5253`).
+  disposition event is in `event_can_raise_support` (`admission.rs:5250`).
   The complement is implemented: a disposition can withdraw
   authority from an approval bearer and cascade demotion
   (`with_authority_cascade`, `admission.rs:1114-1136`). Claim under test.
@@ -206,7 +206,7 @@ disposition row.
 ## Lens: wildcard
 
 - `disposition_restrictiveness` ranks Stale, Disputed, and Superseded
-  equal (`admission.rs:4706-4713`): Stale to Disputed and Disputed to
+  equal (`admission.rs:4703-4710`): Stale to Disputed and Disputed to
   Stale are neither tightening nor relaxing, so both land without
   approval. R4's "tightening only" wording does not describe this lateral
   move.

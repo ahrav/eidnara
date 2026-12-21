@@ -214,7 +214,7 @@ Read `crates/daemon/src/contradiction_candidates/scorer.rs:64-70`, `:85-96`,
 `:103-109`, `:440-473`, `:534-566`,
 `:631-648`; the compile-time assertion at `:66-68` holds the descriptor
 bound at or above `MAX_SOURCE_UNIT_BYTES`
-(`crates/daemon/src/harness_sources.rs:614`).
+(`crates/daemon/src/harness_sources.rs:618`).
 Existing check: the three tests above; the analyzer's own refusal tests
 (`crates/retrieval/tests/lexical_analysis.rs:244-297`). Status unaudited.
 Impact: a truncated analysis scores the wrong text and can produce a false
@@ -441,7 +441,7 @@ prefilter (`admission.rs:3142-3148`, `project.rs:106-111`) and the
 `ScopeFilter` judge, then cut to at most N visible, scope-matched decisions
 in a deterministic newest-first order, counting each decision cut when more
 were visible, before the eligibility filter; summary bytes are bounded before
-any payload is loaded (`decision_payload_sizes_as_of`, `slice/read.rs:330`);
+any payload is loaded (`decision_payload_sizes_as_of`, `slice/read.rs:357`);
 the pass never loads more than N summaries or more than the byte bound.
 Check: `always` - with N + k scope-matched visible decisions the pass keeps
 exactly the N newest for the eligibility judgment, the k oldest are the ones
@@ -1032,7 +1032,7 @@ form's fields match `dispute`'s arguments by reading
 a rendered form back into the tool.
 Guarantee: a row's `evidence_id` is the `srcev:*` evidence row id the
 publication receipt carries (`Published.evidence_id`,
-`crates/daemon/src/harness_sources.rs:555`), and its `decision_object_id` is
+`crates/daemon/src/harness_sources.rs:559`), and its `decision_object_id` is
 the `object_id` P4 `dispute` takes, so a dispute copied from a row is well
 formed; the read lists a row only while its evidence is live at the reader's
 tip; a confirm whose evidence retired after the listing is refused `not_found`

@@ -30,7 +30,7 @@ not a second admission/omission fixture or disposition oracle.
 
 | Class or situation | Construction availability | Boundary and limit |
 | --- | --- | --- |
-| Clean close/reopen | Existing daemon native-source witness at `crates/daemon/tests/harness_sources.rs:1419-1447`. | Reopen the same local store after successful publication. It is not SIGKILL, power loss, or a claim about disk barriers. |
+| Clean close/reopen | Existing daemon native-source witness at `crates/daemon/tests/harness_sources.rs:1466-1494`. | Reopen the same local store after successful publication. It is not SIGKILL, power loss, or a claim about disk barriers. |
 | Same-length revision substitution | Historical selection at the original commit sequence is code-supported by `source_descriptor.rs:556-641`; the combined C6 execution is missing. | Publish original and same-lineage message successor before reopen, then recover the original. Changing bytes at the same timestamp is a publication conflict, not this control. |
 | Original revision after succession | `slice/write.rs:446-490` and `object_write.rs:90-118` invalidate the descriptor observation, not its distinct evidence metadata. | Save the original descriptor commit sequence and binding; select with `live_source_descriptors`, then use its evidence/digest pair with `read_artifact`. No direct CAS-file bypass. |
 | Old hold after reopen | `source_hold.rs:1045-1078` rejects an old epoch/binding; reopening increments the lease epoch. | Do not reuse an old hold or cursor. Historical descriptor selection at the saved sequence does not require a hold. |

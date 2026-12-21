@@ -17,18 +17,18 @@ outside the domain never fails this read." Lens: protocol contracts; C4.
 
 - `admission.rs:3442-3456`: the public method passes
   `ServedSelection::DomainDecisions(domain_id)` to `visible_selected_as_of`.
-- `admission.rs:4012-4037` `ServedSelection` variants: `All`, `Page(i64)`
+- `admission.rs:4009-4034` `ServedSelection` variants: `All`, `Page(i64)`
   (the chunk read's statement, bound as `:created_at_or_before`),
   `Named(&str)` (JSON array bound as `:ids`), `DomainDecisions(&str)` (bound
   as `:domain_id`). "Each variant is its own prepared statement, so its
   predicate is one the planner can serve from an index."
-- `admission.rs:4158-4187` `ids_predicate`: for `DomainDecisions`,
+- `admission.rs:4155-4184` `ids_predicate`: for `DomainDecisions`,
   `"o.domain_id=:domain_id AND o.object_kind='decision' AND"`, prepended to
   the `WHERE` clause at `:4162`.
-- `admission.rs:4182-4196`: for `DomainDecisions` the joins omit
+- `admission.rs:4179-4193`: for `DomainDecisions` the joins omit
   `observations` and use `dec.scope_id` / `dec.evidence_id` directly, so the
   statement reads only decision rows.
-- `admission.rs:4611-4623`: four `LazyLock<String>` statement texts, one per
+- `admission.rs:4608-4620`: four `LazyLock<String>` statement texts, one per
   shape, so `prepare_cached` reuses them.
 - `admission.rs:3476-3518` `visible_selected_as_of`: reads in one
   snapshot through `read_snapshot_with`, filters `Hidden`, sorts by `object_id`.
@@ -40,7 +40,7 @@ outside the domain never fails this read." Lens: protocol contracts; C4.
   `the_domain_selection_equals_the_filtered_full_read`; `:432`
   `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`;
   `:404` `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order`;
-  in-module `admission.rs:8288-8296` reads `"memory"` after a reopen.
+  in-module `admission.rs:8285-8293` reads `"memory"` after a reopen.
 
 ## Failure scenario
 
@@ -73,7 +73,7 @@ reader.
 - Sources examined: grep for `visible_domain_decisions_as_of_in_scope`
   across `crates/`.
 - Findings: two non-test callers.
-  `crates/daemon/src/kernel_routes/read.rs:552`, in `read_visible_page`, is
+  `crates/daemon/src/kernel_routes/read.rs:550`, in `read_visible_page`, is
   reached through `read_visible_within` from `crates/daemon/src/memory_capture.rs:4113-4120` and
   through `read_visible` from tests. `crates/daemon/src/kernel_routes/read.rs:461`,
   in `domain_decisions_in_serving_order`, is reached from

@@ -26,7 +26,7 @@ daemon check is specified against it.
   `Enforce` (`:291-293`).
 - Schema: `evidence_id TEXT REFERENCES evidence_meta(evidence_id) ON
   DELETE RESTRICT` (`crates/kernel/src/schema.rs:164`); `PRAGMA
-  foreign_keys=ON` at `schema.rs:250` and `crates/kernel/src/open.rs:1223`;
+  foreign_keys=ON` at `schema.rs:250` and `crates/kernel/src/open.rs:1227`;
   `sqlite_runtime.rs:127-129` reports a disabled pragma as a violation.
 - `map_sqlite`: `ConstraintViolation => KernelError::Conflict`
   (`crates/kernel/src/lib.rs:227-243`). The route's `run` turns a
@@ -34,7 +34,7 @@ daemon check is specified against it.
   into `CommitFailure::StorageConstraint`, reported as
   `invalid/already_exists` (`commit.rs:1084-1092`, `:490`).
 - Production writers that set `Some(evidence_id)`:
-  `crates/daemon/src/harness_sources.rs:1049` (`EventKind::Other`) only.
+  `crates/daemon/src/harness_sources.rs:1053` (`EventKind::Other`) only.
   `crates/daemon/src/memory_reviewer/lifecycle.rs:649` was first listed
   here; the portfolio evaluation found it inside `#[cfg(test)]` (module at
   `:500`) and an `ObservationSpec`, so it is not a writer of this path

@@ -101,7 +101,7 @@ This keeps the invariant safety-shaped. Any promise that work eventually
 releases a reservation needs a separate bounded liveness record.
 
 **Finding 3, K3 gap.** Row pressure and byte pressure are distinct failure
-classes in `crates/daemon/src/kernel_routes/read.rs:556-613`. One disjunctive
+classes in `crates/daemon/src/kernel_routes/read.rs:553-611`. One disjunctive
 marker can pass while the other cap is never stressed. Targeted discovery must
 split the two precondition witnesses or require two fixed campaign markers.
 
@@ -293,7 +293,7 @@ and harness are unverified.
 | `catalog.md` `[tokenizer-dependency]`, `daemon/Cargo.toml:21-32` | VERIFIED | `tokenizer` is a normal dependency at line 32. |
 | `_lenses/guarded-store.md` `[cache]`, `storage/src/lib.rs:487-498` | VERIFIED | Documents expiry on scope installation and per-callback reuse. |
 | `_lenses/history-render.md` `[outer]`, `daemon/src/m0_compose.rs:178-215` | VERIFIED | Counts wrapped history and retries at most three times over 105 percent. |
-| `_lenses/canonical-read.md` `[sql]`, `kernel/src/admission.rs:4083-4686` | VERIFIED | Query has admission joins and a scope prefilter, and no `ORDER BY` for the domain read; the rows are collected into a Vec and sorted by object ID in Rust (`kernel/src/admission.rs:3444`). |
+| `_lenses/canonical-read.md` `[sql]`, `kernel/src/admission.rs:4080-4683` | VERIFIED | Query has admission joins and a scope prefilter, and no `ORDER BY` for the domain read; the rows are collected into a Vec and sorted by object ID in Rust (`kernel/src/admission.rs:3444`). |
 | `_lenses/redaction-ownership.md` `[json]`, `memory-store/src/lib.rs:2133-2143` | VERIFIED | Records empty retained text with detections and ownership metadata. |
 
 No sampled anchor is off.

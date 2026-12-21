@@ -16,7 +16,7 @@ lifecycle transitions.
 
 - `disposition_restrictiveness`: Active 0; Stale, Disputed, Superseded 1;
   Rejected 2; Contradicted, Quarantined 3
-  (`crates/kernel/src/admission.rs:4706-4713`).
+  (`crates/kernel/src/admission.rs:4703-4710`).
 - `relaxes_disposition = restrictiveness(requested) <
   restrictiveness(current_disposition)` (`:337-339`);
   `requires_approval = (...) || relaxes_disposition` (`:340-345`);
@@ -32,7 +32,7 @@ lifecycle transitions.
   `not_found` before evaluation (`kernel_routes.rs:4510-4521`).
 - The route derives `denied` as `requested_disposition() != disposition`
   (`commit.rs:774-777`); `requested_disposition` reads the same
-  `event_effect` table (`admission.rs:5225-5227`).
+  `event_effect` table (`admission.rs:5222-5224`).
 - A denial still writes one `admission_decisions` row with
   `outcome = deny` (`kernel_routes.rs:4502-4505`).
 - Tests: route `:4400` (Active to each), `:4460` (Quarantined to Stale
@@ -75,8 +75,8 @@ combination (`commit.rs:1208-1214`) while the commit judges it
 
 ### Q: Is a lateral move at equal rank (Stale to Disputed) the intended contract for a consumer-filed report on a stale finding?
 
-- Sources examined: `admission.rs:4706-4713`, `:341-350`; P4 R4 and KTD4
-  ("tightening semantics unchanged"); route test `:5089-5101`.
+- Sources examined: `admission.rs:4703-4710`, `:341-350`; P4 R4 and KTD4
+  ("tightening semantics unchanged"); route test `:5086-5098`.
 - Findings: the code lands the move without approval and records
   `Disputed`; R4's "tightening only" does not name the equal-rank case.
   No test pins it either way.

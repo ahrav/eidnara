@@ -11,14 +11,14 @@ mechanism to remain unchallenged. K4 requires byte pressure separately from K3.
 ## Evidence trail
 
 - [read.rs:28-31][caps] separates the 8192-row bound from the 8 MiB byte budget.
-- [read.rs:548-600][cutoff] selects rows first and then limits cumulative stored
+- [read.rs:553-611][cutoff] selects rows first and then limits cumulative stored
   decision payload bytes. Domain/kind and scope exclusion precede both caps.
   Since #1210 the canonical-memory delivery walk applies the same two caps to
   each reader in `read_other_sessions`
   (`crates/daemon/src/canonical_memory.rs:426-430`).
-- [slice/read.rs:140-158][sizes] queries `length(decision_payload)` at the
+- [slice/read.rs:649-675][sizes] queries `length(decision_payload)` at the
   requested snapshot. This is BLOB byte length, not rendered summary length.
-- [kernel_routes.rs:2114-2154][test] asserts a nonempty truncated newest prefix;
+- [kernel_routes.rs:2133-2174][test] asserts a nonempty truncated newest prefix;
   it does not independently assert exact byte usage or maximal fitting count.
   It reads through `kernel.read` with no `object_ids`, which `newest_page`
   serves, so it does not run the cutoff above.
@@ -62,6 +62,6 @@ Existing checks remain unaudited; no pressure fixture or campaign runs here.
 
 [scope]: ../catalog.md#scope-and-provenance
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L28-L31
-[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L613
-[sizes]: ../../../../crates/kernel/src/slice/read.rs#L140-L158
-[test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2114-L2154
+[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L553-L611
+[sizes]: ../../../../crates/kernel/src/slice/read.rs#L649-L675
+[test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2133-L2174

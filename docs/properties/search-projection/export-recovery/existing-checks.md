@@ -49,9 +49,9 @@ inventoried below; other tables include checks bearing directly on this domain.
 | `crates/kernel/src/outbox.rs:621-655` | Persist satisfied consumer acknowledgement; complete barriers only after required checkpoints or qualifying abandonment. | Replacement cannot erase old barrier obligations. | unaudited |
 | `crates/kernel/src/envelope.rs:395-438` | `remediate_text_inner` validates a domain target, updates `domains.name` in place, and appends `operator_remediation` with the existing object/revision. | Mutable canonical bytes can invalidate required S input; projected dependency is conditional on source mapping. | unaudited |
 | `crates/kernel/src/slice/read.rs:177-191` | Reject negative or future snapshot. | Does not check an export retention lease. | unaudited |
-| `crates/kernel/src/slice/read.rs:245-295` | Size query reads stored lengths; row decoder classifies invalid JSON. | Reusable metadata read, not page memory admission. | unaudited |
-| `crates/kernel/src/slice/read.rs:344-354` | JSON conversion error becomes `CorruptCanonicalRow`; other row errors use SQLite classification. | Failed decode must not look like empty export. | unaudited |
-| `crates/kernel/src/open.rs:509-526` | Refuse poisoned restore before and after writer lock acquisition. | Ack locking and recovery authority. | unaudited |
+| `crates/kernel/src/slice/read.rs:649-769` | Size query reads stored lengths; row decoder classifies invalid JSON. | Reusable metadata read, not page memory admission. | unaudited |
+| `crates/kernel/src/slice/read.rs:771-782` | JSON conversion error becomes `CorruptCanonicalRow`; other row errors use SQLite classification. | Failed decode must not look like empty export. | unaudited |
+| `crates/kernel/src/open.rs:510-527` | Refuse poisoned restore before and after writer lock acquisition. | Ack locking and recovery authority. | unaudited |
 | `crates/kernel/src/cas/gc.rs:437-534` | Separate artifact reclaim checks for purge, references, pins, reservations, and grace periods. | No evidence this is an export retention fence. | unaudited |
 | `crates/daemon/src/kernel_routes/serving.rs:19-52` | Inclusive lag thresholds; zero consumers unavailable for gated reads. The canonical memory tip read takes no serving decision. | Pause/deregister surface distinction. | unaudited |
 | `crates/daemon/src/kernel_routes/serving.rs:57-89` | Lag is stale on explicit search and abstained on automatic surfaces. | Existing withheld semantics are reused. | unaudited |

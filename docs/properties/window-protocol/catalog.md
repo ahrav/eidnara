@@ -766,7 +766,7 @@ head `windowStart` moves later past a tool result whose call is outside the
 suffix, or, when every newer slot is such a result, back to the message
 carrying the calls, which can carry the suffix past half the cap
 (`transform-session-client.ts:885-890`; `docs/host-wire-protocol.md:1397`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1144`). The
+`packages/pi-plugin/src/transform/pi-transform.test.ts:1153`). The
 implementation's folding cold window is `host[:lead] + host[head:]`, the
 cold lead slots (`coldLead`, one for a leading Pi compaction summary)
 followed by the pinned suffix, which is not a contiguous suffix when `lead`
@@ -801,13 +801,13 @@ corrected. The wire now states the authority-conditional rule
 (`docs/host-wire-protocol.md:1324`, `:1383`, `:1397`); Pi supplies the sizing
 hook only while the session's project lets Eidnara fold
 (`packages/pi-plugin/src/index.ts:571`, `:586`,
-`packages/pi-plugin/src/transform/pi-transform.ts:302-311`; #1069) and
+`packages/pi-plugin/src/transform/pi-transform.ts:326-335`; #1069) and
 OpenCode only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`;
 #1070); without it `coldHead` clears any head an earlier folding pass
 pinned and submits the whole array
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:847-860`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1161`,
+`packages/pi-plugin/src/transform/pi-transform.test.ts:1170`,
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:881`).
 A session whose stored authority is still native under a folding
 configuration dispatches one cold suffix; the client reads
@@ -818,7 +818,7 @@ and sends the whole array on each later null pass while that state holds
 `pi-delivery.test.ts:390`). One qualifier comes from the code, not the wire
 text: the folding cold window is not a contiguous suffix when lead slots
 exist. Pi sets `coldLead: 1` for a leading compaction summary
-(`packages/pi-plugin/src/transform/pi-transform.ts:264`), and `coldSource`
+(`packages/pi-plugin/src/transform/pi-transform.ts:281`), and `coldSource`
 serves `host[:lead]` then `host[head:]` (`transform-session-client.ts:893-900`),
 while the wire text says "its newest half-cap suffix"
 (`docs/host-wire-protocol.md:1324`, `:1383`). The guarantee states the wire
@@ -838,7 +838,7 @@ boundaryIndex + i", `:228` "rejects a duplicate id inside the window and ignores
 one outside it", and `:845` "declines when the host moves the discovered anchor
 before the window is copied" (#883); authority qualifier, at `07ea883b5`:
 `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`, `:390`,
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1161` (#1069),
+`packages/pi-plugin/src/transform/pi-transform.test.ts:1170` (#1069),
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,
 `:1389`, `:1417`, and `:1444`,
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:881`

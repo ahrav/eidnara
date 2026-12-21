@@ -33,7 +33,7 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact` | `:313` | sensitivity folding for decision-kind rows | unaudited |
 | `the_domain_selection_reaches_a_target_past_the_row_cap_of_the_unfiltered_order` | `:404` | domain read sees rows the capped unfiltered read drops | unaudited |
 | `the_domain_selection_reads_no_row_of_another_domains_payload_pressure` | `:432` | another domain's payload volume does not cost the domain read | unaudited |
-| in-module test at `crates/kernel/src/admission.rs:8288-8304` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
+| in-module test at `crates/kernel/src/admission.rs:8285-8301` | | domain read on `memory` returns the one visible decision after a reopen | unaudited |
 | `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation` | `crates/daemon/tests/kernel_routes.rs:1960` | `MAX_READ_ROWS` newest rows, `truncated: true` | unaudited |
 | `bounded_selection_matches_a_full_sort_and_truncate` | `:2082` | `NewestRows` equals sort-then-truncate | unaudited |
 | `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit` | `:2112` | byte budget cut | unaudited |
@@ -46,7 +46,7 @@ folding exists as a check; the goldens imply both (e.g. `HTTPServer` stays
 | `rows_serve_only_to_the_project_their_scope_names` | `:1803` | cross-project rows absent | unaudited |
 | `recorded_cross_project_read_is_empty` | `:1366` | | unaudited |
 | `a_request_naming_another_project_root_is_refused_before_any_work` | `:1487` | project mismatch before work | unaudited |
-| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1196` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
+| `a_domain_selection_over_the_row_cap_keeps_the_newest_rows` | `crates/daemon/src/kernel_routes/read.rs:1194` | `read_visible` over one decision more than `MAX_READ_ROWS` keeps the newest rows with their decisions and `truncated: true` | unaudited |
 
 Production guards: `CorruptCanonicalRow` when a visible decision lacks its
 payload size or row in `read_visible_page` (`read.rs:524-529`, `:557-562`),
@@ -58,7 +58,7 @@ absence, not a check), and no test drives `visible_domain_decisions_as_of_in_sco
 with a `ScopeTermFilter` on `Dimension::Project` directly; the daemon tests
 reach that filter through `kernel.read`, which passes it to the chunk and
 named-id statements and does not run the domain statement, and through
-`read_visible` (`crates/daemon/src/kernel_routes/read.rs:434`), which passes
+`read_visible` (`crates/daemon/src/kernel_routes/read.rs:433`), which passes
 it to the domain statement.
 
 ## S3 budgeted Kernel reads
@@ -72,8 +72,8 @@ it to the domain statement.
 | `exhausted_budget_is_refused_before_kernel_readers_are_taken` | `crates/daemon/tests/search_catchup.rs:1876` | | unaudited |
 
 Production guards: `check_claim_bounds` (`claim_facts.rs:336-358`);
-`AcquireLimit::check` (`open.rs:1740-1746`); progress handler installed by
-`LimitedConnection::new` (`:1934-1942`).
+`AcquireLimit::check` (`open.rs:1744-1750`); progress handler installed by
+`LimitedConnection::new` (`:1946-1954`).
 
 None found: no test holds the reader pool against
 `decision_page_within_budget` specifically; no test exercises a deadline

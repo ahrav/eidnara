@@ -11,12 +11,12 @@ the existing canonical reader excludes before bounded selection.
 ## Evidence trail
 
 - [read.rs:110-122][keeps] admits only decisions in the requested memory domain.
-- [read.rs:548-557][filter] applies that predicate and the scope algebra before
+- [read.rs:555-562][filter] applies that predicate and the scope algebra before
   rows enter `NewestRows`; exclusions do not set its dropped flag.
-- [admission.rs:4268-4274][sql] has an inner own-admission join and a
+- [admission.rs:4265-4271][sql] has an inner own-admission join and a
   conservative scope prefilter. Its `{ids_predicate}` adds the domain and
   kind restriction for the `DomainDecisions` shape alone
-  (`crates/kernel/src/admission.rs:4165-4169`). Unadmitted registry rows are
+  (`crates/kernel/src/admission.rs:4162-4166`). Unadmitted registry rows are
   not its returned candidates.
 - [admission.rs:3786-3798][visible] removes Hidden rows from the visible result.
 - [canonical_memory.rs:195-210][late] filters Visible/positive categories and
@@ -57,7 +57,7 @@ truncation. K3 supplies pressure; existing generic cap checks remain
   unresolved and must be checked before a metamorphic comparison is evidence.
 
 [keeps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L110-L122
-[filter]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L565
-[sql]: ../../../../crates/kernel/src/admission.rs#L4268-L4274
+[filter]: ../../../../crates/daemon/src/kernel_routes/read.rs#L555-L562
+[sql]: ../../../../crates/kernel/src/admission.rs#L4265-L4271
 [visible]: ../../../../crates/kernel/src/admission.rs#L3786-L3798
 [late]: ../../../../crates/daemon/src/canonical_memory.rs#L195-L210

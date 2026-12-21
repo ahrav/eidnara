@@ -75,7 +75,7 @@ S3 budgeted Kernel reads. `decision_page_within_budget`
 `decisions` table (`:139-146`, no domain or scope predicate), `max_rows`
 examined live or invalidated, byte cut that never stops before the first live
 row (`:161-170`), `lock_reader_within(&budget.acquire_limit())` (`:134`).
-`decisions_for_objects_as_of_within_budget` (`crates/kernel/src/slice/read.rs:237-244`) is the same acquire
+`decisions_for_objects_as_of_within_budget` (`crates/kernel/src/slice/read.rs:237-245`) is the same acquire
 plus `decisions_for_objects_on`. `decision_payload_sizes_as_of` (`crates/kernel/src/slice/read.rs:357-364`,
 `crates/kernel/src/slice/read.rs:401-418`) reads `length(decision_payload)` only, no budget. `claim_facts_at_within_budget`
 (`crates/kernel/src/claim_facts.rs:240-257`): `limit.run(..)` then
@@ -103,7 +103,7 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 (`crates/daemon/src/lib.rs:9271-9288`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:13660-13664`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
-(`crates/daemon/src/harness_sources.rs:1337-1343`), `Published` (`:594-607`),
+(`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
 (`:614-618`, resolving to 64 KiB, 32, 64 KiB through
 `crates/memory-store/src/memory_capture.rs:19` and
@@ -299,7 +299,7 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:4213`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4210`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.

@@ -13,9 +13,9 @@ from a premature row limit. Row and byte pressure need separate witnesses.
 - [read.rs:28-31][caps] defines 8192 rows and one eighth of the wire-body limit
   as the read-byte budget.
 - [read.rs:169-175][heap] drops the serving-order-last retained row on overflow.
-- [read.rs:548-600][cutoff] filters before heap admission and then applies the
+- [read.rs:553-611][cutoff] filters before heap admission and then applies the
   cumulative payload cutoff to the retained newest-first rows.
-- [kernel_routes.rs:1960][row-test] and [2112][byte-test] contain generic cap
+- [kernel_routes.rs:1979][row-test] and [2133][byte-test] contain generic cap
   tests. Their existence is not this campaign's pressure evidence. Their
   over-cap and over-budget reads carry no `object_ids`, so `newest_page`
   serves them and neither puts pressure on the heap or the cutoff above.
@@ -59,7 +59,7 @@ This record remains unexercised and the existing checks are unaudited.
 
 [caps]: ../../../../crates/daemon/src/kernel_routes/read.rs#L28-L31
 [heap]: ../../../../crates/daemon/src/kernel_routes/read.rs#L169-L175
-[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L556-L613
-[row-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L1960
-[byte-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2114
+[cutoff]: ../../../../crates/daemon/src/kernel_routes/read.rs#L553-L611
+[row-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L1979
+[byte-test]: ../../../../crates/daemon/tests/kernel_routes.rs#L2133
 [byte-record]: ../catalog.md#canonical-memory-byte-pressure-is-exercised

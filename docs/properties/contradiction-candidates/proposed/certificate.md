@@ -51,7 +51,7 @@ Actors and decision authority:
 
 Crossings: daemon -> Kernel reads (`visible_domain_decisions_as_of_in_scope`,
 `admission.rs:3442-3448`; `decisions_for_objects_as_of_within_budget`,
-`slice/read.rs:236-241`; `decision_payload_sizes_as_of`, `slice/read.rs:330`);
+`slice/read.rs:237-242`; `decision_payload_sizes_as_of`, `slice/read.rs:357`);
 daemon -> memory-store writes (`PreparedWrite` family, precedent
 `memory_capture.rs:484-491`); daemon -> plugin wire (routed read, tool action);
 plugin -> daemon `kernel.commit` `disposition` with `evidence_id` (P4).
@@ -190,7 +190,7 @@ text-source obligation added.
 
 R-E1 Sweep drops only dead targets. A row is dropped when, at the sweep's
 Kernel snapshot, its decision object is invalidated, or its current disposition
-is `Superseded` or `Contradicted` (`admission.rs:5215-5216, 4892`), or its
+is `Superseded` or `Contradicted` (`admission.rs:5212-5213, 4892`), or its
 descriptor object or evidence row is invalidated; every other row is kept.
 Kind: transition safety (what a sweep step may remove). Observation: derived
 observation of the Kernel at a snapshot. Validity: sweep commit. Settled (R4)
@@ -607,7 +607,7 @@ HANDOFF
    facts, served standing, occurrences, and causality (`claim_facts.rs:146-156`,
    `ClaimDecisionFacts` `:90-97`) and no payload text. Summary text is
    `DecisionRow.payload.summary` (`slice/read.rs:11-22`), reachable through
-   `decisions_for_objects_as_of_within_budget` (`:236-241`) after
+   `decisions_for_objects_as_of_within_budget` (`:237-242`) after
    `decision_payload_sizes_as_of` (`:330`), or through
    `decision_page_within_budget` (`:126-133`). `claim_facts` remains useful only
    if its `ServedStanding` is preferred over `VisibleRow.visibility`
