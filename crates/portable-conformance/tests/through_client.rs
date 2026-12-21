@@ -15,7 +15,7 @@ use portable_conformance::{
 };
 use portable_contract::{
     BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
-    ReadRequest, Reply,
+    ReadRequest, Refusal, Reply,
 };
 use serde_json::{Value, json};
 
@@ -105,6 +105,7 @@ struct Counted {
     entered: Option<Sender<()>>,
     opened: Option<Sender<()>>,
     reached: HashSet<String>,
+    wait: Option<Duration>,
     _dropped: OnDrop,
 }
 
@@ -191,6 +192,10 @@ impl Provider for Counted {
         }
         self.inner.close(gateway)
     }
+
+    fn bind_wait(&self) -> Duration {
+        self.wait.unwrap_or_else(|| self.inner.bind_wait())
+    }
 }
 
 fn counted() -> Counted {
@@ -203,6 +208,7 @@ fn counted() -> Counted {
         entered: None,
         opened: None,
         reached: HashSet::new(),
+        wait: None,
         _dropped: OnDrop(None),
     }
 }
@@ -229,6 +235,12 @@ fn find_victor() -> Value {
 fn find_unavailable() -> Value {
     json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
         "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}})
+}
+
+/// A Find with a limit above its range, which the client refuses itself.
+fn find_refused() -> Value {
+    json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33, "deadline_ms": 1000,
+        "expect": {"refused": "malformed_request"}}})
 }
 
 /// A Find and a Read with a value out of its range get the client's own refusal under the case's id, are recorded
@@ -323,16 +335,7 @@ fn a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_ne
         held_until: Some(held_until),
         ..counted()
     };
-    let make = move |answers, requests| {
-        let client = Client::new(answers, requests)?;
-        let act = Act::Releases(release.clone());
-        Ok(Stub {
-            client,
-            act,
-            first: None,
-        })
-    };
-    let mut provider = ThroughClient::new(failing, make);
+    let mut provider = ThroughClient::new(failing, stub(Act::Releases(release)));
     let late = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
         "deadline_ms": 1, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}});
     let steps = json!([late, find_unavailable()]);
@@ -349,8 +352,8 @@ fn a_provider_failure_behind_the_client_s_own_unavailable_fails_the_gateway_s_ne
 enum Act {
     /// Delivers each Find's answer under another request id than its line's.
     OtherId,
-    /// Delivers each Find's answer under the request id it was given.
-    Stamp,
+    /// Delivers each answer of this operation under the request id it was given.
+    Stamp(&'static str),
     /// Delivers each Find's answer under the case's request id `conformance-2`.
     CaseId,
     /// Signals the receiver before calling `self.client.find` at each Find that follows an earlier Find.
@@ -367,6 +370,10 @@ enum Act {
     Twice,
     /// Answers each Find and each Read with its own `unavailable` and writes no line.
     Unavailable,
+    /// Tells the receiver the wait each Bind was given.
+    Waits(Sender<Duration>),
+    /// Answers each Find with a refusal of its own under an id of this many bytes and writes no line.
+    Refuses(usize),
 }
 
 struct Stub {
@@ -377,8 +384,20 @@ struct Stub {
 
 impl CaseClient for Stub {
     fn bind(&mut self, request: BindRequest, wait: Duration) -> BindReply {
+        let given = Some(request.request_id.clone());
         match &self.act {
             Act::Own(reply) => reply.clone(),
+            Act::Stamp("bind") => match self.client.bind(request, wait) {
+                BindReply::Answer(answer) => BindReply::Answer(BindAnswer {
+                    request_id: given,
+                    ..answer
+                }),
+                own => own,
+            },
+            Act::Waits(waits) => {
+                let _ = waits.send(wait);
+                self.client.bind(request, wait)
+            }
             _ => self.client.bind(request, wait),
         }
     }
@@ -394,7 +413,7 @@ impl CaseClient for Stub {
         };
         match self.act {
             Act::OtherId => relabel(self.client.find(request), "another"),
-            Act::Stamp => relabel(self.client.find(request), &given),
+            Act::Stamp("find") => relabel(self.client.find(request), &given),
             Act::CaseId => relabel(self.client.find(request), "conformance-2"),
             Act::Releases(ref release) => {
                 if self.first.is_some() {
@@ -442,20 +461,35 @@ impl CaseClient for Stub {
                 self.client.find(request)
             }
             Act::Unavailable => Reply::Unavailable,
-            Act::Own(_) => self.client.find(request),
+            Act::Refuses(bytes) => Reply::Answer(FindAnswer {
+                request_id: Some("i".repeat(bytes)),
+                body: FindBody::Refused {
+                    refusal: Refusal::MalformedRequest,
+                },
+            }),
+            Act::Own(_) | Act::Stamp(_) | Act::Waits(_) => self.client.find(request),
         }
     }
 
     fn read(&mut self, request: ReadRequest) -> Reply<ReadAnswer> {
+        let given = Some(request.request_id.clone());
         match self.act {
             Act::Unavailable => Reply::Unavailable,
+            Act::Stamp("read") => match self.client.read(request) {
+                Reply::Answer(answer) => Reply::Answer(ReadAnswer {
+                    request_id: given,
+                    ..answer
+                }),
+                Reply::Unavailable => Reply::Unavailable,
+            },
             _ => self.client.read(request),
         }
     }
 }
 
-fn through_stub(act: Act, steps: Value) -> (CaseResult, Routes) {
-    let make = move |answers: Answers, requests: Requests| {
+/// The function that makes a [`Stub`] with `act` over each gateway's pipes.
+fn stub(act: Act) -> impl Fn(Answers, Requests) -> std::io::Result<Stub> {
+    move |answers, requests| {
         let client = Client::new(answers, requests)?;
         let act = act.clone();
         Ok(Stub {
@@ -463,8 +497,11 @@ fn through_stub(act: Act, steps: Value) -> (CaseResult, Routes) {
             act,
             first: None,
         })
-    };
-    let mut provider = ThroughClient::new(ScriptedProvider::new(), make);
+    }
+}
+
+fn through_stub(act: Act, steps: Value) -> (CaseResult, Routes) {
+    let mut provider = ThroughClient::new(ScriptedProvider::new(), stub(act));
     let report = run(&mut provider, &[case(steps)], HOST_REVISION);
     let routes = provider.routes().clone();
     drop(provider.into_inner());
@@ -495,18 +532,42 @@ fn an_answer_under_another_id_than_its_line_s_keeps_it_and_fails_the_case() {
     assert_eq!(routes.left, Vec::<String>::new());
 }
 
-/// A client that labels an answer with the request id it was given gets no pass from the suite's echo check. An
-/// adapter that hands the client the case's own request id fails the test.
+/// A client that labels an answer with the request id it was given gets no pass from the suite's echo check, for
+/// a Bind, a Find and a Read. An adapter that hands the client the case's own request id with one of them fails
+/// the test.
 #[test]
 fn an_answer_under_the_id_the_client_was_given_fails_the_case() {
-    let (result, _) = through_stub(Act::Stamp, json!([find_victor()]));
+    let read = json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
+        "expect": {"outcome": "content", "memory": "kept"}}});
+    for (operation, steps, step) in [
+        ("bind", json!([]), 2),
+        ("find", json!([find_victor()]), 3),
+        ("read", json!([read]), 3),
+    ] {
+        let (result, _) = through_stub(Act::Stamp(operation), steps);
+        let reason = failed_at(&result, step);
+        assert!(
+            reason.contains("request id is Some(\"\")"),
+            "{operation}: {reason}"
+        );
+    }
+    let (result, _) = through_stub(Act::Stamp("find"), json!([find_refused()]));
     let reason = failed_at(&result, 3);
     assert!(reason.contains("request id is Some(\"\")"), "{reason}");
-    let refused = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
-        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
-    let (result, _) = through_stub(Act::Stamp, json!([refused]));
+}
+
+/// The client's own refusal gets the case's id under an id of each length the contract allows, 1 byte and 128
+/// among them, and keeps an id of 129 bytes, which fails the case. An adapter whose bound on the id is one short
+/// at either end fails the test.
+#[test]
+fn a_refusal_of_the_client_s_own_gets_the_case_s_id_under_an_id_within_the_contract_s_bounds() {
+    for bytes in [1, 128] {
+        let (result, _) = through_stub(Act::Refuses(bytes), json!([find_refused()]));
+        assert_eq!(result, CaseResult::Pass, "an id of {bytes} bytes");
+    }
+    let (result, _) = through_stub(Act::Refuses(129), json!([find_refused()]));
     let reason = failed_at(&result, 3);
-    assert!(reason.contains("request id is Some(\"\")"), "{reason}");
+    assert!(reason.contains("the answer's request id is"), "{reason}");
 }
 
 #[test]
@@ -765,11 +826,9 @@ fn a_line_the_client_gave_up_on_reaches_no_provider_behind_the_gateway_s_close()
 fn a_client_that_writes_a_line_for_a_refused_step_is_listed_off_its_route() {
     let (held, make) = beside(1);
     let mut provider = ThroughClient::new(held, make);
-    let find = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
-        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
     let report = run(
         &mut provider,
-        &[case(json!([find_unavailable(), find]))],
+        &[case(json!([find_unavailable(), find_refused()]))],
         HOST_REVISION,
     );
     let routes = provider.routes().clone();
@@ -878,9 +937,7 @@ fn through_wire(long: bool, steps: Value) -> (CaseResult, Routes, usize, Vec<Val
 
 #[test]
 fn the_far_end_answers_a_refused_line_as_a_provider_does() {
-    let find = json!({"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 33,
-        "deadline_ms": 1000, "expect": {"refused": "malformed_request"}}});
-    let (result, routes, calls, answers_read) = through_wire(false, json!([find]));
+    let (result, routes, calls, answers_read) = through_wire(false, json!([find_refused()]));
     assert_eq!(result, CaseResult::Pass);
     assert_eq!(
         answers_read[1],
@@ -910,8 +967,8 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
     assert_eq!(calls, 2, "the Bind and the Find");
 }
 
-fn bind_line(request_id: &str) -> Vec<u8> {
-    line_of(portable_contract::Request::Bind(BindRequest {
+fn bind_request(request_id: &str) -> BindRequest {
+    BindRequest {
         request_id: request_id.to_owned(),
         versions: vec![1],
         workspace: "a".to_owned(),
@@ -921,7 +978,11 @@ fn bind_line(request_id: &str) -> Vec<u8> {
         operations: vec!["find".to_owned()],
         directory: None,
         existing_project: false,
-    }))
+    }
+}
+
+fn bind_line(request_id: &str) -> Vec<u8> {
+    line_of(portable_contract::Request::Bind(bind_request(request_id)))
 }
 
 #[test]
@@ -975,6 +1036,25 @@ fn a_line_written_outside_any_step_is_listed() {
     );
 }
 
+/// The client is given the wrapped provider's wait for a Bind's answer, and the adapter reports that wait as its
+/// own; a provider that states none has the 120 s of the ticket. An adapter that gives every client the default,
+/// or reports it, fails the test.
+#[test]
+fn a_bind_waits_as_long_as_the_wrapped_provider_says() {
+    assert_eq!(counted().bind_wait(), Duration::from_secs(120));
+    let wait = Duration::from_secs(240);
+    let (waits, waited) = std::sync::mpsc::channel();
+    let slow = Counted {
+        wait: Some(wait),
+        ..counted()
+    };
+    let mut provider = ThroughClient::new(slow, stub(Act::Waits(waits)));
+    assert_eq!(provider.bind_wait(), wait);
+    assert!(run(&mut provider, &[case(json!([]))], HOST_REVISION).passed);
+    drop(provider.into_inner());
+    assert_eq!(waited.try_iter().collect::<Vec<_>>(), [wait]);
+}
+
 #[test]
 fn dropping_the_adapter_drops_the_provider_on_the_dropping_thread() {
     let (sender, dropped) = std::sync::mpsc::channel();
@@ -1005,17 +1085,7 @@ fn a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client() {
         ("i".repeat(129), 5),
         (String::new(), 33),
     ] {
-        let request = FindRequest {
-            request_id,
-            handle: NO_BINDING.to_owned(),
-            query: "victor".to_owned(),
-            sources: vec!["memory".to_owned()],
-            limit,
-            deadline_ms: 1000,
-            candidates: None,
-        };
-        let extra = serde_json::Map::new();
-        let answer = provider.find("g", &Sent { request, extra });
+        let answer = provider.find("g", &find_under(request_id, limit));
         let answer = answer.expect("the provider answers");
         assert_eq!(answer.request_id, None);
         assert!(matches!(answer.body, FindBody::Refused { .. }));
@@ -1025,6 +1095,59 @@ fn a_step_whose_request_id_alone_is_at_fault_goes_raw_and_reaches_no_client() {
     assert_eq!((routes.sent, routes.refused, routes.raw), (0, 1, 2));
     assert_eq!(calls.load(Ordering::SeqCst), 1, "the client's calls");
     assert_eq!(inner.calls, 2, "the provider's calls");
+}
+
+/// A Find under `request_id` with `limit`, on no binding, as a step's request.
+fn find_under(request_id: String, limit: u32) -> Sent<FindRequest> {
+    let request = FindRequest {
+        request_id,
+        handle: NO_BINDING.to_owned(),
+        query: "victor".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit,
+        deadline_ms: 1000,
+        candidates: None,
+    };
+    let extra = serde_json::Map::new();
+    Sent { request, extra }
+}
+
+/// A close reaches the wrapped provider for a gateway that a raw Bind, Find or Read of the case reached, and stays
+/// with the adapter for a gateway that only a raw step of the case before reached. An adapter that forgets a
+/// gateway one of its raw steps reached, or keeps one from case to case, fails the test: the provider refuses a
+/// close of a gateway no call reached, and holds each gateway a call reached until its close.
+#[test]
+fn a_close_reaches_the_provider_for_a_gateway_a_raw_step_of_its_case_reached() {
+    let mut provider = ThroughClient::new(counted(), Client::new);
+    let raw = find_under(String::new(), 5);
+    provider.open(None).expect("a store");
+    provider.find("k", &raw).expect("the provider answers");
+    provider.open(None).expect("a store");
+    let close = provider.close("k");
+    close.expect("no call of this case reached the gateway");
+    let extra = serde_json::Map::new();
+    let request = bind_request("");
+    let bind = provider.bind("b", &Sent { request, extra });
+    bind.expect("the provider answers");
+    provider.find("g", &raw).expect("the provider answers");
+    let request = ReadRequest {
+        request_id: String::new(),
+        handle: NO_BINDING.to_owned(),
+        source: "memory".to_owned(),
+        key: "k".to_owned(),
+        revision: 1,
+        deadline_ms: 1000,
+    };
+    let extra = serde_json::Map::new();
+    let read = provider.read("r", &Sent { request, extra });
+    read.expect("the provider answers");
+    for gateway in ["b", "g", "r"] {
+        let close = provider.close(gateway);
+        close.expect("a raw step reached the gateway");
+    }
+    assert_eq!(provider.routes().raw, 4, "each step went raw");
+    let inner = provider.into_inner();
+    assert_eq!(inner.reached, HashSet::new(), "gateways left open");
 }
 
 #[test]
