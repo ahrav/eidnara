@@ -729,6 +729,9 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     generation: &Arc<GenerationCore>,
     corr: u64,
 ) {
+    // The shutdown answer draws on the terminal reserve at both places below that write it, as
+    // control rejections do, so a peer that holds the egress budget unread cannot hold the stop.
+    let answer_budget = &shared.terminal_budget;
     loop {
         // A reopen between `try_own` and the first poll must be handled because `notify_waiters` wakes only enabled or polled futures.
         // forever.
@@ -743,9 +746,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
                 let (written, completed) = oneshot::channel();
                 let deadline = generation.writer.admission_deadline();
                 let settled = if emit_frame_with_written(
-                    // The shutdown answer draws on the terminal reserve, as control rejections
-                    // do, so a peer that holds the egress budget unread cannot hold the stop.
-                    &shared.terminal_budget,
+                    answer_budget,
                     generation,
                     FrameType::Response,
                     response_flags(false, true),
@@ -792,14 +793,8 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     }
     let deadline = generation.writer.admission_deadline();
     let frame_bytes = u32::try_from(body.len() + HEADER_LEN).expect("fixed-size body");
-    let Some(charge) = charge_frame_or_cancel(
-        &shared.terminal_budget,
-        generation,
-        frame_bytes,
-        deadline,
-        None,
-    )
-    .await
+    let Some(charge) =
+        charge_frame_or_cancel(answer_budget, generation, frame_bytes, deadline, None).await
     else {
         return;
     };
