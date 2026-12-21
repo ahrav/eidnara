@@ -1633,7 +1633,6 @@ fn l9_l10_a_find_or_read_expects_no_record_a_binding_or_the_empty_query_rules_ou
     ]);
 }
 
-/// A case loads only if one assignment of answers meets every `equal_to` and `prefix_of` of its component of Finds.
 #[test]
 fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
     let (one, both) = (r#"["memory"]"#, r#"["memory", "derived"]"#);
@@ -1723,6 +1722,44 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
     };
     const NONE: &str = "a Find whose answer holds a result asks no source that can give one";
     const STEPS: &str = ": the Finds at steps";
+    const REVISION: &str = "found its memory at another revision";
+    const RETIRE: &str = r#", {"retire": {"memory": "kept"}}"#;
+    const CORRECT: &str =
+        r#", {"correct": {"memory": "kept", "summary": "s2", "rationale": "r2"}}"#;
+    let reported = |derived: &str| {
+        format!(
+            r#"{{"count": 1, "sources": [{{"source": "memory", "outcome": "complete", "freshness": "current"}}, {{"source": "derived", "outcome": "{derived}"}}]}}"#
+        )
+    };
+    let written = |write: &str, between: bool| {
+        let all = named("g", one, 5, "all", r#"{"count": 1, "includes": ["kept"]}"#);
+        let short = of("g", one, 2, r#"{"prefix_of": "all"}"#);
+        let calls = match between {
+            true => format!("{all}{write}{short}"),
+            false => format!("{all}{short}{write}"),
+        };
+        base("", &calls)
+    };
+    let siblings = |second: &str| {
+        let calls = format!(
+            "{OTHER}{}{}{}",
+            named(
+                "g",
+                one,
+                5,
+                "all",
+                r#"{"count": 2, "includes": ["kept", "other"]}"#
+            ),
+            of("g", one, 1, r#"{"prefix_of": "all", "includes": ["kept"]}"#),
+            of(
+                "g",
+                one,
+                1,
+                &format!(r#"{{"prefix_of": "all", "includes": ["{second}"]}}"#)
+            )
+        );
+        base("", &calls)
+    };
     let kept = r#"{"count": 1, "includes": ["kept"]}"#;
     rows(&[
         (disjoint("d"), Some(NONE)),
@@ -1742,6 +1779,42 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (lost("h", r#"{"count": 1}"#), None),
         (lost("h", kept), Some(LOSS)),
         (pair(1), Some(STEPS)),
+        (hops(r#""count": 0"#), Some(CLASH)),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{LOST}{}",
+                    named("g", one, 5, "top", r#"{"includes": ["kept"]}"#),
+                    named("g", one, 4, "mid", r#"{"prefix_of": "top"}"#),
+                    of("g", one, 2, r#"{"prefix_of": "mid"}"#)
+                ),
+            ),
+            Some(LOSS),
+        ),
+        (lost("h", &reported("denied")), Some(LOSS)),
+        (lost("h", &reported("unavailable")), Some(LOSS)),
+        (
+            lost("h", &reported("complete\", \"freshness\": \"current")),
+            None,
+        ),
+        (
+            base(
+                "",
+                &format!(
+                    "{}{}{LOST}{}",
+                    derived_binding(),
+                    named("g", both, 5, "x", r#"{"count": 1}"#),
+                    of("h", both, 5, r#"{"equal_to": "x"}"#)
+                ),
+            ),
+            Some(LOSS),
+        ),
+        (written(RETIRE, true), Some(REVISION)),
+        (written(CORRECT, true), Some(REVISION)),
+        (written(RETIRE, false), None),
+        (siblings("other"), Some(CLASH)),
+        (siblings("kept"), None),
         (
             base(
                 "",

@@ -5,7 +5,7 @@
 //! a handle or a revision of a provider. Every object is closed: a file with an unknown statement, an unknown
 //! field or word, a name used before it is declared or an expectation that no answer can meet is refused.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -456,6 +456,8 @@ struct Declared {
     /// Whether an earlier Bind is expected to be accepted, which classes the case as served or not.
     classed: bool,
     step: usize,
+    /// The step of each correction and retirement, with its memory.
+    writes: Vec<(usize, String)>,
     /// The workspace each memory was put in.
     homes: HashMap<String, String>,
     /// The memories of category `REJECTED_APPROACH`, and those of them whose summary has expired by the
@@ -632,33 +634,28 @@ impl Declared {
             .collect();
         let refuse =
             |reason: &str| Err(format!("{reason}: the Finds at steps {}", steps.join(", ")));
-        let mut facts: HashMap<usize, Facts> = (component.iter())
-            .map(|&class| {
-                let (limit, expect) = (finds.held[class].limit as usize, &finds.held[class].expect);
-                let must: BTreeSet<&String> = expect.found().into_iter().collect();
-                let (lo, hi) = (
-                    expect.count.unwrap_or(0).max(must.len()),
-                    expect.count.unwrap_or(limit).min(limit),
-                );
-                let out = expect.excludes.iter().collect();
-                (
-                    class,
-                    Facts {
-                        lo,
-                        hi,
-                        pure: hi <= must.len(),
-                        must,
-                        out,
-                    },
-                )
-            })
-            .collect();
-        let edges: Vec<_> = members()
+        let mut facts: HashMap<usize, Facts> = HashMap::new();
+        for &class in component {
+            let (limit, expect) = (finds.held[class].limit as usize, &finds.held[class].expect);
+            let held = facts.entry(class).or_default();
+            held.must = expect.found().into_iter().collect();
+            held.lo = expect.count.unwrap_or(0).max(held.must.len());
+            held.hi = expect.count.unwrap_or(limit).min(limit);
+            held.out = expect.excludes.iter().collect();
+        }
+        let mut edges: Vec<_> = members()
             .filter_map(|(class, m)| {
                 let longer = finds.class[m.call.expect.prefix_of.as_ref()?];
                 Some((class, longer, m.call.limit as usize))
             })
             .collect();
+        // For prefixes A and B of the same answer, A is a prefix of B when A's limit is at most B's.
+        let mut sorted = edges.clone();
+        sorted.sort_by_key(|&(_, of, limit)| (of, limit));
+        let next =
+            |pair: &[(usize, usize, usize)]| pair[0].1 == pair[1].1 && pair[0].0 != pair[1].0;
+        let siblings = sorted.windows(2).filter(|pair| next(pair));
+        edges.extend(siblings.map(|pair| (pair[0].0, pair[1].0, pair[0].2)));
         let mut moved = true;
         while std::mem::take(&mut moved) {
             for &(prefix, of, limit) in &edges {
@@ -688,14 +685,18 @@ impl Declared {
         }
         let shut =
             |r: &SourceReport| matches!(r.coverage, Coverage::Denied | Coverage::Unavailable);
-        let closed = |source: &str| {
-            reports
+        let mut closed: BTreeSet<&str> = (reports.iter().filter(|r| shut(r)))
+            .map(|report| report.source.as_str())
+            .collect();
+        for (_, m) in members() {
+            let unallowed = m
+                .call
+                .sources
                 .iter()
-                .any(|report| report.source == source && shut(report))
-                || members().any(|(_, m)| {
-                    m.call.sources.iter().any(|s| s == source) && !m.allows(source, Operation::Find)
-                })
-        };
+                .filter(|s| !m.allows(s, Operation::Find));
+            closed.extend(unallowed.map(String::as_str));
+        }
+        let mut spans: BTreeMap<&String, (usize, usize)> = BTreeMap::new();
         for (class, member) in members() {
             let held = &facts[&class];
             if held.lo > held.hi || held.must.iter().any(|memory| held.out.contains(memory)) {
@@ -705,22 +706,33 @@ impl Declared {
                 if let Err(reason) = self.reaches(member.grant.as_ref(), memory) {
                     return refuse(&reason);
                 }
+                let span = spans.entry(memory).or_insert((member.step, member.step));
+                *span = (span.0.min(member.step), span.1.max(member.step));
+            }
+            if held.lo == 0 {
+                continue;
             }
             let open = |source: &str| {
                 let asked = member.call.sources.iter().any(|s| s == source);
-                asked && member.allows(source, Operation::Find) && !closed(source)
+                asked && member.allows(source, Operation::Find) && !closed.contains(source)
             };
             let store = |source: &str| (source != MEMORY_SOURCE || !member.lost) && open(source);
             let mut entries = member.call.candidates.iter().flatten();
             let gives =
                 member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
             let memory = held.pure || !held.must.is_empty();
-            if held.lo > 0 && !(if memory { store(MEMORY_SOURCE) } else { gives }) {
+            if !(if memory { store(MEMORY_SOURCE) } else { gives }) {
                 return refuse(match member.lost {
                     true => "a Find of an unavailable store finds no memory",
                     false => "a Find whose answer holds a result asks no source that can give one",
                 });
             }
+        }
+        let between = |(memory, (first, last)): (&&String, &(usize, usize))| {
+            (self.writes.iter()).any(|(at, of)| of == *memory && (first..last).contains(&at))
+        };
+        if spans.iter().any(between) {
+            return refuse("a Find equals an answer that found its memory at another revision");
         }
         Ok(())
     }
@@ -866,12 +878,14 @@ impl Case {
             }
             Step::Correct(correct) => {
                 declared.live(&correct.memory)?;
+                (declared.writes).push((declared.step, correct.memory.clone()));
                 let corrections = declared.corrected.entry(correct.memory.clone());
                 *corrections.or_default() += 1;
                 declared.text(&correct.memory, &correct.summary, &correct.rationale);
             }
             Step::Retire(retire) => {
                 declared.live(&retire.memory)?;
+                (declared.writes).push((declared.step, retire.memory.clone()));
                 declared.retired.insert(retire.memory.clone());
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
@@ -1512,7 +1526,7 @@ struct Member<C> {
 
 /// Each Find class requires `lo` to `hi` results, including every memory in `must` and excluding every memory in
 /// `out`.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 struct Facts<'a> {
     lo: usize,
     hi: usize,
