@@ -94,7 +94,7 @@ pub(crate) struct ReadResponse {
     pub(crate) known_as_of: i64,
     pub(crate) tip: i64,
     pub(crate) rows: Vec<VisibleRow>,
-    /// Whether the read left out rows the selection admits: rows beyond the caller's row cap, or rows from the first whose payload passes the caller's payload-byte cap. The route serializer applies a further byte budget to the encoded rows, so the response's flag can be `true` while `truncated` here is `false`.
+    /// Whether the read left out rows the selection admits: rows beyond the caller's row cap, or rows from the first whose cumulative payload passes the caller's payload-byte cap (from the second row on, where the read keeps its first row). The route serializer applies a further byte budget to the encoded rows, so the response's flag can be `true` while `truncated` here is `false`.
     pub(crate) truncated: bool,
     /// Decision rows keyed by `object_id`, looked up at `known_as_of`. Total
     /// over the visible decision-kind rows in `rows`: a missing entry fails
@@ -283,9 +283,9 @@ impl From<ReadResponse> for Page {
 /// reads the rows the filter drops in transactions of at least this many rows.
 const MIN_CHUNK_ROWS: usize = 1024;
 
-/// The smallest row text budget a page passes to one chunk. A page close to its byte budget reads the rows the
-/// scope filter drops in transactions of at least this many bytes of row text, and the chunk holds at most this
-/// much and one commit past the page.
+/// The smallest row text budget a page passes to one chunk. A page close to its byte budget passes each chunk at
+/// least this budget, so a chunk ends no sooner than where its row text passes it, at its row budget or at the end
+/// of the scan, and holds at most this much and one commit past the page.
 const MIN_CHUNK_TEXT_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 
 /// The first rows of the project's surface after `before` in serving order, within [`MAX_READ_ROWS`] and with row text, each row
@@ -293,7 +293,8 @@ const MIN_CHUNK_TEXT_BYTES: u64 = (MAX_READ_ROW_BYTES / 8) as u64;
 /// kernel serves the surface in chunks of whole commits, newest first, each decision object with
 /// its decision, so the read stops once the page and one further row are in hand; a chunk the scope filter thins is followed by the
 /// next. Each wait for a pooled reader and each chunk's statements end at `budget`'s deadline or interrupt, so a stopped page reads no
-/// further. The decision read behind the chunks bounds its wait alone: it runs on the plain connection and ends within its busy timeout.
+/// further. The decision read behind the chunks bounds its wait for a pooled reader alone: its statement runs on the plain connection
+/// without the request's interrupt, where SQLite's busy timeout bounds only its lock waits.
 fn newest_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -368,16 +369,22 @@ fn newest_page(
             if rows.len() == MAX_READ_ROWS {
                 break 'page true;
             }
+            // A visible decision-kind row without its decision row at the snapshot fails the read closed, as `read_visible_page` explains.
+            if row.object.object_kind == "decision" && decision.is_none() {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
             // A serialized row is at least its stored text, so cutting where the rows' text passes the budget keeps every row the
-            // serializer could keep. The page's first row stays whatever it weighs, so each row the kernel admits is served.
+            // serializer could keep. The page's first row stays whatever it weighs, so each row the kernel admits is served;
+            // one whose stored text passes the frame, which no commit writes, fails the read before its payload is read.
             text_bytes = text_bytes.saturating_add(row_text_bytes);
             if text_bytes > MAX_READ_ROW_BYTES as u64 && !rows.is_empty() {
                 break 'page true;
             }
+            if row_text_bytes > crate::dispatch::MAX_WIRE_BODY_BYTES as u64 {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
             let mut content = None;
-            if row.object.object_kind == "decision" {
-                // A visible decision-kind row without its decision row at the snapshot fails the read closed, as `read_visible_page` explains.
-                let decision = decision.ok_or(KernelError::CorruptCanonicalRow)?;
+            if let Some(decision) = decision {
                 content = decision.content.and_then(PageDecision::from_stored);
                 if content.is_none() {
                     unread.push(rows.len());
@@ -493,7 +500,8 @@ pub(crate) fn read_visible_within(
 /// order when `before` is set. With `keeps_first_row`, the cut by payload bytes keeps the first row whatever it weighs, as a page of
 /// `kernel.read` does; at that route's caps no payload the commit writes today passes the budget alone (two texts of 512 KiB,
 /// each escaped at most six bytes to one, store about 6 MiB), so the rule guards a store whose bounds grow. With a `budget`, each wait for a pooled reader ends at its deadline or interrupt, and a read by ids ends
-/// there inside its statement; the decision payload-size and decision reads run on the plain connection and end within its busy timeout.
+/// there inside its statement; the decision payload-size and decision reads bound their wait for a pooled reader alone, and run on the
+/// plain connection without the request's interrupt, where SQLite's busy timeout bounds only their lock waits.
 #[allow(clippy::too_many_arguments)] // The page's position and caps travel with the read's budget.
 pub(crate) fn read_visible_page(
     store: &KernelStore,
@@ -584,14 +592,19 @@ pub(crate) fn read_visible_page(
     let mut cumulative_payload_bytes: u64 = 0;
     let mut cutoff = rows.len();
     for (index, row) in rows.iter().enumerate() {
-        if row.object.object_kind != "decision" {
-            continue;
-        }
-        cumulative_payload_bytes = cumulative_payload_bytes
-            .saturating_add(*payload_sizes.get(&row.object.object_id).unwrap_or(&0));
+        // A first row kept whatever it weighs is refused where its payload passes the frame, which no commit writes,
+        // before the payload is read; every row behind a kept heavy first row is cut, whatever its kind.
+        let size = match row.object.object_kind.as_str() {
+            "decision" => *payload_sizes.get(&row.object.object_id).unwrap_or(&0),
+            _ => 0,
+        };
+        cumulative_payload_bytes = cumulative_payload_bytes.saturating_add(size);
         if cumulative_payload_bytes > max_row_bytes as u64 && (index > 0 || !keeps_first_row) {
             cutoff = index;
             break;
+        }
+        if size > crate::dispatch::MAX_WIRE_BODY_BYTES as u64 {
+            return Err(KernelError::CorruptCanonicalRow);
         }
     }
     if cutoff < rows.len() {
@@ -731,6 +744,11 @@ fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, serde_json::Error> {
     for (row, decision) in &page.rows {
         let row_start = body.len();
         if row_start > rows_start {
+            // A kept first row past the budget leaves no room for a second.
+            if row_start - rows_start + 1 > MAX_READ_ROW_BYTES {
+                truncated = true;
+                break;
+            }
             body.push(b',');
         }
         write_row(&mut body, row, decision.as_ref(), page.known_as_of);
@@ -1146,6 +1164,11 @@ mod tests {
             encoded(&first_row_over, false),
             body_bytes(&first_row_over, 1, false, true)
         );
+        // A second row of 32 MiB is never written behind it: the body grows to hold the first row, not both.
+        let mut heavier = page_of_nine(MAX_READ_ROW_BYTES, 4 * MAX_READ_ROW_BYTES);
+        heavier.rows.drain(1..8);
+        let body = encode_page(&heavier, false).unwrap();
+        assert!(body.capacity() < 3 * MAX_READ_ROW_BYTES);
     }
 
     #[test]
@@ -1256,45 +1279,28 @@ mod tests {
     /// page's last row never passes it and never reaches the older memory behind it.
     #[test]
     fn a_page_serves_a_memory_the_kernel_admits_whatever_its_json_weighs() {
-        use crate::kernel_route_fixtures::{
-            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
-            memory_decision_spec,
-        };
-        use kernel::{EventKind, SourceClass, TaintClass};
-
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         let project = ProjectBinding::new(directory.path());
         // One control byte takes six bytes of JSON, so the three texts take 9,437,190 bytes, past the page's 8 MiB.
         let heavy = "\u{1}".repeat(512 * 1024);
-        for (object_id, text) in [("older", "an ordinary memory"), ("heavy", heavy.as_str())] {
-            store
-                .commit(intent(object_id), |envelope| {
-                    ensure_domain(envelope, MEMORY_DOMAIN)?;
-                    let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
-                    let mut spec =
-                        memory_decision_spec(object_id, &scope_id, "PROJECT_RULES", text);
-                    if object_id == "heavy" {
-                        spec.decision_kind = text.to_owned();
-                        spec.payload.rationale = text.to_owned();
-                    }
-                    envelope.insert_decision(spec)?;
-                    envelope.record_admission(admission(
-                        object_id,
-                        EventKind::Other,
-                        None,
-                        (SourceClass::ExplicitUser, TaintClass::UserExplicit),
-                    ))?;
-                    Ok(String::new())
-                })
-                .unwrap();
-        }
-        // The ids of the rows a page's body holds, and its `truncated`.
+        commit_memories(
+            &store,
+            directory.path(),
+            &[
+                ("older", "PROJECT_RULES", "an ordinary memory"),
+                ("heavy", heavy.as_str(), heavy.as_str()),
+            ],
+        );
+        // The ids of the rows a page's body holds, each with its decision, and its `truncated`.
         let served = |page: &Page| -> (Vec<String>, bool) {
             let body: Value = serde_json::from_slice(&encode_page(page, false).unwrap()).unwrap();
-            let ids = body["rows"]
-                .as_array()
-                .unwrap()
+            let rows = body["rows"].as_array().unwrap();
+            assert!(
+                rows.iter()
+                    .all(|row| row["decision"]["decision_kind"].is_string())
+            );
+            let ids = rows
                 .iter()
                 .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
                 .collect();
@@ -1388,9 +1394,9 @@ mod tests {
     }
 
     /// The read by ids of `kernel.read` keeps a page's first row whatever its payload weighs and cuts from the
-    /// second, while the other callers of `read_visible_page` keep today's cut: under a payload cap of 64 bytes, a
-    /// read of a memory of 200 and a light one serves the heavy memory alone for `kernel.read` and neither for the
-    /// other callers.
+    /// second, whatever its kind, while the other callers of `read_visible_page` keep today's cut: under a payload
+    /// cap of 64 bytes, a read of a memory of 200, an observation and a light memory serves the heavy memory alone
+    /// for `kernel.read` and none of them for the other callers.
     #[test]
     fn the_read_by_ids_keeps_its_first_row_for_kernel_read_alone() {
         let directory = tempfile::tempdir().unwrap();
@@ -1400,12 +1406,19 @@ mod tests {
         commit_memories(
             &store,
             directory.path(),
-            &[
-                ("light", "PROJECT_RULES", "light"),
-                ("heavy", "PROJECT_RULES", heavy.as_str()),
-            ],
+            &[("light", "PROJECT_RULES", "light")],
         );
-        let ids = ["heavy".to_owned(), "light".to_owned()];
+        commit_observation(&store, directory.path(), "observed", "observed");
+        commit_memories(
+            &store,
+            directory.path(),
+            &[("heavy", "PROJECT_RULES", heavy.as_str())],
+        );
+        let ids = [
+            "heavy".to_owned(),
+            "light".to_owned(),
+            "observed".to_owned(),
+        ];
         let caps = (MAX_READ_ROWS, 64);
         let served = |read: ReadResponse| {
             let served: Vec<String> = read
@@ -1439,6 +1452,94 @@ mod tests {
         assert_eq!(
             (served(first_row_kept), served(other)),
             ((vec!["heavy".to_owned()], true), (Vec::new(), true))
+        );
+    }
+
+    /// A page keeps its first row whatever it weighs up to the frame: a decision whose stored payload passes the
+    /// 64 MiB frame, which no commit writes, fails `kernel.read`'s scan and its read by ids closed before its
+    /// payload is read where it is the page's first row, where a page that kept it would load it and serve nothing.
+    /// Behind another first row it is cut as any heavy row is, and the page serves that row and `truncated`.
+    #[test]
+    fn a_first_row_past_the_frame_fails_the_read_before_its_payload_is_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        commit_memories(
+            &store,
+            directory.path(),
+            &[
+                ("light", "PROJECT_RULES", "light"),
+                ("heavy", "PROJECT_RULES", "heavy"),
+                ("newest", "PROJECT_RULES", "newest"),
+            ],
+        );
+        let db = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        // A payload of the frame's bytes of rationale and some 30 beside them, as a damaged store holds it.
+        let frame = crate::dispatch::MAX_WIRE_BODY_BYTES / 2;
+        db.execute(
+            &format!(
+                "UPDATE decisions SET decision_payload=CAST('{{\"summary\":\"s\",\"rationale\":\"'
+                 || hex(zeroblob({frame})) || '\"}}' AS BLOB) WHERE object_id='heavy'"
+            ),
+            [],
+        )
+        .unwrap();
+        let ids = ["heavy".to_owned(), "light".to_owned()];
+        let behind = ["newest".to_owned(), "heavy".to_owned()];
+        let caps = (MAX_READ_ROWS, MAX_READ_ROW_BYTES);
+        let surface = Surface::ExplicitSearch;
+        let by_ids = |ids| {
+            read_visible_page(
+                &store,
+                &project,
+                surface,
+                None,
+                RowSelection::Objects(ids),
+                None,
+                caps,
+                true,
+                None,
+            )
+            .map(|read| (read.rows.len(), read.truncated))
+        };
+        let scan = |before| {
+            newest_page(
+                &store,
+                &project,
+                surface,
+                None,
+                before,
+                &EvalBudget::unbounded(),
+            )
+            .map(|page| (page.rows.len(), page.truncated))
+        };
+        let first = newest_page(
+            &store,
+            &project,
+            surface,
+            None,
+            None,
+            &EvalBudget::unbounded(),
+        )
+        .unwrap();
+        let newest = &first.rows[0].0.object;
+        let after_newest = ReadCursor {
+            created_commit_seq: newest.created_commit_seq,
+            object_id: newest.object_id.clone(),
+        };
+        assert_eq!(
+            [
+                by_ids(&ids),
+                scan(Some(after_newest)),
+                by_ids(&behind),
+                scan(None)
+            ],
+            [
+                Err(KernelError::CorruptCanonicalRow),
+                Err(KernelError::CorruptCanonicalRow),
+                Ok((1, true)),
+                Ok((1, true))
+            ]
         );
     }
 
@@ -1482,57 +1583,67 @@ mod tests {
         );
     }
 
+    /// A visible decision whose decision row the snapshot lacks fails the scan closed where it falls at the page's
+    /// byte cut, as anywhere else on the page: a scan that cut first would end the page there as `truncated` and
+    /// leave the damage to the next page.
+    #[test]
+    fn a_damaged_row_at_the_scans_cut_fails_the_page() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let project = ProjectBinding::new(directory.path());
+        // The oldest memory's id, of a length an earlier build admitted, and its lineage (the id and `-lineage`)
+        // hold 600,008 bytes of registry text it keeps without its decision, so it takes the page past 8 MiB
+        // behind 15 memories of a 512 KiB kind.
+        let damaged = "d".repeat(300_000);
+        kernel::earlier_build_ids::admit(|| {
+            commit_memories(
+                &store,
+                directory.path(),
+                &[(&damaged, "PROJECT_RULES", &damaged)],
+            )
+        });
+        let kind = "k".repeat(512 * 1024);
+        let ids: Vec<String> = (0..15).map(|index| format!("memory-{index:02}")).collect();
+        let memories: Vec<(&str, &str, &str)> = ids
+            .iter()
+            .map(|id| (id.as_str(), kind.as_str(), id.as_str()))
+            .collect();
+        commit_memories(&store, directory.path(), &memories);
+        // Its decision row ends at the tip while its registry row stays live, as a damaged store could hold it.
+        let db = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let tip = store.tip().unwrap();
+        db.execute(
+            "UPDATE decisions SET invalidated_commit_seq=?1 WHERE object_id=?2",
+            rusqlite::params![tip, damaged],
+        )
+        .unwrap();
+        let page = newest_page(
+            &store,
+            &project,
+            Surface::ExplicitSearch,
+            None,
+            None,
+            &EvalBudget::unbounded(),
+        );
+        assert_eq!(page.err(), Some(KernelError::CorruptCanonicalRow));
+    }
+
     /// Observations count as decisions do: a project of observations whose lineages each hold 512 KiB, which the
-    /// commit does not bound for an observation, ends the scan's page where its row text passes the budget. A cut that
-    /// counts decision rows alone holds all 20 rows.
+    /// commit holds an observation's lineage to (the redaction scan's ceiling, not a decision's 8 KiB), ends the scan's
+    /// page where its row text passes the budget. A cut that counts decision rows alone holds all 20 rows.
     #[test]
     fn a_scan_page_of_heavy_observations_holds_its_budget_and_one_row() {
-        use crate::kernel_route_fixtures::{
-            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
-        };
-        use kernel::{
-            EventKind, ObservationPayload, ObservationSpec, Sensitivity, SourceClass, TaintClass,
-        };
-
         let directory = tempfile::tempdir().unwrap();
         let store = KernelStore::open(directory.path()).unwrap();
         let project = ProjectBinding::new(directory.path());
         for index in 0..20 {
-            let object_id = format!("observed-{index:02}");
-            store
-                .commit(intent(&object_id), |envelope| {
-                    ensure_domain(envelope, MEMORY_DOMAIN)?;
-                    let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
-                    envelope.insert_observation(ObservationSpec {
-                        observation_id: object_id.clone(),
-                        object_id: object_id.clone(),
-                        domain_id: MEMORY_DOMAIN.to_owned(),
-                        proposition_id: None,
-                        scope_id: Some(scope_id),
-                        anchor_id: None,
-                        evidence_id: None,
-                        observation_kind: "code_present".to_owned(),
-                        payload: ObservationPayload {
-                            summary: "code present".to_owned(),
-                            classification: "code_present".to_owned(),
-                            detail: None,
-                        },
-                        observed_at: 1,
-                        dependencies: Vec::new(),
-                        source_kind: "repo".to_owned(),
-                        source_id: format!("{index:02}{}", "l".repeat(512 * 1024 - 2)),
-                        source_revision: 1,
-                        sensitivity: Sensitivity::Normal,
-                    })?;
-                    envelope.record_admission(admission(
-                        &object_id,
-                        EventKind::Other,
-                        None,
-                        (SourceClass::ExplicitUser, TaintClass::UserExplicit),
-                    ))?;
-                    Ok(String::new())
-                })
-                .unwrap();
+            let lineage = format!("{index:02}{}", "l".repeat(512 * 1024 - 2));
+            commit_observation(
+                &store,
+                directory.path(),
+                &format!("observed-{index:02}"),
+                &lineage,
+            );
         }
         let page = newest_page(
             &store,
@@ -1546,6 +1657,56 @@ mod tests {
         assert!(page.truncated);
         // Each row holds a lineage of 512 KiB and some 120 bytes beside it, so a 16th row passes 8 MiB.
         assert_eq!(page.rows.len(), 15);
+    }
+
+    /// Commits an observation of the project rooted at `root` under `object_id`, with `source_id` as its lineage.
+    fn commit_observation(
+        store: &KernelStore,
+        root: &std::path::Path,
+        object_id: &str,
+        source_id: &str,
+    ) {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
+        };
+        use kernel::{
+            EventKind, ObservationPayload, ObservationSpec, Sensitivity, SourceClass, TaintClass,
+        };
+
+        store
+            .commit(intent(object_id), |envelope| {
+                ensure_domain(envelope, MEMORY_DOMAIN)?;
+                let (_, scope_id) = ensure_route_scope(envelope, root)?;
+                envelope.insert_observation(ObservationSpec {
+                    observation_id: object_id.to_owned(),
+                    object_id: object_id.to_owned(),
+                    domain_id: MEMORY_DOMAIN.to_owned(),
+                    proposition_id: None,
+                    scope_id: Some(scope_id),
+                    anchor_id: None,
+                    evidence_id: None,
+                    observation_kind: "code_present".to_owned(),
+                    payload: ObservationPayload {
+                        summary: "code present".to_owned(),
+                        classification: "code_present".to_owned(),
+                        detail: None,
+                    },
+                    observed_at: 1,
+                    dependencies: Vec::new(),
+                    source_kind: "repo".to_owned(),
+                    source_id: source_id.to_owned(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                envelope.record_admission(admission(
+                    object_id,
+                    EventKind::Other,
+                    None,
+                    (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                ))?;
+                Ok(String::new())
+            })
+            .unwrap();
     }
 
     /// A memory heavier than the page's budget between light ones ends one page and opens the next, and the scan
@@ -1625,6 +1786,10 @@ mod tests {
             .unwrap();
             let body: Value = serde_json::from_slice(&encode_page(&page, false).unwrap()).unwrap();
             let rows = body["rows"].as_array().unwrap();
+            assert!(
+                rows.iter()
+                    .all(|row| row["decision"]["decision_kind"].is_string())
+            );
             before = rows.last().map(|row| ReadCursor {
                 created_commit_seq: row["object"]["created_commit_seq"].as_i64().unwrap(),
                 object_id: row["object"]["object_id"].as_str().unwrap().to_owned(),
