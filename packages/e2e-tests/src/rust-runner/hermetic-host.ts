@@ -895,9 +895,9 @@ class FixtureControlClient {
         return object.settled;
     }
 
-    /** Every live message, tool, and repository-document descriptor at the kernel tip. */
+    /** Every live message, tool, and repository-document descriptor at the kernel tip. The fixture gives the read a Kernel budget of five seconds, so the reply waits longer than that: a spent budget then arrives as a matched `kernel_unavailable` rejection, and not behind the client's own timer, which would close the client. */
     async liveSourceDescriptors(): Promise<LiveSourceDescriptor[]> {
-        const rows = await this.request("live-source-descriptors");
+        const rows = await this.request("live-source-descriptors", {}, 15_000);
         if (!Array.isArray(rows)) throw new Error("fixture control descriptors were malformed");
         return rows.map((row) => {
             const object = record(row);
