@@ -2652,6 +2652,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + kernel_routes::ingest::FINISH_WORKING_BYTES_MAX
     + kernel_routes::ingest::PAGE_DECODE_BYTES_MAX
     + kernel_routes::eligibility::CACHE_BUDGET_BYTES
+    + kernel_routes::chain_memo::RETAINED_BYTES_BOUND
     + named_files::RETAINED_BYTES_BOUND
     + memory_reviewer::worker::RETAINED_CREDENTIAL_BYTES
     + memory_capture::RETAINED_BYTES_BOUND
@@ -47132,7 +47133,7 @@ mod release_contract_tests {
         );
         assert_eq!(
             production_inputs::production_inputs_lock_sha256(),
-            "f34d1d0eaf4dab3bc6505d1551506ddbf4974ee9e35f3614c584968aab43bc7c"
+            "a9007df6002cdfc275b0d87ec990470f5a93296c7f2f12e6bfb95259c62bae1f"
         );
         let contract = contract();
         assert_eq!(contract["schema"], json!("eidnara.host-release/v1"));

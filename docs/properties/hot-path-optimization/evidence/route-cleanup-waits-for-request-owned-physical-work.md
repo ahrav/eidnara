@@ -218,8 +218,8 @@ exclusion.
 [cancel-join]: ../../../../crates/host-runtime/src/dispatch.rs#L1194
 [close-gate-live]: ../../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
 [close-fallback]: ../../../../crates/host-runtime/src/dispatch.rs#L1524-L1592
-[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L504-L510
-[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L527-L552
+[daemon-blocking]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L514-L520
+[read-unit]: ../../../../crates/daemon/src/kernel_routes/mod.rs#L537-L562
 [ingest-detached]: ../../../../crates/daemon/src/kernel_routes/ingest.rs#L809-L812
 [t-hold]: ../../../../crates/host-runtime/tests/support/mod.rs#L653-L701
 [t-cancel]: ../../../../crates/host-runtime/tests/dispatch.rs#L748-L800

@@ -14,6 +14,12 @@ export interface PiMixHarness {
     respond(steps: unknown[]): void;
 }
 
+/** The fixture whose capture a mix waits on: the one that serves the session the mix drives. */
+export interface CaptureHost {
+    /** Resolves once no capture job holds the publication slot. */
+    settledSourceCapture(): Promise<unknown>;
+}
+
 function turn(content: unknown[], stopReason: "stop" | "toolUse") {
     return {
         role: "assistant",
@@ -61,10 +67,25 @@ export function corpusProbeExtension(pi: {
 }
 
 /**
+ * The closing turn of a mix. Its pass is the last to offer the session's records, and capture
+ * refuses a pass handed off while an earlier pass's job holds the publication slot, so the turn
+ * starts once `host` reports capture idle. One idle report is enough because the caller has
+ * awaited every earlier prompt, the aborted one included, and the daemon takes or refuses the
+ * slot for a pass before it releases that pass's response, so no earlier handoff is still to
+ * come. That holds for the passes the session got a response to: one the plugin gave up on at
+ * its deadline can hand off later.
+ */
+async function closeSession(h: PiMixHarness, host: CaptureHost): Promise<void> {
+    await host.settledSourceCapture();
+    h.respond([turn([{ type: "text", text: "closing" }], "stop")]);
+    await h.session.prompt("close the session");
+}
+
+/**
  * One user turn, one `read` of `README.md`, and a closing turn: the mix both harnesses run for the
  * cross-harness check.
  */
-export async function runPiCommonMix(h: PiMixHarness): Promise<void> {
+export async function runPiCommonMix(h: PiMixHarness, host: CaptureHost): Promise<void> {
     h.respond([
         turn(
             [
@@ -80,12 +101,14 @@ export async function runPiCommonMix(h: PiMixHarness): Promise<void> {
         turn([{ type: "text", text: "read done" }], "stop"),
     ]);
     await h.session.prompt("read the readme");
-    h.respond([turn([{ type: "text", text: "closing" }], "stop")]);
-    await h.session.prompt("close the session");
+    await closeSession(h, host);
 }
 
 /** Drives the R1 tool mix through one Pi session: one tool call per prompt, then a closing turn. */
-export async function runPiMix(h: PiMixHarness): Promise<{ canaryCalls: string[] }> {
+export async function runPiMix(
+    h: PiMixHarness,
+    host: CaptureHost,
+): Promise<{ canaryCalls: string[] }> {
     let counter = 0;
     const call = async (name: string, args: Record<string, unknown>) => {
         const id = `call_corpus_${++counter}`;
@@ -155,7 +178,6 @@ export async function runPiMix(h: PiMixHarness): Promise<{ canaryCalls: string[]
     if (!settled?.isError || !/ aborted$/.test(settled.content?.[0]?.text ?? "")) {
         throw new Error(`the aborted bash call settled as ${JSON.stringify(settled)}`);
     }
-    h.respond([turn([{ type: "text", text: "closing" }], "stop")]);
-    await h.session.prompt("close the session");
+    await closeSession(h, host);
     return { canaryCalls: [canary] };
 }

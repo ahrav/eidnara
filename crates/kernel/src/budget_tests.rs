@@ -801,7 +801,7 @@ fn the_limited_decision_reads_raised_inside_their_statement_end_as_deadline_and_
     );
 }
 
-/// KR4: the two reads a chain walk repeats at each hop, the load of an object's state and the read of a link, answer
+/// KR4: the two reads a chain walk repeats at each hop, the load of an object's row and the read of a link, answer
 /// `Deadline` inside a budgeted preview raised in its closure, though each run takes far fewer steps than the progress
 /// handler's interval: they are cached prepared statements, and the handler counts steps across a statement's runs.
 /// Each run takes a step, so as many runs as the interval stop; under a live budget they run to the loop's end. A read
@@ -813,7 +813,7 @@ fn a_budgeted_preview_stops_the_walks_cached_reads_within_the_handlers_interval(
     let id = ids[0].as_str();
     type Run = fn(&crate::Preview<'_>, &str) -> Result<(), KernelError>;
     let reads: [(&str, Run); 2] = [
-        ("state", |preview, id| preview.object_state(id).map(drop)),
+        ("row", |preview, id| preview.supersession_row(id).map(drop)),
         ("link", |preview, id| {
             let mut rows = usize::MAX;
             preview

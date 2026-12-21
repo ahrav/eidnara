@@ -116,8 +116,10 @@ pub enum SeedError {
     /// The request is refused as Bind would refuse it: malformed for the contract's decoder, or its workspace's
     /// identity or the daemon connection refused; no commit was sent, so nothing was written.
     Refused(Refusal),
-    /// Nothing was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes; the
-    /// words name the daemon's answer or the gateway's own reason, such as `seeding_marker_absent`. An
+    /// No commit was sent, or the daemon answered `invalid` or `conflict`, which it decides before it writes: nothing
+    /// was written. The variant also holds a request the host refused before dispatching it (`host.server_busy`,
+    /// `host.unknown_channel`): nothing was written, and a later call can pass. The words name the daemon's answer,
+    /// the host's or the internal client's code, or the gateway's own reason, such as `seeding_marker_absent`. An
     /// `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish may still be
     /// served after its next start.
     Rejected(String),
@@ -160,8 +162,9 @@ impl fmt::Display for SeedError {
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
 /// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
 /// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
-/// where that memory has since been corrected or retired. A correct whose predecessor stands at the contract's
-/// highest revision is rejected before anything is sent.
+/// where that memory has since been corrected or retired. A request the contract's decoder would refuse is refused
+/// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
+/// rejected next; neither sends anything.
 ///
 /// # Panics
 ///
@@ -189,12 +192,12 @@ async fn seed_on(
     statement: &SeedStatement<'_>,
     open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
+    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
     if let SeedStatement::Correct { predecessor, .. } = statement
         && predecessor.revision >= MAX_REVISION
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
     }
-    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
         .map_err(SeedError::Refused)?;
@@ -228,7 +231,7 @@ struct Commit<'a> {
 
 /// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
 /// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
-/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks first.
+/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
 fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Commit<'a> {
     let digest = |parts: &[&str]| {
         let mut all = vec![root, session];
@@ -354,14 +357,15 @@ async fn send(route: &Route, commit: &Commit<'_>, writer: &str) -> Result<(), Se
 /// content and not the statement's, and an answer with no `merged` member does not say whether it did: only an
 /// empty array shows no fold, so the outcome of each is unknown. A `conflict` or
 /// `invalid` state is a rejection only where its reason is a non-empty string other than `internal` and the answer
-/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's word,
+/// carries no `receipt`, `known_as_of`, `tokens` or `merged` member with a value; the reason is the daemon's,
 /// kept as a diagnostic and compared with no list of the gateway's. An
 /// `unavailable` state leaves the outcome unknown, since a repeated statement can find the first commit's receipt
-/// and then fail to read it, and so does every other answer.
+/// and then fail to read it, and so does every other answer. A reason, and a failed call's code, is kept where it
+/// is a word as [`worded`] says, and stands as `reason_withheld` otherwise.
 fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), SeedError> {
     let answer = answer.map_err(|failure| match failure {
-        Failure::NoEffect(code) => SeedError::Rejected(code),
-        Failure::Unknown(code) => SeedError::Unknown(code),
+        Failure::NoEffect(code) => SeedError::Rejected(worded(&code)),
+        Failure::Unknown(code) => SeedError::Unknown(worded(&code)),
     })?;
     let state = &answer["state"];
     let sequence = answer["receipt"]["commit_seq"].as_u64();
@@ -392,13 +396,24 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>
         {
-            Err(SeedError::Rejected(format!("{kind}: {reason}")))
+            Err(SeedError::Rejected(format!("{kind}: {}", worded(reason))))
         }
-        (Some("unavailable"), Some(reason)) => {
-            Err(SeedError::Unknown(format!("unavailable: {reason}")))
-        }
+        (Some("unavailable"), Some(reason)) => Err(SeedError::Unknown(format!(
+            "unavailable: {}",
+            worded(reason)
+        ))),
         _ => Err(SeedError::Unknown("unrecognized_answer".to_owned())),
     }
+}
+
+/// `text` where it is a word: at most 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
+/// which the daemon may have written free-form, is `reason_withheld`, so a seeding outcome prints none of it.
+fn worded(text: &str) -> String {
+    let word = text.len() <= 64
+        && text
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
+    if word { text } else { "reason_withheld" }.to_owned()
 }
 
 #[cfg(test)]
@@ -515,6 +530,49 @@ mod tests {
                 outcome_of(Ok(answer)),
                 Err(SeedError::Rejected(format!("{kind}: {reason}")))
             );
+        }
+        // A reason that is no word, a sentence or 10,000 bytes of one letter, is printed as a fixed word, for an
+        // `invalid` state as for a `conflict`.
+        for kind in ["conflict", "invalid"] {
+            for reason in [
+                "the store said no, try later".to_owned(),
+                "a".repeat(10_000),
+            ] {
+                let answer = json!({"state": {"kind": kind, "reason": reason}});
+                assert_eq!(
+                    outcome_of(Ok(answer)),
+                    Err(SeedError::Rejected(format!("{kind}: reason_withheld")))
+                );
+            }
+        }
+        // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of ASCII lower-case
+        // letters, digits, `_`, `.` and `-`.
+        let sentence = json!({"state": {"kind": "unavailable", "reason": "the store said no"}});
+        let unavailable = Err(SeedError::Unknown(
+            "unavailable: reason_withheld".to_owned(),
+        ));
+        assert_eq!(outcome_of(Ok(sentence)), unavailable);
+        for code in [
+            "é".to_owned(),
+            "٣".to_owned(),
+            "a b".to_owned(),
+            "Busy".to_owned(),
+            "a:b".to_owned(),
+            "a".repeat(65),
+        ] {
+            assert_eq!(
+                outcome_of(Err(Failure::Unknown(code.clone()))),
+                Err(SeedError::Unknown("reason_withheld".to_owned())),
+                "{code}"
+            );
+        }
+        assert_eq!(
+            outcome_of(Err(Failure::NoEffect("a b".to_owned()))),
+            Err(SeedError::Rejected("reason_withheld".to_owned()))
+        );
+        for code in ["b".repeat(64), "e2-big".to_owned()] {
+            let kept = Err(SeedError::Rejected(code.clone()));
+            assert_eq!(outcome_of(Err(Failure::NoEffect(code))), kept);
         }
         // A member that is null carries nothing.
         let nulls = json!({

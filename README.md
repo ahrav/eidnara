@@ -48,7 +48,7 @@ required.
 The packages are at version 0.1.0 and are installed from tarballs built from this repository. They are not on the
 npm registry.
 
-Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.18, and
+Build prerequisites: Rust 1.98 (`rust-toolchain.toml` selects it), [Bun](https://bun.sh) 1.3.14, Node.js 24.24, and
 `npm`.
 
 ```bash

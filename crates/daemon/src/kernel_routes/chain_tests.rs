@@ -2,33 +2,45 @@
 //! short chains, the scope test of the head's walk and of a merge's
 //! predecessors, the request's row total and the reply's byte cap with exact
 //! counts, the method's promise at bounds scaled down from the route's, the
-//! row total as the one bound of a walk, the caution's mapping, and a lookup
-//! run as its handler runs it, cancelled inside a long walk.
+//! row total as the one bound of a walk, the caution's mapping, the memo of
+//! what was walked: every lookup made through the fixture is answered with
+//! no memo and with the fixture's, which lives across the test's lookups and
+//! writes, and the two agree; and a lookup run as its handler runs it,
+//! cancelled inside a long walk.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use kernel::{DecisionSpec, Disposition, Envelope, KernelError, KernelStore, SurfaceVisibility};
+use kernel::{
+    DecisionSpec, Disposition, Envelope, KernelError, KernelStore, Preview, SurfaceVisibility,
+};
 use serde_json::{Value, json};
 
 use super::{Bounds, Caution, ChainEntry, caution, chain_entries, lookup};
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_route_fixtures::{
-    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
+    DOMAIN, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent, project_scope_spec,
 };
 use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::chain_memo::{
+    ChainMemo, MEMO_ENTRIES, MEMO_ID_BYTES, MEMO_SCOPES, ProjectMemo,
+};
 use crate::kernel_routes::project::ScopeFilter;
 
 const PLENTY: usize = 1 << 20;
 
-/// A store holding the scopes of two projects, `a` and `b`.
+/// A store holding the scopes of two projects, `a` and `b`, and a memo of
+/// what the lookups of the test have walked.
 struct Fixture {
     dir: tempfile::TempDir,
     store: Arc<KernelStore>,
     project_a: PathBuf,
+    project_b: PathBuf,
     scope_a: String,
     scope_b: String,
+    memo: ChainMemo,
 }
 
 fn spec(object_id: &str, revision: i64, scope_id: &str) -> DecisionSpec {
@@ -51,6 +63,11 @@ fn resolved(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_memo_of(MEMO_ENTRIES)
+    }
+
+    /// A fixture whose memo holds `capacity` facts of each kind.
+    fn with_memo_of(capacity: usize) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let project_a = dir.path().join("a");
         let project_b = dir.path().join("b");
@@ -70,8 +87,10 @@ impl Fixture {
             dir,
             store: Arc::new(store),
             project_a,
+            project_b,
             scope_a: scopes.0,
             scope_b: scopes.1,
+            memo: ChainMemo::new(capacity),
         }
     }
 
@@ -82,6 +101,18 @@ impl Fixture {
                 Ok(String::new())
             })
             .unwrap();
+    }
+
+    /// Commits `work` under a key of its own and says whether the kernel took
+    /// it.
+    fn try_write(&self, work: impl FnOnce(&mut Envelope<'_>) -> Result<(), KernelError>) -> bool {
+        let key = format!("try-{}", self.store.tip().unwrap());
+        self.store
+            .commit(intent(&key), |envelope| {
+                work(envelope)?;
+                Ok(String::new())
+            })
+            .is_ok()
     }
 
     fn insert(&self, object_id: &str, revision: i64, scope_id: &str) {
@@ -112,12 +143,81 @@ impl Fixture {
     }
 
     fn lookup_within(&self, ids: &[&str], bounds: Bounds) -> Vec<ChainEntry> {
+        self.lookup_on(&self.project_a, ids, bounds).0
+    }
+
+    /// The entries the route of `project` would answer, and the walks the
+    /// memo replayed for them. The entries are computed with no memo and with
+    /// the fixture's, in one snapshot, and must agree. The snapshot is the
+    /// handler's: the limited reader's preview, with the memo taken inside it.
+    fn lookup_on(&self, project: &Path, ids: &[&str], bounds: Bounds) -> (Vec<ChainEntry>, usize) {
         let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
-        let mut filter = ScopeFilter::new(&ProjectBinding::new(Path::new(&self.project_a)));
+        let binding = ProjectBinding::new(project);
         let deadline = Instant::now() + Duration::from_secs(5);
+        let budget = kernel::applicability::EvalBudget::new(Some(deadline), Default::default());
         self.store
-            .preview(deadline, |preview| {
-                chain_entries(preview, &mut filter, &ids, bounds)
+            .preview_within_budget(&budget, |preview| {
+                let mut filter = ScopeFilter::new(&binding);
+                let walked = chain_entries(preview, &mut filter, &ids, bounds, None)?;
+                let memo = self.memo.of(&binding, preview);
+                let mut filter = ScopeFilter::new(&binding);
+                let replayed = chain_entries(preview, &mut filter, &ids, bounds, Some(&memo))?;
+                assert_eq!(replayed, walked, "with the memo and without, for {ids:?}");
+                Ok((walked, memo.replays()))
+            })
+            .unwrap()
+            .1
+    }
+
+    /// Whether the memo holds, for a request on `project`'s route at the
+    /// store's tip, a member ahead of `first_id` and the backward walk of
+    /// `object_id`. It runs no lookup, so it learns nothing.
+    fn holds(&self, project: &Path, first_id: &str, object_id: &str) -> (bool, bool) {
+        let binding = ProjectBinding::new(project);
+        self.store
+            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                let memo = self.memo.of(&binding, preview);
+                Ok((
+                    memo.ahead(first_id).is_some(),
+                    memo.back(object_id).is_some(),
+                ))
+            })
+            .unwrap()
+            .1
+    }
+
+    /// The store's registry, for a test that writes what no kernel writer
+    /// does.
+    fn registry(&self) -> rusqlite::Connection {
+        rusqlite::Connection::open(self.dir.path().join("kernel").join("kernel.sqlite")).unwrap()
+    }
+
+    /// The walks the memo replays for `ids` on project `a`'s route, under
+    /// bounds no walk reaches.
+    fn replays(&self, ids: &[&str]) -> usize {
+        let bounds = Bounds {
+            max_hops: PLENTY,
+            rows: PLENTY,
+            reply_bytes: PLENTY,
+        };
+        self.lookup_on(&self.project_a, ids, bounds).1
+    }
+
+    /// The rows the walk charges a request, up to 4,096: the least row total
+    /// at which it answers, with no memo, as it does with rows to spare.
+    fn charged(&self, project: &Path, ids: &[&str], max_hops: usize) -> usize {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let binding = ProjectBinding::new(project);
+        let bounds = Bounds { max_hops, ..LIFTED };
+        self.store
+            .preview(Instant::now() + Duration::from_secs(5), |preview| {
+                let at = |rows| {
+                    let mut filter = ScopeFilter::new(&binding);
+                    chain_entries(preview, &mut filter, &ids, Bounds { rows, ..bounds }, None)
+                };
+                let whole = at(PLENTY)?;
+                let totals: Vec<usize> = (0..4_096).collect();
+                Ok(totals.partition_point(|rows| at(*rows).unwrap() != whole))
             })
             .unwrap()
             .1
@@ -297,6 +397,69 @@ fn a_member_outside_the_project_past_the_first_hop_answers_absent() {
     );
 }
 
+/// Another project's scope that does not load changes no entry and no charge of rows. `x`, `x0` and `never`,
+/// named ahead of `c0`, fail their scope test and read no row, and `z0` of project `a` reads one, the load
+/// of `z1` in the other project, and answers `absent`: with seven rows `c0` behind them has its six, and
+/// with six it has one too few. The other project's scope is the one a route writes, damaged by a further
+/// term whose stored set is no JSON, or in the unused `set_values` of its `exact` project term.
+/// With `z0` asked first, its step onto `z1` is the lookup's first test of the other project's scope.
+#[test]
+fn a_foreign_scope_that_does_not_load_changes_no_entry_and_no_charge() {
+    let damages = [
+        "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+         VALUES(?1,7,'branch','set',CAST('not json' AS BLOB))",
+        "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='project'",
+    ];
+    for damage in damages {
+        let fixture = Fixture::new();
+        let (a, b) = (&fixture.scope_a, &fixture.scope_b);
+        fixture.insert("c0", 1, a);
+        fixture.correct("c0", "c1", 2, a);
+        fixture.correct("c1", "c2", 3, a);
+        fixture.insert("x0", 1, b);
+        fixture.correct("x0", "x", 2, b);
+        fixture.insert("z0", 1, a);
+        fixture.correct("z0", "z1", 2, b);
+        let file = fixture.dir.path().join("kernel").join("kernel.sqlite");
+        let changed = rusqlite::Connection::open(file)
+            .unwrap()
+            .execute(damage, [b])
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(matches!(
+            fixture.store.scope_terms(b),
+            Err(KernelError::CorruptCanonicalRow)
+        ));
+        let ids = ["x", "never", "x0", "z0", "c0"];
+        let behind_four_absent = |last| {
+            let mut entries = vec![ChainEntry::Absent; 4];
+            entries.push(last);
+            entries
+        };
+        assert_eq!(
+            fixture.lookup(&ids, 4, 7),
+            behind_four_absent(resolved("c0", "c2", "c0", 3)),
+            "{damage}"
+        );
+        assert_eq!(
+            fixture.lookup(&ids, 4, 6),
+            behind_four_absent(ChainEntry::Unresolved),
+            "{damage}"
+        );
+        let from_z0 = |rows| fixture.lookup(&["z0", "c0"], 4, rows);
+        assert_eq!(
+            from_z0(7),
+            [ChainEntry::Absent, resolved("c0", "c2", "c0", 3)],
+            "{damage}"
+        );
+        assert_eq!(
+            from_z0(6),
+            [ChainEntry::Absent, ChainEntry::Unresolved],
+            "{damage}"
+        );
+    }
+}
+
 /// Where two walks of one id would each stop, the first of them decides the
 /// entry, in the order forward, the named id's own backward walk, the head's
 /// backward walk. `n3` stands three links above `n0` and is corrected into
@@ -372,6 +535,25 @@ fn a_fold_into_a_plain_survivor_keeps_its_first_id_and_counts_its_row() {
     assert_eq!(
         fixture.lookup(&["t", "s"], 4, 0),
         [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+}
+
+/// A survivor inserted and folded into by one commit is the successor that
+/// alone corrected the folded record, as Section 7.12 rests the first id on
+/// the creating commit: it takes that record's first id.
+#[test]
+fn a_fold_into_a_survivor_its_own_commit_inserts_takes_the_folded_first_id() {
+    let fixture = Fixture::new();
+    fixture.insert("g", 1, &fixture.scope_a);
+    fixture.write("t+g->t", |envelope| {
+        envelope.insert_decision(spec("t", 2, &fixture.scope_a))?;
+        envelope.correct_decision("g", spec("t", 2, &fixture.scope_a))?;
+        Ok(())
+    });
+    let entry = resolved("g", "t", "g", 2);
+    assert_eq!(
+        fixture.lookup(&["t", "g"], 4, PLENTY),
+        [entry.clone(), entry]
     );
 }
 
@@ -588,10 +770,11 @@ fn under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk() {
 }
 
 /// KR4: a cancelled lookup ends with its request, well short of its walk. `l0` walks `HOPS` links written by hand,
-/// each a cached load of an object's state, in a lookup run as the handler runs it, as one unit of its request.
+/// each a cached load of an object's row, in a lookup run as the handler runs it, as one unit of its request.
 /// Cancelled a quarter into the walk, the lookup answers `unavailable` in under a twentieth of the whole walk's time
 /// behind the cancel, and both readers serve again. A walk whose load is prepared anew at each hop runs each load
-/// inside the progress handler's interval and walks on to its end.
+/// inside the progress handler's interval and walks on to its end. Each run takes a memo that has walked nothing, as
+/// a daemon's has at its first lookup of a chain: the memo that walked `l0` once would answer it from a few rows.
 #[tokio::test]
 async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
     const HOPS: usize = 40_000;
@@ -632,11 +815,12 @@ async fn a_lookup_cancelled_a_quarter_into_a_long_walk_ends_well_short_of_it() {
         entered: Option<tokio::sync::oneshot::Sender<()>>,
     ) -> impl Future<Output = PreparedOutcome> + 'a {
         let (store, project) = (Arc::clone(store), project.clone());
+        let memo = ChainMemo::new(MEMO_ENTRIES);
         super::read_unit(runner, move |budget| {
             if let Some(entered) = entered {
                 let _ = entered.send(());
             }
-            lookup(&store, &project, &["l0".to_string()], budget)
+            lookup(&store, &project, &["l0".to_string()], &memo, budget)
         })
     }
 
@@ -854,6 +1038,932 @@ fn inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not() {
     }
 }
 
+/// `resolved` with a head that is not live.
+fn retired(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> ChainEntry {
+    ChainEntry::Resolved {
+        first_id: first_id.to_string(),
+        head_id: head_id.to_string(),
+        head_first_id: head_first_id.to_string(),
+        head_revision: revision,
+        head_live: false,
+        caution: None,
+    }
+}
+
+const LIFTED: Bounds = Bounds {
+    max_hops: PLENTY,
+    rows: PLENTY,
+    reply_bytes: PLENTY,
+};
+
+/// A chain walked once is replayed from the memo, and what happened to its
+/// head since is found from there: a correction of the head the memo holds
+/// leads to the new head, and a retirement shows in `head_live`. Each lookup
+/// names the first id, the head and a member between, and the memo replays a
+/// walk for each.
+#[test]
+fn a_head_corrected_or_retired_since_its_chain_was_walked_is_found() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    let ids = ["c0", "c3", "c1"];
+    assert_eq!(
+        fixture.replays(&["c0"]),
+        0,
+        "nothing is known before a walk"
+    );
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, PLENTY),
+        vec![resolved("c0", "c3", "c0", 4); 3]
+    );
+    for id in ids {
+        assert!(fixture.replays(&[id]) > 0, "{id} is replayed");
+    }
+
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    for id in ids {
+        assert!(fixture.replays(&[id]) > 0, "{id} walks on from c3");
+    }
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, PLENTY),
+        vec![resolved("c0", "c4", "c0", 5); 3]
+    );
+
+    fixture.write("retire", |envelope| {
+        envelope.retire_decision("c4")?;
+        Ok(())
+    });
+    for id in ids {
+        assert!(
+            fixture.replays(&[id]) > 0,
+            "{id} is replayed to the retired head"
+        );
+    }
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, PLENTY),
+        vec![retired("c0", "c4", "c0", 5); 3]
+    );
+}
+
+/// A head corrected since it was looked up is replayed from the head the
+/// memo knows, also where only heads are ever asked, as a Find asks: the new
+/// head's backward walk steps onto the old head and takes its walk from
+/// there. The row total is spent to the row: `c4` reads its one linked row,
+/// steps onto `c3` for one row and is charged the six rows the walk from
+/// `c3` reads, 8 in all, and with 7 it and the id behind it answer
+/// `unresolved`.
+#[test]
+fn a_new_head_is_replayed_from_the_head_the_memo_knows() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c3"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c4", "z"], PLENTY, 7),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c4", "z"], rows(8)),
+        (
+            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            1
+        )
+    );
+}
+
+/// A lookup that the memo replays to a head and that walks on over a link
+/// added since spends the row total to the row. `c0` walks four hops to `c4`
+/// and the head's backward walk reads eight rows, twelve in all: with eleven
+/// it and the id behind it answer `unresolved`, with twelve both resolve, and
+/// the memo replays the walk to `c3` and the walk back from `c3`.
+#[test]
+fn a_replay_that_walks_on_spends_the_rows_the_walk_spends() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c0"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c0", "z"], PLENTY, 11),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(12)),
+        (
+            vec![resolved("c0", "c4", "c0", 5), resolved("z", "z", "z", 9)],
+            2
+        )
+    );
+}
+
+/// A row folded into a live head after its backward walk was learned is
+/// read and charged by the replay: `s1` reads its two linked rows and is
+/// charged the one row of its remembered walk, three in all, where it read
+/// two before the fold.
+#[test]
+fn a_fold_into_a_head_after_its_walk_was_learned_is_charged() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("s0", 1, scope);
+    fixture.correct("s0", "s1", 2, scope);
+    fixture.insert("t", 1, scope);
+    fixture.insert("z", 9, scope);
+    let entries = vec![resolved("s0", "s1", "s0", 2), resolved("z", "z", "z", 9)];
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    let ids = ["s1", "z"];
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, rows(2)),
+        (entries.clone(), 0)
+    );
+    fixture.correct("t", "s1", 2, scope);
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, 2),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, rows(3)),
+        (entries, 1)
+    );
+}
+
+/// A head the memo holds is folded into a survivor of another chain: the
+/// lookup walks on into that chain and answers its head and that head's first
+/// id, as a walk from the named id does.
+#[test]
+fn a_head_folded_into_another_chain_since_it_was_walked_leads_there() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    three_links(&fixture);
+    fixture.insert("s0", 5, scope);
+    fixture.correct("s0", "s1", 6, scope);
+    assert_eq!(
+        fixture.lookup(&["c0", "c2", "s0"], PLENTY, PLENTY),
+        [
+            resolved("c0", "c3", "c0", 4),
+            resolved("c0", "c3", "c0", 4),
+            resolved("s0", "s1", "s0", 6)
+        ]
+    );
+    fixture.correct("c3", "s1", 6, scope);
+    assert!(fixture.replays(&["c0"]) > 0);
+    assert_eq!(
+        fixture.lookup(&["c0", "c2", "c3", "s0"], PLENTY, PLENTY),
+        [
+            resolved("c0", "s1", "s0", 6),
+            resolved("c0", "s1", "s0", 6),
+            resolved("c0", "s1", "s0", 6),
+            resolved("s0", "s1", "s0", 6)
+        ]
+    );
+}
+
+/// The memo holds a bounded number of facts and gives up the oldest learned,
+/// whether or not it was replayed since: with room for two facts of each
+/// kind, `x` and `y` are learned, `x` is replayed, and learning `z` gives up
+/// `x`, not `y`; both are read as held first, so a read keeps no fact longer.
+#[test]
+fn the_memo_gives_up_its_oldest_learned_facts_at_its_capacity() {
+    let fixture = Fixture::with_memo_of(2);
+    let scope = &fixture.scope_a;
+    for (label, revision) in [("x", 1), ("y", 3), ("z", 5)] {
+        let (first, head) = (format!("{label}0"), format!("{label}1"));
+        fixture.insert(&first, revision, scope);
+        fixture.correct(&first, &head, revision + 1, scope);
+    }
+    let holds = |label: &str| {
+        let (first, head) = (format!("{label}0"), format!("{label}1"));
+        fixture.holds(&fixture.project_a, &first, &head)
+    };
+    assert_eq!(fixture.replays(&["x0"]), 0);
+    assert_eq!(fixture.replays(&["y0"]), 0);
+    assert_eq!([holds("x"), holds("y")], [(true, true); 2]);
+    assert!(fixture.replays(&["x0"]) > 0, "x0 is replayed while held");
+    assert_eq!(
+        fixture.lookup(&["z0"], PLENTY, PLENTY),
+        [resolved("z0", "z1", "z0", 6)]
+    );
+    assert_eq!(
+        [holds("x"), holds("y"), holds("z")],
+        [(false, false), (true, true), (true, true)]
+    );
+    assert_eq!(fixture.replays(&["x0"]), 0, "x0 walks again");
+    assert_eq!(
+        fixture.lookup(&["x0", "y0", "z0"], PLENTY, PLENTY),
+        [
+            resolved("x0", "x1", "x0", 2),
+            resolved("y0", "y1", "y0", 4),
+            resolved("z0", "z1", "z0", 6)
+        ]
+    );
+}
+
+/// A fact is kept under the project whose route walked it: project `b`'s
+/// route holds nothing of a chain that project `a`'s route walked, and
+/// answers `absent` for its ids as before.
+#[test]
+fn a_walk_of_one_project_is_not_replayed_on_another_projects_route() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    let ids = ["c0", "c3"];
+    fixture.lookup(&ids, PLENTY, PLENTY);
+    assert!(fixture.replays(&ids) > 0);
+    assert_eq!(fixture.holds(&fixture.project_a, "c0", "c3"), (true, true));
+    assert_eq!(
+        fixture.holds(&fixture.project_b, "c0", "c3"),
+        (false, false)
+    );
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_b, &ids, LIFTED),
+        (vec![ChainEntry::Absent; 2], 0)
+    );
+}
+
+/// A restore installs another history, and the memo gives up what it learned
+/// under the one before: after a restore to a backup taken before a
+/// correction, the memo holds neither fact of the abandoned history, the
+/// lookup answers the restored chain's head and replays nothing, and it
+/// learns again.
+#[test]
+fn a_restore_empties_the_memo() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    let backups = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(
+        backups.path(),
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700),
+    )
+    .unwrap();
+    let backup = fixture
+        .store
+        .backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(30),
+            capture_pin_expires_at: None,
+        })
+        .unwrap();
+    fixture.correct("c3", "c4", 5, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c0", "c3"], PLENTY, PLENTY),
+        vec![resolved("c0", "c4", "c0", 5); 2]
+    );
+    assert_eq!(fixture.holds(&fixture.project_a, "c0", "c4"), (true, true));
+    fixture.store.restore(&backup.destination_path).unwrap();
+    assert_eq!(
+        fixture.holds(&fixture.project_a, "c0", "c4"),
+        (false, false)
+    );
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0"], LIFTED),
+        (vec![resolved("c0", "c3", "c0", 4)], 0)
+    );
+    assert!(fixture.replays(&["c0"]) > 0);
+}
+
+/// A request reads and learns facts only while the memo stands in the
+/// history the request reads. A second store holds the same project with `c2`
+/// as the head of `c0`'s chain, where the fixture's holds `c2` as an object of
+/// its own. A request on the fixture's store takes the memo; a lookup on the
+/// second store then moves the memo to that store's history and learns `c2`
+/// ahead of `c0`. The first request replays nothing of it, answers `c1`, and
+/// leaves none of its own walk in the memo: the second store's history holds
+/// no backward walk of `c1` afterwards. Its handle reads neither fact of the
+/// second history, and a member ahead it learns under `d0`, a first id that
+/// history lacks, is not kept there. A handle taken for a preview of the
+/// second store, whose tip is the fixture's, is no memo of a lookup on the
+/// fixture's preview: that lookup walks, and learns nothing into its history.
+#[test]
+fn a_request_reads_and_learns_no_fact_under_another_history() {
+    let fixture = Fixture::new();
+    let other = tempfile::tempdir().unwrap();
+    let second = KernelStore::open(other.path().join("kernel")).unwrap();
+    let write = |store: &KernelStore,
+                 key: &str,
+                 work: &dyn Fn(&mut Envelope<'_>) -> Result<(), KernelError>| {
+        store
+            .commit(intent(key), |envelope| {
+                work(envelope)?;
+                Ok(String::new())
+            })
+            .unwrap();
+    };
+    let mut second_scope = String::new();
+    second
+        .commit(intent("scopes"), |envelope| {
+            ensure_domain(envelope, DOMAIN)?;
+            second_scope = ensure_route_scope(envelope, &fixture.project_a)?.1;
+            Ok(String::new())
+        })
+        .unwrap();
+    for (store, scope, chained) in [
+        (&*fixture.store, &fixture.scope_a, false),
+        (&second, &second_scope, true),
+    ] {
+        write(store, "c0", &|envelope| {
+            envelope.insert_decision(spec("c0", 1, scope)).map(drop)
+        });
+        write(store, "c1", &|envelope| {
+            envelope
+                .correct_decision("c0", spec("c1", 2, scope))
+                .map(drop)
+        });
+        write(store, "c2", &|envelope| {
+            if chained {
+                envelope
+                    .correct_decision("c1", spec("c2", 3, scope))
+                    .map(drop)
+            } else {
+                envelope.insert_decision(spec("c2", 3, scope)).map(drop)
+            }
+        });
+    }
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let ids = ["c0".to_string()];
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let lookup = |memo: &ProjectMemo<'_>, preview: &Preview<'_>| {
+        let mut filter = ScopeFilter::new(&binding);
+        let entries = chain_entries(preview, &mut filter, &ids, LIFTED, Some(memo)).unwrap();
+        (entries, memo.replays())
+    };
+    let on_second = || {
+        second
+            .preview(deadline, |preview| {
+                Ok(lookup(&fixture.memo.of(&binding, preview), preview))
+            })
+            .unwrap()
+            .1
+    };
+    let chained = vec![resolved("c0", "c2", "c0", 3)];
+    let first = fixture
+        .store
+        .preview(deadline, |preview| {
+            let memo = fixture.memo.of(&binding, preview);
+            assert_eq!(on_second(), (chained.clone(), 0));
+            assert_eq!(
+                on_second(),
+                (chained.clone(), 2),
+                "the second store's lookup is replayed"
+            );
+            assert!(memo.ahead("c0").is_none() && memo.back("c2").is_none());
+            let lacking = super::Ahead {
+                to: "d1".to_string(),
+                hops: 1,
+                known_at: 0,
+                scopes: Vec::new(),
+            };
+            memo.learn_ahead("d0", lacking);
+            Ok(lookup(&memo, preview))
+        })
+        .unwrap()
+        .1;
+    assert_eq!(first, (vec![resolved("c0", "c1", "c0", 2)], 0));
+    let held = second
+        .preview(deadline, |preview| {
+            let memo = fixture.memo.of(&binding, preview);
+            Ok([
+                memo.ahead("c0").is_some(),
+                memo.back("c2").is_some(),
+                memo.back("c1").is_some(),
+            ])
+        })
+        .unwrap()
+        .1;
+    assert_eq!(
+        held,
+        [true, true, false],
+        "the second history keeps its facts and gains none"
+    );
+    assert_eq!(second.tip().unwrap(), fixture.store.tip().unwrap());
+    let crossed = second
+        .preview(deadline, |other| {
+            let memo = fixture.memo.of(&binding, other);
+            let walk = |preview: &mut Preview<'_>| Ok(lookup(&memo, preview));
+            let walked = fixture.store.preview(deadline, walk)?.1;
+            let learned = memo.ahead("d0").is_some() || memo.back("c1").is_some();
+            Ok((walked, learned))
+        })
+        .unwrap()
+        .1;
+    assert_eq!(crossed, ((vec![resolved("c0", "c1", "c0", 2)], 0), false));
+}
+
+/// What the memo keeps is bounded in bytes as well as in number: a fact
+/// that would hold an id of more than `MEMO_ID_BYTES` bytes, or that rests on
+/// more than `MEMO_SCOPES` scopes, is not kept, and its lookup is answered
+/// all the same; a fact at each bound is kept. The first id and the head are
+/// sized together and apart: a fact holds one as its key, the other as its
+/// value. The member that `u2`'s lookup learns ahead of `u0` rests on the
+/// scope of every member from `u0` on, though its forward walk steps onto
+/// `u3` alone: once the scope of `u2`, or of `u1`, names another project, the
+/// lookup of `u0` answers `absent` at three rows and `z` behind it resolves,
+/// where a replay to `u3` would spend the three. It answers so too once the
+/// terms of `u3`'s scope do not load: `u3` is read behind the scopes' test,
+/// and once those of `u1`'s scope do not load while it names the other
+/// project. Once that scope names the project again, it fails as the walk
+/// does, at one row, at two, and at three, where a replay would fit.
+#[test]
+fn a_fact_past_the_memos_id_length_or_scope_count_is_not_kept() {
+    let fixture = Fixture::new();
+    for (label, id, to) in [("k", 0, 0), ("l", 1, 1), ("m", 0, 1), ("n", 1, 0)] {
+        let (id, to, kept) = (MEMO_ID_BYTES + id, MEMO_ID_BYTES + to, id + to == 0);
+        let first = format!("{label}{}", "0".repeat(id - 1));
+        let head = format!("{label}{}", "1".repeat(to - 1));
+        fixture.insert(&first, 1, &fixture.scope_a);
+        fixture.correct(&first, &head, 2, &fixture.scope_a);
+        assert_eq!(
+            fixture.lookup(&[&first], PLENTY, PLENTY),
+            [resolved(&first, &head, &first, 2)]
+        );
+        assert_eq!(
+            fixture.holds(&fixture.project_a, &first, &head),
+            (kept, kept),
+            "ids of {id} and {to} bytes"
+        );
+    }
+
+    let digest = ProjectBinding::new(&fixture.project_a).digest().to_string();
+    fixture.write("more-scopes", |envelope| {
+        for index in 0..6 {
+            envelope.insert_scope(project_scope_spec(&format!("scope-{index}"), &digest))?;
+        }
+        Ok(())
+    });
+    for (label, scopes, kept) in [("u", MEMO_SCOPES, true), ("v", MEMO_SCOPES + 2, false)] {
+        let id = |index: usize| format!("{label}{index}");
+        fixture.insert(&id(0), 1, "scope-0");
+        for index in 1..scopes {
+            let revision = index as i64 + 1;
+            fixture.correct(
+                &id(index - 1),
+                &id(index),
+                revision,
+                &format!("scope-{index}"),
+            );
+        }
+        let head = id(scopes - 1);
+        assert_eq!(
+            fixture.lookup(&[&id(2)], PLENTY, PLENTY),
+            [resolved(&id(0), &head, &id(0), scopes as i64)]
+        );
+        assert_eq!(
+            fixture.holds(&fixture.project_a, &id(0), &head),
+            (kept, kept),
+            "{scopes} scopes"
+        );
+    }
+
+    fixture.insert("z", 9, "scope-0");
+    let outside = [ChainEntry::Absent, resolved("z", "z", "z", 9)];
+    let term = "UPDATE scope_term SET exact_value=?1 WHERE scope_id=?2";
+    let other = ProjectBinding::new(&fixture.project_b).digest().to_string();
+    for (away, home) in [("scope-2", "scope-1"), ("scope-1", "scope-2")] {
+        let registry = fixture.registry();
+        registry.execute(term, [other.as_str(), away]).unwrap();
+        registry.execute(term, [digest.as_str(), home]).unwrap();
+        assert_eq!(fixture.lookup(&["u0", "z"], PLENTY, 3), outside, "{away}");
+    }
+    let damage = "UPDATE scope_term SET set_values=IIF(scope_id=?1,x'00',NULL) WHERE scope_id>'s'";
+    fixture.registry().execute(damage, ["scope-3"]).unwrap();
+    assert_eq!(fixture.lookup(&["u0", "z"], PLENTY, PLENTY), outside);
+    fixture.registry().execute(damage, ["scope-1"]).unwrap();
+    // `u1`'s scope names the other project here, which settles `u0` though the scope does not load.
+    assert_eq!(fixture.lookup(&["u0", "z"], PLENTY, PLENTY), outside);
+    fixture
+        .registry()
+        .execute(term, [digest.as_str(), "scope-1"])
+        .unwrap();
+    let (binding, asked) = (ProjectBinding::new(&fixture.project_a), ["u0".to_string()]);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let read = |preview: &mut Preview<'_>| {
+        let memo = fixture.memo.of(&binding, preview);
+        Ok([1, 2, 3].map(|rows| {
+            let (mut filter, bounds) = (ScopeFilter::new(&binding), Bounds { rows, ..LIFTED });
+            chain_entries(preview, &mut filter, &asked, bounds, Some(&memo)).err()
+        }))
+    };
+    let failed = fixture.store.preview(deadline, read).unwrap().1;
+    assert_eq!(failed, [Some(KernelError::CorruptCanonicalRow); 3]);
+}
+
+/// The scopes a remembered walk tested are tested again in every request,
+/// from the terms the request's snapshot holds. `f1` stands under a scope of
+/// its own that names the project and is folded into `g`, so only the forward
+/// walk from `f0` steps onto it; `d0` stands under the same scope, two links
+/// behind `d2`, so the backward replay from `d2` does not read it. Once that
+/// scope's term names another project, the lookups of `f0` and `d2` answer
+/// `absent` and replay nothing, as a walk does.
+#[test]
+fn a_scope_that_no_longer_names_the_project_ends_a_replay() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    let digest = |project: &Path| ProjectBinding::new(project).digest().to_string();
+    fixture.write("own-scope", |envelope| {
+        let own = project_scope_spec("scope-own", &digest(&fixture.project_a));
+        envelope.insert_scope(own)?;
+        Ok(())
+    });
+    fixture.insert("f0", 1, scope);
+    fixture.correct("f0", "f1", 2, "scope-own");
+    fixture.insert("g", 3, scope);
+    fixture.correct("f1", "g", 3, scope);
+    fixture.insert("d0", 1, "scope-own");
+    fixture.correct("d0", "d1", 2, scope);
+    fixture.correct("d1", "d2", 3, scope);
+    let ids = ["f0", "d2"];
+    assert_eq!(
+        fixture.lookup(&ids, PLENTY, PLENTY),
+        [resolved("f0", "g", "g", 3), resolved("d0", "d2", "d0", 3)]
+    );
+    assert_eq!(fixture.replays(&ids), 2);
+    let moved = fixture
+        .registry()
+        .execute(
+            "UPDATE scope_term SET exact_value=?1 WHERE scope_id='scope-own'",
+            [digest(&fixture.project_b)],
+        )
+        .unwrap();
+    assert_eq!(moved, 1);
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &ids, LIFTED),
+        (vec![ChainEntry::Absent; 2], 0)
+    );
+}
+
+/// The member ahead of a first id is learned at its hops from that first id,
+/// also from a lookup that names a member past it: `c1`'s lookup learns `c3`
+/// three hops ahead of `c0`. The lookup of `c0` is then charged three rows
+/// for the walk to `c3` and six for the head's walk back, nine in all, and
+/// with eight it and the id behind it answer `unresolved`.
+#[test]
+fn a_member_ahead_is_learned_at_its_hops_from_the_first_id() {
+    let fixture = Fixture::new();
+    three_links(&fixture);
+    fixture.insert("z", 9, &fixture.scope_a);
+    assert_eq!(
+        fixture.lookup(&["c1"], PLENTY, PLENTY),
+        [resolved("c0", "c3", "c0", 4)]
+    );
+    assert_eq!(
+        fixture.lookup(&["c0", "z"], PLENTY, 8),
+        [ChainEntry::Unresolved, ChainEntry::Unresolved]
+    );
+    let rows = |rows| Bounds { rows, ..LIFTED };
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "z"], rows(9)),
+        (
+            vec![resolved("c0", "c3", "c0", 4), resolved("z", "z", "z", 9)],
+            2
+        )
+    );
+}
+
+/// The kernel's read of an object's predecessors hands the predecessors of
+/// one read that share a scope one copy of it, so a wide merge holds its
+/// scope once, and charges one row for each linked row, a later fold among
+/// them.
+#[test]
+fn the_predecessors_of_one_read_share_their_scope() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    let sources: Vec<String> = (0..3).map(|index| format!("m{index}")).collect();
+    for source in &sources {
+        fixture.insert(source, 1, scope);
+    }
+    merge(&fixture, &sources, "m", 2);
+    fixture.insert("late", 1, scope);
+    fixture.correct("late", "m", 2, scope);
+    let (rows, predecessors) = fixture
+        .store
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            let created = preview.supersession_row("m")?.unwrap().created_commit_seq;
+            let mut rows = 10;
+            let read = preview.supersession_predecessors("m", created, &mut rows)?;
+            Ok((rows, read))
+        })
+        .unwrap()
+        .1;
+    let kernel::SupersessionPredecessors::Read(predecessors) = predecessors else {
+        panic!("ten rows cover four linked rows");
+    };
+    assert_eq!(rows, 6, "four linked rows are charged");
+    let ids: Vec<&str> = predecessors
+        .iter()
+        .map(|predecessor| predecessor.object_id.as_str())
+        .collect();
+    assert_eq!(ids, ["m0", "m1", "m2"]);
+    let shared = predecessors[0].scope_id.as_ref().unwrap();
+    assert_eq!(&**shared, scope.as_str());
+    for predecessor in &predecessors {
+        let held = predecessor.scope_id.as_ref().unwrap();
+        assert!(std::sync::Arc::ptr_eq(held, shared));
+    }
+}
+
+/// The rows a replay reads are scope-tested as a walk tests them: the member
+/// the memo holds ahead, and the predecessors of the object a backward replay
+/// starts at. No kernel writer changes the scope a typed row names; here one
+/// is changed by hand. `c1`, the head `c0`'s lookup is replayed to, and `d1`,
+/// the predecessor `d2`'s backward walk steps onto first, are given project
+/// `b`'s scope, and each lookup answers `absent` with the memo as without it.
+/// So does the lookup of `m`, merged from `m0` and `m1`, once `m1` is given
+/// that scope. A row a replay does not read is outside what the memo sees.
+#[test]
+fn a_replay_scope_tests_the_rows_it_reads() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("c0", 1, scope);
+    fixture.correct("c0", "c1", 2, scope);
+    fixture.insert("d0", 1, scope);
+    fixture.correct("d0", "d1", 2, scope);
+    fixture.correct("d1", "d2", 3, scope);
+    assert_eq!(
+        fixture.lookup(&["c0", "d2"], PLENTY, PLENTY),
+        [resolved("c0", "c1", "c0", 2), resolved("d0", "d2", "d0", 3)]
+    );
+    assert_eq!(fixture.replays(&["c0", "d2"]), 3);
+    let moved = fixture
+        .registry()
+        .execute(
+            "UPDATE decisions SET scope_id=?1 WHERE object_id IN ('c1','d1')",
+            [&fixture.scope_b],
+        )
+        .unwrap();
+    assert_eq!(moved, 2);
+    assert_eq!(
+        fixture.lookup_on(&fixture.project_a, &["c0", "d2"], LIFTED),
+        (vec![ChainEntry::Absent; 2], 0)
+    );
+    let sources = ["m0".to_string(), "m1".to_string()];
+    for source in &sources {
+        fixture.insert(source, 1, scope);
+    }
+    merge(&fixture, &sources, "m", 2);
+    assert_eq!([fixture.replays(&["m"]), fixture.replays(&["m"])], [0, 1]);
+    let retag = "UPDATE decisions SET scope_id=?1 WHERE object_id='m1'";
+    let registry = fixture.registry();
+    registry.execute(retag, [&fixture.scope_b]).unwrap();
+    let asked = fixture.lookup_on(&fixture.project_a, &["m"], LIFTED);
+    assert_eq!(asked, (vec![ChainEntry::Absent], 0));
+}
+
+/// A backward walk asks the memo about the object it stands on through its
+/// 64th hop and not at its 65th. With heads alone asked, as a Find asks, the
+/// head 64 corrections past the one the memo knows is replayed; at 65 it walks.
+#[test]
+fn a_head_64_corrections_past_the_known_head_is_replayed_and_one_65_past_walks() {
+    let fixture = Fixture::new();
+    for (label, past, replays) in [("p", 64, 1), ("q", 65, 0)] {
+        let id = |link: usize| format!("{label}{link}");
+        let (known, scope) = (corrected_chain(&fixture, label, 0, 1), &fixture.scope_a);
+        assert_eq!(fixture.replays(&[&id(1)]), 0);
+        for link in 2..=past + 1 {
+            fixture.correct(&id(link - 1), &id(link), known + link as i64, scope);
+        }
+        assert_eq!(fixture.replays(&[&id(past + 1)]), replays, "{past} past");
+    }
+}
+
+/// A reader of an older snapshot does not take a member the memo learned
+/// from a newer one. `c1` is folded into `s`, which is older than the fold,
+/// while a reader holds the snapshot before it; a lookup at the tip then
+/// learns `s` as the member ahead of `c0`. The older reader still holds `s`
+/// but not the link into it, and answers `c1` as the head, with the memo as
+/// without it.
+#[test]
+fn a_reader_of_an_older_snapshot_walks_past_what_a_newer_one_learned() {
+    let fixture = Fixture::new();
+    let scope = &fixture.scope_a;
+    fixture.insert("c0", 1, scope);
+    fixture.correct("c0", "c1", 2, scope);
+    fixture.insert("s", 3, scope);
+    let before = vec![resolved("c0", "c1", "c0", 2)];
+    assert_eq!(fixture.lookup(&["c0"], PLENTY, PLENTY), before);
+    let ids = ["c0".to_string()];
+    let binding = ProjectBinding::new(&fixture.project_a);
+    let older = fixture
+        .store
+        .preview(Instant::now() + Duration::from_secs(5), |older| {
+            fixture.correct("c1", "s", 3, scope);
+            assert_eq!(
+                fixture.lookup(&["c0"], PLENTY, PLENTY),
+                [resolved("c0", "s", "s", 3)]
+            );
+            assert!(
+                fixture.replays(&["c0"]) > 0,
+                "the tip's reader is replayed to s"
+            );
+            let memo = fixture.memo.of(&binding, older);
+            let mut entries = Vec::new();
+            for memo in [None, Some(&memo)] {
+                let mut filter = ScopeFilter::new(&binding);
+                entries.push(chain_entries(older, &mut filter, &ids, LIFTED, memo)?);
+            }
+            Ok(entries)
+        })
+        .unwrap()
+        .1;
+    assert_eq!(older, [before.clone(), before]);
+}
+
+/// One step of a random history: a write the kernel may refuse, or a lookup.
+#[derive(Debug, Clone)]
+enum Step {
+    /// A new object, in project `b`'s scope where `foreign`.
+    Insert {
+        foreign: bool,
+    },
+    /// A correction of the first correctable object from the `of`-th newest on.
+    Correct {
+        of: usize,
+        foreign: bool,
+    },
+    /// A fold of the `of`-th newest object into the `into`-th newest.
+    Fold {
+        of: usize,
+        into: usize,
+    },
+    /// A merge of the two or three newest objects from `of` on into a new one.
+    Merge {
+        of: usize,
+        sources: usize,
+    },
+    Retire {
+        of: usize,
+    },
+    /// By hand, the scope `tag-<tag>` names project `b` where `away`, else `a`.
+    Move {
+        tag: usize,
+        away: bool,
+    },
+    /// An admission event, one of the kernel's from `verify` on, for the
+    /// `of`-th newest object: a live head is labeled, stale, disputed or hidden.
+    Mark {
+        of: usize,
+        event: kernel::EventKind,
+    },
+    /// A lookup of the `ids`-th newest objects, counted round the written ones,
+    /// an id never written for the twelfth, on project `b`'s route where
+    /// `on_b`.
+    Lookup {
+        ids: Vec<usize>,
+        max_hops: usize,
+        rows: usize,
+        on_b: bool,
+    },
+}
+
+fn steps() -> impl proptest::strategy::Strategy<Value = Vec<Step>> {
+    use proptest::prelude::*;
+    let near = 0..6usize;
+    let bound = |tight: std::ops::Range<usize>| prop_oneof![tight, Just(PLENTY)];
+    let step = prop_oneof![
+        2 => (0..8u8).prop_map(|roll| Step::Insert { foreign: roll == 0 }),
+        6 => (near.clone(), 0..24u8)
+            .prop_map(|(of, roll)| Step::Correct { of, foreign: roll == 0 }),
+        2 => (near.clone(), near.clone()).prop_map(|(of, into)| Step::Fold { of, into }),
+        1 => (near.clone(), 2..4usize).prop_map(|(of, sources)| Step::Merge { of, sources }),
+        1 => (1..3usize, 0..8u8).prop_map(|(tag, roll)| Step::Move { tag, away: roll == 0 }),
+        2 => (near.clone(), proptest::sample::select(&kernel::EventKind::ALL[7..]))
+            .prop_map(|(of, event)| Step::Mark { of, event }),
+        1 => near.prop_map(|of| Step::Retire { of }),
+        10 => (
+            proptest::collection::vec(0..12usize, 1..6),
+            bound(0..7),
+            bound(0..40),
+            (0..12u8).prop_map(|roll| roll == 0)
+        )
+            .prop_map(|(ids, max_hops, rows, on_b)| Step::Lookup { ids, max_hops, rows, on_b }),
+    ];
+    proptest::collection::vec(step, 40..100)
+}
+
+/// The lookups of the random histories that walked with nothing replayed,
+/// and those that replayed a fact of the memo.
+static LOOKUPS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+
+/// The random histories below hold at least 2,000 lookups, a third of them or
+/// more replay a fact of the memo, and the test's output states both counts.
+#[test]
+fn with_the_memo_and_without_every_lookup_of_a_random_history_agrees() {
+    every_lookup_of_a_random_history_agrees();
+    let [walked, replayed] = [0, 1].map(|kind| LOOKUPS[kind].load(Ordering::Relaxed));
+    println!("{replayed} lookups replayed a fact of the memo and {walked} walked");
+    assert!(replayed + walked >= 2_000 && 3 * replayed >= replayed + walked);
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(128))]
+
+    /// Over random histories of inserts, corrections, folds, merges and
+    /// retirements in two projects, every lookup answers the same with the
+    /// memo, which lives across the whole history, as with none, under hop
+    /// bounds and row totals small enough to decide entries, and with a memo
+    /// that holds one, two or five facts of each kind, or the daemon's
+    /// number. The comparison is the fixture's; a write the kernel refuses
+    /// changes nothing. Project `a`'s objects stand under three scopes in
+    /// turn, which the members of a chain and the sources of a merge
+    /// interleave; two of them stop naming the project and name it again, and
+    /// heads are labeled, stale, disputed and hidden, between lookups. Each
+    /// lookup runs at the generated row total, at the rows the walk charges
+    /// and at one row less, in an order that turns.
+    fn every_lookup_of_a_random_history_agrees(
+        steps in steps(),
+        capacity in proptest::sample::select(vec![1, 2, 5, MEMO_ENTRIES]),
+    ) {
+        let fixture = Fixture::with_memo_of(capacity);
+        let digest = |project: &Path| ProjectBinding::new(project).digest().to_string();
+        fixture.write("tags", |envelope| {
+            for tag in ["tag-1", "tag-2"] {
+                envelope.insert_scope(project_scope_spec(tag, &digest(&fixture.project_a)))?;
+            }
+            Ok(())
+        });
+        fixture.insert("o0", 0, &fixture.scope_a);
+        let mut ids = vec!["o0".to_string()];
+        let nth = |ids: &[String], back: usize| ids.iter().rev().nth(back).cloned();
+        for (revision, step) in (1..).zip(steps) {
+            let local = [fixture.scope_a.as_str(), "tag-1", "tag-2"][revision as usize % 3];
+            let scope = |foreign| if foreign { fixture.scope_b.as_str() } else { local };
+            let fresh = format!("o{revision}");
+            let written = match step {
+                Step::Insert { foreign } => fixture
+                    .try_write(|envelope| envelope.insert_decision(spec(&fresh, revision, scope(foreign))).map(drop)),
+                Step::Correct { of, foreign } => (of..of + 6).filter_map(|back| nth(&ids, back)).any(|of| {
+                    fixture.try_write(|envelope| {
+                        envelope.correct_decision(&of, spec(&fresh, revision, scope(foreign))).map(drop)
+                    })
+                }),
+                Step::Fold { of, into } => {
+                    if let (Some(of), Some(into)) = (nth(&ids, of), nth(&ids, into)) {
+                        fixture.try_write(|envelope| {
+                            envelope.correct_decision(&of, spec(&into, revision, scope(false))).map(drop)
+                        });
+                    }
+                    false
+                }
+                Step::Merge { of, sources } => {
+                    let sources: Vec<String> = (of..of + sources).filter_map(|back| nth(&ids, back)).collect();
+                    fixture.try_write(|envelope| {
+                        for source in &sources {
+                            envelope.correct_decision(source, spec(&fresh, revision, scope(false)))?;
+                        }
+                        Ok(())
+                    }) && !sources.is_empty()
+                }
+                Step::Retire { of } => {
+                    if let Some(of) = nth(&ids, of) {
+                        fixture.try_write(|envelope| envelope.retire_decision(&of).map(drop));
+                    }
+                    false
+                }
+                Step::Move { tag, away } => {
+                    let project = if away { &fixture.project_b } else { &fixture.project_a };
+                    let term = "UPDATE scope_term SET exact_value=?1 WHERE scope_id=?2";
+                    fixture.registry().execute(term, [digest(project), format!("tag-{tag}")]).unwrap();
+                    false
+                }
+                Step::Mark { of, event } => {
+                    let classes = (kernel::SourceClass::TrustedLocalCode, kernel::TaintClass::CurrentCode);
+                    let of = nth(&ids, of % ids.len()).unwrap();
+                    let mark = crate::kernel_route_fixtures::admission(&of, event, None, classes);
+                    fixture.try_write(|envelope| envelope.record_admission(mark).map(drop));
+                    false
+                }
+                Step::Lookup { ids: asked, max_hops, rows, on_b } => {
+                    let asked: Vec<String> = asked
+                        .iter()
+                        .map(|back| nth(&ids, *back % ids.len()).filter(|_| *back < 11))
+                        .map(|id| id.unwrap_or_else(|| "never-written".to_string()))
+                        .collect();
+                    let asked: Vec<&str> = asked.iter().map(String::as_str).collect();
+                    let project = if on_b { &fixture.project_b } else { &fixture.project_a };
+                    let charged = fixture.charged(project, &asked, max_hops);
+                    let mut totals = [rows, charged, charged.saturating_sub(1)];
+                    totals.rotate_left(revision as usize % 3);
+                    for (turn, rows) in totals.into_iter().enumerate() {
+                        let bounds = Bounds { max_hops, rows, reply_bytes: PLENTY };
+                        let replays = fixture.lookup_on(project, &asked, bounds).1;
+                        if turn == 0 {
+                            LOOKUPS[usize::from(replays > 0)].fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    false
+                }
+            };
+            if written {
+                ids.push(fresh);
+            }
+        }
+    }
+}
+
 /// The caution for each surface verdict and each own disposition, the table
 /// worked by hand from the ticket's mapping: a head served with a label is
 /// `disputed` where it is disputed, `outdated` where it is stale and
@@ -913,15 +2023,12 @@ fn the_caution_follows_the_surface_verdict_then_the_own_disposition() {
 /// `FLAGGED_ENTRY.len()` is the exact byte budget for it.
 const FLAGGED_ENTRY: &str = r#"{"state":"resolved","first_id":"AKIAQ7RSTUVWXYZ23456","head_id":"AKIAQ7RSTUVWXYZ23456","head_first_id":"AKIAQ7RSTUVWXYZ23456","head_revision":1,"head_live":true,"caution":"disputed"}"#;
 
-/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
-/// difference between the two heads. The caution's bytes count against the
-/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
-/// its encoded length and not one byte less.
-#[test]
-fn a_head_whose_id_the_redactor_flags_is_disputed() {
-    let fixture = Fixture::new();
-    fixture.insert("s", 1, &fixture.scope_a);
-    let flagged = "AKIAQ7RSTUVWXYZ23456";
+/// An id the redactor flags as a secret, which no commit route writes.
+const FLAGGED: &str = "AKIAQ7RSTUVWXYZ23456";
+
+/// Writes the rows of `s` again under `object_id`, by hand, since the kernel's
+/// writers refuse an id the redactor flags.
+fn copy_of_s(fixture: &Fixture, object_id: &str) {
     let db = rusqlite::Connection::open(fixture.dir.path().join("kernel").join("kernel.sqlite"))
         .unwrap();
     db.execute(
@@ -931,7 +2038,7 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
          SELECT ?1,object_kind,domain_id,source_kind,source_id,source_revision,
                 created_commit_seq,invalidated_commit_seq,superseded_by,sensitivity_class
          FROM object_registry WHERE object_id='s'",
-        [flagged],
+        [object_id],
     )
     .unwrap();
     db.execute(
@@ -942,19 +2049,30 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
                 decision_payload,created_commit_seq,invalidated_commit_seq,superseded_by,
                 sensitivity_class
          FROM decisions WHERE object_id='s'",
-        [flagged],
+        [object_id],
     )
     .unwrap();
+}
+
+/// The flagged head's rows are a copy of the rows of `s`, so its id is the one
+/// difference between the two heads. The caution's bytes count against the
+/// reply's byte cap as the entry's other bytes do: the entry fits a budget of
+/// its encoded length and not one byte less.
+#[test]
+fn a_head_whose_id_the_redactor_flags_is_disputed() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    copy_of_s(&fixture, FLAGGED);
     let disputed = ChainEntry::Resolved {
-        first_id: flagged.to_string(),
-        head_id: flagged.to_string(),
-        head_first_id: flagged.to_string(),
+        first_id: FLAGGED.to_string(),
+        head_id: FLAGGED.to_string(),
+        head_first_id: FLAGGED.to_string(),
         head_revision: 1,
         head_live: true,
         caution: Some(Caution::Disputed),
     };
     assert_eq!(
-        fixture.lookup(&["s", flagged], 4, PLENTY),
+        fixture.lookup(&["s", FLAGGED], 4, PLENTY),
         [resolved("s", "s", "s", 1), disputed.clone()]
     );
     let bounds = |reply_bytes| Bounds {
@@ -963,11 +2081,36 @@ fn a_head_whose_id_the_redactor_flags_is_disputed() {
         reply_bytes,
     };
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len())),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len())),
         [disputed]
     );
     assert_eq!(
-        fixture.lookup_within(&[flagged], bounds(FLAGGED_ENTRY.len() - 1)),
+        fixture.lookup_within(&[FLAGGED], bounds(FLAGGED_ENTRY.len() - 1)),
         [ChainEntry::Unresolved]
     );
+}
+
+/// A retired head carries no caution, also where the redactor flags its id:
+/// the route's read of the surface by the head's id names no id the redactor
+/// flags, and the head's guard for a head that
+/// is not live comes ahead of that read, where without it the head would read
+/// `disputed`. The flagged head is a copy of `s` once `s` is retired.
+#[test]
+fn a_retired_head_whose_id_the_redactor_flags_has_no_caution() {
+    let fixture = Fixture::new();
+    fixture.insert("s", 1, &fixture.scope_a);
+    fixture.write("retire", |envelope| {
+        envelope.retire_decision("s")?;
+        Ok(())
+    });
+    copy_of_s(&fixture, FLAGGED);
+    let retired = ChainEntry::Resolved {
+        first_id: FLAGGED.to_string(),
+        head_id: FLAGGED.to_string(),
+        head_first_id: FLAGGED.to_string(),
+        head_revision: 1,
+        head_live: false,
+        caution: None,
+    };
+    assert_eq!(fixture.lookup(&[FLAGGED], 4, PLENTY), [retired]);
 }

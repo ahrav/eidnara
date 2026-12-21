@@ -2281,6 +2281,22 @@ async fn an_observer_that_is_no_live_memory_of_the_project_is_written_as_no_cont
             "{later}: the statement keeps its row"
         );
     }
+    // The other project's scope no longer loads, for a further term whose stored set is no JSON.
+    let elsewhere_scope = kernel_routes::ProjectBinding::new(elsewhere.path()).scope_id();
+    rusqlite::Connection::open(kernel.db_path_for_test())
+        .unwrap()
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,7,'branch','set',CAST('not json' AS BLOB))",
+            [&elsewhere_scope],
+        )
+        .unwrap();
+    assert!(kernel.scope_terms(&elsewhere_scope).is_err());
+    let written = commit("unloadable", &|envelope| {
+        contest(envelope, "observer-elsewhere")
+    });
+    assert!(written.is_empty(), "under a scope that does not load");
+    assert_eq!(memory_id(&rig, &stated(THURSDAY)).await, statement_id);
     let written = commit("retired-first", &|envelope| {
         envelope.retire_decision("observer-retired")?;
         contest(envelope, "observer-retired")

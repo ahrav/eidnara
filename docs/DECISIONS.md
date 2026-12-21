@@ -299,6 +299,16 @@ repository, on the evaluation host.
   at its size, and the largest development set with a pressure budget yields about 12 a replicate, so the next read
   compares the served blocks of the two arms probe by probe. A repair passes when that mechanism's count falls and
   the capture gain holds, and then takes one held-out look with a margin fixed before it.
+- Evidence, 2026-12-21, development data alone: a replay of 960 sessions and 117 items through Pi 1.10.0 at the
+  default and the pressure budget names the mechanism. The candidate's colon scope admits about 2,200 to 2,700 more
+  lasting rows over 940 sessions, and the block trim serves lasting rows ahead of the work in progress, so at the
+  pressure budget the candidate served 23 to 30 percent fewer work rows than the base (1,381 and 1,251 against 1,802
+  and 1,799) from about equal eligible work. The long set's probes include open work, so these dropped rows are the
+  development witness of its loss; that link is untested on a held-out item. A repair that serves the rows only the
+  colon scope admits after the work section read 3,600 work rows at pressure against the base's 3,601 and kept the
+  capture cells. Its one held-out look, with its margin fixed first, was not taken: its pressure units are a form of
+  the candidate's climb start that a classifier stopped on 2026-12-17, and that stop stands. The candidate and the
+  repair stay off `main`; the rules set's loss at the default budget has no named cause.
 
 ### D21. The first-request route (#1298) waits for a narrowed design
 

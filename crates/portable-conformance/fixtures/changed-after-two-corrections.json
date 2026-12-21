@@ -1,0 +1,13 @@
+{
+  "name": "a memory corrected twice reads changed at its first pair, naming the current pair and not the one between",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "sierra one", "rationale": "the first text", "writer": "assistant", "lineage": "kept"}},
+    {"correct": {"memory": "kept", "summary": "sierra two", "rationale": "the second text"}},
+    {"correct": {"memory": "kept", "summary": "sierra three", "rationale": "the third text"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept"}}}
+  ]
+}
