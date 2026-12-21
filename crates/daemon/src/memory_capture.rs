@@ -2730,13 +2730,26 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
 pub(crate) const USER_STATED: &str = "User stated";
 /// The attribution native capture prefixes to a quotation of a user
 /// message that holds words the user passes on from another source, or
-/// that no speaker is settled for.
+/// that no speaker is settled for ([`quotation_attribution`]).
 const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
 /// The attributions a stored statement opens with, the user's first.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+
+/// The attribution a quotation is stored under: [`ASSISTANT_REPORTED`] for
+/// an assistant source, and for a user source [`USER_STATED`] when the
+/// settled speaker is the user and [`RELAYED_TEXT`] otherwise. The words
+/// follow the speaker alone, never the approval: the user's own words that
+/// stay unapproved keep [`USER_STATED`].
+pub(super) fn quotation_attribution(user_source: bool, speaker: Option<Speaker>) -> &'static str {
+    match (user_source, speaker) {
+        (false, _) => ASSISTANT_REPORTED,
+        (true, Some(Speaker::User)) => USER_STATED,
+        (true, _) => RELAYED_TEXT,
+    }
+}
 
 /// Whether `summary` opens with the label of a quotation of a user message,
 /// [`USER_STATED`] or [`RELAYED_TEXT`], and `: `. The readers that judge a
@@ -5249,8 +5262,9 @@ pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
 /// that [`states_whole_sentences`] of the message and that the pass read as
 /// the user's own words is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
-/// contests. The id digests the message and the sentence, so a replay finds
-/// the row it wrote and writes nothing.
+/// contests. The stored text opens with the label of the sentence's speaker
+/// ([`quotation_attribution`]). The id digests the message and the
+/// sentence, so a replay finds the row it wrote and writes nothing.
 pub(crate) fn record_reviewed_sentence(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5314,7 +5328,11 @@ pub(crate) fn record_reviewed_sentence(
     if let Some(speaker) = sentence.speaker {
         rationale["speaker"] = json!(speaker);
     }
-    let summary = format!("{USER_STATED}: {}", sentence.sentence.trim());
+    let summary = format!(
+        "{}: {}",
+        quotation_attribution(true, sentence.speaker),
+        sentence.sentence.trim()
+    );
     envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),

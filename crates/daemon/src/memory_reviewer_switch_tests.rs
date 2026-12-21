@@ -4404,6 +4404,10 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             line.contains("; contested ") && line.contains(sentence),
             "{speaker}: {line}"
         );
+        // Words passed on from another source are quoted on the line as relayed text, never as the user's statement.
+        if speaker == "other" {
+            assert!(!line.contains(&stated(sentence)), "{speaker}: {line}");
+        }
         assert!(
             !block.lines().any(|line| line.starts_with("mem_")
                 && line

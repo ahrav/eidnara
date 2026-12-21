@@ -233,6 +233,16 @@ fn labeled_row(text: &str) -> (String, kernel::SurfaceVisibility, String) {
     )
 }
 
+/// The stored row of [`RELAYED`], the quotation the test extractor names
+/// another source's words.
+fn relayed_row(text: &str) -> (String, kernel::SurfaceVisibility, String) {
+    (
+        "CONSTRAINTS".to_owned(),
+        kernel::SurfaceVisibility::Labeled,
+        format!("Relayed text: {text}"),
+    )
+}
+
 #[tokio::test]
 async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
     let (handler, state, _store, _dir, project) = pasted_text_handler(true).await;
@@ -272,7 +282,7 @@ async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
         stored,
         [
             pasted_row(PASTED_REPORT),
-            labeled_row(RELAYED),
+            relayed_row(RELAYED),
             (
                 "PROJECT_RULES".to_owned(),
                 kernel::SurfaceVisibility::Visible,
@@ -362,7 +372,7 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         .await;
         // Only the user's own message stores its block: a Pi bash
         // execution and an assistant message hold a block as well.
-        let mut expected = vec![labeled_row(LEAD_IN), labeled_row(RELAYED)];
+        let mut expected = vec![labeled_row(LEAD_IN), relayed_row(RELAYED)];
         if pasted_text {
             expected.insert(1, pasted_row(PASTED_REPORT));
         }
@@ -386,8 +396,8 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         assert_eq!(
             offered,
             [
-                format!("User stated: {LEAD_IN}"),
-                format!("User stated: {RELAYED}")
+                format!("Relayed text: {RELAYED}"),
+                format!("User stated: {LEAD_IN}")
             ],
             "the request offers the extractor's memories, each with its id, and no pasted block"
         );
@@ -603,7 +613,7 @@ async fn session_deletion_leaves_a_pasted_block_as_it_leaves_any_captured_memory
     assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
     assert_eq!(
         searchable_memories(&handler, &project),
-        [pasted_row(PASTED_REPORT), labeled_row(RELAYED)]
+        [pasted_row(PASTED_REPORT), relayed_row(RELAYED)]
     );
 }
 
@@ -669,7 +679,7 @@ async fn a_whole_message_stores_its_pasted_block_and_a_fragment_stores_none() {
             "{text}"
         );
     }
-    assert_eq!(*relayed, labeled_row(RELAYED));
+    assert_eq!(*relayed, relayed_row(RELAYED));
     // One request over the route's bound is refused whole.
     let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
         {"id":"native-user-4","role":"user","text":report_of("yearly", 64 * 1024 + 1)},
@@ -805,7 +815,7 @@ async fn a_plan_frozen_with_the_key_on_stores_no_pasted_block_once_the_key_is_of
     assert_eq!((status.completed, status.failed), (2, 0));
     assert_eq!(
         searchable_memories(&handler, &project),
-        [labeled_row(RELAYED)],
+        [relayed_row(RELAYED)],
         "the plan's pasted block is not written; its job completes"
     );
 }
@@ -878,7 +888,7 @@ async fn a_plan_committed_with_the_key_on_completes_as_committed_once_the_key_is
         relayed_memory,
     )
     .await;
-    let committed = [pasted_row(PASTED_REPORT), labeled_row(RELAYED)];
+    let committed = [pasted_row(PASTED_REPORT), relayed_row(RELAYED)];
     assert_eq!(searchable_memories(&handler, &project), committed);
     assert_eq!(frozen_plans(&store).len(), 2);
     // With the key off, the same plans replay their receipts: nothing is

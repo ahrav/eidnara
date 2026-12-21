@@ -1234,7 +1234,8 @@ impl CaptureWork {
                     continue;
                 }
             };
-            let attribution = if super::is_user_source(job) {
+            let user_source = super::is_user_source(job);
+            let attribution = if user_source {
                 USER_STATED
             } else {
                 super::ASSISTANT_REPORTED
@@ -1269,7 +1270,11 @@ impl CaptureWork {
                 .map(|memory| {
                     (
                         memory.category.clone(),
-                        format!("{attribution}: {}", memory.quote),
+                        format!(
+                            "{}: {}",
+                            super::quotation_attribution(user_source, memory.speaker),
+                            memory.quote
+                        ),
                     )
                 })
                 .collect();
@@ -1277,6 +1282,18 @@ impl CaptureWork {
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
             let mut memories = collapse_quotations(attribution, proposed);
+            // A quotation of a user source is the user's statement only
+            // under the speaker the collapse joined; any other is stored as
+            // text the user relays ([`super::quotation_attribution`]).
+            if user_source {
+                for memory in &mut memories {
+                    memory.content = format!(
+                        "{}: {}",
+                        super::quotation_attribution(true, memory.speaker),
+                        memory.quote
+                    );
+                }
+            }
             // A user's contest shows whole sentences of the user's message
             // beside the statement, such as a question or a correction in a
             // sentence after a colon. A colon can introduce another
@@ -1661,7 +1678,11 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
-        statement.content = format!("{USER_STATED}: {}", statement.quote);
+        statement.content = format!(
+            "{}: {}",
+            super::quotation_attribution(true, statement.speaker),
+            statement.quote
+        );
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
         // holds longer when it only contests, so words both readings named
