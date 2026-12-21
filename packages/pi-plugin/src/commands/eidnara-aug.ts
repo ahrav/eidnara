@@ -14,7 +14,7 @@
  * The augmentation does not persist as a prefix change.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -50,13 +50,19 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
- *
+ * `sent` learns each text the command sends before Pi's `input` event carries it with the source
+ * `extension`: the prompt is the user's, whether augmented or not, where its session has an interface.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
+    sent?: (text: string, ctx: ExtensionCommandContext) => void,
 ): void {
     const runner = new PiSubagentRunner();
+    const send = (text: string, ctx: ExtensionCommandContext): void => {
+        sent?.(text, ctx);
+        pi.sendUserMessage(text);
+    };
 
     pi.registerCommand("eidnara-aug", {
         description: "Augment your prompt with relevant project context (context_researcher)",
@@ -126,7 +132,7 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
                 );
-                pi.sendUserMessage(prompt);
+                send(prompt, ctx);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
@@ -171,7 +177,7 @@ export function registerCtxAugCommand(
                         "warning",
                     );
                 }
-                pi.sendUserMessage(prompt);
+                send(prompt, ctx);
                 return;
             }
 
@@ -182,12 +188,12 @@ export function registerCtxAugCommand(
             );
 
             if (isEmptyContextResearcherResult(context_researcherText)) {
-                pi.sendUserMessage(prompt);
+                send(prompt, ctx);
                 return;
             }
 
             const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            pi.sendUserMessage(augmentedPrompt);
+            send(augmentedPrompt, ctx);
         },
     });
 }
