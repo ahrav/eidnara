@@ -253,6 +253,8 @@ export interface PiTransformOptions {
      * a record not yet written, does not reach the row.
      */
     typedFor?: (sessionId: string) => (entryId: string) => string | null | undefined;
+    /** `false` on a host that pairs no typed input, as OMP: its rows carry no `userTyped`. */
+    marksUserRows?: boolean;
 }
 
 /** The latest compaction entry on `branch`, read through `reader`. */
@@ -287,8 +289,11 @@ export function createPiTransform(options: PiTransformOptions) {
         // An attempt compares its rows within its own allowance: the client calls `preflight`
         // once per attempt, before the attempt's first window read.
         let allowance = new ReferenceableAllowance();
-        const userOffer = (entryId: string, stored: string) =>
-            piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
+        const userOffer =
+            options.marksUserRows === false
+                ? undefined
+                : (entryId: string, stored: string) =>
+                      piUserOffer(stored, typed?.(entryId), branch.recordedTexts(entryId));
         const rows = (start: number, end: number, fresh: boolean): PiRow[] | undefined => {
             const window: PiRow[] = [];
             for (let index = end - 1; index >= start; index -= 1) {
