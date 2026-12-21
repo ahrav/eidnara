@@ -49,6 +49,11 @@ pub(crate) struct ReadRequest {
     /// Whether the serving policy judges freshness before rows are returned.
     #[serde(default)]
     gated: bool,
+    /// Prototype of an outside seat (h47): a query of the portable contract. A page read with it serves, of the
+    /// rows it would serve without it, the decisions whose summary, a line feed and rationale hold a term of the
+    /// query, and no other row; a read by `object_ids` takes none.
+    #[serde(default)]
+    matching: Option<String>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -426,6 +431,125 @@ pub(crate) fn read_visible(
     )
 }
 
+/// The most bytes of a query a matching page read takes: the contract's bound on a Find's query.
+const MAX_MATCHING_BYTES: usize = 4_096;
+
+/// The most rows the first matching page of a scan holds. A scan that settles needs at most 32 rows that hold
+/// every term, so its first page stays small; a page behind it holds up to [`MAX_READ_ROWS`].
+const FIRST_MATCHING_ROWS: usize = 512;
+
+/// The two text fields of a stored decision payload, borrowed where the stored text holds no escape.
+#[derive(Deserialize)]
+struct StoredText<'a> {
+    #[serde(borrow)]
+    summary: std::borrow::Cow<'a, str>,
+    #[serde(borrow)]
+    rationale: std::borrow::Cow<'a, str>,
+}
+
+/// Whether the decision of the stored `payload` holds a term of `terms` in its summary, a line feed and its
+/// rationale, the text the portable gateway counts a row's terms in. A payload that is not the kernel's text for
+/// a decision is kept, so the read by id and the caller decide it.
+fn holds_term(terms: &portable_contract::TermMatcher, joined: &mut String, payload: &[u8]) -> bool {
+    let Ok(text) = serde_json::from_slice::<StoredText<'_>>(payload) else {
+        return true;
+    };
+    joined.clear();
+    joined.push_str(&text.summary);
+    joined.push('\n');
+    joined.push_str(&text.rationale);
+    terms.matched(joined) > 0
+}
+
+/// Prototype of an outside seat (h47): the first rows after `before`, in serving order, of the decisions the
+/// project's surface serves whose text holds a term of `query`.
+///
+/// The page is read in two steps. The kernel first lists candidates: it walks the decisions' own commit index
+/// under the project's scopes and tests each stored payload against the query's terms, with no join of the served
+/// read. The rows of those candidates are then read by id through [`read_visible_page`], the read that every row
+/// by id takes, so the scope filter, the surface's visibility, the byte budget and the decision read are those of
+/// any other page. A row is served only where that read serves it; the first step decides which rows are asked
+/// for and nothing about what a row holds.
+///
+/// `truncated` is set where the read by id cut the candidates at the page's caps, or where the candidate walk
+/// ended behind a commit with the page at its row cap.
+fn matching_page(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    surface: Surface,
+    as_of: Option<i64>,
+    before: Option<ReadCursor>,
+    query: &str,
+    budget: &EvalBudget,
+) -> Result<Page, KernelError> {
+    let terms = portable_contract::TermMatcher::new(query);
+    let requested = match as_of {
+        Some(as_of) => as_of,
+        None => store.snapshot_tip_within_budget(budget)?,
+    };
+    let cap = if before.is_none() {
+        FIRST_MATCHING_ROWS
+    } else {
+        MAX_READ_ROWS
+    };
+    let mut joined = String::new();
+    let mut keeps = |payload: &[u8]| holds_term(&terms, &mut joined, payload);
+    let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
+    let mut served_bytes: usize = 0;
+    let mut position = before;
+    let (tip, truncated) = loop {
+        let room = cap - rows.len();
+        let found = store.matching_decisions_within_budget(
+            requested,
+            position.as_ref().map(ReadCursor::position),
+            room,
+            Some(project.scope_term()),
+            &mut keeps,
+            budget,
+        )?;
+        let tip = found.tip;
+        let last = found.ids.last().map(|(created, object_id)| ReadCursor {
+            created_commit_seq: *created,
+            object_id: object_id.clone(),
+        });
+        if last.is_some() {
+            let ids: Vec<String> = found.ids.into_iter().map(|(_, id)| id).collect();
+            let caps = (room, MAX_READ_ROW_BYTES.saturating_sub(served_bytes).max(1));
+            let response = read_visible_page(
+                store,
+                project,
+                surface,
+                Some(requested),
+                RowSelection::Objects(&ids),
+                None,
+                caps,
+                Some(budget),
+            )?;
+            let cut = response.truncated;
+            for (row, decision) in Page::from(response).rows {
+                served_bytes += decision.as_ref().map_or(0, |decision| decision.text.len());
+                rows.push((row, decision));
+            }
+            if cut {
+                break (tip, true);
+            }
+        }
+        if found.exhausted {
+            break (tip, false);
+        }
+        if rows.len() >= cap {
+            break (tip, true);
+        }
+        position = last;
+    };
+    Ok(Page {
+        known_as_of: requested,
+        tip,
+        rows,
+        truncated,
+    })
+}
+
 /// The project's visible decisions of one domain at `as_of` in serving order,
 /// with the snapshot's `known_as_of` and `tip`. The rows carry no payload, so
 /// a caller that judges each row before a cap applies walks them and loads
@@ -763,6 +887,13 @@ impl HandlerCore {
         let object_ids = parsed.object_ids;
         let before = parsed.before;
         let gated = parsed.gated;
+        let matching = parsed.matching;
+        if matching
+            .as_ref()
+            .is_some_and(|query| query.len() > MAX_MATCHING_BYTES || object_ids.is_some())
+        {
+            return state_only(KernelOutcome::invalid(InvalidReason::InvalidInput));
+        }
         // The gate's reads and the page are one unit of the request, so the host joins the whole read at a cancel.
         read_unit(entry.runner, move |budget| {
             if let Some((now_ms, unserved)) = gate {
@@ -799,7 +930,12 @@ impl HandlerCore {
                     )
                     .map(Page::from)
                 }
-                None => newest_page(&store, &project, surface, as_of, before, budget),
+                None => match matching.as_deref() {
+                    Some(query) => {
+                        matching_page(&store, &project, surface, as_of, before, query, budget)
+                    }
+                    None => newest_page(&store, &project, surface, as_of, before, budget),
+                },
             };
             match page.map(|page| encode_page(&page, gated)) {
                 // The body's bytes are fixed here, so the transport writes them into the frame at publication.

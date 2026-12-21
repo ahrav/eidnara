@@ -172,6 +172,22 @@ pub trait Daemon: Sync {
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
+    /// Prototype of an outside seat (h47): [`Daemon::read`] of a page of a scan for `query`, which a daemon may
+    /// answer with the page's memory rows that hold a term of `query` alone. The page is then a page of the same
+    /// scan with the rows that hold no term left out: a row that holds a term is in it exactly where the plain
+    /// read's pages hold it, in the same order, and `truncated` says whether such a row may follow. A seam that
+    /// does not override this reads every row, which the scan ranks the same.
+    fn read_matching(
+        &self,
+        route: &Self::Route,
+        rows: Rows<'_>,
+        query: &str,
+        limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send {
+        let _ = query;
+        self.read(route, rows, limit)
+    }
+
     /// `kernel.chain` for `ids`, 1 to 64 of them. The answer holds one entry per id, in the order of `ids`, and Find
     /// pairs entries with ids by position.
     fn chain(
@@ -204,22 +220,9 @@ impl Wire {
     }
 }
 
-impl Daemon for Wire {
-    type Route = Route;
-
-    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect(&self.connection_file)
-            .await
-            .map_err(|error| connect_failed(error.code()))?;
-        Route::opened(client, root, session).await
-    }
-
-    async fn read(
-        &self,
-        route: &Route,
-        rows: Rows<'_>,
-        limit: Duration,
-    ) -> Result<Vec<u8>, CallFailed> {
+impl Wire {
+    /// The body of a `kernel.read` of the explicit-search surface for `rows` on `route`.
+    fn read_body(route: &Route, rows: Rows<'_>) -> Value {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
@@ -238,6 +241,41 @@ impl Daemon for Wire {
                     body["as_of"] = json!(as_of);
                 }
             }
+        }
+        body
+    }
+}
+
+impl Daemon for Wire {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        let client = Client::connect(&self.connection_file)
+            .await
+            .map_err(|error| connect_failed(error.code()))?;
+        Route::opened(client, root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let body = Self::read_body(route, rows);
+        route.send(&body, limit).await.map_err(CallFailed::from)
+    }
+
+    async fn read_matching(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        query: &str,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let mut body = Self::read_body(route, rows);
+        if !matches!(rows, Rows::Objects { .. }) {
+            body["matching"] = json!(query);
         }
         route.send(&body, limit).await.map_err(CallFailed::from)
     }

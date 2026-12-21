@@ -257,6 +257,19 @@ pub struct VisibleChunk {
     pub scope_commits: bool,
 }
 
+/// Prototype of an outside seat (h47): the candidates [`KernelStore::matching_decisions_within_budget`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchingDecisions {
+    pub known_as_of: i64,
+    pub tip: i64,
+    /// Each candidate's creating commit and object id, in serving order.
+    pub ids: Vec<(i64, String)>,
+    /// The decisions whose payload was tested.
+    pub scanned: u64,
+    /// `true` where the walk reached the oldest decision; `false` where it ended behind a commit.
+    pub exhausted: bool,
+}
+
 /// One row of a [`VisibleChunk`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkRow {
@@ -3420,6 +3433,102 @@ impl KernelStore {
             rows,
             exhausted,
             scope_commits,
+        })
+    }
+
+    /// Prototype of an outside seat (h47): the decision objects whose stored payload `keeps` admits, as the
+    /// candidates of a read by ids, in serving order behind `after` among the decisions created at or before
+    /// `requested`.
+    ///
+    /// The statement walks the decisions' own commit index newest first and reads four columns of one table, so a
+    /// row costs its step and the caller's test of the payload, and no join of the served read. It tests no
+    /// visibility and no snapshot bound beyond the creating commit: a candidate is a row to read by id, and that
+    /// read decides what a surface serves. With a `scope` term whose matching scopes the store lists, a decision
+    /// of another scope is passed over before its payload is read; the served read keeps a decision only under a
+    /// scope of that list, so the candidates still hold every decision it would serve whose payload `keeps`
+    /// admits. The walk ends behind the first commit that leaves more than `most` candidates, so each commit it
+    /// reaches is held whole, as a chunk holds it.
+    pub fn matching_decisions_within_budget(
+        &self,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        most: usize,
+        scope: Option<ScopeTermFilter<'_>>,
+        keeps: &mut dyn FnMut(&[u8]) -> bool,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<MatchingDecisions, KernelError> {
+        const CANDIDATES_SQL: &str =
+            "SELECT dec.created_commit_seq,dec.object_id,dec.scope_id,dec.decision_payload
+             FROM decisions dec INDEXED BY idx_decisions_known_as_of
+             WHERE dec.created_commit_seq<=:from
+             ORDER BY dec.created_commit_seq DESC";
+        let from = after.map_or(requested, |position| {
+            position.created_commit_seq.min(requested)
+        });
+        let (tip, found) =
+            self.read_snapshot_with(requested, SnapshotReader::Limited(budget), |tx, _| {
+                let listed = match scope {
+                    Some(term) => matching_scopes(tx, term).map_err(map_sqlite)?,
+                    None => None,
+                };
+                // A list that does not decode as text ids leaves every decision a candidate.
+                let listed: Option<std::collections::HashSet<String>> = listed
+                    .and_then(|scopes| serde_json::from_slice::<Vec<String>>(&scopes.0).ok())
+                    .map(|scopes| scopes.into_iter().collect());
+                let mut statement = tx.prepare_cached(CANDIDATES_SQL).map_err(map_sqlite)?;
+                let mut rows = statement
+                    .query(rusqlite::named_params! {":from": from})
+                    .map_err(map_sqlite)?;
+                let mut ids: Vec<(i64, String)> = Vec::new();
+                let mut commit_start = 0;
+                let mut commit = None;
+                let mut scanned = 0u64;
+                let mut exhausted = true;
+                while let Some(row) = rows.next().map_err(map_sqlite)? {
+                    let created: i64 = row.get(0).map_err(map_sqlite)?;
+                    if commit != Some(created) {
+                        ids[commit_start..].sort_unstable_by(|left, right| left.1.cmp(&right.1));
+                        if ids.len() > most {
+                            exhausted = false;
+                            break;
+                        }
+                        commit_start = ids.len();
+                        commit = Some(created);
+                    }
+                    let Some(object_id) = text_column(row, 1).map_err(map_sqlite)? else {
+                        continue;
+                    };
+                    if after.is_some_and(|position| {
+                        created == position.created_commit_seq && object_id <= position.object_id
+                    }) {
+                        continue;
+                    }
+                    if let Some(listed) = &listed {
+                        let scope_id = text_column(row, 2).map_err(map_sqlite)?;
+                        if !scope_id.is_some_and(|scope_id| listed.contains(scope_id)) {
+                            continue;
+                        }
+                    }
+                    scanned += 1;
+                    let payload = bytes_column(row, 3)
+                        .map_err(map_sqlite)?
+                        .unwrap_or_default();
+                    if keeps(payload) {
+                        ids.push((created, object_id.to_owned()));
+                    }
+                }
+                if exhausted {
+                    ids[commit_start..].sort_unstable_by(|left, right| left.1.cmp(&right.1));
+                }
+                Ok((ids, scanned, exhausted))
+            })?;
+        let (ids, scanned, exhausted) = found;
+        Ok(MatchingDecisions {
+            known_as_of: requested,
+            tip,
+            ids,
+            scanned,
+            exhausted,
         })
     }
 

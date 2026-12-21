@@ -18,6 +18,8 @@ mod find;
 mod label;
 #[path = "portable_gateway/process.rs"]
 mod process;
+#[path = "portable_gateway/pushdown.rs"]
+mod pushdown;
 #[path = "portable_gateway/read.rs"]
 mod read;
 #[path = "portable_gateway/scripted.rs"]

@@ -406,7 +406,7 @@ pub(crate) async fn search<D: Daemon>(
     let mut snapshot = None;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+        let Ok(page) = scan_page(daemon, route, &budget, rows, &request.query).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
@@ -498,6 +498,24 @@ pub(crate) async fn page<D: Daemon>(
         return Ok(None);
     }
     let answer = daemon.read(route, rows, left).await;
+    decoded(budget, answer, Page::well_formed)
+}
+
+/// Prototype of an outside seat (h47): [`page`] for a page of the scan for `query`, asked through
+/// [`Daemon::read_matching`], so a daemon may leave out the rows that hold no term of the query. The scan ranks a
+/// page the same either way: it keeps a row only where the row holds a term.
+async fn scan_page<D: Daemon>(
+    daemon: &D,
+    route: &D::Route,
+    budget: &Budget<'_>,
+    rows: Rows<'_>,
+    query: &str,
+) -> Result<Option<Page>, Lost> {
+    let left = budget.left();
+    if left.is_zero() {
+        return Ok(None);
+    }
+    let answer = daemon.read_matching(route, rows, query, left).await;
     decoded(budget, answer, Page::well_formed)
 }
 

@@ -1,0 +1,469 @@
+//! Prototype of an outside seat (h47): Find's scan asks the daemon for the rows that hold a term of its query alone,
+//! and the daemon tests the stored decision payloads before it runs the served read for the rows that pass
+//! (predicate pushdown with late materialization, as a database's executor does it).
+//!
+//! The first test holds the answers of that scan to the answers of the scan that reads every row, on one store
+//! through one fixture daemon, for queries that few, no, some and most rows hold, and to keys worked by hand. It
+//! prints each arm's wall time and page count, so a run with `H47_ROWS=131072 H47_RUNS=12` on a release build is
+//! the measurement of the idea. Two gateways of the every-row arm run beside the matching arm: the difference
+//! between the two is the spread of one build against itself.
+//!
+//! `H47_ROWS` (default 2,048) is the bound workspace's row count, `H47_OTHER_ROWS` (default 512) another
+//! workspace's, whose rows hold every term of every query, and `H47_RUNS` (default 2) the timed runs of a cell.
+//! `H47_PLAIN_ONLY=1` runs the every-row arms alone, for a fixture daemon built without the prototype.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
+
+use portable_contract::{FindAnswer, FindRequest};
+use portable_gateway::{
+    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, Unreachable, Wire,
+};
+use serde_json::{Value, json};
+
+use super::{
+    ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, insert_decision, read_request,
+    request_json,
+};
+
+/// Rows of one commit, as the follow of #1344 seeded its store.
+const COMMIT_ROWS: usize = 256;
+
+fn setting(name: &str, default: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
+/// The fixture daemon's seam, counting the pages of a scan; `pushed` says whether a scan's page asks for the
+/// matching rows or, as a seam that does not override [`Seam::read_matching`] does, for every row.
+struct Counting {
+    wire: Wire,
+    pushed: bool,
+    pages: std::sync::Arc<AtomicUsize>,
+}
+
+impl Counting {
+    fn count(&self, rows: Rows<'_>) {
+        if !matches!(rows, Rows::Objects { .. }) {
+            self.pages.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+
+impl Seam for Counting {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.count(rows);
+        self.wire.read(route, rows, limit).await
+    }
+
+    async fn read_matching(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        query: &str,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        if self.pushed {
+            self.count(rows);
+            self.wire.read_matching(route, rows, query, limit).await
+        } else {
+            self.read(route, rows, limit).await
+        }
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(route, ids, limit).await
+    }
+}
+
+/// The summary of the bound workspace's row `index`, the oldest at 0: about 150 bytes, with the terms of the
+/// queries below. Half of the rows hold `manyterm`; one row in 1,000 holds the three terms of `mid` and one in
+/// five holds one of them; the three oldest rows hold `fewterm`; three rows in four hold one term of `three` and
+/// none holds two; no row holds `noneterm`.
+fn summary(index: usize) -> String {
+    let mut text = format!(
+        "note {index:06}: the release checklist of the storage engine, its page cache under load and the \
+         order of its writes"
+    );
+    if index % 2 == 0 {
+        text.push_str(" manyterm");
+    }
+    match index % 10 {
+        _ if index % 1_000 == 7 => text.push_str(" midone midtwo midthree"),
+        1 => text.push_str(" midone"),
+        2 => text.push_str(" midtwo"),
+        _ => {}
+    }
+    if index < 3 {
+        text.push_str(" fewterm");
+    }
+    text.push_str(match index % 4 {
+        0 => " trione",
+        1 => " tritwo",
+        2 => " trithree",
+        _ => "",
+    });
+    text
+}
+
+/// Another workspace's row: it holds every term of every query, so one that reached an answer would lead it.
+fn foreign(index: usize) -> String {
+    format!(
+        "foreign {index:06} manyterm midone midtwo midthree fewterm noneterm trione tritwo trithree \
+         judgedterm"
+    )
+}
+
+/// `count` rows at `root` in commits of [`COMMIT_ROWS`], through a plugin's route, as the memory tool writes.
+async fn rows(daemon: &Daemon, root: &str, prefix: &str, count: usize, text: fn(usize) -> String) {
+    for (commit, first) in (0..count).step_by(COMMIT_ROWS).enumerate() {
+        let operations: Vec<Value> = (first..(first + COMMIT_ROWS).min(count))
+            .map(|index| insert_decision(&format!("{prefix}-{index:06}"), &text(index), json!({})))
+            .collect();
+        daemon
+            .commit(
+                Path::new(root),
+                &format!("{prefix}-rows-{commit}"),
+                operations,
+            )
+            .await;
+    }
+}
+
+/// One gateway bound to `ws-alpha`, with its seam's page count.
+struct Arm {
+    name: &'static str,
+    gateway: Gateway<Counting>,
+    handle: String,
+    pages: std::sync::Arc<AtomicUsize>,
+}
+
+/// What one Find of an arm answered, how long it took and how many pages its scan read.
+struct Asked {
+    answer: Value,
+    took: Duration,
+    pages: usize,
+}
+
+impl Arm {
+    async fn bound(daemon: &Daemon, name: &'static str, pushed: bool) -> Self {
+        let pages = std::sync::Arc::new(AtomicUsize::new(0));
+        let seam = Counting {
+            wire: Wire::at(&daemon.fixture.connection_file()),
+            pushed,
+            pages: std::sync::Arc::clone(&pages),
+        };
+        let mut gateway = Gateway::with_daemon(daemon.config(), seam).with_scan_bound(NO_BOUND);
+        let request = bind_request(name, &[1], "ws-alpha", "p-1");
+        let handle = handle_of(&gateway.bind(&request).await);
+        Self {
+            name,
+            gateway,
+            handle,
+            pages,
+        }
+    }
+
+    /// One Find of `query` at `limit`, received now, with a deadline of 5,000 ms on the gateway's own clock.
+    async fn find(&self, query: &str, limit: u32) -> Asked {
+        let request = FindRequest {
+            request_id: "f-1".to_owned(),
+            handle: self.handle.clone(),
+            query: query.to_owned(),
+            sources: vec!["memory".to_owned()],
+            limit,
+            deadline_ms: 5_000,
+            candidates: None,
+        };
+        self.pages.store(0, Ordering::SeqCst);
+        let started = Instant::now();
+        let answer: FindAnswer = self.gateway.find(&request, Received::now()).await;
+        let took = started.elapsed();
+        Asked {
+            answer: serde_json::to_value(&answer).unwrap(),
+            took,
+            pages: self.pages.load(Ordering::SeqCst),
+        }
+    }
+}
+
+/// The keys of an answer's results, in order, and whether its one source reports `complete` and `current`.
+fn keys(answer: &Value) -> (Vec<String>, bool) {
+    let keys = answer["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{answer}"))
+        .iter()
+        .map(|result| result["key"].as_str().unwrap().to_owned())
+        .collect();
+    let complete = answer["sources"]
+        == json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+    (keys, complete)
+}
+
+fn alpha(indexes: impl IntoIterator<Item = usize>) -> Vec<String> {
+    indexes
+        .into_iter()
+        .map(|index| format!("alpha-{index:06}"))
+        .collect()
+}
+
+/// Every page of the explicit-search surface at `root`, read through `kernel.read` as the gateway's scan reads
+/// it: the first at the tip, each later one at the first page's snapshot behind the last row of the page before
+/// it. With `matching`, each page asks for the rows that hold a term of that query.
+async fn pages(daemon: &Daemon, root: &Path, matching: Option<&str>) -> Vec<Value> {
+    let route = daemon.route(root, "cli", "page-reader").await;
+    let mut pages: Vec<Value> = Vec::new();
+    loop {
+        let mut request = read_request(root, "page-reader", "explicit_search", None);
+        if let Some(query) = matching {
+            request["matching"] = json!(query);
+        }
+        if let Some(last) = pages.last() {
+            let row = last["rows"].as_array().unwrap().last().expect("a row");
+            request["as_of"] = pages[0]["known_as_of"].clone();
+            request["before"] = json!({
+                "created_commit_seq": row["object"]["created_commit_seq"],
+                "object_id": row["object"]["object_id"],
+            });
+        }
+        let page = request_json(&daemon.client, route, request).await;
+        assert_eq!(page["state"]["kind"], "available", "{page}");
+        let more = page["truncated"] == true;
+        pages.push(page);
+        if !more {
+            break;
+        }
+    }
+    daemon
+        .client
+        .close_route(route)
+        .await
+        .expect("route closes");
+    pages
+}
+
+/// The rows of `pages` in the order served, with each page's count of rows and its `truncated` flag checked: a
+/// page that is not the last is truncated and holds a row, and the last is not truncated.
+fn served_rows(pages: &[Value]) -> Vec<&Value> {
+    let (last, earlier) = pages.split_last().expect("a page");
+    for page in earlier {
+        assert_eq!(page["truncated"], true);
+        assert!(!page["rows"].as_array().unwrap().is_empty());
+    }
+    assert_eq!(last["truncated"], false);
+    pages
+        .iter()
+        .flat_map(|page| page["rows"].as_array().unwrap())
+        .collect()
+}
+
+/// Whether `row` is a decision whose summary, a line feed and rationale hold a term of `query`, by the reference
+/// count of the contract crate, which searches the lowered text once for each term and shares no code with the
+/// matcher the daemon counts with below 40 terms but the lowering.
+fn holds(row: &Value, terms: &[String]) -> bool {
+    let payload = &row["decision"]["payload"];
+    let (Some(summary), Some(rationale)) =
+        (payload["summary"].as_str(), payload["rationale"].as_str())
+    else {
+        return false;
+    };
+    portable_contract::matched_terms(terms, &format!("{summary}\n{rationale}")) > 0
+}
+
+fn median(times: &mut [Duration]) -> Duration {
+    times.sort();
+    times[times.len() / 2]
+}
+
+fn ms(duration: Duration) -> f64 {
+    duration.as_secs_f64() * 1_000.0
+}
+
+/// The queries: a name and the query's text. [`summary`] says which rows hold their terms.
+const QUERIES: [(&str, &str); 6] = [
+    ("many", "manyterm"),
+    ("mid", "midone midtwo midthree"),
+    ("few", "fewterm"),
+    ("none", "noneterm"),
+    ("three", "trione tritwo trithree"),
+    ("judged", "judgedterm"),
+];
+
+/// A scan bound no store of this test reaches, for every arm: the every-row scan counts each row it ranks against
+/// its bound and the matching scan the rows it is served, so at the default bound a store of more rows than the
+/// bound would answer `partial` on one arm and `complete` on the other.
+const NO_BOUND: usize = 1 << 30;
+
+/// The matching pages hold the rows of the plain pages that hold a term, row for row and in the same order, with
+/// the plain pages' `truncated` flags; a Find through them answers what a Find through the plain pages answers, at
+/// four limits; and six answers are the keys worked by hand from [`summary`]. The row a rejection hides, the
+/// secret row and another workspace's rows hold terms and are in no answer, on either arm.
+#[tokio::test]
+async fn a_scan_of_the_matching_rows_answers_as_the_scan_of_every_row() {
+    let count = setting("H47_ROWS", 2_048);
+    let others = setting("H47_OTHER_ROWS", 512);
+    let runs = setting("H47_RUNS", 2);
+    let plain_only = setting("H47_PLAIN_ONLY", 0) == 1;
+    assert!(count >= 2_048 && count % COMMIT_ROWS == 0, "{count} rows");
+    let alpha_root = Path::new(ALPHA_ROOT);
+    let daemon = Daemon::start().await;
+    let seeding = Instant::now();
+    rows(&daemon, ALPHA_ROOT, "alpha", count, summary).await;
+    rows(&daemon, BETA_ROOT, "beta", others, foreign).await;
+    let judged = vec![
+        insert_decision(
+            "alpha-secret",
+            "judgedterm, kept secret",
+            json!({"sensitivity": "secret"}),
+        ),
+        insert_decision(
+            "alpha-sensitive",
+            "judgedterm, sensitive",
+            json!({"sensitivity": "sensitive"}),
+        ),
+        insert_decision("alpha-doomed", "judgedterm, rejected below", json!({})),
+    ];
+    daemon.commit(alpha_root, "judged", judged).await;
+    let reject =
+        json!({"op": "disposition", "object_id": "alpha-doomed", "event": "explicit_reject"});
+    daemon
+        .commit(alpha_root, "reject-doomed", vec![reject])
+        .await;
+    println!(
+        "seeded {count} rows, {others} of another workspace and 3 judged rows in {:.1} s",
+        seeding.elapsed().as_secs_f64()
+    );
+
+    if !plain_only {
+        let plain = pages(&daemon, alpha_root, None).await;
+        let plain_rows = served_rows(&plain);
+        for (name, query) in QUERIES {
+            let terms = portable_contract::query_terms(query);
+            let expected: Vec<&Value> = plain_rows
+                .iter()
+                .copied()
+                .filter(|row| holds(row, &terms))
+                .collect();
+            let matching = pages(&daemon, alpha_root, Some(query)).await;
+            assert_eq!(
+                matching[0]["known_as_of"], plain[0]["known_as_of"],
+                "{name}"
+            );
+            assert_eq!(matching[0]["tip"], plain[0]["tip"], "{name}");
+            let served = served_rows(&matching);
+            assert_eq!(served.len(), expected.len(), "{name}");
+            for (position, (served, expected)) in served.iter().zip(&expected).enumerate() {
+                assert_eq!(served, expected, "{name}, row {position}");
+            }
+            println!(
+                "pages of {name}: {} plain pages hold {} rows, {} of them with a term; {} matching pages \
+                 hold those {} rows",
+                plain.len(),
+                plain_rows.len(),
+                expected.len(),
+                matching.len(),
+                served.len()
+            );
+        }
+    }
+
+    let mut arms = vec![
+        Arm::bound(&daemon, "every-a", false).await,
+        Arm::bound(&daemon, "every-b", false).await,
+    ];
+    if !plain_only {
+        arms.push(Arm::bound(&daemon, "matching", true).await);
+    }
+    for (name, query) in QUERIES {
+        for limit in [1, 3, 10, 32] {
+            let first = arms[0].find(query, limit).await;
+            for arm in &arms[1..] {
+                let other = arm.find(query, limit).await;
+                assert_eq!(
+                    other.answer, first.answer,
+                    "{name} at limit {limit}: {} against {}",
+                    arm.name, arms[0].name
+                );
+            }
+        }
+    }
+
+    // Keys worked by hand from `summary`: the ranking orders by the terms a row holds, then the newer commit, then
+    // the lower id, and the rows of one commit of 256 share its sequence.
+    let newest = count - COMMIT_ROWS;
+    let every_mid_term = (count - 8) / 1_000 * 1_000 + 7;
+    let worked: [(&str, u32, Vec<String>); 6] = [
+        ("manyterm", 10, alpha((0..10).map(|step| newest + 2 * step))),
+        ("midone midtwo midthree", 1, alpha([every_mid_term])),
+        ("fewterm", 10, alpha([0, 1, 2])),
+        ("noneterm", 10, Vec::new()),
+        (
+            "trione tritwo trithree",
+            3,
+            alpha([newest, newest + 1, newest + 2]),
+        ),
+        ("judgedterm", 10, vec!["alpha-sensitive".to_owned()]),
+    ];
+    for (query, limit, expected) in worked {
+        for arm in &arms {
+            let asked = arm.find(query, limit).await;
+            assert_eq!(
+                keys(&asked.answer),
+                (expected.clone(), true),
+                "{query} at limit {limit} on {}: {}",
+                arm.name,
+                asked.answer
+            );
+        }
+    }
+
+    println!(
+        "query, arm: median ms [min to max] of {runs} runs at limit 10; pages of the scan; results"
+    );
+    for (name, query) in QUERIES {
+        let mut times: Vec<Vec<Duration>> = vec![Vec::new(); arms.len()];
+        let mut pages_read = vec![0; arms.len()];
+        let mut results = vec![0; arms.len()];
+        for run in 0..runs {
+            for offset in 0..arms.len() {
+                let position = (run + offset) % arms.len();
+                let asked = arms[position].find(query, 10).await;
+                times[position].push(asked.took);
+                pages_read[position] = asked.pages;
+                results[position] = keys(&asked.answer).0.len();
+            }
+        }
+        for (position, arm) in arms.iter().enumerate() {
+            let times = &mut times[position];
+            let median = median(times);
+            println!(
+                "{name}, {}: {:.1} [{:.1} to {:.1}]; {} pages; {} results",
+                arm.name,
+                ms(median),
+                ms(times[0]),
+                ms(times[times.len() - 1]),
+                pages_read[position],
+                results[position]
+            );
+        }
+    }
+}
