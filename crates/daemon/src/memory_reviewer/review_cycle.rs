@@ -282,7 +282,7 @@ impl Walk {
     };
 }
 
-/// What a selection remembers of one source: who wrote it and the commit that published it. Messages with equal text published in one commit share one evidence row and that commit; a repeat published later is a source of its own. A captured message is retained for a bounded time and a memory outlives it, so a source can be found retired.
+/// What a selection remembers of one source: who wrote it and the commit that published it. Messages with equal text, role and typed record ([`crate::harness_sources::SourceUnit::not_typed`]) published in one commit share one evidence row and that commit; a repeat published later is a source of its own. A captured message is retained for a bounded time and a memory outlives it, so a source can be found retired.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SourceFacts {
     writer: Writer,
