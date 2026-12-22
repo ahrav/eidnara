@@ -742,7 +742,6 @@ fn matching_page(
     };
     // Prototype (outside seat h75): a page asked for its best `top` rows holds those alone, and names the count of
     // the rows it gathered.
-    let mut rows = rows;
     let gathered = rows.len();
     let ranked = matching
         .top
