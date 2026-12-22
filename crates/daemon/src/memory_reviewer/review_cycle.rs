@@ -605,10 +605,10 @@ pub const MIN_SHARED_SUBJECT_TERMS_ACROSS_CATEGORIES: usize = 3;
 /// Older memories one later statement brings to review, the ones sharing most subject terms first.
 pub const REOPENED_PER_STATEMENT: usize = 4;
 
-/// The subject terms of a statement: its analyzed terms without the generic words, each cut to its stem.
+/// The subject terms of a statement: its analyzed terms after its attribution label without the generic words, each cut to its stem.
 fn subject_terms(statement: &str) -> BTreeSet<String> {
     crate::contradiction_candidates::scorer::term_set(
-        statement,
+        crate::memory_capture::unattributed(statement),
         crate::contradiction_candidates::scorer::SUMMARY_BOUNDS,
     )
     .unwrap_or_default()
@@ -2012,6 +2012,11 @@ mod tests {
         for dropped in ["user", "stated", "always", "files", "name"] {
             assert!(!terms.contains(dropped), "{dropped} in {terms:?}");
         }
+        // The label of a relayed quotation is no subject either.
+        assert_eq!(
+            subject_terms("Relayed text: Always name test files with the suffix _spec."),
+            terms
+        );
         // Inflections of one word meet at one stem, so "ending variable names" and "end variable names" share three terms.
         for (a, b) in [
             ("naming", "names"),

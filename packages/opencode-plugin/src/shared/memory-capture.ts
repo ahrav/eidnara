@@ -224,11 +224,15 @@ function openCodeCreatedAtMs(info: Record<string, unknown>): number | undefined 
  * Complete OpenCode conversation records; ignored/synthetic text is not source evidence. A user
  * message offers what each of its text parts' marks says, as `typedMark` reads them: the line the
  * user typed in place of a command's body, once for the message, or nothing; a message with no
- * mark that counts offers its stored text.
+ * mark that counts offers its stored text. `unknown` hears the id of each message that offers
+ * nothing only for a line of a command not in `commands`, which a later listing may name.
  */
 export function* openCodeCaptureMessages(
     messages: Iterable<unknown>,
-    options: CaptureSourceOptions & { commands?: ReadonlySet<string> } = {},
+    options: CaptureSourceOptions & {
+        commands?: ReadonlySet<string>;
+        unknown?: (id: string) => void;
+    } = {},
 ): Generator<CaptureMessage> {
     for (const value of messages) {
         const message = record(value);
@@ -249,10 +253,15 @@ export function* openCodeCaptureMessages(
                   )
                 : [];
         // One part's `false`, or line of an unknown command, offers nothing, whatever the other
-        // parts hold.
-        if (marks.includes(null)) continue;
+        // parts hold; only the second may offer the typed line once a listing names the command.
+        if (marks.includes(false)) continue;
+        if (marks.includes(null)) {
+            options.unknown?.(info.id);
+            continue;
+        }
         const text =
-            marks.find((line) => line !== undefined) ?? parts.map((part) => part.text).join("\n");
+            marks.find((line): line is string => typeof line === "string") ??
+            parts.map((part) => part.text).join("\n");
         if (text.trim()) yield { id: info.id, role: info.role, text };
     }
 }
@@ -273,15 +282,15 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
  * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
- * - `false`, or a line of that shape that names no known command (one this instance may not
- *   know), is `null`, which offers nothing for the message;
+ * - `false` is `false`, and a line of that shape that names no known command (one this instance
+ *   may not know) is `null`; each offers nothing for the message;
  * - any other value is `undefined`, which leaves the part's stored text offered.
  */
 function typedMark(
     value: unknown,
     commands: ReadonlySet<string> | undefined,
-): string | null | undefined {
-    if (value === false) return null;
+): string | false | null | undefined {
+    if (value === false) return false;
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
