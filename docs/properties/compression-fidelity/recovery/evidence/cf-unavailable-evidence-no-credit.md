@@ -28,7 +28,7 @@ and owns pressure setup, rather than defining another disposition oracle.
 - [Native publication errors, lines 408-434](../../../../../crates/daemon/src/harness_sources.rs#L408)
   distinguish artifact refusal, identity reuse, descriptor refusal, and
   kernel failure. They are not alternative successful source values.
-- [Daemon refusal test, lines 1459-1483](../../../../../crates/daemon/tests/harness_sources.rs#L1459)
+- [Daemon refusal test, lines 1478-1502](../../../../../crates/daemon/tests/harness_sources.rs#L1478)
   offers a synthetic credential-shaped output, expects `ExactBytesRewritten`,
   and checks no new inventory or commit. It also checks content is not exposed
   in formatted errors. This catalog does not change scanner behavior.

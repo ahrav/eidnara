@@ -26,9 +26,9 @@ tip.
   cutoff and id and rechecked under the writer.
 - Existing check:
   `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-  (`crates/daemon/tests/harness_sources.rs:3356`);
+  (`crates/daemon/tests/harness_sources.rs:3375`);
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3500`);
+  (`crates/daemon/tests/harness_sources.rs:3519`);
   `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
   (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
 

@@ -28,11 +28,11 @@ or executed wrong-source result is claimed.
   binds occurrence, revision, and representation. A digest does not replace
   these fields. [Lines 531-546 and 782-799](../../../../../crates/daemon/src/harness_sources.rs#L531)
   distinguish descriptor replay from exact artifact ingestion.
-- [Daemon checks, lines 1283-1335](../../../../../crates/daemon/tests/harness_sources.rs#L1283)
+- [Daemon checks, lines 1302-1354](../../../../../crates/daemon/tests/harness_sources.rs#L1302)
   keep equal text under three native identities distinct and reject changed
   bytes at a reused identity/revision. The changed text there is not the C6
   same-length revision control.
-- [Succession, lines 1359-1387](../../../../../crates/daemon/tests/harness_sources.rs#L1359)
+- [Succession, lines 1378-1406](../../../../../crates/daemon/tests/harness_sources.rs#L1378)
   checks a newer revision and stale-revision refusal. These are mechanism
   checks, not a consumer's original-evidence selection oracle.
 - [Export preflight, lines 535-562](../../../../../crates/kernel/src/source_export.rs#L535)
