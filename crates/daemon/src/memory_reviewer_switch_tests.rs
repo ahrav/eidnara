@@ -4498,6 +4498,51 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
     }
 }
 
+/// One session replaces the rule in a message of one block and then relays a note in a message of two blocks, and the answer names both as replacing the rule in the user's words. The test states what the user's sentence should do: replace the rule, so that it is delivered as a statement of its own, contested by the relayed sentence or not, and the rule leaves the block. It does not hold, and the test is ignored as a stated limit: a pass writes one finding for a statement, the latest message's, and passes the earlier message's over. Here the later finding is held to a contest, so the rule stays delivered, contested by the relayed sentence, and the sentence typed alone changes nothing. Before the one-block rule the same pass replaced the rule by the relayed sentence and passed the typed one over as well.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a stated limit: a pass writes one finding for a statement, the latest message's"]
+async fn a_replacement_typed_alone_ahead_of_a_message_of_two_blocks_replaces_the_statement() {
+    let rig = thursday_stated().await;
+    let typed = "Release branches are cut on Tuesdays from now on.";
+    let relayed = "Branches are cut on Wednesdays.";
+    rig.publish_later("later-1", 1_700_000_000_000, typed).await;
+    let note = format!("Does the note below hold for us?\n\n{relayed}");
+    rig.publish_later("later-2", 1_700_000_000_001, &note).await;
+    rig.settle_capture().await;
+    rig.answers(&[&json!({"changes": [
+        {"statement": "s1", "effect": "replaced", "message": "m1", "sentence": typed,
+         "speaker": "user", "confidence": "high"},
+        {"statement": "s1", "effect": "replaced", "message": "m2", "sentence": relayed,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    let own = |sentence: &str| {
+        block.lines().any(|line| {
+            line.starts_with("mem_")
+                && line
+                    .split_once(": ")
+                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
+        })
+    };
+    assert!(
+        own(typed),
+        "the sentence typed alone is delivered as the user's statement: {block}"
+    );
+    assert!(
+        !own(relayed),
+        "the relayed sentence is no statement of the user's: {block}"
+    );
+    assert!(
+        !block.contains(&stated(THURSDAY)),
+        "the replaced rule left the block: {block}"
+    );
+}
+
 /// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the blocks of the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the shown text ends in a line that reads as a block of its own and the whole message is one block: the rule is retired and the work is ended. Where a second block stands past the cut, the shown text is one block and the whole message is not: the rule and the work stay delivered, contested by the sentence. A build that counts the blocks of the shown text does the opposite in each of the four.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
