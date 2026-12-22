@@ -193,6 +193,30 @@ function seedThree(kernel: FakeKernel): void {
 }
 
 describe("FakeKernel read filtering and row cap", () => {
+    it("refuses each member of a matching page, which it does not serve, with invalid_params, and reads a null member as absent", () => {
+        const kernel = new FakeKernel();
+        seedThree(kernel);
+        for (const members of [
+            { matching: "oldest" },
+            { matching: "" },
+            { decisions_of: "memory" },
+            { max_rows: 2 },
+            { max_rows: 0 },
+            { max_rows: "2" },
+            { decisions_of: false },
+            { matching: "oldest", decisions_of: "memory", max_rows: 2 },
+        ]) {
+            expect(() => kernel.reply(readCall(members))).toThrow(
+                expect.objectContaining({ kind: "terminal", code: "invalid_params" }),
+            );
+        }
+        const plain = kernel.reply(readCall({})) as ReadReply;
+        expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
+        const nulls = { matching: null, decisions_of: null, max_rows: null };
+        expect(kernel.reply(readCall(nulls))).toEqual(plain);
+        expect(kernel.reply(readCall({ matching: undefined }))).toEqual(plain);
+    });
+
     it("scopes rows to the object_ids filter", () => {
         const kernel = new FakeKernel();
         seedThree(kernel);
