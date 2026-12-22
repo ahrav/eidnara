@@ -655,6 +655,49 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert!(!log.contains("config warning"), "{log}");
 }
 
+/// Behind mapped Binds of two projects whose configuration the daemon refuses, one that does not parse and one with
+/// a directory in the file's place, the daemon's log names each file under its project with the fault, and holds the
+/// directory the caller sent nowhere.
+#[tokio::test]
+async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
+    let daemon = Daemon::start().await;
+    let sent = daemon.scratch.path().join("directory-the-caller-sent");
+    let malformed = sent.join("directory-the-caller-sent-malformed");
+    let unreadable = sent.join("directory-the-caller-sent-unreadable");
+    for project in [&malformed, &unreadable] {
+        std::fs::create_dir_all(project.join(".git")).unwrap();
+        std::fs::create_dir(project.join(".eidnara")).unwrap();
+    }
+    std::fs::write(malformed.join(".eidnara/eidnara.jsonc"), "{\n  memory: 1 }").unwrap();
+    std::fs::create_dir(unreadable.join(".eidnara/eidnara.json")).unwrap();
+    for (workspace, project) in [("ws-malformed", &malformed), ("ws-unreadable", &unreadable)] {
+        for request_id in ["b-1", "b-2"] {
+            let mut gateway = daemon.gateway();
+            let answer = gateway.bind(&mapped(request_id, workspace, project)).await;
+            let binding = gateway.binding(&handle_of(&answer)).unwrap();
+            assert_eq!(binding.project_root(), project);
+            gateway.close().await;
+        }
+    }
+    let Daemon {
+        fixture, client, ..
+    } = daemon;
+    client.close().await.expect("client closes");
+    let log = fixture.shutdown().stderr;
+    assert!(!log.contains("directory-the-caller-sent"), "{log}");
+    for refused in [
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
+        "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
+    ] {
+        for line in [
+            format!("config warning: {refused}"),
+            format!("config warning: configuration unresolved ({refused})"),
+        ] {
+            assert!(log.contains(&line), "{line}\n{log}");
+        }
+    }
+}
+
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
 /// `/proc` is that file system, by its type, the root does not resolve, and neither it nor the probed directory
 /// can be made. Nothing is tried under `/proc` where it is not.
