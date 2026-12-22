@@ -196,9 +196,9 @@ pub(crate) fn with_lead(decision: &kernel::DecisionRow) -> Option<String> {
 pub enum Speaker {
     /// The user speaks for themselves in every word of the quotation.
     User,
-    /// The quotation holds words the user passes on from another source, or
-    /// any words of a message of more than one block, where the two cannot
-    /// be told apart.
+    /// The quotation holds words the user passes on from another source.
+    /// Capture also reads a quotation that named the user as this one in a
+    /// message that is not one block, where the two cannot be told apart.
     Other,
 }
 
@@ -564,7 +564,8 @@ pub struct CapturedMessage {
     pub memories: Vec<CapturedMemory>,
     /// The quotations of the message that are settled as another source's
     /// or as nobody's and are no memory: the words a reading attributed to
-    /// another source, the read statements dropped for sharing words with
+    /// another source, every statement a reading named in a message that is
+    /// not one block, the read statements dropped for sharing words with
     /// one, and the memories a last attempt dropped. They are speaker
     /// evidence for the widening of the source's cut quotations and are
     /// stored nowhere.
@@ -669,16 +670,18 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 /// row is left out unread.
 ///
 /// If `states(index, memory)` rejects a quotation that has standing
-/// ([`has_standing`]), its approved replacement targets become contests. A
-/// quotation of a user message without standing carries no such link.
+/// ([`has_standing`]), its approved replacement targets become contest
+/// candidates, which the release then checks. A quotation of a user message
+/// without standing carries no such link.
 ///
 /// `read(index)` gives the statements a statement reading named for
-/// `messages[index]`, none for a source with no reading. Those it
-/// attributes to the user stand after that source's proposals
+/// `messages[index]`, none for a source with no reading. In a message of one
+/// block those it attributes to the user stand after that source's proposals
 /// ([`reading::own_statements`]), within the batch's allowance of
 /// [`MAX_CAPTURE_MEMORIES`] proposals, and join its memories at acceptance
 /// ([`native::join_read_statements`]); the words it attributes to another
-/// source stand among the proposals as speaker evidence while speakers
+/// source, and every statement it names in a message that is not one block,
+/// stand among the proposals as speaker evidence while speakers
 /// are settled and runs are joined. `last_attempt(index)` tells that the
 /// batch is the last attempt of `messages[index]` before its pause or its
 /// abandonment.
@@ -870,9 +873,9 @@ fn parse_capture_batch(
             // settled and runs are joined, and are stored nowhere.
             let reads = message.role == CaptureRole::User && message.own_id;
             let mut read = if reads { read(index) } else { Vec::new() };
-            // In a user message of more than one block every quotation is
-            // read as another source's, those a reading named included
-            // ([`Prose::is_one_block`]).
+            // In a user message that is not one block every quotation that
+            // named the user is read as another source's, those a reading
+            // named included ([`Prose::is_one_block`]).
             let prose = Prose::of(&message.text);
             if message.role == CaptureRole::User && !prose.is_one_block() {
                 for memory in decision.memories.iter_mut().chain(&mut read) {
@@ -958,7 +961,7 @@ fn parse_capture_batch(
             if message.role == CaptureRole::User {
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
-                        clear_links(memory);
+                        clear_links(memory, existing);
                     }
                 }
             }
@@ -1359,10 +1362,23 @@ fn approved_copy<'a>(
 
 /// Drops the replacements and contests of a quotation of a user message
 /// that has no standing ([`has_standing`]): it retires and contests
-/// nothing. A duplicate target named beside a replacement goes with it, as
-/// [`release_unsupported_targets`] drops it.
-fn clear_links(memory: &mut CapturedMemory) {
-    if memory.replaces.take().is_some() {
+/// nothing. A duplicate target named beside a replacement goes with it, and
+/// so does one that shares no content word with the quotation beside a
+/// contest that does: [`release_unsupported_targets`] drops both while the
+/// links stand, and a row that states another fact does not hold the
+/// quotation's.
+fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) {
+    let quoted = quoted_words(&memory.quote);
+    let shares = |target: &String| {
+        existing.iter().any(|previous| {
+            previous.id == *target && !quoted.is_disjoint(&content_words(&previous.content))
+        })
+    };
+    let unrelated = memory
+        .duplicate_of
+        .as_ref()
+        .is_some_and(|held| !shares(held) && memory.contests.iter().any(shares));
+    if memory.replaces.take().is_some() || unrelated {
         memory.duplicate_of = None;
     }
     memory.also_replaces.clear();
@@ -1541,8 +1557,8 @@ fn target_shape_is_valid(memory: &CapturedMemory) -> bool {
             || (memory.replaces.is_none() && memory.also_replaces.is_empty()))
 }
 
-/// Whether a commit writes a stored plan's memory of this shape; a plan with
-/// any other is refused whole.
+/// Whether a stored plan's memory has a target shape and a count of contests
+/// a commit accepts; a plan with any other is refused whole.
 fn shape_commits(memory: &CapturedMemory) -> bool {
     target_shape_is_valid(memory) && memory.contests.len() <= MAX_CONTESTS_PER_MEMORY
 }
@@ -2819,8 +2835,8 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
 pub(crate) const USER_STATED: &str = "User stated";
 /// The attribution native capture prefixes to a quotation of a user
 /// message that holds words the user passes on from another source, that
-/// no speaker is settled for, or that stands in a message of more than one
-/// block ([`quotation_attribution`]).
+/// no speaker is settled for, or that named the user in a message that is
+/// not one block ([`quotation_attribution`]).
 const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
@@ -2856,7 +2872,7 @@ pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
 }
 
 /// The plain-prose paragraphs of one message, parsed when first needed, so
-/// every check of one job's memories shares a single parse.
+/// every check that shares one value shares its parse.
 pub(super) struct Prose<'a> {
     text: &'a str,
     layout: std::cell::OnceCell<ProseLayout>,
@@ -2905,8 +2921,10 @@ impl<'a> Prose<'a> {
         self.layout.get_or_init(|| prose_paragraphs(self.text))
     }
 
-    /// Whether the message is one run of non-blank lines with no fence and
-    /// no tag line, each line readable. Beside a second block nothing in the
+    /// Whether the message is exactly one run of non-blank lines, with no
+    /// filled range (a fence, a tag block, a tag line, a line that is one
+    /// tag element, or a block a line opening like a tag opens) and every
+    /// line readable. Beside a second block nothing in the
     /// text tells the user's own words from text the user pasted, so a
     /// quotation is the user's statement in a message of one block alone.
     /// An unreadable line can hide a second block.
@@ -3012,8 +3030,8 @@ fn user_attributed(states_whole: bool, prose: &Prose<'_>, memory: &CapturedMemor
 }
 
 /// Whether a captured memory is the user's own words whatever its class:
-/// an attributed quotation spanning whole statements of a user message that
-/// the job holds whole, which the extractor attributed to the user.
+/// its quotation is the user's statement ([`states_whole_statements`]) and
+/// its stored text is that quotation alone ([`stores_the_quotation_alone`]).
 /// [`user_attributed`] adds the class check that makes it eligible for
 /// approval.
 fn user_stated(states_whole: bool, prose: &Prose<'_>, memory: &CapturedMemory) -> bool {
@@ -3053,8 +3071,8 @@ fn has_standing(states_whole: bool, prose: &Prose<'_>, memory: &CapturedMemory) 
 /// takes none away: a whole sentence of such a message is the user's
 /// statement whichever request named it. `states_whole` is
 /// [`states_whole_message`] of that job, or the same fact of the message a
-/// parse reads. Parsing, validation, and publication all judge a
-/// replacement by this answer.
+/// parse reads. Parsing, validation, and publication all judge the
+/// replacement of an automatic target by this answer.
 pub(super) fn states_whole_statements(
     states_whole: bool,
     prose: &Prose<'_>,
@@ -3109,7 +3127,8 @@ fn user_attributed_alone(job: &CaptureJob, memory: &CapturedMemory) -> bool {
 }
 
 /// What each memory of the plan, by index, holds of the user's own words.
-/// The writer adds the lifetime check that makes a stated memory eligible
+/// `prose` is the parse of the job's text. The writer adds the lifetime
+/// check that makes a stated memory eligible
 /// for approval.
 fn statements(job: &CaptureJob, prose: &Prose<'_>, memories: &[CapturedMemory]) -> Vec<Statement> {
     let states_whole = states_whole_message(job);
@@ -5414,19 +5433,23 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) speaker: Option<Speaker>,
 }
 
-/// Whether `text` is one block ([`Prose::is_one_block`]) and `sentence` is
-/// one or more whole sentences of it that read as statements: the quotation
-/// shape capture approves as the user's own statement.
+/// Whether `sentence` is one or more whole sentences of `text` that read as
+/// statements: the quotation shape capture approves as the user's own
+/// statement in a message of one block ([`is_one_block`]).
 pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
-    let prose = Prose::of(text);
-    text.contains(sentence) && prose.is_one_block() && quotes_whole_statements(&prose, sentence)
+    text.contains(sentence) && quotes_whole_statements(&Prose::of(text), sentence)
+}
+
+/// Whether the message `text` is one block ([`Prose::is_one_block`]).
+pub(crate) fn is_one_block(text: &str) -> bool {
+    Prose::of(text).is_one_block()
 }
 
 /// Records `sentence` as a capture row of its message and returns the row's
 /// id. `approve` records the user's statement behind it, so the Kernel
 /// delivers the row automatically as the user's own words; only a sentence
-/// that [`states_whole_sentences`] of the message and that the pass read as
-/// the user's own words is approved. Without `approve` the row is labeled
+/// that [`states_whole_sentences`] of a message that [`is_one_block`], and
+/// that the pass read as the user's own words, is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
 /// contests. The stored text opens with the label of the sentence's speaker
 /// ([`quotation_attribution`]). The id digests the message and the
@@ -5947,6 +5970,10 @@ fn live_successor(
 /// record has its own lineage and no anchor and adds neither. A replayed
 /// receipt writes nothing and adds none.
 ///
+/// A memory of a user source without standing ([`has_standing`]) is written
+/// without its replacements and contests. The receipt's digest covers
+/// `frozen`, the plan's bytes as they were frozen.
+///
 /// When the Kernel's admission policy refuses a statement record, or the
 /// admission that rests on one, the refused transaction has written nothing,
 /// and the same plan commits with every memory admitted as labeled inference.
@@ -5967,15 +5994,21 @@ fn publish_captured_memories(
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
     use sha2::{Digest, Sha256};
+    // Read before any link is cleared: a plan that corrected something as it
+    // was frozen keeps the rule for a plan that corrects.
+    let corrects = output
+        .memories
+        .iter()
+        .any(|memory| memory.replaces.is_some() || !memory.also_replaces.is_empty());
+    let prose = Prose::of(&job.text);
     // A plan an earlier build froze can carry links parsing now drops, so
     // the same rule clears them here. A memory whose shape the commit
     // refuses keeps its links, and the plan is refused whole.
-    let prose = Prose::of(&job.text);
     if is_user_source(job) {
         let states_whole = states_whole_message(job);
         for memory in &mut output.memories {
             if !has_standing(states_whole, &prose, memory) && shape_commits(memory) {
-                clear_links(memory);
+                clear_links(memory, &output.existing);
             }
         }
     }
@@ -6065,6 +6098,7 @@ fn publish_captured_memories(
                 output,
                 settlement,
                 pasted_text,
+                corrects,
                 stated: &stated,
                 approval,
                 approval_refused: &approval_refused,
@@ -6113,6 +6147,11 @@ struct Publication<'a> {
     /// Whether the publishing route's settings store pasted blocks
     /// (`memory.pasted_text.enabled`).
     pasted_text: bool,
+    /// Whether any memory of the plan, as it was frozen, replaces or retires
+    /// a stored one. Such a plan keeps no user quotation beside an agent's
+    /// note: the commit may retire that note after the loop, and a kept row
+    /// would then hold the value the correction replaces.
+    corrects: bool,
     /// What each memory of the plan, by index, holds of the user's own words.
     stated: &'a [Statement],
     approval: Approval,
@@ -6142,6 +6181,7 @@ fn write_captured_memories(
         output,
         settlement,
         pasted_text,
+        corrects,
         stated,
         approval,
         approval_refused,
@@ -6185,13 +6225,6 @@ fn write_captured_memories(
             Ok(None)
         });
     }
-    // A plan that replaces or retires anything keeps no user quotation beside
-    // an agent's note: the commit may retire that note after the loop, and a
-    // kept row would then hold the value the correction replaces.
-    let corrects = output
-        .memories
-        .iter()
-        .any(|memory| memory.replaces.is_some() || !memory.also_replaces.is_empty());
     for (index, memory) in output.memories.iter().enumerate() {
         if (memory.replaces.is_some() || !memory.also_replaces.is_empty()) && !user_source {
             return Err(kernel::KernelError::Conflict);
@@ -11923,14 +11956,9 @@ mod tests {
         ] {
             let memories = attributed_memories(text, &[(correction, speaker, Some("mem_branch"))]);
             assert_eq!(memories.len(), 1, "{speaker:?} in {text:?}");
-            let (replaced, contested) = if replaces {
-                (Some("mem_branch"), Vec::new())
-            } else {
-                (None, Vec::new())
-            };
             assert_eq!(
                 (memories[0].replaces.as_deref(), &memories[0].contests),
-                (replaced, &contested),
+                (replaces.then_some("mem_branch"), &Vec::new()),
                 "{speaker:?} in {text:?}"
             );
         }
@@ -12810,9 +12838,13 @@ mod tests {
             [sentence]
         );
         let text = format!("{sentence}\n\n```\nport: 4321\n```");
+        let cut = [("staging port", Some("user"), None)];
+        assert_eq!(approved(&text, &cut), [""; 0]);
+        assert_eq!(parsed(&text, &cut), [("staging port".to_owned(), other)]);
         assert_eq!(
-            approved(&text, &[("staging port", Some("user"), None)]),
-            [""; 0]
+            widened_statements(&Prose::of(&text), &attributed_memories(&text, &cut)),
+            [None],
+            "the clause is kept as quoted"
         );
     }
 
@@ -15242,16 +15274,17 @@ mod tests {
 
     /// Four stored statements of the user (a rule, a restatement of it, work
     /// in progress, and a fact) and a later plan, published from its stored
-    /// bytes, whose quotations replace the first with the second, end the
-    /// third, and contest the fourth. `message` is the later message's id,
-    /// `between` joins its sentences, and `speaker` stands in the plan's
-    /// bytes where each quotation names the user. Returns whether the plan
+    /// bytes, whose first quotation replaces the rule and retires its
+    /// restatement, whose second ends the work, and whose third contests the
+    /// fact. `message` is the later message's id, `between` joins its
+    /// sentences, and `speakers` stand in the plan's bytes where each
+    /// quotation names the user. Returns whether the plan
     /// replaced, retired, ended, and contested, and how many of its
     /// quotations explicit search serves approved and labeled.
     fn outcome_of_a_stored_plan(
         message: &str,
         between: &str,
-        speaker: &str,
+        speakers: [&str; 3],
     ) -> ([bool; 4], [usize; 2]) {
         const RULE: &str = "The retry budget is five attempts.";
         const RESTATED: &str = "Five attempts are the whole retry budget.";
@@ -15328,7 +15361,12 @@ mod tests {
         let frozen = serde_json::to_string(&plan).unwrap();
         let named = r#","speaker":"user""#;
         assert_eq!(frozen.matches(named).count(), 3, "{frozen}");
-        publish(&source, &frozen.replace(named, speaker));
+        let stored: String = frozen
+            .split(named)
+            .zip(speakers.into_iter().chain([""]))
+            .flat_map(|(part, speaker)| [part, speaker])
+            .collect();
+        publish(&source, &stored);
 
         let after = served();
         let row = |text: &str| {
@@ -15370,14 +15408,14 @@ mod tests {
         let user = r#","speaker":"user""#;
         for between in [" ", "\n"] {
             assert_eq!(
-                outcome_of_a_stored_plan("m1", between, user),
+                outcome_of_a_stored_plan("m1", between, [user; 3]),
                 ([true; 4], [1, 2]),
                 "{between:?}"
             );
         }
         for between in ["\n\n", "\n```\nexport failed\n```\n", "\n<log>\n</log>\n"] {
             assert_eq!(
-                outcome_of_a_stored_plan("m1", between, user),
+                outcome_of_a_stored_plan("m1", between, [user; 3]),
                 ([false; 4], [0, 3]),
                 "{between:?}"
             );
@@ -15386,7 +15424,7 @@ mod tests {
         // so its one block gives no standing either.
         let fragment = format!("{}:0", "a".repeat(64));
         assert_eq!(
-            outcome_of_a_stored_plan(&fragment, " ", user),
+            outcome_of_a_stored_plan(&fragment, " ", [user; 3]),
             ([false; 4], [0, 3])
         );
     }
@@ -15399,10 +15437,70 @@ mod tests {
     fn a_stored_plan_drops_the_links_of_a_quotation_that_is_not_the_users() {
         for speaker in [r#","speaker":"other""#, "", r#","speaker":null"#] {
             assert_eq!(
-                outcome_of_a_stored_plan("m1", " ", speaker),
+                outcome_of_a_stored_plan("m1", " ", [speaker; 3]),
                 ([false; 4], [0, 3]),
                 "{speaker:?}"
             );
+        }
+        // Each quotation is judged on its own speaker, in either order: the
+        // links of the user's stand beside those of the relayed ones.
+        let (user, other) = (r#","speaker":"user""#, r#","speaker":"other""#);
+        assert_eq!(
+            outcome_of_a_stored_plan("m1", " ", [user, user, other]),
+            ([true, true, true, false], [1, 2])
+        );
+        assert_eq!(
+            outcome_of_a_stored_plan("m1", " ", [other, user, user]),
+            ([false, false, true, true], [0, 3])
+        );
+    }
+
+    /// Dropping a contest leaves the duplicate target beside it only where
+    /// that row can hold the quotation's fact. A target that shares no
+    /// content word with the quotation is the extractor's mistake: a build
+    /// that keeps it writes no row, and the quotation is lost.
+    #[test]
+    fn a_quotation_without_standing_duplicates_no_row_of_another_fact() {
+        let note = |id: &str, content: &str| ExistingCaptureMemory {
+            id: id.into(),
+            category: "PROJECT_RULES".into(),
+            content: content.into(),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic: id == "mem_rule",
+            contested: false,
+            current_work: false,
+            lead: None,
+        };
+        let existing = [
+            note("mem_rule", "User stated: Deploys happen on Fridays."),
+            note("mem_same", "Deploys moved to Mondays."),
+            note("mem_linter", "The linter runs before every commit."),
+        ];
+        let quote = "Deploys happen on Mondays.";
+        let several = format!("The contractor wrote this.\n\n{quote}");
+        for (text, own_id, speaker) in [
+            (quote, true, "other"),
+            (several.as_str(), true, "user"),
+            (quote, false, "user"),
+        ] {
+            let messages = [CaptureMessage {
+                id: "m".into(),
+                role: CaptureRole::User,
+                text: text.into(),
+                own_id,
+            }];
+            for (held, kept) in [("mem_same", Some("mem_same")), ("mem_linter", None)] {
+                let reply = json!({"version": 1, "decisions": [{"message_id": "m", "memories": [{
+                    "category": "PROJECT_RULES", "content": "Deploys moved.", "quote": quote,
+                    "speaker": speaker, "contests": ["mem_rule"], "duplicate_of": held,
+                }]}]});
+                let parsed = parse_batch(&reply.to_string(), &messages, &existing).unwrap();
+                let memory = &parsed[0].as_ref().unwrap().memories[0];
+                assert_eq!(memory.contests, [""; 0], "{held} {text:?}");
+                assert_eq!(memory.duplicate_of.as_deref(), kept, "{held} {text:?}");
+            }
         }
     }
 
@@ -15886,9 +15984,10 @@ mod tests {
     }
 
     /// A stored plan whose memory names further targets beside no
-    /// replacement, or a duplicate target beside a replacement, has a shape
-    /// extraction refuses, and so has one with more contests than a memory
-    /// may name. Publication refuses it the same way: the commit writes
+    /// replacement, a duplicate target beside a replacement, or more
+    /// contests than a memory may name has a shape extraction releases or
+    /// refuses before a plan is frozen. Publication refuses it whole: the
+    /// commit writes
     /// nothing, and the approved statement it names stays as it was. The
     /// speaker of its quotation changes nothing: a publication that drops
     /// the links of a relayed quotation before it judges the shape accepts
@@ -16546,6 +16645,23 @@ mod tests {
             (None, vec!["mem_old".to_string()]),
             "an assistant message replaces nothing; the target it names is contested"
         );
+        // An assistant message carries no standing and needs none: with no
+        // speaker, and in a message of several blocks, its contest stays.
+        for tail in ["", "\n\nThe job is green again."] {
+            let mut response = response.clone();
+            let memory = &mut response["decisions"][1]["memories"][0];
+            memory.as_object_mut().unwrap().remove("speaker");
+            assistant_sources[0].text.push_str(tail);
+            let parsed = parse_capture_output_with_existing(
+                &response.to_string(),
+                &assistant_sources,
+                std::slice::from_ref(&existing),
+            )
+            .unwrap();
+            let memory = &parsed[0].memories[0];
+            assert_eq!(memory.contests, ["mem_old"], "{tail:?}");
+            assert_eq!(memory.speaker, None, "{tail:?}");
+        }
         assert_eq!(
             links(&sources(), &[]),
             (None, Vec::new()),
@@ -17623,9 +17739,9 @@ mod tests {
                 quotes_whole_statements(&prose, quote) && !expected,
                 sentence
             );
-            // It is the user's statement only in a message of one block:
-            // here, one with no blank line, no fence, no closing tag, and no
-            // line the parser cannot read.
+            // It is the user's statement only in a message of one block: in
+            // these rows, one with no blank line, no fence, no closing tag,
+            // and no line the parser cannot read.
             let one_block = !["\n\n", "```", "</", "\r"]
                 .iter()
                 .any(|mark| text.contains(mark));

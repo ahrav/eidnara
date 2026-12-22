@@ -1125,7 +1125,7 @@ impl CaptureWork {
         // statement has one successor: when a source's change replaces a
         // statement, every change an earlier source of the batch makes to
         // that statement, a replacement or a narrowing, is left out. A
-        // message of more than one block replaces nothing, so its change
+        // message that is not one block replaces nothing, so its change
         // leaves no earlier one out.
         let read = if self.reading.enabled {
             let state = self.native.lock().expect("native capture leases mutex");
@@ -1147,12 +1147,12 @@ impl CaptureWork {
                             .changes
                             .then_some(&carried as &dyn Fn(&str) -> bool),
                     );
-                    if super::Prose::of(&job.text).is_one_block() {
-                        replaced.extend(
-                            statements
-                                .iter()
-                                .filter_map(|statement| statement.replaces.clone()),
-                        );
+                    let mut targets = statements
+                        .iter()
+                        .filter_map(|statement| statement.replaces.clone())
+                        .peekable();
+                    if targets.peek().is_some() && super::is_one_block(&job.text) {
+                        replaced.extend(targets);
                     }
                     statements
                 })
@@ -1199,7 +1199,7 @@ impl CaptureWork {
         settlements: &JobSettlements,
     ) -> Result<(), &'static str> {
         // If `states` rejects a quotation that has standing, its approved
-        // replacement targets become contests.
+        // replacement targets become contest candidates.
         let proses: Vec<super::Prose<'_>> = plan
             .jobs
             .iter()

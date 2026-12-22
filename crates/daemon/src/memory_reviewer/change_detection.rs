@@ -5,11 +5,11 @@
 //! A session is read once it has ended: when a caller drains the worker at a session's end (a host that knows the session ended), when its newest message is [`QUIET`] old, or when a newer session of the project has started. Each pass reads at most one session, the oldest of the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that holds user messages no pass covered. The worker's loop leaves unread a session that ended more than [`HISTORY`] before the project's review began.
 //!
 //! The daemon checks each answer against the stores before it writes: the statement is one the request listed, the message is one the request listed and no earlier pass covered, the message was written after the statement and is not the message the statement was taken from, and the words are copied from that message exactly. Each change is written in a commit that first checks the message's blocks are still live and served below `Secret`, so a session deleted or reclassified while the request waited writes nothing. A change is written so it can be undone, and the changed row stays on explicit search with what changed it:
-//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of the message, and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
+//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of a message that is one block (one run of lines, as capture counts it), and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
 //! - narrowed: the statement stays delivered and its line is marked contested by the sentence, with both dates.
-//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences; otherwise it is contested.
-//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences; otherwise it is contested.
-//! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
+//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences of such a message; otherwise it is contested.
+//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences of such a message; otherwise it is contested.
+//! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, words of a message that is not one block, or words that end where the message was cut, mark the statement contested at most.
 //!
 //! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
@@ -718,16 +718,23 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of one block, both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut, or when the whole message, its uncut text where it was cut, is not one block. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
     let states = |text: &str| memory_capture::states_whole_sentences(text, &finding.sentence);
+    let full = if message.cut {
+        message.uncut.as_deref()
+    } else {
+        Some(message.text.as_str())
+    };
     let whole = || {
         states(&message.text)
             && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
-            && message.uncut.as_deref().is_none_or(states)
+            && full.is_some_and(|full| {
+                memory_capture::is_one_block(full) && (!message.cut || states(full))
+            })
     };
     match finding.effect {
         Effect::Narrowed => Action::Contest,
@@ -2640,6 +2647,7 @@ mod tests {
         // The message was cut where the cited words end, so they may continue past the cut.
         let mut cut = message("n2", "Use the release branch. Deploy from tags.", 2);
         cut.cut = true;
+        cut.uncut = Some("Use the release branch. Deploy from tags. Only for hotfixes.".to_owned());
         assert_eq!(
             action(
                 &with("Deploy from tags.", Speaker::User, true, Effect::Replaced),
@@ -2738,10 +2746,13 @@ mod tests {
     fn a_sentence_of_a_message_of_several_blocks_is_a_contest_whatever_its_effect() {
         let head = "Ship from main.\nMore notes.";
         let whole = |text: &str| message("n2", text, 1);
-        let cut = |tail: &str| SessionMessage {
+        let cut_at = |shown: &str| SessionMessage {
             cut: true,
+            ..whole(shown)
+        };
+        let cut = |tail: &str| SessionMessage {
             uncut: Some(format!("{head}{tail}")),
-            ..whole(head)
+            ..cut_at(head)
         };
         for (case, message, one_block) in [
             ("one block", whole(head), true),
@@ -2751,6 +2762,24 @@ mod tests {
                 false,
             ),
             ("one block past the cut", cut("\nStill more."), true),
+            (
+                "a line the cut splits behind a tag element",
+                SessionMessage {
+                    uncut: Some(format!("{head}\n<note>x</note> names the rest.")),
+                    ..cut_at(&format!("{head}\n<note>x</note>"))
+                },
+                true,
+            ),
+            (
+                "a fence",
+                whole("Ship from main.\n\n```\nmake release\n```"),
+                false,
+            ),
+            (
+                "a file past the cut behind a blank line",
+                cut("\n\n<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>"),
+                false,
+            ),
             (
                 "a paragraph past the cut",
                 cut("\n\nDeploy from tags."),
@@ -2776,23 +2805,26 @@ mod tests {
         }
     }
 
-    /// The words must read as the user's in the text the model was shown as well: words that stand in the cut text only inside a closed file are held to a contest, although the uncut text repeats them as a paragraph of prose past the cut.
+    /// The words must read as whole sentences in the text the model was shown as well: a cut that falls inside a line can leave a last line that sets the shown lines apart as a heading, and the finding is held to a contest, although the uncut text reads the sentence as the user's.
     #[test]
-    fn words_shown_inside_a_file_are_a_contest_though_prose_past_the_cut_repeats_them() {
-        let head = "<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>\n\nSee the notes.";
+    fn words_the_shown_text_reads_otherwise_are_a_contest_though_the_uncut_text_reads_them() {
+        let head = "Deploy from tags.\n--";
+        let uncut = format!("{head}Force stays off.");
         let mut cut = message("n2", head, 1);
         cut.cut = true;
-        cut.uncut = Some(format!("{head}\n\nDeploy from tags.\n\nok go"));
-        for effect in [Effect::Replaced, Effect::Moot, Effect::Ended] {
-            assert_eq!(
-                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
-                Action::Contest,
-                "{effect:?}"
-            );
+        cut.uncut = Some(uncut.clone());
+        for (effect, own) in [
+            (Effect::Replaced, Action::Replace),
+            (Effect::Moot, Action::Retire),
+            (Effect::Ended, Action::End),
+        ] {
+            let cited = finding(0, effect, 0, "Deploy from tags.");
+            assert_eq!(action(&cited, &message("n2", &uncut, 1)), own, "{effect:?}");
+            assert_eq!(action(&cited, &cut), Action::Contest, "{effect:?}");
         }
     }
 
-    /// What the uncut text costs the user, as the same message under 6 KiB does: a sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The cut text alone reads the sentence as the user's in both.
+    /// What the uncut text costs the user, as the same message under 6 KiB does: a sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The head alone, as a whole message, reads the sentence as the user's in both, and a head marked cut with no uncut text is held to a contest.
     #[test]
     fn text_past_the_cut_holds_a_sentence_typed_at_the_head_to_a_contest() {
         for (head, rest) in [
@@ -2806,9 +2838,13 @@ mod tests {
             ),
         ] {
             let mut cut = message("n2", head, 1);
-            cut.cut = true;
             let replaced = finding(0, Effect::Replaced, 0, "Deploy from tags.");
             assert_eq!(action(&replaced, &cut), Action::Replace, "{head}");
+            cut.cut = true;
+            for effect in [Effect::Replaced, Effect::Moot, Effect::Ended] {
+                let cited = finding(0, effect, 0, "Deploy from tags.");
+                assert_eq!(action(&cited, &cut), Action::Contest, "{effect:?}, {head}");
+            }
             cut.uncut = Some(format!("{head}{rest}"));
             assert_eq!(action(&replaced, &cut), Action::Contest, "{rest}");
         }

@@ -4353,6 +4353,7 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
     let sentence = "Branches are cut on Tuesdays from now on.";
     let line = "One line of the release log.";
     let lines = format!("{line}\n").repeat(1_000);
+    let tag = "<note>x</note>";
     for (case, earlier, later, replaces) in [
         (
             "a closing line inside the file",
@@ -4392,6 +4393,15 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             "a message of one block",
             None,
             format!("{sentence}\n{lines}ok go"),
+            true,
+        ),
+        (
+            "a cut right behind a tag element that opens a longer line",
+            None,
+            format!(
+                "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+                &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+            ),
             true,
         ),
         (

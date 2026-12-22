@@ -1108,8 +1108,8 @@ change dropped for sharing words with such a quotation is evidence the same
 way: the speakers of the source's proposals are settled again with it,
 before sentence runs are joined, until a round drops no statement. They
 are stored nowhere. In a user message that is not one block (below) every
-statement and change a reading names is such evidence, whatever its
-`speaker`, and none joins. A statement of the user joins unless one of two rules
+statement a reading names, and every held change the extraction carries
+(below), is such evidence, whatever its `speaker`, and none joins. A statement of the user joins unless one of two rules
 holds, each applied to every statement in the order above, so the order of
 the answer decides nothing among the quotations the daemon keeps. A
 statement that quotes words a quotation attributed to another speaker or to
@@ -1953,7 +1953,8 @@ widening rule, and takes no place in a run of joined sentences. A quotation of
 a user source that reaches capture under a hashed id carries none of the three
 either, whatever its `speaker`. The daemon drops these links before it checks
 any link of the source, and again when it publishes a frozen plan, so a plan
-an earlier build froze is published without them. The
+an earlier build froze is published without them, under the speaker and the
+text it was frozen with. The
 proposals of one source that quote a common stretch of its message are the
 user's together or not at all, settled before sentences are joined and
 before any link is judged, whatever category and targets they name. Each quotation, whatever speaker it names, is compared without
@@ -2004,10 +2005,11 @@ can be wrong in either direction: a quotation of the user's own read as
 `user` are approved when they also pass the structure check and the lifetime
 check. For the user this means that a rule or a correction counts as the
 user's only from a message of one block: typed beside another paragraph, a
-list behind a blank line, a fence, or a file, it is read as a quotation with
-`speaker` `other`, which is kept for explicit search unless it repeats a fact
-the store holds, is not delivered,
-and corrects nothing. A user sees an approved statement in the block with the label
+list behind a blank line, a fence, or text a harness or a command puts into the
+message (a file Pi wraps, the tag block Pi's `/eidnara-aug` appends), it is
+read as a quotation with `speaker` `other`, which is kept for explicit search
+unless it repeats a fact the store holds, is not delivered as a statement of
+its own, and corrects nothing. A user sees an approved statement in the block with the label
 `User stated:` and its exact words, and a later statement of the user
 replaces it (below). A proposal of a user source may carry `lifetime`, the extractor's class of
 how long the statement holds: `lasting`, a rule, preference, convention,

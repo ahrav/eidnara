@@ -3163,6 +3163,59 @@ fn production_waits(handler: &Handler) {
         .set_waits_for_test(crate::memory_capture::CaptureWaits::default());
 }
 
+/// Makes the one plan the queue holds what an earlier build froze for the
+/// same reply: `edit` changes its memories, and the stored statement `rule`
+/// stands among the rows it was planned against. Then publishes it, with the
+/// waits of production.
+async fn publish_as_an_earlier_build_froze(
+    handler: &Handler,
+    store: &MemoryStore,
+    project: &Path,
+    rule: &str,
+    edit: impl Fn(&mut Vec<Value>, &Value),
+) {
+    let rows = served_memory_rows(handler, (THIRD, "s3"), project).await;
+    let row = rows
+        .iter()
+        .find(|row| row["decision"]["payload"]["summary"] == rule)
+        .unwrap();
+    let id = &row["object"]["object_id"];
+    let frozen: String = store
+        .with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT prepared_json FROM memory_capture_jobs WHERE prepared_json IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+        })
+        .unwrap();
+    let mut plan: Value = serde_json::from_str(&frozen).unwrap();
+    let existing = plan["existing"].as_array_mut().unwrap();
+    existing.retain(|held| held["id"] != *id);
+    existing.push(json!({
+        "id": id, "category": "PROJECT_RULES", "content": rule, "can_replace": true,
+        "source_revision": row["object"]["source_revision"],
+        "created_commit_seq": row["object"]["created_commit_seq"],
+        "user_statement": true,
+    }));
+    edit(plan["memories"].as_array_mut().unwrap(), id);
+    let stored = plan.to_string().replace('\'', "''");
+    store
+        .execute_tag_sql_for_test(&format!(
+            "UPDATE memory_capture_jobs SET prepared_json = '{stored}', retry_at_ms = 0
+             WHERE prepared_json IS NOT NULL"
+        ))
+        .unwrap();
+    production_waits(handler);
+    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+    let published = body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    assert_eq!(published["state"], "ready", "{published}");
+}
+
 /// A plan that decodes and that the Kernel accepts once it has the writer.
 fn statement_plan(quote: &str) -> String {
     json!({"version": 3, "model": "test/model", "memories": [{
@@ -3535,10 +3588,11 @@ async fn a_sentence_that_holds_quotation_marks_is_delivered_when_its_speaker_is_
 /// kept for search and changes nothing the user stated. An earlier session
 /// holds the user's approved statement. A later message relays a sentence
 /// from someone's notes, and this test's fake extractor names another
-/// source as its speaker in one row and no speaker in the other, with the
-/// approved statement as the fact it replaces, or as a fact it contests.
+/// source as its speaker in two rows and no speaker in the other two, with
+/// the approved statement as the fact it replaces in one row of each pair
+/// and as a fact it contests in the other.
 /// The relayed sentence is stored labeled, with the speaker `other` in the
-/// first row and none in the second, and the approved statement stays
+/// first two rows and none in the others, and the approved statement stays
 /// served and delivered with no contest: the block holds no word of the
 /// relayed sentence. A rule that asks for one block alone and lets the
 /// relayed sentence of such a message contest fails. The same sentence
@@ -9693,7 +9747,8 @@ async fn a_user_list_item_an_agent_note_holds_is_kept_as_the_users_labeled_row()
 
 /// Which user quotations beside an agent's note are kept: an absent lifetime
 /// counts as lasting, while a work-in-progress class, words the user passes on
-/// from someone else, and a question are not kept.
+/// from someone else, a question, and the user's words in a message of several
+/// blocks are not kept: the note alone holds the fact.
 #[tokio::test]
 async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
     const NOTE: &str = "Team rules: squash merges; lint before pushing.";
@@ -9717,9 +9772,16 @@ async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
             Voice::User,
             false,
         ),
+        (
+            "squash merge every pull request\n\nThanks",
+            None,
+            Voice::User,
+            false,
+        ),
     ] {
         let message =
             format!("Team rules for this repo:\n- {quote}\n- run the linter before pushing");
+        let quote = quote.lines().next().unwrap();
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
         let written = body(
             handler
@@ -9775,9 +9837,18 @@ async fn the_kept_row_beside_an_agent_note_follows_lifetime_speaker_and_form() {
 
 /// A source whose plan corrects a stored statement keeps no quotation beside
 /// an agent's note: the correction may retire the note in the same commit,
-/// and a kept row would hold the value it replaces.
+/// and a kept row would hold the value it replaces. A plan an earlier build
+/// froze for a message of several blocks counts as one that corrects, though
+/// its correction is published without the replacement: a build that asks the
+/// cleared plan writes the old value as a row of the user's.
 #[tokio::test]
 async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
+    for frozen in [false, true] {
+        check_a_plan_that_corrects_beside_an_agent_note(frozen).await;
+    }
+}
+
+async fn check_a_plan_that_corrects_beside_an_agent_note(frozen: bool) {
     const ITEM: &str = "release branches are cut from main every Thursday";
     const NOTE: &str = "Release branches: cut from main on Thursdays.";
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -9817,7 +9888,12 @@ async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
             .await,
     );
     assert_eq!(written["state"]["kind"], "available", "{written}");
-    let message = format!("{TUESDAY} Do the old notes still say that {ITEM}?");
+    let message = if frozen {
+        waits(&handler, Duration::ZERO, Duration::from_secs(2));
+        format!("{TUESDAY}\n\nOld notes:\n- {ITEM}")
+    } else {
+        format!("{TUESDAY} Do the old notes still say that {ITEM}?")
+    };
     capture(
         &handler,
         SECOND,
@@ -9844,6 +9920,22 @@ async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
         },
     )
     .await;
+    if frozen {
+        publish_as_an_earlier_build_froze(
+            &handler,
+            &store,
+            &project,
+            &stated(THURSDAY),
+            |memories, rule| {
+                for memory in memories.iter_mut() {
+                    memory["speaker"] = json!("user");
+                    memory["content"] = json!(stated(memory["quote"].as_str().unwrap()));
+                }
+                memories[0]["replaces"] = rule.clone();
+            },
+        )
+        .await;
+    }
     let status = store
         .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
         .unwrap();
@@ -9854,7 +9946,10 @@ async fn a_plan_that_corrects_keeps_no_quotation_beside_an_agent_note() {
     );
     let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert!(
-        rows.contains(&(stated(TUESDAY), "visible".to_string())),
+        rows.contains(&(
+            stated(TUESDAY),
+            if frozen { "labeled" } else { "visible" }.to_string()
+        )),
         "{rows:?}"
     );
     assert!(
@@ -14350,9 +14445,10 @@ async fn the_record_of_a_command_that_failed_1026_times_is_served_and_resolves()
 /// and a line `</file>`, puts the prompt behind it and hands the whole to its `input` handlers
 /// as one text, in a terminal session with the source `interactive`. A sentence of the file is
 /// no statement of the user's, whatever the path holds: the user typed the path and the prompt,
-/// and the file may be anyone's. The gate leaves out the block from the line that opens like a
-/// tag through the last line closing a name it opens, without reading the path, so the block is left
-/// out where the path holds `>`, `<` or a line feed as it is for a plain path.
+/// and the file may be anyone's. The file's block makes the message more than one block, and that
+/// alone decides it here. How the gate reads the block's edges, whose path can hold `>`, `<` or a
+/// line feed, is pinned by
+/// `a_quotation_judged_to_stand_alone_is_grounded_in_text_the_user_wrote`.
 #[tokio::test]
 async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() {
     const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
@@ -14406,7 +14502,8 @@ async fn a_file_pi_wrapped_is_not_the_users_statement_whatever_its_path_holds() 
 
 /// With piped input Pi trims what it read, joins the file's block behind it with nothing between
 /// and the prompt behind the block, so the file's opening tag ends the piped text's last line.
-/// The file's sentence is no statement of the user's there either, and the typed rule stays.
+/// The file's sentence is no statement of the user's there either, and the typed rule stays: the
+/// message is more than one block.
 #[tokio::test]
 async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
     const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
@@ -14507,13 +14604,13 @@ async fn a_file_pi_joined_inside_a_piped_fence_or_tag_pair_is_not_the_users_stat
         .await;
         let delivered = serve(&handler, THIRD, "s3").await;
         let block = project_memory_block(&delivered).expect("a later session carries the block");
-        let piped_row = (relayed_text(PIPED), "labeled".to_string());
+        let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        let kept = |quote| rows.contains(&(relayed_text(quote), "labeled".to_string()));
         if block.contains(SENTENCE)
             || !block.contains(&stated(TYPED_RULE))
             || block.contains(PIPED)
-            || !explicit_search(&handler, (THIRD, "s3"), &project)
-                .await
-                .contains(&piped_row)
+            || !kept(PIPED)
+            || !kept(SENTENCE)
         {
             stored_as_the_users.push(form);
         }
@@ -14521,7 +14618,7 @@ async fn a_file_pi_joined_inside_a_piped_fence_or_tag_pair_is_not_the_users_stat
     assert_eq!(
         stored_as_the_users,
         Vec::<&str>::new(),
-        "the forms whose file was read as the user's own prose, or whose piped sentence was lost"
+        "the forms whose file was read as the user's own prose, or whose sentences were lost"
     );
 }
 
@@ -14715,6 +14812,21 @@ async fn a_correction_beside_another_block_changes_nothing_and_is_kept_for_searc
     for (shape, message, stands) in [
         ("alone", TUESDAY.to_owned(), true),
         (
+            "lines that end in a carriage return and a line feed",
+            format!("{TUESDAY}\r\nThanks for the help.\r\n"),
+            true,
+        ),
+        (
+            "a lone closing tag line",
+            format!("{TUESDAY}\n</log>"),
+            false,
+        ),
+        (
+            "an opening tag line no line closes",
+            format!("{TUESDAY}\n<log>"),
+            false,
+        ),
+        (
             "a line below",
             format!("{TUESDAY}\nThanks for the help."),
             true,
@@ -14816,6 +14928,42 @@ async fn a_correction_beside_another_block_changes_nothing_and_is_kept_for_searc
         );
         assert!(!block.contains(withheld), "{shape}: {block}");
     }
+}
+
+/// A relayed sentence whose proposal names, beside the rule it contests, a stored row of another
+/// fact as the one that already holds it is stored for search all the same, and the rule stays
+/// uncontested. A build that drops the contest and keeps that duplicate target writes no row.
+#[tokio::test]
+async fn a_relayed_sentence_beside_an_unrelated_duplicate_target_stays_on_search() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let first = [
+        ("m1", "user", THURSDAY),
+        ("a1", "assistant", ASSISTANT_NOTE),
+    ];
+    capture(&handler, FIRST, "s1", &first, |text, _| vec![fact(text)]).await;
+    let relaying = format!("This is from the contractor's notes. {TUESDAY}");
+    let later = [("m2", "user", relaying.as_str())];
+    capture(&handler, SECOND, "s2", &later, |_, existing| {
+        let mut unrelated = ids_containing(existing, "integration suite");
+        assert_eq!(unrelated.len(), 1, "{existing:?}");
+        vec![Extracted {
+            contests: ids_containing(existing, "Thursday"),
+            duplicate_of: unrelated.pop(),
+            ..relayed(TUESDAY)
+        }]
+    })
+    .await;
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        rows.contains(&(relayed_text(TUESDAY), "labeled".to_string())),
+        "{rows:?}"
+    );
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.lines().any(|line| line.ends_with(&stated(THURSDAY))) && !block.contains("Tuesday"),
+        "{block}"
+    );
 }
 
 /// Behind the user's own `mark_stale` capture shows a statement as none of the user's, which a
@@ -15066,23 +15214,18 @@ async fn a_relayed_row_stored_before_the_relayed_label_is_served_and_quoted_as_s
         },
     )
     .await;
-    // The plan as the earlier build froze it.
-    store
-        .execute_tag_sql_for_test(
-            "UPDATE memory_capture_jobs
-             SET prepared_json = replace(prepared_json, 'Relayed text: ', 'User stated: '),
-                 retry_at_ms = 0
-             WHERE prepared_json IS NOT NULL",
-        )
-        .unwrap();
-    production_waits(&handler);
-    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
-    let published = body(
-        handler
-            .handle_native_capture_next(test_route(SECOND), &next)
-            .await,
-    );
-    assert_eq!(published["state"], "ready", "{published}");
+    // The plan as the earlier build froze it, with its label and its contest.
+    publish_as_an_earlier_build_froze(
+        &handler,
+        &store,
+        &project,
+        &stated(THURSDAY),
+        |memories, rule| {
+            memories[0]["content"] = json!(stated(TUESDAY));
+            memories[0]["contests"] = json!([rule]);
+        },
+    )
+    .await;
     let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
     rows.sort();
     assert_eq!(
