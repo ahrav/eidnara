@@ -926,15 +926,15 @@ Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
-`accepted` with `jobs` acknowledges redacted, durably queued source text, not
+`accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
-identities is retained: pending sources until they finish, completed or
-abandoned ones for 30 days after their first enqueue. Unacknowledged input
+identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
+first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
 must remain available for retry. Limits are 1,024 pending sources per project
-and 8,192 overall.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1370,7 +1370,7 @@ any other.
 A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
-its third recorded failure, or abandoned at its dispatch bound; a proposal whose only defect is a link to a
+its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
@@ -1723,14 +1723,14 @@ dispatch abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
 plan, the Kernel holds another receipt for the source, or a successor id the
 commit derives already holds a row, releases the plan
-with the error `reconciliation_conflict`; the source is extracted again after
+with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its count, and the conflict met on the ninth dispatch abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
 and retries after the delay of the current count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
 bytes and the dispatch count read beside them name, so a late answer about an
 earlier plan, or about an earlier freeze of the same bytes, leaves the newer
-one as it is. A publication waits for the capture gate and the Kernel writer
+one as it is. A lease names the queued rows it read: its answer settles those that still wait, and stores nothing for a message whose session was deleted since, also when that message was queued again. A publication waits for the capture gate and the Kernel writer
 inside the allowance of its call, 10 seconds for the frozen plans of one
 `memory.capture.next` and 10 seconds for the plans one submission froze; a
 plan the allowance does not reach stays frozen for the next call. An
@@ -1739,7 +1739,7 @@ its replay identity and its last error, releases its text and frozen plan, no lo
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness, and an
+harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above), and an
 abandoned lease may first need to expire. A judging run that a drained
 `next` started (above) is the daemon's own and can outlive the harness that
 called.

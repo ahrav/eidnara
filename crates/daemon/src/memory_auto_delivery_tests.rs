@@ -2688,13 +2688,10 @@ async fn a_later_source_is_issued_in_the_next_drain_while_refused_plans_wait() {
             .map(|(id, text)| (id.as_str(), "user", text.as_str()))
             .collect();
         for job in enqueue(&handler, FIRST, "s1", &messages).await {
-            assert!(
-                store
-                    .begin_memory_capture_attempt(&digest, &job, 0)
-                    .unwrap()
-            );
+            let row = store.capture_row_for_test(&digest, &job);
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             let frozen = store
-                .prepare_memory_capture(&digest, &job, r#"{"version":0}"#)
+                .prepare_memory_capture(row, r#"{"version":0}"#)
                 .unwrap();
             assert!(frozen.is_some(), "the plan is frozen");
             plans.push(job);
@@ -3041,9 +3038,10 @@ async fn a_source_extracted_without_stored_rows_names_an_approved_copy_and_adds_
     )
     .await;
     for job in &jobs {
+        let row = store.capture_row_for_test(&digest, job);
         for _ in 0..2 {
             store
-                .fail_memory_capture(&digest, job, "model_failed", 0, true, now_ms())
+                .fail_memory_capture(row, "model_failed", 0, true, now_ms())
                 .unwrap();
         }
     }
@@ -3113,9 +3111,10 @@ async fn report_extracted_without_stored_rows(failure: &str) -> (Vec<(String, St
 
     let report = format!("{STAGING}:\n```log\n{failure}\n```");
     let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "assistant", &report)]).await;
+    let row = store.capture_row_for_test(&digest, &jobs[0]);
     for _ in 0..2 {
         store
-            .fail_memory_capture(&digest, &jobs[0], "model_failed", 0, true, now_ms())
+            .fail_memory_capture(row, "model_failed", 0, true, now_ms())
             .unwrap();
     }
     let (bare, prompt) = issue(&handler, SECOND, "s2").await;
@@ -3259,14 +3258,10 @@ async fn a_held_kernel_writer_costs_one_allowance_and_the_drain_still_issues_sou
     let jobs = enqueue(&handler, FIRST, "s1", &messages).await;
     let mut plans = Vec::new();
     for (job, (_, text)) in jobs.iter().zip(&statements) {
-        assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+        let row = store.capture_row_for_test(&digest, job);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
         let plan = statement_plan(text);
-        assert!(
-            store
-                .prepare_memory_capture(&digest, job, &plan)
-                .unwrap()
-                .is_some()
-        );
+        assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
         plans.push(plan);
     }
     enqueue(
@@ -3335,14 +3330,10 @@ async fn a_held_capture_gate_leaves_the_plan_as_it_was_and_the_drain_still_issue
         .to_owned();
     let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
     let job = jobs[0].as_str();
-    assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+    let row = store.capture_row_for_test(&digest, job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
     let plan = statement_plan(THURSDAY);
-    assert!(
-        store
-            .prepare_memory_capture(&digest, job, &plan)
-            .unwrap()
-            .is_some()
-    );
+    assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
     enqueue(
         &handler,
         SECOND,
@@ -4719,9 +4710,10 @@ async fn enqueue_after_failures(
         .digest()
         .to_owned();
     let jobs = enqueue(handler, channel, session, &[message]).await;
+    let row = store.capture_row_for_test(&digest, &jobs[0]);
     for _ in 0..failures {
         store
-            .fail_memory_capture(&digest, &jobs[0], "model_failed", 0, true, now_ms())
+            .fail_memory_capture(row, "model_failed", 0, true, now_ms())
             .unwrap();
     }
     jobs.into_iter().next().unwrap()
@@ -11045,10 +11037,11 @@ async fn a_plan_of_another_version_is_refused_unless_its_commit_is_already_made(
         .to_string()
     };
     for (job, text) in jobs.iter().zip([instruction, committed]) {
-        assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+        let row = store.capture_row_for_test(&digest, job);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
         assert!(
             store
-                .prepare_memory_capture(&digest, job, &plan(text))
+                .prepare_memory_capture(row, &plan(text))
                 .unwrap()
                 .is_some()
         );
@@ -11152,7 +11145,8 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         .to_owned();
     let jobs = enqueue(&handler, FIRST, "s1", &[("m1", "user", THURSDAY)]).await;
     let job = jobs[0].as_str();
-    assert!(store.begin_memory_capture_attempt(&digest, job, 0).unwrap());
+    let row = store.capture_row_for_test(&digest, job);
+    assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
     let plan = json!({"version": 3, "model": "test/model", "memories": [{
         "category": "PROJECT_RULES",
         "content": stated(THURSDAY),
@@ -11161,12 +11155,7 @@ async fn a_plan_the_kernel_refuses_spends_a_dispatch_per_commit_and_is_abandoned
         "replaces": "mem_never_offered",
     }]})
     .to_string();
-    assert!(
-        store
-            .prepare_memory_capture(&digest, job, &plan)
-            .unwrap()
-            .is_some()
-    );
+    assert!(store.prepare_memory_capture(row, &plan).unwrap().is_some());
     let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
     let drain_once = || async {
         body(
@@ -18099,4 +18088,237 @@ async fn a_sentence_that_opens_with_the_relayed_labels_words_keeps_its_contest()
         "{:?}",
         rule.3
     );
+}
+
+/// Queues a user message as a run of the daemon took it `ago_ms` ago.
+fn enqueue_ago(
+    store: &MemoryStore,
+    project: &Path,
+    (harness, session_id, message_id): (&str, &str, &str),
+    text: &str,
+    ago_ms: i64,
+) {
+    let binding = kernel_routes::ProjectBinding::new(project);
+    let source = memory_store::memory_capture::CaptureSource {
+        project: binding.digest(),
+        harness,
+        session_id,
+        message_id,
+        role: "user",
+        text,
+    };
+    let queued = store
+        .enqueue_memory_capture(source, now_ms() - ago_ms)
+        .unwrap();
+    assert!(
+        matches!(
+            queued,
+            memory_store::memory_capture::CaptureEnqueue::Accepted { .. }
+        ),
+        "{queued:?}"
+    );
+}
+
+async fn delete_session(handler: &Handler, channel: u16, session: &str) {
+    let request = json!({"method": "session.delete", "session_id": session});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(channel), &request)
+        .await;
+    assert_eq!(body(deleted)["ok"], true);
+}
+
+/// Submits the answer to a leased extraction: each message is quoted whole, and
+/// contests the stored memories whose text holds `contested`.
+async fn submit_extraction(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    contested: &str,
+) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let contests = ids_containing(prompt["existing_memories"].as_array().unwrap(), contested);
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let mut memory = json!({
+                "category": "PROJECT_RULES",
+                "content": "A project fact.",
+                "quote": message["text"],
+                "speaker": "user",
+            });
+            if !contests.is_empty() {
+                memory["contests"] = json!(contests);
+            }
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": session,
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": json!({"version": 1, "decisions": decisions}).to_string(),
+    });
+    body(
+        handler
+            .handle_native_capture_submit(test_route(channel), &submission)
+            .await,
+    )
+}
+
+/// [`submit_extraction`] for an answer the daemon processes.
+async fn answer_extraction(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    contested: &str,
+) {
+    let settled = submit_extraction(handler, channel, session, work, contested).await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+}
+
+/// Another session has leased a source when the source's session is deleted and
+/// its message offered again. The answer is about the deleted row: it stores
+/// nothing and leaves the new row queued, and that row's own extraction stores
+/// the message once.
+#[tokio::test]
+async fn an_answer_for_a_deleted_source_leaves_the_row_its_message_got_again() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let message = [("m1", "user", THURSDAY)];
+    let first = enqueue(&handler, FIRST, "s1", &message).await;
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    delete_session(&handler, FIRST, "s1").await;
+    let second = enqueue(&handler, FIRST, "s1", &message).await;
+    assert_eq!(second, first, "one message has one job id");
+
+    answer_extraction(&handler, SECOND, "s2", &work, "no stored memory").await;
+    let rows = memory_rows(&handler, &project);
+    assert!(rows.is_empty(), "{rows:?}");
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    assert_eq!(store.memory_capture_status(&digest).unwrap().pending, 1);
+
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    answer_extraction(&handler, SECOND, "s2", &work, "no stored memory").await;
+    assert_eq!(
+        live_statement_records(&handler, &project),
+        [stated(THURSDAY)]
+    );
+}
+
+/// The row of a read source leaves the queue with no word to the held readings,
+/// as when it expires and its identity is pruned. Its message offered again has
+/// the old job id and is read again. The reading of a source that waited beside
+/// it is kept.
+#[tokio::test]
+async fn a_message_queued_again_is_read_again() {
+    let config = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    let (handler, store, _dir, _project) = delivery_handler(config).await;
+    let messages = [("m1", "user", THURSDAY), ("m2", "user", PNPM)];
+    enqueue(&handler, FIRST, "s1", &messages).await;
+    // Answers the next work, a reading, and returns the message it reads.
+    let read = async || -> String {
+        let (work, prompt) = issue(&handler, FIRST, "s1").await;
+        assert_eq!(
+            work["system"],
+            crate::memory_capture::STATEMENT_READING_SYSTEM_PROMPT
+        );
+        let submission = json!({
+            "method": "memory.capture.submit",
+            "session_id": "s1",
+            "lease": work["lease"],
+            "model": work["model"],
+            "output": json!({"statements": []}).to_string(),
+        });
+        let settled = body(
+            handler
+                .handle_native_capture_submit(test_route(FIRST), &submission)
+                .await,
+        );
+        assert_eq!(settled["state"], "processed", "{settled}");
+        prompt["message"].as_str().unwrap().to_owned()
+    };
+    assert_eq!([read().await, read().await], [THURSDAY, PNPM]);
+
+    store
+        .execute_tag_sql_for_test("DELETE FROM memory_capture_jobs WHERE message_id='m2'")
+        .unwrap();
+    enqueue(&handler, FIRST, "s1", &messages[1..]).await;
+    assert_eq!(read().await, PNPM);
+    let (work, prompt) = issue(&handler, FIRST, "s1").await;
+    assert_eq!(work["system"], crate::memory_capture::CAPTURE_SYSTEM_PROMPT);
+    assert_eq!(prompt_texts(&prompt), [THURSDAY, PNPM]);
+}
+
+const DAY_MS: i64 = 86_400_000;
+const FIRST_QUESTION: &str = "Did we move the release cut from Thursday to Tuesday?";
+const SECOND_QUESTION: &str = "Is the release cut still on Thursday?";
+
+/// Leases two questions of the sessions `s2` and `s3` to `s3` in one batch, the
+/// first queued eight days ago. Both contest a stored statement, and a contest
+/// goes to the first source that names it.
+async fn leased_contest() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf, Value) {
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let first = ("pi", "s2", "m2");
+    enqueue_ago(&store, &project, first, FIRST_QUESTION, 8 * DAY_MS);
+    enqueue(&handler, THIRD, "s3", &[("m3", "user", SECOND_QUESTION)]).await;
+    let (work, prompt) = issue(&handler, THIRD, "s3").await;
+    assert_eq!(prompt_texts(&prompt), [FIRST_QUESTION, SECOND_QUESTION]);
+    // This enqueue prunes, and one an hour or two later expires what is over age.
+    let due = ("opencode", "s4", "m4");
+    enqueue_ago(&store, &project, due, PNPM, 90 * 60_000);
+    (handler, store, dir, project, work)
+}
+
+/// The text of the memory whose contest the stored statement holds, and whether
+/// the first question is stored.
+fn contest_holder(handler: &Handler, project: &Path) -> (Option<String>, bool) {
+    let rows = memory_rows(handler, project);
+    let row = |text: &str| rows.iter().find(|row| row.1 == stated(text));
+    let contest = &row(THURSDAY).unwrap().3["contested_by"]["memory"];
+    let holder = rows.iter().find(|row| *contest == row.0);
+    (
+        holder.map(|row| row.1.clone()),
+        row(FIRST_QUESTION).is_some(),
+    )
+}
+
+/// The first source leaves the queue while the batch is out, by the deletion of
+/// its session or by its age. The second then holds the contest.
+#[tokio::test]
+async fn a_source_that_left_the_queue_takes_no_contest_from_its_batch() {
+    for expires in [false, true] {
+        let (handler, store, _dir, project, work) = leased_contest().await;
+        if expires {
+            enqueue_ago(&store, &project, ("opencode", "s4", "m5"), PNPM, 0);
+        } else {
+            delete_session(&handler, SECOND, "s2").await;
+        }
+        answer_extraction(&handler, THIRD, "s3", &work, "Thursday").await;
+        assert_eq!(
+            contest_holder(&handler, &project),
+            (Some(stated(SECOND_QUESTION)), false),
+            "expires: {expires}"
+        );
+    }
 }
