@@ -854,6 +854,8 @@ describe("eidnara hook", () => {
         it.each([
             ["31 messages stored since the watermark", 31, 0, 3, 1, 3, 0],
             ["32 messages stored since the watermark", 32, 0, 3, 1, 4, 1],
+            // The map holds the session's entry beside 99 others and drops it for the 100th.
+            ["99 other sessions at a checkpoint", 0, 99, 3, 1, 3, 0],
             ["100 other sessions at a checkpoint", 0, 100, 3, 1, 4, 1],
             // A session the map dropped waits twice again behind a listing that still fails.
             ["100 other sessions and a listing that still fails", 0, 100, 1000, 3, 6, 0],
@@ -881,6 +883,46 @@ describe("eidnara hook", () => {
                 await hook.event(idleOf(SESSION));
             await hook.memoryCaptureDrain.settle();
             expect(reads[SESSION]).toBe(whole);
+            expect(typedLineOffers(fake)).toBe(offered);
+        });
+
+        it.each([
+            // Neither accepted checkpoint held the watermark, so the command's checkpoint holds it
+            // where it was, with no final message ahead of the command in the tail.
+            ["two accepted checkpoints", ["plain", "plain", "command", "idle"], 3, 1],
+            ["two failed reads", ["plain", "fail", "fail", "command", "idle"], 2, 1],
+            // The failed read behind the hold is the second wait and keeps the watermark, so the
+            // next checkpoint reads the tail and passes the command.
+            ["a hold and a failed read", ["plain", "command", "fail", "idle", "idle"], 3, 0],
+        ])("counts a wait only where a checkpoint holds the watermark, and keeps the watermark it had: %s", async (_, steps, failures, offered) => {
+            useTempDataHome("capture-command-waits-counted-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const transcript: unknown[] = [];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            const reads = storedTranscripts(client, { [SESSION]: transcript });
+            const read = client.session.messages as unknown as ReturnType<typeof mock>;
+            const answer = read.getMockImplementation() as (request: never) => Promise<unknown>;
+            let failing = false;
+            read.mockImplementation(async (request: never) => {
+                if (failing) throw new Error("read timed out");
+                return answer(request);
+            });
+            listing(client, failures);
+            for (const [index, step] of steps.entries()) {
+                if (step === "plain") transcript.push(plainMessage(`native-${index}`));
+                if (step === "command")
+                    transcript.push(commandMessage("native-command"), plainMessage("native-plain"));
+                failing = step === "fail";
+                await hook.event(idleOf(SESSION));
+            }
+            await hook.memoryCaptureDrain.settle();
+            // A count that every accepted checkpoint or every failed read raises is spent ahead
+            // of the command and never offers its line; a hold that forgets the watermark where
+            // no final message stands ahead of the command, and a charge that drops it, each read
+            // the whole transcript a second time.
+            expect(reads[SESSION]).toBe(1);
             expect(typedLineOffers(fake)).toBe(offered);
         });
 
