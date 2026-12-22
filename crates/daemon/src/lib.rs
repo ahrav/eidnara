@@ -34048,23 +34048,26 @@ mod tests {
         );
         let link = dir.path().join("project-link");
         std::os::unix::fs::symlink(&project, &link).unwrap();
-        let bind_link = |channel| {
+        let bind_link = |channel, session| {
             handler.bind_route(
                 test_route(channel),
-                binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "ses"),
+                binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, session),
             );
         };
-        bind_link(7);
-        let state_sync = json!({
-            "method": "state_sync",
-            "session_id": "ses",
-            "shadow_generation": 0,
-            "expected_shadow_seq": 0,
-            "acked_watermarks": {},
-            "note_evaluation_available": true,
-        });
+        bind_link(7, "ses");
+        bind_link(10, "late");
+        let state_sync = |session: &str| {
+            json!({
+                "method": "state_sync",
+                "session_id": session,
+                "shadow_generation": 0,
+                "expected_shadow_seq": 0,
+                "acked_watermarks": {},
+                "note_evaluation_available": true,
+            })
+        };
         assert_eq!(
-            call_dispatch_request(&handler, state_sync).await["ok"],
+            call_dispatch_request(&handler, state_sync("ses")).await["ok"],
             json!(true)
         );
         let first =
@@ -34079,7 +34082,7 @@ mod tests {
         assert!(!tool_is_error(
             call_facade(&handler, "eidnara_note", write.clone()).await
         ));
-        bind_link(8);
+        bind_link(8, "ses");
         assert_eq!(
             error_frame(call_facade_on_channel(&handler, 8, "eidnara_note", write).await),
             (
@@ -34103,6 +34106,14 @@ mod tests {
         );
 
         let capabilities = || handler.note_evaluation_capabilities.lock().unwrap().len();
+        let late = call_dispatch_request_on_channel(&handler, 10, state_sync("late")).await;
+        assert_eq!(late["ok"], json!(true));
+        assert_eq!(
+            capabilities(),
+            1,
+            "a later write goes to the bound root's entry"
+        );
+        handler.unbind_route(test_route(10));
         let direct = binding_with_harness(project.to_str().unwrap(), OPENCODE_HARNESS, "ses");
         handler.bind_route(test_route(9), direct.clone());
         handler.unbind_route(test_route(9));
