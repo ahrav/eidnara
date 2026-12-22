@@ -1,27 +1,24 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
     resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
-import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
 import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { loadPiConfig } from "@eidnara/pi/config";
-import { stringify as stringifyJsonc } from "comment-json";
 import { OmpAdapter } from "../adapters/omp";
 import type { PluginEntryResult } from "../adapters/types";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { collectPiHistorySummarizerDumps, collectPiRecentSessions } from "../lib/diagnostics-pi";
 import { displayedProjectPath, projectModeOverrides, readEidnaraModes } from "../lib/eidnara-modes";
 import { writeNewFile } from "../lib/fs-utils";
 import { describeHistorySummarizerDumps } from "../lib/history_summarizer-dumps";
 import { capBodyToGithubLimit } from "../lib/issue-body";
-import { readJsoncLenient } from "../lib/jsonc-config";
+import { readJsoncLenient, writeEmptyUserConfig } from "../lib/jsonc-config";
 import {
     detectOmpBinary,
     getOmpSetting,
@@ -407,15 +404,6 @@ async function runHealthChecks(options: {
     };
 }
 
-function writeDefaultConfig(path: string): void {
-    mkdirSync(dirname(path), { recursive: true });
-    const config = {
-        $schema: "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
-        ...EidnaraConfigSchema.parse({}),
-    };
-    writeFileAtomic(path, `${stringifyJsonc(config, null, 2)}\n`);
-}
-
 interface RepairOutcome {
     fixed: number;
     /** Repairs that were attempted and did not take; the doctor exits non-zero when any did. */
@@ -434,7 +422,7 @@ async function repair(
     const userConfig = userConfigBase === undefined ? null : detectConfigFile(userConfigBase);
     if (plan.writeUserConfig && userConfig !== null && userConfig.format === "none") {
         try {
-            writeDefaultConfig(userConfig.path);
+            writeEmptyUserConfig(userConfig.path);
             prompts.log.success(`Wrote default Eidnara config to ${userConfig.path}`);
             fixed += 1;
         } catch (error) {

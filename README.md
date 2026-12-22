@@ -13,10 +13,10 @@ sessions, and a long session keeps working inside its context window.
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
   list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is over its
-  budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing rule or open
-  work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped
-  file and document lines raise no notice, and a budget too small for the notice beside one entry gives none, so a
-  block without the notice can still leave entries out.
+  budget it admits the newest statements first, and those that a model has sorted as remarks about one piece of work
+  last. When it leaves out a standing rule or open work and room remains for a notice, it ends with a notice that
+  `eidnara_search` returns the entries left out. Dropped file and document lines raise no notice, and a budget too small
+  for the notice beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
@@ -58,7 +58,9 @@ sessions, and a long session keeps working inside its context window.
   Eidnara could not fold.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
-  credentials.
+  credentials. No command erases one saved statement or the memory of one project: a mark can take a memory out of the
+  block and of search and leaves its text in the store, and deleting a session keeps the statements saved from it. The
+  harness's own transcripts and any backup of yours are outside the store.
 
 ## Supported harnesses and platform
 
@@ -130,7 +132,8 @@ npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
-For Pi, register the installed package by its path and let `doctor` write the default configuration:
+For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
+names no setting, so each keeps its default:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -151,8 +154,9 @@ the new release does not qualify it. [`packages/cli/README.md`](packages/cli/REA
 setup writes for each harness, and the daemon lifecycle.
 
 The plugin starts the daemon when a session first needs it, and `eidnara daemon status` shows its state. The daemon
-keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of the
-harness it runs model calls with.
+stays up after the last session has ended, with the embedding model in memory once that is loaded;
+`eidnara daemon stop` ends it. It keeps about 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding
+model, and a verified copy of the harness it runs model calls with.
 
 The gateway of the [portable contract](docs/portable-contract.md), `eidnara-host gateway`, connects to a daemon that
 runs and never starts one. On a machine where a harness runs the product, let the harness make the first start. A
@@ -229,8 +233,10 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 ## Configuration
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
-[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. The keys a
-user is most likely to change:
+[`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
+the file does not name follows the default of each release. A file that `eidnara doctor --force` of an earlier release
+wrote names every default and holds it there: delete the keys you did not choose. The keys a user is most likely to
+change:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -238,7 +244,7 @@ user is most likely to change:
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
-| `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
+| `memory.auto_search.enabled` | `true` | a search hint beside a user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 

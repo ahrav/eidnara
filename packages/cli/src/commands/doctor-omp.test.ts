@@ -383,7 +383,8 @@ describe("OMP doctor", () => {
         });
 
         expect(code).toBe(0);
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
         expect(prompts.messages.join("\n")).toContain("Wrote default Eidnara config");
     });
 

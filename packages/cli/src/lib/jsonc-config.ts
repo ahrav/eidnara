@@ -7,6 +7,8 @@ import {
 import { parse as parseCommentJson } from "comment-json";
 import type { Node } from "jsonc-parser";
 
+import { writeFileAtomic } from "./atomic-write";
+
 export type JsoncReadResult =
     | { kind: "missing" }
     | { kind: "parsed"; value: Record<string, unknown> }
@@ -223,6 +225,16 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
         );
     }
     return result.tree;
+}
+
+/**
+ * Writes the user configuration of a user who has none: the schema line and no setting. A setting
+ * that the file does not name follows the default of each later release.
+ */
+export function writeEmptyUserConfig(path: string): void {
+    const $schema =
+        "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
+    writeFileAtomic(path, `${JSON.stringify({ $schema }, null, 2)}\n`);
 }
 
 export function assertJsoncConfigsParseable(paths: readonly string[]): void {

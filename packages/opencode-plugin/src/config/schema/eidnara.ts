@@ -358,11 +358,11 @@ export interface EidnaraConfig {
         /** User-only; the daemon reads this key itself. */
         pasted_text?: { enabled: boolean };
         retrieval_count_promotion_threshold: number;
-        /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
+        /** `auto_search` appends a compact hint to new user messages that match this session's own folded history.
          * `auto_search` injects fragments rather than full content.
          * Hints direct agents to run `eidnara_search` for full context when relevant.
          * `auto_search` is enabled by default and operates independently of `memory.enabled`.
-         * `auto_search` can surface conversation and Git hints when `memory.enabled` is false.
+         * `auto_search` reads no stored memory and no commit, and finds nothing before the session's first fold.
          * */
         auto_search: {
             enabled: boolean;
@@ -872,7 +872,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "Automatically append a compact <eidnara-search-hint> to eligible user messages when relevant memories, conversation, or commits are found. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+                                "Automatically append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -893,7 +893,7 @@ export const EidnaraConfigSchema = z
                     })
                     .default({ enabled: true, score_threshold: 0.6, min_prompt_chars: 20 })
                     .describe(
-                        "Auto-search hint: transform-time eidnara_search on each new user message; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+                        "Auto-search hint: a search of this session's own folded history on each new user message, which finds nothing before the first fold; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({

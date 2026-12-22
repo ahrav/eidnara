@@ -12,6 +12,9 @@ import {
 import os, { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { EidnaraConfigSchema } from "@eidnara/opencode/config/schema/eidnara";
+import { loadPiConfig } from "@eidnara/pi/config";
 import { parse as parseJsonc } from "comment-json";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
 import { PI_MINIMUM_VERSION } from "../lib/pi-helpers";
@@ -319,13 +322,37 @@ describe("Pi doctor", () => {
             packages?: string[];
         };
         expect(settings.packages).toContain("npm:@eidnara/pi");
-        expect(existsSync(join(root, ".config", "eidnara", "eidnara.jsonc"))).toBe(true);
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        expect(Object.keys(JSON.parse(readFileSync(userConfig, "utf-8")))).toEqual(["$schema"]);
         const output = prompts.messages.join("\n");
         expect(output).toContain("Added npm:@eidnara/pi");
         expect(output).toContain("Wrote default Eidnara config");
         expect(output).toContain("Repair attempted; 2 item(s) changed");
         expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+    });
+
+    it("writes a user config that both plugins resolve like one that names every default", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ packages: [] }));
+        const userConfig = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const resolved = () => ({
+            pi: loadPiConfig({ cwd }),
+            openCode: loadPluginConfigDetailed(cwd).config,
+        });
+
+        await runDoctor({ ...baseOptions(root, cwd, new MockPrompts()), force: true });
+        const written = resolved();
+        const schemaLine = JSON.parse(readFileSync(userConfig, "utf-8"));
+        writeFileSync(
+            userConfig,
+            JSON.stringify({ ...schemaLine, ...EidnaraConfigSchema.parse({}) }),
+        );
+
+        expect(written.pi.warnings).toEqual([]);
+        expect(written).toEqual(resolved());
     });
 
     for (const [label, override] of [
