@@ -321,7 +321,9 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
 /// check when it is materialized, which this test does not repeat.
 #[test]
 fn the_pi_manifest_path_names_the_locked_node_release() {
-    let lock = release_file("production-inputs.lock.json");
+    let lock: serde_json::Value =
+        serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+            .expect("production inputs lock parses");
     let node = lock["harness_runtimes"]["node"]
         .as_str()
         .expect("lock names the Node release");

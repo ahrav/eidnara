@@ -3,15 +3,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import lock from "../../../../release/production-inputs.lock.json";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
 /** The release lock names each closure's manifest, so a moved pin needs no edit here. */
-const LOCK = JSON.parse(
-    readFileSync(join(REPO_ROOT, "release/production-inputs.lock.json"), "utf8"),
-) as { harnesses: Record<"opencode" | "pi", { closure: { manifest_path: string } }> };
-const OPENCODE_MANIFEST = join(REPO_ROOT, LOCK.harnesses.opencode.closure.manifest_path);
-const PI_MANIFEST = join(REPO_ROOT, LOCK.harnesses.pi.closure.manifest_path);
+const OPENCODE_MANIFEST = join(REPO_ROOT, lock.harnesses.opencode.closure.manifest_path);
+const PI_MANIFEST = join(REPO_ROOT, lock.harnesses.pi.closure.manifest_path);
 const REDIRECT_EXTENSION = "extensions/bedrock-redirect.mjs";
 
 interface ClosureNode {

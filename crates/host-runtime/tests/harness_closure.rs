@@ -752,7 +752,7 @@ fn production_closures_from_environment_materialize() {
             .expect("EIDNARA_PI_CLOSURE_RUNTIME_ROOT accompanies OpenCode root"),
     );
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    // The lock names each closure's manifest and its digest, so a moved pin needs no edit here.
+    // The lock names each closure's manifest and digest; a Pi move still edits the literals below.
     let lock: serde_json::Value = serde_json::from_slice(
         &std::fs::read(repo.join("release/production-inputs.lock.json"))
             .expect("read production inputs lock"),
@@ -794,6 +794,7 @@ fn production_closures_from_environment_materialize() {
             .closure_path()
             .is_file()
     );
+    assert_eq!(opencode.digest(), locked("opencode", "sha256").as_str());
 
     let pi = store
         .materialize(
