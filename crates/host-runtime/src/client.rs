@@ -4274,6 +4274,65 @@ mod tests {
         assert!(bytes_full.retired.load(Ordering::Acquire));
     }
 
+    /// A writer that goes between the admission's closed-channel check and its reserve meets the
+    /// reserve's closed arm. The test holds `correlations`, which the admission takes behind its
+    /// check, closes the channel and lets the admission go on. A consumed correlation shows that
+    /// the admission passed its check on the open channel; an attempt whose check ran behind the
+    /// close is answered by the check and is made again.
+    #[test]
+    fn a_writer_gone_between_the_admissions_check_and_its_reserve_retires_the_generation() {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        for _ in 0..64 {
+            let (inner, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+            let (queued_kind, mut queued_rx) = unary_sender();
+            inner
+                .admit(route(1), Vec::new(), false, queued_kind, deadline)
+                .expect("a call is queued");
+            let correlations = lock_unpoisoned(&inner.correlations);
+            let next = correlations.next;
+            let admission = {
+                let inner = Arc::clone(&inner);
+                std::thread::spawn(move || {
+                    let (kind, _rx) = unary_sender();
+                    inner.admit(route(1), b"refused".to_vec(), false, kind, deadline)
+                })
+            };
+            // The admission takes `pending` ahead of its check and keeps it up to `correlations`.
+            while !matches!(
+                inner.pending.try_lock(),
+                Err(std::sync::TryLockError::WouldBlock)
+            ) {
+                assert!(!admission.is_finished(), "the admission returned early");
+                std::thread::yield_now();
+            }
+            drop(data_rx);
+            drop(correlations);
+            let error = admission
+                .join()
+                .expect("the admission returns")
+                .expect_err("a closed channel takes no frame");
+            assert_eq!(
+                (error.outcome(), error.code()),
+                (SendOutcome::NotSent, "connection_retired")
+            );
+            assert!(inner.retired.load(Ordering::Acquire));
+            assert!(inner.cancel.is_cancelled());
+            let settled = queued_rx
+                .try_recv()
+                .expect("the queued call is settled at once")
+                .expect_err("with an error");
+            assert_eq!(
+                (settled.outcome(), settled.code()),
+                (SendOutcome::NotSent, "connection_retired")
+            );
+            assert_eq!(inner.queue_budget.used(), 0);
+            if lock_unpoisoned(&inner.correlations).next != next {
+                return;
+            }
+        }
+        panic!("no admission reached its reserve behind the closed-channel check");
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn close_wins_against_admission_blocked_on_pending() {
         let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
