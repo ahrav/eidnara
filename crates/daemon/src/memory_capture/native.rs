@@ -1676,11 +1676,8 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
-        statement.content = format!(
-            "{}: {}",
-            super::quotation_attribution(true, statement.speaker),
-            statement.quote
-        );
+        let label = super::quotation_attribution(true, statement.speaker);
+        statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
         // holds longer when it only contests, so words both readings named
@@ -1724,10 +1721,12 @@ pub(super) fn join_read_statements(
                 && stored.contests.is_empty()
                 && stored.duplicate_of.is_none()
             {
+                let speaker = super::joined_speaker(stored.speaker, statement.speaker);
+                let label = super::quotation_attribution(true, speaker);
                 let mut judged = CapturedMemory {
-                    content: statement.content,
+                    content: format!("{label}: {}", statement.quote),
                     lifetime: joined_class(stored.lifetime, statement.lifetime),
-                    speaker: super::joined_speaker(stored.speaker, statement.speaker),
+                    speaker,
                     stands_alone: true,
                     lead: statement.lead,
                     ..stored.clone()

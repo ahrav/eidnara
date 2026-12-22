@@ -12943,6 +12943,28 @@ mod tests {
             );
         }
 
+        // A memory whose speaker is another source or nobody keeps the label of
+        // the speaker the join freezes, whatever speaker the statement names.
+        for speaker in [Some(Speaker::Other), None] {
+            let mut relayed = extracted("use tabs", Lifetime::Request);
+            relayed.speaker = speaker;
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![relayed],
+                vec![read("use tabs")],
+                [&[], &[]],
+                &[],
+            );
+            assert_eq!(joined.len(), 1, "{speaker:?}");
+            assert_eq!(
+                (joined[0].content.as_str(), joined[0].speaker),
+                ("Relayed text: use tabs", Some(Speaker::Other)),
+                "{speaker:?}"
+            );
+        }
+
         // The same memory with a replacement or a contest is stored as the
         // extractor linked it, and the statement adds nothing.
         for link in ["replaces", "contests"] {
