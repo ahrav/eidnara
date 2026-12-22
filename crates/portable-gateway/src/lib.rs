@@ -30,8 +30,8 @@
 //! twice to another live head while one Read works can answer `unavailable`. A memory of the class `sensitive` is
 //! read as any other memory of the workspace, as the plugins' explicit search serves it: the provenance's label is
 //! the caution the lookup that resolved the key read for its head, the class adds none of its own, and the
-//! provenance holds no member for it. The surface hides the class `secret` and a rejected row. Three residuals
-//! stand:
+//! provenance holds no member for it. The surface hides the class `secret` and a memory the store marks `rejected`,
+//! `contradicted` or `quarantined`. Three residuals stand:
 //!
 //! - A head the lookup reports as not live, at a revision outside the contract's range, or live under a current
 //!   key outside a key's 1 to 512 bytes, is answered `missing` from the lookup alone, with no read of the head;

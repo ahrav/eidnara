@@ -34,10 +34,11 @@ async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Writte
     seeded(daemon, workspace, &statement).await
 }
 
-/// A disposition operation of `kernel.commit`; a dispute cites a repository file, the evidence it must carry.
+/// A disposition operation of `kernel.commit`. The two events a dispute files, `mark_disputed` and `contradict`, must
+/// cite evidence; this one cites a repository file.
 fn disposition(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
-    if event == "mark_disputed" {
+    if matches!(event, "mark_disputed" | "contradict") {
         operation["evidence_ref"] = json!({"path": "src/lib.rs", "git_object_id": EVIDENCE_OID});
     }
     operation
@@ -230,6 +231,61 @@ async fn each_caution_is_found_and_read_with_its_word() {
             written.object_id
         );
     }
+    gateway.close().await;
+}
+
+/// The five disposition events side by side, a fresh memory for each and one that no event marked. Find returns the
+/// unmarked memory `inferred`, the disputed one `disputed` and the stale one `outdated`, newest first, and Read
+/// serves the same labels; a memory rejected, contradicted or quarantined reads byte for byte as a key never written
+/// and is no result. The hidden three are newer than two of the served three and match the query alike, so one that
+/// took a place under the limit of three, or counted against the scan bound of three, would push a served one out.
+#[tokio::test]
+async fn each_disposition_event_labels_a_memory_or_hides_it() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let rows = [
+        ("mark_stale", Some("stale"), Some("outdated")),
+        ("mark_disputed", Some("disputed"), Some("disputed")),
+        ("explicit_reject", Some("rejected"), None),
+        ("contradict", Some("contradicted"), None),
+        ("quarantine", Some("quarantined"), None),
+        ("no event", None, Some("inferred")),
+    ];
+    let mut memories = Vec::new();
+    for (event, disposition, label) in rows {
+        let memory = put(&daemon, "ws-alpha", event, "release caution").await;
+        if let Some(disposition) = disposition {
+            daemon
+                .dispose(alpha, &memory.object_id, event, disposition)
+                .await;
+        }
+        memories.push((event, memory, label));
+    }
+
+    let (gateway, handle) = bound_on(daemon.gateway().with_scan_bound(3), "ws-alpha").await;
+    let never_written = format!("mem_{}", "0d".repeat(16));
+    let unwritten = read(&gateway, &read_request(&handle, &never_written, 1)).await;
+    assert_eq!(
+        decoded(&unwritten),
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+    for (event, memory, label) in &memories {
+        let request = read_request(&handle, &memory.object_id, memory.revision);
+        let answer = read(&gateway, &request).await;
+        let reply = decoded(&answer);
+        if let Some(label) = *label {
+            assert_eq!(reply["outcome"], "content", "{event}: {reply}");
+            assert_eq!(reply["provenance"]["label"], label, "{event}: {reply}");
+        } else {
+            assert!(answer == unwritten, "{event}: {reply}");
+        }
+    }
+    let served = (memories.iter().rev())
+        .filter(|(_, _, label)| label.is_some())
+        .map(|(_, memory, label)| result(memory, *label))
+        .collect();
+    let answer = find(&gateway, &find_request(&handle, 3)).await;
+    assert_eq!(decoded(&answer), found(served));
     gateway.close().await;
 }
 

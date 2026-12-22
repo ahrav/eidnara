@@ -630,7 +630,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, starting or binding again does not help until the data root is named as an absolute path, as Deployment says, and the gateway is started anew with it. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -853,9 +853,19 @@ Release 1 pins one build of this product. That build's gateway serves:
   its whole deadline from the instant the gateway takes it up;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
-  the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
-  marks rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category,
-  and the expiry rule applies to the visible records of that category;
+  the provider read for the record, and the class adds none. A record of the class `secret` is hidden, and so is a
+  memory the store marks `rejected`, `contradicted` or `quarantined`. A record of the category `REJECTED_APPROACH`
+  is no rejected record by its category, and the expiry rule applies to the visible records of that category;
+- the marks `rejected`, `contradicted` and `quarantined` are words of this build's store and no rule for another
+  provider. Events of the product, no requests of the contract, set them. Filed through the product's own commit
+  route on a visible memory, `explicit_reject` sets `rejected`, `contradict` sets `contradicted` and `quarantine`
+  sets `quarantined`, and each hides the memory; `mark_stale` keeps it served with the label `outdated`, and
+  `mark_disputed` keeps it served with `disputed`. Where a hiding mark stands in the state a request searches or
+  reads, the memory is no result of a Find and takes no place in one, and the mark sets no gap: a report that would
+  otherwise be `complete` stays `complete`. A Read of its key then answers `missing`, as a key never written does,
+  apart from the exceptions under what no answer reveals. The action `dispute` of the product's explicit memory tools
+  is off unless an integration's allowlist admits it, and files `mark_disputed` or `contradict`, of which the
+  heavier, `contradict`, hides the memory;
 - a commit route that admits a correction only between records of the route's project. The store itself compares
   no scope between a record and its correction, and what keeps a record of another project that a correction leads
   to out of an answer is the daemon's test of the scope at each record that a walk along corrections steps onto;
@@ -930,6 +940,18 @@ Release 1 pins one build of this product. That build's gateway serves:
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
+  A gateway binds only through the publication of its own data root: that publication must name the setup socket
+  of the gateway's own runtime directory, by the path under which the gateway resolves it. A publication that
+  names another directory's socket, as a copy of a data root holds one while the copied root's daemon runs, is
+  dialed by no Bind, and the Bind answers `daemon_unreachable`. A data root that a gateway and its daemon reach
+  under two different paths is not supported.
+- A launch of a pinned build names its data root as an absolute path; a launch that names none runs under
+  `$HOME/.local/share`, the installed product's root. A value that is set and is no absolute path, the empty value
+  among them, names no data root: the host command's `start`, `stop`, `restart` and `status` answer the state
+  `unavailable`, the reason `no_data_dir` and the remediation `set_data_directory` and name the value on standard
+  error, and a gateway binds no request: each Bind that passes the refusals ahead of it in Bind's table answers
+  `daemon_unreachable`, and its log says so. The answer says nothing of the daemon: one that runs under another root
+  keeps running.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
   user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
   link: the product opens each without following a link and refuses one it finds there. A data root under a

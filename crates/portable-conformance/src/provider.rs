@@ -43,8 +43,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
 /// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
 /// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
-/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid, or one of
-/// a workspace the binding does not reach, out of every source by that key.
+/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
+/// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
+/// that key.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;

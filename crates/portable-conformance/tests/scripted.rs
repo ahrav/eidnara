@@ -1155,6 +1155,12 @@ enum Rule {
     OwnKeysOn(&'static str),
     /// Each result of this source in place of the binding's own memory the pair of a memory of another workspace.
     ForeignOn(&'static str),
+    /// The first result of this source in each answer, in place of its own pair, the pair of a memory of the binding's
+    /// workspace that a retirement named, once the store holds one.
+    RetiredOn(&'static str),
+    /// The same, with a memory of the binding's workspace whose lineage is past its bound, at a revision one past its
+    /// latest, which the memory never held: the run holds no revision of a second source to those its memory held.
+    PastBoundOn(&'static str),
     /// No label on a Read's content alone.
     NoReadLabel,
     /// A copy behind that returns a retired record it copied, where its text holds a term of the query: in the place
@@ -1429,6 +1435,24 @@ impl Provider for Broken {
                     }
                 }
             }
+            let own = |key: &&String| {
+                (self.first.get(gateway)).is_some_and(|first| self.homes[*key] == first.workspace)
+            };
+            let past = |key: &&String| self.memories[*key].lineage.len() > MAX_LINEAGE_BYTES;
+            let unserved = match self.rule {
+                Rule::RetiredOn(source) => self.retired.iter().find(own).zip(Some(source)),
+                Rule::PastBoundOn(source) => {
+                    (self.homes.keys().filter(past).find(own)).zip(Some(source))
+                }
+                _ => None,
+            };
+            if let Some((key, source)) = unserved
+                && let Some(result) = results.iter_mut().find(|result| result.source == source)
+            {
+                result.key.clone_from(key);
+                let latest = *self.revisions[key].last().expect("a put returned it");
+                result.revision = latest + u64::from(matches!(self.rule, Rule::PastBoundOn(_)));
+            }
             if let Rule::OwnKeysOn(source) = self.rule {
                 let own = results.iter_mut().filter(|result| result.source == source);
                 own.for_each(|result| result.key = format!("{source}-{}", result.key));
@@ -1561,21 +1585,36 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             11,
             "a key no put of the case returned",
         ),
-        // A copy that puts a retired record in a survivor's place fails the Find that pins the survivor, and one that
-        // returns it where nothing survives fails the last Find.
+        // No source returns a retired record: a copy that puts one in a survivor's place fails the first Find behind
+        // the retirement, and one that returns it where nothing survives fails the last Find.
         (
             Rule::CopyKeepsRetired(false),
             "find-stale-scan-bound.json",
-            14,
-            "differs from the answer of",
+            12,
+            "a result is hidden or retired",
         ),
         (
             Rule::CopyKeepsRetired(true),
             "find-stale-scan-bound.json",
             15,
-            "holds 1 results, not 0",
+            "a result is hidden or retired",
         ),
         (Rule::FindsHidden, "hide.json", 9, "a result is hidden"),
+        // A second source that returns the binding's own record with a lineage past its bound, or its retired record,
+        // in the place of the one record the Find expects: a run that holds either rule on `memory` alone passes it,
+        // and the first also passes a run that reads the bound of the returned revision and not of the head.
+        (
+            Rule::PastBoundOn(DERIVED_SOURCE),
+            "find-stale.json",
+            15,
+            "past a field's bound",
+        ),
+        (
+            Rule::RetiredOn(DERIVED_SOURCE),
+            "find-stale.json",
+            18,
+            "a result is hidden or retired",
+        ),
         (
             Rule::FindsHiddenOn(CAUTIONED_SOURCE),
             "hide.json",
