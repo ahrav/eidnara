@@ -1831,25 +1831,34 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
     through_fresh["session_id"] = json!("session-b");
     assert_state(&daemon.call(fresh, through_fresh).await, "available", None);
 
+    // The scope of each directory's rows, worked from its real path's bytes.
+    let scope_of = |root: &Path| {
+        use sha2::Digest as _;
+        let root = root.canonicalize().unwrap();
+        let digest = sha2::Sha256::digest(root.as_os_str().as_bytes());
+        format!("project:{digest:x}")
+    };
+    assert_eq!(bound_scope, scope_of(&daemon.project));
     let ids = [
         "decision-object-1",
         "decision-object-2",
         "decision-object-3",
     ];
-    for (channel, session, spelling, served) in [
-        (route, "session-c", &link, &ids[..2]),
-        (route, "session-c", &bound_root, &ids[..2]),
-        (fresh, "session-b", &link, &ids[2..]),
+    for (channel, session, spelling, served, named) in [
+        (route, "session-c", &link, &ids[..2], &daemon.project),
+        (route, "session-c", &bound_root, &ids[..2], &daemon.project),
+        (fresh, "session-b", &link, &ids[2..], &other),
     ] {
         let search = read_request(spelling, session, "explicit_search", None);
+        // The keys name the first row of each project: the bound project's second row stays out.
         let mut by_key = search.clone();
-        by_key["object_ids"] = json!(ids);
-        for request in [search, by_key] {
+        by_key["object_ids"] = json!([ids[0], ids[2]]);
+        for (request, rows) in [(search, served), (by_key, &served[..1])] {
             let read = daemon.call(channel, request).await;
             assert_state(&read, "available", None);
-            assert_eq!(object_ids(&read), served);
+            assert_eq!(object_ids(&read), rows);
             for row in read["rows"].as_array().unwrap() {
-                assert_eq!(row["scope_id"] == bound_scope, channel == route, "{row}");
+                assert_eq!(row["scope_id"], scope_of(named), "{row}");
             }
         }
         let chain = daemon
@@ -1896,6 +1905,12 @@ async fn a_third_spelling_of_the_bound_root_is_refused() {
             vec![with_separator(&link), with_separator(&real)],
         ),
         (
+            15,
+            &with_separator(&link),
+            vec![with_separator(&link), real.clone()],
+            vec![link.clone(), with_separator(&real)],
+        ),
+        (
             14,
             &link_to_bytes,
             vec![link_to_bytes.clone()],
@@ -1904,12 +1919,6 @@ async fn a_third_spelling_of_the_bound_root_is_refused() {
     ] {
         let route = RouteHandle { channel, epoch: 1 };
         assert!(matches!(
-        (
-            15,
-            &with_separator(&link),
-            vec![with_separator(&link), real.clone()],
-            vec![link.clone(), with_separator(&real)],
-        ),
             daemon
                 .handler
                 .bind(route, route_identity(opened, "test", "session-c"))
