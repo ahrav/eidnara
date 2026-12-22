@@ -293,7 +293,7 @@ pub enum Variation {
     /// The keys in the order of their names. Every varied line holds it, one under another variation alone too:
     /// it is the order `serde_json` keeps them in, unless a workspace turns its `preserve_order` on.
     Order,
-    /// White space ahead of each token and behind it, a carriage return among it.
+    /// White space ahead of each token of the line's own and behind it, a carriage return among it.
     Space,
     /// The letters and digits at each second place of a string, from its first, as their escapes, and so each
     /// character that JSON must escape. A member's name is such a string.
@@ -603,6 +603,7 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
 
     /// The same provider, whose far ends started from here on write each answer line under the variations of
     /// `vary`: [`Variation::ALL`], or one alone, with the order every varied line holds, to name what a case fails at.
+    /// A line whose varied form would pass the line bound, which a client discards, goes out as the provider sent it.
     #[must_use]
     pub fn varied(mut self, vary: &[Variation]) -> Self {
         self.vary = vary.to_vec();
