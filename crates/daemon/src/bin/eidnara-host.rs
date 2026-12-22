@@ -156,6 +156,8 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
         "internal_error" => Some("report_bug"),
         "no_data_dir" | "unsupported_filesystem" => Some("set_data_directory"),
+        "data_dir_too_long" => Some("set_data_directory"),
+        "data_dir_insecure" => Some("secure_data_directory"),
         "unsupported_platform" => Some("use_supported_platform"),
         "unsupported_install_layout" => Some("use_supported_install_layout"),
         "unsupported_state_schema" => Some("align_versions"),
@@ -192,7 +194,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
     }
 }
 
-#[derive(serde::Serialize, Clone, Copy)]
+#[derive(serde::Serialize, Clone, Copy, Default)]
 struct Effects {
     stop_committed: bool,
     start_committed: bool,
@@ -247,6 +249,12 @@ struct DaemonResult {
 
 impl DaemonResult {
     fn new(command: &'static str, ok: bool, state: &'static str, reason: &'static str) -> Self {
+        // What is refused late in a command outdates the state that the command saw before.
+        let state = match reason {
+            "data_dir_insecure" => "unavailable",
+            "wedged" => "wedged",
+            _ => state,
+        };
         DaemonResult {
             schema: SCHEMA,
             command,
@@ -460,7 +468,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
         let runtime = Runtime::new()?;
         let publication = host_runtime::runtime_dir_path(None)
-            .map_err(|_| "no data directory".to_owned())?
+            .map_err(|error| error.to_string())?
             .join(host_runtime::CONNECTION_FILE_NAME);
         let project_root = std::env::current_dir().map_err(|error| error.to_string())?;
         let body = serde_json::to_vec(&operation.body(&project_root))
@@ -522,7 +530,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// runtime, its log's writer thread or the thread that reads its input does not start, or a read of its input or a
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
-/// connection file the default data root names, and never starts one; with no data root, Bind answers
+/// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
@@ -533,19 +541,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    let connection_file = publication_path().unwrap_or_else(|error| {
-        let why = match error {
-            InstanceError::NoDataDir => String::new(),
-            error => format!(" ({error})"),
-        };
-        let notice = format!(
-            "eidnara-host gateway: no data directory{why}, so Bind answers daemon_unreachable\n"
-        );
-        let _ = log.write_all(notice.as_bytes());
-        PathBuf::new()
-    });
-    let config = portable_gateway::GatewayConfig::new(connection_file);
-    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    // The reader starts ahead of the look at the directories, so a line that arrives during the look is stamped then.
     let input = std::io::BufReader::new(std::io::stdin());
     let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
         runtime.shutdown_background();
@@ -554,6 +550,26 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         log.finish();
         return 3;
     };
+    let (connection_file, error) = match publication_path() {
+        // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
+        Ok(path) => {
+            let look = || NamespaceAnchor::capture(None).err();
+            let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
+            (path, refused.filter(refuses_data_root))
+        }
+        Err(error) => (PathBuf::new(), Some(error)),
+    };
+    if let Some(error) = error {
+        let why = match error {
+            InstanceError::NoDataDir => "no data directory".to_owned(),
+            InstanceError::DataHomeNotAbsolute(_) => format!("no data directory ({error})"),
+            _ => format!("refused data directory ({error})"),
+        };
+        let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
+        let _ = log.write_all(notice.as_bytes());
+    }
+    let config = portable_gateway::GatewayConfig::new(connection_file);
+    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served =
@@ -646,9 +662,18 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
     else {
-        gateway_error("no data directory");
+        match host_runtime::data_dir_path(None) {
+            Err(error @ InstanceError::DataDirTooLong(_)) => gateway_error(&error.to_string()),
+            _ => gateway_error("no data directory"),
+        }
         return 1;
     };
+    let look = || NamespaceAnchor::capture(None).err();
+    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
+    if let Some(error) = refused.filter(refuses_data_root) {
+        gateway_error(&error.to_string());
+        return 1;
+    }
     let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
@@ -801,12 +826,50 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 // This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
 // -------------------------------------------------------------------------
 
+/// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
+/// end of a runtime does not wait for a file system that stalled it.
+fn look_within(
+    bound: Duration,
+    look: impl FnOnce() -> Option<InstanceError> + Send + 'static,
+) -> Option<InstanceError> {
+    let (found, looked) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().spawn(move || found.send(look()));
+    looked.recv_timeout(bound).ok().flatten()
+}
+
+/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
+/// what lies beneath the root.
+fn refuses_data_root(error: &InstanceError) -> bool {
+    matches!(error, InstanceError::Insecure { path, .. }
+        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+}
+
+/// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
+/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
+/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
+    anchor.verify().err().map(|error| instance_failure(&error))
+}
+
+/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
+fn refused_root(command: &'static str) -> Option<DaemonResult> {
+    let refused = NamespaceAnchor::capture(None).err();
+    let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
+    Some(DaemonResult::new(command, false, state, reason))
+}
+
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // `eprintln!` would panic on a closed reader and lose the result.
     let _ = writeln!(std::io::stderr(), "eidnara-host: {error}");
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
+        InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
+        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1240,7 +1303,11 @@ fn start_phase(
     let envelope_bytes = match serde_json::to_vec(&envelope) {
         Ok(bytes) => bytes,
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
-        Err(_) => return resolved_but_failed("stopped", "internal_error"),
+        Err(error) => {
+            let root = &envelope.data_dir;
+            let _ = writeln!(std::io::stderr(), "eidnara-host: {root:?}: {error}");
+            return resolved_but_failed("stopped", "internal_error");
+        }
     };
     let log_path = match daemon_log_path() {
         Ok(path) => path,
@@ -1507,7 +1574,7 @@ fn read_admission_input(path: &Path) -> Result<Vec<u8>, String> {
 /// Installs both records under the data home after bounded reads; prints `installed` or the refusal.
 fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
     let outcome = host_runtime::data_dir_path(None)
-        .map_err(|_| "no data directory".to_owned())
+        .map_err(|error| error.to_string())
         .and_then(|home| {
             let manifest = read_admission_input(manifest)?;
             let campaign = read_admission_input(campaign)?;
@@ -2081,8 +2148,8 @@ fn cmd_start(
                 return DaemonResult::new(command, false, "running", "harness_unavailable");
             }
             // The named publication path must still resolve to the namespace this command observed; a replaced managed subtree would make `already_running` name a daemon clients cannot reach.
-            if anchor.verify().is_err() {
-                return DaemonResult::new(command, false, "wedged", "wedged");
+            if let Some((state, reason)) = unverified(&anchor) {
+                return DaemonResult::new(command, false, state, reason);
             }
             let mut result = DaemonResult::new(command, true, "running", "already_running");
             result.versions.daemon = Some(daemon_ver);
@@ -2394,8 +2461,8 @@ fn cmd_restart(
                 }
             };
             // Staging and harness preparation ran since the anchor was captured; a replaced managed subtree would make the shutdown request reach whatever now sits at the publication path, not the incumbent observed above.
-            if anchor.verify().is_err() {
-                return DaemonResult::new(command, false, "wedged", "wedged")
+            if let Some((state, reason)) = unverified(&anchor) {
+                return DaemonResult::new(command, false, state, reason)
                     .with_effects(effects(false, false));
             }
             match stop_phase(&runtime, stop_deadline) {
@@ -2538,6 +2605,9 @@ fn real_main() -> i32 {
             payload_manifest_digest,
         } => {
             spawn::ignore_sigpipe();
+            if let Some(refused) = refused_root("start") {
+                return emit(refused);
+            }
             match serve::read_launcher_envelope() {
                 Ok(envelope) => emit(cmd_start(
                     payload_dir.as_deref(),
@@ -2557,6 +2627,9 @@ fn real_main() -> i32 {
             payload_manifest_digest,
         } => {
             spawn::ignore_sigpipe();
+            if let Some(refused) = refused_root("restart") {
+                return emit(refused.with_effects(Effects::default()));
+            }
             match serve::read_launcher_envelope() {
                 Ok(envelope) => emit(cmd_restart(
                     payload_dir.as_deref(),
@@ -2884,6 +2957,8 @@ mod tests {
         let arms = [
             "internal_error",
             "no_data_dir",
+            "data_dir_too_long",
+            "data_dir_insecure",
             "unsupported_filesystem",
             "unsupported_platform",
             "unsupported_install_layout",
@@ -2934,6 +3009,49 @@ mod tests {
             "the set of remediated reasons must match the contract exactly"
         );
         assert_eq!(remediation_for("harness_unavailable"), None);
+    }
+
+    /// A look that a file system stalls ends at its bound with nothing found, and the runtime that it was started under
+    /// ends while the look is still held: a look on that runtime's own threads would hold the drop.
+    #[test]
+    fn a_stalled_look_ends_at_its_bound_and_holds_no_runtime() {
+        let found = || Some(InstanceError::NoDataDir);
+        let long = Duration::from_secs(30);
+        assert!(look_within(long, found).is_some(), "the control");
+
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let runtime = Runtime::for_gateway().expect("a runtime").inner;
+        let entered = runtime.enter();
+        let (start, started) = std::sync::mpsc::channel();
+        let stalled = move || {
+            let _ = start.send(());
+            let _ = held.recv_timeout(2 * long);
+            found()
+        };
+        assert!(look_within(Duration::from_millis(50), stalled).is_none());
+        started.recv_timeout(long).expect("the look has started");
+        drop(entered);
+        let (ended, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(runtime);
+            let _ = ended.send(());
+        });
+        let dropped = end.recv_timeout(long);
+        drop(release);
+        assert!(dropped.is_ok(), "the runtime waited for the stalled look");
+    }
+
+    /// What turns insecure behind a command's first look is refused by a later one, which knows the reason alone; the
+    /// plugin's parser takes each of these reasons with one state and no other.
+    #[test]
+    fn a_root_refused_late_hides_the_state_seen_before() {
+        let late = DaemonResult::new("restart", false, "running", "data_dir_insecure");
+        assert_eq!(late.state, "unavailable");
+        assert_eq!(late.remediation, Some("secure_data_directory"));
+        let evidence = DaemonResult::new("restart", false, "running", "wedged");
+        assert_eq!(evidence.state, "wedged");
+        let other = DaemonResult::new("restart", false, "running", "native_payload_invalid");
+        assert_eq!(other.state, "running");
     }
 
     #[test]

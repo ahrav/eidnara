@@ -136,12 +136,15 @@ function nativeChildRan(error: unknown): boolean {
     return error instanceof NativeLaunchError && error.childMayHaveActed;
 }
 
-/** `lifecycle_busy` and `harness_unavailable` return before the binary spawns or stops anything. */
+/** `lifecycle_busy`, `harness_unavailable` and the three reasons of a data root that does not resolve or is refused return before the binary spawns or stops anything. */
 const DAEMON_AS_FOUND_REASONS: ReadonlySet<DaemonReason> = new Set([
     "already_running",
     "already_stopped",
     "lifecycle_busy",
     "harness_unavailable",
+    "no_data_dir",
+    "data_dir_too_long",
+    "data_dir_insecure",
 ]);
 
 /** A restart that reports both effects uncommitted also left the daemon as found, whatever its reason. */

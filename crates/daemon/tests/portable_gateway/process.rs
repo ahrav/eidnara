@@ -754,6 +754,68 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
+/// Under a data root that is refused, as too long or as insecure, Bind answers `daemon_unreachable`, and the first line
+/// of the log names the root and the cause. An accepted root, empty or with a runtime directory beneath it that is not
+/// accepted, gets no such line. Nothing is written under any of them.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_process_under_a_refused_data_root_says_so_in_the_first_line_of_its_log() {
+    let parent = tempfile::tempdir().expect("a parent of data roots");
+    let long = parent.path().join("x".repeat(85));
+    let shared = parent.path().join("shared");
+    let empty = parent.path().join("empty");
+    let beneath = parent.path().join("beneath");
+    let run = beneath.join("eidnara").join("run");
+    for (directory, mode) in [
+        (&shared, 0o775),
+        (&empty, 0o700),
+        (&beneath, 0o700),
+        (&beneath.join("eidnara"), 0o700),
+        (&run, 0o755),
+    ] {
+        std::fs::create_dir(directory).expect("a directory");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(directory, mode).expect("its mode");
+    }
+    let too_long = format!(
+        "data directory {long:?} is {} bytes long; the daemon's setup socket allows at most 84 bytes",
+        long.as_os_str().len()
+    );
+    let insecure = format!(
+        "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
+        shared.display()
+    );
+    for (root, cause) in [
+        (&long, Some(too_long)),
+        (&shared, Some(insecure)),
+        (&beneath, None),
+        (&empty, None),
+    ] {
+        let mut gateway = Process::start(root, &[]);
+        assert_eq!(
+            gateway.exchange(&bind("b-1", "ws-refused")),
+            json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        let (status, _, log) = gateway.finish();
+        assert_eq!(status, 0, "{log}");
+        match cause {
+            Some(cause) => assert_eq!(
+                log.lines().next(),
+                Some(&*format!(
+                    "eidnara-host gateway: refused data directory ({cause}), so Bind answers daemon_unreachable"
+                ))
+            ),
+            None => assert!(!log.contains("data directory"), "{log}"),
+        }
+    }
+    let entries = |path: &Path| std::fs::read_dir(path).expect("a directory").count();
+    assert_eq!(
+        [&shared, &empty, &beneath, &run].map(|directory| entries(directory)),
+        [0, 0, 1, 0]
+    );
+    assert!(!long.exists());
+}
+
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
 /// writer thread, which no test here makes fail). It reserves
 /// status 1 for daemon loss during a request.
