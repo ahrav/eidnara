@@ -146,7 +146,7 @@ What a fresh install does:
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
   passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, and the plugin's status names `eidnara setup`.
+  wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile

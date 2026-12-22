@@ -2463,8 +2463,7 @@ impl CaptureWork {
         for job in jobs {
             self.store
                 .fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     code,
                     now.saturating_add(capture_retry_delay_ms(job.attempts)),
                     model_failure,
@@ -2506,7 +2505,7 @@ impl CaptureWork {
         // caller read the job stays released.
         let Some((plan, attempts)) = self
             .store
-            .frozen_memory_capture(&job.project, &job.job_id)
+            .frozen_memory_capture(job.row())
             .map_err(|_| unread())?
         else {
             return Ok(());
@@ -2551,7 +2550,7 @@ impl CaptureWork {
         }
         if self
             .store
-            .complete_memory_capture(&job.project, &job.job_id, receipt.commit_seq)
+            .complete_memory_capture(job.row(), receipt.commit_seq)
             .is_err()
         {
             return Err((Unpublished::Retained, Some(frozen)));
@@ -2561,7 +2560,7 @@ impl CaptureWork {
         self.native
             .lock()
             .expect("native capture leases mutex")
-            .forget_reading(&job.job_id);
+            .forget_reading(job.rowid);
         Ok(())
     }
 
@@ -2590,8 +2589,7 @@ impl CaptureWork {
             return self
                 .store
                 .fail_memory_capture(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     "kernel_write_failed",
                     now.saturating_add(capture_retry_delay_ms(job.attempts)),
                     false,
@@ -2603,30 +2601,18 @@ impl CaptureWork {
         let freeze = (frozen.plan.as_str(), frozen.attempts);
         let (outcome, code) = match recovery {
             Unpublished::Replan => (
-                self.store.retry_memory_capture_reconciliation(
-                    &job.project,
-                    &job.job_id,
-                    freeze,
-                    retry_at,
-                    now,
-                ),
+                self.store
+                    .retry_memory_capture_reconciliation(job.row(), freeze, retry_at, now),
                 "reconciliation_conflict",
             ),
             Unpublished::Refused(code) => (
-                self.store.refuse_memory_capture_commit(
-                    &job.project,
-                    &job.job_id,
-                    freeze,
-                    code,
-                    retry_at,
-                    now,
-                ),
+                self.store
+                    .refuse_memory_capture_commit(job.row(), freeze, code, retry_at, now),
                 code,
             ),
             Unpublished::Retained => (
                 self.store.retain_memory_capture_plan(
-                    &job.project,
-                    &job.job_id,
+                    job.row(),
                     freeze,
                     "kernel_write_failed",
                     retry_at,
@@ -6608,6 +6594,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         let (first, second) = ("a".repeat(64), "b".repeat(64));
         assert_eq!(
@@ -13270,6 +13257,7 @@ mod tests {
             prepared: None,
             attempts: 1,
             failures: 0,
+            rowid: 1,
         }
     }
 

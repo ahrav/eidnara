@@ -556,6 +556,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert_eq!(
             settlement_key(&job("pi", "pi-1")),
@@ -592,6 +593,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert!(message_lineages(&job, 0..MAX_CITATION_BLOCKS).is_empty());
         let dir = tempfile::tempdir().unwrap();
@@ -741,6 +743,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         let dir = tempfile::tempdir().unwrap();
         let kernel = kernel::KernelStore::open(dir.path()).unwrap();
