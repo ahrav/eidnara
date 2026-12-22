@@ -210,23 +210,32 @@ fn reports_that_wait_hold_their_cut_text_and_no_room_of_their_whole_text() {
     // A pipe of one page holds no cut report whole, so the writer stands in the first one and the others wait.
     let (reports, unread) = std::io::pipe().unwrap();
     rustix::pipe::fcntl_setpipe_size(&reports, 4_096).unwrap();
-    let output = Command::new(std::env::current_exe().unwrap())
+    let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "child_measures_what_waiting_reports_hold"])
         .args(["--ignored", "--nocapture"])
         .env(CHILD, "1")
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .stderr(unread)
-        .output()
+        .spawn()
         .unwrap();
-    // A part of the first report lies in the pipe, so the writer stood in it while the others waited.
-    let written = rustix::io::ioctl_fionread(&reports).unwrap();
+    // Once a byte of the first report lies in the pipe the writer stands in it, and the child goes on from there:
+    // the eight are made behind a writer that holds the first, and the child ends no sooner.
+    let deadline = Instant::now() + WAIT;
+    let mut held = false;
+    while !held && Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(1));
+        held = rustix::io::ioctl_fionread(&reports).unwrap() > 0;
+    }
+    let _ = child.stdin.take().unwrap().write_all(b"\n");
+    let output = child.wait_with_output().unwrap();
     drop(reports);
 
     let said = String::from_utf8_lossy(&output.stdout);
     let grew = said.lines().find_map(|line| line.split_once(GREW));
+    assert!(held, "the writer wrote nothing of the first report");
     let grew = grew.unwrap_or_else(|| panic!("{} {said}", output.status)).1;
     let grew: usize = grew.parse().unwrap();
-    assert!(written > 0, "the writer wrote nothing of the first report");
     assert!(grew < 32 * 1024, "{grew} KiB");
 }
 
@@ -248,8 +257,10 @@ fn child_measures_what_waiting_reports_hold() {
         let kib = resident.unwrap().split_whitespace().next().unwrap();
         kib.parse::<usize>().unwrap()
     };
-    // The writer starts with this report and stands in its write.
+    // The writer starts with this report and stands in its write. The parent writes one line once a part of the
+    // report lies in the pipe.
     host_runtime::reportln!("{}", "r".repeat(LONG));
+    std::io::stdin().read_exact(&mut [0]).unwrap();
     let before = resident();
     for _ in 0..8 {
         host_runtime::reportln!("{}", "r".repeat(LONG));
