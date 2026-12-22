@@ -163,19 +163,27 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
     });
 
     it("offers no `user` source for the brief of a print-mode run", async () => {
+        const before = captureJobs(dataDir).length;
         await printMode(BRIEF, "");
         // The model was sent the brief: the run is a real one.
         expect(JSON.stringify(mock.requests()[0]?.body)).toContain(UNTYPED);
-        const users = captureJobs(dataDir).filter((job) => job.role === "user");
+        const jobs = captureJobs(dataDir).slice(before);
+        // Capture ran: the run's answer is its one `assistant` source.
+        expect(jobs.filter((job) => job.role === "assistant").map((job) => job.text)).toEqual([
+            ANSWER,
+        ]);
+        const users = jobs.filter((job) => job.role === "user");
         expect(users.map((job) => job.text)).toEqual([]);
     }, 300_000);
 
     it("offers no `user` source for a file piped on standard input beside a prompt", async () => {
         const before = captureJobs(dataDir).length;
         await printMode(QUESTION, PIPED);
-        const users = captureJobs(dataDir)
-            .slice(before)
-            .filter((job) => job.role === "user");
+        const jobs = captureJobs(dataDir).slice(before);
+        expect(jobs.filter((job) => job.role === "assistant").map((job) => job.text)).toEqual([
+            ANSWER,
+        ]);
+        const users = jobs.filter((job) => job.role === "user");
         expect(users.map((job) => job.text)).toEqual([]);
     }, 300_000);
 });
