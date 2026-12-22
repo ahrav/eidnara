@@ -306,7 +306,9 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
 
 /// Walks that go on behind each cut list every candidate once, in order. Each walk tests whole commits, at most
 /// its bound of decisions unless its first commit alone holds more, and ends before the commit that would pass the
-/// bound, which it names; the last walk tests the oldest commit.
+/// bound, which it names; the last walk tests the oldest commit. Each commit holds four decisions of `alpha`'s
+/// scopes, so a bound of 8 is met exactly by two commits, which a walk tests both: a wrong walk that is cut before
+/// a commit that brings it to its bound tests one.
 #[test]
 fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
     for second in [false, true] {
@@ -320,7 +322,7 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
                 .filter(|row| row.created == created && of_alpha(row.scope))
                 .count()
         };
-        for most in [0, 1, 4, 5, 9, 10, 100] {
+        for most in [0, 1, 4, 5, 8, 9, 10, 100] {
             let mut listed: Vec<(i64, String)> = Vec::new();
             let mut after: Option<i64> = None;
             let mut walks = 0;
@@ -492,7 +494,8 @@ fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
 }
 
 /// A decision row invalidated after the snapshot is a candidate of the walk at the snapshot, and of no walk at or
-/// behind its invalidation, under one scope and under two.
+/// behind its invalidation, under one scope and under two; nor of a walk at its invalidation that goes on behind
+/// a position newer than the row, which a wrong walk that judges the invalidation at its position lists.
 #[test]
 fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alone() {
     for second in [false, true] {
@@ -521,6 +524,11 @@ fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alon
             ids(&walk(&store, tip, None, None, usize::MAX).unwrap().0),
             at_tip
         );
+        assert!(retired.created < middle);
+        at_tip.retain(|listed| listed.0 <= middle);
+        let behind = walk(&store, tip, Some((middle, "")), None, usize::MAX).unwrap();
+        assert_eq!(behind.0.by_scope, !second);
+        assert_eq!(ids(&behind.0), at_tip, "behind a position");
     }
 }
 
@@ -654,8 +662,12 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 }
 
 /// Where the one scope the statement keeps for the term does not name the project, the walk reads that scope's
-/// rows alone and tests none of them; where its terms do not load, a walk that meets one of its decisions fails,
-/// and a walk at a snapshot that holds none of them is served.
+/// rows alone and tests none of them, and decodes no id of them: a decision of the scope whose object id is not
+/// UTF-8 fails no walk, where a wrong walk that decodes the id before it judges the scope fails. Where the
+/// scope's terms do not load, a walk that meets one of its decisions fails,
+/// and a walk at a snapshot that holds none of them is served. So is a walk that goes on behind the scope's one
+/// decision, which passes over it and judges no scope; a wrong walk that judges the scope before it passes over
+/// the decision fails. A walk behind a position ahead of that decision in its commit meets it and fails.
 #[test]
 fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
     let root = tempfile::tempdir().unwrap();
@@ -680,7 +692,18 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
     let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
     assert!(found.by_scope, "the statement keeps one scope");
     assert!(ids(&found).is_empty() && handed.is_empty(), "{handed:?}");
-    connection(root.path())
+    let connection = connection(root.path());
+    connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    for (to, from) in [
+        ("CAST(x'ff61' AS TEXT)", "'object-range-rows-scope-range'"),
+        ("'object-range-rows-scope-range'", "CAST(x'ff61' AS TEXT)"),
+    ] {
+        let rename = format!("UPDATE decisions SET object_id={to} WHERE object_id={from}");
+        assert_eq!(connection.execute(&rename, []).unwrap(), 1);
+        let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+        assert!(found.by_scope && ids(&found).is_empty() && handed.is_empty());
+    }
+    connection
         .execute(
             "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
              VALUES('scope-range',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-range'),
@@ -696,6 +719,13 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
         .unwrap()
         .0;
     assert!(ids(&earlier).is_empty());
+    let passed = (tip, "object-range-rows-scope-range");
+    let (behind, handed) = walk(&store, tip, Some(passed), None, usize::MAX).unwrap();
+    assert!(behind.by_scope && ids(&behind).is_empty() && handed.is_empty());
+    assert!(matches!(
+        walk(&store, tip, Some((tip, "")), None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
 }
 
 /// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
@@ -733,4 +763,37 @@ fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
     let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
     assert!(!found.by_scope);
     assert_eq!(ids(&found), expected(&written, tip));
+}
+
+/// A decision of an admitted scope whose object id is not UTF-8 fails the walk that meets it, whatever its text
+/// holds, by one scope's rows and by the commits; a walk at a snapshot older than its commit is served. A wrong
+/// walk that passes over the decision serves the walk at the tip without it.
+#[test]
+fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_that_meets_it() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let damaged = written[2 * COMMIT_ROWS..3 * COMMIT_ROWS]
+            .iter()
+            .find(|row| !row.needle && of_alpha(row.scope))
+            .unwrap();
+        let connection = connection(root.path());
+        connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+        let changed = connection
+            .execute(
+                "UPDATE decisions SET object_id=CAST(x'ff61' AS TEXT) WHERE object_id=?1",
+                [&damaged.object_id],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(matches!(
+            walk(&store, tip, None, None, usize::MAX),
+            Err(kernel::KernelError::Io)
+        ));
+        let older = written[COMMIT_ROWS].created;
+        let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
+        assert_eq!(found.by_scope, !second);
+        assert_eq!(ids(&found), expected(&written, older));
+    }
 }
