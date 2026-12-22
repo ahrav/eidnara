@@ -55,15 +55,16 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   `inspect_daemon_process` (`:97-103`) while `"unsupported_state_schema"` yields
   `align_versions` (`:92`). Twelve causes therefore share one remediation.
 - **A probe error collapses to the same result.** When `probe()` itself fails,
-  `cmd_probe` takes `:590-595` and calls `instance_failure` (`:329-342`). Two of
+  `probed`, whose result `cmd_probe` returns, takes `eidnara-host.rs:1024-1027`
+  and calls `instance_failure` (`:767-785`). Two of
   its arms - `InstanceError::Insecure` and `InstanceError::NamespaceDrift` at
-  `:335-337` - return exactly `("wedged", "wedged")`, the same words as the
-  twelve collapsed classifier reasons. Confirmed.
+  `eidnara-host.rs:778-780` - return exactly `("wedged", "wedged")`, the same
+  words as the twelve collapsed classifier reasons. Confirmed.
   - **Refinement:** the catalog describes this as "erasing the distinction
     between fence incoherence and an I/O failure." An I/O failure is in fact
     distinguishable: `InstanceError::Io` maps to `("wedged", "internal_error")`
-    at `:338-340`. The indistinguishable pair is `Insecure`/`NamespaceDrift`
-    against the twelve collapsed reasons, not `Io`.
+    at `eidnara-host.rs:781-783`. The indistinguishable pair is
+    `Insecure`/`NamespaceDrift` against the twelve collapsed reasons, not `Io`.
 - The crate has no second channel. `crates/host-runtime/Cargo.toml` lists no `tracing`,
   `log`, or `env_logger` dependency, so the crate cannot emit these strings to a
   log even in principle. Verified.
@@ -138,11 +139,13 @@ classifier wedge.
 
 ### Q: Does a probe error also collapse to the same output?
 
-- Sources examined: `cmd_probe` `:588-596`; `instance_failure` `:329-342`;
-  `remediation_for` `:86-118`; `crates/host-runtime/Cargo.toml` dependency list.
+- Sources examined: `cmd_probe` and `probed` `eidnara-host.rs:1015-1033`;
+  `instance_failure` `eidnara-host.rs:767-785`;
+  `remediation_for` `:153-191`; `crates/host-runtime/Cargo.toml` dependency list.
 - Findings: confirmed for two arms - `Insecure` and `NamespaceDrift` at
-  `:335-337` both emit `("wedged", "wedged")`, identical to a collapsed
-  classifier wedge. `Io` is distinguishable as `"internal_error"` at `:338-340`,
+  `eidnara-host.rs:778-780` both emit `("wedged", "wedged")`, identical to a
+  collapsed classifier wedge. `Io` is distinguishable as `"internal_error"` at
+  `eidnara-host.rs:781-783`,
   so the catalog's framing of the erased pair needs the refinement noted above.
   No `tracing` or `log` dependency exists in the crate, so the crate has no
   second channel; the host command writes the text of an `Insecure` error to

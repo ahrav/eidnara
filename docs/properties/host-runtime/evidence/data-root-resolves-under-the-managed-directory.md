@@ -73,7 +73,8 @@ Existing checks, verified. CI's `test-shards` job selects them with
   each `HOME` (`instance.rs:1060-1065`) and
   `/home-root/.local/share/eidnara/run` for an absent one beside an absolute
   `HOME` (`instance.rs:1080-1083`). For `XDG_DATA_HOME` of `relative/xdg`,
-  `./xdg`, and `""` it asserts the refusal and its value beside each `HOME`
+  `./xdg`, `""`, `"~/xdg"`, and `" /xdg"` it asserts the refusal and its value
+  beside each `HOME`
   (`instance.rs:1067-1078`). It asserts `NoDataDir` for an absent
   `XDG_DATA_HOME` beside each `HOME` that is not absolute
   (`instance.rs:1085-1088`). The `resolve` closure appends `MANAGED_DIR_NAME`
