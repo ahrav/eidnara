@@ -946,6 +946,13 @@ Release 1 pins one build of this product. That build's gateway serves:
   Bind that passes the refusals ahead of it in Bind's table answers `daemon_unreachable`, and its log says so. The
   answer says nothing of the daemon: one that runs keeps running, and is reached and stopped again once the
   directory's owner and mode are put back.
+  In a build of release 1, each directory is opened before its owner and mode are read, so where the running user
+  may not open the root or a directory on the way to it, the same commands may answer the state `wedged`, the reason
+  `internal_error` and the remediation `report_bug` instead of `data_dir_insecure`, naming the path and the operating
+  system's error on standard error; and its gateway checks the directories for its log once, at its start and within
+  a bounded wait, so its log names a refused root only where that check found one. Neither limit is a rule for
+  another provider; while the root or a directory on the way is refused or cannot be opened, each Bind that passes
+  the refusals ahead of it in Bind's table still answers `daemon_unreachable`.
   A host that makes the data root itself makes it with mode 0700.
 
 ## The line bound
