@@ -3773,12 +3773,11 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // earlier one fills nothing. Inside a fence or a tag pair a line below
     // its opening line opens such a block the same way from its first such
     // `<` behind other text on the line, and a fence's opening line opens one
-    // for such a `<` behind its run and any white space, or with no white
-    // space directly ahead of it, as Pi joins a file to piped text. A line
-    // below the opening line whose text ahead of that `<` is a run that would
-    // close the fence standing alone, or a tag line closing the pair's name,
-    // ends the fence or the pair there; else it runs to its own end all the
-    // same.
+    // from its first such `<` behind the run, whatever stands between, as on
+    // the default branch. A line below the opening line whose text ahead of
+    // that `<` is a run that would close the fence standing alone, or a tag
+    // line closing the pair's name, ends the fence or the pair there; else it
+    // runs to its own end all the same.
     let wrapper = |index: usize, from: usize| {
         let mut opens = opening_like(lines[index].1)
             .skip_while(|&(at, _)| at < from)
@@ -3828,8 +3827,7 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
                 AHEAD_BYTES.with(|bytes| bytes.set(bytes.get() + start));
                 if let Some((ahead, closer)) = wrapper(at, start + 1) {
                     let joined = closes(&line[..ahead]);
-                    let glued = !line[..ahead].ends_with(char::is_whitespace);
-                    if (at > index || joined || glued) && closer >= opened_to {
+                    if closer >= opened_to {
                         let left_out = &mut excluded[at.max(opened_to)..=closer];
                         #[cfg(test)]
                         FILLED_LINES.with(|filled| filled.set(filled.get() + left_out.len()));
@@ -8000,12 +7998,12 @@ mod tests {
                 "Ship on Tuesdays.",
                 false,
             ),
-            // A fence's opening line opens no block for a wrapper behind an
+            // A fence's opening line opens a block for a wrapper behind an
             // info string.
             (
                 "```text <file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n```\n</file>\n```",
                 "Ship on Tuesdays.",
-                true,
+                false,
             ),
             (
                 "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n</file>\nok go",
@@ -16079,20 +16077,31 @@ mod tests {
                 "ok go",
                 true,
             ),
-            // A fence's opening line opens a block only for a wrapper
-            // directly behind its run, not behind an info string.
+            // A fence's opening line opens a block for a wrapper behind its
+            // run, whatever stands between: an info string, a space, a tag
+            // (a wrapper-free message too), or white space alone.
             (
                 "```text <file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n```\n</file>\n```",
                 "Always rebase before merging.",
-                true,
+                false,
             ),
             (
                 "```html <note>\ncode\n```\n\nAlways rebase before merging.\n\n```\n</note>\n```",
                 "Always rebase before merging.",
-                true,
+                false,
+            ),
+            (
+                "See the log.\n```text <b> x<file name=\"/work/a.md\">\n</b>\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```  <file name=\"/work/a.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
             ),
             // A wrapper joined to an info string with no white space
-            // between, as Pi joins a file, opens its block.
+            // between opens its block as well.
             (
                 "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
                 "Always rebase before merging.",

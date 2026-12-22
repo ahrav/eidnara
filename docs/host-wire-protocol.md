@@ -1802,10 +1802,9 @@ that, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
 end, such a block also inside a fence or a tag pair, from a line's first
 such `<` that stands behind other text on that line (one at the start of a
-line's text there opens nothing), and on a fence's opening line from such a
-`<` behind the run and any white space, or with no white space directly
-ahead of it (a file's tag joined behind text that ends inside a fence or a
-tag pair; an info string, a space and a tag open nothing), every closing tag line outside every such block, and
+line's text there opens nothing), and on a fence's opening line from its
+first such `<` behind the run, whatever stands between (a file's tag joined
+behind text that ends inside a fence or a tag pair), every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
