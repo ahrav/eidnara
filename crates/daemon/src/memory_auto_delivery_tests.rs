@@ -15540,6 +15540,223 @@ async fn a_read_statement_meets_an_earlier_messages_move_behind_a_refused_later_
     );
 }
 
+/// A repeat waits for the earlier sources that claim its row and for no
+/// later one. Stored: the release day and the integration rule. One batch
+/// of a correction of the release day, whose derived successor id holds a
+/// row; a message that says the release day again word for word and, with
+/// those words, asks about the rule; and a question about the release day,
+/// which gave way to the correction. The Kernel refuses the correction. The
+/// repeat follows it and nothing else, so it freezes ahead of the later
+/// question, names the statement as it still stands and commits. The
+/// question keeps its contest and commits behind it, as in message order.
+#[tokio::test]
+async fn a_repeat_waits_for_no_later_source_that_contests_its_row() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m9", "user", INTEGRATION_RULE)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let messages = [
+        ("m2", "user", TUESDAY),
+        ("m3", "user", THURSDAY),
+        ("m4", "user", DOUBTED_THURSDAY),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == TUESDAY {
+            return vec![replacing(TUESDAY, &id(THURSDAY)[0])];
+        }
+        if text == DOUBTED_THURSDAY {
+            return vec![Extracted {
+                contests: id(THURSDAY),
+                ..fact(DOUBTED_THURSDAY)
+            }];
+        }
+        vec![Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            contests: id(INTEGRATION_RULE),
+            ..fact(THURSDAY)
+        }]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(
+        outcomes,
+        [waits_again(), (true, 1, 0, None), (true, 1, 0, None)],
+        "the correction waits; the repeat and the question commit: {block}"
+    );
+    assert!(
+        committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[2]),
+        "the repeat commits ahead of the later question"
+    );
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the question contests the release day: {block}"
+    );
+}
+
+/// A repeat follows an earlier contest of its row also where the repeating
+/// source gave way on that row itself. Stored: the release day, the package
+/// manager and the integration rule. One batch of four messages: a question
+/// about the release day and the package manager; a message that says the
+/// release day again word for word, asks about it and corrects the rule; a
+/// correction of the release day, whose derived successor id holds a row;
+/// and a correction of the package manager that asks about the rule. The
+/// Kernel refuses the release day's correction. The first message then
+/// waits on the last (the package manager), the last on the second (the
+/// rule) and the second, by its repeat, on the first: a cycle, broken at
+/// the first message, which keeps its contest of the release day. The
+/// second message's repeat meets that contest and waits to be extracted
+/// again, and the last keeps its contest of the rule.
+#[tokio::test]
+async fn a_repeat_follows_an_earlier_contest_of_a_row_its_source_gave_way_on() {
+    let yarn = "Use yarn for installs in this repository.";
+    let rule = "Run the integration suite before every release, not before every merge.";
+    let asked_rule = "Do we still run the integration suite before every merge?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let (first, second, last) = (
+        format!("{DOUBTED_THURSDAY} {ASKED_PNPM}"),
+        format!("{THURSDAY} {DOUBT} {rule}"),
+        format!("{yarn} {asked_rule}"),
+    );
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+        ("m4", "user", TUESDAY),
+        ("m5", "user", last.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[2], &day, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == first {
+            return vec![asking(DOUBTED_THURSDAY, THURSDAY), asking(ASKED_PNPM, PNPM)];
+        }
+        if text == TUESDAY {
+            return vec![replacing(TUESDAY, &id(THURSDAY)[0])];
+        }
+        if text == last {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                asking(asked_rule, INTEGRATION_RULE),
+            ];
+        }
+        let repeat = Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            ..fact(THURSDAY)
+        };
+        vec![
+            repeat,
+            asking(DOUBT, THURSDAY),
+            replacing(rule, &id(INTEGRATION_RULE)[0]),
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(
+        outcomes,
+        [
+            (true, 1, 0, None),
+            waits_again(),
+            waits_again(),
+            (true, 1, 0, None)
+        ],
+        "the first and the last message commit; the repeat and the refused correction wait: {block}"
+    );
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the first message's question contests the release day: {block}"
+    );
+    let line = line_of(&block, &stated(INTEGRATION_RULE));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(asked_rule))),
+        "the last message keeps its contest of the rule: {block}"
+    );
+    assert!(
+        block.contains(&stated(yarn)) && !block.contains(&stated(PNPM)),
+        "the package manager is replaced: {block}"
+    );
+}
+
+/// A limit of the rule that a repeat waits for no later source, kept as the
+/// order to repair. The release day stands contested by a doubt. One batch
+/// of a correction of the release day, whose derived successor id holds a
+/// row; a message that says the release day again word for word; and a
+/// question about the release day, which gave way to the correction. In
+/// message order the repeat settles the old doubt and the later question
+/// then stands on the release day. Here the repeat's commit moves the
+/// statement, so the question is frozen without the contest it gave way on
+/// and nothing contests the release day; the default branch's capture code
+/// drops that contest as well, when the batch is settled.
+#[tokio::test]
+#[ignore = "limit: a later question loses the contest it gave way on when an earlier repeat of the pass settled the statement"]
+async fn a_question_stands_behind_an_earlier_repeat_that_settled_the_statement() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let doubting = |quote: &str, existing: &[Value]| {
+        vec![Extracted {
+            contests: ids_of(existing, &[&stated(THURSDAY)]),
+            ..fact(quote)
+        }]
+    };
+    let doubt = [("m9", "user", DOUBT)];
+    capture(&handler, FIRST, "s1", &doubt, |_, rows| {
+        doubting(DOUBT, rows)
+    })
+    .await;
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let messages = [
+        ("m2", "user", TUESDAY),
+        ("m3", "user", THURSDAY),
+        ("m4", "user", DOUBTED_THURSDAY),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == TUESDAY {
+            return vec![replacing(TUESDAY, &id(THURSDAY)[0])];
+        }
+        if text == DOUBTED_THURSDAY {
+            return doubting(DOUBTED_THURSDAY, existing);
+        }
+        vec![Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            ..fact(THURSDAY)
+        }]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert_eq!(
+        outcomes,
+        [waits_again(), (true, 1, 0, None), (true, 1, 0, None)],
+        "{block}"
+    );
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the later question stands on the release day: {block}"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

@@ -758,20 +758,23 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
 }
 
 /// The position in `waiting` of the source that freezes next, of sources
-/// given as indexes into `follows`: the targets each gave way on and its
-/// repeats of rows earlier sources claim. Sources freeze in message order,
-/// but such a source follows each waiting source whose links (`claims`)
-/// claim the target, unless a plan of the pass committed it (`committed`)
-/// or both name it in their own links and gave way on it, the other with
-/// no retirement (`restores`) this one lacks: two sources that restore it,
-/// or two whose contests of it gave way, do not wait on one another (a
-/// source's repeat of a row it claims is cleared, so the row is then one
-/// both restore). The walk reaches all the earliest
+/// given as indexes into `gave_way` and `repeats`: the targets each gave way
+/// on, and the rows it repeats. Sources freeze in
+/// message order, but a source that gave way on a target follows each
+/// waiting source whose links (`claims`) claim the target, unless a plan of
+/// the pass committed it (`committed`) or both name it in their own links and
+/// gave way on it, the other with no retirement (`restores`) this one lacks:
+/// two sources that restore it, or two whose contests of it gave way, do not
+/// wait on one another. A repeat follows each earlier waiting source whose
+/// links claim its row and no later one, also where its own source gave way
+/// on that row, unless a plan of the pass committed the row. The walk reaches
+/// all the earliest
 /// waiting one waits on, through all their claims, and takes the earliest
 /// that waits on none, else the earliest of the cycle its first claims reach.
 fn next_source(
     waiting: &[usize],
-    follows: &[Vec<String>],
+    gave_way: &[Vec<String>],
+    repeats: &[Vec<String>],
     claims: &[Vec<String>],
     restores: &[Vec<String>],
     committed: &[String],
@@ -782,9 +785,10 @@ fn next_source(
             let other = waiting[by];
             let lacks = |t: &String| restores[other].contains(t) && !restores[source].contains(t);
             let restored =
-                |t: &String| claims[source].contains(t) && follows[other].contains(t) && !lacks(t);
+                |t: &String| claims[source].contains(t) && gave_way[other].contains(t) && !lacks(t);
             let open = |t: &String| claims[other].contains(t) && !committed.contains(t);
-            by != at && (follows[source].iter()).any(|t| open(t) && !restored(t))
+            let ceded = (gave_way[source].iter()).any(|t| open(t) && !restored(t));
+            by != at && (ceded || (other < source && repeats[source].iter().any(open)))
         })
     };
     let mut reached = vec![0];
@@ -1562,14 +1566,13 @@ impl CaptureWork {
             let contests = contests.iter().chain(gave_way);
             rows.extend(contests.filter(|row| approved(row)).cloned());
         }
-        let mut follows = gave_way.clone();
+        let mut repeats = vec![Vec::new(); settled.len()];
         for (at, (memories, _)) in settled.iter().enumerate() {
-            let earlier = |row: &&String| claims[..at].iter().any(|rows| rows.contains(row));
-            let repeats = memories.iter().flat_map(|memory| &memory.duplicate_of);
-            follows[at].extend(repeats.filter(earlier).cloned());
+            let proposed = (memories.iter()).flat_map(|memory| memory.duplicate_of.clone());
+            repeats[at].extend(proposed);
         }
         let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
-            .zip(own.into_iter().zip(gave_way))
+            .zip(own.into_iter().zip(&gave_way))
             .map(Some)
             .collect();
         let mut waiting: Vec<usize> = (0..sources.len()).collect();
@@ -1578,7 +1581,9 @@ impl CaptureWork {
         // rewrote), beside the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
         while !waiting.is_empty() {
-            let next = next_source(&waiting, &follows, &claims, &restores, &committed);
+            let next = next_source(
+                &waiting, &gave_way, &repeats, &claims, &restores, &committed,
+            );
             let at = waiting.remove(next);
             let ((((index, mut job), (batch, flags)), (read, extracted)), (own, gave_way)) =
                 sources[at].take().expect("each source freezes once");
