@@ -73,7 +73,11 @@ const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34
 /// that a scan of ranked pages reads in one page.
 fn whole_pages(rows: Rows<'_>) -> Rows<'_> {
     fn whole(asked: Option<Matching<'_>>) -> Option<Matching<'_>> {
-        asked.map(|asked| Matching { top: None, ..asked })
+        asked.map(|asked| Matching {
+            top: None,
+            room: None,
+            ..asked
+        })
     }
     match rows {
         Rows::Tip(asked) => Rows::Tip(whole(asked)),

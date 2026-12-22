@@ -438,7 +438,18 @@ async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
         "sources": [scan_bound()],
     });
     let whole = Asker::bound(&daemon, false, 60).await;
-    assert_eq!(whole.find("halfterm rareterm", 2).await.0, expected);
+    assert_eq!(
+        whole.find("halfterm rareterm", 2).await,
+        (expected.clone(), (2, 0))
+    );
+    // The scan of ranked pages tells each page its room before the bound. The first page's 60 candidates fit a room
+    // of 60, so it takes no count of them; the second page's 30 do not fit the room of none that is left, so it
+    // counts, and the bound would stop the scan on a count that is not exact. The scan starts again and asks each
+    // page for its count: 40 of the first, and the 30 of the second pass the bound, so it reads that page again
+    // whole and stops at the row where the scan of whole pages stops. Five pages in all.
     let ranked = Asker::ranked(&daemon, 60).await;
-    assert_eq!(ranked.find("halfterm rareterm", 2).await.0, expected);
+    assert_eq!(
+        ranked.find("halfterm rareterm", 2).await,
+        (expected, (5, 0))
+    );
 }

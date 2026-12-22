@@ -154,6 +154,9 @@ pub struct Matching<'a> {
     pub matching: &'a str,
     pub max_rows: usize,
     pub top: Option<usize>,
+    /// Prototype, step 4: with `top`, the most rows the scan can still count before its scan bound. A page whose
+    /// candidates are no more takes no count of the rows the surface serves of them, and answers `ranked_at_most`.
+    pub room: Option<u64>,
 }
 
 /// The rows a call of `kernel.read` on the explicit-search surface asks for. A page of a scan holds the rows its
@@ -251,6 +254,9 @@ impl Daemon for Wire {
             body["max_rows"] = json!(asked.max_rows);
             if let Some(top) = asked.top {
                 body["top"] = json!(top);
+                if let Some(room) = asked.room {
+                    body["room"] = json!(room);
+                }
             }
         }
         match rows {

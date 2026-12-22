@@ -78,6 +78,10 @@ pub(crate) struct Page {
     /// each page does that was not asked for a cut, may leave it out.
     #[serde(default)]
     ranked: Option<u64>,
+    /// Prototype, step 4 (outside seat h75): the count of the candidates a ranked page ranked that took no count of
+    /// the rows a scan counts among them, which are at most as many: the page of an ask whose `room` holds them all.
+    #[serde(default)]
+    ranked_at_most: Option<u64>,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -153,9 +157,10 @@ impl Page {
         self.state.kind == AVAILABLE
             && self.rows.len() <= PAGE_ROWS
             && i64::try_from(self.known_as_of).is_ok()
-            && self
-                .ranked
-                .is_none_or(|gathered| gathered >= self.rows.len() as u64)
+            && [self.ranked, self.ranked_at_most]
+                .into_iter()
+                .flatten()
+                .all(|ranked| ranked >= self.rows.len() as u64)
             && self.rows.iter().all(|row| {
                 (row.object.object_kind == DECISION) == row.decision.is_some()
                     && row.object.created_commit_seq <= self.known_as_of
@@ -457,12 +462,25 @@ pub(crate) async fn search<D: Daemon>(
     // Prototype (outside seat h75): the scan asks each page for its best `limit` rows alone, since no other row of the
     // page can be among the best `limit` of the scan, and reads a page again whole where that cut does not stand.
     let mut whole = false;
+    // Step 4: the scan tells each page the room it has before its bound, and a page whose candidates fit that room
+    // takes no count of the rows the surface serves of them. `memories_read` is then the most the scan can have
+    // counted, and `exact` says whether it is the count itself. Where the bound would stop a scan whose count is
+    // not exact, the scan starts again and asks every page for its count (`counting`), so the stop falls at the
+    // row where a scan of whole pages stops.
+    let mut exact = true;
+    let mut counting = false;
     let gap = loop {
+        let room = if counting {
+            0
+        } else {
+            u64::try_from(scan_bound.saturating_sub(memories_read)).unwrap_or(u64::MAX)
+        };
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
             matching: &request.query,
             max_rows,
             top: (!whole).then_some(limit),
+            room: (!whole).then_some(room),
         });
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let Ok(page) = page(daemon, route, &budget, rows).await else {
@@ -496,17 +514,21 @@ pub(crate) async fn search<D: Daemon>(
         let next = page.read_on_from(cursor.as_ref());
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
-        // The rows a scan counts among those a ranked page ranked, where it holds fewer.
-        let cut = page
-            .ranked
+        // The count of a ranked page that holds fewer rows than it ranked, and whether the count is of the rows a
+        // scan counts or of the page's candidates.
+        let cut = (page.ranked.map(|count| (count, true)))
+            .or(page.ranked_at_most.map(|count| (count, false)))
             .filter(|_| !whole)
-            .map(|gathered| usize::try_from(gathered).unwrap_or(usize::MAX))
-            .filter(|&gathered| gathered > page.rows.len());
-        if let Some(gathered) = cut {
+            .map(|(count, counted)| (usize::try_from(count).unwrap_or(usize::MAX), counted))
+            .filter(|&(count, _)| count > page.rows.len());
+        // Whether the bound would stop the scan here on a count that is not exact.
+        let stopped_inexact;
+        if let Some((gathered, counted)) = cut {
             // The cut stands where the scan bound does not end the scan among the rows the page ranked and the
             // scan keeps each row the page holds: a row it leaves out held the place of a row the page left out.
-            // The page's count is of the rows this scan would count of it, read whole.
+            // The page's count is of the rows this scan would count of it, read whole, or of its candidates.
             let mut stands = memories_read.saturating_add(gathered) <= scan_bound;
+            stopped_inexact = !stands && !exact;
             let mut memories = Vec::with_capacity(page.rows.len());
             for row in page.rows {
                 if !stands {
@@ -521,15 +543,18 @@ pub(crate) async fn search<D: Daemon>(
                 stands = memory.is_some();
                 memories.extend(memory);
             }
-            if !stands {
+            if !stands && !stopped_inexact {
                 for id in named_here {
                     read_ids.remove(&id);
                 }
                 whole = true;
                 continue;
             }
-            memories_read += gathered;
-            kept.extend(memories);
+            if stands {
+                memories_read += gathered;
+                exact &= counted;
+                kept.extend(memories);
+            }
         } else {
             for row in page.rows {
                 if budget.left().is_zero() {
@@ -544,6 +569,19 @@ pub(crate) async fn search<D: Daemon>(
                     kept.extend(Memory::of(row, &terms, received.unix_ms));
                 }
             }
+            stopped_inexact = past_bound.is_some() && !exact;
+        }
+        if stopped_inexact {
+            kept.clear();
+            read_ids.clear();
+            memories_read = 0;
+            cursor = None;
+            snapshot = None;
+            max_rows = FIRST_PAGE_ROWS;
+            whole = false;
+            exact = true;
+            counting = true;
+            continue;
         }
         whole = false;
         max_rows = PAGE_ROWS.min(2 * max_rows);

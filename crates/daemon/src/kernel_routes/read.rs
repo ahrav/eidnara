@@ -78,6 +78,14 @@ pub(crate) struct ReadRequest {
     /// holds them all and no `ranked`.
     #[serde(default)]
     top: Option<u64>,
+    /// Prototype, step 4 (outside seat h75): the most rows the asking scan can still count before its scan bound;
+    /// it stands with `top`. A ranked page whose walk holds no more candidates than `room` asks the serving view
+    /// about none of them: the bound cannot fall among its rows, whichever of them the surface serves. It reads
+    /// its candidates by id best first until `top` rows are served, and holds, in `ranked_at_most` and not in
+    /// `ranked`, the count of its candidates, of which the rows a scan counts are some. Without the member, and
+    /// where the candidates are more than `room`, the page counts as the member `top` states.
+    #[serde(default)]
+    room: Option<u64>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -92,8 +100,12 @@ impl ReadRequest {
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
-            if self.decisions_of.is_some() || self.max_rows.is_some() || self.top.is_some() {
-                return Err("decisions_of, max_rows and top stand with matching");
+            if self.decisions_of.is_some()
+                || self.max_rows.is_some()
+                || self.top.is_some()
+                || self.room.is_some()
+            {
+                return Err("decisions_of, max_rows, top and room stand with matching");
             }
             return Ok(None);
         };
@@ -122,6 +134,9 @@ impl ReadRequest {
                     .ok_or("top is from 1 to 8192")?,
             ),
         };
+        if self.room.is_some() && top.is_none() {
+            return Err("room stands with top");
+        }
         let terms = portable_contract::TermMatcher::new(query);
         if terms.is_empty() {
             return Err("matching holds no term");
@@ -131,6 +146,7 @@ impl ReadRequest {
             domain_id: domain_id.clone(),
             max_rows,
             top,
+            room: self.room,
         }))
     }
 
@@ -529,6 +545,8 @@ pub(crate) struct Matching {
     domain_id: String,
     max_rows: usize,
     top: Option<usize>,
+    /// The most rows the asking scan can still count before its bound, where it says so.
+    room: Option<u64>,
 }
 
 impl Matching {
@@ -550,8 +568,15 @@ impl Matching {
 /// The most candidates a ranked page asks the serving view about in one statement.
 const COUNT_BATCH: usize = 1024;
 
+/// The fewest candidates a ranked page that takes no count reads by id at once, so it reads past candidates its
+/// surface does not serve in few reads.
+const MIN_BEST_BATCH: usize = 16;
+
 /// The rows of a page, each decision object beside the content the read serves for it.
 type PageRows = Vec<(VisibleRow, Option<PageDecision>)>;
+
+/// A ranked page's count, and whether it is the count of the rows a scan counts or of the walk's candidates.
+type RankedCount = Option<(usize, bool)>;
 
 /// Prototype, step 3 (outside seat h75). Whether a scan of the portable gateway counts the served row of `candidate`
 /// toward its scan bound and ranks it: the test of the gateway's `Row::ranks` on what the serving view and the walk
@@ -640,7 +665,7 @@ fn best_rows(
     top: usize,
     (candidates, counts): (&[kernel::MatchingCandidate], &HashMap<&str, usize>),
     budget: &EvalBudget,
-) -> Result<Option<(PageRows, usize)>, KernelError> {
+) -> Result<Option<(PageRows, usize, bool)>, KernelError> {
     if candidates.len() <= top {
         return Ok(None);
     }
@@ -665,6 +690,72 @@ fn best_rows(
     let position: HashMap<&str, usize> = (candidates.iter().enumerate())
         .map(|(position, candidate)| (candidate.object_id.as_str(), position))
         .collect();
+    // A row served at another commit than its decision's would put the page's position out of the walk's.
+    let candidate_of = |row: &VisibleRow| {
+        (position.get(row.object.object_id.as_str()))
+            .copied()
+            .filter(|&at| candidates[at].created_commit_seq == row.object.created_commit_seq)
+            .ok_or(KernelError::CorruptCanonicalRow)
+    };
+    let weighs = |at: usize| {
+        (candidates[at].payload_bytes)
+            .saturating_add(candidates[at].text_bytes.saturating_mul(6))
+            .saturating_add(1024)
+    };
+    // Step 4: where the asking scan's bound cannot fall among this page's candidates, the page takes no count of
+    // the rows the surface serves of them, and reads them by id best first until `top` rows a scan counts are
+    // served.
+    if (matching.room).is_some_and(|room| candidates.len() as u64 <= room) {
+        let mut place = vec![usize::MAX; candidates.len()];
+        for (ranked, &at) in order.iter().enumerate() {
+            place[at] = ranked;
+        }
+        let mut rows: Vec<(usize, (VisibleRow, Option<PageDecision>))> = Vec::new();
+        let mut rest = &order[..];
+        while rows.len() < top && !rest.is_empty() {
+            let wanted = (top - rows.len()).max(MIN_BEST_BATCH).min(rest.len());
+            let (batch, later) = rest.split_at(wanted);
+            rest = later;
+            let ids: Vec<String> = (batch.iter())
+                .map(|&at| candidates[at].object_id.clone())
+                .collect();
+            let response = read_visible_page(
+                store,
+                project,
+                surface,
+                Some(requested),
+                RowSelection::DomainObjects(&ids, &matching.domain_id),
+                before,
+                (ids.len(), MAX_READ_ROW_BYTES),
+                true,
+                Some(budget),
+            )?;
+            if response.truncated {
+                return Ok(None);
+            }
+            for (row, decision) in Page::from(response).rows {
+                let at = candidate_of(&row)?;
+                match scan_counts(&row, &candidates[at]) {
+                    None => return Ok(None),
+                    Some(true) => rows.push((at, (row, decision))),
+                    Some(false) => {}
+                }
+            }
+        }
+        rows.sort_by_key(|(at, _)| place[*at]);
+        rows.truncate(top);
+        let weight = (rows.iter()).fold(0u64, |sum, (at, _)| sum.saturating_add(weighs(*at)));
+        if weight > MAX_READ_ROW_BYTES as u64 {
+            return Ok(None);
+        }
+        let mut rows: PageRows = rows.into_iter().map(|(_, row)| row).collect();
+        rows.sort_by(|(left, _), (right, _)| {
+            (right.object.created_commit_seq)
+                .cmp(&left.object.created_commit_seq)
+                .then_with(|| left.object.object_id.cmp(&right.object.object_id))
+        });
+        return Ok(Some((rows, candidates.len(), false)));
+    }
     let mut serves = vec![false; candidates.len()];
     let mut served = 0;
     for batch in candidates.chunks(COUNT_BATCH) {
@@ -676,10 +767,7 @@ fn best_rows(
             store, project, surface, requested, &ids, domain_id, before, budget,
         )?;
         for row in rows {
-            // A row served at another commit than its decision's would put the page's position out of the walk's.
-            let at = *(position.get(row.object.object_id.as_str()))
-                .filter(|&&at| candidates[at].created_commit_seq == row.object.created_commit_seq)
-                .ok_or(KernelError::CorruptCanonicalRow)?;
+            let at = candidate_of(&row)?;
             let Some(counts) = scan_counts(&row, &candidates[at]) else {
                 return Ok(None);
             };
@@ -695,15 +783,11 @@ fn best_rows(
         .map(|&position| candidates[position].object_id.clone())
         .collect();
     if best.is_empty() {
-        return Ok(Some((Vec::new(), 0)));
+        return Ok(Some((Vec::new(), 0, true)));
     }
     let weight: u64 = (best.iter())
         .filter_map(|id| position.get(id.as_str()))
-        .map(|&at| {
-            (candidates[at].payload_bytes)
-                .saturating_add(candidates[at].text_bytes.saturating_mul(6))
-                .saturating_add(1024)
-        })
+        .map(|&at| weighs(at))
         .fold(0, u64::saturating_add);
     if weight > MAX_READ_ROW_BYTES as u64 {
         return Ok(None);
@@ -723,7 +807,7 @@ fn best_rows(
     if response.truncated || response.rows.len() != best.len() {
         return Ok(None);
     }
-    Ok(Some((Page::from(response).rows, served)))
+    Ok(Some((Page::from(response).rows, served, true)))
 }
 
 /// Prototype (outside seat h75). Leaves in `rows`, the rows a matching page gathered in serving order, the best
@@ -819,7 +903,7 @@ fn matching_page(
     before: Option<ReadCursor>,
     matching: &Matching,
     budget: &EvalBudget,
-) -> Result<(Page, Option<ReadCursor>, Option<usize>), KernelError> {
+) -> Result<(Page, Option<ReadCursor>, RankedCount), KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
@@ -867,7 +951,7 @@ fn matching_page(
     // ahead of the reads by id, asks the serving view which of them a scan counts, and reads the best of those
     // alone. Its `ranked` is the count of the rows a scan counts.
     if let Some(top) = matching.top
-        && let Some((rows, served)) = best_rows(
+        && let Some((rows, count, exact)) = best_rows(
             store,
             project,
             surface,
@@ -889,7 +973,7 @@ fn matching_page(
             rows,
             truncated: next.is_some(),
         };
-        return Ok((page, next, Some(served)));
+        return Ok((page, next, Some((count, exact))));
     }
     let page_budget = MAX_READ_ROW_BYTES as u64;
     let mut rest = &walk.candidates[..];
@@ -961,7 +1045,8 @@ fn matching_page(
     // the rows a scan counts among those it gathered.
     let ranked = matching
         .top
-        .and_then(|top| rank_cut(&mut rows, top, &listed, &counts));
+        .and_then(|top| rank_cut(&mut rows, top, &listed, &counts))
+        .map(|count| (count, true));
     let page = Page {
         known_as_of: requested,
         tip: walk.tip,
@@ -1280,11 +1365,12 @@ enum Pager<'a> {
     /// A plain page, judged by the serving policy or not.
     Plain { gated: bool },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
-    /// byte budget cuts the page's rows, `next` is the last row the body holds. `ranked` is the count of the rows a
-    /// ranked page gathered (prototype, outside seat h75).
+    /// byte budget cuts the page's rows, `next` is the last row the body holds. `ranked` is a ranked page's count
+    /// and whether it is the count of the rows a scan counts (`ranked` on the wire) or of the walk's candidates
+    /// (`ranked_at_most`): prototype, outside seat h75.
     Matching {
         next: Option<ServingPosition<'a>>,
-        ranked: Option<usize>,
+        ranked: RankedCount,
     },
 }
 
@@ -1312,7 +1398,7 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
             // a wrong position to read on from: `rank_cut` keeps such a page under the budget, and one that
             // passes it all the same fails. A page that left no row out is a plain page there, with no `ranked`.
             let ranked = match ranked {
-                Some(gathered) if cut && gathered > page.rows.len() => {
+                Some((gathered, _)) if cut && gathered > page.rows.len() => {
                     return Err(<serde_json::Error as serde::ser::Error>::custom(
                         "a ranked page passed the body's budget",
                     ));
@@ -1336,8 +1422,13 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
                 push_json_string(&mut body, next.object_id);
                 body.push(b'}');
             }
-            if let Some(gathered) = ranked {
-                body.extend_from_slice(b",\"ranked\":");
+            if let Some((gathered, exact)) = ranked {
+                let member: &[u8] = if exact {
+                    b",\"ranked\":"
+                } else {
+                    b",\"ranked_at_most\":"
+                };
+                body.extend_from_slice(member);
                 write_int(&mut body, i64::try_from(gathered).unwrap_or(i64::MAX));
             }
             body.reserve(rows.len() + 128);
@@ -2015,6 +2106,7 @@ mod tests {
                 domain_id: domain.to_owned(),
                 max_rows: MAX_READ_ROWS,
                 top: None,
+                room: None,
             };
             let oldest =
                 rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
