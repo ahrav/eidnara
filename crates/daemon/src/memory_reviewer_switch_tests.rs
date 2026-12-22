@@ -2261,7 +2261,7 @@ async fn a_pasted_block_beside_a_correction_leaves_the_contest_to_the_correction
             |_, _| vec![memory_auto_delivery_tests::classed(CORRECTION, "lasting")],
         )
         .await;
-        let correction = memory_id(&rig, &stated(CORRECTION)).await;
+        let correction = memory_id(&rig, &format!("Relayed text: {CORRECTION}")).await;
         let pasted = memory_id(&rig, &format!("From a user message: {log}")).await;
         rig.flagged(&[REVISE_CITING_LATER]);
         assert_eq!(rig.drain().await, 1, "{apply:?}");
@@ -4313,7 +4313,41 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
-/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. A sentence of the user's own ahead of such a file still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
+/// A later message of two blocks replaces no statement through the session review, whatever the model answers: a finding that a sentence of it replaces the rule in the user's words, with high confidence, leaves the rule live and delivered, marked contested by the sentence, and the sentence has no line of its own. The same sentence typed alone replaces the rule ([`a_later_message_that_replaces_a_statement_delivers_the_users_sentence`]). A build that holds the one-block rule in capture alone supersedes the rule here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sentence_of_a_message_of_two_blocks_only_contests_the_statement_it_would_replace() {
+    let rig = thursday_stated().await;
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let later = format!("Does the note below hold for us?\n\n{sentence}");
+    rig.publish_later("later-1", 1_700_000_000_000, &later)
+        .await;
+    rig.settle_capture().await;
+    rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    let lines: Vec<&str> = block
+        .lines()
+        .filter(|line| line.contains(THURSDAY) || line.contains(sentence))
+        .collect();
+    assert_eq!(lines.len(), 1, "{block}");
+    assert!(
+        lines[0].contains(&stated(THURSDAY)) && lines[0].contains("; contested "),
+        "{block}"
+    );
+    let kept = searched(&rig, THURSDAY).await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let (_, visibility, rationale) = &kept[0];
+    assert_eq!(visibility, "visible");
+    assert_eq!(rationale.get("changed_by"), None);
+    assert_eq!(
+        searched(&rig, sentence).await[0].1,
+        "labeled",
+        "the sentence is not approved"
+    );
+}
+
+/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. So does a sentence of the user's own ahead of such a file, and one in a message whose cut text is one block and whose second block stands past the cut. A sentence of a long message of one block still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
     let sentence = "Branches are cut on Tuesdays from now on.";
@@ -4346,14 +4380,26 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
             "the user's sentence ahead of the file",
             None,
             format!("{sentence}\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go"),
+            false,
+        ),
+        (
+            "a second block past the cut",
+            None,
+            format!("{sentence}\n{lines}\nok go"),
+            false,
+        ),
+        (
+            "a message of one block",
+            None,
+            format!("{sentence}\n{lines}ok go"),
             true,
         ),
         (
             "a two-byte letter across the cut",
             None,
             format!(
-                "{sentence}\n\n{}é\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go",
-                &lines[..6 * 1024 - 1 - (sentence.len() + 2)]
+                "{sentence}\n{}é\n{lines}ok go",
+                &lines[..6 * 1024 - 1 - (sentence.len() + 1)]
             ),
             true,
         ),
@@ -4364,7 +4410,7 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
         assert!(
             at < cut
                 && later.is_char_boundary(6 * 1024) == later.is_ascii()
-                && later.rfind("</file>").unwrap() > 24 * 1024,
+                && later.rfind("ok go").unwrap() > 24 * 1024,
             "{case}"
         );
         let rig = thursday_stated().await;

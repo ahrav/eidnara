@@ -139,7 +139,7 @@ stopped; this is how the current release behaves.
 
 What a fresh install does:
 
-- Memory is on. A statement made in one session is delivered at the start of the next.
+- Memory is on. A statement made in one session is delivered at the start of the next. A statement typed in a message with a second paragraph, a code fence, or a file whose text the harness puts into the message is kept for search and is not delivered.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its

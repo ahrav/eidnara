@@ -718,7 +718,7 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of one block, both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
@@ -2733,40 +2733,46 @@ mod tests {
         );
     }
 
-    /// The uncut text of a cut message says whose words a sentence is, whatever the finding's effect: a file's sentence ahead of the cut, whose file closes past it, replaces, retires and ends nothing, and the user's sentence ahead of that file does each. In the cut text alone the file ends at its inner closing line, so its sentence reads as the user's there.
+    /// A sentence of a message of several blocks is a contest whatever the finding's effect, and one of a message of one block replaces, retires or ends. The uncut text of a cut message counts its blocks as well: a paragraph or a wrapped file that stands past the cut makes the sentence ahead of it a contest, where the cut text alone is one block.
     #[test]
-    fn a_files_sentence_ahead_of_the_cut_is_a_contest_whatever_its_effect() {
-        let whole = "Ship from main.\n\n<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nDeploy from tags.\n\nMore notes.\n</file>\nok go";
-        let mut cut = message("n2", &whole[..whole.rfind("\n</file>").unwrap()], 1);
-        cut.cut = true;
-        cut.uncut = Some(whole.into());
-        let head_alone = SessionMessage {
-            uncut: None,
-            ..cut.clone()
+    fn a_sentence_of_a_message_of_several_blocks_is_a_contest_whatever_its_effect() {
+        let head = "Ship from main.\nMore notes.";
+        let whole = |text: &str| message("n2", text, 1);
+        let cut = |tail: &str| SessionMessage {
+            cut: true,
+            uncut: Some(format!("{head}{tail}")),
+            ..whole(head)
         };
-        assert_eq!(
-            action(
-                &finding(0, Effect::Replaced, 0, "Deploy from tags."),
-                &head_alone
+        for (case, message, one_block) in [
+            ("one block", whole(head), true),
+            (
+                "two paragraphs",
+                whole("Ship from main.\n\nMore notes."),
+                false,
             ),
-            Action::Replace,
-            "the cut text alone reads the file's sentence as the user's"
-        );
-        for (effect, own) in [
-            (Effect::Replaced, Action::Replace),
-            (Effect::Moot, Action::Retire),
-            (Effect::Ended, Action::End),
+            ("one block past the cut", cut("\nStill more."), true),
+            (
+                "a paragraph past the cut",
+                cut("\n\nDeploy from tags."),
+                false,
+            ),
+            (
+                "a file past the cut",
+                cut("\n<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>"),
+                false,
+            ),
         ] {
-            assert_eq!(
-                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
-                Action::Contest,
-                "{effect:?} on the file's sentence"
-            );
-            assert_eq!(
-                action(&finding(0, effect, 0, "Ship from main."), &cut),
-                own,
-                "{effect:?} on the user's sentence"
-            );
+            for (effect, own) in [
+                (Effect::Replaced, Action::Replace),
+                (Effect::Moot, Action::Retire),
+                (Effect::Ended, Action::End),
+            ] {
+                assert_eq!(
+                    action(&finding(0, effect, 0, "Ship from main."), &message),
+                    if one_block { own } else { Action::Contest },
+                    "{effect:?}, {case}"
+                );
+            }
         }
     }
 

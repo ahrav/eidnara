@@ -1124,7 +1124,9 @@ impl CaptureWork {
         // statement the project has since replaced or hidden is none. A
         // statement has one successor: when a source's change replaces a
         // statement, every change an earlier source of the batch makes to
-        // that statement, a replacement or a narrowing, is left out.
+        // that statement, a replacement or a narrowing, is left out. A
+        // message of more than one block replaces nothing, so its change
+        // leaves no earlier one out.
         let read = if self.reading.enabled {
             let state = self.native.lock().expect("native capture leases mutex");
             let mut replaced: Vec<String> = Vec::new();
@@ -1145,11 +1147,13 @@ impl CaptureWork {
                             .changes
                             .then_some(&carried as &dyn Fn(&str) -> bool),
                     );
-                    replaced.extend(
-                        statements
-                            .iter()
-                            .filter_map(|statement| statement.replaces.clone()),
-                    );
+                    if super::Prose::of(&job.text).is_one_block() {
+                        replaced.extend(
+                            statements
+                                .iter()
+                                .filter_map(|statement| statement.replaces.clone()),
+                        );
+                    }
                     statements
                 })
                 .collect();
@@ -1194,8 +1198,8 @@ impl CaptureWork {
         now: i64,
         settlements: &JobSettlements,
     ) -> Result<(), &'static str> {
-        // If `states` rejects a user quotation, its approved replacement
-        // targets become contests.
+        // If `states` rejects a quotation that has standing, its approved
+        // replacement targets become contests.
         let proses: Vec<super::Prose<'_>> = plan
             .jobs
             .iter()
@@ -1276,7 +1280,7 @@ impl CaptureWork {
             // text the user relays ([`super::quotation_attribution`]).
             if user_source {
                 for memory in &mut memories {
-                    let label = super::quotation_attribution(true, memory.speaker);
+                    let label = super::quotation_attribution(memory.speaker);
                     memory.content = format!("{label}: {}", memory.quote);
                 }
             }
@@ -1286,23 +1290,15 @@ impl CaptureWork {
             // author's words, so the excerpt may be reported text, and
             // keeping the contest approves the quotation as no statement.
             // A clause cut out of a sentence can say the opposite of that
-            // sentence and contests nothing. A fragment of a long message
-            // has edges the user did not write, so no quotation of it is
-            // known to be whole.
+            // sentence and contests nothing.
             if user_source {
-                let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
                     // A quotation a reading judged to stand alone that is
                     // the user's statement contests as whole sentences do.
                     if !memory.contests.is_empty()
-                        && (fragment
-                            || !(super::whole_sentences(prose, &memory.quote, true)
-                                || (memory.stands_alone
-                                    && super::states_whole_statements(
-                                        states_whole,
-                                        prose,
-                                        memory,
-                                    ))))
+                        && !(super::whole_sentences(prose, &memory.quote, true)
+                            || (memory.stands_alone
+                                && super::states_whole_statements(states_whole, prose, memory)))
                     {
                         memory.contests.clear();
                     }
@@ -1664,7 +1660,7 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
-        let label = super::quotation_attribution(true, statement.speaker);
+        let label = super::quotation_attribution(statement.speaker);
         statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
@@ -1710,7 +1706,7 @@ pub(super) fn join_read_statements(
                 && stored.duplicate_of.is_none()
             {
                 let speaker = super::joined_speaker(stored.speaker, statement.speaker);
-                let label = super::quotation_attribution(true, speaker);
+                let label = super::quotation_attribution(speaker);
                 let mut judged = CapturedMemory {
                     content: format!("{label}: {}", statement.quote),
                     lifetime: joined_class(stored.lifetime, statement.lifetime),

@@ -26249,8 +26249,7 @@ mod tests {
         // message repeats. They repeat the row this source replaces, so
         // they add nothing and name no copy: the plan commits and the
         // correction alone is delivered.
-        let second =
-            "We deploy on Thursdays now.\n\nFor the record, until today:\n- we deploy on Fridays";
+        let second = "We deploy on Thursdays now. For the record, this held until today: we deploy on Fridays";
         assert_eq!(
             tool_body(
                 handler
@@ -26467,6 +26466,33 @@ mod tests {
         assert_eq!(issued, [reading, reading, changes, changes, extraction]);
         assert_eq!(delivered(), ["User stated: we deploy on Thursdays now"]);
 
+        // A later message of two blocks replaces nothing, so its change
+        // leaves the earlier message's replacement in place.
+        let both = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
+            {"id":"u8","role":"user","text":"we deploy on Tuesdays again"},
+            {"id":"u9","role":"user","text":"Does the note below hold?\n\nwe deploy on Sundays now"}
+        ]});
+        assert_eq!(
+            tool_body(handler.handle_memory_capture(test_route(7), &both).await)["state"],
+            "accepted"
+        );
+        let issued = drain_capture(&handler, &|system, prompt| {
+            if system == reading {
+                Ok(json!({"statements":[]}).to_string())
+            } else if system == changes {
+                let words = prompt["message"].as_str().unwrap().lines().last();
+                Ok(json!({"changes":[
+                    {"quote":words,"changes":"s1","how":"replaces","speaker":"user","sure":true}
+                ]})
+                .to_string())
+            } else {
+                Ok(nothing(prompt))
+            }
+        })
+        .await;
+        assert_eq!(issued, [reading, reading, changes, changes, extraction]);
+        assert_eq!(delivered(), ["User stated: we deploy on Tuesdays again"]);
+
         // The extractor quotes the same sentence as a request while the
         // change reading names it as a sure replacement. The two freeze as
         // one memory that keeps the change's judgement and link, so the
@@ -26502,10 +26528,10 @@ mod tests {
         assert_eq!(delivered(), ["User stated: we deploy on Saturdays now"]);
 
         // A narrowing contests the delivered statement and is stored for
-        // search with the words the reading quoted: the failure block its
+        // search with the words the reading quoted: the failure line its
         // line introduces stays out of it.
         let narrowing = "except in December we deploy on Mondays:";
-        let sixth = format!("{narrowing}\n```\nerror: deploy window closed\n```");
+        let sixth = format!("{narrowing}\nerror: deploy window closed");
         assert_eq!(
             tool_body(
                 handler
@@ -46905,7 +46931,7 @@ mod tests {
         let payload = &memories.decisions.values().next().unwrap().payload;
         assert_eq!(
             payload.summary,
-            "User stated: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
+            "Relayed text: PR 812's CI went red after the rebase:\nerror[E0425]: cannot find value `config` in this scope\n--> src/server.rs:88:17",
             "the stored memory carries the reference and the error identity together"
         );
         let rationale: Value = serde_json::from_str(&payload.rationale).unwrap();
@@ -46958,7 +46984,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             memories.decisions.values().next().unwrap().payload.summary,
-            format!("User stated: {framing}")
+            format!("Relayed text: {framing}")
         );
     }
 
