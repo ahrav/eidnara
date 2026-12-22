@@ -1636,9 +1636,10 @@ impl CaptureWork {
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
-            // holds it word for word is one this source, an earlier source's
-            // frozen plan or a later message's committed plan replaces or
-            // retires: its words are the ones that replacement settles.
+            // holds it word for word is one this source or an earlier source's
+            // frozen plan replaces or retires, or one a later message's
+            // committed plan moved, by a contest among its ways: its words are
+            // the ones that change settles.
             let links = |memory: &CapturedMemory| {
                 memory
                     .replaces
@@ -1647,9 +1648,8 @@ impl CaptureWork {
                     .cloned()
                     .collect::<Vec<_>>()
             };
-            let settled_rows: Vec<String> = changed
-                .iter()
-                .filter(|plan| plan.0 < at || moved.contains(plan))
+            let settled_rows: Vec<String> = (changed.iter().filter(|(by, _)| *by < at))
+                .chain(moved.iter().filter(|(by, _)| *by > at))
                 .map(|(_, row)| row.clone())
                 .chain(quoted.iter().flat_map(links))
                 .collect();
@@ -1897,8 +1897,9 @@ impl CaptureWork {
 /// ([`class_copy`]), so a statement the user repeats is delivered once.
 /// `rows` holds the rows a copy is looked for among, in order: the
 /// reference rows, then the withheld rows. When that copy is one of
-/// `settled_rows`, the rows this source, an earlier source's frozen plan or a later message's
-/// committed plan replaces or retires, the statement adds nothing and no memory
+/// `settled_rows`, the rows this source or an earlier source's frozen plan replaces or
+/// retires and the rows a later message's committed plan moved, the statement adds
+/// nothing and no memory
 /// takes its judgement: the words repeat a row the batch supersedes, as a
 /// proposal that only duplicates a replaced row does ([`settle_links`]).
 ///

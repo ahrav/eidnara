@@ -15757,6 +15757,142 @@ async fn a_question_stands_behind_an_earlier_repeat_that_settled_the_statement()
     );
 }
 
+/// A batch of two user messages on a route that reads statements, behind a
+/// stored release day and package manager. The reading names the release
+/// day, word for word, in the message at `restating` and nothing in the
+/// other, and the extractor, answered by `extract`, does not propose it.
+/// With `doubted` the release day stands contested by a doubt stored before
+/// the batch. `occupied` names the stored statement that the first memory
+/// of the second message replaces, where a row stands at the successor id
+/// that memory derives, so the Kernel refuses its plan.
+/// Returns the jobs' outcomes in message order, the delivered block and the
+/// number of stored rows that hold the release day's statement.
+async fn restated_day_batch(
+    texts: [&str; 2],
+    restating: usize,
+    (doubted, occupied): (bool, Option<&str>),
+    extract: impl Fn(&str, &[Value]) -> Vec<Extracted>,
+) -> (Vec<(bool, u32, u32, Option<String>)>, String, usize) {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    if doubted {
+        let doubt = [("m9", "user", DOUBTED_THURSDAY)];
+        capture(&handler, FIRST, "s1", &doubt, |_, existing| {
+            vec![Extracted {
+                contests: ids_of(existing, &[&stated(THURSDAY)]),
+                ..fact(DOUBTED_THURSDAY)
+            }]
+        })
+        .await;
+    }
+    let reading = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", reading);
+    let messages = [("m2", "user", texts[0]), ("m3", "user", texts[1])];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    if let Some(statement) = occupied {
+        let target = memory_id(&handler, &project, &stated(statement));
+        occupy_derived_id(&handler, &project, &jobs[1], &target, Occupant::Capture);
+    }
+    let read = |message: &str| {
+        if message == texts[restating] {
+            vec![THURSDAY]
+        } else {
+            Vec::new()
+        }
+    };
+    drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
+    let outcomes = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let rows = memory_rows(&handler, &project);
+    let copies = rows.iter().filter(|row| row.1 == stated(THURSDAY)).count();
+    (outcomes, block, copies)
+}
+
+/// A read statement is left out for each row a later message's commit
+/// moved, a row that plan's contest superseded among them. A question about
+/// the package manager whose message says the release day again, which the
+/// reading names; and a later correction of the package manager that asks
+/// about the release day. The question gave way and freezes after the
+/// correction, whose commit replaced the package manager and contested the
+/// release day. The read statement repeats a row that commit moved and adds
+/// nothing, as a repeat the extractor proposed adds nothing: both sources
+/// commit in the pass and the later question stands on the release day.
+#[tokio::test]
+async fn a_read_statement_is_left_out_for_a_row_a_later_plans_contest_moved() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (first, second) = (
+        format!("{ASKED_PNPM} {THURSDAY}"),
+        format!("{yarn} {DOUBTED_THURSDAY}"),
+    );
+    let extract = |text: &str, existing: &[Value]| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == second {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                asking(DOUBTED_THURSDAY, THURSDAY),
+            ];
+        }
+        vec![asking(ASKED_PNPM, PNPM)]
+    };
+    let (outcomes, block, copies) =
+        restated_day_batch([&first, &second], 0, (false, None), extract).await;
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the later question contests the release day: {block}"
+    );
+    assert_eq!(copies, 1, "the release day is stored once: {block}");
+    assert!(
+        block.contains(&stated(yarn)) && !block.contains(&stated(PNPM)),
+        "the package manager is replaced: {block}"
+    );
+}
+
+/// A later commit that left the row as it stood leaves the read statement
+/// in. The release day stands contested by a doubt. A question about the
+/// package manager whose message says the release day again, which the
+/// reading names; and a later correction of the package manager alone. The
+/// question freezes after the correction, whose commit moved the package
+/// manager's row and no other: the read statement joins, names the
+/// contested statement as its copy and settles the contest, as in message
+/// order, and both sources commit.
+#[tokio::test]
+async fn a_read_statement_joins_behind_a_later_commit_that_left_its_row() {
+    let yarn = "Use yarn for installs in this repository.";
+    let first = format!("{ASKED_PNPM} {THURSDAY}");
+    let extract = |text: &str, existing: &[Value]| {
+        let manager = ids_of(existing, &[&stated(PNPM)]);
+        if text == yarn {
+            return vec![replacing(yarn, &manager[0])];
+        }
+        vec![Extracted {
+            contests: manager,
+            ..fact(ASKED_PNPM)
+        }]
+    };
+    let (outcomes, block, copies) =
+        restated_day_batch([&first, yarn], 0, (true, None), extract).await;
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2], "{block}");
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        !line.contains("; contested "),
+        "the read statement settles the contest of the release day: {block}"
+    );
+    assert_eq!(copies, 1, "the release day is stored once: {block}");
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
