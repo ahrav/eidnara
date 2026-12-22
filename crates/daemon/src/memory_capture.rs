@@ -10998,6 +10998,11 @@ mod tests {
         assert_eq!(flags, (vec![false], vec![false, true, false]));
         let mut batch = [(first, flags.0), (second, flags.1)];
         native::settle_batch_contests(&mut batch);
+        assert_eq!(
+            batch[1].1,
+            [false, false],
+            "each memory kept keeps its own flag"
+        );
         let settled: Vec<Vec<(Option<String>, Vec<String>)>> = batch
             .iter()
             .map(|(memories, _)| {
