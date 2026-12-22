@@ -29,8 +29,8 @@ async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
 
 /// Each body that misuses the three members is refused with `invalid_params` before the route reads a row: a
 /// member without `matching`, `matching` without `decisions_of`, any of them beside `object_ids` or `gated: true`,
-/// a member out of its bound or of another type, and a query with no term. The table holds on the default
-/// branch, where the route knows none of the members, as it holds where it serves them.
+/// a member out of its bound or of another type, and a query with no term. The route's decoding of the body refuses
+/// a member of another type, and `ReadRequest::matching` refuses the rest.
 #[tokio::test]
 async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params() {
     let daemon = Daemon::start().await;
