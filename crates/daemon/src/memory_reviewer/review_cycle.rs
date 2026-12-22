@@ -923,20 +923,27 @@ pub fn select_and_enqueue(
             let Some(first) = cited_by(statement).into_iter().next() else {
                 continue;
             };
-            // A later statement is the user's later word by its own claim, and its cited block is not linked, where three hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first`, which it does where the offered text is no stored block of the message, as a command's typed line is not; and the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it.
+            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first`, which it does where the offered text is no stored block of the message, as a command's typed line is not; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record.
             let stated_by = Writer::of_statement(&statement.payload.summary);
-            let by_claim = stated_by == Writer::User
+            let block = if stated_by == Writer::User
                 && crate::memory_capture::cited_by_rule_first(statement)
-                && memory
+            {
+                memory
                     .source(kernel, &first, tip, &budget)?
-                    .is_some_and(|source| source.writer == Writer::RepositoryFile)
-                && approved_statement(kernel, &statement.object_id)?;
-            let evidence_id = if by_claim {
-                // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was.
+                    .filter(|source| source.writer == Writer::RepositoryFile)
+            } else {
+                None
+            };
+            let by_claim = match block {
+                Some(block) if approved_statement(kernel, &statement.object_id)? => Some(block),
+                _ => None,
+            };
+            let evidence_id = if let Some(block) = by_claim {
+                // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is.
                 let facts = SourceFacts {
                     writer: stated_by,
                     published: first_stated[later],
-                    written: None,
+                    written: block.written,
                     retired: None,
                 };
                 let evidence_id = claim.detail.evidence_id.clone();
@@ -1502,7 +1509,7 @@ fn decision_row(kernel: &KernelStore, object_id: &str) -> Result<Option<Decision
         .next())
 }
 
-/// The live memory of the project that capture stored for a later message a review cites: one recorded after `statement` that cites one of `evidence`, or whose claim `evidence` names. Among several, the one sharing most subject terms with the statement, then the newest. `None` when capture stored none.
+/// The live memory of the project that capture stored for a later message a review cites: one recorded after `statement` that cites one of `evidence`, or whose claim `evidence` names. A memory whose claim `evidence` names comes first, then the one sharing most subject terms with the statement, then the newest. `None` when capture stored none.
 ///
 /// The lookup reads the claim descriptors to their end at one tip, one walk of `scope.walk` after another from the cursor the last one returned, and keeps the best memory found so far and that cursor between walks. Each Kernel read covers the descriptors of one walk and takes the cycle budget before it acquires a reader, so a read past the deadline ends the lookup with an error, which its caller reports as a refused write.
 fn later_memory_citing(
@@ -1518,7 +1525,7 @@ fn later_memory_citing(
         .map_err(CycleError::Kernel)?;
     let stated = crate::memory_capture::stated_commit(statement);
     let terms = subject_terms(&statement.payload.summary);
-    let mut best: Option<(usize, i64, std::cmp::Reverse<String>)> = None;
+    let mut best: Option<(bool, usize, i64, std::cmp::Reverse<String>)> = None;
     let mut after: Option<String> = None;
     loop {
         let (descriptors, next) =
@@ -1536,6 +1543,14 @@ fn later_memory_citing(
                 &budget,
             )
             .map_err(CycleError::Kernel)?;
+        // A later statement the selection linked by its own claim is cited by the claim's evidence, and it, the statement the review was shown, contests ahead of any memory that cites the claim.
+        let owners: BTreeSet<String> = descriptors
+            .iter()
+            .filter(|claim| evidence.contains(&claim.detail.evidence_id.as_str()))
+            .filter_map(decision_of)
+            .filter(|id| *id != statement.object_id)
+            .map(str::to_owned)
+            .collect();
         let citing: Vec<String> = ids
             .iter()
             .zip(&linked)
@@ -1544,15 +1559,7 @@ fn later_memory_citing(
                     .any(|row| row.live && evidence.contains(&row.evidence_id.as_str()))
             })
             .map(|(id, _)| (*id).to_string())
-            // A later statement the selection linked by its own claim is cited by the claim's evidence.
-            .chain(
-                descriptors
-                    .iter()
-                    .filter(|claim| evidence.contains(&claim.detail.evidence_id.as_str()))
-                    .filter_map(decision_of)
-                    .filter(|id| *id != statement.object_id)
-                    .map(str::to_owned),
-            )
+            .chain(owners.iter().cloned())
             .collect();
         best = kernel
             .decisions_for_objects_as_of_within_budget(&citing, tip, &budget)
@@ -1564,6 +1571,7 @@ fn later_memory_citing(
             })
             .map(|row| {
                 (
+                    owners.contains(&row.object_id),
                     subject_terms(&row.payload.summary)
                         .intersection(&terms)
                         .count(),
@@ -1578,7 +1586,7 @@ fn later_memory_citing(
             None => break,
         }
     }
-    Ok(best.map(|(_, _, std::cmp::Reverse(object_id))| object_id))
+    Ok(best.map(|(_, _, _, std::cmp::Reverse(object_id))| object_id))
 }
 
 /// Treats the proposal the job's completed receipt selects as `mode` says. A `retain` or `no_change` proposal asks for no write, so every mode accepts it at once: the acceptance leaves the memory as it is and ends the proposal's review hold, which keeps the project's hold allowance for proposals that wait on a decision.

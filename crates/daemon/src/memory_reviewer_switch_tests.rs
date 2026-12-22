@@ -1135,10 +1135,21 @@ async fn a_later_statement_of(
     offered: &str,
     rule: &str,
 ) -> Rig {
+    a_later_statement_at(SAID_AT_MS, stored, record, offered, rule).await
+}
+
+/// [`a_later_statement_of`] with `cmd-1` written at `at_ms`.
+async fn a_later_statement_at(
+    at_ms: u64,
+    stored: &str,
+    record: Option<&str>,
+    offered: &str,
+    rule: &str,
+) -> Rig {
     let rig = Rig::open(ReviewApply::Apply).await;
     rig.state_rules(&[THURSDAY]).await;
     let before = rig.candidate_rows();
-    let message = opencode_user("s2", "cmd-1", SAID_AT_MS, stored, record);
+    let message = opencode_user("s2", "cmd-1", at_ms, stored, record);
     rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![message])
         .await;
     if record.is_some() {
@@ -1184,6 +1195,12 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     for proposal in [RETIRE_CITING_LATER, REVISE_CITING_LATER] {
         let rig =
             a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+        if proposal == REVISE_CITING_LATER {
+            // A newer row that cites the claim and shares its words with the earlier statement contests nothing ahead of the statement the review is shown.
+            let citing = "Cut release branches from main every Wednesday from v2 on, and tag them.";
+            let evidence = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+            commit_route_row(&rig, "citing", &stated(citing), &evidence, "{}").await;
+        }
         rig.flagged(&[proposal]);
         assert_eq!(
             rig.drain().await,
@@ -1242,6 +1259,76 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     let later = reviewed_on_one_later_reference(&rig);
     assert_eq!(later["text"], TYPED);
     assert!(later["time"].is_string(), "{later}");
+
+    // A typed line written before the earlier statement's source is no later word of the user's, whenever capture recorded it.
+    let rig = a_later_statement_at(
+        STATED_AT_MS - 1_000,
+        COMMAND_BODY,
+        Some("/release v2"),
+        TYPED_LINE,
+        "first",
+    )
+    .await;
+    assert_eq!(rig.drain().await, 0, "an older typed line reviews nothing");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
+/// The evidence id of the claim descriptor of the memory explicit search serves with the statement `summary`.
+async fn claim_evidence(rig: &Rig, summary: &str) -> String {
+    let memory = memory_id(rig, summary).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let mut progress = crate::claim_sources::ClaimProgress::default();
+    let now = crate::now_ms();
+    assert!(crate::memory_reviewer::review_cycle::publish_claims(
+        &kernel,
+        &mut progress,
+        now,
+        &|| false
+    ));
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let rows = std::num::NonZeroUsize::new(256).unwrap();
+    let listed = kernel.live_source_descriptors(claims, kernel.tip().unwrap(), None, rows, &budget);
+    listed
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|row| {
+            row.detail.representation == "decision_summary"
+                && crate::memory_reviewer::broker::originating_decision(
+                    claims,
+                    &row.detail.identity,
+                ) == Some(memory.as_str())
+        })
+        .expect("the memory's claim is published")
+        .detail
+        .evidence_id
+}
+
+/// Commits through the memory route, as a caller that is not capture, the memory row `object` with the statement `summary`, the evidence `evidence` and the rationale `rationale`.
+async fn commit_route_row(
+    rig: &Rig,
+    object: &str,
+    summary: &str,
+    evidence: &str,
+    rationale: &str,
+) -> Value {
+    let spec = json!({
+        "decision_id": format!("dec-{object}"), "object_id": object, "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES", "evidence_id": evidence,
+        "payload": { "summary": summary, "rationale": rationale },
+        "source_id": object, "source_revision": 1,
+    });
+    let operations = vec![json!({ "op": "insert_decision", "spec": spec })];
+    let request =
+        kernel_route_fixtures::commit_request(&rig.project, "s3", object, operations, Vec::new());
+    let committed = rig
+        .handler
+        .dispatch_value_for_test(test_route(THIRD), request)
+        .await;
+    let committed = memory_auto_delivery_tests::body(committed);
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    committed
 }
 
 /// A row a caller commits through the memory route is no statement capture made, whatever it carries: a `User stated:` label, a rationale that records the rule `first`, and a command's body as its evidence bring the user's earlier statement to no review.
