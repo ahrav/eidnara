@@ -1493,7 +1493,7 @@ pub(crate) struct CapturedSession<'a> {
 ///
 /// # Errors
 ///
-/// Returns the first commit error, or else the first inventory error; pages committed before it stay retired.
+/// Returns the first commit error, or else the first inventory error; pages committed before it stay retired. A listing thread that the operating system does not start is [`KernelError::Io`], with nothing retired: the caller holds the capture commit gate, which a panic here would poison for every later holder.
 pub(crate) fn retire_session_pages(
     store: &KernelStore,
     session: CapturedSession<'_>,
@@ -1503,8 +1503,11 @@ pub(crate) fn retire_session_pages(
     std::thread::scope(|scope| {
         let (sender, receiver) =
             std::sync::mpsc::sync_channel::<Vec<String>>(SESSION_INVENTORY_PAGES);
-        let lister =
-            scope.spawn(move || list_session_pages(store, session, page_rows, pages, &sender));
+        let lister = std::thread::Builder::new()
+            .spawn_scoped(scope, move || {
+                list_session_pages(store, session, page_rows, pages, &sender)
+            })
+            .map_err(|_| KernelError::Io)?;
         for created in receiver {
             let mut page = created.clone();
             page.sort_unstable();
