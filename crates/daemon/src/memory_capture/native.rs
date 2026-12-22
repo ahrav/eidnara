@@ -25,9 +25,6 @@ pub(crate) struct NativeCaptureState {
     readings: super::reading::Readings,
     #[cfg(test)]
     pub(crate) compact_for_test: Option<bool>,
-    /// Runs between the settling of a batch and the first plan it freezes.
-    #[cfg(test)]
-    pub(crate) before_freeze: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// How long capture publication waits: one call's shared allowance for
@@ -1214,18 +1211,9 @@ impl CaptureWork {
                 return self.failed(&plan.jobs, "extraction_failed", now);
             }
         };
-        // One read per submission, so every plan it freezes names one HEAD. It
-        // reads the repository, so it runs ahead of the gate.
+        // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
-        // Session deletion and the prune of an enqueue take this gate, so a source
-        // that is queued when the batch settles is queued when its plan is frozen.
-        // A panic is carried past the gate, which it would poison.
-        let gate = self.commit_gate.lock().expect("capture publication mutex");
-        let frozen = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.freeze_plans(&plan, &proses, decisions, &head, now)
-        }));
-        drop(gate);
-        let frozen = frozen.unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+        let frozen = self.freeze_plans(&plan, &proses, decisions, &head, now)?;
         // The batch shares one budget, and a plan the budget does not reach is
         // committed by the next drain's plan window.
         let budget = Instant::now() + self.plan_commit_budget;
@@ -1242,7 +1230,9 @@ impl CaptureWork {
     }
 
     /// Settles the answer's links across the sources that are still queued and
-    /// freezes a plan for each. The caller holds the capture gate.
+    /// freezes a plan for each. It holds no gate: a source that leaves the queue
+    /// after it settled gets no plan, and what it took from the others is stored
+    /// nowhere.
     ///
     /// Returns the jobs whose plans the store holds, in the order they commit.
     fn freeze_plans(
@@ -1416,15 +1406,6 @@ impl CaptureWork {
         // every plan it freezes, whichever session sent the source and
         // whatever this route's settings held when it was bound.
         let pasted_text = self.pasted_text.enabled();
-        #[cfg(test)]
-        {
-            let native = self.native.lock().expect("native capture leases mutex");
-            let hook = native.before_freeze.clone();
-            drop(native);
-            if let Some(hook) = hook {
-                hook();
-            }
-        }
         // The rows the plans frozen so far replace or retire, in the order
         // they commit. Publication supersedes such a row, so a later
         // source's statement that repeats it names no copy and adds
