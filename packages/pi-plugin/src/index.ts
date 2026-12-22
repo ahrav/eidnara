@@ -1126,12 +1126,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         // A session begun with no entry holds only entries appended behind its first event, so its
         // first read has no floor: one would hide an entry a stepped-back clock timed below it.
+        // The floor is the earliest time held: such a clock times a later event below the first.
         const notBefore =
             typing.readLeaf === undefined
                 ? Number.NEGATIVE_INFINITY
                 : Math.min(
                       lost?.at ?? Number.POSITIVE_INFINITY,
-                      oldest?.at ?? Number.POSITIVE_INFINITY,
+                      ...typing.waiting.map((input) => input.at),
                   );
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
         const users = entries.filter(

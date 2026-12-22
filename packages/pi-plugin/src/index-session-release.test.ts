@@ -2036,6 +2036,19 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { one: "/one" },
         },
+        {
+            row: "switch",
+            order: "row first behind a switch that leaves the cursor off the branch",
+            steps: [
+                ...SWITCHED,
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { begin: "Begin.", one: "/one" },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
