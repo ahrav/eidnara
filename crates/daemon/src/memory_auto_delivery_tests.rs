@@ -15057,6 +15057,71 @@ async fn the_first_of_a_cycle_keeps_no_contest_of_a_row_the_other_restores_its_r
     );
 }
 
+/// A repeat of a row an earlier message's commit replaced is kept and meets
+/// the move, whatever further target its source restores. Stored: the
+/// release day and two more statements of it. One batch of a correction of
+/// the second statement, which commits; a correction of the third, whose
+/// derived successor id holds a row; and a message that corrects the release
+/// day, retires the second and the third statement as further targets, and
+/// repeats the second word for word. Both further targets were released for
+/// the earlier corrections' claims. The Kernel refuses the middle
+/// correction, so the last message restores its retirement of the third
+/// statement alone: a committed plan replaced the second, no memory of the
+/// last message retires it, and the repeat of it is no duplicate of a row
+/// its sibling replaces. The repeat is kept, meets the earlier message's
+/// replacement, and its source waits to be extracted again, as in message
+/// order: the user's later words are not dropped.
+#[tokio::test]
+async fn a_repeat_of_a_row_an_earlier_commit_replaced_is_kept_beside_a_restored_retirement() {
+    let again = "Release branches get cut from main each Thursday.";
+    let third = "Release branches are cut every Thursday from main.";
+    let mended = "Release branches get cut from main each Wednesday now.";
+    let friday = "Release branches are cut every Friday from main.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", again),
+        ("m2", "user", third),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let other = memory_id(&handler, &project, &stated(third));
+    let last = format!("{MOVED} {again}");
+    let messages = [
+        ("m3", "user", mended),
+        ("m4", "user", friday),
+        ("m5", "user", last.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[1], &other, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |needles: &[&str]| ids_of(existing, needles);
+        let (day, second, third) = (stated(THURSDAY), stated(again), stated(third));
+        if text == mended {
+            return vec![replacing(mended, &id(&[&second])[0])];
+        }
+        if text == friday {
+            return vec![replacing(friday, &id(&[&third])[0])];
+        }
+        vec![
+            Extracted {
+                replaces: id(&[&day, &second, &third]),
+                ..classed(MOVED, "lasting")
+            },
+            Extracted {
+                duplicate_of: id(&[&second]).into_iter().next(),
+                ..classed(again, "lasting")
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(
+        outcomes,
+        [(true, 1, 0, None), waits_again(), waits_again()],
+        "the repeat meets the earlier message's replacement and its source waits"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

@@ -1331,9 +1331,11 @@ impl CaptureWork {
         // Each source's memories are settled first, then the batch's
         // contests across sources, and only then is any plan frozen. A
         // source whose further target an earlier source's claim holds is
-        // settled once more with that target restored
+        // prepared once more with that target restored
         // ([`given_way_targets`]), for publication to freeze when no plan
-        // it commits claims the target.
+        // it commits claims the target. Those own links are settled when the
+        // source freezes, once the restored targets that still stand are
+        // known, so a memory that duplicates one of them is kept.
         let mut accepted = Vec::new();
         let mut settled = Vec::new();
         let mut reads = Vec::new();
@@ -1478,13 +1480,12 @@ impl CaptureWork {
                     memory.duplicate_of = None;
                 }
             }
-            let kept_for_contests = settle_links(&mut memories);
             if restored {
-                *own.last_mut().expect("the source settled as validated") =
-                    (memories, kept_for_contests);
+                *own.last_mut().expect("the source settled as validated") = memories;
                 continue;
             }
-            own.push((memories.clone(), kept_for_contests.clone()));
+            own.push(memories.clone());
+            let kept_for_contests = settle_links(&mut memories);
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
             reads.push((read, extracted));
@@ -1544,7 +1545,9 @@ impl CaptureWork {
             rows(&settled, claimed_rows),
             rows(&settled, |memory| memory.contests.clone()),
         );
-        let restores = rows(&own, claimed_rows);
+        let restores: Vec<Vec<String>> = (own.iter())
+            .map(|memories| memories.iter().flat_map(claimed_rows).collect())
+            .collect();
         let mut claims = restores.clone();
         for (rows, contests) in claims.iter_mut().zip(&named) {
             rows.extend(contests.iter().filter(|row| approved(row)).cloned());
@@ -1577,12 +1580,13 @@ impl CaptureWork {
             let mut quoted = if gave_way.iter().all(|target| standing.contains(target)) {
                 batch
             } else {
-                let (mut memories, flags) = own;
+                let mut memories = own;
                 for memory in &mut memories {
                     memory
                         .also_replaces
                         .retain(|target| !(gave_way.contains(target) && standing.contains(target)));
                 }
+                let flags = settle_links(&mut memories);
                 let earlier = contested.iter().chain(named[..at].iter().flatten());
                 let earlier: Vec<String> = earlier.cloned().collect();
                 settle_source_contests(&mut memories, flags, &standing, &earlier);
