@@ -142,6 +142,30 @@ export function broadcastLiveNotification(type: string, payload: Record<string, 
     return true;
 }
 
+/**
+ * Sends the text that answers a command of `sessionId` to every TUI that names the session, for its
+ * dialog. An answer can quote stored memory, so a legacy TUI that names no session does not get it. It
+ * is not queued, since the request that ran the command carries it too. True when a TUI took it.
+ */
+export function showAnswerDialog(
+    answer: { title: string; message: string },
+    sessionId: string,
+): boolean {
+    const payload = { action: "show-result-dialog", ...answer };
+    const notification = { ...liveNotification("action", payload), sessionId };
+    let taken = false;
+    for (const sink of sinks) {
+        if (sink.sessionId !== sessionId) continue;
+        try {
+            sink.send(notification);
+            taken = true;
+        } catch {
+            // Another TUI on the session can still show it.
+        }
+    }
+    return taken;
+}
+
 /** A pushed notification stays queued after a failed live send. */
 export function pushNotification(
     type: string,

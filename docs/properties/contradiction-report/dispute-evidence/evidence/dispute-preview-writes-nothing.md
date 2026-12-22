@@ -21,8 +21,8 @@ dispute the user declined.
 - A preview refuses tokens and non-disposition operations
   (`commit.rs:1180-1193`).
 - The command treats the commit's verdict as the one recorded
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:301-302`)
-  and reports a refused preview with no commit (`:266-267`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:364-365`)
+  and reports a refused preview with no commit (`:326-327`).
 
 ## Failure scenario
 
@@ -52,7 +52,7 @@ All constructed:
 - A valid reference previews with counts unchanged, then commits
   (`kernel_routes.rs:5882`).
 - The command reports `refused` at the preview step, writes no receipt,
-  and makes one call (`memory-mark-command.test.ts:325`).
+  and makes one call (`memory-mark-command.test.ts:337`).
 - A tip that moves between preview and commit: the preview answers
   `available`, the evidence's only project citer retires, and the commit
   answers `not_found` with nothing written
@@ -65,7 +65,7 @@ All constructed:
 
 - Sources examined: `PreviewRun::disposition` (`commit.rs:843-882`), the
   module header (`commit.rs:60-63`), the command usage
-  (`memory-mark-command.ts:54`), `memory-mark-command.test.ts:167`.
+  (`memory-mark-command.ts:56`), `memory-mark-command.test.ts:179`.
 - Findings: no. `visibility_changes` compares the subject's current and
   projected surfaces only; dependents demoted in the same commit are not
   reported. The limit is documented in the header and in the usage text,

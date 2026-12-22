@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { type DispositionPreview, deriveRequestDigest, KernelClient } from "./kernel-client";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
 import {
+    formatMemoryMarkConfirmation,
     formatMemoryMarkOutcome,
     formatVisibilityDelta,
+    MEMORY_MARK_COMMAND,
     MEMORY_MARK_USAGE,
     type MemoryMarkArgs,
+    markableId,
     memoryMarkOperationId,
     parseMemoryMarkArgs,
     runMemoryMarkCommand,
@@ -55,6 +58,15 @@ function replayOf(first: Awaited<ReturnType<typeof runMemoryMarkCommand>>) {
     if (first.kind !== "applied") throw new Error(first.kind);
     const { visibilityChanged: _judged, ...receipt } = first;
     return { ...receipt, replayed: true };
+}
+
+/** The commands a reply names, as a user copies them: whole lines, without the command's name. */
+function commandsIn(reply: string): string[] {
+    const name = `/${MEMORY_MARK_COMMAND} `;
+    return reply
+        .split("\n")
+        .filter((line) => line.startsWith(name))
+        .map((line) => line.slice(name.length));
 }
 
 /** Confirmation is refused by default so a test that expects none fails loudly if it is asked. */
@@ -380,8 +392,9 @@ describe("runMemoryMarkCommand", () => {
                 "- explicit_search: visible -> labeled",
             ].join("\n"),
         );
-        expect(formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_verified"))).toContain(
-            "/eidnara-memory-mark mark_stale mem_verified --yes",
+        const reply = formatMemoryMarkOutcome(outcome, args("mark_stale", "mem_verified"));
+        expect(reply).toContain(
+            "Nothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_verified --yes\n\n",
         );
     });
 
@@ -400,8 +413,165 @@ describe("runMemoryMarkCommand", () => {
         });
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
         expect(formatMemoryMarkOutcome(accepted, args("quarantine", "mem_verified"))).toContain(
-            "receipt #3",
+            "Receipt #3.",
         );
+    });
+
+    test("the reply to a rejection names the receipt and the command that takes it back", () => {
+        for (const objectId of ["mem_rule", "my rule", "rule,", "42"]) {
+            for (const replayed of [false, true]) {
+                const reply = formatMemoryMarkOutcome(
+                    {
+                        kind: "applied",
+                        result: {
+                            object_id: objectId,
+                            event: "explicit_reject",
+                            outcome: "reject",
+                            previous_disposition: "active",
+                            disposition: "rejected",
+                            denied: false,
+                        },
+                        commitSeq: 12,
+                        replayed,
+                    },
+                    args("explicit_reject", objectId),
+                );
+                expect(commandsIn(reply)).toEqual([`mark_stale ${markableId(objectId)}`]);
+                expect(parseMemoryMarkArgs(commandsIn(reply)[0] ?? "")).toEqual({
+                    ok: true,
+                    args: args("mark_stale", objectId),
+                });
+                expect(reply).toContain("To take it back, run:\n/");
+                expect(reply).toContain("refused when this memory has no valid approval.");
+                expect(reply).toContain("\nReceipt #12.");
+                expect(reply.split("\n")[0]).toBe(
+                    `## Eidnara Memory — ${replayed ? "Recorded Before" : "Applied"}`,
+                );
+                expect(reply.includes("the memory may have changed since")).toBe(replayed);
+            }
+        }
+    });
+
+    test("a command to confirm runs as its line stands, for an id and evidence of any shape", async () => {
+        const h = harness();
+        for (const objectId of ["mem_plain", "note one,"]) {
+            const seed = { object_id: objectId, decision_kind: "PROJECT_RULES", summary: "r" };
+            h.kernel.seedDecision({ ...seed, labeled: false, projectRoot: PROJECT });
+            for (const input of [args("quarantine", objectId), args("contradict", objectId)]) {
+                const asked = await run(h, input, "none");
+                expect(asked.kind).toBe("needs_confirmation");
+                const lines = commandsIn(formatMemoryMarkOutcome(asked, input));
+                expect(lines).toHaveLength(1);
+                expect(parseMemoryMarkArgs(lines[0] ?? "")).toEqual({
+                    ok: true,
+                    args: { ...input, confirmed: true },
+                });
+            }
+        }
+    });
+
+    test("an object id of any shape goes into a command line as one word and comes back whole", () => {
+        const whole = ["mem_1", "a/b@c", 'say"it"', "100%", "att:7f", "id:1", "id:my%20rule", "4x"];
+        for (const id of whole) expect(markableId(id)).toBe(id);
+        const encoded = [
+            ...[" ", "my rule", "-x", "--yes", "--id=1", "42", "é", "\u{1f600}"],
+            ...["a\tb", "a\u001fb", "\u202e1"],
+        ];
+        for (const id of encoded) expect(markableId(id)).toMatch(/^--id=[!-~]+$/);
+        // An id typed as it stands names what it always named, also one that the list encodes.
+        const typed = ["é", "\u{1f600}", "42"].map((id) => [id, id] as const);
+        const listed = [...whole, ...encoded].map((id) => [markableId(id), id] as const);
+        for (const [word, objectId] of [...typed, ...listed]) {
+            expect(parseMemoryMarkArgs(`mark_stale ${word}`)).toMatchObject({
+                ok: true,
+                args: { objectId },
+            });
+        }
+        for (const word of ["--id=", "--id=%", "-x", "a\u001fb", "--id=a\u001fb"]) {
+            expect(parseMemoryMarkArgs(`mark_stale ${word}`)).toMatchObject({ ok: false });
+        }
+    });
+
+    test("an id with half of a surrogate pair is refused in either spelling", () => {
+        for (const half of ["\ud83d", "\ude00", "a\ud83db"]) {
+            for (const word of [half, `--id=${half}`]) {
+                expect(parseMemoryMarkArgs(`mark_stale ${word}`)).toEqual({
+                    ok: false,
+                    message: `Invalid object id "${word}". ${MEMORY_MARK_USAGE}`,
+                });
+            }
+        }
+    });
+
+    test("an id is marked by its own spelling, beside one that reads like its encoding", async () => {
+        const h = harness();
+        const pair = ["id:note", "note"];
+        for (const object_id of pair)
+            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary: "r" });
+        const disposed = () => pair.map((id) => h.kernel.objects.get(id)?.disposition);
+        for (const [word, after] of [
+            ["id:note", ["stale", "active"]],
+            ["note", ["stale", "stale"]],
+        ] as const) {
+            const parsed = parseMemoryMarkArgs(`mark_stale ${word}`);
+            if (!parsed.ok) throw new Error(parsed.message);
+            expect(await run(h, parsed.args)).toMatchObject({ kind: "applied" });
+            expect(disposed()).toEqual([...after]);
+        }
+    });
+
+    test("a receipt stands under the stored id, however the id is typed or shown", async () => {
+        const keyOf = (objectId: string) =>
+            memoryMarkOperationId(SESSION, args("mark_stale", objectId)).split("\u001f");
+        // The key the command has always used for an id that one word can name.
+        for (const id of ["mem_1", "id:note%20one", "é", "42", "note one"])
+            expect(keyOf(id)).toEqual([SESSION, "mark_stale", id]);
+        expect(keyOf("-x")).toEqual([SESSION, "mark_stale", "--id=-x"]);
+        expect(keyOf("a\u001fb")).toEqual([SESSION, "mark_stale", "--id=a%1Fb"]);
+        expect(keyOf("--id=-x")).not.toEqual(keyOf("-x"));
+
+        const h = harness();
+        for (const object_id of ["id:note%20one", "note one"]) {
+            h.kernel.seedDecision({ object_id, decision_kind: "PROJECT_RULES", summary: "r" });
+            expect(await run(h, args("mark_stale", object_id))).toMatchObject({
+                kind: "applied",
+                replayed: false,
+            });
+        }
+    });
+
+    test("no reply prints a stored id's control or direction characters", () => {
+        const objectId = "a\nb\u001b[31m\u202ec";
+        const shown = "--id=a%0Ab%1B%5B31m%E2%80%AEc";
+        const surfaces = { auto_inject: "hidden", auto_search: "hidden" } as const;
+        const result = {
+            object_id: objectId,
+            event: "mark_stale" as const,
+            outcome: "deny",
+            previous_disposition: "rejected",
+            disposition: "rejected",
+            denied: false,
+        };
+        const preview = {
+            ...result,
+            visibility_changes: true,
+            current: { ...surfaces, explicit_search: "visible" as const },
+            projected: { ...surfaces, explicit_search: "hidden" as const },
+        } as DispositionPreview;
+        const replies = [
+            formatMemoryMarkConfirmation(preview),
+            ...[
+                { kind: "needs_confirmation", preview } as const,
+                { kind: "declined", preview } as const,
+                { kind: "unchanged", result } as const,
+                { kind: "denied", result } as const,
+                { kind: "applied", result, commitSeq: 1, replayed: false } as const,
+            ].map((outcome) => formatMemoryMarkOutcome(outcome, args("mark_stale", objectId))),
+        ];
+        for (const reply of replies) {
+            expect(reply).toContain(shown);
+            for (const raw of ["\u001b", "\u202e", "a\nb"]) expect(reply).not.toContain(raw);
+        }
     });
 
     test("a relaxation without an approval is denied before anything is written", async () => {
@@ -428,7 +598,7 @@ describe("runMemoryMarkCommand", () => {
         expect(again).toEqual(replayOf(first));
         expect(h.kernel.receipts.size).toBe(1);
         expect(formatMemoryMarkOutcome(again, args("mark_disputed", "mem_labeled"))).toContain(
-            "replayed receipt",
+            "## Eidnara Memory — Recorded Before\n",
         );
     });
 
@@ -443,6 +613,102 @@ describe("runMemoryMarkCommand", () => {
         expect(again).toEqual(replayOf(first));
         expect(h.kernel.receipts.size).toBe(receipts);
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("quarantined");
+    });
+
+    /** The command as a user gives it, where a repeat is a wish of its own. */
+    const wish = (h: ReturnType<typeof harness>, input: MemoryMarkArgs) =>
+        runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, input),
+            repeats: true,
+            actor: "user:test",
+            args: input,
+        });
+
+    test("a user's repeat is applied as often as it changes the object, however often that is", async () => {
+        const h = harness();
+        h.kernel.seedApproval("approval-1", PROJECT);
+        const rule = h.kernel.objects.get("mem_labeled");
+        if (rule) rule.approval_object_id = "approval-1";
+        const stale = args("mark_stale", "mem_labeled", true);
+        const reject = args("explicit_reject", "mem_labeled", true);
+        for (let round = 0; round < 40; round += 1) {
+            for (const [input, disposition] of [
+                [stale, "stale"],
+                [reject, "rejected"],
+            ] as const) {
+                const before = h.transport.calls.length;
+                expect(await wish(h, input)).toMatchObject({
+                    kind: "applied",
+                    replayed: false,
+                    result: { disposition },
+                });
+                expect(rule?.disposition).toBe(disposition);
+                // A first mark asks once, a repeat twice, and then each commits.
+                expect(h.transport.calls.length - before).toBe(round === 0 ? 2 : 3);
+            }
+        }
+        expect(h.kernel.receipts.size).toBe(80);
+        const again = await wish(h, reject);
+        expect(again).toMatchObject({ kind: "unchanged", result: { disposition: "rejected" } });
+        const reply = formatMemoryMarkOutcome(again, reject);
+        expect(reply).toContain("mem_labeled is rejected already");
+        expect(commandsIn(reply)).toEqual(["mark_stale mem_labeled"]);
+        expect(h.kernel.receipts.size).toBe(80);
+    });
+
+    test("of two marks given at once, the later is told that its mark was recorded before", async () => {
+        const h = harness();
+        const stale = args("mark_stale", "mem_labeled", true);
+        const outcomes = await Promise.all([wish(h, stale), wish(h, stale)]);
+        expect(outcomes).toMatchObject([
+            { kind: "applied", replayed: false },
+            { kind: "applied", replayed: true },
+        ]);
+        expect(outcomes.map((outcome) => formatMemoryMarkOutcome(outcome, stale))).toEqual([
+            expect.stringMatching(/^## Eidnara Memory — Applied\n[\s\S]*Receipt #3\.$/),
+            expect.stringMatching(
+                /^## Eidnara Memory — Recorded Before\n[\s\S]*Receipt #3\. It was/,
+            ),
+        ]);
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
+    test("a user's repeat of a dispute with the same evidence records it once", async () => {
+        const h = harness();
+        const dispute = args("mark_disputed", "mem_labeled", true);
+        expect(await wish(h, dispute)).toMatchObject({ kind: "applied", replayed: false });
+        expect(await wish(h, dispute)).toMatchObject({ kind: "unchanged" });
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
+    test("a user's repeat that a held memory does not allow is denied, not reported as applied", async () => {
+        const h = harness();
+        const stale = args("mark_stale", "mem_labeled", true);
+        await wish(h, stale);
+        await wish(h, args("quarantine", "mem_labeled", true));
+        expect(await wish(h, stale)).toMatchObject({
+            kind: "denied",
+            result: { disposition: "quarantined" },
+        });
+        expect(h.kernel.receipts.size).toBe(2);
+    });
+
+    test("a repeat asks the daemon nothing more once the session is gone", async () => {
+        const h = harness();
+        const stale = args("mark_stale", "mem_labeled", true);
+        await wish(h, stale);
+        const before = h.transport.calls.length;
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, stale),
+            repeats: true,
+            actor: "user:test",
+            args: stale,
+            isCancelled: () => h.transport.calls.length > before,
+        });
+        expect(outcome).toMatchObject({ kind: "refused", state: { kind: "cancelled" } });
+        expect(h.transport.calls.length - before).toBe(1);
     });
 
     test("a denial recorded by the commit itself is reported as denied", async () => {

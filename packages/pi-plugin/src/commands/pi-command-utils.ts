@@ -96,6 +96,8 @@ export function sendCtxStatusMessage(
     pi: PiMessageSender,
     content: CtxStatusMessageContent,
     details?: unknown,
+    /** What the log keeps in place of a text that quotes the user: `doctor --issue` posts the log. */
+    logged = content.text,
 ): void {
     const data: CtxStatusEntryData = {
         ...content,
@@ -105,5 +107,26 @@ export function sendCtxStatusMessage(
     if (typeof pi.appendEntry === "function") {
         pi.appendEntry<CtxStatusEntryData>(CTX_STATUS_CUSTOM_TYPE, data);
     }
-    sessionLog("pi-status", `${content.title}: ${content.text}`);
+    sessionLog("pi-status", `${content.title}: ${logged}`);
+}
+
+/**
+ * Answers a command in the session it was given in. Oh My Pi draws no entry of an extension's, so
+ * there the text goes into a notification, and no entry is stored that nobody would see.
+ */
+export function answerCommand(
+    pi: PiMessageSender,
+    ctx: Pick<ExtensionCommandContext, "hasUI" | "ui">,
+    content: CtxStatusMessageContent,
+    /** What the log keeps in place of the text, which can name a memory and quote the user. */
+    logged: string,
+    details?: unknown,
+): void {
+    if (typeof pi.registerEntryRenderer === "function") {
+        sendCtxStatusMessage(pi, content, details, logged);
+        return;
+    }
+    const level = content.level === "success" ? "info" : (content.level ?? "info");
+    if (ctx.hasUI) ctx.ui.notify(content.text, level);
+    sessionLog("pi-status", `${content.title}: ${logged}`);
 }

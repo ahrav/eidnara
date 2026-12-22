@@ -352,8 +352,8 @@ repository, on the evaluation host.
   in the notification queue replays to every session scope that has not acknowledged it, so a retained startup
   toast would show again in later TUIs after the daemon recovered. The cost is that a host with no Eidnara TUI has
   no in-session copy of either notice.
-- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results, and the forced conflict
-  and fold authority warnings keep their session writes.
+- Scope: these two OpenCode notices. D22 covers unknown-key refusals. Pi, command results other than those of
+  `/eidnara-memory-mark` (D41), and the forced conflict and fold authority warnings keep their session writes.
 - Evidence: #1311, and the review round of 2026-12-19 on `fix/startup-notices-stay-out-of-the-session`, findings C1,
   C4, C5, and C9.
 
@@ -428,3 +428,23 @@ repository, on the evaluation host.
   `a_statement_recorded_between_the_record_read_and_the_commit_is_found` in
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
+
+### D41. `/eidnara-memory-mark` in OpenCode answers in the response to its request, as a failed request
+
+- State: in force from 2026-12-22, for this command alone. OpenCode's part was read in its source at 1.19.6; no test
+  here fails when the host changes it.
+- Choice: the plugin ends the command by throwing a response that OpenCode sends as it is: status 400 with the answer
+  as plain text, for a list, an applied mark and a refusal alike, whichever client asked. It writes no row in the
+  session. A terminal with Eidnara's TUI plugin that shows the session opens the same text in a dialog. Where none
+  does, OpenCode's own toast says that the command was answered, under its outcome, and quotes nothing. No answer
+  waits for a terminal that comes later. A session that was deleted meanwhile gets an empty 204.
+- Reason: OpenCode gives a command hook no way to return a result. A row of the session goes through its prompt,
+  which makes an undo that still waits final and discards the undone messages. The request does not say which client
+  sent it, and a client other than the terminal shows the text of a failed command and nothing of an empty success, so
+  a terminal that shows the same session is no reason to leave the text out.
+- Cost: the status says nothing of the command. `opencode run` prints the answer behind `Error:` and exits with 1
+  also after an applied mark, so a script has to read the text. OpenCode's own terminal ignores the response. The text
+  stays out of the error's message and stack, which OpenCode puts into the traces it exports; an exporter that records
+  response bodies still holds it.
+- Evidence: the review rounds of owner-queue rows 138 part (4) and 148 part (3), findings C5, C7, and C34 of the last,
+  and the tests of `eidnara-memory-mark` in `packages/opencode-plugin/src/hooks/context/command-handler.test.ts`.

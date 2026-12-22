@@ -11,6 +11,7 @@
  * validates both; the runner forwards them.
  */
 
+import { randomUUID } from "node:crypto";
 import {
     DISPOSITION_EVENTS,
     type DispositionEvent,
@@ -22,6 +23,7 @@ import {
     invalid,
     isAvailable,
     type KernelClient,
+    LONE_SURROGATE,
     type MemoryState,
     OPERATION_KEY_SEPARATOR,
     renderToolStateText,
@@ -32,7 +34,7 @@ import {
 export const MEMORY_MARK_COMMAND = "eidnara-memory-mark";
 
 export const MEMORY_MARK_DESCRIPTION =
-    "Mark a project memory stale, disputed, rejected, contradicted, or quarantined; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
+    "List the memories of this project, or mark one stale, disputed, rejected, contradicted, or quarantined; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
 
 /** `--yes` skips the confirmation a visibility change would otherwise ask for. */
 export const MEMORY_MARK_CONFIRM_FLAG = "--yes";
@@ -47,12 +49,42 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
 export const MEMORY_MARK_USAGE = [
-    `Usage: /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
+    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
     "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy, class_over_declared, operation_key_reused.",
     "The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.",
 ].join("\n");
+
+/** A bare id never begins with a hyphen, so no id a user types as it stands reads as an encoded one. */
+const ENCODED_ID_PREFIX = "--id=";
+
+/**
+ * An object id as this command takes it back from a user: as it stands, or `--id=` and its percent-
+ * encoding where one word of a command line could not hold it, or where `list` would read a page.
+ */
+export function markableId(objectId: string): string {
+    return /^(?!-|\d+$)[!-~]+$/.test(objectId)
+        ? objectId
+        : `${ENCODED_ID_PREFIX}${encodeURIComponent(objectId)}`;
+}
+
+/** The object id a user's word names, `undefined` for one that no id is written as. */
+function markedId(word: string): string | undefined {
+    if (word.includes(OPERATION_KEY_SEPARATOR)) return undefined;
+    let objectId = word;
+    if (word.startsWith(ENCODED_ID_PREFIX)) {
+        try {
+            objectId = decodeURIComponent(word.slice(ENCODED_ID_PREFIX.length));
+        } catch {
+            return undefined;
+        }
+    } else if (word.startsWith("-")) {
+        return undefined;
+    }
+    // No stored id holds half of a surrogate pair, and `encodeURIComponent` throws on one.
+    return objectId === "" || LONE_SURROGATE.test(objectId) ? undefined : objectId;
+}
 
 export interface MemoryMarkArgs {
     event: DispositionEvent;
@@ -116,13 +148,14 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
     const evidenceId = valued.get(MEMORY_MARK_EVIDENCE_FLAG);
     const evidencePath = valued.get(MEMORY_MARK_PATH_FLAG);
     if (positional.length !== 2) return { ok: false, message: MEMORY_MARK_USAGE };
-    const [rawEvent, objectId] = positional as [string, string];
+    const [rawEvent, word] = positional as [string, string];
     const event = rawEvent.replaceAll("-", "_");
     if (!isDispositionEvent(event)) {
         return { ok: false, message: `Unknown event "${rawEvent}". ${MEMORY_MARK_USAGE}` };
     }
-    if (objectId.startsWith("-") || objectId.includes(OPERATION_KEY_SEPARATOR)) {
-        return { ok: false, message: `Invalid object id "${objectId}". ${MEMORY_MARK_USAGE}` };
+    const objectId = markedId(word);
+    if (objectId === undefined) {
+        return { ok: false, message: `Invalid object id "${word}". ${MEMORY_MARK_USAGE}` };
     }
     if (evidenceId?.includes(OPERATION_KEY_SEPARATOR)) {
         return { ok: false, message: `Invalid evidence id "${evidenceId}". ${MEMORY_MARK_USAGE}` };
@@ -163,7 +196,8 @@ function evidenceFlags(args: MemoryMarkArgs): string[] {
 
 /** The command line that names `args`, as a user would type it again. */
 function commandLine(args: MemoryMarkArgs): string {
-    return [`/${MEMORY_MARK_COMMAND}`, args.event, args.objectId, ...evidenceFlags(args)].join(" ");
+    const words = [args.event, markableId(args.objectId), ...evidenceFlags(args)];
+    return `/${MEMORY_MARK_COMMAND} ${words.join(" ")}`;
 }
 
 export type MemoryMarkOutcome =
@@ -171,6 +205,8 @@ export type MemoryMarkOutcome =
     | { kind: "needs_confirmation"; preview: DispositionPreview }
     /** The user declined the confirmation; nothing was written. */
     | { kind: "declined"; preview: DispositionPreview }
+    /** A repeat that would leave the object as it stands; nothing was written. */
+    | { kind: "unchanged"; result: DispositionResult }
     /** A relaxation without a valid approval, refused at the preview or recorded as denied by the commit; the disposition is unchanged. */
     | { kind: "denied"; result: DispositionResult }
     | {
@@ -188,6 +224,12 @@ export interface MemoryMarkInput {
     client: KernelClient;
     /** The operation's stable identity; the command derives it with `memoryMarkOperationId`. */
     operationId: string;
+    /**
+     * Whether a repeat of a recorded operation is a new wish of the user's, as for the command: it
+     * is judged against the object as it stands now, and written only where it changes it. Without
+     * it a recorded identity is a retry and always replays.
+     */
+    repeats?: boolean;
     /** The audit text for `intent.cause`; the command line by default. */
     cause?: string;
     /** The reporter's source kind: `user` for the command by default, `assistant` for the model tool. */
@@ -207,11 +249,17 @@ export interface MemoryMarkInput {
     signal?: AbortSignal;
 }
 
-/** Repeating the same event on the same object with the same evidence in one session reuses the identity, so the daemon replays the receipt instead of recording twice; other evidence is another dispute. */
+/**
+ * One identity for each event on an object with the same evidence in one session; other evidence is
+ * another dispute. A command given again under it is told apart by `repeats`. The id stands in it as
+ * it is stored, so a receipt is found however the id was typed. One that begins with a hyphen or
+ * holds the separator goes in encoded, since it could read as a flag or as two fields.
+ */
 export function memoryMarkOperationId(sessionId: string, args: MemoryMarkArgs): string {
-    return [sessionId, args.event, args.objectId, ...evidenceFlags(args)].join(
-        OPERATION_KEY_SEPARATOR,
-    );
+    const { event, objectId } = args;
+    const plain = !objectId.startsWith("-") && !objectId.includes(OPERATION_KEY_SEPARATOR);
+    const field = plain ? objectId : markableId(objectId);
+    return [sessionId, event, field, ...evidenceFlags(args)].join(OPERATION_KEY_SEPARATOR);
 }
 
 /** The daemon returns one verdict for the single operation sent; only a verdict for `operation` may decide the confirmation and the reported outcome. */
@@ -262,7 +310,19 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         requestDigest: deriveRequestDigest({ operations, sourceKind }),
         ...(input.signal ? { signal: input.signal } : {}),
     };
-    const previewed = await client.previewDispositions({ ...intent, operations });
+    let previewed = await client.previewDispositions({ ...intent, operations });
+    const repeated =
+        input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
+    if (repeated) {
+        if (input.isCancelled?.())
+            return { kind: "refused", step: "preview", state: { kind: "cancelled" } };
+        // No receipt can stand under this identity, so the daemon judges the object as it is now.
+        // The client sends it again when a send of the commit below has to be repeated.
+        intent.operationId = [input.operationId, "again", randomUUID()].join(
+            OPERATION_KEY_SEPARATOR,
+        );
+        previewed = await client.previewDispositions({ ...intent, operations });
+    }
     if (!isAvailable(previewed))
         return { kind: "refused", step: "preview", state: previewed.state };
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
@@ -272,6 +332,9 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         // The reply decoded but does not answer the operation sent: a daemon contract violation, and nothing was written.
         if (!preview) return { kind: "refused", step: "preview", state: invalid("internal") };
         if (preview.denied) return { kind: "denied", result: preview };
+        if (repeated && preview.disposition === preview.previous_disposition) {
+            return { kind: "unchanged", result: preview };
+        }
         if (sourceKind === "assistant" && relaxes(preview)) {
             return {
                 kind: "denied",
@@ -323,39 +386,69 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
 
 export function formatMemoryMarkConfirmation(preview: DispositionPreview): string {
     return [
-        `${preview.event} on ${preview.object_id} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
+        `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
     ].join("\n");
 }
 
+/**
+ * The way back from a rejection. Every read hides a rejected memory, so a reply alone has its id. A
+ * command in a reply has a line to itself, since a comma copied with an id would be read as part of it.
+ */
+function takeBack(objectId: string): string[] {
+    return [
+        "To take it back, run:",
+        commandLine({ event: "mark_stale", objectId, confirmed: false }),
+        "Once that is applied, state the rule again.",
+    ];
+}
+
 export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: MemoryMarkArgs): string {
     const title = "## Eidnara Memory";
+    const named = markableId(args.objectId);
     switch (outcome.kind) {
         case "needs_confirmation":
-            // The re-run line comes first: OpenCode shows this reply as a toast that keeps only its opening characters, and the surface list below can run past that cut.
             return [
                 `${title} — Confirmation Needed`,
                 "",
-                `Nothing was written. Re-run with ${MEMORY_MARK_CONFIRM_FLAG} to apply: \`${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}\``,
+                "Nothing was written. To apply it, run:",
+                `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
                 formatMemoryMarkConfirmation(outcome.preview),
             ].join("\n");
         case "declined":
-            return `${title} — Not Applied\n\n${args.event} on ${args.objectId} was declined; nothing was written.`;
+            return `${title} — Not Applied\n\n${args.event} on ${named} was declined; nothing was written.`;
+        case "unchanged": {
+            const { disposition } = outcome.result;
+            return [
+                `${title} — Unchanged`,
+                "",
+                `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
+                ...(disposition === "rejected" ? takeBack(args.objectId) : []),
+            ].join("\n");
+        }
         case "denied":
             return [
                 `${title} — Denied`,
                 "",
-                `${args.event} on ${args.objectId} moves toward a less restrictive disposition and needs a valid approval; the disposition stays ${outcome.result.disposition}.`,
+                `${args.event} on ${named} moves toward a less restrictive disposition and needs a valid approval; the disposition stays ${outcome.result.disposition}.`,
             ].join("\n");
         case "applied": {
-            const receipt = outcome.replayed
-                ? `replayed receipt #${outcome.commitSeq}`
-                : `receipt #${outcome.commitSeq}`;
+            const { event, previous_disposition: before, disposition } = outcome.result;
+            const back = [
+                ...takeBack(args.objectId),
+                "The command is refused when this memory has no valid approval. A rule stored again has a new id.",
+            ];
+            // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
+            const since = outcome.replayed
+                ? " It was recorded before this answer, so the memory may have changed since."
+                : "";
             return [
-                `${title} — Applied`,
+                `${title} — ${outcome.replayed ? "Recorded Before" : "Applied"}`,
                 "",
-                `${outcome.result.event} on ${outcome.result.object_id}: outcome ${outcome.result.outcome}, disposition ${outcome.result.previous_disposition} -> ${outcome.result.disposition} (${receipt}).`,
+                `${event} on ${named}: outcome ${outcome.result.outcome}, disposition ${before} -> ${disposition}.`,
+                ...(disposition === "rejected" ? back : []),
+                `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");
         }
         case "refused":

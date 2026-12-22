@@ -63,7 +63,7 @@ All other shared-facts citations used below were re-read at HEAD and hold.
 Deployable: the daemon process and the Kernel SQLite store it owns. Clients:
 the OpenCode plugin and the Pi plugin, which share one TypeScript code path
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts`, imported by
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:10-15`).
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:13-24`).
 
 Owned semantic state: admission history of decisions
 (`admission_decisions`), the commit log and receipts, and (after P3)
@@ -113,8 +113,8 @@ Actors:
 - Human user, through `/eidnara-memory-mark`. Reporter class derived as
   `(ModelInference, UserInferred)` from `source_kind: "user"`
   (`commit.rs:378`; command sends `sourceKind: "user"` at
-  `memory-mark-command.ts:256`). Actor claim `user:opencode` or `user:pi`
-  (`eidnara-memory-mark.ts:18`).
+  `memory-mark-command.ts:304`). Actor claim `user:opencode` or `user:pi`
+  (`eidnara-memory-mark.ts:27`).
 - Harness model, through the `eidnara_memory` tool action `dispute` (new).
   Reporter class `(ModelInference, AssistantInference)` from the client's
   default `sourceKind` `"assistant"` (`client.ts:604`; `commit.rs:372-374`).
@@ -303,7 +303,7 @@ can be invalidated later without violating any rule here.
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
     response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
-    branch (`memory-mark-command.ts:299-300`) covers a commit response
+    branch (`memory-mark-command.ts:362-363`) covers a commit response
     that omits the verdict (Q8).
   - Definitely not applied / domain rejection (`invalid`:
     `invalid_input` for A1, A4; `not_found` for subject or evidence
@@ -325,7 +325,7 @@ Same admission and guards as FileDispute, no write (A9). It is a query by
 effect but it reads the receipt table and the admission state, so its
 answer expires as soon as another envelope commits (FACT: the TS command
 accepts that the commit verdict may differ from the preview,
-`memory-mark-command.ts:301`). Consumers: the slash command's confirmation
+`memory-mark-command.ts:364`). Consumers: the slash command's confirmation
 step only. Prohibited decision: a preview result never authorizes skipping
 any check at commit.
 
@@ -417,25 +417,25 @@ evidence.
 - Ordinary writers: both plugins through `deriveOperationKey(producer,
   actor, operationId)` (`client.ts:284-290`) with `operationId =
   [sessionId, event, objectId, ...evidence flags]` for the command
-  (`memoryMarkOperationId`, `memory-mark-command.ts:210-215`) and
+  (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`) and
   `sessionId SEP toolCallId` for the tool (`execute.ts:430-432`).
 - Gap at `3a3b916b7`, closed by PR A: the command's `operationId` omitted
   the evidence, so a second dispute in one session with different evidence
   changed the `request_digest` (`deriveRequestDigest` covers operations,
   `client.ts:272-281`) but not the key, and the daemon refused
   `operation_key_reused`. PR A appends the evidence flags to the identity;
-  `memory-mark-command.test.ts:212` lands two disputes with different
+  `memory-mark-command.test.ts:224` lands two disputes with different
   evidence in one session as two commits and replays a repeat of the first.
   The tool's key is per tool call, so it never had the collision; its
   replay unit is the tool call.
 - Identity (applied in PR A): the command's `operationId` is
   `[sessionId, event, objectId, evidence flags]`, the flags being
   `--evidence <id>` and `--path <path>@<oid>` in a fixed order after A4
-  admission (`evidenceFlags`, `memory-mark-command.ts:152-162`). Each field
+  admission (`evidenceFlags`, `memory-mark-command.ts:185-195`). Each field
   must be free of U+001F (`joinKeyFields`, `client.ts:247-255`); A4's path
   bounds exclude NUL but not U+001F, so the parser refuses it in the object
-  id, the evidence id, and the path (`memory-mark-command.ts:124-129`,
-  `:80`).
+  id, the evidence id, and the path (`memory-mark-command.ts:156-162`,
+  `:112`).
 - Consequence: the replay unit is "one dispute per (session, event,
   object, evidence)", where the doc comment at `3a3b916b7` described "one
   dispute per (session, event, object)". The logical intent of "one
@@ -490,7 +490,7 @@ record itself has no lifecycle: NOT EARNED.
 | Freshness | Expires at the next commit touching the subject, its approvals, or the evidence |
 | Allowed consumers | The command's confirmation prompt |
 | Prohibited decisions | Skipping A1 to A5 at commit; reporting `applied` from a preview |
-| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:301-302`) |
+| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:364-365`) |
 
 ### 9.2 Structured `reason` (PR A) as a projection of typed data
 
@@ -608,7 +608,7 @@ open-questions.md)
   daemon can verify against the binding. Decide whether to verify.
 - C5 (A8): at `3a3b916b7` the command's operation identity collided on a
   second evidence. PR A applied the section 7.3 identity
-  (`memoryMarkOperationId`, `memory-mark-command.ts:210-215`); closed.
+  (`memoryMarkOperationId`, `memory-mark-command.ts:252-263`); closed.
 - C6 (U3 rebuild): PR A rows do not survive the Batch K1 rotation under
   single-baseline storage; no migration exists or is allowed.
 

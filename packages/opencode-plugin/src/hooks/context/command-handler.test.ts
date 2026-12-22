@@ -1,17 +1,19 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, it, mock } from "bun:test";
+import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
+    drainNotifications,
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { createEidnaraCommandHandler } from "./command-handler";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
-import { __ignoredNotificationTest, TUI_TOAST_MAX_CHARS } from "./send-session-notification";
+import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
 interface RecordedCall {
@@ -73,6 +75,21 @@ function connectTui(sessionId: string): RpcNotification[] {
 
 function sentinelFor(command: string): string {
     return `__CONTEXT_MANAGEMENT_${command.toUpperCase()}_HANDLED__`;
+}
+
+/** The text a command answered its request with: a 400 of plain text that OpenCode sends as it is. */
+async function answerOf(promise: Promise<unknown>): Promise<string> {
+    const error = await promise.then(
+        () => undefined,
+        (thrown: unknown) => thrown as Record<string, unknown>,
+    );
+    expect(error?.["~effect/http/HttpServerResponse"]).toBe("~effect/http/HttpServerResponse");
+    expect(error?.["~effect/ErrorReporter/ignore"]).toBe(true);
+    expect(error?.status).toBe(400);
+    expect(error?.headers).toEqual({ "content-type": "text/plain; charset=utf-8" });
+    const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
+    expect(_tag).toBe("Uint8Array");
+    return new TextDecoder().decode(body);
 }
 
 async function expectSentinel(promise: Promise<unknown>, command: string): Promise<void> {
@@ -753,105 +770,326 @@ describe("createEidnaraCommandHandler", () => {
     });
 
     describe("eidnara-memory-mark", () => {
+        const COMMAND = "eidnara-memory-mark";
+        const RULE = `mem_${"a".repeat(32)}`;
+
         function kernelResolver(kernel: FakeKernel) {
             const transport = new FakeKernelTransport(kernel);
             return ({ sessionId, projectRoot }: { sessionId: string; projectRoot: string }) =>
                 new KernelClient({ transport, enabled: true, sessionId, projectRoot });
         }
 
-        it("applies a tightening on a labeled memory without asking and reports the receipt", async () => {
+        /** The command in `/repo/project` over a kernel that holds one rule, and its answers. */
+        function marked(rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {}) {
             const kernel = new FakeKernel();
             kernel.seedDecision({
-                object_id: "mem_rule",
+                object_id: RULE,
                 decision_kind: "PROJECT_RULES",
-                summary: "rule",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                ...rule,
             });
-            const { run, texts } = setup(undefined, {
-                kernelClient: kernelResolver(kernel),
+            const scopes: unknown[] = [];
+            const resolve = kernelResolver(kernel);
+            const showToast = mock((_toast: unknown) => undefined);
+            const set = setup(undefined, {
+                kernelClient: (scope) => {
+                    scopes.push(scope);
+                    return resolve(scope);
+                },
                 resolveProjectRoot: () => "/repo/project",
+                showToast,
             });
+            const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
+            return { ...set, kernel, scopes, showToast, answer };
+        }
 
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", "mark_stale mem_rule"),
-                "eidnara-memory-mark",
+        it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {
+            const { answer, sendNotification, showToast, scopes } = marked();
+            for (const args of ["list", `mark_stale ${RULE} --yes`, "stale"]) {
+                const text = await answer(args);
+                expect(text).toStartWith("Eidnara Memory");
+                const [title, ...message] = text.split("\n\n");
+                expect(message.join("")).not.toBe("");
+                // The toast also reaches a terminal of another project on the same server.
+                expect(showToast.mock.calls.at(-1)).toEqual([
+                    {
+                        title,
+                        message:
+                            "/eidnara-memory-mark was answered. No terminal with Eidnara's plugin shows its session, so the text is not shown here. `eidnara doctor` checks the plugin.",
+                        variant: "info",
+                    },
+                ]);
+            }
+            // A row of the session goes through OpenCode's prompt, which makes an undo final.
+            expect(sendNotification).not.toHaveBeenCalled();
+            expect(scopes).toEqual(
+                Array(2).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
+        });
 
-            expect(texts().join("\n")).toContain("Applied");
-            expect(texts().join("\n")).toContain("active -> stale");
-            expect(kernel.objects.get("mem_rule")?.disposition).toBe("stale");
+        for (const [who, client] of [
+            ["one on its home screen", { protocol: 2 }],
+            ["one on another session", { sessionId: "ses-other", protocol: 2 }],
+            ["an old one that names no session", {}],
+        ] as const) {
+            it(`gives a terminal that does not name the session none of the text: ${who}`, async () => {
+                const received: RpcNotification[] = [];
+                const send = (sent: RpcNotification) => received.push(sent);
+                registerNotificationSink({ ...client, send });
+                const { answer, showToast, sendNotification } = marked();
+                expect(await answer("list")).toContain("User stated: Always run clippy.");
+                expect(received).toEqual([]);
+                expect(showToast).toHaveBeenCalledTimes(1);
+                expect(JSON.stringify(showToast.mock.calls)).not.toContain("clippy");
+                expect(sendNotification).not.toHaveBeenCalled();
+                // The request had the text, so none is kept for a terminal that comes later.
+                expect(drainNotifications(0, "ses-mark")).toEqual([]);
+            });
+        }
+
+        it("keeps what an answer says out of the error that carries it", async () => {
+            const { run } = marked();
+            const error = await run(COMMAND, "ses-mark", "list").then(
+                () => undefined,
+                (thrown: unknown) => thrown as Error & { body: { body: Uint8Array } },
+            );
+            if (!error) throw new Error("the command was not answered");
+            const text = new TextDecoder().decode(error.body.body);
+            for (const stored of ["Always run clippy", RULE, "/repo/project"]) {
+                expect(text).toContain(stored);
+                expect(error.message).not.toContain(stored);
+                expect(error.stack).not.toContain(stored);
+            }
+        });
+
+        it("answers the client that asked also while the session's own TUI shows the dialog", async () => {
+            const received = connectTui("ses-mark");
+            const other = connectTui("ses-other");
+            const { answer, sendNotification, showToast } = marked();
+            const texts = [
+                await answer("list"),
+                await answer(`explicit_reject ${RULE}`),
+                await answer(`explicit_reject ${RULE} --yes`),
+            ];
+            expect(texts).toEqual([
+                expect.stringMatching(
+                    /^Eidnara Memory\n\n1 memory of [\s\S]*\n {2}block: User stated: Always/,
+                ),
+                expect.stringContaining(
+                    `\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark explicit_reject ${RULE} --yes\n\n`,
+                ),
+                expect.stringContaining(
+                    `\nTo take it back, run:\n/eidnara-memory-mark mark_stale ${RULE}\nOnce that is applied, `,
+                ),
+            ]);
+            const dialogs = texts.map((text) => {
+                const [title = "", ...parts] = text.split("\n\n");
+                const message = parts.join("\n\n");
+                return ["action", "ses-mark", { action: "show-result-dialog", title, message }];
+            });
+            expect(
+                received.map(({ type, sessionId, payload }) => [type, sessionId, payload]),
+            ).toEqual(dialogs);
+            expect(other).toEqual([]);
+            expect(showToast).not.toHaveBeenCalled();
+            expect(sendNotification).not.toHaveBeenCalled();
+        });
+
+        it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {
+            const { answer, kernel } = marked();
+            for (let n = 1; n <= 4; n += 1)
+                kernel.seedDecision({
+                    object_id: `mem_${n}`,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `User stated: Rule ${n}.`,
+                    labeled: false,
+                });
+            const page = await answer("list");
+            expect(page).toContain("page 1 of 2");
+            expect(page.match(/^- /gm)).toHaveLength(3);
+            const found = await answer("list rule");
+            expect(found).toContain('4 of 5 memories of /repo/project with "rule".');
+            expect(found.match(/^- \S+$/gm)).toEqual(["- mem_4", "- mem_3", "- mem_2"]);
+        });
+
+        it("applies a tightening on a labeled memory without asking and reports the receipt", async () => {
+            const { answer, kernel } = marked({ labeled: true });
+            const text = await answer(`mark_stale ${RULE}`);
+            expect(text).toContain("Applied");
+            expect(text).toContain("active -> stale");
+            expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
         });
 
         it("asks for the confirm flag when a served surface would change, and writes nothing", async () => {
-            const kernel = new FakeKernel();
-            kernel.seedDecision({
-                object_id: "mem_verified",
-                decision_kind: "PROJECT_RULES",
-                summary: "verified",
-                labeled: false,
-            });
-            const { run, texts } = setup(undefined, {
-                kernelClient: kernelResolver(kernel),
-                resolveProjectRoot: () => "/repo/project",
-            });
-
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", "quarantine mem_verified"),
-                "eidnara-memory-mark",
-            );
-            expect(texts().join("\n")).toContain("Confirmation Needed");
-            expect(texts().join("\n")).toContain(
-                "/eidnara-memory-mark quarantine mem_verified --yes",
-            );
+            const { answer, kernel } = marked();
+            const asked = await answer(`quarantine ${RULE}`);
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain(`/eidnara-memory-mark quarantine ${RULE} --yes`);
+            expect(asked).toContain("explicit_search: visible -> hidden");
             expect(kernel.receipts.size).toBe(0);
 
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", "quarantine mem_verified --yes"),
-                "eidnara-memory-mark",
-            );
-            expect(texts().at(-1)).toContain("Applied");
-            expect(kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
-        });
-
-        it("keeps the re-run line inside the toast cut for the longest event and a derived object id", async () => {
-            // With a TUI connected the reply is a toast that keeps only its opening characters, so the line the user must act on cannot follow the surface list.
-            const objectId = `mem_${"f".repeat(32)}`;
-            const kernel = new FakeKernel();
-            kernel.seedDecision({
-                object_id: objectId,
-                decision_kind: "PROJECT_RULES",
-                summary: "verified",
-                labeled: false,
-            });
-            const { run, texts } = setup(undefined, {
-                kernelClient: kernelResolver(kernel),
-                resolveProjectRoot: () => "/repo/project",
-            });
-
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", `explicit_reject ${objectId}`),
-                "eidnara-memory-mark",
-            );
-            const reply = texts().at(-1) ?? "";
-            expect(reply).toContain("explicit_search: visible -> hidden");
-            expect(reply.slice(0, TUI_TOAST_MAX_CHARS)).toContain(
-                `/eidnara-memory-mark explicit_reject ${objectId} --yes`,
-            );
-            expect(kernel.receipts.size).toBe(0);
+            expect(await answer(`quarantine ${RULE} --yes`)).toContain("Applied");
+            expect(kernel.objects.get(RULE)?.disposition).toBe("quarantined");
         });
 
         it("reports usage for malformed arguments and disabled when no kernel client is wired", async () => {
-            const { run, texts } = setup();
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", "stale"),
-                "eidnara-memory-mark",
-            );
-            expect(texts().at(-1)).toContain("Invalid Arguments");
+            const { run } = setup();
+            const answer = (args: string) => answerOf(run(COMMAND, "ses-mark", args));
+            expect(await answer("stale")).toContain("Invalid Arguments");
+            expect(await answer("mark_stale mem_rule")).toContain("disabled");
+            expect(await answer("list")).toContain("disabled");
+        });
 
-            await expectSentinel(
-                run("eidnara-memory-mark", "ses-mark", "mark_stale mem_rule"),
-                "eidnara-memory-mark",
+        it("lists the stored memories for the bare command, with ids the mark form takes", async () => {
+            const { answer, kernel } = marked();
+            const listed = await answer("");
+            expect(listed).toContain("1 memory of /repo/project");
+            expect(listed).toContain(`- ${RULE}\n  block: User stated: Always run clippy.`);
+            // An id that no word of a command line can hold is listed in the form the mark takes.
+            const odd = "note one: 100%";
+            kernel.seedDecision({
+                object_id: odd,
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Use tabs.",
+                labeled: false,
+            });
+            const [, id = ""] = (await answer("list tabs")).match(/^- (\S+)$/m) ?? [];
+            expect(id).toBe("--id=note%20one%3A%20100%25");
+            expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
+            expect(kernel.objects.get(odd)?.disposition).toBe("stale");
+            expect(await answer("list tabs")).toContain(
+                `- ${id}\n  not in block: User stated: Use tabs.`,
             );
-            expect(texts().at(-1)).toContain("disabled");
+        });
+
+        it("says what an empty project waits for", async () => {
+            const { run } = setup(undefined, {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/repo/project",
+                memoryNotice: "Memory extraction waits for a summarizer model.",
+            });
+            expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
+                "/repo/project has no memory to list. A rejected memory is not listed.\nMemory extraction waits for a summarizer model.\nTo store a rule",
+            );
+        });
+
+        it("takes a rejection back with the mark its reply names, also after an earlier mark of that kind", async () => {
+            const { answer, kernel } = marked();
+            kernel.seedApproval("approval-1", "/repo/project");
+            const rule = kernel.objects.get(RULE);
+            if (rule) rule.approval_object_id = "approval-1";
+            await answer(`mark_stale ${RULE} --yes`);
+            const reply = await answer(`explicit_reject ${RULE} --yes`);
+            const [, back = ""] = reply.match(/^\/eidnara-memory-mark (.+)$/m) ?? [];
+            expect(await answer(back)).toContain("rejected -> stale");
+            expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
+        });
+
+        /** The command over a kernel. `onReply` sees each reply by its number, ahead of the command, and can end the session. */
+        function watched(kernel: FakeKernel, onReply: (replies: number, end: () => void) => void) {
+            const lifetimes = createCommandLifetimes();
+            const transport = new FakeKernelTransport(kernel);
+            const reply = transport.call.bind(transport);
+            transport.call = async (args) => {
+                const answer = await reply(args);
+                onReply(transport.calls.length, () => lifetimes.end("ses-mark"));
+                return answer;
+            };
+            const showToast = mock((_toast: unknown) => undefined);
+            const set = setup(undefined, {
+                kernelClient: (scope) => new KernelClient({ transport, enabled: true, ...scope }),
+                resolveProjectRoot: () => "/repo/project",
+                lifetimes,
+                showToast,
+            });
+            return { ...set, transport, showToast };
+        }
+
+        for (const [when, endsAt, reads] of [
+            ["during the read of the rows", 1, 1],
+            ["during the read of a contesting memory", 2, 2],
+            ["never", 0, 2],
+        ] as const) {
+            it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
+                const kernel = new FakeKernel();
+                const capture = (object_id: string, summary: string, rationale: object) =>
+                    kernel.seedDecision({
+                        object_id,
+                        decision_kind: "PROJECT_RULES",
+                        summary,
+                        labeled: false,
+                        rationale: JSON.stringify({
+                            source: "memory_capture",
+                            session: "s1",
+                            ...rationale,
+                        }),
+                        source_id: "memory_capture",
+                    });
+                const observed = `mem_${"b".repeat(32)}`;
+                capture(observed, "Assistant reported: The limit is 500.", {});
+                const contested_by = { memory: observed, stated_seq: 1 };
+                capture(RULE, "User stated: The limit is 300.", { contested_by });
+                // The page holds the rule alone, so what contests it takes a read of its own.
+                kernel.readRowCap = 1;
+                const received = connectTui("ses-mark");
+                const h = watched(kernel, (replies, end) => {
+                    if (replies === endsAt) end();
+                });
+                const listing = h.run(COMMAND, "ses-mark", "list");
+                if (endsAt === 0) {
+                    expect(await answerOf(listing)).toContain("  block, contested: User stated: ");
+                } else {
+                    await expectSentinel(listing, COMMAND);
+                }
+                expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+                expect(received).toHaveLength(endsAt === 0 ? 1 : 0);
+                expect(h.showToast).not.toHaveBeenCalled();
+                expect(h.sendNotification).not.toHaveBeenCalled();
+            });
+        }
+
+        it("previews a repeated mark once and answers nowhere when the session's routes go meanwhile", async () => {
+            const kernel = new FakeKernel();
+            kernel.seedDecision({
+                object_id: RULE,
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+            });
+            let ending = false;
+            const h = watched(kernel, (_replies, end) => {
+                if (ending) end();
+            });
+            const stale = () => h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
+            expect(await answerOf(stale())).toContain("active -> stale");
+            const before = h.transport.calls.length;
+            const received = connectTui("ses-mark");
+            ending = true;
+            await expectSentinel(stale(), COMMAND);
+            expect(h.transport.calls.slice(before)).toMatchObject([
+                { method: "kernel.commit", body: { preview: true } },
+            ]);
+            expect(received).toEqual([]);
+            // The next command of the session is not held back by the one that ended.
+            ending = false;
+            expect(await answerOf(stale())).toContain("is stale already");
+        });
+
+        it("answers nowhere when the session is deleted while the list is read", async () => {
+            const received = connectTui("ses-mark");
+            let deleted = false;
+            const resolve = kernelResolver(new FakeKernel());
+            const { run, sendNotification } = setup(undefined, {
+                kernelClient: (scope) => {
+                    deleted = true;
+                    return resolve(scope);
+                },
+                resolveProjectRoot: () => "/repo/project",
+                isSessionDeleted: () => deleted,
+            });
+            await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);
+            expect(received).toEqual([]);
+            expect(sendNotification).not.toHaveBeenCalled();
         });
     });
 

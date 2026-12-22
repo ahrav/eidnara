@@ -8,6 +8,7 @@ import {
     pushNotification,
     registerNotificationSink,
     scopeSeesSession,
+    showAnswerDialog,
 } from "./rpc-notifications";
 
 describe("rpc notifications", () => {
@@ -258,5 +259,46 @@ describe("rpc notifications", () => {
             pushNotification("one-per-session", { i }, `ses_${i}`);
         }
         expect(drainNotifications(0)).toHaveLength(100);
+    });
+
+    test("an answer goes to the clients that name its session alone, and none waits for a later one", () => {
+        const received: Record<string, unknown[]> = {};
+        const connect = (name: string, scope: Omit<NotificationSink, "send">) => {
+            received[name] = [];
+            return registerNotificationSink({
+                ...scope,
+                send: (notification) => received[name]?.push(notification),
+            });
+        };
+        connect("other", { sessionId: "ses_B", protocol: 2 });
+        connect("home", { protocol: 2 });
+        connect("legacy", {});
+        const answer = { title: "List", message: "a memory" };
+        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        registerNotificationSink({
+            sessionId: "ses_A",
+            send: () => {
+                throw new Error("socket dead");
+            },
+        });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(false);
+        connect("own", { sessionId: "ses_A", protocol: 2 });
+        connect("own legacy", { sessionId: "ses_A" });
+        expect(showAnswerDialog(answer, "ses_A")).toBe(true);
+        const sent = {
+            id: expect.any(Number),
+            type: "action",
+            payload: { action: "show-result-dialog", ...answer },
+            sessionId: "ses_A",
+        };
+        expect(received).toEqual({
+            other: [],
+            home: [],
+            legacy: [],
+            own: [sent],
+            "own legacy": [sent],
+        });
+        expect(drainNotifications(0, "ses_A")).toEqual([]);
+        expect(drainNotifications(0)).toEqual([]);
     });
 });

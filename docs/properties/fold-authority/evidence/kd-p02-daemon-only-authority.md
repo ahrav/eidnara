@@ -53,7 +53,7 @@ Sessions bound folding and native in one process; both OpenCode modes.
 
 ### Q: Why are the capability fields excluded from the equality?
 
-- Sources examined: `packages/pi-plugin/src/index.ts:597-598`;
+- Sources examined: `packages/pi-plugin/src/index.ts:606-607`;
   `pi-delivery.test.ts:259-277`; `rust-mode-window.test.ts:1535-1542`;
   `opencode-transform-adapter.ts:456-471`.
 - Findings: Pi's `tool_present` is process-scoped: KD-P03 requires `false`

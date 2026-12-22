@@ -17,15 +17,15 @@ today.
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:247-254`); both calls send `operations:
-  [operation]` with the same `intent` object (`:255-264`, `:265`, `:296`).
+  memory-mark-command.ts:295-302`); both calls send `operations:
+  [operation]` with the same `intent` object (`:303-312`, `:313`, `:359`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, `command-handler.ts:415`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts:61`); `cause =
+  moved the derivation to the callers, `command-handler.ts:477`,
+  `pi-plugin/src/commands/eidnara-memory-mark.ts:119`); `cause =
   commandLine(args)`, which appends the evidence flags
-  (`memory-mark-command.ts:165-167`);
-  `sourceKind` defaults to `"user"` (`:256` and `:261`).
+  (`memory-mark-command.ts:198-201`);
+  `sourceKind` defaults to `"user"` (`:304` and `:309`).
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's (`:218-226`).
 - Preview branch: `refused/preview` on a non-available state (`:266-267`);
@@ -39,14 +39,14 @@ today.
   verdict is `unavailable("outcome_unknown")` because a receipt exists
   (`:298-300`); `denied` from the commit is reported as `denied` (`:302`);
   otherwise `applied` with `commitSeq` and `replayed` (`:303-309`).
-- Actors: `user:opencode` (`hooks/context/command-handler.ts:391`),
-  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:18`).
+- Actors: `user:opencode` (`hooks/context/command-handler.ts:449`),
+  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:27`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:644-651`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
   which adds `preview: true` (`:597-641`, `:773`, `:789`).
-- Tests: `memory-mark-command.test.ts:343-598`, including the mismatched-
-  verdict matrix at `:527`; PR A adds `:185` (both bodies carry the same
+- Tests: `memory-mark-command.test.ts:355-864`, including the mismatched-
+  verdict matrix at `:793`; PR A adds `:197` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:212`, and
   `:325`.
 

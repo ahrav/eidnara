@@ -11,15 +11,15 @@ unless another file is named.
 
 | Fault class | Executed witness and enabling-state marker | Records |
 | --- | --- | --- |
-| Host mutates captured content during an await | `:2770`, `:2454` (8), `:2367` (8), `:2594` (4), `:2010` (mutation, accessor), `:803`, `hook.test.ts:360`; markers: `calls` or `bodies` length before the edit, `pageSizes`, page-zero body, `live[0]` replaced before the response | TE17, TE27, TE30 |
+| Host mutates captured content during an await | `:2770`, `:2454` (8), `:2367` (8), `:2594` (4), `:2010` (mutation, accessor), `:803`, `hook.test.ts:362`; markers: `calls` or `bodies` length before the edit, `pageSizes`, page-zero body, `live[0]` replaced before the response | TE17, TE27, TE30 |
 | Host mutates captured content between two transport pages | `:2660`; markers: `bodies.length > 1`, last body `transform_page_complete` true, `hook` never called, NACK list equals `delivered`. The series completes; publication refuses | TE17, TE18, TE20, TE22 |
-| Host installs a hook after capture | `:2732`, `:2499` (6), `:2660`, `hook.test.ts:360`; markers: `started.promise` race, `directoryReached`, `transportProcessedBeforeInstall`; hook never called | TE17, TE19 |
-| Unsupported source at entry | `:2699`, `hook.test.ts:210` (12), `transform-capture.test.ts:75-379`, `messages-transform.test.ts:61`, `:110`; marker: trap counters zero, `calls` 0 | TE19 |
+| Host installs a hook after capture | `:2732`, `:2499` (6), `:2660`, `hook.test.ts:362`; markers: `started.promise` race, `directoryReached`, `transportProcessedBeforeInstall`; hook never called | TE17, TE19 |
+| Unsupported source at entry | `:2699`, `hook.test.ts:212` (12), `transform-capture.test.ts:75-379`, `messages-transform.test.ts:61`, `:110`; marker: trap counters zero, `calls` 0 | TE19 |
 | Accessor on a built-in prototype | `transform-capture.test.ts:384`, `:409`, `:428`, `:463`, `:491`, `:783`, `:843`, `messages-transform.test.ts:175`; markers: `rejection` equals `{ reason: "prototype_accessor", path }`, `counter.count` 0, `warn` log at entry | TE19 |
 | Invalid container or over-budget candidate | `transform-capture.test.ts:779-886`, `rust-mode-transform.test.ts:2085` (2), `:2718`; marker: rejection reason named, host array identity kept, `native candidate array` decline log | TE20, TE23 |
 | Session clear or wire invalidation mid-flight | `:2807`, `:2843`, `:2231` (clear, invalidate), `:2367` (clear, invalidation), `:2594` (clear, invalidation), `:2010` (invalidation), `:858`, `:980`; marker: `calls` 1 before the fault | TE18, TE20, TE22, TE26 |
-| Newer same-session call with a settling owner | `:2992`, `:2231` (supersede), `:3170`, `:894`, `:941`, `hook.test.ts:396`; marker: `activePasses` 1 and held charge after the decline | TE23, TE24 |
-| Count or byte pressure | `:2874`, `:2923`, `:1953`, `:2149`, `:2280`, `transform-capture.test.ts:889`, `hook.test.ts:301`; marker: exact `heldCharge`, `pass_count` log, `capture_bytes` warn log, blocker remainder | TE23, TE27 |
+| Newer same-session call with a settling owner | `:2992`, `:2231` (supersede), `:3170`, `:894`, `:941`, `hook.test.ts:398`; marker: `activePasses` 1 and held charge after the decline | TE23, TE24 |
+| Count or byte pressure | `:2874`, `:2923`, `:1953`, `:2149`, `:2280`, `transform-capture.test.ts:889`, `hook.test.ts:303`; marker: exact `heldCharge`, `pass_count` log, `capture_bytes` warn log, blocker remainder | TE23, TE27 |
 | ACK failure or pause | `:3025`, `:1290`, `:1344`; marker: `ackStarted.promise` race, `maxActiveCalls` 1 | TE22, TE23 |
 | NACK pause with a following pass | `:3086`; marker: `nackStarted.promise` race, per-identity tuples | TE22, TE23 |
 | Outcome-unknown send | `:3255`, `:2335`; marker: `calls` 1 and `failureCount` 1 after the throw | TE26, TE27 |

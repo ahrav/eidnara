@@ -142,10 +142,10 @@ and NACK delivery to check cleanup and next-pass admission independently.
     `:1089`, `:1166`: default limits, invalid charges, per-session lease,
     count decline, exact-once release, reservation before capture, and exact
     byte charge.
-  - `hook.test.ts:301` "logs a byte-budget decline at warn before preflight".
+  - `hook.test.ts:303` "logs a byte-budget decline at warn before preflight".
     Marker: forty 2 MiB strings; `sessionLog.warn` receives a message
     containing `pass declined: capture_bytes` for the session;
     `client.session.get` not called; `fake.calls` 0.
-  - `hook.test.ts:396` "admits before the actual hook directory await and
+  - `hook.test.ts:398` "admits before the actual hook directory await and
     never restores a rebound output". Marker: `session.get` called once; the
     second call declines `session_busy` at debug without a directory read.

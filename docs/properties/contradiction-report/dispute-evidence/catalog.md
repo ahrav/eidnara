@@ -53,8 +53,8 @@ fact: the daemon's method match dispatches `"kernel.commit"` to
 (`crates/daemon/src/lib.rs:14686`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:413-419`,
-`packages/pi-plugin/src/index.ts:550`). Each record restates its own
+(`packages/opencode-plugin/src/hooks/context/command-handler.ts:623-637`,
+`packages/pi-plugin/src/index.ts:776`). Each record restates its own
 evidence.
 
 ## Index
@@ -96,7 +96,7 @@ preview and the commit with the four row counts unchanged; it lands
 `mark_stale`, `explicit_reject`, and `quarantine` without evidence with
 `reason = "kernel.commit"` and `evidence_id IS NULL`. The command parser
 test `a dispute without evidence, and evidence on another event, print
-usage` (`memory-mark-command.test.ts:137`) covers the TypeScript side.
+usage` (`memory-mark-command.test.ts:149`) covers the TypeScript side.
 `a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`
 (`kernel_routes.rs:6260`) sends a `mark_disputed` body carrying a forged
 `reason` field and asserts the route answers an error with the four row
@@ -147,7 +147,7 @@ Read `compose_reason` (`commit.rs:208-236`), `DisputeReason::validated`
 route and parser tests above.
 Existing check: `kernel_routes.rs:5973`, `:6260`; `dispute.rs:401`
 (`a_dispute_needs_evidence_and_other_events_take_none`, unit);
-`memory-mark-command.test.ts:137`; the fake kernel mirrors the rule
+`memory-mark-command.test.ts:149`; the fake kernel mirrors the rule
 (`disputeEvidenceWellFormed`,
 `packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
 applied at `:691`).
@@ -349,7 +349,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `DisputeReason::validated` runs for
 every dispute in `compose_reason` (`commit.rs:223-229`); the command's
-`--path <path>@<oid>` reaches it (`memory-mark-command.ts:76-82`).
+`--path <path>@<oid>` reaches it (`memory-mark-command.ts:108-114`).
 Status: active
 Exercised: yes - `a_dispute_citing_a_repository_file_records_it_in_the_reason`
 (`kernel_routes.rs:5882`) lands five paths holding `;`, `=`, `%`, `@`,
@@ -406,10 +406,10 @@ Open questions:
   `100%41.md`) is refused by the decode-idempotence rule
   (`dispute.rs:216-220`). The command help does not mention the rule.
 - A path holding a space cannot be cited from the command: the parser
-  splits its arguments on `/\s+/` (`memory-mark-command.ts:94-97`), while
+  splits its arguments on `/\s+/` (`memory-mark-command.ts:126-129`), while
   the route accepts such paths (`kernel_routes.rs:5882`). At `511cd6d73`
   the usage text names the limit ("a relative repository path without
-  spaces", `memory-mark-command.ts:52`). Whether the command should accept
+  spaces", `memory-mark-command.ts:51-57`). Whether the command should accept
   quoted or escaped paths is open. (needs human input)
 - `evidence_ref.path` accepts C0 and bidi control characters:
   `confined_path::check` refuses NUL only among control bytes
@@ -433,7 +433,7 @@ unknown `source_kind` with `invalid_input`, nothing written, and records
 `kernel_routes.rs:5725` records `user_inferred` for `source_kind: "user"`
 and `assistant_inference` for `assistant`, and asserts the row's
 `(source_class, taint_class)` equal the subject's prior row. The
-TypeScript test at `memory-mark-command.test.ts:185` asserts the command
+TypeScript test at `memory-mark-command.test.ts:197` asserts the command
 sends `source_kind: "user"` on both calls. Tool arm (#1161): `sends the
 evidence under the tool identity, actor, cause, and assistant source kind`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1376`)
@@ -511,15 +511,15 @@ approval runs under the subject's stored one (`admission.rs:1632-1643`),
 so a model dispute could otherwise relax a quarantined or contradicted
 memory a human approved. `runMemoryMarkCommand` answers `denied` for an
 `assistant` mark whose preview moves to a less restrictive disposition,
-and sends no commit (`memory-mark-command.ts:275-287`). The runner test
+and sends no commit (`memory-mark-command.ts:338-350`). The runner test
 `an assistant-sourced dispute is denied a relaxation the stored approval
-would admit` (`memory-mark-command.test.ts:633`) and the tool test `never
+would admit` (`memory-mark-command.test.ts:899`) and the tool test `never
 relaxes a disposition through the memory's stored approval`
 (`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1491`)
 seed a quarantined memory whose stored decision names a live approval and
 assert `denied`, the disposition kept, and no commit call; the runner
 test also asserts exactly one preview call. `a user command relaxes
-through the stored approval` (`memory-mark-command.test.ts:660`) keeps
+through the stored approval` (`memory-mark-command.test.ts:926`) keeps
 the command's relaxation. The check judges the preview and runs in the
 plugin, so an object that moves between the preview and the commit
 lands the commit's verdict (see the open question below).
@@ -561,12 +561,12 @@ Open questions:
   outright. The test pins the recorded form; see
   [open-questions.md](open-questions.md) Q9. Through the shared runner
   a denied preview returns before the commit
-  (`memory-mark-command.ts:274`), so when the object is unchanged between
+  (`memory-mark-command.ts:334`), so when the object is unchanged between
   the preview and the commit the command and tool arms write no denied
   row; a denied commit verdict (`:302`) still lands one. (needs human
   input)
 - The assistant no-relaxation rule runs in the plugin against the
-  preview (`memory-mark-command.ts:275-287`); the route back-fills the
+  preview (`memory-mark-command.ts:338-350`); the route back-fills the
   subject's stored approval for every source kind
   (`admission.rs:1632-1643`). A subject quarantined under a valid
   approval between the preview and the commit lands `quarantined ->
@@ -575,7 +575,7 @@ Open questions:
   `AssistantInference`; the deny shape is the owner's to pick. (needs
   human input)
 - `visibilityChanged` in an applied tool result is the preview's
-  `visibility_changes` (`memory-mark-command.ts:288`, `:308`); after a
+  `visibility_changes` (`memory-mark-command.ts:351`, `:371`); after a
   concurrent move it describes the previewed object, not the committed
   verdict. Rename or re-read after the commit. (needs human input)
 
@@ -584,10 +584,10 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(`command-handler.ts:415`,
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:61`).
+(`command-handler.ts:477`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:119`).
 Status: active
-Exercised: yes - `memory-mark-command.test.ts:212` files a dispute by id
+Exercised: yes - `memory-mark-command.test.ts:224` files a dispute by id
 and one by file in one session: two identities, two commits, two
 receipts; a repeat of the first replays with `replayed: true` and no new
 receipt. `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`
@@ -605,9 +605,9 @@ operation_key)` (the unique index on `commit_log`,
 `crates/kernel/src/schema.rs:26`); (b)
 `memoryMarkOperationId(s, a) == memoryMarkOperationId(s, b)` exactly when
 `a` and `b` name the same event, object, and evidence
-(`memory-mark-command.ts:210-215`, `:152-162`); (c) every identity field
+(`memory-mark-command.ts:252-263`, `:185-195`); (c) every identity field
 is free of U+001F (the parser refuses it in the object id, evidence id,
-and path, `memory-mark-command.ts:80`, `:124-129`). Holds on every
+and path, `memory-mark-command.ts:112`, `:156-162`). Holds on every
 request, so `always`.
 Fault/timing angle: a lost response followed by the client's reissue
 under the same identity must replay. The receipt lookup precedes the
@@ -618,15 +618,15 @@ in one session; an identical repeat; the same key with other bytes.
 Confidence: high - [evidence](evidence/dispute-identity-includes-evidence-key.md).
 Read `memoryMarkOperationId`, `evidenceFlags`, `parseMemoryMarkArgs`, and
 the two tests.
-Existing check: `memory-mark-command.test.ts:212`; `kernel_routes.rs:6082`.
+Existing check: `memory-mark-command.test.ts:224`; `kernel_routes.rs:6082`.
 Status unaudited.
 Impact: a second piece of evidence would be refused with a message about
 a reused key and the record would keep only the first.
 Open questions:
 - `--evidence A --path p@o` and `--path p@o --evidence A` produce one
   identity because `evidenceFlags` orders the flags
-  (`memory-mark-command.ts:152-162`); `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:706`) parses both
+  (`memory-mark-command.ts:185-195`); `both flag orders parse to one args
+  value and one identity` (`memory-mark-command.test.ts:972`) parses both
   orders and asserts equal `args` and equal `memoryMarkOperationId`
   results. Exercised.
 
@@ -634,7 +634,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `runMemoryMarkCommand` previews before
-every commit (`memory-mark-command.ts:249`); the route refuses a preview
+every commit (`memory-mark-command.ts:297`); the route refuses a preview
 of anything other than dispositions (`commit.rs:1185-1193`).
 Status: active
 Exercised: yes - `assert_refused_without_writing`
@@ -649,7 +649,7 @@ reference with counts unchanged and then commits it.
 retires the evidence's only project citer, and commits: the commit
 answers `not_found` and writes nothing, so the commit's verdict is the
 one that holds when the tip moves.
-`memory-mark-command.test.ts:325` reports a refused preview by name with
+`memory-mark-command.test.ts:337` reports a refused preview by name with
 no receipt and one call.
 Guarantee: A `preview: true` envelope carrying the evidence fields runs
 the same form, liveness, and visibility checks as the commit, writes no
@@ -663,7 +663,7 @@ evidence check runs inside `disposition_request`, which both paths call
 (`commit.rs:796`, `:851`).
 Fault/timing angle: a commit between preview and commit can change the
 answer; the commit's verdict is the one recorded
-(`memory-mark-command.ts:288-289`). Constructed at the route by
+(`memory-mark-command.ts:351-352`). Constructed at the route by
 `kernel_routes.rs:6424`.
 Required faults and enabling state: a preview of each refused input and
 of a valid one at the same tip as the following commit; a commit between
@@ -671,13 +671,13 @@ a preview and its commit that changes the verdict.
 Confidence: high - [evidence](evidence/dispute-preview-writes-nothing.md).
 Read the handler, `preview` (`commit.rs:893-913`), and the helper.
 Existing check: `kernel_routes.rs:5705`, `:5803`, `:5882`, `:5973`,
-`:6424`; `memory-mark-command.test.ts:284`. Status unaudited.
+`:6424`; `memory-mark-command.test.ts:296`. Status unaudited.
 Impact: a writing preview would record disputes the user declined; a
 disagreeing one would ask the wrong question.
 Open questions:
 - The preview reports the subject's visibility only; a dispute on an
   approval also demotes its dependents in the commit. The limit is
-  documented (`commit.rs:60-63`, `memory-mark-command.ts:54`) and tracked
+  documented (`commit.rs:60-63`, `memory-mark-command.ts:56`) and tracked
   as G2 on `disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit`.
 
 ### structured-reason-projects-typed-reporter-data

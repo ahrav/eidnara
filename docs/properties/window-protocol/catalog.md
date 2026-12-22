@@ -133,7 +133,7 @@ such mechanism on this surface).
 
 Each record carries its own label and evidence. `default-production` means the
 path runs without configuration: the plugin builds the Rust-mode transform
-unconditionally (`packages/opencode-plugin/src/hooks/context/hook.ts:518` at
+unconditionally (`packages/opencode-plugin/src/hooks/context/hook.ts:510` at
 `f2442b2f`; `4061315c` removed `transform_mode`). `explicit-config-only` means
 a configured summarizer model chain is required (`model_chain` defaults to
 empty at `crates/daemon/src/config.rs:301` in the current tree, corrected by
@@ -401,7 +401,7 @@ Type: safety
 Reachability: default-production - the plugin applies every successful recipe;
 the daemon transform is the only transform since `4061315c` ("Remove
 transform_mode"), and `createRustModeTransform` is built unconditionally at
-`packages/opencode-plugin/src/hooks/context/hook.ts:518` (`f2442b2f`).
+`packages/opencode-plugin/src/hooks/context/hook.ts:510` (`f2442b2f`).
 Status: active
 Exercised: yes - the shared edit-recipe fixtures, the retained-output mutation
 family, and `native_previous_keeps_bind_the_applied_revision` (stale revision
@@ -800,7 +800,7 @@ a null window above half the cap to its newest suffix; the record is
 corrected. The wire now states the authority-conditional rule
 (`docs/host-wire-protocol.md:1324`, `:1383`, `:1397`); Pi supplies the sizing
 hook only while the session's project lets Eidnara fold
-(`packages/pi-plugin/src/index.ts:571`, `:586`,
+(`packages/pi-plugin/src/index.ts:580`, `:595`,
 `packages/pi-plugin/src/transform/pi-transform.ts:326-335`; #1069) and
 OpenCode only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`;

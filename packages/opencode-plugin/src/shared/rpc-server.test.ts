@@ -18,6 +18,8 @@ import {
     drainNotifications,
     isTuiConnected,
     pushNotification,
+    type RpcNotification,
+    showAnswerDialog,
 } from "./rpc-notifications";
 import { EidnaraRpcServer } from "./rpc-server";
 import {
@@ -440,6 +442,46 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
             );
         } finally {
             ws.close();
+        }
+    });
+
+    test("an answer reaches the socket that names its session, with that name, and no other", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-scope";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const sockets: WebSocket[] = [];
+        const open = async (hello: Record<string, unknown>) => {
+            const ws = await helloSocket(port, token, hello);
+            sockets.push(ws);
+            const received: RpcNotification[] = [];
+            ws.addEventListener("message", (event) => {
+                const message = JSON.parse(String(event.data));
+                if (message.type === "notification") received.push(message.notification);
+            });
+            return received;
+        };
+        try {
+            const others = [
+                await open({}),
+                await open({ protocol: 2 }),
+                await open({ sessionId: "ses_B", protocol: 2 }),
+            ];
+            const own = await open({ sessionId: "ses_A", protocol: 2 });
+            expect(showAnswerDialog({ title: "List", message: "a memory" }, "ses_A")).toBe(true);
+            pushNotification("end", {});
+            for (const received of [...others, own])
+                await waitFor(() => received.at(-1)?.type === "end", "the last notification");
+            for (const received of others) expect(received).toHaveLength(1);
+            // The terminal keeps a frame of a session it has left from its screen by this name.
+            expect(own).toMatchObject([
+                { sessionId: "ses_A", payload: { title: "List", message: "a memory" } },
+                { type: "end" },
+            ]);
+            expect(own[1]).not.toHaveProperty("sessionId");
+        } finally {
+            for (const ws of sockets) ws.close();
         }
     });
 });

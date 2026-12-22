@@ -15,8 +15,8 @@ with a full repository path and the label "in the current tree".
   480-515 of `pi-plugin/src/config/index.ts` at `07ea883b5`;
   `packages/pi-plugin/src/config/index.ts:553-588` in the current tree), so the session's
   project resolves compaction off, and `eidnaraFolds` is false at
-  `packages/pi-plugin/src/index.ts:571`. The pipeline then runs only while
-  `deps.projectIdentity` is non-empty (`:572`); an unresolved home-directory
+  `packages/pi-plugin/src/index.ts:580`. The pipeline then runs only while
+  `deps.projectIdentity` is non-empty (`:581`); an unresolved home-directory
   project without `allow_home_project` has no identity and returns there
   (`pi-delivery.test.ts:217`; KD-P01).
 - Witnesses: `packages/pi-plugin/src/transform/pi-context-handler.test.ts:247`

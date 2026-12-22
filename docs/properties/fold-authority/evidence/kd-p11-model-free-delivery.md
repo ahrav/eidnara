@@ -18,10 +18,10 @@ All references are verified at `07ea883b5`, the head of #1071, which holds
   per turn (`:48`), at most one title request (`:67`), zero starts (`:69`).
 - `packages/e2e-tests/tests/pi-smoke.test.ts:58`: zero starts (`:82-83`).
 - The only `runContextResearcher` caller is OpenCode's command handler
-  (`packages/opencode-plugin/src/hooks/context/command-handler.ts:342`); Pi's
+  (`packages/opencode-plugin/src/hooks/context/command-handler.ts:400`); Pi's
   ContextResearcher entry is `/eidnara-aug`
   (`packages/pi-plugin/src/commands/eidnara-aug.ts`, registered at
-  `packages/pi-plugin/src/index.ts:508`).
+  `packages/pi-plugin/src/index.ts:517`).
 - `historySummarizerLive` reports only a firing in flight; the start
   counter is the cumulative oracle.
 - The request oracle counts per class: one request per completed turn,
