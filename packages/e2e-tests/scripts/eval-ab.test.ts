@@ -31,7 +31,7 @@ function run(
     return spawnSync(process.execPath, [SCRIPT, ...args, "--out", extra.out ?? join(root, "run")], {
         encoding: "utf8",
         // Without `opencode` on PATH an OpenCode arm fails as its first session opens.
-        env: { ...process.env, PATH: extra.path ?? "/usr/bin:/bin" },
+        env: { ...process.env, FORCE_COLOR: "0", PATH: extra.path ?? "/usr/bin:/bin" },
         cwd: extra.cwd,
         timeout: 60_000,
     });
@@ -275,7 +275,7 @@ describe("eval-ab", () => {
         const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
-            // Bun's line for the thrown refusal; the source lines it prints start with a number.
+            // Bun's line for the refusal, uncolored by `run`; a source line starts with a number.
             expect(result.stderr).toMatch(/^error: pi arms need npm on PATH to install/m);
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {

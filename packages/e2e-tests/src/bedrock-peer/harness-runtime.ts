@@ -50,6 +50,10 @@ const readManifest = (path: string): ClosureManifest =>
 const sha256File = (path: string): string =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
 
+/**
+ * The command's resolved file by Bun's lookup: on the PATH the process started with, where an
+ * empty component names no directory. A start by name that passes no `env` looks it up the same.
+ */
 function onPath(command: string): string | undefined {
     const path = Bun.which(command);
     return path ? realpathSync(path) : undefined;

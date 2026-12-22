@@ -180,6 +180,6 @@ describe("repository setup", () => {
             env: { ...process.env, PATH: root },
         });
         rmSync(root, { recursive: true, force: true });
-        expect(result.stdout).toMatch(/^Error: git setup of .* failed \(.*\bsh\b/);
+        expect(result.stdout).toMatch(/^Error: git setup of .* failed \([^)]*\bsh\b[^)]*\): \n$/);
     });
 });
