@@ -11,6 +11,7 @@ import {
     createAgentSession,
     DefaultResourceLoader,
     type ExtensionFactory,
+    type ExtensionUIContext,
     ModelRuntime,
     SessionManager,
     SettingsManager,
@@ -48,6 +49,8 @@ export async function createTestAgentSession(args: {
     tools?: string[];
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
+    /** The interface the extensions see, as in Pi's TUI; the session has none when unset. */
+    ui?: Pick<ExtensionUIContext, "notify">;
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",
@@ -111,7 +114,18 @@ export async function createTestAgentSession(args: {
         resourceLoader,
         ...(args.tools ? { tools: args.tools } : { noTools: "all" as const }),
     });
-    await session.bindExtensions({});
+    await session.bindExtensions(
+        args.ui
+            ? {
+                  uiContext: {
+                      setStatus: () => undefined,
+                      setWidget: () => undefined,
+                      ...args.ui,
+                  } as unknown as ExtensionUIContext,
+                  mode: "tui",
+              }
+            : {},
+    );
     return {
         session,
         modelRuntime,

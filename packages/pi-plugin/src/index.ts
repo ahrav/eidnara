@@ -270,6 +270,27 @@ export async function handlePiSessionBeforeCompact(args: {
     return { cancel: true };
 }
 
+export const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
+    "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
+
+/**
+ * Tells the user that a compaction Eidnara answered did not use the instructions it was given:
+ * neither the eviction nor a cancel reads them. A failure is logged and never thrown, since Pi
+ * drops the answer of a hook that throws and compacts by itself.
+ */
+function notifyUnusedCompactInstructions(
+    ctx: Pick<ExtensionContext, "ui" | "hasUI">,
+    event: { reason: string; customInstructions?: string },
+): void {
+    if (event.reason !== "manual" || !event.customInstructions?.trim()) return;
+    info("session_before_compact: the instructions given to /compact were not used");
+    try {
+        if (ctx.hasUI) ctx.ui.notify(COMPACT_INSTRUCTIONS_UNUSED_NOTICE, "warning");
+    } catch (error) {
+        warn("unused /compact instructions notice not shown:", error);
+    }
+}
+
 export function canonicalPiModelKey(provider: string, model: string): string {
     return piModelRefToCanonical(`${provider}/${model}`);
 }
@@ -1435,6 +1456,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
+        if (answer) notifyUnusedCompactInstructions(ctx, event);
         return answer;
     });
 

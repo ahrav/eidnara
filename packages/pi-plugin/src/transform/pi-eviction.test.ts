@@ -9,7 +9,7 @@ import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
 import { textOf } from "../__tests__/test-utils";
-import eidnaraPiExtension, { __test } from "../index";
+import eidnaraPiExtension, { __test, COMPACT_INSTRUCTIONS_UNUSED_NOTICE } from "../index";
 import { EIDNARA_PI_SUBAGENT_ENV } from "../subagent-runner";
 
 type Json = Record<string, unknown>;
@@ -722,6 +722,124 @@ describe("Pi eviction", () => {
             expect(ends.find((end) => end.reason === "threshold")?.aborted).toBe(true);
             expect(compactions(harness)).toHaveLength(0);
             expect(harness.requests).toHaveLength(2);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    const INSTRUCTIONS = "keep the migration decisions";
+    /** A run that ends in it schedules no eviction, so the next one is left to `/compact`. */
+    const failedAnswer = fauxAssistantMessage("", {
+        stopReason: "error",
+        errorMessage: "400 invalid request",
+    });
+
+    /** An interface that records the notices about `/compact`, and throws on each when `fails`. */
+    function recordingUi(fails = false) {
+        const notices: [string, string | undefined][] = [];
+        const ui = {
+            notify: (text: string, type?: string) => {
+                if (!text.includes("/compact")) return;
+                notices.push([text, type]);
+                if (fails) throw new Error("notify failed");
+            },
+        };
+        return { ui, notices };
+    }
+
+    async function compactWith(h: TestAgentSession, instructions: string): Promise<string> {
+        return await h.session.compact(instructions).then(
+            () => "compacted",
+            (error: Error) => error.message,
+        );
+    }
+
+    /** A session past its first eviction whose last run failed. */
+    async function evictedSession(ui: { notify: (text: string, type?: string) => void }) {
+        const h = await createTestAgentSession({
+            cwd: root,
+            extensionFactories: [eidnaraPiExtension],
+            settings: { ...SETTINGS, retry: { enabled: false } },
+            ui,
+        });
+        harness = h;
+        await h.session.prompt(`one ${"x".repeat(400)}`);
+        await h.session.prompt(`two ${"x".repeat(400)}`);
+        await eventually(() => compactions(h).length > 0);
+        await Bun.sleep(20);
+        h.respond([failedAnswer]);
+        await h.session.prompt(`three ${"x".repeat(400)}`);
+        return h;
+    }
+
+    it.each([
+        ["the eviction", false, "compacted", 1],
+        ["a cancel", true, "Compaction cancelled", 0],
+    ] as const)("tells the user once that %s did not use /compact's instructions", async (_, fixed, outcome, added) => {
+        const { call } = foldingDaemon(fixed);
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await evictedSession(ui);
+            const before = compactions(h).length;
+            const requests = h.requests.length;
+            expect(notices).toEqual([]);
+            expect(await compactWith(h, INSTRUCTIONS)).toBe(outcome);
+            expect(notices).toEqual([[COMPACT_INSTRUCTIONS_UNUSED_NOTICE, "warning"]]);
+            expect(compactions(h)).toHaveLength(before + added);
+            expect(compactions(h).every((entry) => entry.summary === M0)).toBe(true);
+            expect(h.requests).toHaveLength(requests);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("commits the eviction when the notice about its instructions fails", async () => {
+        const { call } = foldingDaemon();
+        const { ui, notices } = recordingUi(true);
+        try {
+            const h = await evictedSession(ui);
+            const requests = h.requests.length;
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
+            expect(notices).toHaveLength(1);
+            // Pi compacts by itself, with a model call, when a hook throws.
+            expect(compactions(h).at(-1)).toMatchObject({ summary: M0, fromHook: true });
+            expect(h.requests).toHaveLength(requests);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("shows no notice for a /compact with blank instructions", async () => {
+        const { call } = foldingDaemon();
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await evictedSession(ui);
+            expect(await compactWith(h, "  ")).toBe("compacted");
+            expect(notices).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("shows no notice where Pi's own compaction uses the instructions", async () => {
+        writeFileSync(join(root, "config", "eidnara", "eidnara.jsonc"), "{}");
+        const call = unfoldedDaemon();
+        const { ui, notices } = recordingUi();
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                settings: SETTINGS,
+                ui,
+            });
+            await harness.session.prompt(`one ${"x".repeat(400)}`);
+            await harness.session.prompt(`two ${"x".repeat(400)}`);
+            const requests = harness.requests.length;
+            expect(await compactWith(harness, INSTRUCTIONS)).toBe("compacted");
+            expect(compactions(harness).at(-1)?.fromHook).not.toBe(true);
+            const asked = harness.requests.slice(requests);
+            expect(JSON.stringify(asked)).toContain(INSTRUCTIONS);
+            expect(notices).toEqual([]);
         } finally {
             call.mockRestore();
         }
