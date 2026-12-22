@@ -4340,6 +4340,8 @@ mod tests {
             refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
             std::fs::write(&file, b"\xff").unwrap();
             refused_with("could not be read (invalid utf-8 sequence of 1 bytes from index 0)");
+            std::fs::write(&file, vec![b' '; (1 << 20) + 1]).unwrap();
+            refused_with("could not be read (config file exceeds 1048576 bytes)");
             std::fs::remove_file(&file).unwrap();
             std::os::unix::fs::symlink(".", &file).unwrap();
             let link_refused = io::Error::from_raw_os_error(libc::ELOOP);
