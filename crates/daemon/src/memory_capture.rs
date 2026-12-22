@@ -4543,9 +4543,6 @@ pub(crate) struct CaptureRationale {
     /// The span of the source message delivery shows before the statement.
     #[serde(default)]
     lead: Option<String>,
-    /// The rule by which capture cited a block of the statement's message.
-    #[serde(default)]
-    citation_block: Option<String>,
 }
 
 /// The rationale key of a user statement that replaced an observation.
@@ -4753,11 +4750,15 @@ pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
 
 /// Whether capture cited the lowest block of `decision`'s message by the
 /// rule `first`, which it does where the offered text is no stored block of
-/// the message, as a command's typed line is not.
+/// the message, as a command's typed line is not, and also where its walk of
+/// the message's blocks stopped short of the quote. The key is read on its
+/// own, so a value of another type leaves the rest of the rationale as
+/// recorded.
 pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
-    decision.payload.rationale.contains("citation_block")
-        && capture_rationale(decision).citation_block.as_deref()
+    serde_json::from_str::<Value>(&decision.payload.rationale).is_ok_and(|rationale| {
+        rationale.get("citation_block").and_then(Value::as_str)
             == Some(cite::BlockRule::First.as_str())
+    })
 }
 
 /// Whether `decision` records work the user left in progress.
@@ -16465,6 +16466,39 @@ mod tests {
             )),
             None
         );
+    }
+
+    /// The citation rule is read on its own: a rationale whose `citation_block` is no string keeps every other field it records, and its rule is not `first`.
+    #[test]
+    fn a_citation_rule_of_another_type_leaves_the_rationale_whole() {
+        let rationale = json!({"lifetime":"current_work","stated_seq":4,"citation_block":7});
+        let decision = kernel::DecisionRow {
+            decision_id: "decision".to_string(),
+            object_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: None,
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "PROJECT_RULES".to_string(),
+            payload: kernel::DecisionPayload {
+                summary: "User stated: Tag every release.".to_owned(),
+                rationale: rationale.to_string(),
+            },
+            created_commit_seq: 9,
+            sensitivity: kernel::Sensitivity::Normal,
+        };
+        assert!(states_current_work(&decision));
+        assert_eq!(stated_commit(&decision), 4);
+        assert!(!cited_by_rule_first(&decision));
+        // The key is read as JSON reads it, an escaped spelling among them.
+        let escaped = kernel::DecisionRow {
+            payload: kernel::DecisionPayload {
+                rationale: r#"{"citation\u005fblock":"first"}"#.to_owned(),
+                ..decision.payload.clone()
+            },
+            ..decision
+        };
+        assert!(cited_by_rule_first(&escaped));
     }
 
     #[test]
