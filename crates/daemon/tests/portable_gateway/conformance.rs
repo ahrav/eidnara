@@ -15,7 +15,8 @@ use portable_contract::{
     Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
+    Gateway, GatewayConfig, Pooled, Received, SeedError, SeedMemory, SeedStatement, Wire, Written,
+    seed,
 };
 
 use super::support::direct_host::FixtureProcess;
@@ -40,6 +41,56 @@ struct Kept {
     lineage: String,
 }
 
+/// A gateway of the library as a case reaches it: release 1's, which keeps its connection for its binding's life,
+/// or the pooled one of the outside seat h72, which is told that it has no request behind each of its answers, so
+/// that it holds no connection between two requests of a case.
+enum Served {
+    Held(Box<Gateway>),
+    Pooled(Box<Gateway<Pooled<Wire>>>),
+}
+
+impl Served {
+    async fn bind(&mut self, request: &BindRequest) -> BindAnswer {
+        match self {
+            Self::Held(gateway) => gateway.bind(request).await,
+            Self::Pooled(gateway) => {
+                let answer = gateway.bind(request).await;
+                gateway.idle().await;
+                answer
+            }
+        }
+    }
+
+    async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
+        match self {
+            Self::Held(gateway) => gateway.find(request, received).await,
+            Self::Pooled(gateway) => {
+                let answer = gateway.find(request, received).await;
+                gateway.idle().await;
+                answer
+            }
+        }
+    }
+
+    async fn read(&self, request: &ReadRequest, received: Instant) -> ReadAnswer {
+        match self {
+            Self::Held(gateway) => gateway.read(request, received).await,
+            Self::Pooled(gateway) => {
+                let answer = gateway.read(request, received).await;
+                gateway.idle().await;
+                answer
+            }
+        }
+    }
+
+    async fn close(self) {
+        match self {
+            Self::Held(gateway) => gateway.close().await,
+            Self::Pooled(gateway) => gateway.close().await,
+        }
+    }
+}
+
 /// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
 /// the daemon's state and its case directories stand in, and its gateways. The store holds no client of its own:
 /// the daemon admits five connections, and a case binds up to four gateways at once and seeds beside them.
@@ -47,7 +98,9 @@ struct Store {
     fixture: FixtureProcess,
     config: GatewayConfig,
     _dirs: [tempfile::TempDir; 3],
-    gateways: HashMap<String, Gateway>,
+    gateways: HashMap<String, Served>,
+    /// Whether the store's gateways are the pooled ones.
+    pooled: bool,
     workspaces: HashMap<String, Workspace>,
     memories: HashMap<String, Kept>,
     scan_bound: Option<u32>,
@@ -59,6 +112,8 @@ struct Store {
 struct Library {
     runtime: tokio::runtime::Runtime,
     store: Option<Store>,
+    /// Whether each store's gateways are the pooled ones.
+    pooled: bool,
 }
 
 fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
@@ -93,6 +148,11 @@ async fn admitted(
 
 impl Library {
     fn new() -> Self {
+        Self::of(false)
+    }
+
+    /// The provider over pooled gateways where `pooled` is set, and else over release 1's.
+    fn of(pooled: bool) -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -100,6 +160,7 @@ impl Library {
         Self {
             runtime,
             store: None,
+            pooled,
         }
     }
 
@@ -154,14 +215,23 @@ impl Store {
     }
 
     /// The gateway `name`, started at its first call.
-    fn gateway(&mut self, name: &str) -> &mut Gateway {
+    fn gateway(&mut self, name: &str) -> &mut Served {
         let config = self.config.clone();
-        let scan_bound = self.scan_bound;
+        let scan_bound = self.scan_bound.map(|rows| rows as usize);
+        let pooled = self.pooled;
         self.gateways.entry(name.to_owned()).or_insert_with(|| {
-            let gateway = Gateway::new(config);
-            match scan_bound {
-                Some(rows) => gateway.with_scan_bound(rows as usize),
-                None => gateway,
+            if pooled {
+                let gateway = Gateway::pooled(config);
+                Served::Pooled(Box::new(match scan_bound {
+                    Some(rows) => gateway.with_scan_bound(rows),
+                    None => gateway,
+                }))
+            } else {
+                let gateway = Gateway::new(config);
+                Served::Held(Box::new(match scan_bound {
+                    Some(rows) => gateway.with_scan_bound(rows),
+                    None => gateway,
+                }))
             }
         })
     }
@@ -190,6 +260,7 @@ impl Provider for Library {
             config,
             _dirs: [scratch, state, root],
             gateways: HashMap::new(),
+            pooled: self.pooled,
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             scan_bound,
@@ -428,6 +499,21 @@ impl Provider for Library {
 /// need Find on the cautioned source it does not list; they are reported as not served, and the run passes.
 #[test]
 fn every_case_file_runs_through_the_library() {
+    every_case_runs(Library::new());
+}
+
+/// The same case files give the same results through the pooled gateway of the outside seat h72, which holds no
+/// connection between two requests of a case: no case of the release set tells it from release 1's gateway.
+///
+/// Planted and failing this test: a pooled gateway that asks for a connection once and no more, which answers
+/// `unavailable` in eight cases where its request follows another gateway's give-back or a seed.
+#[test]
+fn every_case_file_runs_through_pooled_gateways() {
+    every_case_runs(Library::of(true));
+}
+
+/// Runs every case file through `library` and holds each case to its result, as CF1 states.
+fn every_case_runs(mut library: Library) {
     let stale = Needed {
         source: "derived".to_owned(),
         operation: Operation::Find,
@@ -467,7 +553,6 @@ fn every_case_file_runs_through_the_library() {
         (unserved.contains(name).then(|| stale.clone()))
             .or_else(|| marked.contains(name).then(|| cautioned.clone()))
     };
-    let mut library = Library::new();
     let report = run(&mut library, &cases, "gateway-library");
     let loaded: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     let ran: Vec<&str> = (report.cases.iter())

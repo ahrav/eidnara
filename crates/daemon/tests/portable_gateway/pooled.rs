@@ -7,7 +7,8 @@ use portable_contract::{FindRequest, ReadRequest, Refusal};
 use portable_gateway::{Gateway, Pooled, Received, Wire, Written};
 use serde_json::{Value, json};
 
-use super::{Daemon, bind_request, handle_of, put, refusal_of, seeded};
+use super::support::direct_host::{Launch, wait_for_store};
+use super::{Daemon, TargetKind, bind_request, handle_of, put, refusal_of, seeded};
 
 /// A Find of `query` through `gateway`, with a deadline of `deadline_ms` from now, as the answer's JSON.
 async fn find(
@@ -159,4 +160,70 @@ async fn at_the_daemons_bound_a_pooled_gateway_is_unavailable_until_a_connection
     for holder in holders {
         holder.close().await;
     }
+}
+
+/// A daemon stopped and started again under one data root. A pooled gateway that held no connection across the
+/// restart answers its next Find from the daemon started again, under the handle and the scope it was bound with;
+/// a gateway that kept its connection, bound to the same workspace, answers `unavailable`, as release 1's does once
+/// its daemon is lost.
+///
+/// Planted and failing this test: a pooled gateway that keeps its connection (its Find answers `unavailable`).
+#[tokio::test]
+async fn a_pooled_gateway_with_no_connection_is_served_by_its_daemon_started_again() {
+    let daemon = Daemon::start().await;
+    let memory = seeded(&daemon, "ws-pooled", &put("m", "pooled memory")).await;
+    let request = bind_request("b-1", &[1], "ws-pooled", "p-1");
+    let mut pooled = Gateway::pooled(daemon.config());
+    let handle = handle_of(&pooled.bind(&request).await);
+    pooled.idle().await;
+    let mut held = daemon.gateway();
+    let held_handle = handle_of(&held.bind(&request).await);
+    let config = daemon.config();
+
+    let Daemon {
+        fixture,
+        client,
+        scratch,
+        _state: state,
+    } = daemon;
+    client.close().await.expect("client closes");
+    fixture.shutdown();
+    let fixture = Launch::at(state.path().to_path_buf())
+        .config_home(&scratch.path().join("config-home"))
+        .start();
+    let client = fixture.client().await;
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+        .await;
+    wait_for_store(&client, route, "readiness").await;
+    assert_eq!(
+        config.connection_file(),
+        fixture.connection_file(),
+        "the daemon started again publishes at the same path"
+    );
+
+    let answer = find(&pooled, &handle, "pooled", 5_000).await;
+    assert_eq!(answer["results"], result_of(&memory), "{answer}");
+    let complete = json!({"outcome": "complete", "freshness": "current"});
+    assert_eq!(answer["sources"], report(complete), "{answer}");
+    let lost = FindRequest {
+        request_id: "f-1".to_owned(),
+        handle: held_handle,
+        query: "pooled".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 32,
+        deadline_ms: 5_000,
+        candidates: None,
+    };
+    let answer = serde_json::to_value(held.find(&lost, Received::now()).await).unwrap();
+    assert_eq!(answer["results"], json!([]), "{answer}");
+    assert_eq!(
+        answer["sources"],
+        report(json!({"outcome": "unavailable"})),
+        "{answer}"
+    );
+    pooled.close().await;
+    held.close().await;
+    client.close().await.expect("client closes");
+    drop(fixture);
 }
