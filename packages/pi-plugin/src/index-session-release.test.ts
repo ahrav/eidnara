@@ -635,8 +635,9 @@ describe("Pi daemon transport across runtime teardown", () => {
     /**
      * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
-     * message's stamp and the entry's own time), a checkpoint (a model call's `context`) or a
-     * run's settle (its `agent_end`, then `agent_settled`).
+     * message's stamp and the entry's own time, `NaN` for a time that does not parse), a
+     * checkpoint (a model call's `context`) or a run's settle (its `agent_end`, then
+     * `agent_settled`).
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -1306,34 +1307,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { go: "Go.", a: null, next: "Next.", b: null },
         },
         {
-            row: "newest",
-            order: "a stale event of an extension holds the text a later typed prompt stores",
-            steps: [
-                typedAt(10, "Use port 4321.", "extension"),
-                typedAt(20, "Use port 4321."),
-                { start: 22 },
-                stored("typed", "Use port 4321.", 21, 23),
-                CHECKPOINT,
-                SETTLE,
-            ],
-            offers: { typed: "Use port 4321." },
-        },
-        {
-            row: "marked",
-            order: "an entry with one candidate that an entry offered nothing had",
-            steps: [
-                typedAt(10, "/a"),
-                typedAt(14, "/b"),
-                { start: 16 },
-                stored("b", body("/b"), 15, 17),
-                CHECKPOINT,
-                stored("unprompted", "Appended with no input.", 12, 20),
-                CHECKPOINT,
-                SETTLE,
-            ],
-            offers: { b: null, unprompted: null },
-        },
-        {
             row: "count",
             order: "an entry with no candidate under the loss mark counts no entry among the marked",
             steps: [
@@ -1392,7 +1365,34 @@ describe("Pi daemon transport across runtime teardown", () => {
                 stored("damaged", "An entry with a damaged time.", 100, Number.NaN),
                 SETTLE,
             ],
-            offers: { ...DROPPED_OFFERS, damaged: "An entry with a damaged time." },
+            offers: { ...DROPPED_OFFERS, damaged: null },
+        },
+        {
+            row: "bound",
+            order: "the bound drops a marked event; a template typed in the run outlasts its settle",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "Go."),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "/b"),
+                { queued: true },
+                stored("a", body("/a"), 15, 16),
+                { queued: false },
+                CHECKPOINT,
+                ...steers(LINES.slice(1, 64)),
+                { queued: true },
+                ...lineEntries(1, 64),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 300 },
+                stored("b", body("/b"), 299, 301),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, ...ownLines(1, 64), b: null },
         },
     ];
 

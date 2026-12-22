@@ -655,9 +655,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         lostAt?: number;
         /**
-         * How many entries were offered nothing among the marked events since they last went. A
-         * settle or the bound that drops a marked event counts one entry fewer, so the count lets
-         * no event go that a message still prepared can own.
+         * How many entries were offered nothing among the marked events since they last went; the
+         * marked go at a pairing once it reaches their number. A settle or the bound that drops a
+         * marked event counts one entry fewer, at least none, so a drop by age or by the bound
+         * lets no other marked event go. A pairing that takes a marked event by its text keeps the
+         * count. An entry offered nothing that owns none of the marked events counts as well.
          */
         silenced: number;
     }
@@ -1002,17 +1004,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Pairs each user entry appended since the last read once. An entry's candidates are the
      * waiting events not later than the earlier of its message's stamp, which Pi sets when it
-     * creates or queues the message, and the entry's own time, which bounds a message with no
-     * stamp alone; an entry whose time does not parse has none and is offered as stored. Each entry first takes its newest candidate whose text
-     * it stores. An entry left over takes its candidate by age only where it has exactly one, that
-     * event was never a candidate of an entry offered nothing, and no loss mark stands; an entry
-     * with no candidate and no loss mark is offered as stored. Any other entry is offered nothing:
-     * Pi makes no entry for some events and appends entries out of their events' order, so no rule
-     * can tell which of its candidates is its own. Its candidates are marked and pair by equal
-     * text alone, until as many entries were offered nothing among them as are left. Where an
-     * entry's offer is not its stored text, a custom entry beside it records the typed text, or no
-     * text where nothing is offered, so a later read of the record offers the same. Returns the
-     * entries paired, in order.
+     * creates or queues the message, and the entry's own time, which alone bounds a message with
+     * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
+     * candidate whose text it stores. An entry left over takes its candidate by age only where it
+     * has exactly one, that event was never a candidate of an entry offered nothing, and no loss
+     * mark stands; an entry with no candidate and no loss mark is offered as stored. Any other
+     * entry is offered nothing: Pi makes no entry for some events and appends entries out of their
+     * events' order, so no rule can tell which of its candidates is its own. Its candidates are
+     * marked and pair by equal text alone, until as many entries were offered nothing among them
+     * as are left. Where an entry's offer is not its stored text, a custom entry beside it records
+     * the typed text, or no text where nothing is offered, so a later read of the record offers
+     * the same. Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
@@ -1061,7 +1063,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (same) take(entry, same);
         }
         for (const entry of users) {
-            const found = offers.has(entry) ? undefined : candidates(entry);
+            if (offers.has(entry)) continue;
+            const found = candidates(entry) ?? (lost === undefined ? undefined : []);
             if (!found || (found.length === 0 && lost === undefined)) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked) {
