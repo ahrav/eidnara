@@ -2686,12 +2686,15 @@ mod tests {
         }
     }
 
-    /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, and words past the cut ground no change.
+    /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, words past the cut ground no change, and a finding's speaker settles on the places its words stand in the cut text, however many more the uncut text holds.
     #[test]
     fn the_cut_text_holds_words_that_end_at_the_cut_to_a_contest() {
         let mut cut = message("n2", "Use the release branch. Deploy from tags.", 1);
         cut.cut = true;
-        cut.uncut = Some("Use the release branch. Deploy from tags. Only for hotfixes.".into());
+        cut.uncut = Some(format!(
+            "Use the release branch. Deploy from tags. Only for hotfixes.{}",
+            " Use the release branch.".repeat(MAX_PLACES)
+        ));
         let replaced = |sentence: &str| finding(0, Effect::Replaced, 0, sentence);
         assert_eq!(
             action(&replaced("Deploy from tags."), &cut),
@@ -2712,6 +2715,50 @@ mod tests {
             |sentence| grounded(&replaced(sentence), &statements, &session, &HashMap::new());
         assert!(holds("Deploy from tags."));
         assert!(!holds("Only for hotfixes."), "words past the cut");
+        let mut findings = vec![replaced("Use the release branch.")];
+        settle_speakers(&mut findings, &session.messages);
+        assert_eq!(
+            findings[0].speaker,
+            Speaker::User,
+            "the words stand once in the cut text"
+        );
+    }
+
+    /// The uncut text of a cut message says whose words a sentence is, whatever the finding's effect: a file's sentence ahead of the cut, whose file closes past it, replaces, retires and ends nothing, and the user's sentence ahead of that file does each. In the cut text alone the file ends at its inner closing line, so its sentence reads as the user's there.
+    #[test]
+    fn a_files_sentence_ahead_of_the_cut_is_a_contest_whatever_its_effect() {
+        let whole = "Ship from main.\n\n<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nDeploy from tags.\n\nMore notes.\n</file>\nok go";
+        let mut cut = message("n2", &whole[..whole.rfind("\n</file>").unwrap()], 1);
+        cut.cut = true;
+        cut.uncut = Some(whole.into());
+        let head_alone = SessionMessage {
+            uncut: None,
+            ..cut.clone()
+        };
+        assert_eq!(
+            action(
+                &finding(0, Effect::Replaced, 0, "Deploy from tags."),
+                &head_alone
+            ),
+            Action::Replace,
+            "the cut text alone reads the file's sentence as the user's"
+        );
+        for (effect, own) in [
+            (Effect::Replaced, Action::Replace),
+            (Effect::Moot, Action::Retire),
+            (Effect::Ended, Action::End),
+        ] {
+            assert_eq!(
+                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
+                Action::Contest,
+                "{effect:?} on the file's sentence"
+            );
+            assert_eq!(
+                action(&finding(0, effect, 0, "Ship from main."), &cut),
+                own,
+                "{effect:?} on the user's sentence"
+            );
+        }
     }
 
     #[test]
