@@ -1792,19 +1792,26 @@ impl CaptureWork {
                 match published {
                     super::Published::Completed(seq) => {
                         contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
-                        // The offered rows the commit moved, its links' and others'.
-                        let ids: Vec<String> = (plan.existing.iter())
-                            .map(|known| known.id.clone())
-                            .collect();
+                        // The offered rows the commit moved, its links' and others';
+                        // where the states cannot be read, the rows its links and
+                        // contests name.
+                        let offered = (plan.existing.iter()).chain(&plan.withheld);
+                        let ids: Vec<String> = offered.map(|known| known.id.clone()).collect();
                         let states = (self.kernel.kernel_store().ok())
                             .and_then(|kernel| kernel.object_states(&ids).ok());
-                        let states = states.map(|(_, states)| states).unwrap_or_default();
-                        let gone = (ids.into_iter().zip(states)).filter(|(_, state)| {
-                            state.as_ref().is_some_and(|state| {
-                                state.object.invalidated_commit_seq == Some(seq)
-                            })
-                        });
-                        let gone: Vec<String> = gone.map(|(id, _)| id).collect();
+                        let gone: Vec<String> = match states {
+                            Some((_, states)) => (ids.into_iter().zip(states))
+                                .filter(|(_, state)| {
+                                    state.as_ref().is_some_and(|state| {
+                                        state.object.invalidated_commit_seq == Some(seq)
+                                    })
+                                })
+                                .map(|(id, _)| id)
+                                .collect(),
+                            None => (rows.clone())
+                                .chain(held.iter().flat_map(|memory| memory.contests.clone()))
+                                .collect(),
+                        };
                         moved.extend(gone.iter().map(|row| (at, row.clone())));
                         committed.extend(rows.chain(gone));
                     }
