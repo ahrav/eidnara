@@ -230,8 +230,6 @@ struct Remembered {
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
     gone: bool,
-    /// Whether a hide named the memory, which no source then returns.
-    hidden: bool,
 }
 
 fn failed(error: ProviderError) -> String {
@@ -427,7 +425,6 @@ impl Run<'_> {
                     copied: None,
                     caution: None,
                     gone: false,
-                    hidden: false,
                 };
                 state.memories.insert(put.memory.clone(), remembered);
             }
@@ -486,7 +483,7 @@ impl Run<'_> {
                     revision: memory.latest,
                 };
                 self.provider.seed(&statement).map_err(failed)?;
-                (memory.gone, memory.hidden) = (true, true);
+                memory.gone = true;
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
@@ -822,9 +819,9 @@ impl Run<'_> {
         }
         // Every source returns a seeded memory under the key its put returned, so a key names the memory on each
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
-        // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches
-        // and that no hide named. The memory source returns a memory only while it remains visible, with its head
-        // and the returned revision within their fields' bounds, and at its latest revision, or at the revision it held
+        // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches,
+        // that no hide or retirement named and whose head lies within its fields' bounds. The memory source returns
+        // it with the returned revision within those bounds too, at its latest revision or at the revision it held
         // when a copy of `memory` last fell behind: the contract's one state is the records or the copy, which may catch
         // up. That last rule is judged behind `found`, whose named expectations give the sharper reason where a case
         // states one.
@@ -844,9 +841,9 @@ impl Run<'_> {
                 }
                 let on_memory = result.source == MEMORY_SOURCE;
                 let barred = |m: &Remembered| {
-                    let past = m.past_bound.contains(&result.revision);
-                    let served = !past && !m.past_bound.contains(&m.latest);
-                    m.hidden || !state.reaches(&find.gateway, m) || on_memory && (m.gone || !served)
+                    let past = m.past_bound.contains(&m.latest)
+                        || on_memory && m.past_bound.contains(&result.revision);
+                    m.gone || !state.reaches(&find.gateway, m) || past
                 };
                 match (state.memories.values()).find(|m| m.key == result.key) {
                     None => {
