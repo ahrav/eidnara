@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { Type } from "typebox";
@@ -309,6 +310,24 @@ describe("Pi context handler under createAgentSession", () => {
             const completedAt = Date.parse(entry?.timestamp ?? "");
             expect(completedAt).toBeGreaterThan(streamStartedAt);
             expect(transforms.at(-1)?.prev_response_completed_at_ms).toBe(completedAt);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks for no rebuild by age while Pi keeps the prompt cache warm behind the latest answer", async () => {
+        const { call, transforms } = daemon(keepWindow);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("first");
+            const answer = harness.session.messages.at(-1) as AssistantMessage;
+            harness.sessionManager.appendUsage("cache_warm", "faux", "faux", answer.usage);
+            await harness.session.prompt("second");
+            await harness.session.prompt("third");
+            expect(transforms.map((body) => body.cache_ttl)).toEqual(["5m", "never", "5m"]);
         } finally {
             call.mockRestore();
         }
