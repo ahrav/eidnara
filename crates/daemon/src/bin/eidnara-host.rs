@@ -530,7 +530,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// runtime, its log's writer thread or the thread that reads its input does not start, or a read of its input or a
 /// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
-/// connection file the default data root names, and never starts one; with no data root, Bind answers
+/// connection file the default data root names, and never starts one; with no data root or a refused one, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
@@ -540,6 +540,15 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             gateway_error(reason);
             return 3;
         }
+    };
+    // The reader starts ahead of the look at the directories, so a line that arrives during the look is stamped then.
+    let input = std::io::BufReader::new(std::io::stdin());
+    let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
+        runtime.shutdown_background();
+        let _ =
+            log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
+        log.finish();
+        return 3;
     };
     let (connection_file, error) = match publication_path() {
         // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
@@ -561,14 +570,6 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     }
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
-    let input = std::io::BufReader::new(std::io::stdin());
-    let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
-        runtime.shutdown_background();
-        let _ =
-            log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
-        log.finish();
-        return 3;
-    };
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served =
