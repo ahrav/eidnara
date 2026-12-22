@@ -1,0 +1,481 @@
+//! The shipped host, `eidnara-host`, while its log refuses every write, as on a full data volume.
+//!
+//! The daemon's standard output and standard error are one file on the data volume itself,
+//! `<data root>/.eidnara-coordination/eidnara.log`. A report drops a line that the log refuses, and the task that
+//! reports goes on to its next step. Each test starts the host once with the log taking its writes and once with the
+//! log refusing them, and holds the second arm to what the first answers.
+//!
+//! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the named system calls on
+//! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
+//! spawns. Ending `strace` lifts the fault, which is the volume with space freed.
+//!
+//! Limits. The fault refuses every write to a named file, also one in place, which a full volume of a block file
+//! system still takes. It names files that exist when it is set, so a file made under a new name later is not
+//! refused. The dev host has no runtime manifest, so its search lifecycle stands at `admission closed` in every arm.
+//!
+//! ```text
+//! cargo test --locked -p daemon --test portable_gateway_full_volume_log -- --test-threads 1
+//! ```
+
+#![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#![forbid(unsafe_code)]
+
+mod support;
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use support::direct_host::request_json;
+use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_command, put};
+
+const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
+const WORKSPACE: &str = "ws-full-volume";
+
+/// The calls that write to a file or change its length.
+const WRITES: &str = "write,pwrite64,writev,pwritev,pwritev2,ftruncate,fallocate";
+
+/// A shipped host on a data root of its own.
+struct Host {
+    scratch: tempfile::TempDir,
+    data: PathBuf,
+    running: bool,
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        if self.running {
+            let _ = self.run(&["stop"]);
+        }
+    }
+}
+
+impl Host {
+    /// A data root and a development payload; no daemon runs yet.
+    fn new() -> Self {
+        let scratch = tempfile::tempdir().expect("scratch directory");
+        let payload = scratch.path().join("payload");
+        std::fs::create_dir_all(payload.join("bin")).expect("payload directory");
+        std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("payload tool");
+        let mode = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(payload.join("bin/tool"), mode).expect("mode");
+        std::fs::write(payload.join("notices.txt"), b"dev notices").expect("payload notices");
+        std::fs::create_dir(scratch.path().join("data")).expect("the data root");
+        let data = std::fs::canonicalize(scratch.path().join("data")).expect("the data root");
+        Self {
+            scratch,
+            data,
+            running: false,
+        }
+    }
+
+    /// Gives `command` an environment that holds the data root and nothing of the test's own.
+    fn environment(&self, command: &mut Command) {
+        command
+            .env_clear()
+            .env("XDG_DATA_HOME", &self.data)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+    }
+
+    /// Runs one command of the host and answers its exit status and its record.
+    fn run(&self, args: &[&str]) -> (i32, Value) {
+        let mut command = Command::new(BIN);
+        self.environment(command.args(args).stdin(Stdio::null()));
+        let output = command.output().expect("eidnara-host runs");
+        let record = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+        (output.status.code().unwrap_or(-1), record)
+    }
+
+    fn start_args(&self) -> [String; 3] {
+        let payload = self.scratch.path().join("payload");
+        let payload = payload.to_str().expect("a UTF-8 path");
+        ["start", "--payload-dir", payload].map(str::to_owned)
+    }
+
+    /// Runs `start` and holds it to a running daemon.
+    fn start(&mut self) {
+        let args = self.start_args();
+        let (status, record) = self.run(&args.each_ref().map(String::as_str));
+        assert_eq!(
+            (status, &record["state"]),
+            (0, &Value::from("running")),
+            "start answered {record}"
+        );
+        self.running = true;
+    }
+
+    fn stop(&mut self) {
+        let (status, record) = self.run(&["stop"]);
+        assert_eq!(status, 0, "stop answered {record}");
+        self.running = false;
+    }
+
+    /// What `search status` says of the kernel store: `open` once the store is open, and else the kernel's state
+    /// and reason.
+    fn search_status(&self) -> String {
+        let (_, record) = self.run(&["search", "status"]);
+        if record["kind"] == "status" {
+            return "open".to_owned();
+        }
+        let word = |name: &str| record["state"][name].as_str().unwrap_or("none").to_owned();
+        format!("{}/{}", word("kind"), word("reason"))
+    }
+
+    /// Waits until `search status` says `word`, for at most `wait`, and answers what it says then.
+    fn search_status_within(&self, word: &str, wait: Duration) -> String {
+        let deadline = Instant::now() + wait;
+        loop {
+            let said = self.search_status();
+            if said == word || Instant::now() >= deadline {
+                return said;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    /// What `search status` names as blocking the search lifecycle, which the lifecycle's loop records behind each
+    /// slice; `null` while no slice has recorded one.
+    fn lifecycle_blocked(&self) -> String {
+        let (_, record) = self.run(&["search", "status"]);
+        record["progress"]["blocked"].to_string()
+    }
+
+    /// The file the daemon's standard output and standard error are.
+    fn log(&self) -> PathBuf {
+        self.data.join(".eidnara-coordination/eidnara.log")
+    }
+
+    fn kernel(&self) -> PathBuf {
+        self.data.join("eidnara/context/kernel")
+    }
+
+    /// The kernel store's lease file, which the daemon that opened the store made.
+    fn kernel_lease(&self) -> PathBuf {
+        let mut leases = std::fs::read_dir(self.kernel().join("leases")).expect("the leases");
+        leases.next().expect("a lease").expect("a lease").path()
+    }
+
+    /// Commits one memory through the seeding mode.
+    fn seed(&self, name: &str, text: &str) {
+        let marker = self.data.join("eidnara/portable-seeding.marker");
+        std::fs::write(marker, b"").expect("the seeding marker");
+        let output = gateway_command(&self.data, &["--seed", &put(WORKSPACE, name, text)])
+            .stdin(Stdio::null())
+            .output()
+            .expect("the seeding mode runs");
+        assert!(output.status.success(), "{output:?}");
+    }
+
+    /// A gateway process's Bind of the workspace and its Find of `query`: the report's outcome word, or Bind's
+    /// refusal, and the count of results.
+    fn found(&self, query: &str) -> String {
+        let mut gateway = GatewayProcess::start(&self.data, &[]);
+        let bound = gateway.exchange(&bind("b", WORKSPACE));
+        let Some(handle) = bound["handle"].as_str() else {
+            return format!("Bind refused: {}", bound["refusal"]);
+        };
+        let answer = gateway.exchange(&find_line("f", handle, query));
+        let outcome = answer["sources"][0]["outcome"].as_str();
+        let results = answer["results"].as_array().map_or(0, Vec::len);
+        format!("{}, {results} results", outcome.unwrap_or("no outcome"))
+    }
+
+    /// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` at the workspace and the
+    /// count of memories in each, through a route of a plugin, as its search tool and its memory block read.
+    fn gated_reads(&self) -> Vec<String> {
+        use daemon::kernel_route_fixtures::{read_request, route_identity};
+        let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+        runtime.block_on(async {
+            let root = portable_gateway::unmapped_root(WORKSPACE);
+            let connection_file = host_runtime::runtime_dir_path(Some(&self.data))
+                .expect("runtime directory")
+                .join(host_runtime::CONNECTION_FILE_NAME);
+            let client = host_runtime::Client::connect(connection_file)
+                .await
+                .expect("a client connects");
+            let target = host_runtime::RouteTarget {
+                module_id: "context".to_owned(),
+                kind: host_runtime::TargetKind::ToolProvider,
+            };
+            let route = client
+                .open_route(target, route_identity(&root, "opencode", "reader"))
+                .await
+                .expect("route opens");
+            let mut kinds = Vec::new();
+            for surface in ["explicit_search", "auto_inject"] {
+                let mut request = read_request(&root, "reader", surface, None);
+                request["gated"] = Value::Bool(true);
+                let answer = request_json(&client, route, request).await;
+                let rows = answer["rows"].as_array().into_iter().flatten();
+                let memories = rows.filter(|row| row["decision"].is_object()).count();
+                let kind = answer["state"]["kind"].as_str().unwrap_or("no state");
+                kinds.push(format!("{surface}: {kind}, {memories} memories"));
+            }
+            client.close().await.expect("the client closes");
+            kinds
+        })
+    }
+}
+
+/// The path of `strace`, searched on the test's own `PATH`, since the traced command runs with none.
+fn strace() -> PathBuf {
+    let path = std::env::var_os("PATH").expect("a PATH");
+    std::env::split_paths(&path)
+        .map(|directory| directory.join("strace"))
+        .find(|candidate| candidate.is_file())
+        .expect("strace is installed")
+}
+
+/// A `strace` that refuses calls with `ENOSPC`, or only records them. It writes one file for each thread, so no
+/// line is split.
+struct Trace {
+    child: Option<Child>,
+    directory: PathBuf,
+}
+
+impl Trace {
+    /// Runs the host's `start` under a trace of `calls` on `paths`, and refuses each of them where `refuse` says so.
+    /// The trace follows the daemon that `start` spawns; this waits until `status` reads a running daemon.
+    fn start(host: &mut Host, calls: &str, paths: &[PathBuf], refuse: bool) -> Self {
+        let directory = host.scratch.path().join("trace");
+        std::fs::create_dir(&directory).expect("the trace's directory");
+        let mut command = Command::new(strace());
+        // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
+        command.args(["-I", "2", "-f", "-ff", "-qq", "-s", "400", "-o"]);
+        command.arg(directory.join("thread"));
+        command.args(["-e", &format!("trace={calls}")]);
+        if refuse {
+            command.args(["-e", &format!("inject={calls}:error=ENOSPC")]);
+        }
+        for path in paths {
+            command.arg("-P").arg(path);
+        }
+        command.arg(BIN).args(host.start_args());
+        host.environment(&mut command);
+        let child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("strace starts");
+        let trace = Self {
+            child: Some(child),
+            directory,
+        };
+        host.running = true;
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while host.run(&["status"]).1["state"] != "running" {
+            assert!(Instant::now() < deadline, "the traced start gave no daemon");
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        trace
+    }
+
+    /// Every line the trace has written.
+    fn lines(&self) -> Vec<String> {
+        let files = std::fs::read_dir(&self.directory).expect("the trace's directory");
+        let texts =
+            files.map(|file| std::fs::read(file.expect("a trace").path()).expect("a trace"));
+        texts
+            .flat_map(|text| {
+                let text = String::from_utf8_lossy(&text);
+                text.lines().map(str::to_owned).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
+    /// Ends `strace`, which detaches and so lifts the fault.
+    fn lift(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let _ = Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while child.try_wait().ok().flatten().is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+impl Drop for Trace {
+    fn drop(&mut self) {
+        self.lift();
+    }
+}
+
+/// What the host and its callers answered in one arm, and every line of the arm's trace.
+struct Arm {
+    answered: Vec<String>,
+    lines: Vec<String>,
+}
+
+/// Whether `line` of a trace is a finished call that writes the log line that starts with `report`.
+fn writes(line: &str, report: &str) -> bool {
+    line.starts_with(&format!("write(2, \"{report}")) && line.contains(") = ")
+}
+
+/// Runs `arm` with the log taking its writes and with the log refusing them, and holds both to `expected`. The second
+/// arm's log must have refused a line that starts with each of `reports`, and neither trace may hold a panic.
+fn hold(arm: fn(bool) -> Arm, expected: &[&str], reports: &[&str]) {
+    let [taken, refused] = [false, true].map(arm);
+    for (name, arm) in [("takes", &taken), ("refuses", &refused)] {
+        println!("the log {name} its writes: {:?}", arm.answered);
+        for line in arm.lines.iter().filter(|line| writes(line, "")) {
+            println!("    {line}");
+        }
+    }
+    for arm in [&taken, &refused] {
+        assert_eq!(arm.answered, expected);
+        let panicked = arm.lines.iter().find(|line| line.contains("panicked"));
+        assert_eq!(panicked, None);
+    }
+    for report in reports {
+        let mut lines = refused.lines.iter();
+        assert!(
+            lines.any(|line| writes(line, report) && line.ends_with("(INJECTED)")),
+            "the fault did not meet the line {report}"
+        );
+    }
+}
+
+/// A host whose store holds one memory of the workspace, written by a daemon that has stopped.
+fn seeded_and_stopped() -> Host {
+    let mut host = Host::new();
+    host.start();
+    host.seed("first", "alpha first memory");
+    assert_eq!(host.found("alpha"), "complete, 1 results");
+    host.stop();
+    host
+}
+
+/// What `search status` and a Find say once the store's state reads `word` or `wait` has passed, and what they say
+/// three seconds after the fault is lifted.
+fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration) -> Arm {
+    let mut answered = vec![host.search_status_within(word, wait), host.found("alpha")];
+    trace.lift();
+    std::thread::sleep(Duration::from_secs(3));
+    answered.extend([host.search_status(), host.found("alpha")]);
+    host.stop();
+    let lines = trace.lines();
+    Arm { answered, lines }
+}
+
+/// A start while the test holds the kernel store's lease, as a daemon that has not yet ended does. The lease is
+/// released five seconds behind the start.
+fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
+    let mut host = seeded_and_stopped();
+    let lease = std::fs::File::open(host.kernel_lease()).expect("the lease file");
+    lease.lock().expect("the lease is free");
+    let log = host.log();
+    let trace = Trace::start(&mut host, "write", &[log], refuse_log);
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(host.search_status(), "unavailable/store_starting");
+    drop(lease);
+    store_and_find(host, trace, "open", Duration::from_secs(20))
+}
+
+/// A daemon that waits on a lease of the store that another process holds opens the store once the lease is free, and
+/// serves the Find.
+#[test]
+fn a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line() {
+    hold(
+        start_behind_a_held_lease,
+        &["open", "complete, 1 results", "open", "complete, 1 results"],
+        &["daemon: kernel store lease held; "],
+    );
+}
+
+/// A start whose kernel store refuses every write, as on a full volume, with the log taking its writes or refusing
+/// them too.
+fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
+    let mut host = seeded_and_stopped();
+    let mut paths = ["kernel.sqlite-wal", "kernel.sqlite"]
+        .map(|file| host.kernel().join(file))
+        .to_vec();
+    if refuse_log {
+        paths.push(host.log());
+    }
+    let trace = Trace::start(&mut host, WRITES, &paths, true);
+    let settled = "unavailable/store_unavailable";
+    store_and_find(host, trace, settled, Duration::from_secs(15))
+}
+
+/// A daemon whose store did not open when it started reads `store_unavailable` until it is started again, and never
+/// `store_starting`, the word of a store that is still opening.
+#[test]
+fn a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line() {
+    hold(
+        start_on_a_kernel_store_that_refuses_writes,
+        &[
+            "unavailable/store_unavailable",
+            "unavailable, 0 results",
+            "unavailable/store_unavailable",
+            "unavailable, 0 results",
+        ],
+        &["daemon: kernel store open failed after "],
+    );
+}
+
+/// The wait between two commits and a plugin's gated reads. A daemon whose search lifecycle has ended answers them
+/// `stale` from about a minute behind the commits.
+const LAG: Duration = Duration::from_secs(75);
+
+/// The lines of the memory reviewer's worker and of the search lifecycle's loop at a start of the dev host.
+const STARTING: [&str; 2] = [
+    "daemon: memory_reviewer activation gate closed: ",
+    "daemon: search lifecycle ",
+];
+
+/// A start with the kernel's lease free. Once the log has met both lines of [`STARTING`] the fault is lifted, so the
+/// volume has space again; then two memories are committed, and [`LAG`] later a plugin's gated reads are sent.
+fn start_and_work(refuse_log: bool) -> Arm {
+    let mut host = seeded_and_stopped();
+    let log = host.log();
+    let mut trace = Trace::start(&mut host, "write", &[log], refuse_log);
+    assert_eq!(
+        host.search_status_within("open", Duration::from_secs(20)),
+        "open"
+    );
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let met = |report: &&str| trace.lines().iter().any(|line| writes(line, report));
+    while !STARTING.iter().all(met) {
+        assert!(Instant::now() < deadline, "a line did not reach the log");
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    trace.lift();
+    host.seed("second", "alpha second memory");
+    host.seed("third", "alpha third memory");
+    let mut answered = vec![host.found("alpha")];
+    std::thread::sleep(LAG);
+    answered.extend(host.gated_reads());
+    answered.push(host.lifecycle_blocked());
+    host.stop();
+    let lines = trace.lines();
+    Arm { answered, lines }
+}
+
+/// A daemon that started while its log refused writes, on a volume that has space again seconds later, serves a
+/// plugin's gated reads behind two later commits: its search lifecycle lives through the line the log refused.
+#[test]
+fn a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed() {
+    hold(
+        start_and_work,
+        &[
+            "complete, 3 results",
+            "explicit_search: available, 3 memories",
+            "auto_inject: available, 0 memories",
+            "\"admission closed: runtime-manifest.json is absent\"",
+        ],
+        &STARTING,
+    );
+}

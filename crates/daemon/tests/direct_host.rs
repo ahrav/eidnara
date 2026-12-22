@@ -751,3 +751,41 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
     client.close().await.expect("managed client closes");
     fixture.shutdown();
 }
+
+/// A kernel store that cannot open settles at `store_unavailable`, also where standard error refuses the line that
+/// says so. A daemon whose opening task ends on that line answers `store_starting`, the word of a store that is
+/// still opening, for the life of the process.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_refuses_the_line() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let context = root.path().join("eidnara/context");
+    fs::create_dir_all(&context).expect("the store's directory");
+    fs::write(context.join("kernel"), b"").expect("a file in the kernel store's place");
+    let full = fs::OpenOptions::new().write(true).open("/dev/full");
+    let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+        .stderr(full.expect("/dev/full opens").into())
+        .start();
+    let client = fixture.client().await;
+    let session = "refused-line";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    let project = root.path().join("project");
+    let request =
+        daemon::kernel_route_fixtures::read_request(&project, session, "explicit_search", None);
+    let deadline = Instant::now() + BUDGET;
+    let state = loop {
+        let state = request_json(&client, route, request.clone()).await["state"].clone();
+        if state["reason"] != "store_starting" || Instant::now() >= deadline {
+            break state;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(
+        state,
+        json!({"kind": "unavailable", "reason": "store_unavailable"})
+    );
+    client.close().await.expect("managed client closes");
+    fixture.shutdown();
+}

@@ -90,6 +90,7 @@ pub struct Launch {
     root: PathBuf,
     backend: Option<Backend>,
     env: Vec<(String, String)>,
+    stderr: Stdio,
 }
 
 impl Launch {
@@ -98,6 +99,7 @@ impl Launch {
             root,
             backend: None,
             env: Vec::new(),
+            stderr: Stdio::piped(),
         }
     }
 
@@ -122,6 +124,12 @@ impl Launch {
         self
     }
 
+    /// Gives the fixture `stderr` as its standard error in place of the captured pipe.
+    pub fn stderr(mut self, stderr: Stdio) -> Self {
+        self.stderr = stderr;
+        self
+    }
+
     pub fn start(self) -> FixtureProcess {
         let args: Vec<String> = match &self.backend {
             None => Vec::new(),
@@ -143,7 +151,7 @@ impl Launch {
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        FixtureProcess::start_at_inner_env(self.root, None, &args, &env)
+        FixtureProcess::start_at_inner_env(self.root, None, &args, &env, self.stderr)
     }
 }
 
@@ -189,7 +197,7 @@ impl FixtureProcess {
         root_owner: Option<tempfile::TempDir>,
         extra: &[String],
     ) -> Self {
-        Self::start_at_inner_env(root, root_owner, extra, &[])
+        Self::start_at_inner_env(root, root_owner, extra, &[], Stdio::piped())
     }
 
     fn start_at_inner_env(
@@ -197,6 +205,7 @@ impl FixtureProcess {
         root_owner: Option<tempfile::TempDir>,
         extra: &[String],
         env: &[(&str, &str)],
+        stderr: Stdio,
     ) -> Self {
         let mut child = Command::new(fixture_binary())
             .arg("--state-root")
@@ -205,11 +214,11 @@ impl FixtureProcess {
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(stderr)
             .spawn()
             .expect("start direct host fixture");
         let stdout_pipe = child.stdout.take().expect("fixture stdout");
-        let stderr_pipe = child.stderr.take().expect("fixture stderr");
+        let stderr_pipe = child.stderr.take();
         let stdout = Arc::new(Mutex::new(Vec::new()));
         let stderr = Arc::new(Mutex::new(Vec::new()));
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
@@ -225,14 +234,16 @@ impl FixtureProcess {
             }
         });
         let stderr_lines = Arc::clone(&stderr);
-        let stderr_thread = std::thread::spawn(move || {
-            for line in BufReader::new(stderr_pipe).lines() {
-                let Ok(line) = line else { break };
-                stderr_lines
-                    .lock()
-                    .expect("fixture stderr mutex")
-                    .push(line);
-            }
+        let stderr_thread = stderr_pipe.map(|pipe| {
+            std::thread::spawn(move || {
+                for line in BufReader::new(pipe).lines() {
+                    let Ok(line) = line else { break };
+                    stderr_lines
+                        .lock()
+                        .expect("fixture stderr mutex")
+                        .push(line);
+                }
+            })
         });
         let line = ready_rx.recv_timeout(BUDGET).unwrap_or_else(|error| {
             let status = child.try_wait().expect("fixture status");
@@ -258,7 +269,7 @@ impl FixtureProcess {
             stdout,
             stderr,
             stdout_thread: Some(stdout_thread),
-            stderr_thread: Some(stderr_thread),
+            stderr_thread,
         }
     }
 
