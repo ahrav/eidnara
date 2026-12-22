@@ -1189,6 +1189,120 @@ mod through_the_gateway {
         part.iter().all(|entry| rest.any(|held| held == entry))
     }
 
+    /// The Reads with a write between their calls: those that answered as the state before the write gives, as
+    /// the state after it alone gives, and `unavailable`.
+    pub(super) static RACED: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
+
+    impl World {
+        /// Whether a Read's answer is what `expected` names: the outcome, the key and revision of `changed`,
+        /// and for `content` the revision and the text the object was written with.
+        fn gives(&self, body: &ReadBody, expected: &Expected) -> bool {
+            match (body, expected) {
+                (ReadBody::Answered(ReadOutcome::Missing), Expected::Missing) => true,
+                (
+                    ReadBody::Answered(ReadOutcome::Changed { key, revision }),
+                    Expected::Changed(current, at),
+                ) => key == current && revision == at,
+                (
+                    ReadBody::Answered(ReadOutcome::Content {
+                        revision, content, ..
+                    }),
+                    Expected::Content(object_id, at),
+                ) => {
+                    let (kind, summary, rationale) = &self.fixture.written[object_id];
+                    revision == at
+                        && content.category == *kind
+                        && content.summary == *summary
+                        && content.rationale == *rationale
+                }
+                _ => false,
+            }
+        }
+    }
+
+    /// Answers one Read of `key`, at the revision its head stands at, through a gateway bound to the world's
+    /// store, with `step` written ahead of the Read's call `ahead_of` (the read of its head is call 1, and a
+    /// second lookup call 2), and holds the answer to the contract's rule for a record that moves while a Read
+    /// works: it is what the state before the write gives, what the state after it gives, or `unavailable`.
+    pub(super) fn read_between(
+        shared: &Arc<Mutex<World>>,
+        key: &str,
+        ahead_of: usize,
+        step: Step,
+    ) -> Result<(), String> {
+        let (revision, before) = {
+            let mut world = shared.lock().unwrap();
+            let (current, _) = world.read_of(key, None);
+            let before = world.read_of(key, Some(current)).1;
+            world.calls = 0;
+            world.between = vec![(ahead_of, step)];
+            (current, before)
+        };
+        let frozen = Instant::now();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let answer = runtime.block_on(async {
+            let config = GatewayConfig::new("/nonexistent/connection.json");
+            let mut gateway = Gateway::with_daemon(config, InProcess(Arc::clone(shared)))
+                .with_clock(move || frozen);
+            let bind = BindRequest {
+                request_id: "b-1".to_owned(),
+                versions: vec![1],
+                workspace: "ws-scan".to_owned(),
+                principal: "p-1".to_owned(),
+                host_session: "s-1".to_owned(),
+                sources: vec!["memory".to_owned()],
+                operations: vec!["find".to_owned(), "read".to_owned()],
+                directory: None,
+                existing_project: false,
+            };
+            let BindBody::Bound { handle, .. } = gateway.bind(&bind).await.body else {
+                return Err("the Bind was refused".to_owned());
+            };
+            let read = ReadRequest {
+                request_id: "r-3".to_owned(),
+                handle,
+                source: "memory".to_owned(),
+                key: key.to_owned(),
+                revision,
+                deadline_ms: 5_000,
+            };
+            Ok(gateway.read(&read, frozen).await)
+        })?;
+        let mut world = shared.lock().unwrap();
+        world.between.clear();
+        let after = world.read_of(key, Some(revision)).1;
+        let unavailable = matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+        let place = if world.gives(&answer.body, &before) {
+            0
+        } else if world.gives(&answer.body, &after) {
+            1
+        } else if unavailable {
+            2
+        } else {
+            let got = match &answer.body {
+                ReadBody::Answered(ReadOutcome::Content { revision, .. }) => {
+                    format!("content at {revision}")
+                }
+                ReadBody::Answered(ReadOutcome::Changed { key, revision }) => {
+                    format!("changed to {key} at {revision}")
+                }
+                ReadBody::Answered(ReadOutcome::Missing) => "missing".to_owned(),
+                _ => "another outcome".to_owned(),
+            };
+            return Err(format!(
+                "the Read of {key} at {revision} answers {got}; the state before the write gives {}, and the \
+                 state after it {}",
+                expected_word(&before),
+                expected_word(&after)
+            ));
+        };
+        RACED[place].fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
     /// The queries of the random finds: the words the rows' texts hold, alone and together, numbers that some
     /// rows hold, a word none holds, and queries with no term.
     pub(super) const QUERIES: [&str; 12] = [
@@ -1428,26 +1542,7 @@ mod through_the_gateway {
                 };
                 let answer = gateway.read(&read, frozen).await;
                 let world = shared.lock().unwrap();
-                let same = match (&answer.body, &expected) {
-                    (ReadBody::Answered(ReadOutcome::Missing), Expected::Missing) => true,
-                    (
-                        ReadBody::Answered(ReadOutcome::Changed { key, revision }),
-                        Expected::Changed(current, at),
-                    ) => key == current && revision == at,
-                    (
-                        ReadBody::Answered(ReadOutcome::Content {
-                            revision, content, ..
-                        }),
-                        Expected::Content(object_id, at),
-                    ) => {
-                        let (kind, summary, rationale) = &world.fixture.written[object_id];
-                        revision == at
-                            && content.category == *kind
-                            && content.summary == *summary
-                            && content.rationale == *rationale
-                    }
-                    _ => false,
-                };
+                let same = world.gives(&answer.body, &expected);
                 if !same {
                     let got = match &answer.body {
                         ReadBody::Answered(ReadOutcome::Content { revision, .. }) => {
@@ -1505,6 +1600,15 @@ fn the_random_finds_reach_each_kind_of_answer() {
         reads[0], reads[1], reads[2]
     );
     assert!(reads.iter().all(|count| *count > 0), "{reads:?}");
+    let raced = through_the_gateway::RACED
+        .each_ref()
+        .map(|count| count.load(Ordering::Relaxed));
+    println!(
+        "reads with a write between their calls answered as the state before it {}, as the state after it \
+         alone {}, unavailable {}",
+        raced[0], raced[1], raced[2]
+    );
+    assert!(raced[0] > 0 && raced[1] > 0, "{raced:?}");
 }
 
 proptest::proptest! {
@@ -1536,6 +1640,17 @@ proptest::proptest! {
                 held, Ok(()),
                 "the find of {:?} at {} under {:?}, at place {}", query, limit, scan_bound, place
             );
+        }
+        // Reads of the three newest decisions, each with one of the writes between its calls.
+        for (place, (ahead_of, step)) in between.into_iter().take(3).enumerate() {
+            let key = shared.lock().unwrap().ids.iter().rev().nth(place).cloned();
+            if let Some(key) = key {
+                let held = through_the_gateway::read_between(&shared, &key, ahead_of, step);
+                prop_assert_eq!(
+                    held, Ok(()),
+                    "the read of {} with a write ahead of its call {}", key, ahead_of
+                );
+            }
         }
     }
 }
