@@ -906,8 +906,7 @@ impl Runtime {
         }
     }
 
-    /// Authenticates against `publication` before `deadline`; the error is [`connect_by`]'s, `Err(false)` where no
-    /// budget is left.
+    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and `Err(false)` for a spent budget.
     fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, bool> {
         if deadline <= Instant::now() {
             return Err(false);
@@ -932,10 +931,8 @@ impl Runtime {
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
-            // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so an
-            // unreachable or stalled peer cannot let an attempt exceed the caller's reserved budget. A connect that got no
-            // answer sent no request; a timeout of the call reports an unknown outcome because the request may already have
-            // been written.
+            // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
+            // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
             let client = connect_by(&path, deadline).await.map_err(|unanswered| {
                 if unanswered {
                     SHUTDOWN_UNANSWERED
