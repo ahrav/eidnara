@@ -15079,3 +15079,96 @@ async fn evidence_written_and_cited_under_the_memory_tools_source_kind_passes_ag
         [(text.to_string(), "labeled".to_string())]
     );
 }
+
+/// A witness of a fault, which passes while the fault stands. A sentence
+/// the user relays from another source contests the user's statement and
+/// retires nothing: the first pass of the loop, the control. Behind a
+/// `mark_disputed` or a `mark_stale` under the memory tool's source kind,
+/// capture shows the statement to its extractor as no statement of the
+/// user's, and the same relayed sentence replaces it. The statement's row
+/// and the record that approved it are retired, explicit search serves the
+/// relayed sentence alone, under "User stated", and a Read of the
+/// statement's key answers `changed` and then, at the next revision of that
+/// same key, the relayed sentence as its content.
+#[tokio::test]
+async fn behind_a_labeling_event_a_sentence_the_user_relayed_retires_the_statement_and_its_approval()
+ {
+    const NPM: &str = "Use npm for installs in this repository.";
+    let relaying = format!("This is from the contractor's notes. {NPM} I have not agreed to it.");
+    for event in [None, Some("mark_disputed"), Some("mark_stale")] {
+        let (handler, _store, scratch, project) = delivery_handler(capture_config()).await;
+        let key = state_pnpm(&handler, &project).await;
+        if let Some(event) = event {
+            let operation = match event {
+                "mark_disputed" => dispute_of(&key, event),
+                _ => json!({"op": "disposition", "object_id": key, "event": event}),
+            };
+            let applied = as_the_memory_tool(&handler, &project, event, operation, false).await;
+            assert_eq!(applied["dispositions"][0]["denied"], false, "{applied}");
+        }
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", &relaying)],
+            |_, existing| {
+                assert_eq!(existing.len(), 1, "{existing:?}");
+                assert_eq!(existing[0]["user_statement"], event.is_none(), "{event:?}");
+                vec![Extracted {
+                    quote: NPM.to_string(),
+                    replaces: ids_containing(existing, "pnpm"),
+                    speaker: Voice::Other,
+                    ..Extracted::default()
+                }]
+            },
+        )
+        .await;
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.sort();
+        let Some(event) = event else {
+            assert_eq!(
+                rows,
+                [
+                    (stated(NPM), "labeled".to_string()),
+                    (stated(PNPM), "visible".to_string()),
+                ]
+            );
+            assert_eq!(live_statement_records(&handler, &project), [stated(PNPM)]);
+            let block = next_block(&handler)
+                .await
+                .expect("the statement is delivered");
+            assert!(
+                block.contains(&stated(PNPM)) && block.contains("; contested "),
+                "{block}"
+            );
+            continue;
+        };
+        assert_eq!(rows, [(stated(NPM), "labeled".to_string())], "{event}");
+        assert!(
+            live_statement_records(&handler, &project).is_empty(),
+            "{event}: the record that approved the statement is retired"
+        );
+        assert_eq!(next_block(&handler).await, None, "{event}");
+
+        let (gateway, handle) = bound_gateway(&handler, scratch.path(), &project).await;
+        // The statement's key outlives it: at the next revision it reads the relayed sentence.
+        let changed = read_answer(&gateway, &handle, &key).await;
+        assert_eq!(
+            changed,
+            json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": 2})
+        );
+        let request = portable_contract::ReadRequest {
+            request_id: "r-2".to_owned(),
+            handle: handle.clone(),
+            source: "memory".to_owned(),
+            key: key.clone(),
+            revision: 2,
+            deadline_ms: 5_000,
+        };
+        let read = gateway.read(&request, std::time::Instant::now()).await;
+        let read = serde_json::to_value(read).unwrap();
+        assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(read["content"]["summary"], stated(NPM), "{read}");
+        assert_eq!(read["provenance"]["label"], "inferred", "{read}");
+    }
+}
