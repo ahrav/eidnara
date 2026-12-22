@@ -478,7 +478,7 @@ interface EnsuredRoute {
     client: HostClient;
     route: RouteHandle;
     routeKey: string;
-    /** The root the route was opened with; a body that names a `project_root` is sent with it. */
+    /** The root the route was opened with; a body's `project_root` in the caller's spelling is sent as this. */
     projectRoot: string;
     generation: number;
     /**
@@ -883,9 +883,9 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
-                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it.
+                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse.
                     const body =
-                        isRecord(args.body) && "project_root" in args.body
+                        isRecord(args.body) && args.body.project_root === args.projectRoot
                             ? { ...args.body, project_root: ensuredRoute.projectRoot }
                             : args.body;
                     const response = await this.beforeDeadline(

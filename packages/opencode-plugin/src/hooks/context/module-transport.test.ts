@@ -287,6 +287,42 @@ describe("route keys follow the filesystem", () => {
 });
 
 describe("a body names the root its route was opened with", () => {
+    test("a root the call was not routed by reaches the daemon as the caller wrote it", async () => {
+        const base = mkdtempSync(join(tmpdir(), "eidnara-transport-bytes-root-"));
+        try {
+            const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+            const sent: unknown[] = [];
+            const client = {
+                routeOpen: async () => ({ channel: 9, epoch: 1 }) as unknown as RouteHandle,
+                request: async (_route: RouteHandle, body: unknown) => sent.push(body),
+            } as unknown as HostClient;
+            transport.client = client;
+            transport.ensureConnected = async () => ({ client });
+            const calls: Array<[string, unknown]> = [
+                ["/tmp", "/another/project"],
+                ["/tmp", null],
+            ];
+            const bodies = calls.map(([, project_root]) => ({
+                method: "memory.capture.status",
+                session_id: "s",
+                project_root,
+            }));
+            for (const [index, [projectRoot]] of calls.entries()) {
+                await transport.call({
+                    sessionId: "s",
+                    projectRoot,
+                    method: "memory.capture.status",
+                    body: bodies[index],
+                });
+            }
+            expect(sent.map((body) => (body as { project_root: unknown }).project_root)).toEqual(
+                calls.map(([, project_root]) => project_root),
+            );
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
     test("the capture and classifier calls of a session whose directory is a link carry the opened root", async () => {
         const base = mkdtempSync(join(tmpdir(), "eidnara-transport-body-root-"));
         try {
