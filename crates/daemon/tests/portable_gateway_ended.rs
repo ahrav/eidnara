@@ -407,3 +407,77 @@ async fn a_refused_configuration_file_is_logged_no_more_often_for_more_binds() {
         many.1.abs_diff(few.1)
     );
 }
+
+/// Stops the process `pid`, which stays the test's child and is killed and reaped by its handle's drop.
+fn stop(pid: u32) {
+    let status = std::process::Command::new("kill")
+        .args(["-STOP", &pid.to_string()])
+        .status()
+        .expect("kill runs");
+    assert!(status.success(), "kill -STOP {pid}");
+}
+
+/// How many of four gateways started together bind: the connections the daemon has to give beside the test's own.
+async fn bind_four(daemon: &Daemon, tag: &str) -> usize {
+    let mut gateways = Vec::new();
+    let mut bound = 0;
+    for slot in 0..4 {
+        let mut process = GatewayProcess::start(daemon.fixture.root(), &[]);
+        let answer = process.exchange(&bind(WORKSPACE, &format!("{tag}-{slot}")));
+        bound += usize::from(answer.get("handle").is_some());
+        gateways.push(process);
+    }
+    for process in gateways {
+        assert_eq!(process.finish().0, 0);
+    }
+    daemon.await_release(1, "four clean ends").await;
+    bound
+}
+
+/// A gateway that stands still inside its connect for six seconds and is then killed costs the daemon none of its
+/// connections: once it is gone, four gateways bind beside the test's own connection as before. Twelve gateways are
+/// stopped at instants spread over the middle of a Bind, from 45 to 72 percent of the longest Bind timed on this
+/// host, so that some stand between the daemon's grant of their rings and their activation. A wrong daemon this test
+/// rejects: one that keeps charging a connection's rings to a peer that held them past its grace, also once that
+/// peer has ended, so that each such peer takes one of the daemon's five connections for the daemon's life and
+/// every Bind answers `daemon_busy` behind the fourth.
+#[tokio::test]
+async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_connection() {
+    let daemon = Daemon::start(None).await;
+    daemon.fill(200).await;
+    let root = daemon.fixture.root().to_path_buf();
+    let mut bind_took = Duration::ZERO;
+    for life in 0..10 {
+        daemon.await_release(1, "a clean end").await;
+        let (process, _, took) = bound(&root, WORKSPACE, &format!("warm-{life}"));
+        bind_took = bind_took.max(took);
+        assert_eq!(process.finish().0, 0);
+    }
+    daemon.await_release(1, "a clean end").await;
+    assert_eq!(bind_four(&daemon, "before").await, 4);
+
+    let mut stalled = Vec::new();
+    for step in 0..12u32 {
+        let mut process = GatewayProcess::start(&root, &[]);
+        let session = format!("stalled-{step}");
+        process.send(bind(WORKSPACE, &session).to_string().as_bytes());
+        std::thread::sleep(bind_took * (180 + 9 * step) / 400);
+        stop(process.pid());
+        stalled.push(process);
+    }
+    // Longer than the daemon waits for a peer: its handshake's two seconds and two more for the rings' release.
+    tokio::time::sleep(Duration::from_secs(6)).await;
+    drop(stalled);
+    daemon.await_release(1, "the stalled gateways' kills").await;
+
+    let left = bind_four(&daemon, "behind").await;
+    let status = daemon.client.host_status().await.expect("host.status");
+    assert_eq!(
+        left,
+        4,
+        "behind twelve gateways that stalled in their connect and were killed, the daemon binds {left} of four \
+         gateways; its status holds {} as quarantined and reads {}",
+        status.shared_memory["accounting"]["quarantined"]["client_instances"],
+        status.shared_memory["state"]
+    );
+}

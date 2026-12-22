@@ -68,6 +68,11 @@ impl GatewayProcess {
         drop(self.input.take());
     }
 
+    /// The process id, for a signal a test sends by it.
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
         let written = input
