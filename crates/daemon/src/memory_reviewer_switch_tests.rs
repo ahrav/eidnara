@@ -4424,6 +4424,18 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             line.contains(&format!("\"{label}: {sentence}\"")),
             "{speaker}: {line}"
         );
+        // Explicit search serves the row the review recorded under the same label.
+        let recorded: Vec<(String, String)> = searched(&rig, sentence)
+            .await
+            .into_iter()
+            .filter(|(_, _, rationale)| rationale["recorded_by"] == "change_detection")
+            .map(|(summary, visibility, _)| (summary, visibility))
+            .collect();
+        assert_eq!(
+            recorded,
+            [(format!("{label}: {sentence}"), "labeled".to_string())],
+            "{speaker}"
+        );
         assert!(
             !block.lines().any(|line| line.starts_with("mem_")
                 && line
