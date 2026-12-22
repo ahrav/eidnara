@@ -210,7 +210,7 @@ pub struct CautionStatement {
 
 /// A memory no binding sees again: a Find leaves it out, and a Read of its pair answers as an unwritten key does.
 /// Liveness rules treat hidden memories as retired. A memory that joined Finds both hold is in both pools, so a hide of
-/// it between them is refused; a hide of a memory neither names is refused as a caution is, but where the shorter
+/// it between them is refused; a hide of a memory neither names is refused as a caution is, also where the shorter
 /// answer excludes it, and under a scan bound a hide, a retirement or a correction between joined Finds that read a
 /// row, of a memory a joined binding reaches, is refused whatever they name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -850,33 +850,32 @@ impl Declared {
         }
         // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
         // them: the memories of each such pool, up to the scan bound, but those its class excludes from `memory`.
-        let capacity = |member: &Member<FindCall>, out: &BTreeSet<&String>| {
+        // The sources a Find searches where each answers from the records or a copy of them, and the Find takes no
+        // candidates; none for a Find behind the loss or one that searches no source, whose own rules judge them.
+        let searched = |member: &Member<FindCall>| {
             let open = |source: &String| {
-                let searched =
+                let allowed =
                     member.allows(source, Operation::Find) && !closed.contains(source.as_str());
-                member.call.sources.contains(source) && searched
+                member.call.sources.contains(source) && allowed
             };
             let copied = |source: &&String| {
                 *source == MEMORY_SOURCE || self.view(source, member.step) < member.step
             };
-            let searched: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
-            let entries = member
-                .call
-                .candidates
-                .iter()
-                .flatten()
-                .any(|e| open(&e.source));
-            let room = |source: &&String| {
+            let sources: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
+            let entries = (member.call.candidates.iter().flatten()).any(|e| open(&e.source));
+            let counted =
+                !member.lost && !sources.is_empty() && !entries && sources.iter().all(copied);
+            counted.then(|| sources.into_iter().cloned().collect::<Vec<String>>())
+        };
+        let capacity = |member: &Member<FindCall>, out: &BTreeSet<&String>| {
+            let room = |source: &String| {
                 let pool = self.pool(member, source).into_iter();
                 let pool = pool
                     .filter(|memory| *source != MEMORY_SOURCE || !out.contains(memory))
                     .count();
                 self.scan_bound.map_or(pool, |bound| pool.min(bound))
             };
-            // The rules of the loss and of a Find that searches no source judge those Finds.
-            let counted =
-                !member.lost && !searched.is_empty() && !entries && searched.iter().all(copied);
-            counted.then(|| searched.iter().map(room).sum::<usize>())
+            searched(member).map(|sources| sources.iter().map(room).sum::<usize>())
         };
         let mut facts: HashMap<usize, Facts> = HashMap::new();
         for &class in component {
@@ -1078,11 +1077,11 @@ impl Declared {
         }
         // A memory joined answers both hold has one entry in every pool of their Finds: one revision in each view and
         // one label.
-        let one = |classes: &[usize], memory: &String| {
+        let one = |classes: &[usize], source: &str, memory: &String| {
             let calls = classes
                 .iter()
                 .flat_map(|&class| finds.held[class].calls.iter());
-            let mut entries = calls.map(|m| self.entry(m, MEMORY_SOURCE, memory));
+            let mut entries = calls.map(|m| self.entry(m, source, memory));
             let first = entries.next().flatten();
             first.is_some() && entries.all(|entry| entry == first)
         };
@@ -1090,23 +1089,27 @@ impl Declared {
             if facts[&class]
                 .must
                 .iter()
-                .any(|memory| !one(&[class], memory))
+                .any(|memory| !one(&[class], MEMORY_SOURCE, memory))
             {
                 return refuse(ACROSS);
             }
         }
-        // Joined answers of Finds that ask `memory` alone hold only memories with one entry in all their pools, but those
-        // they exclude.
+        // Joined answers hold, on each source all their Finds search, only memories with one entry in all their pools
+        // there, but those they exclude from `memory`.
         let drawn = |classes: &[usize], out: &BTreeSet<&String>| {
-            let mut calls = classes
+            let calls = classes
                 .iter()
                 .flat_map(|&class| finds.held[class].calls.iter());
-            let counted = calls.all(|m| {
-                let memory = m.call.sources.iter().all(|source| source == MEMORY_SOURCE);
-                memory && capacity(m, out).is_some()
-            });
-            let held = |memory: &&String| !out.contains(memory) && one(classes, memory);
-            counted.then(|| self.memories.iter().filter(held).count())
+            let mut lists = calls.map(|m| searched(m));
+            let first = lists.next().flatten()?;
+            if !lists.all(|list| list.as_ref() == Some(&first)) {
+                return None;
+            }
+            let held = |source: &String, memory: &&String| {
+                (*source != MEMORY_SOURCE || !out.contains(memory)) && one(classes, source, memory)
+            };
+            let count = |source: &String| self.memories.iter().filter(|m| held(source, m)).count();
+            Some(first.iter().map(count).sum::<usize>())
         };
         for &class in component {
             let held = &facts[&class];
@@ -1116,7 +1119,11 @@ impl Declared {
         }
         for &(prefix, of, limit) in edges.iter().chain(&siblings) {
             let (short, long) = (&facts[&prefix], &facts[&of]);
-            if short.must.iter().any(|memory| !one(&[prefix, of], memory)) {
+            if short
+                .must
+                .iter()
+                .any(|memory| !one(&[prefix, of], MEMORY_SOURCE, memory))
+            {
                 return refuse(ACROSS);
             }
             let out = &short.out | &long.out;
@@ -1125,8 +1132,9 @@ impl Declared {
             }
             // A memory of the longer answer that the prefix's pool lacks, holds otherwise or excludes ranks past the
             // prefix's cut, with each memory the longer answer ranks behind it.
-            let barred =
-                |memory: &&&String| short.out.contains(*memory) || !one(&[prefix, of], memory);
+            let barred = |memory: &&&String| {
+                short.out.contains(*memory) || !one(&[prefix, of], MEMORY_SOURCE, memory)
+            };
             let mut past: BTreeSet<&String> = long.must.iter().filter(barred).copied().collect();
             loop {
                 let behind = (long.before.iter()).filter(|(first, _)| past.contains(first));
@@ -2268,10 +2276,10 @@ impl Declared {
     }
 
     /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
-    /// which reads no record, none for another query with no term of the scripted provider's, since which parts of a
-    /// query count as terms is a provider's, the loss of the store, and else, on `memory` or on a source the case has
-    /// put behind, `stale` exactly where the copy differs from the records the binding sees. A caution changes no key
-    /// or revision, and a write to a memory that neither state shows changes no record of them.
+    /// which reads no record, none for another query with no term by the contract crate's `query_terms`, since which
+    /// parts of a query count as terms is a provider's, the loss of the store, and else, on `memory` or on a source the
+    /// case has put behind, `stale` exactly where the copy differs from the records the binding sees. A caution changes
+    /// no key or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
         if member.call.query.is_empty() {
             return Some(Word::Fresh(Freshness::Current));

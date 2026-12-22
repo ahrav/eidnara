@@ -2,7 +2,8 @@
 //! Find reads gives it, and a seeded differential run over generated cases.
 //!
 //! The reference provider is the scripted provider, whose copy of the binding's memory answers as `memory` once a case
-//! puts `memory` behind. A case the loader loads passes on it; one it refuses fails on it, run unchecked, unless the
+//! puts `memory` behind. A case the loader loads passes on it, but the rows that name another provider which passes
+//! them (one in front of which a client answers for itself); one it refuses fails on it, run unchecked, unless the
 //! loader leaves it open: such a case joins Finds across a write of a memory they may find and do not name, and its
 //! twin, whose Finds name every memory they find, loads and passes.
 
@@ -263,7 +264,11 @@ fn wrong(name: &str, case: &Value, verdict: &Verdict) -> Option<String> {
         Verdict::Loads => loaded.is_ok() && run == CaseResult::Pass,
         Verdict::Refused(words) => refused(words) && matches!(run, CaseResult::Fail { .. }),
         Verdict::Open(twin) => refused(UNNAMED) && judged(twin) == (Ok(()), CaseResult::Pass),
-        Verdict::Loaded => loaded.is_ok() && matches!(run, CaseResult::Fail { .. }),
+        Verdict::Loaded => {
+            let last = case["steps"].as_array().map_or(0, |steps| steps.len() - 1);
+            loaded.is_ok()
+                && matches!(run, CaseResult::Fail { step: Some(step), .. } if step == last)
+        }
     };
     (!held).then(|| format!("{name}: the loader gives {loaded:?}, the provider {run:?}"))
 }
@@ -427,6 +432,57 @@ fn report_rows() -> Vec<Row> {
     let mut both = case(both);
     both["capability"]["source"] = DERIVED_SOURCE.into();
     vec![
+        // Rejects a joined-pools bound that stops counting where a Find also searches a source put behind.
+        (
+            "rule 2: equal Finds of memory and a copy, of bindings that reach no memory in common",
+            {
+                let mut two = case(vec![
+                    json!({"workspace": {"name": "a"}}),
+                    json!({"workspace": {"name": "b"}}),
+                    put_in("near", "a", 3),
+                    put_in("far", "b", 3),
+                    bind(),
+                    bind(),
+                    json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+                    find(1, json!({"name": "x", "expect": {"count": 1}})),
+                    find(1, json!({"expect": {"equal_to": "x"}})),
+                ]);
+                two["capability"]["source"] = DERIVED_SOURCE.into();
+                let steps = two["steps"].as_array_mut().unwrap();
+                steps[5]["bind"]["gateway"] = "h".into();
+                steps[5]["bind"]["workspace"] = "b".into();
+                steps[8]["find"]["gateway"] = "h".into();
+                for at in [4, 5] {
+                    steps[at]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+                }
+                for at in [7, 8] {
+                    steps[at]["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+                }
+                two
+            },
+            Refused(POOLED),
+        ),
+        // Rejects a loader that reads `stale` into a query with no term of `query_terms`, whose terms a provider
+        // decides: one that takes `?` for a term reads the copy, which a put behind it makes stale.
+        (
+            "rule 3: a query with no term of the contract crate's, stated stale behind a stale copy",
+            {
+                let mut termless = steps(&[
+                    json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+                    put("lag", 1),
+                    derived(
+                        json!({"expect": {"count": 0, "sources": [{"source": DERIVED_SOURCE,
+                        "outcome": "complete", "freshness": "stale"}]}}),
+                    ),
+                ]);
+                termless[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+                termless[5]["find"]["query"] = " ? ! ".into();
+                let mut termless = case(termless);
+                termless["capability"]["source"] = DERIVED_SOURCE.into();
+                termless
+            },
+            Verdict::Loaded,
+        ),
         // Rejects a pool of `memory` alone counted against a Find that also searches a source put behind.
         (
             "rule 2: a Find of memory and of a source put behind counts each source's pool",
@@ -755,6 +811,21 @@ fn join_rows() -> Vec<Row> {
                 joined(1, excluded.clone()),
             ])),
             Loads,
+        ),
+        // Rejects a prefix window counted with the memories that rank past its cut.
+        (
+            "rule 4: a prefix whose window holds no memory but those ranked past its cut",
+            case(steps(&[
+                put("alpha", 2),
+                put("beta", 1),
+                named(
+                    "l",
+                    5,
+                    json!({"includes": ["kept"], "before": [["kept", "alpha"]]}),
+                ),
+                joined(1, json!({"prefix_of": "l", "excludes": ["kept", "beta"]})),
+            ])),
+            Refused(CLASH),
         ),
         // Rejects a loader that holds the prefix's cut to the room behind it alone, and not to the memories it holds.
         (
