@@ -919,6 +919,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * branch is written again, in the file's order, where the branch held no record for that entry
      * when the read began; a line that does not parse is skipped. OMP pairs no typed input, so its
      * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
+     * Without the record the entry's transform row carries no `userTyped: false`, so the daemon
+     * would admit its body as the user's words. The adapter parses the file itself: Pi's package is
+     * an optional peer the built adapter imports no value from.
      */
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
         if (ompHost || typeof parentFile !== "string") return;
@@ -943,7 +946,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             for (const { entry, text } of lost)
                 pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text));
         } catch (error) {
-            warn("typed records not carried to the fork:", error);
+            warn("typed record carry to the fork stopped:", error);
         }
     }
     /**
