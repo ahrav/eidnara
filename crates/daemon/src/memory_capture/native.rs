@@ -1586,16 +1586,18 @@ impl CaptureWork {
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
             // contest moves no other row. One that also contests keeps its link;
-            // a repeat of another row that moved keeps its words as a fact, and
+            // a repeat of another row that moved keeps a user's words as a fact, and
             // a contest of a row such a plan moved is dropped.
+            let user = super::is_user_source(&job);
             quoted.retain_mut(|memory| {
                 let later =
                     |row: &String| (moved.iter()).any(|(by, moved)| *by > at && moved == row);
                 memory.contests.retain(|target| !later(target));
                 let moved_row = (memory.duplicate_of.as_ref()).is_some_and(later);
+                let words = user && memory.speaker == Some(super::Speaker::User);
                 memory
                     .duplicate_of
-                    .take_if(|row| moved_row && !approved(row));
+                    .take_if(|row| moved_row && words && !approved(row));
                 !(moved_row && memory.duplicate_of.is_some() && memory.contests.is_empty())
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));
