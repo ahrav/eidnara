@@ -25,12 +25,18 @@
 //! closed route's project, and resolves the root of every bound route for that. The test fails on the Find of the
 //! other, unmapped workspace, whose request waits for that mutex, and on a Bind sent behind the close.
 //!
+//! The fourth test delays the same `readlink` and ends the mapped workspace's own gateway, as the contract's
+//! client rules tell a host that cannot wait for it. The route-gone callback resolves the closed route's root
+//! first, ahead of that mutex, so the other workspace is served until the callback passes its bound of 30 s. The
+//! test fails on the daemon that then ends itself for every workspace.
+//!
 //! The tests need `strace` on the `PATH` and leave to attach to a process of the same user that is no child of
 //! the tracer (`kernel.yama.ptrace_scope` 0, or the capability); where either is missing they fail and say so.
-//! The second test takes about 70 s, since each of its two runs watches past the 30 s bound. Found by the outside
-//! seat `outside-attack-faults` (h63) of the portable memory interface campaign; its commands and figures stand in
-//! its findings `OUTSIDE-attack-hung-project-freezes-daemon`, `OUTSIDE-attack-hung-route-open-ends-daemon` and
-//! `OUTSIDE-attack-route-close-holds-bindings`.
+//! The second and the fourth test take about 70 s each, since each of their two runs watches past the 30 s
+//! bound. Found by the outside seat `outside-attack-faults` (h63) of the portable memory interface campaign; its
+//! commands and figures stand in its findings `OUTSIDE-attack-hung-project-freezes-daemon`,
+//! `OUTSIDE-attack-hung-route-open-ends-daemon`, `OUTSIDE-attack-route-close-holds-bindings` and
+//! `OUTSIDE-attack-ending-the-held-gateway-ends-daemon`.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
@@ -454,9 +460,49 @@ fn another_workspace_is_served_while_the_lookups_of_one_projects_root_do_not_ret
     }
 }
 
-/// How long the second test watches behind the open of the mapped workspace's route: past the 30 s that the host
-/// runtime gives a bind callback.
+/// How long the second and the fourth test watch behind their event: past the 30 s that the host runtime gives a
+/// bind callback and a route-gone callback.
 const WATCH: Duration = Duration::from_secs(34);
+
+/// Asks `other` for a Find every two seconds until [`WATCH`] has passed since `since`, then reads `status`: what
+/// broke `behind` the event, a Find that is not `complete` with the workspace's 2 results, which ends the watch,
+/// and a daemon that no longer reads `running` or whose process `pid` has ended.
+fn watched(
+    scene: &Scene,
+    pid: u32,
+    other: &mut Gateway,
+    since: Instant,
+    behind: &str,
+) -> Vec<String> {
+    let mut broken = Vec::new();
+    while since.elapsed() < WATCH {
+        let at = since.elapsed();
+        let (outcome, results, took) = other.find(1000);
+        if (outcome.as_str(), results) != ("complete", 2) {
+            broken.push(format!(
+                "{at:?} behind {behind}, a Find of the other workspace, bound before it, answered {outcome} \
+                 with {results} results after {took:?}"
+            ));
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    let status = scene.lifecycle(&["status"]);
+    if status["state"] != "running" || !runs_the_binary(pid) {
+        broken.push(format!(
+            "{:?} behind {behind}, status reads {}/{}, and the daemon's process {}",
+            since.elapsed(),
+            status["state"].as_str().unwrap_or("no state"),
+            status["reason"].as_str().unwrap_or("no reason"),
+            if runs_the_binary(pid) {
+                "runs"
+            } else {
+                "has ended"
+            }
+        ));
+    }
+    broken
+}
 
 /// While the open of one workspace's route waits on the read of its project's config file, the Bind of an
 /// unrelated, unmapped workspace is answered inside [`BIND_BOUND`], a gateway bound before answers each Find
@@ -493,29 +539,41 @@ fn an_unrelated_bind_is_answered_and_the_daemon_serves_on_while_one_routes_open_
         {
             broken.push(format!("the Bind of the mapped workspace: {said}"));
         }
-        while opened.elapsed() < WATCH {
-            let at = opened.elapsed();
-            let (outcome, results, took) = other.find(1000);
-            if (outcome.as_str(), results) != ("complete", 2) {
-                broken.push(format!(
-                    "{at:?} behind the open of the mapped workspace's route, a Find of the other workspace, \
-                     bound before it, answered {outcome} with {results} results after {took:?}"
-                ));
-                break;
-            }
-            std::thread::sleep(Duration::from_secs(2));
-        }
-        let status = scene.lifecycle(&["status"]);
-        if status["state"] != "running" || !runs_the_binary(pid) {
+        let route = "the open of the mapped workspace's route";
+        broken.extend(watched(&scene, pid, &mut other, opened, route));
+        drop(held);
+        assert!(broken.is_empty(), "{run}: {broken:#?}");
+    }
+}
+
+/// The daemon serves another workspace, and reads `running`, 34 s behind the end of the gateway whose own mapped
+/// project's root lookups do not return. The host ended that gateway at the end of its input, as the contract's
+/// client rules tell a client that cannot wait for a gateway.
+///
+/// A daemon whose route-gone callback resolves the closed route's root stays in that lookup, and at 30 s the
+/// callback's bound, which is fatal to the host, ends the daemon for every workspace.
+#[test]
+fn the_daemon_serves_on_behind_the_end_of_the_gateway_whose_project_does_not_answer() {
+    let scene = Scene::started();
+    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let project = scene.project();
+    for delay in [None, Some(Duration::from_secs(45))] {
+        let run = named(delay, "readlink of the mapped project's root");
+        let mapped = Gateway::bound(&scene, MAPPED, Some(&project));
+        let mut other = Gateway::bound(&scene, OTHER, None);
+        // The closes of the gateways that the run before left are behind the daemon before a call is held.
+        std::thread::sleep(Duration::from_millis(500));
+        let held = Held::attach(pid, "readlink", &project, delay);
+        let mut broken = Vec::new();
+        let code = mapped.end();
+        let ended = Instant::now();
+        if code != Some(0) {
             broken.push(format!(
-                "{:?} behind the open of the mapped workspace's route, status reads {}/{}, and the daemon's \
-                 process {}",
-                opened.elapsed(),
-                status["state"].as_str().unwrap_or("no state"),
-                status["reason"].as_str().unwrap_or("no reason"),
-                if runs_the_binary(pid) { "runs" } else { "has ended" }
+                "the mapped workspace's gateway ended with {code:?} at the end of its input"
             ));
         }
+        let end = "the end of the mapped workspace's gateway";
+        broken.extend(watched(&scene, pid, &mut other, ended, end));
         drop(held);
         assert!(broken.is_empty(), "{run}: {broken:#?}");
     }
