@@ -15196,6 +15196,84 @@ async fn a_duplicate_kept_for_its_contest_is_dropped_with_the_contest_a_later_co
     );
 }
 
+/// A repeat of an approved statement follows an earlier source's contest of
+/// it that gave way and is kept. Stored: the release day and the package
+/// manager. One batch of a question about both, a correction of the package
+/// manager that repeats the release day word for word, and a correction of
+/// the release day whose derived successor id holds a row. The question gave
+/// way to both corrections. The Kernel refuses the release day's, so the
+/// question keeps its contest of the release day, and the repeat, a later
+/// message's, follows that contest: the question freezes first, as the
+/// earlier of the two that wait on each other, its contest moves the
+/// statement, and the repeat meets the move and waits to be extracted again,
+/// as in message order. The contest stands until then. With the id free the
+/// release day's correction commits first, the repeat names a row it
+/// replaced and adds nothing, and all three sources commit in the pass.
+#[tokio::test]
+async fn a_repeat_follows_an_earlier_contest_that_gave_way_and_is_kept() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    for occupant in [Occupant::Capture, Occupant::Nobody] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let day = memory_id(&handler, &project, &stated(THURSDAY));
+        let (first, second) = (format!("{doubt} {asked}"), format!("{yarn} {THURSDAY}"));
+        let messages = [
+            ("m2", "user", first.as_str()),
+            ("m3", "user", second.as_str()),
+            ("m4", "user", TUESDAY),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        occupy_derived_id(&handler, &project, &jobs[2], &day, occupant);
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let id = |s: &str| ids_of(existing, &[&stated(s)]);
+            let asking = |quote: &str, target: &str| Extracted {
+                contests: id(target),
+                ..fact(quote)
+            };
+            if text == first {
+                return vec![asking(doubt, THURSDAY), asking(asked, PNPM)];
+            }
+            if text == TUESDAY {
+                return vec![replacing(TUESDAY, &id(THURSDAY)[0])];
+            }
+            let repeat = Extracted {
+                duplicate_of: id(THURSDAY).into_iter().next(),
+                ..fact(THURSDAY)
+            };
+            vec![replacing(yarn, &id(PNPM)[0]), repeat]
+        })
+        .await;
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        if matches!(occupant, Occupant::Nobody) {
+            assert_eq!(outcomes, vec![(true, 1, 0, None); 3], "{block}");
+            assert!(
+                block.contains(&stated(TUESDAY))
+                    && block.contains(&stated(yarn))
+                    && !block.contains(&stated(THURSDAY))
+                    && !block.contains("contested"),
+                "with the id free both corrections replace their statements: {block}"
+            );
+            continue;
+        }
+        assert_eq!(
+            outcomes,
+            [(true, 1, 0, None), waits_again(), waits_again()],
+            "the question commits; the repeat meets its contest and waits; the correction waits"
+        );
+        let line = line_of(&block, &stated(THURSDAY));
+        assert!(
+            line.ends_with(&format!(": \"{}\")", stated(doubt))),
+            "the question contests the release day: {block}"
+        );
+    }
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

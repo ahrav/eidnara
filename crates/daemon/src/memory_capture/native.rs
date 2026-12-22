@@ -761,22 +761,28 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
 /// given as indexes into `follows`: the targets each gave way on and its
 /// repeats of rows earlier sources claim. Sources freeze in message order,
 /// but such a source follows each waiting source whose links (`claims`)
-/// claim the target, unless both restore it (a source's repeat of a row it
-/// claims is cleared, so the row is then one both restore) or a plan of the
-/// pass committed it (`committed`). The walk reaches all the earliest
+/// claim the target, unless a plan of the pass committed it (`committed`)
+/// or both name it in their own links and gave way on it, the other with
+/// no retirement (`restores`) this one lacks: two sources that restore it,
+/// or two whose contests of it gave way, do not wait on one another (a
+/// source's repeat of a row it claims is cleared, so the row is then one
+/// both restore). The walk reaches all the earliest
 /// waiting one waits on, through all their claims, and takes the earliest
 /// that waits on none, else the earliest of the cycle its first claims reach.
 fn next_source(
     waiting: &[usize],
     follows: &[Vec<String>],
     claims: &[Vec<String>],
+    restores: &[Vec<String>],
     committed: &[String],
 ) -> usize {
     let blockers = |at: usize| {
         let source = waiting[at];
         (0..waiting.len()).filter(move |&by| {
             let other = waiting[by];
-            let restored = |t: &String| claims[source].contains(t) && follows[other].contains(t);
+            let both = |t: &String| restores[source].contains(t) || !restores[other].contains(t);
+            let restored =
+                |t: &String| claims[source].contains(t) && follows[other].contains(t) && both(t);
             let open = |t: &String| claims[other].contains(t) && !committed.contains(t);
             by != at && (follows[source].iter()).any(|t| open(t) && !restored(t))
         })
@@ -1540,8 +1546,9 @@ impl CaptureWork {
             settlements.iter().map(of_source).collect()
         };
         // A source's restored claims and its repeats of rows earlier sources claim, or contest
-        // where the row is an approved statement, order it, and only its batch claims stand for
-        // the sources that freeze before it.
+        // where the row is an approved statement, a contest that gave way among them, order it;
+        // its batch claims and the retirements it alone restores stand for the sources that
+        // freeze before it.
         let approved =
             |row: &String| (plan.existing.iter()).any(|known| known.id == *row && known.automatic);
         let (claimed, named) = (
@@ -1552,8 +1559,9 @@ impl CaptureWork {
             .map(|memories| memories.iter().flat_map(claimed_rows).collect())
             .collect();
         let mut claims = restores.clone();
-        for (rows, contests) in claims.iter_mut().zip(&named) {
-            rows.extend(contests.iter().filter(|row| approved(row)).cloned());
+        for ((rows, contests), gave_way) in claims.iter_mut().zip(&named).zip(&gave_way) {
+            let contests = contests.iter().chain(gave_way);
+            rows.extend(contests.filter(|row| approved(row)).cloned());
         }
         let mut follows = gave_way.clone();
         for (at, (memories, _)) in settled.iter().enumerate() {
@@ -1571,7 +1579,8 @@ impl CaptureWork {
         // rewrote), beside the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
         while !waiting.is_empty() {
-            let at = waiting.remove(next_source(&waiting, &follows, &claims, &committed));
+            let next = next_source(&waiting, &follows, &claims, &restores, &committed);
+            let at = waiting.remove(next);
             let ((((index, mut job), (batch, flags)), (read, extracted)), (own, gave_way)) =
                 sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
