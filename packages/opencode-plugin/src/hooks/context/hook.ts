@@ -304,6 +304,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const activeUserCaptures = new Set<Promise<void>>();
     /** Per session, the last final message an idle checkpoint offered; later checkpoints read past it. */
     const captureWatermark = new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
+    /** Per session, how many checkpoints held the watermark behind a command a failed listing
+     * left unknown; once `CAPTURE_WAITS` have, the session's later checkpoints pass every such
+     * command. */
+    const captureWaits = new BoundedSessionMap<number>(MAX_LIVE_USAGE_SESSIONS);
+    const CAPTURE_WAITS = 2;
     /** Messages read back per later checkpoint before falling back to the whole transcript. */
     const CAPTURE_TAIL_MESSAGES = 32;
     const captureDisabled = (): boolean =>
@@ -434,21 +439,43 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                           CAPTURE_TAIL_MESSAGES,
                       ) ?? (await readTranscript()));
             // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
-            await listCommands(projectRoot).catch(() => undefined);
+            const listed = await listCommands(projectRoot).then(
+                () => true,
+                () => false,
+            );
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
             if (guard.stop()) return;
+            let unknownCommand: string | undefined;
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
                     notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
                     commands: knownCommands,
+                    unknown: (id) => {
+                        unknownCommand ??= id;
+                    },
                 }),
                 stop: guard.stop,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
             if (accepted !== "accepted") return;
-            const final = openCodeLastFinalMessageId(sourceMessages);
+            // An accepted checkpoint read every message, so `unknownCommand` is the first one.
+            // Behind a failed listing the watermark stays at the last final message ahead of it,
+            // so the next checkpoint reads that command again.
+            const waits = captureWaits.get(sessionId) ?? 0;
+            const held =
+                !listed && unknownCommand !== undefined && waits < CAPTURE_WAITS
+                    ? sourceMessages.findIndex(
+                          (message) =>
+                              (message as { info?: { id?: unknown } } | null)?.info?.id ===
+                              unknownCommand,
+                      )
+                    : -1;
+            if (held >= 0) captureWaits.set(sessionId, waits + 1);
+            const final = openCodeLastFinalMessageId(
+                held >= 0 ? sourceMessages.slice(0, held) : sourceMessages,
+            );
             if (final !== undefined) captureWatermark.set(sessionId, final);
         } catch (error) {
             log(

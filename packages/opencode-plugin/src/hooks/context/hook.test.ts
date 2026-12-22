@@ -697,6 +697,168 @@ describe("eidnara hook", () => {
             expect(offered).toContainEqual({ id: "native-plain", role: "user", text: "Plain." });
         });
 
+        /** Transcripts that answer a read of `limit` with their last `limit` messages, as the
+         * server does, and count each session's reads of its whole transcript. A session with no
+         * transcript here holds one plain message. */
+        function storedTranscripts(
+            client: EidnaraDeps["client"],
+            transcripts: Record<string, unknown[]>,
+        ): Record<string, number> {
+            const whole: Record<string, number> = {};
+            client.session.messages = mock(
+                async ({ path, query }: { path: { id: string }; query: { limit?: number } }) => {
+                    const transcript = transcripts[path.id] ?? [plainMessage(`${path.id}-m`)];
+                    if (query.limit === undefined) whole[path.id] = (whole[path.id] ?? 0) + 1;
+                    return {
+                        data:
+                            query.limit === undefined ? transcript : transcript.slice(-query.limit),
+                    };
+                },
+            ) as never;
+            return whole;
+        }
+
+        function plainMessage(id: string): Record<string, unknown> {
+            return {
+                info: { id, role: "user", sessionID: SESSION, time: { created: Date.now() } },
+                parts: [{ type: "text", text: `Plain ${id}.` }],
+            };
+        }
+
+        const COMMAND_BODY = "Cut the release branch from main on Tuesday.";
+        /** A command message another process marked with `mark`, the line the user typed. */
+        function commandMessage(
+            id: string,
+            mark: unknown = "/release v2",
+        ): Record<string, unknown> {
+            return {
+                info: { id, role: "user", sessionID: SESSION, time: { created: Date.now() } },
+                parts: [{ type: "text", text: COMMAND_BODY, metadata: { "eidnara-typed": mark } }],
+            };
+        }
+
+        /** A listing that fails at each of the first `failures` checkpoints and names `names` after. */
+        function listing(client: EidnaraDeps["client"], failures: number, names = ["release"]) {
+            const list = mock(async () => ({ data: names.map((name) => ({ name })) }));
+            for (let failed = 0; failed < failures; failed += 1)
+                list.mockImplementationOnce(() => Promise.reject(new Error("starting")));
+            Object.assign(client, { command: { list } });
+            return list;
+        }
+
+        function typedLineOffers(fake: FakeModuleClient, line = "/release v2"): number {
+            const texts = capturedMessages(fake).map(({ text }) => text);
+            expect(texts).not.toContain(COMMAND_BODY);
+            return texts.filter((text) => text === line).length;
+        }
+
+        const idleOf = (sessionID: string) => ({
+            event: { type: "session.idle", properties: { sessionID } },
+        });
+
+        it.each([
+            [
+                "the command stands first",
+                [commandMessage("native-command"), plainMessage("native-plain")],
+                2,
+                ["native-plain", "native-command"],
+            ],
+            [
+                "a final message stands ahead of two commands",
+                [
+                    plainMessage("native-ahead"),
+                    commandMessage("native-command"),
+                    plainMessage("native-plain"),
+                    commandMessage("native-second", "/release v3"),
+                    plainMessage("native-last"),
+                ],
+                1,
+                ["native-ahead", "native-plain", "native-last", "native-command", "native-second"],
+            ],
+        ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (_, transcript, whole, offered) => {
+            useTempDataHome("capture-command-late-listing-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const { hook, client } = createCaptureHook(fake, transcript);
+            const reads = storedTranscripts(client, { [SESSION]: transcript });
+            listing(client, 1);
+            await hook.event(idleOf(SESSION));
+            await hook.event(idleOf(SESSION));
+            await hook.memoryCaptureDrain.settle();
+            // The plugin on the default branch passes the commands at the first checkpoint and
+            // never offers their lines; a wait that sent a plain message again shows it twice.
+            // The watermark holds at the last final message ahead of the first command, so a
+            // wait that held it where it was reads the whole transcript again, and one that held
+            // it behind the last command never reads the first again.
+            expect(reads[SESSION]).toBe(whole);
+            expect(typedLineOffers(fake)).toBe(1);
+            expect(capturedMessages(fake).map(({ id }) => id)).toEqual(offered);
+        });
+
+        it.each([
+            ["a command the listing leaves unknown", "/release v2", 8, [], 3],
+            ["a message nobody typed", false, 8, [], 1],
+            ["a command a listing that answers omits", "/release v2", 0, ["other"], 1],
+        ])("reads each session's whole transcript as its waits allow behind %s and offers no body", async (_, mark, failures, names, whole) => {
+            useTempDataHome("capture-command-no-listing-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const SECOND = "capture-second";
+            const transcript = (session: string): unknown[] => [
+                commandMessage(`${session}-command`, mark),
+                ...Array.from({ length: 40 }, (_, index) => plainMessage(`${session}-${index}`)),
+            ];
+            const transcripts = { [SESSION]: transcript(SESSION), [SECOND]: transcript(SECOND) };
+            const { hook, client } = createCaptureHook(fake, []);
+            const reads = storedTranscripts(client, transcripts);
+            listing(client, failures, names);
+            for (let checkpoint = 0; checkpoint < 8; checkpoint += 1)
+                for (const session of [SESSION, SECOND]) await hook.event(idleOf(session));
+            await hook.memoryCaptureDrain.settle();
+            // Two waits for each session, then the watermark passes the command; a wait with no
+            // bound reads all 8, and a count for the process lets the second session wait none.
+            // Only a command a failed listing left unknown waits.
+            expect(reads).toEqual({ [SESSION]: whole, [SECOND]: whole });
+            expect(typedLineOffers(fake)).toBe(0);
+            expect(capturedMessages(fake).map(({ id }) => id)).toEqual(
+                [SESSION, SECOND].flatMap((session) =>
+                    Array.from({ length: 40 }, (_, index) => `${session}-${index}`),
+                ),
+            );
+        });
+
+        it.each([
+            ["31 messages stored since the watermark", 31, 0, 3, 0],
+            ["32 messages stored since the watermark", 32, 0, 4, 1],
+            ["100 other sessions at a checkpoint", 0, 100, 4, 1],
+        ])("behind the two waits, with %s, offers the typed line as the whole read finds it", async (_, stored, others, whole, offered) => {
+            useTempDataHome("capture-command-behind-the-bound-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const transcript: unknown[] = [
+                commandMessage("native-command"),
+                plainMessage("native-plain"),
+            ];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            const reads = storedTranscripts(client, { [SESSION]: transcript });
+            listing(client, 3);
+            for (let checkpoint = 0; checkpoint < 3; checkpoint += 1)
+                await hook.event(idleOf(SESSION));
+            // The two waits read the whole transcript, and so does the checkpoint that passes.
+            expect(reads[SESSION]).toBe(3);
+            for (let index = 0; index < stored; index += 1)
+                transcript.push(plainMessage(`later-${index}`));
+            for (let index = 0; index < others; index += 1)
+                await hook.event(idleOf(`other-${index}`));
+            await hook.event(idleOf(SESSION));
+            await hook.memoryCaptureDrain.settle();
+            expect(reads[SESSION]).toBe(whole);
+            expect(typedLineOffers(fake)).toBe(offered);
+        });
+
         it("derives assistant capture text once from the whole message, never per text part", async () => {
             useTempDataHome("capture-single-derivation-");
             const fake = createFakeModuleClient(({ method }) => ({
