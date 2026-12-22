@@ -656,7 +656,8 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 }
 
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
-/// The route's project has a fault position of its own, so its lines do not stand in for the Binds'.
+/// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
+/// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its two lines once.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -671,12 +672,14 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     std::fs::write(malformed.join(".eidnara/eidnara.jsonc"), "{\n  memory: 1 }").unwrap();
     std::fs::create_dir(unreadable.join(".eidnara/eidnara.json")).unwrap();
     std::fs::write(plugins.join(".eidnara/eidnara.jsonc"), "{\n\n memory: 1 }").unwrap();
-    let route = daemon.route(&plugins, "opencode", "plugin-session").await;
-    daemon
-        .client
-        .close_route(route)
-        .await
-        .expect("route closes");
+    for harness in ["opencode", "pi"] {
+        let route = daemon.route(&plugins, harness, "plugin-session").await;
+        daemon
+            .client
+            .close_route(route)
+            .await
+            .expect("route closes");
+    }
     for (workspace, project) in [("ws-malformed", &malformed), ("ws-unreadable", &unreadable)] {
         for request_id in ["b-1", "b-2"] {
             let mut gateway = daemon.gateway();
@@ -704,7 +707,7 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
             format!("config warning: {refused}"),
             format!("config warning: configuration unresolved ({refused})"),
         ] {
-            assert!(log.contains(&line), "{line}\n{log}");
+            assert_eq!(log.matches(&line).count(), 2, "{line}\n{log}");
         }
     }
 }
