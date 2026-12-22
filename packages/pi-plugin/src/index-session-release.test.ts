@@ -1477,6 +1477,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { start: "Start.", x: null, go: "Go.", a: "/a", on: "On.", b: "/b" },
         },
         {
+            row: "stepped",
+            order: "the clock steps back between two drops, behind an entry read for the first time",
+            steps: [
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: null, ...ownLines(1, 65) },
+        },
+        {
             row: "floor",
             order: "an entry appended before the bound's drops, read for the first time behind them",
             steps: [

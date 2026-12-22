@@ -652,10 +652,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
         own: string[];
         /**
-         * The events `waiting` dropped for its length since the mark was set: the time of the
-         * first, which floors a read of the branch that finds no earlier pairing, and the `seq`
-         * of the newest, never moved back. While it stands no entry pairs by age. A settle clears
-         * it where Pi's queue is empty and the settling run started after the newest.
+         * The events `waiting` dropped for its length since the mark was set: the earliest time
+         * among them, which floors a read of the branch that finds no earlier pairing, and the
+         * `seq` of the newest, never moved back. While it stands no entry pairs by age. A settle
+         * clears it where Pi's queue is empty and the settling run started after the newest.
          */
         lost?: { at: number; seq: number };
         /**
@@ -996,7 +996,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         `typed input: more than ${MAX_WAITING_INPUTS} events wait; the oldest goes`,
                     );
                 typing.lost = {
-                    at: typing.lost?.at ?? dropped.at,
+                    at: Math.min(typing.lost?.at ?? dropped.at, dropped.at),
                     seq: dropped.seq,
                 };
             }
