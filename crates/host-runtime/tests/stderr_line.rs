@@ -203,11 +203,15 @@ fn reports_that_wait_hold_their_cut_text_and_no_room_of_their_whole_text() {
         .stderr(unread)
         .output()
         .unwrap();
+    // A part of the first report lies in the pipe, so the writer stood in it while the others waited.
+    let written = rustix::io::ioctl_fionread(&reports).unwrap();
     drop(reports);
 
-    let output = String::from_utf8_lossy(&output.stdout);
-    let grew = output.lines().find_map(|line| line.split_once(GREW));
-    let grew: usize = grew.expect(&output).1.parse().unwrap();
+    let said = String::from_utf8_lossy(&output.stdout);
+    let grew = said.lines().find_map(|line| line.split_once(GREW));
+    let grew = grew.unwrap_or_else(|| panic!("{} {said}", output.status)).1;
+    let grew: usize = grew.parse().unwrap();
+    assert!(written > 0, "the writer wrote nothing of the first report");
     assert!(grew < 32 * 1024, "{grew} KiB");
 }
 
