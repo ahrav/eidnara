@@ -235,7 +235,7 @@ async fn rows_outside_every_answer(daemon: &Daemon) {
 /// four limits, for a query the three oldest memories hold, one the oldest and the newest hold, one no memory holds,
 /// one every memory holds and one of three terms no memory holds together. The store holds more memories than one
 /// call of the daemon tests, so the first page for the oldest three, and the one for no memory, says that rows follow
-/// and holds none, and the scan reads on behind it; and behind that call's cut stand more bytes than a page of every row holds. Six answers are worked by hand from
+/// and holds none, and the scan reads on behind it; and behind that call's cut stand more bytes than a page of every row holds. Seven answers are worked by hand from
 /// the texts: a memory of more terms leads, then the newer commit, then the lower index.
 #[tokio::test]
 async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
@@ -278,6 +278,8 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
     for (query, limit, keys, pages) in [
         ("fewterm", 32, vec![0, 1, 2], (2, 1)),
         ("fewterm", 1, vec![0], (2, 1)),
+        // The first call ends before the commit of the memories 1,046 to 1,301, and its first row holds the term.
+        ("01046", 10, vec![1_046], (2, 1)),
         ("endsterm", 10, vec![9_237, 0], (2, 0)),
         ("noneterm", 10, vec![], (2, 1)),
         ("everyterm", 3, vec![8_982, 8_983, 8_984], (1, 0)),
