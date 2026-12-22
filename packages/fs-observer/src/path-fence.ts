@@ -46,7 +46,7 @@ export async function revalidateProviderPath(
     return revalidated;
 }
 
-/** `dataDirectory` follows the plugins' rule for the root they hand the host, which itself refuses a relative or empty value.
+/** Like the plugins, `dataDirectory` ignores a relative or empty XDG_DATA_HOME, which the host refuses; an unset `HOME` differs.
  *  `HOME` is resolved only for a `~` path or the home-derived fallback.
  *  The host never consults `HOME` beside an absolute XDG_DATA_HOME.
  *  Refusing an absolute path over an unusable `HOME` would reject an environment the host accepts. */
