@@ -20,6 +20,8 @@ entries, and for each tree a set of directory spellings and home directories, wi
 - `fixture-under.ts` runs the cases of `root-parity.json` through the plugin under either runtime.
 - `plugin-home.ts` and `bind-once.sh` answer one directory under the `HOME` of the environment, the plugin and a
   built gateway.
+- `bind-many.ts` sends the cases of a written file to a built gateway as mapped Binds and compares each refusal
+  with the test's answer.
 - `output/` holds what the runs below wrote: `seed-*.json.gz` from `gen.ts`, `answers-*.json.gz` from the test.
 
 ## A run
@@ -67,6 +69,14 @@ Seed 2 with `GENERATED_ROOTS=closed`, 200 trees of 60 cases: beside 89 cases und
 the gateway bound 2 of the cases whose spelling Bun does not resolve. Each is a link whose target ends in `/.`
 inside a directory nobody may search: glibc's `realpath` names that directory without searching it, and Bun's
 fails with EACCES. No session runs in such a directory. Under Node the 6,616 cases held to one answer agree.
+
+The built gateway, `target/debug/eidnara-host gateway` of the same commit with no daemon behind it, answered each
+case of the six files as the test's `mapped_root` did (`bun run $G/bind-many.ts seed-11.json $B answers-11.json`):
+of 126,000 mapped Binds, each with its home directory in `HOME`, it refused 57,543 with `directory_unresolved` and
+passed 68,457 on to `daemon_unreachable`, and 0 differ from the test's answers.
+
+By hand, the three readers also agree where `HOME` is unset (the account entry's home directory is refused) and
+where it is relative, with and without a leading parent component, each reader started in one directory.
 
 ## What the runs do not establish
 
