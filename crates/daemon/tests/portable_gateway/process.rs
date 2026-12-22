@@ -245,17 +245,18 @@ async fn refusals_reach_no_daemon_and_a_lost_daemon_is_answered_unavailable_once
     assert!(stderr.contains("daemon_lost"), "{stderr}");
 }
 
-/// The process reads its input on a thread of its own: of two Finds written at once, the second waits while the
+/// The process reads its input on a thread of its own: of two Finds written in one write, the second waits while the
 /// first is worked, and its `answered` line holds that wait in `wait_us`, while each line's answer is the one it gets
 /// alone. A process that served its input through `serve`, which reads a line only as it takes it up, logs a wait
-/// of 0 for every line and sheds none.
+/// of 0 for every line and sheds none. The two lines and their line feeds go in one write of the pipe, which reaches
+/// the reader whole; the helper's own line feed behind them is an empty line, refused as malformed.
 #[tokio::test]
 async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
     let daemon = Daemon::start().await;
     let mut process = started(&daemon, &[]).await;
     let handle = handle_of(&process.exchange(&bind("b-1", "ws-waited")), "b-1");
     let pair = format!(
-        "{}\n{}",
+        "{}\n{}\n",
         find("f-1", &handle, "term"),
         find("f-2", &handle, "term")
     );
@@ -263,6 +264,7 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
     let complete = json!({"source": "memory", "outcome": "complete", "freshness": "current"});
     assert_eq!(process.answer(), nothing_found("f-1", complete.clone()));
     assert_eq!(process.answer(), nothing_found("f-2", complete));
+    assert_eq!(process.answer(), json!({"refusal": "malformed_request"}));
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
     let waits: Vec<(String, u64)> = stderr
@@ -270,15 +272,12 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
         .map(|line| serde_json::from_str::<Value>(line).expect("a JSON line"))
         .filter(|note| note["event"] == "answered")
         .map(|note| {
-            let id = note["request_id"]
-                .as_str()
-                .expect("a request id")
-                .to_owned();
+            let id = note["request_id"].as_str().unwrap_or("").to_owned();
             (id, note["wait_us"].as_u64().expect("a wait"))
         })
         .collect();
     let ids: Vec<&str> = waits.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(ids, ["b-1", "f-1", "f-2"], "{stderr}");
+    assert_eq!(ids, ["b-1", "f-1", "f-2", ""], "{stderr}");
     assert!(waits[2].1 > 0, "the second Find waited for none: {stderr}");
 }
 

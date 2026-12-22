@@ -2280,19 +2280,20 @@ async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
 }
 
 /// G1, G2 and the log, every value worked by hand from the script's clock, which moves by each call's time alone.
-/// Nine lines arrive together; the first, a Find of 2 s, holds the gateway 1,251 ms, so each line behind it waited
+/// Ten lines arrive together; the first, a Find of 2 s, holds the gateway 1,251 ms, so each line behind it waited
 /// 1,251 ms. A Find and a Read of 1 s waited longer than their deadline and the grace of 250 ms: each answers
 /// `unavailable` with no call. A Find and a Read of 1 s of an unknown handle answer `denied`, as their check gives,
 /// with no call, and a second Bind answers `already_bound`. A Find of 1,001 ms waited exactly its deadline and the
 /// grace and is worked, its call limited to its whole 1,001 ms; the same Find arrived a nanosecond earlier is shed.
-/// A Find of 2 s is worked with its whole 2 s from its take-up. Each `answered` line holds its wait and a
-/// `duration_us` from its take-up: 1,251 ms for the first, 0 for a line that made no call and 10 ms for the last.
+/// A Find of 2 s is worked with its whole 2 s from its take-up, and a Read of 2 s behind it, which waited 1,261 ms,
+/// too. Each `answered` line holds its wait and a `duration_us` from its take-up: 1,251 ms for the first, 0 for a
+/// line that made no call or a call that took no time, and 10 ms for the Find of 2 s.
 ///
 /// A gateway that sheds nothing sends the two shed lines' calls, which the script does not hold; one that sheds at
 /// the deadline with no grace sheds the Find of 1,001 ms; one that sheds ahead of the checks answers an unknown
 /// handle `unavailable`; one that judges the edge in whole milliseconds works the Find a nanosecond past it; and one
-/// that counts a budget from the arrival answers the Find of 1,001 ms `unavailable` and limits the last call to
-/// 749 ms.
+/// that counts a budget from the arrival answers the Find of 1,001 ms `unavailable` and limits the last two calls to
+/// 749 ms and 739 ms.
 #[tokio::test]
 async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call() {
     let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -2301,6 +2302,7 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
         read(1251, page(vec![], false)),
         read(0, page(vec![], false)),
         read(10, page(vec![], false)),
+        chain(0, chain_state("absent")),
     ]);
     let find = |request_id: &str, handle: &str, deadline_ms| {
         let mut find = find_request(handle, "alpha", 2, deadline_ms);
@@ -2311,6 +2313,8 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
     shed_read.request_id = "r-shed".to_owned();
     let mut unknown_read = read_request("h-unknown", "m-1", 1, 1000);
     unknown_read.request_id = "r-unknown".to_owned();
+    let mut whole_read = read_request(&handle, "m-1", 1, 2000);
+    whole_read.request_id = "r-whole".to_owned();
     let at = fixture.double.clock.now();
     let arrivals = [
         arrival(find("f-hold", &handle, 2000), at),
@@ -2325,6 +2329,7 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
         arrival(find("f-edge", &handle, 1001), at),
         arrival(find("f-past", &handle, 1001), at - Duration::from_nanos(1)),
         arrival(find("f-whole", &handle, 2000), at),
+        arrival(Request::Read(whole_read), at),
     ];
     let (mut output, mut log) = (Vec::new(), Vec::new());
     let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
@@ -2344,9 +2349,13 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
             found("f-edge", complete()),
             found("f-past", outcome("unavailable")),
             found("f-whole", complete()),
+            json!({"request_id": "r-whole", "outcome": "missing"}),
         ]
     );
-    assert_eq!(limits(&fixture.calls()), [2000, 1001, 2000].map(limit_ms));
+    assert_eq!(
+        limits(&fixture.calls()),
+        [2000, 1001, 2000, 2000].map(limit_ms)
+    );
     let answered = |request_id: &str, outcome: &str, duration_us: u64, wait_us: u64| {
         json!({"event": "answered", "request_id": request_id, "outcome": outcome,
             "duration_us": duration_us, "wait_us": wait_us})
@@ -2363,6 +2372,7 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
             answered("f-edge", "complete", 0, 1_251_000),
             answered("f-past", "unavailable", 0, 1_251_000),
             answered("f-whole", "complete", 10_000, 1_251_000),
+            answered("r-whole", "missing", 0, 1_261_000),
             json!({"event": "input_ended"}),
         ]
     );

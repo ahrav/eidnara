@@ -1,7 +1,8 @@
 //! The gateway as a process: [`serve`] reads request lines from a reader, writes one answer line for each to a
 //! writer and one diagnostic line for each answer to another. [`serve_arrivals`] does the same over lines an
 //! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a Find or a Read whose client
-//! has given it up: such a line is checked and answered `unavailable` with no call.
+//! has given it up: such a line is checked as every line is and, past its checks, answered `unavailable` with no
+//! call.
 
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
@@ -81,7 +82,8 @@ pub async fn serve<D: Daemon>(
 /// is lost.
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
-/// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A Find or a Read
+/// reads them at its receipt: a line's budget and the instant its expiry rule reads start there, but for a shed
+/// line, whose budget is counted from its arrival and so is spent. A Find or a Read
 /// that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
@@ -178,13 +180,18 @@ const INGRESS_BYTES: usize = 1 << 20;
 /// spent suspended, so a suspension counts toward no line's wait and errs toward working the line.
 ///
 /// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line alone, and one line
-/// more that it has read and waits to hand over, which it copies only once there is room for it; while they are
-/// held it reads no further, so the input's writer waits. A line still in the input while the thread waits is
-/// stamped when the thread reads it, so the time it waited there counts toward no wait. A line over the contract's
-/// bound is discarded as [`serve`] discards it. The thread ends at the end of the input, at a failed read, which it
-/// hands on behind the lines it read, at a panic of the input's reader, which [`Ingress::next`] hands on as an error
-/// in place of the input's end, or at the next line it would hand over once the `Ingress` is dropped; a thread
-/// blocked in a read of the input stays so until the read ends, and the process may end around it.
+/// more that it has read and waits to hand over, which it copies only once the byte bound has room for it; while
+/// they are held it reads no further, so the input's writer waits. A line still in the input while the thread waits
+/// is stamped when the thread reads it, so the time it waited there counts toward no wait. A line over the
+/// contract's bound is discarded as [`serve`] discards it.
+///
+/// The thread ends at one of four points:
+/// - at the end of the input;
+/// - at a failed read, which it hands on behind the lines it read;
+/// - at a panic of the input's reader, which [`Ingress::next`] hands on as an error in place of the input's end;
+/// - at the next line it would hand over once the `Ingress` is dropped.
+///
+/// A thread blocked in a read of the input stays so until the read ends, and the process may end around it.
 #[derive(Debug)]
 pub struct Ingress {
     arrivals: Receiver<io::Result<Arrival>>,
@@ -569,9 +576,10 @@ mod tests {
     }
 
     /// G3: while the gateway takes no line, an ingress reads no further than its bound: of 1,024 lines of 4,096 bytes
-    /// with their line feeds it holds 256, which are 1,048,320 bytes of lines, reads one more, which waits, and its
-    /// reader of 4,096 bytes has read at most one buffer ahead; an ingress with no byte bound would read all 4 MiB.
-    /// Every line still arrives once the gateway takes them.
+    /// with their line feeds it holds 256, which are 1,048,320 bytes of lines, and reads one more, which waits for
+    /// room, through a reader of 4,096 bytes, so it has read exactly 257 lines; an ingress with no byte bound would
+    /// read all 4 MiB, and one that checked the bound before it added a line would read one line more. Every line
+    /// still arrives once the gateway takes them.
     #[test]
     fn an_ingress_reads_no_further_than_its_bound_ahead_of_the_gateway() {
         let mut line = vec![b'a'; 4095];
@@ -580,47 +588,49 @@ mod tests {
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(input, Arc::clone(&read));
         let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
-        let held = settled(&read, 256 * 4096);
-        assert!(held <= 257 * 4096 + 4096, "the ingress read {held} bytes");
-        // Each line is stamped as the thread reads it: the lines read before the thread stopped arrived before now.
-        // A stamp taken where the gateway takes a line would fall behind it.
+        assert_eq!(settled(&read, 257 * 4096), 257 * 4096);
+        // Each line is stamped as the thread reads it, the 257th too, which then waits for room: the lines read
+        // before the thread stopped arrived before now. A stamp taken where the gateway takes a line, or behind the
+        // wait for room, would fall behind it.
         let taken = Instant::now();
         let arrivals = drained(ingress);
         assert_eq!(arrivals.len(), 1024);
-        assert!(arrivals[..256].iter().all(|arrival| arrival.at < taken));
+        assert!(arrivals[..257].iter().all(|arrival| arrival.at < taken));
         assert_eq!(read.load(Ordering::SeqCst), 1024 * 4096);
     }
 
-    /// G3: lines that count no bytes, as empty lines do, are held to 1,024: of 4,096 lines of 64 bytes with their line
-    /// feeds, 256 KiB in all, the ingress holds 1,024 and one more that waits, through a reader of 64 bytes; an
-    /// ingress with no line bound would read them all, and then every one arrives.
+    /// G3: empty lines, which count no bytes, are held to 1,024: of 4,096 of them, read a byte at a time, the ingress
+    /// holds 1,024 and reads one more, which waits; an ingress with no line bound, or a looser one, would read more,
+    /// and then every one arrives.
     #[test]
     fn an_ingress_holds_no_more_than_1024_lines_ahead_of_the_gateway() {
-        let mut line = vec![b'a'; 63];
-        line.push(b'\n');
-        let input = std::io::Cursor::new(line.repeat(4096));
+        let input = std::io::Cursor::new(vec![b'\n'; 4096]);
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(input, Arc::clone(&read));
-        let ingress = Ingress::start(BufReader::with_capacity(64, counted)).unwrap();
-        let held = settled(&read, 1025 * 64);
-        assert!(held <= 1025 * 64 + 64, "the ingress read {held} bytes");
+        let ingress = Ingress::start(BufReader::with_capacity(1, counted)).unwrap();
+        assert_eq!(settled(&read, 1025), 1025);
         assert_eq!(drained(ingress).len(), 4096);
     }
 
-    /// A line longer than the byte bound is held alone: behind a short line, a line of 2 MiB waits until the short
-    /// one is taken and then arrives whole, and the line behind it follows. A thread that held it to the bound like
-    /// any line would wait for room that never comes.
+    /// A line longer than the byte bound is held alone: behind a short line, a line that ends at 2 MiB of input waits
+    /// until the short one is taken, so the thread has read exactly 2 MiB and not the line behind it, through a reader
+    /// of 4,096 bytes. A thread that counted the long line as no bytes, or let it in while less than the bound was
+    /// held, would read on; one that held it to the bound like any line would wait for room that never comes. Then
+    /// all three arrive whole.
     #[test]
-    fn an_ingress_hands_over_a_line_longer_than_its_bound_alone() {
+    fn an_ingress_holds_a_line_longer_than_its_bound_alone() {
         let mut input = b"a\n".to_vec();
-        input.extend(vec![b'x'; 2 << 20]);
+        input.extend(vec![b'x'; (2 << 20) - 3]);
         input.extend_from_slice(b"\nnext\n");
-        let ingress = Ingress::start(std::io::Cursor::new(input)).unwrap();
+        let read = Arc::new(AtomicUsize::new(0));
+        let counted = Counted(std::io::Cursor::new(input), Arc::clone(&read));
+        let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
+        assert_eq!(settled(&read, 2 << 20), 2 << 20);
         let lengths: Vec<usize> = drained(ingress)
             .iter()
             .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
             .collect();
-        assert_eq!(lengths, [1, 2 << 20, 4]);
+        assert_eq!(lengths, [1, (2 << 20) - 3, 4]);
     }
 
     /// A reader that hands out `first` and then panics.
@@ -674,7 +684,7 @@ mod tests {
             dropped,
         );
         let ingress = Ingress::start(BufReader::with_capacity(4096, input)).unwrap();
-        settled(&read, 256 * 4096);
+        settled(&read, 257 * 4096);
         drop(ingress);
         assert!(
             ended.recv_timeout(Duration::from_secs(10)).is_ok(),
@@ -682,8 +692,8 @@ mod tests {
         );
     }
 
-    /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart, or
-    /// what they are after 10 s.
+    /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart; a
+    /// count that has not reached `at_least` after 10 s fails the test.
     fn settled(read: &AtomicUsize, at_least: usize) -> usize {
         let deadline = Instant::now() + Duration::from_secs(10);
         let (mut last, mut same) = (usize::MAX, 0);
@@ -693,10 +703,10 @@ mod tests {
             same = if now == last { same + 1 } else { 0 };
             last = now;
             if now >= at_least && same >= 5 {
-                break;
+                return now;
             }
         }
-        last
+        panic!("the ingress read {last} bytes, short of {at_least}");
     }
 
     /// Every arrival of `ingress`, taken on a thread of its own so that an ingress that never hands one over fails
