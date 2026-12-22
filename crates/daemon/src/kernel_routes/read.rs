@@ -48,7 +48,7 @@ pub(crate) struct ReadRequest {
     /// Filters the read to these objects before the row cap applies, so a targeted lookup addresses a row the bounded unfiltered read drops; `None` reads the whole surface.
     #[serde(default)]
     object_ids: Option<Vec<String>>,
-    /// Serves only the rows after this row in serving order; a caller sets it to the last row of the previous page to read the next page, and sets `as_of` to the first page's `known_as_of` so every page reads one snapshot.
+    /// Serves only the rows after this position in serving order; a caller sets it to the last row of the previous page to read the next page, or to a matching page's `next`, and sets `as_of` to the first page's `known_as_of` so every page reads one snapshot.
     #[serde(default)]
     before: Option<ReadCursor>,
     /// Whether the serving policy judges freshness before rows are returned.
@@ -123,7 +123,7 @@ impl ReadRequest {
     }
 }
 
-/// A row's position in serving order (`created_commit_seq` descending, `object_id` ascending), as the row reports it in `object`.
+/// A position in serving order (`created_commit_seq` descending, `object_id` ascending): a row's, as the row reports it in `object`, or a commit's with an empty `object_id`, as a matching page's `next` names one.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReadCursor {
@@ -533,15 +533,16 @@ impl Matching {
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
 /// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
-/// holds, goes on to no further commit once their payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The
-/// candidates it keeps are read by id through [`read_visible_page`], so each row served passes every check a plain
-/// page's row passes, at the page's snapshot; a candidate of another domain is left out there. The reads by id count
-/// the candidates' stored payload sizes as one read of them all would, so the page ends where one such read would: at
-/// `max_rows` served rows, where the payload sizes pass the budget with the page's first row kept, behind the walk's
-/// last commit where its bound ended it, or at the end of the rows. Each end is decided by served rows alone, so a
-/// candidate the surface does not serve shapes no page. The next position is the page's last row where a served row
-/// stands behind it, and the newest commit that holds a decision the walk would test and did not, with an empty object
-/// id, where the walk's bound ended the page.
+/// holds, past which it tests only a first commit that alone holds more, goes on to no further commit once their
+/// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The candidates it keeps are read by id through
+/// [`read_visible_page`], so each row served passes every check a plain page's row passes, at the page's snapshot; a
+/// candidate of another domain is left out there. The reads by id count the candidates' stored payload sizes as one
+/// read of them all would, so the page ends where one such read would: at `max_rows` served rows, where the payload
+/// sizes pass the budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at
+/// the end of the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve
+/// shapes no such end; the walk's cut counts each decision it tested, served or not. The next position is the page's
+/// last row where a served row stands behind it, and the newest commit that holds a decision the walk would test and
+/// did not, with an empty object id, where the walk's bound ended the page.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -565,10 +566,13 @@ fn matching_page(
         &mut |payload| matching.holds(payload),
         budget,
     )?;
-    let sizes: HashMap<&str, u64> = walk
+    let listed: HashMap<&str, (i64, u64)> = walk
         .candidates
         .iter()
-        .map(|candidate| (candidate.object_id.as_str(), candidate.payload_bytes))
+        .map(|candidate| {
+            let at = (candidate.created_commit_seq, candidate.payload_bytes);
+            (candidate.object_id.as_str(), at)
+        })
         .collect();
     let ids: Vec<String> = walk
         .candidates
@@ -585,8 +589,13 @@ fn matching_page(
                 object_id: String::new(),
             });
         }
-        // A page at its cap reads on with no room, so it says rows follow where a served row does.
-        let room = matching.max_rows - rows.len();
+        // A page at its cap, or whose payload sizes passed the budget, reads on with no room, so it says rows
+        // follow where a served row does.
+        let room = if payload_bytes > MAX_READ_ROW_BYTES as u64 {
+            0
+        } else {
+            matching.max_rows - rows.len()
+        };
         let (batch, later) = rest.split_at(rest.len().min(room.max(MIN_CANDIDATE_BATCH)));
         rest = later;
         let budget_left = (MAX_READ_ROW_BYTES as u64).saturating_sub(payload_bytes);
@@ -596,15 +605,21 @@ fn matching_page(
             surface,
             Some(requested),
             RowSelection::DomainObjects(batch, &matching.domain_id),
-            None,
+            before.as_ref(),
             (room, usize::try_from(budget_left).unwrap_or(usize::MAX)),
             rows.is_empty(),
             Some(budget),
         )?;
         let cut = response.truncated;
         for (row, decision) in Page::from(response).rows {
-            let size = sizes.get(row.object.object_id.as_str()).copied();
-            payload_bytes = payload_bytes.saturating_add(size.unwrap_or(0));
+            // A row served at another commit than its decision's would put the page's position out of the walk's.
+            let Some(&(created, size)) = listed.get(row.object.object_id.as_str()) else {
+                return Err(KernelError::CorruptCanonicalRow);
+            };
+            if created != row.object.created_commit_seq {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
+            payload_bytes = payload_bytes.saturating_add(size);
             rows.push((row, decision));
         }
         if cut && let Some((row, _)) = rows.last() {
@@ -709,8 +724,9 @@ pub(crate) fn read_visible_page(
     };
     // The kernel keeps rows whose scope names another project out of the
     // snapshot, so the read costs the project's rows and not the store's. A
-    // domain selection is matched in the kernel query too, so rows of other
-    // domains are never decoded or judged.
+    // selection of one domain's decisions is matched in the kernel query too, so
+    // rows of other domains are never decoded or judged; a selection of named
+    // objects of one domain leaves the other domains' rows out behind the fold.
     let scope = project.scope_term();
     let mut filter = ScopeFilter::new(project);
     let mut stored = stored_terms(store);
