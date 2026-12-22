@@ -10,13 +10,24 @@ sessions, and a long session keeps working inside its context window.
 - **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
   rules and open work. In a Pi session working in the project's root, the daemon also records the project files
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
-  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. A later
-  session of the same project starts with those statements, word for word, and a list of those files in a
-  `<project-memory>` block of at most 4,000 tokens by default. When the block is over its budget it admits standing
-  rules ahead of remarks about one piece of work. When it leaves out a standing rule or open work and room remains
-  for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped file and document
-  lines raise no notice, and a budget too small for the notice beside one entry gives none, so a block without the
-  notice can still leave entries out.
+  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
+  saved in the background, a later session of the same project can start with those statements, word for word, and a
+  list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is over its
+  budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing rule or open
+  work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped
+  file and document lines raise no notice, and a budget too small for the notice beside one entry gives none, so a
+  block without the notice can still leave entries out.
+- **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
+  set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
+  line, a rule that comes after a line of yours ending in a colon, or a rule typed directly behind a file as in
+  `pi @notes.txt "..."`. So does any rule in a message of more than 16 KiB, such as one with a pasted log. When you
+  accept the agent's proposal in a word, memory may keep your reply, but not the convention you agreed to. The cure is
+  the same each time: state the rule in a message of its own, as a plain sentence that starts with an ordinary word and
+  holds no question mark. `memory.statement_reading.enabled` in the user configuration can bring a rule into the block
+  from a list, after a colon or behind a file, where the reading finds it to be your statement. It normally adds one
+  model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
+  when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
+  on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -139,7 +150,8 @@ stopped; this is how the current release behaves.
 
 What a fresh install does:
 
-- Memory is on. A statement made in one session is delivered at the start of the next.
+- Memory is on. A later session can receive a statement once background capture has saved it, if its block
+  [takes it](#what-it-does). Capture waits for a summarizer model.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
