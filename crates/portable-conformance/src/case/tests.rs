@@ -230,8 +230,8 @@ enum Verdict {
     Refused(&'static str),
     /// The loader refuses it as a join it cannot judge, and loads the twin, which the provider passes.
     Open(Value),
-    /// The loader loads it, and the scripted provider, which answers in time, fails it: a provider in front of which a
-    /// client answers for itself passes it.
+    /// The loader loads it, and the scripted provider, which answers in time and takes the contract crate's terms,
+    /// fails it at its last step: a provider the row's comment names passes it.
     Loaded,
 }
 
@@ -462,8 +462,9 @@ fn report_rows() -> Vec<Row> {
             },
             Refused(POOLED),
         ),
-        // Rejects a loader that reads `stale` into a query with no term of `query_terms`, whose terms a provider
-        // decides: one that takes `?` for a term reads the copy, which a put behind it makes stale.
+        // Rejects a loader that gives a query with no term of `query_terms`, whose terms a provider decides, the empty
+        // query's word `current`: one that takes `?` for a term reads the copy, which a put behind it makes stale. The
+        // last Find of `fixtures/find-stale.json`, stated `current` behind a stale copy, holds the other direction.
         (
             "rule 3: a query with no term of the contract crate's, stated stale behind a stale copy",
             {

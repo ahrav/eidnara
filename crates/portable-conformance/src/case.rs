@@ -848,8 +848,6 @@ impl Declared {
                 closed.insert(source);
             }
         }
-        // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
-        // them: the memories of each such pool, up to the scan bound, but those its class excludes from `memory`.
         // The sources a Find searches where each answers from the records or a copy of them, and the Find takes no
         // candidates; none for a Find behind the loss or one that searches no source, whose own rules judge them.
         let searched = |member: &Member<FindCall>| {
@@ -867,6 +865,8 @@ impl Declared {
                 !member.lost && !sources.is_empty() && !entries && sources.iter().all(copied);
             counted.then(|| sources.into_iter().cloned().collect::<Vec<String>>())
         };
+        // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
+        // them: the memories of each such pool, up to the scan bound, but those its class excludes from `memory`.
         let capacity = |member: &Member<FindCall>, out: &BTreeSet<&String>| {
             let room = |source: &String| {
                 let pool = self.pool(member, source).into_iter();
