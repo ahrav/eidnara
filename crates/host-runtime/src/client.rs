@@ -1317,6 +1317,10 @@ impl Inner {
                 "request was cancelled",
             ));
         }
+        // A stream refusal must not hide a gone writer (see `retire_closed_writer`).
+        if !self.closed.load(Ordering::Acquire) && self.data_tx.is_closed() {
+            return Err(self.retire_closed_writer());
+        }
         {
             let mut streams = lock_unpoisoned(&self.streams);
             if *streams >= CLIENT_MAX_LIVE_STREAMS {
@@ -1410,6 +1414,12 @@ impl Inner {
                 "connection generation is retired",
             ));
         }
+        // Ahead of the pending and queued-byte refusals, which a gateway reads as a live connection.
+        if self.data_tx.is_closed() {
+            drop(pending);
+            drop(_admission);
+            return Err(self.retire_closed_writer());
+        }
         if route
             != (RouteHandle {
                 channel: 0,
@@ -1486,15 +1496,11 @@ impl Inner {
                 // The writer task is gone (its runtime shut down, or it panicked): the generation
                 // retires as on exhausted correlations. `retire` re-enters `admission` and
                 // `pending`, so the guards are released first.
+                drop(frame);
                 drop(correlations);
                 drop(pending);
                 drop(_admission);
-                self.retire("connection_retired");
-                return Err(CallError::local(
-                    SendOutcome::NotSent,
-                    "connection_retired",
-                    "connection generation is retired",
-                ));
+                return Err(self.retire_closed_writer());
             }
         };
         pending.insert(
@@ -2148,6 +2154,17 @@ impl Inner {
         if let Some(wake) = self.bridge_wake.upgrade() {
             signal_eventfd(&wake);
         }
+    }
+
+    /// A call that finds the writer task gone retires the generation and answers
+    /// `connection_retired`, not sent. The caller holds no guard that `retire` takes.
+    fn retire_closed_writer(&self) -> CallError {
+        self.retire("connection_retired");
+        CallError::local(
+            SendOutcome::NotSent,
+            "connection_retired",
+            "connection generation is retired",
+        )
     }
 
     async fn join_tasks_until(&self, deadline: Instant) -> bool {
@@ -4112,6 +4129,61 @@ mod tests {
             .expect("the pending call is settled at once")
             .expect_err("with an error");
         assert_eq!(settled.code(), "connection_retired");
+    }
+
+    /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
+    /// gateway reads as a standing connection, and retires the generation.
+    #[tokio::test]
+    async fn a_closed_writer_channel_answers_ahead_of_every_capacity_refusal() {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (streams_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        *lock_unpoisoned(&streams_full.streams) = CLIENT_MAX_LIVE_STREAMS;
+        drop(data_rx);
+        let error = streams_full
+            .start_stream(route(1), Vec::new(), RequestOptions::default())
+            .expect_err("a closed channel takes no stream");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(streams_full.retired.load(Ordering::Acquire));
+
+        let (pending_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let mut receivers = Vec::new();
+        for corr in 0..CLIENT_MAX_PENDING_REQUESTS as u64 {
+            let (kind, rx) = unary_sender();
+            let publish = Arc::new(AtomicU8::new(QUEUED));
+            let state = PendingState { publish, kind };
+            lock_unpoisoned(&pending_full.pending).insert(PendingKey::new(route(1), corr), state);
+            receivers.push(rx);
+        }
+        drop(data_rx);
+        let (kind, _rx) = unary_sender();
+        let error = pending_full
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a closed channel takes no frame");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(pending_full.retired.load(Ordering::Acquire));
+        let settled = receivers[0]
+            .try_recv()
+            .expect("a pending call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+
+        let (bytes_full, data_rx, _control_rx) = test_inner(0);
+        drop(data_rx);
+        let (kind, _rx) = unary_sender();
+        let error = bytes_full
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a closed channel takes no frame");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(bytes_full.retired.load(Ordering::Acquire));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
