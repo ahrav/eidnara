@@ -266,7 +266,7 @@ impl MemoryClassifierScheduler {
                         due_at_ms,
                         reason,
                     } => {
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_classifier scheduler skipped {project} slot {due_at_ms}: {reason}"
                         );
                     }
@@ -276,13 +276,13 @@ impl MemoryClassifierScheduler {
                         reason,
                     } => {
                         store_failed = true;
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_classifier scheduler could not lease {project} slot {due_at_ms}, which stays due: {reason}"
                         );
                     }
                     TickEvent::Deferred { reason } => {
                         store_failed = true;
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_classifier scheduler could not read its projects: {reason}"
                         );
                     }
@@ -292,7 +292,7 @@ impl MemoryClassifierScheduler {
                         reason,
                     } => {
                         store_failed = true;
-                        eprintln!(
+                        reportln!(
                             "daemon: memory_classifier scheduler holds {project} selection slot {due_at_ms} until capacity returns: {reason}"
                         );
                     }
@@ -511,7 +511,7 @@ impl MemoryClassifierScheduler {
         ) {
             Ok(LeaseCompleteOutcome::Applied { .. } | LeaseCompleteOutcome::Replayed { .. }) => {}
             Ok(LeaseCompleteOutcome::Conflict { kind }) => {
-                eprintln!(
+                reportln!(
                     "daemon: memory_classifier scheduler lease completion for {} slot {leased_due_at_ms} was {kind}; the run's receipt holds its outcome",
                     project.project
                 );

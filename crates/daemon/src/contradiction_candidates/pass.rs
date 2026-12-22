@@ -416,7 +416,7 @@ fn score_descriptors(
                 return unscored(index + 1, Count::Deadline);
             }
             Err(error) => {
-                eprintln!("daemon: contradiction candidate write failed: {error}");
+                reportln!("daemon: contradiction candidate write failed: {error}");
                 return unscored(index + 1, Count::StoreUnavailable);
             }
         }

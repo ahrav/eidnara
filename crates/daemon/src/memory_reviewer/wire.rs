@@ -414,7 +414,7 @@ impl HandlerCore {
                     crate::now_ms(),
                 )
             {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer kept the review hold of a settled proposal: {error}"
                 );
             }

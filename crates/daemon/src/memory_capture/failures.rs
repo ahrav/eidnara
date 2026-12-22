@@ -1802,7 +1802,7 @@ impl FailureCheckpoint {
                 .clone(),
         };
         let left = |reason: &dyn std::fmt::Display| {
-            eprintln!("daemon: tool failure record left unwritten: {reason}");
+            reportln!("daemon: tool failure record left unwritten: {reason}");
         };
         // The session's id stands in a record's text and rationale, so it is
         // judged whole, once.

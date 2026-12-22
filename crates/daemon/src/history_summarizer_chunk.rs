@@ -894,7 +894,7 @@ pub fn assemble_history_summarizer_firing(
         ));
     }
     if let Some(CanonicalMemoryRead::Withheld(verdict)) = &config.project_memory {
-        eprintln!(
+        reportln!(
             "daemon: history_summarizer project memory withheld session={} state={}",
             config.session_id,
             verdict.state_key()

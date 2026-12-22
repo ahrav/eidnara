@@ -888,7 +888,7 @@ impl Run<'_> {
 
     /// Records a stage-1 decision the host made without a request, and logs it in the form of a decider's line.
     fn decided_by_host(&self, stage: &StageOne, decision: Stage1) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer stage 1 job={} decider=none model=none request=none decision={} changes=none relation=none work_ended=none strongest=none later={}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
             decision.as_str(),
@@ -906,7 +906,7 @@ impl Run<'_> {
 
     /// Ends a review that would be kept while the policy withheld a later reference from the model: the review settles on that reference's refusal, and the log says so.
     fn unread_later(&self, code: RefusalCode) -> Classified {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer review ended on a later reference the model was not shown: job={} refusal={code}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
         );
@@ -1076,7 +1076,7 @@ impl Run<'_> {
                 if !moves && let Some(rejection) = Rejection::of(&refusal) {
                     return Err(InvestigationError::Rejected(rejection));
                 }
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer stage 1 request ended without an answer: job={} decider={} model={} {refusal}",
                     &self.context.job.causal_identity
                         [..16.min(self.context.job.causal_identity.len())],
@@ -1099,7 +1099,7 @@ impl Run<'_> {
                 return Ok(Classified::Spent);
             }
         };
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer stage 1 job={} decider={} model={} request={} decision={} {shown} later={}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
             decider.kind(),

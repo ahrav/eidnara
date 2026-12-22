@@ -2,7 +2,7 @@
 
 // `deny(unsafe_code)` permits ModelExecution's scoped `allow` for its `pre_exec` hook.
 // `PR_SET_PDEATHSIG` terminates harness children when the host dies.
-#![deny(unsafe_code)]
+#![deny(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod auth;
 pub mod client;
@@ -103,3 +103,12 @@ pub use wire::MAX_FRAME_BODY_LEN;
 pub use wire::{EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV};
 
 pub use tokio_util::sync::CancellationToken;
+
+/// Reports one line on standard error through [`stderr_line`], from the arguments `eprintln!` takes. `eprintln!`
+/// panics where the write fails, which ends the task that reports; here the line is dropped.
+#[macro_export]
+macro_rules! reportln {
+    ($($arg:tt)*) => {
+        $crate::stderr_line(::std::format!($($arg)*))
+    };
+}

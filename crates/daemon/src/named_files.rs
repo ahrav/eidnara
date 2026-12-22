@@ -543,7 +543,7 @@ impl NamedFileRecord {
         files: &NamedFiles,
     ) -> usize {
         let Ok(store) = kernel.kernel_store() else {
-            eprintln!("daemon: named file records dropped: the Kernel is unavailable");
+            reportln!("daemon: named file records dropped: the Kernel is unavailable");
             return 0;
         };
         let owner = NamedFiles::owner(&self.project, &self.session);
@@ -580,7 +580,7 @@ impl NamedFileRecord {
         // The job releases `gate` before reporting failures, so other jobs can
         // acquire `gate` even if the write to standard error blocks.
         if failed > 0 {
-            eprintln!("daemon: named file records: {failed} writes failed");
+            reportln!("daemon: named file records: {failed} writes failed");
         }
         written
     }
@@ -793,7 +793,7 @@ impl NamedFiles {
             return None;
         }
         let Ok(slot) = Arc::clone(&self.slots).try_acquire_owned() else {
-            eprintln!("daemon: named file records dropped: every write slot is taken");
+            reportln!("daemon: named file records dropped: every write slot is taken");
             return None;
         };
         Some(NamedFileRecord {

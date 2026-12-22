@@ -346,7 +346,7 @@ impl KernelOpenCoordinator {
                 Err(KernelError::Held) if started.elapsed() < policy.wait_window => {
                     if !waiting {
                         waiting = true;
-                        eprintln!(
+                        reportln!(
                             "daemon: kernel store lease held; waiting up to {}s for predecessor exit",
                             policy.wait_window.as_secs()
                         );
@@ -364,7 +364,7 @@ impl KernelOpenCoordinator {
                     attempt = attempt.saturating_add(1);
                 }
                 Err(error) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: kernel store open failed after {:.2}s: {error:?}",
                         started.elapsed().as_secs_f64()
                     );
@@ -400,7 +400,7 @@ async fn open_once(root: PathBuf) -> Result<KernelStore, KernelError> {
     match tokio::task::spawn_blocking(move || KernelStore::open(&root)).await {
         Ok(result) => result,
         Err(error) => {
-            eprintln!("daemon: kernel store open worker failed: {error}");
+            reportln!("daemon: kernel store open worker failed: {error}");
             Err(KernelError::Fault)
         }
     }

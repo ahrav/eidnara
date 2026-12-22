@@ -711,7 +711,7 @@ fn parse_capture_batch(
         let before = rows.len();
         rows.retain(|row| named(row).is_none_or(|id| messages.iter().any(|m| m.id == id)));
         if rows.len() < before {
-            eprintln!(
+            reportln!(
                 "daemon: native memory capture left out {} decisions for no source of the batch",
                 before - rows.len()
             );
@@ -828,7 +828,7 @@ fn parse_capture_batch(
                     let (exact, dropped): (Vec<_>, Vec<_>) =
                         decision.memories.drain(..).partition(|memory| exact(memory));
                     decision.memories = exact;
-                    eprintln!(
+                    reportln!(
                         "daemon: native memory capture dropped {} memories that misquote their source",
                         dropped.len()
                     );
@@ -962,7 +962,7 @@ fn parse_capture_batch(
             // checks.
             unify_run_categories(&mut decision.memories, &runs);
             if released > 0 {
-                eprintln!(
+                reportln!(
                     "daemon: native memory capture released {released} target links that failed their checks"
                 );
             }
@@ -2014,7 +2014,7 @@ impl CaptureCheckpoint {
                 ) {
                     Ok(CaptureEnqueue::Accepted { .. }) => accepted.push(fragment.digest),
                     _ => {
-                        eprintln!("daemon: memory capture source checkpoint refused");
+                        reportln!("daemon: memory capture source checkpoint refused");
                         // Earlier sources remain durable; a native harness drains them when connected.
                         break;
                     }
@@ -2126,7 +2126,7 @@ impl HandlerCore {
                 }
             }
             if refused {
-                eprintln!("daemon: memory capture checkpoint deferred: resident_pool_short");
+                reportln!("daemon: memory capture checkpoint deferred: resident_pool_short");
                 return None;
             }
             if fragments.is_empty() {
@@ -2621,7 +2621,7 @@ impl CaptureWork {
             ),
         };
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
-            eprintln!("daemon: memory capture source abandoned: {code}");
+            reportln!("daemon: memory capture source abandoned: {code}");
         }
         Ok(())
     }
@@ -5901,7 +5901,7 @@ fn publish_captured_memories(
     let outcome = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
-            eprintln!(
+            reportln!(
                 "daemon: memory capture statement approval refused; its memories are stored for explicit search"
             );
             Ok(receipt)
@@ -5910,7 +5910,7 @@ fn publish_captured_memories(
     };
     if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
         for note in notes.borrow().iter() {
-            eprintln!("daemon: memory capture {note}");
+            reportln!("daemon: memory capture {note}");
             #[cfg(test)]
             LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
         }

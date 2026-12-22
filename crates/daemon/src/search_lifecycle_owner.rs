@@ -639,10 +639,10 @@ impl SearchLifecycleOwner {
         ) {
             Ok(true) => {}
             Ok(false) if *progress == ClaimProgress::Unregistered => {}
-            Ok(false) => eprintln!(
+            Ok(false) => reportln!(
                 "daemon: claim sources stay registered: the consumer trails the tip at shutdown"
             ),
-            Err(error) => eprintln!("daemon: claim sources stay registered: {error}"),
+            Err(error) => reportln!("daemon: claim sources stay registered: {error}"),
         }
     }
 
@@ -944,7 +944,7 @@ impl SearchLifecycleOwner {
                     || "unknown".to_owned(),
                     |(_, since)| since.elapsed().as_millis().to_string(),
                 );
-            eprintln!(
+            reportln!(
                 "daemon: search lifecycle rebuild completed: attempt={} consumer={} cause={:?} target={} elapsed_ms={elapsed}",
                 record.attempt_id,
                 record.consumer.consumer_id,
@@ -2456,7 +2456,7 @@ pub async fn run_slices(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     if let Err(join) =
         tokio::task::spawn_blocking(move || releasing.release_claim_sources(crate::now_ms())).await
     {
-        eprintln!("daemon: claim source release ended abnormally: {join}");
+        reportln!("daemon: claim source release ended abnormally: {join}");
     }
 }
 
@@ -2541,7 +2541,7 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
         // A repeated report is printed once, so a runner held at one commit does not flood the log.
         if detail != claim_report {
             if let Some(detail) = &detail {
-                eprintln!("daemon: claim sources {detail}");
+                reportln!("daemon: claim sources {detail}");
             }
             claim_report = detail;
         }
@@ -2577,13 +2577,13 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             }
             Ok(outcome) => outcome,
             Err(join) => {
-                eprintln!("daemon: search lifecycle slice ended abnormally: {join}");
+                reportln!("daemon: search lifecycle slice ended abnormally: {join}");
                 owner.admission().close();
                 return;
             }
         };
         if let Some(report) = reporter.report(&outcome, Instant::now()) {
-            eprintln!("daemon: search lifecycle {report}");
+            reportln!("daemon: search lifecycle {report}");
         }
         owner.observe_outcome(&outcome);
         if cancel.is_cancelled() {
@@ -2613,7 +2613,7 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 if recording == Recording::Renewal {
                     let attempts = renewals.attempted(Instant::now());
                     if let Some(recorded) = &recorded {
-                        eprintln!(
+                        reportln!(
                             "daemon: search lifecycle renewed expired rebuild: attempt={} consumer={} cause={:?} renewal_attempts={attempts} deadline={}",
                             recorded.attempt_id,
                             recorded.consumer.consumer_id,
@@ -2725,12 +2725,12 @@ async fn record_if_admitted(
                 owner.refused_recording(detail);
             }
             if let Some(report) = reporter.report(&refused, Instant::now()) {
-                eprintln!("daemon: search lifecycle {report}");
+                reportln!("daemon: search lifecycle {report}");
             }
             None
         }
         Err(join) => {
-            eprintln!("daemon: search registration ended abnormally: {join}");
+            reportln!("daemon: search registration ended abnormally: {join}");
             None
         }
     }

@@ -437,7 +437,7 @@ impl HandlerCore {
         })
         .await
         .unwrap_or_else(|_| {
-            eprintln!("daemon: native memory capture preparation failed: pool_unavailable");
+            reportln!("daemon: native memory capture preparation failed: pool_unavailable");
             respond(json!({"state":"pending"}))
         })
     }
@@ -744,7 +744,7 @@ impl CaptureWork {
                 Err(_) => respond(json!({"state":"store_failed"})),
             }),
             Err(code) => {
-                eprintln!("daemon: native memory capture preparation failed: {code}");
+                reportln!("daemon: native memory capture preparation failed: {code}");
                 NextStep::Done(respond(json!({"state": if code == "store_failed" {
                     "store_failed"
                 } else {
@@ -811,7 +811,7 @@ impl CaptureWork {
         match self.accept_native_output(plan, output.unwrap_or_default(), now, settlements) {
             Ok(()) => respond(json!({"state":"processed"})),
             Err(code) => {
-                eprintln!("daemon: native memory capture submission failed: {code}");
+                reportln!("daemon: native memory capture submission failed: {code}");
                 if self.failed(&jobs, "store_failed", now).is_err() {
                     return respond(json!({"state":"store_failed"}));
                 }
@@ -865,10 +865,10 @@ impl CaptureWork {
         };
         let statements = match (output, error) {
             (Some(output), _) => super::reading::parse_reading(output, &job.text)
-                .inspect_err(|reason| eprintln!("daemon: statement reading rejected: {reason}"))
+                .inspect_err(|reason| reportln!("daemon: statement reading rejected: {reason}"))
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
-                eprintln!("daemon: statement reading failed: {code}");
+                reportln!("daemon: statement reading failed: {code}");
                 Vec::new()
             }
             (None, _) => return Ok(false),
@@ -903,10 +903,10 @@ impl CaptureWork {
         };
         let changes = match (output, error) {
             (Some(output), _) => super::reading::parse_changes(output, &job.text, &plan.existing)
-                .inspect_err(|reason| eprintln!("daemon: change reading rejected: {reason}"))
+                .inspect_err(|reason| reportln!("daemon: change reading rejected: {reason}"))
                 .unwrap_or_default(),
             (None, Some(code @ ("model_failed" | "output_limit"))) => {
-                eprintln!("daemon: change reading failed: {code}");
+                reportln!("daemon: change reading failed: {code}");
                 Vec::new()
             }
             (None, _) => return Ok(false),
@@ -1216,7 +1216,7 @@ impl CaptureWork {
         ) {
             Ok(decisions) => decisions,
             Err(reason) => {
-                eprintln!("daemon: native memory capture output rejected: {reason}");
+                reportln!("daemon: native memory capture output rejected: {reason}");
                 return self.failed(&plan.jobs, "extraction_failed", now);
             }
         };
@@ -1229,7 +1229,7 @@ impl CaptureWork {
             let decision = match decision {
                 Ok(decision) => decision,
                 Err(reason) => {
-                    eprintln!("daemon: native memory capture source rejected: {reason}");
+                    reportln!("daemon: native memory capture source rejected: {reason}");
                     self.failed(std::slice::from_ref(job), "extraction_failed", now)?;
                     continue;
                 }
@@ -1543,7 +1543,7 @@ impl CaptureWork {
             let prepared = match prepared {
                 Ok(prepared) => prepared,
                 Err(MemoryStoreError::Serde(_) | MemoryStoreError::Redaction(_)) => {
-                    eprintln!("daemon: native memory capture plan refused by the store");
+                    reportln!("daemon: native memory capture plan refused by the store");
                     self.failed(std::slice::from_ref(&job), "extraction_failed", now)?;
                     continue;
                 }

@@ -330,7 +330,7 @@ fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: 
             force_close_all_routes(&shared).await;
             run_handler_shutdown(&shared).await;
             if let Some(message) = shared.fatal.take() {
-                eprintln!("eidnara-host: deferred handler shutdown failed: {message}");
+                crate::reportln!("eidnara-host: deferred handler shutdown failed: {message}");
             }
             shared.tracker.wait().await;
             drop(shared);

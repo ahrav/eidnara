@@ -1939,7 +1939,7 @@ fn log_cleanup_failure(
     result: &Result<(), HistorySummarizerProducerError>,
 ) {
     if let Err(err) = result {
-        eprintln!("daemon: history_summarizer {operation} cleanup failed for {session_id}: {err}");
+        reportln!("daemon: history_summarizer {operation} cleanup failed for {session_id}: {err}");
     }
 }
 
@@ -2553,7 +2553,7 @@ fn publish_output_from_awaiting(
         }
     };
 
-    eprintln!(
+    reportln!(
         "{}",
         claims_diagnostic(session_id, &validated.claims_outcome, model)
     );
