@@ -87,6 +87,7 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
 }
 
 struct Rig {
+    config: DaemonConfig,
     handler: Handler,
     state: Arc<ProducerState>,
     store: Arc<MemoryStore>,
@@ -122,6 +123,7 @@ impl Rig {
         let status = Arc::new(MemoryReviewerStatus::default());
         let worker = new_worker(&handler, &state, &store, dir.path(), &status);
         Self {
+            config,
             handler,
             state,
             store,
@@ -1157,25 +1159,24 @@ async fn a_later_statement_at(
             .await;
         assert_eq!(rig.drain().await, 0, "the body changes no user statement");
     }
+    capture_line(&rig, "cmd-1", offered, TYPED_LINE, rule).await;
+    rig
+}
+
+/// Captures the published OpenCode message `id` of session `s2`, which capture offers as `offered`, as the user's lasting statement of `line`, and returns the statement's rationale, which cites the message by the rule `rule`.
+async fn capture_line(rig: &Rig, id: &str, offered: &str, line: &str, rule: &str) -> Value {
     rig.settle_capture().await;
     let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
-    let config = switch_config(ReviewApply::Apply);
+    let config = rig.config.clone();
     rig.handler
         .bind_route(test_route(34), SessionBinding { config, ..binding });
-    let lasting =
-        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(TYPED_LINE, "lasting")];
-    memory_auto_delivery_tests::capture(
-        &rig.handler,
-        34,
-        "s2",
-        &[("cmd-1", "user", offered)],
-        lasting,
-    )
-    .await;
-    let (summary, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
-    assert_eq!(summary, stated(TYPED_LINE));
+    let lasting = |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(line, "lasting")];
+    let messages = [(id, "user", offered)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
+    let (summary, _, rationale) = searched(rig, line).await.remove(0);
+    assert_eq!(summary, stated(line));
     assert_eq!(rationale["citation_block"], rule, "{rationale}");
-    rig
+    rationale
 }
 
 /// The review state of the one review `rig` ran, with its single later reference, which the user wrote.
@@ -1271,6 +1272,89 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     .await;
     assert_eq!(rig.drain().await, 0, "an older typed line reviews nothing");
     assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
+/// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
+    use crate::memory_reviewer::review_cycle::{ApplyScope, later_memory_citing};
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+    let citing = stated("Cut release branches from main every Friday.");
+    commit_route_row(&rig, "citing", &citing, &claim, "{}").await;
+    // The lookup finds a memory by its own published claim.
+    claim_evidence(&rig, &citing).await;
+    let earlier = memory_id(&rig, &stated(THURSDAY)).await;
+    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let earlier = kernel
+        .decisions_for_objects_as_of(&[earlier], kernel.tip().unwrap())
+        .unwrap()
+        .remove(0);
+    let root = rig.project.to_string_lossy().to_string();
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let scope = ApplyScope {
+        ledger_project: &root,
+        project_root: &rig.project,
+        project_digest: project.digest(),
+        kernel_incarnation: "",
+        memstore_incarnation: "",
+        walk: Walk::PRODUCTION,
+    };
+    let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
+    assert_eq!(named().as_ref(), Some(&later));
+    let intent = kernel::CommitIntent {
+        producer: "claim-contest-test".to_owned(),
+        operation_key: "retire".to_owned(),
+        request_digest: kernel::source_identity::identity_digest(b"retire"),
+        actor: "test".to_owned(),
+        cause: "fixture".to_owned(),
+    };
+    kernel
+        .commit(intent, |envelope| {
+            envelope.retire_decision(&later)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(named(), None);
+}
+
+/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
+    const SUFFIX_LINE: &str = "Name test files with the suffix _test from v2 on.";
+    const HELPER_PREFIX: &str = "Name helper modules with the prefix lib_, never util_.";
+    /// The message is the newer of the two later references.
+    const REVISE_CITING_BOTH: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-4"},{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[TWO_RULES]).await;
+    let body = format!("Release steps for v2:\n{SUFFIX_LINE}\nTag the release commit.");
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, &body, Some("/release v2"));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    capture_line(&rig, "cmd-1", SUFFIX_LINE, SUFFIX_LINE, "first").await;
+    rig.user_states_later("later-1", SAID_AT_MS + 100_000, HELPER_PREFIX)
+        .await;
+    rig.flagged(&[REVISE_CITING_BOTH]);
+    assert_eq!(rig.drain().await, 1);
+    let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+    let later: Vec<&Value> = state["later"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|reference| &reference["text"])
+        .collect();
+    assert_eq!(later, [HELPER_PREFIX, &stated(SUFFIX_LINE)]);
+    let block = rig.block().await;
+    let line = block
+        .lines()
+        .find(|line| line.contains(TWO_RULES))
+        .unwrap_or_default();
+    assert!(line.contains("; contested "), "{block}");
+    assert!(
+        line.contains(&format!("\"{}\"", stated(HELPER_PREFIX))),
+        "{line}"
+    );
 }
 
 /// The evidence id of the claim descriptor of the memory explicit search serves with the statement `summary`.
