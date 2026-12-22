@@ -55,13 +55,13 @@ lifecycle command, both gateway modes, `search` and `install-search-admission`
 (`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
 (`instance.rs:229-243`) resolves `runtime_dir_path` (`instance.rs:243`) with
 `config.data_dir.as_deref()` from `crates/host-runtime/src/runtime.rs:674-677`;
-`HostConfig::data_dir` (`crates/host-runtime/src/config.rs:309`) defaults to
-`None` (`crates/host-runtime/src/config.rs:325`), and the shipped daemon sets it
+`HostConfig::data_dir` (`crates/host-runtime/src/config.rs:318`) defaults to
+`None` (`crates/host-runtime/src/config.rs:334`), and the shipped daemon sets it
 from its startup envelope.
 
 Existing checks, verified. CI's `test-shards` job selects them with
 `cargo nextest run --workspace --all-targets --all-features`
-(`.github/workflows/ci.yml:733-737`). Two are unit tests in `instance.rs`:
+(`.github/workflows/ci.yml:738-742`). Two are unit tests in `instance.rs`:
 
 - `explicit_override_resolves_canonical_layout` (`instance.rs:1042-1046`)
   resolves `runtime_dir_path` over a temp root and asserts it equals
