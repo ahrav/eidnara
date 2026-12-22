@@ -19,7 +19,8 @@ use portable_contract::{
     Request,
 };
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable, serve,
+    Arrival, CallFailed, Daemon, Gateway, GatewayConfig, Received, Rows, Served, Unreachable,
+    serve, serve_arrivals,
 };
 use serde_json::{Value, json};
 
@@ -2204,6 +2205,372 @@ async fn serve_judges_expiry_at_the_wall_time_each_line_was_read() {
         ]
     );
     assert_eq!(fixture.calls().len(), 4);
+}
+
+/// A line of `request` as a client writes it, which arrived at `at` on the gateway's clock.
+fn arrival(request: Request, at: Instant) -> std::io::Result<Arrival> {
+    Ok(Arrival {
+        line: Some(serde_json::to_vec(&request).unwrap()),
+        at,
+    })
+}
+
+/// The lines of `bytes` as JSON values.
+fn json_lines(bytes: Vec<u8>) -> Vec<Value> {
+    String::from_utf8(bytes)
+        .unwrap()
+        .split_terminator('\n')
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// The time limit of each call.
+fn limits(calls: &[Call]) -> Vec<Duration> {
+    calls
+        .iter()
+        .map(|call| match call {
+            Call::Read(_, limit) | Call::Chain(_, limit) | Call::Heads(_, _, limit) => *limit,
+            Call::Open => panic!("a Find opened a route"),
+        })
+        .collect()
+}
+
+/// G2, the lookup rule as it stands: two Finds of one second arrive together, and the first holds the gateway
+/// 400 ms. The second has its whole deadline from its take-up: its first lookup takes 300 ms and leaves one of its
+/// two rows unresolved, 700 ms are left, at least twice 300 ms, so the row is asked again and the Find answers
+/// `complete` with both rows, its calls limited to 1 s, 1 s, 700 ms and 700 ms. A budget shortened by the wait would
+/// leave 300 ms behind the first lookup, send no second one and answer `partial` with `read_interrupted`.
+#[tokio::test]
+async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let rows = vec![memory(4, "m-4", "alpha"), memory(3, "busy", "alpha")];
+    fixture.script(vec![
+        read(400, page(vec![], false)),
+        read(0, page(rows, false)),
+        Step {
+            took: limit_ms(300),
+            ..chain(0, chains(&["m-4", "unresolved"])).asking(&["m-4", "busy"])
+        },
+        with_caution(lookup(0, &["busy"]), 0, Some("outdated")),
+        heads(0, &["m-4", "busy"]),
+    ]);
+    let mut holding = find_request(&handle, "alpha", 2, 1000);
+    holding.request_id = "f-0".to_owned();
+    let at = fixture.double.clock.now();
+    let arrivals = [
+        arrival(Request::Find(holding), at),
+        arrival(Request::Find(find_request(&handle, "alpha", 2, 1000)), at),
+    ];
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let mut retried = result("busy");
+    retried["label"] = json!("outdated");
+    let mut held = answer(vec![], complete());
+    held["request_id"] = json!("f-0");
+    assert_eq!(
+        json_lines(output),
+        [held, answer(vec![result("m-4"), retried], complete())]
+    );
+    let sent = limits(&fixture.calls());
+    assert_eq!(sent[1..], [1000, 1000, 700, 700].map(limit_ms));
+}
+
+/// G1, G2 and the log, every value worked by hand from the script's clock, which moves by each call's time alone.
+/// Ten lines arrive together and the eighth, `f-past`, a nanosecond before them; the first, a Find of 2 s, holds the
+/// gateway 1,251 ms, so each line behind it up to the Find of 2 s waited 1,251 ms, the eighth a nanosecond more. A
+/// Find and a Read of 1 s waited longer than their deadline and the grace of 250 ms: each answers `unavailable` with
+/// no call.
+/// A Find and a Read of 1 s of an unknown handle answer `denied`, as their check gives, with no call, and a second
+/// Bind answers `already_bound`. A Find and a Read of 1,001 ms waited exactly their deadline and the grace and are
+/// worked, each call limited to its whole 1,001 ms; the same Find arrived a nanosecond earlier is shed. A Find of 2 s
+/// is worked with its whole 2 s from its take-up, and a Read of 2 s behind it, which waited 1,261 ms, too. Each
+/// `answered` line holds its wait and a `duration_us` from its take-up: 1,251 ms for the first, 0 for a line that
+/// made no call or a call that took no time, and 10 ms for the Find of 2 s.
+///
+/// A gateway that sheds nothing sends the shed lines' calls, which the script does not hold; one that sheds at
+/// the deadline with no grace sheds the Find and the Read of 1,001 ms; one that sheds ahead of the checks answers an
+/// unknown handle `unavailable`; one that judges the edge in whole milliseconds works the Find a nanosecond past it;
+/// and one that counts a budget from the arrival answers the lines of 1,001 ms `unavailable` and limits the Find and
+/// the Read of 2 s to 749 ms.
+#[tokio::test]
+async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![
+        read(1251, page(vec![], false)),
+        read(0, page(vec![], false)),
+        chain(0, chain_state("absent")),
+        read(10, page(vec![], false)),
+        chain(0, chain_state("absent")),
+    ]);
+    let find = |request_id: &str, handle: &str, deadline_ms| {
+        let mut find = find_request(handle, "alpha", 2, deadline_ms);
+        find.request_id = request_id.to_owned();
+        Request::Find(find)
+    };
+    let mut shed_read = read_request(&handle, "m-1", 1, 1000);
+    shed_read.request_id = "r-shed".to_owned();
+    let mut unknown_read = read_request("h-unknown", "m-1", 1, 1000);
+    unknown_read.request_id = "r-unknown".to_owned();
+    let mut whole_read = read_request(&handle, "m-1", 1, 2000);
+    whole_read.request_id = "r-whole".to_owned();
+    let mut edge_read = read_request(&handle, "m-1", 1, 1001);
+    edge_read.request_id = "r-edge".to_owned();
+    let at = fixture.double.clock.now();
+    let arrivals = [
+        arrival(find("f-hold", &handle, 2000), at),
+        arrival(find("f-shed", &handle, 1000), at),
+        arrival(Request::Read(shed_read), at),
+        arrival(find("f-unknown", "h-unknown", 1000), at),
+        arrival(Request::Read(unknown_read), at),
+        arrival(
+            Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1")),
+            at,
+        ),
+        arrival(find("f-edge", &handle, 1001), at),
+        arrival(find("f-past", &handle, 1001), at - Duration::from_nanos(1)),
+        arrival(Request::Read(edge_read), at),
+        arrival(find("f-whole", &handle, 2000), at),
+        arrival(Request::Read(whole_read), at),
+    ];
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let found = |request_id: &str, report: Value| json!({"request_id": request_id, "results": [], "sources": [report]});
+    assert_eq!(
+        json_lines(output),
+        [
+            found("f-hold", complete()),
+            found("f-shed", outcome("unavailable")),
+            json!({"request_id": "r-shed", "outcome": "unavailable"}),
+            found("f-unknown", outcome("denied")),
+            json!({"request_id": "r-unknown", "outcome": "denied"}),
+            json!({"request_id": "b-2", "refusal": "already_bound"}),
+            found("f-edge", complete()),
+            found("f-past", outcome("unavailable")),
+            json!({"request_id": "r-edge", "outcome": "missing"}),
+            found("f-whole", complete()),
+            json!({"request_id": "r-whole", "outcome": "missing"}),
+        ]
+    );
+    assert_eq!(
+        limits(&fixture.calls()),
+        [2000, 1001, 1001, 2000, 2000].map(limit_ms)
+    );
+    let answered = |request_id: &str, outcome: &str, duration_us: u64, wait_us: u64| {
+        json!({"event": "answered", "request_id": request_id, "outcome": outcome,
+            "duration_us": duration_us, "wait_us": wait_us})
+    };
+    assert_eq!(
+        json_lines(log),
+        [
+            answered("f-hold", "complete", 1_251_000, 0),
+            answered("f-shed", "unavailable", 0, 1_251_000),
+            answered("r-shed", "unavailable", 0, 1_251_000),
+            answered("f-unknown", "denied", 0, 1_251_000),
+            answered("r-unknown", "denied", 0, 1_251_000),
+            answered("b-2", "already_bound", 0, 1_251_000),
+            answered("f-edge", "complete", 0, 1_251_000),
+            answered("f-past", "unavailable", 0, 1_251_000),
+            answered("r-edge", "missing", 0, 1_251_000),
+            answered("f-whole", "complete", 10_000, 1_251_000),
+            answered("r-whole", "missing", 0, 1_261_000),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+/// G2: a line read ahead of its turn is judged for expiry at the wall time of its take-up. Of two equal Find lines
+/// that arrived together, the first finds a rejected approach that expires in an hour. The second line's page holds
+/// one that expires ahead of the second line's take-up, since the arrivals script it just before they hand that line
+/// over: that line finds nothing and sends its page's read alone. A gateway that judged the second line at the wall
+/// time of the first line's take-up would find the row and send a chain lookup the script does not hold.
+#[tokio::test]
+async fn serve_arrivals_judges_expiry_at_the_wall_time_of_each_take_up() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let scan = |took_ms, expires_ms| {
+        read(
+            took_ms,
+            page(vec![rejected(9, "x-9", "alpha", expires_ms)], false),
+        )
+    };
+    fixture.script(vec![
+        scan(400, wall_ms() + 3_600_000),
+        lookup(0, &["x-9"]),
+        heads(0, &["x-9"]),
+    ]);
+    let find = || Request::Find(find_request(&handle, "alpha", 2, 1000));
+    let at = fixture.double.clock.now();
+    let double = fixture.double.clone();
+    let second = find();
+    let expiring = move || {
+        let expires_ms = wall_ms() + 1;
+        std::thread::sleep(Duration::from_millis(2));
+        double
+            .script
+            .lock()
+            .unwrap()
+            .steps
+            .push_back(scan(0, expires_ms));
+        arrival(second, at)
+    };
+    let arrivals = std::iter::once(arrival(find(), at)).chain(std::iter::once_with(expiring));
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    assert_eq!(
+        json_lines(output),
+        [
+            answer(vec![result("x-9")], complete()),
+            answer(vec![], complete()),
+        ]
+    );
+    assert_eq!(fixture.calls().len(), 4);
+    let waits: Vec<Value> = json_lines(log)
+        .iter()
+        .map(|note| note["wait_us"].clone())
+        .collect();
+    assert_eq!(waits, [json!(0), json!(400_000), Value::Null]);
+}
+
+/// The gateway preserves validation and source-access outcomes for shed requests; only the held request reaches the
+/// daemon.
+#[tokio::test]
+async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![read(1251, page(vec![], false))]);
+    let find = |request_id: &str| FindRequest {
+        request_id: request_id.to_owned(),
+        ..find_request(&handle, "alpha", 2, 1000)
+    };
+    let mut holding = find("f-hold");
+    holding.deadline_ms = 2000;
+    let mut named = serde_json::to_value(Request::Find(find("f-named"))).unwrap();
+    named["find"]["project"] = json!("opencode");
+    let candidates = FindRequest {
+        candidates: Some(vec![]),
+        ..find("f-candidates")
+    };
+    let two = FindRequest {
+        sources: vec!["other".to_owned(), "memory".to_owned()],
+        ..find("f-two")
+    };
+    let blank = FindRequest {
+        query: String::new(),
+        ..find("f-blank")
+    };
+    let other = ReadRequest {
+        request_id: "r-other".to_owned(),
+        source: "other".to_owned(),
+        ..read_request(&handle, "m-1", 1, 1000)
+    };
+    let at = fixture.double.clock.now();
+    let arrivals = [
+        arrival(Request::Find(holding), at),
+        Ok(Arrival {
+            line: Some(serde_json::to_vec(&named).unwrap()),
+            at,
+        }),
+        arrival(Request::Find(candidates), at),
+        arrival(Request::Find(two), at),
+        arrival(Request::Find(blank), at),
+        arrival(Request::Read(other), at),
+    ];
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let refused =
+        |request_id: &str| json!({"request_id": request_id, "refusal": "malformed_request"});
+    assert_eq!(
+        json_lines(output),
+        [
+            json!({"request_id": "f-hold", "results": [], "sources": [complete()]}),
+            refused("f-named"),
+            refused("f-candidates"),
+            json!({"request_id": "f-two", "results": [], "sources": [
+                {"source": "other", "outcome": "denied"},
+                {"source": "memory", "outcome": "unavailable"},
+            ]}),
+            json!({"request_id": "f-blank", "results": [], "sources": [outcome("unavailable")]}),
+            json!({"request_id": "r-other", "outcome": "denied"}),
+        ]
+    );
+    assert_eq!(limits(&fixture.calls()), [limit_ms(2000)]);
+    let answered = |request_id: &str, outcome: &str, wait_us: u64| {
+        json!({"event": "answered", "request_id": request_id, "outcome": outcome,
+            "duration_us": 0, "wait_us": wait_us})
+    };
+    let mut held = answered("f-hold", "complete", 0);
+    held["duration_us"] = json!(1_251_000);
+    assert_eq!(
+        json_lines(log),
+        [
+            held,
+            answered("f-named", "malformed_request", 1_251_000),
+            answered("f-candidates", "malformed_request", 1_251_000),
+            answered("f-two", "unavailable", 1_251_000),
+            answered("f-blank", "unavailable", 1_251_000),
+            answered("r-other", "denied", 1_251_000),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn serve_arrivals_takes_no_arrival_once_the_daemon_is_lost() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![lost(Kind::Read)]);
+    let mut behind = find_request(&handle, "alpha", 2, 1000);
+    behind.request_id = "f-2".to_owned();
+    let at = fixture.double.clock.now();
+    let mut arrivals = [
+        arrival(Request::Find(find_request(&handle, "alpha", 2, 1000)), at),
+        arrival(Request::Find(behind), at),
+    ]
+    .into_iter();
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(
+        &mut fixture.gateway,
+        arrivals.by_ref(),
+        &mut output,
+        &mut log,
+    )
+    .await
+    .unwrap();
+    assert_eq!(served, Served::Lost);
+    assert_eq!(json_lines(output), [answer(vec![], outcome("unavailable"))]);
+    assert_eq!(fixture.calls().len(), 1);
+    let events: Vec<Value> = json_lines(log)
+        .iter()
+        .map(|note| note["event"].clone())
+        .collect();
+    assert_eq!(events, [json!("answered"), json!("daemon_lost")]);
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(
+        &mut fixture.gateway,
+        arrivals.by_ref(),
+        &mut output,
+        &mut log,
+    )
+    .await
+    .unwrap();
+    assert_eq!(served, Served::Lost);
+    assert!(output.is_empty());
+    assert_eq!(json_lines(log), [json!({"event": "daemon_lost"})]);
+    assert_eq!(arrivals.count(), 1, "a lost gateway took an arrival");
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's
