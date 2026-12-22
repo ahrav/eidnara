@@ -482,7 +482,7 @@ pub struct ConfigCache {
     /// Admitted documents carry what orders them ([`Admitted`]), so a load whose read came earlier and whose merge comes later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<(Admitted, Option<Value>)>,
     admitted_projects: std::collections::VecDeque<(PathBuf, (Admitted, Option<Value>))>,
-    /// The highest load number among evicted projects. An older load of a root without an entry admits nothing: the root's newer document may be among the evicted.
+    /// The highest load number begun when a document since evicted was admitted. A load of no higher number was in flight beside that admission or began ahead of it, and admits nothing for a root without an entry: the root's newer document may be among the evicted.
     evicted: u64,
     merged: Option<MergedConfig>,
 }
@@ -944,11 +944,17 @@ impl ConfigCache {
             .position(|(root, _)| root == project_root)
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
+        // A load the fence keeps from admitting its document leaves no memo, which would serve that document to every later load with no load admitting it.
+        let mut fenced = false;
         let (project, admitted_project) = if project_rejections.is_empty() {
             let changed = changed(&self.project);
-            let replaces = retained.as_ref().map_or(self.evicted <= load, |(held, _)| {
-                held.gives_way_to(load, changed)
-            });
+            let replaces = match &retained {
+                Some((held, _)) => held.gives_way_to(load, changed),
+                None => {
+                    fenced = load <= self.evicted;
+                    !fenced
+                }
+            };
             let own = replaces.then(|| (Admitted { load, at, changed }, project.clone()));
             (project, own.or(retained))
         } else if let Some(retained) = retained {
@@ -960,7 +966,7 @@ impl ConfigCache {
             if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
                 && let Some((_, (evicted, _))) = self.admitted_projects.pop_front()
             {
-                self.evicted = self.evicted.max(evicted.load);
+                self.evicted = self.evicted.max(evicted.at);
             }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
@@ -998,6 +1004,7 @@ impl ConfigCache {
                 .as_ref()
                 .is_none_or(|identity| identity.stamp.is_some() && identity.stamp == guidance_read);
         let settled = load == self.loads
+            && !fenced
             && (user_identity.is_none() || self.user.settled)
             && self.project.settled
             && (guidance.iter()).all(|identity| identity.changed_before(settled_before));
