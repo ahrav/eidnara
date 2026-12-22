@@ -584,7 +584,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
 fn every_reach_case_runs_through_the_library() {
     let dir = fixtures_dir().join("../tests/cases/reach");
     let cases = load_cases(&dir).expect("the reach cases load");
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 5);
     let mut library = Library::new();
     let report = run(&mut library, &cases, "reach-cases");
     drop(library);

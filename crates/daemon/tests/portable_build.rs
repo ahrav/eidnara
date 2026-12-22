@@ -2179,7 +2179,7 @@ fn every_reach_case_passes_on_a_real_build() {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    assert_eq!(report.cases.len(), 4);
+    assert_eq!(report.cases.len(), 5);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }

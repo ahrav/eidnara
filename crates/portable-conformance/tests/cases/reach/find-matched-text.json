@@ -1,0 +1,17 @@
+{
+  "name": "a memory is found by a term that stands in its rationale alone and by a query in another case than its text, and no term spans the end of a summary and the start of its rationale",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace":{"name":"a"}},
+    {"put":{"memory":"by-summary","workspace":"a","category":"DECISION","summary":"lima stands in the summary","rationale":"plain words","writer":"assistant","lineage":"by-summary"}},
+    {"put":{"memory":"by-rationale","workspace":"a","category":"DECISION","summary":"plain words","rationale":"mike stands in the rationale","writer":"assistant","lineage":"by-rationale"}},
+    {"put":{"memory":"seam","workspace":"a","category":"DECISION","summary":"the summary ends with no","rationale":"vember starts the rationale","writer":"assistant","lineage":"seam"}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"bound":{}}}},
+    {"find":{"gateway":"g","query":"lima","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["by-summary"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"mike","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["by-rationale"],"excludes":["by-summary"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"MIKE","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["by-rationale"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"Lima","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["by-summary"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"november","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":0,"excludes":["seam"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"find":{"gateway":"g","query":"vember","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["seam"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}}
+  ]
+}
