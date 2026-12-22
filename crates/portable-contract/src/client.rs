@@ -1496,6 +1496,7 @@ mod tests {
             // A whole number above the 32 bits of a version a Bind can offer: a check that reads the version at
             // that width leaves this line to the typed decode, which drops it, and the Bind waits out its time.
             r#"{"request_id":"c7","version":18446744073709551615}"#,
+            r#"{"request_id":"c7","version":4294967297}"#,
         ] {
             assert!(unoffered(line), "{line}");
         }

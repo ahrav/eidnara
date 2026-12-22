@@ -16,7 +16,8 @@ use portable_contract::{
 use serde_json::{Value, json};
 
 use super::{
-    ACROSS, BOUNDED, CLASH, Case, LATER, MEMORY_SOURCE, POOL, POOLED, RANKED, STALE, UNNAMED,
+    ACROSS, BOUNDED, CLASH, Case, EMPTY, LATER, LOSS, MEMORY_SOURCE, POOL, POOLED, RANKED, STALE,
+    UNNAMED,
 };
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
@@ -392,6 +393,30 @@ fn pool_rows() -> Vec<Row> {
             ),
             Refused("a Find holds more memories than its scan bound reads"),
         ),
+        (
+            "rule 2: equal Finds under a scan bound that share entries on a copy alone, across corrections",
+            {
+                let both = |members: Value| {
+                    let mut call = find(5, members);
+                    call["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+                    call
+                };
+                let mut shared = steps(&[
+                    put("other", 2),
+                    json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+                    correct("kept", 3),
+                    both(json!({"name": "x", "expect": {"count": 2}})),
+                    correct("kept", 3),
+                    correct("other", 2),
+                    both(json!({"expect": {"equal_to": "x"}})),
+                ]);
+                shared[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+                let mut shared = bounded(case(shared), 1);
+                shared["capability"]["source"] = DERIVED_SOURCE.into();
+                shared
+            },
+            Refused(POOLED),
+        ),
     ]
 }
 
@@ -409,6 +434,19 @@ fn report_rows() -> Vec<Row> {
         put
     };
     let lost = json!({"store": "unavailable"});
+    let partial = json!([{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]);
+    let l_with = |sources: Value| json!({"name": "l", "expect": {"count": 0, "sources": sources}});
+    let of_l = json!({"expect": {"prefix_of": "l"}});
+    let termless = |sources: Value| {
+        let find = find_of(
+            " ? ! ",
+            5,
+            json!({"expect": {"count": 0, "sources": sources}}),
+        );
+        case(steps(&[json!({"store": "unavailable"}), find]))
+    };
+    let behind_bound =
+        |one: Value, two: Value| bounded(case(steps(&[put("other", 2), one, two])), 1);
     let none = |limit: u32, members: Value| find_of("yankee", limit, members);
     // Finds of `derived` of a query no memory matches, so that each count names every memory it finds.
     let derived = |members: Value| {
@@ -435,6 +473,15 @@ fn report_rows() -> Vec<Row> {
     both[4]["find"]["sources"] = json!(["memory", DERIVED_SOURCE]);
     let mut both = case(both);
     both["capability"]["source"] = DERIVED_SOURCE.into();
+    let mut lost_copy = steps(&[
+        json!({"store": {"behind": {"source": DERIVED_SOURCE}}}),
+        json!({"store": "unavailable"}),
+        find(5, json!({"expect": {"count": 1}})),
+    ]);
+    lost_copy[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+    lost_copy[5]["find"]["sources"] = json!([DERIVED_SOURCE]);
+    let mut lost_copy = case(lost_copy);
+    lost_copy["capability"]["source"] = DERIVED_SOURCE.into();
     vec![
         // Rejects a joined-pools bound that stops counting where a Find also searches a source put behind.
         (
@@ -604,6 +651,45 @@ fn report_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        (
+            "rule 3 (1342 L6): an empty-query prefix of a Find that states partial",
+            behind_bound(
+                none(5, l_with(partial.clone())),
+                find_of("", 1, of_l.clone()),
+            ),
+            Refused(EMPTY),
+        ),
+        (
+            "rule 3 (1342 L6): a prefix that states partial of an empty-query Find",
+            behind_bound(
+                find_of("", 5, json!({"name": "l", "expect": {"count": 0}})),
+                none(1, json!({"expect": {"prefix_of": "l", "sources": partial}})),
+            ),
+            Refused(EMPTY),
+        ),
+        (
+            "rule 3 (1342 L6): an empty-query prefix of a Find that states complete and current",
+            case(steps(&[
+                none(5, l_with(report("current"))),
+                find_of("", 1, of_l.clone()),
+            ])),
+            Loads,
+        ),
+        (
+            "rule 3: behind the loss a Find of a query with no term states partial",
+            termless(partial.clone()),
+            Refused(LOSS),
+        ),
+        (
+            "rule 2: behind the loss a source the case put behind gives no result",
+            lost_copy,
+            Refused("a Find of an unavailable store finds no memory"),
+        ),
+        (
+            "rule 3: behind the loss a Find of a query with no term states complete and current",
+            termless(report("current")),
+            Loads,
+        ),
     ]
 }
 
@@ -618,13 +704,13 @@ fn join_rows() -> Vec<Row> {
     let ranked = json!({"count": 2, "before": [["kept", "other"]]});
     let excluded = json!({"prefix_of": "l", "excludes": ["kept"]});
     let prefix = json!({"prefix_of": "l"});
-    // Two answers of one-term queries that share `ma` and `mb`, ranked by recency: `ma`, put last, ranks first in both.
+    // Two answers of one-term queries that share `sa` and `sb`, ranked by recency: `sa`, put last, ranks first in both.
     let shared = |memories: [&str; 4]| {
         let texts = [
-            ("mc", "charlie"),
-            ("md", "delta"),
-            ("mb", "charlie delta"),
-            ("ma", "charlie delta"),
+            ("sc", "charlie"),
+            ("sd", "delta"),
+            ("sb", "charlie delta"),
+            ("sa", "charlie delta"),
         ];
         let puts: Vec<Value> = memories
             .iter()
@@ -634,23 +720,23 @@ fn join_rows() -> Vec<Row> {
     };
     let of = |query: &str, limit: u32, members: Value| find_of(query, limit, members);
     let two = |writes: &[Value]| {
-        let mut all = shared(["mc", "md", "mb", "ma"]);
+        let mut all = shared(["sc", "sd", "sb", "sa"]);
         all.extend([
             of(
                 "charlie",
                 3,
-                json!({"name": "l1", "expect": {"count": 3, "includes": ["ma", "mb", "mc"]}}),
+                json!({"name": "l1", "expect": {"count": 3, "includes": ["sa", "sb", "sc"]}}),
             ),
             of(
                 "delta",
                 3,
-                json!({"name": "l2", "expect": {"count": 3, "includes": ["ma", "mb", "md"]}}),
+                json!({"name": "l2", "expect": {"count": 3, "includes": ["sa", "sb", "sd"]}}),
             ),
         ]);
         all.extend(writes.iter().cloned());
         all
     };
-    let mut sibling = two(&[caution("md", "disputed")]);
+    let mut sibling = two(&[caution("sd", "disputed")]);
     sibling.extend([
         of(
             "charlie",
@@ -668,7 +754,7 @@ fn join_rows() -> Vec<Row> {
         of(
             "charlie",
             1,
-            json!({"name": "p", "expect": {"prefix_of": "l1", "excludes": ["ma", "mb"]}}),
+            json!({"name": "p", "expect": {"prefix_of": "l1", "excludes": ["sa", "sb"]}}),
         ),
         of(
             "delta",
@@ -885,7 +971,9 @@ fn read_rows() -> Vec<Row> {
         (
             "1406 R7: Reads that name the memory by key alone, joined across a caution",
             case(joined(&latest, caution("kept", "outdated"))),
-            Refused(LATER),
+            Refused(
+                "a Read equals an answer of the memory its key names, made before a write of it",
+            ),
         ),
         (
             "1406 R7: the same across a hide",
@@ -944,11 +1032,20 @@ fn read_rows() -> Vec<Row> {
         (
             "1342 L17: a writer past its bound keeps its memory past it across a correction",
             case(steps(&[
-                writer,
+                writer.clone(),
                 correct("other", 2),
                 find(5, json!({"expect": {"includes": ["other"]}})),
             ])),
             Refused("passes a bound of the contract"),
+        ),
+        (
+            "1406 R7: Reads of a memory past a bound of the contract, joined across a correction",
+            {
+                let mut unseen = joined(&json!({"latest": "other"}), correct("other", 2));
+                unseen.insert(3, writer.clone());
+                case(unseen)
+            },
+            Loads,
         ),
     ]
 }
@@ -1135,6 +1232,17 @@ fn open_rows() -> Vec<Row> {
     let joined = |limit: u32, expect: Value| find(limit, json!({ "expect": expect }));
     let kept = json!({"includes": ["kept"]});
     let all = json!({"count": 1, "includes": ["kept"]});
+    let unfound = |scan: bool| {
+        let mut calls = steps(&[
+            named("x", 5, json!({})),
+            correct("kept", 3),
+            joined(5, json!({"equal_to": "x"})),
+        ]);
+        calls[2]["bind"]["operations"] = json!(["read"]);
+        let mut unfound = case(calls);
+        unfound["capability"]["operation"] = "read".into();
+        if scan { bounded(unfound, 1) } else { unfound }
+    };
     // `other` and `third` hold no term of the query, so no answer holds them; the later Find's pool holds two memories
     // across each write, so its count does not name them all.
     let across = |x: Value, write: Value| {
@@ -1292,6 +1400,28 @@ fn open_rows() -> Vec<Row> {
                 1,
             ),
             Refused(BOUNDED),
+        ),
+        (
+            "rule 5: Finds whose binding allows no Find, joined across a correction",
+            unfound(false),
+            Loads,
+        ),
+        ("rule 5: the same under a scan bound", unfound(true), Loads),
+        (
+            "rule 5: Finds with candidates, which a provider may each refuse, joined across a correction",
+            {
+                let offered = |members: Value| {
+                    let mut call = find(5, members);
+                    call["find"]["candidates"] = json!([]);
+                    call
+                };
+                case(steps(&[
+                    offered(json!({"name": "x", "expect": {}})),
+                    correct("kept", 3),
+                    offered(json!({"expect": {"equal_to": "x"}})),
+                ]))
+            },
+            Loads,
         ),
     ]
 }
@@ -1654,8 +1784,8 @@ fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
 /// Each generated case states, for each of its two Finds, facts its own answer holds with one choice of texts. Each
 /// choice of [`TEXTS`] that meets those statements is one the case may take: a case the loader loads passes on the
 /// reference provider with one of them, and one it refuses, but for a join it leaves open, fails with each. The case
-/// passes with texts exactly where they meet its statements and the joined answer meets its join; one run of the
-/// case with the chosen texts holds that reckoning to the run's own verdict.
+/// passes with texts exactly where they meet its statements and the joined answer meets its join. For both the chosen
+/// texts and one other choice, the test compares the run's verdict with `passes(&answers[texts])`.
 #[test]
 fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() {
     let mut seeded = Seeded(SEED);

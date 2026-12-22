@@ -77,6 +77,12 @@ const LATER: &str =
 const STALE: &str = "a report says stale exactly where the copy its source answers from differs from the binding's \
                      visible records in a key or a revision, and joined Finds report one word";
 
+const LOSS: &str = "a Find behind the loss of the store reports a source it reads unavailable, or complete and current \
+                    where its query may hold no term";
+
+const EMPTY: &str =
+    "a Find of the empty query reads no record, so each source it searches is complete and current";
+
 /// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
 /// caution or a hide marks it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -742,12 +748,12 @@ impl Declared {
             let reports = stated.first().map_or(&[][..], |reports| reports);
             let refused = members().any(|member| member.call.reply() == Some(true))
                 || classes().any(|class| class.expect.refused.is_some());
-            if !refused {
-                self.bounds(&component, reports)?;
-            }
             let answered = classes().any(|class| class.expect.expects_results())
                 || members()
                     .any(|m| m.call.reply() == Some(false) || m.call.expect.prefix_of.is_some());
+            if !refused && answered {
+                self.bounds(&component, reports)?;
+            }
             let operation = Operation::Find;
             for member in members() {
                 let sources = member.call.sources.iter();
@@ -1012,7 +1018,12 @@ impl Declared {
                 let asked = member.call.sources.iter().any(|s| s == source);
                 asked && member.allows(source, Operation::Find) && !closed.contains(source)
             };
-            let store = |source: &str| (source != MEMORY_SOURCE || !member.lost) && open(source);
+            // `memory` and sources whose view predates `member.step` depend on the store for Find results.
+            let store = |source: &str| {
+                let reads_store =
+                    source == MEMORY_SOURCE || self.view(source, member.step) < member.step;
+                !(member.lost && reads_store) && open(source)
+            };
             let mut entries = member.call.candidates.iter().flatten();
             let gives =
                 member.call.sources.iter().any(|s| store(s)) || entries.any(|e| open(&e.source));
@@ -1036,7 +1047,7 @@ impl Declared {
                 return refuse(CLASH);
             }
             // A memory a Find states is in its pool, at the revision it holds at the Find's step.
-            for memory in member.call.expect.found() {
+            for memory in member.call.expect.memories() {
                 let latest = self.state(memory, member.step).map(|mark| mark.corrections);
                 match self.entry(member, MEMORY_SOURCE, memory) {
                     Some((corrections, _)) if Some(corrections) == latest => {}
@@ -1059,17 +1070,27 @@ impl Declared {
                 .map(|r| &r.coverage)
             {
                 Some(Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) => {
-                    if words.contains(&Word::Lost) {
-                        return refuse(
-                            "a Find behind the loss of the store reports a source it reads unavailable",
-                        );
+                    if words.contains(&Word::Lost)
+                        || (words.contains(&Word::Unread) && !current_complete(reports, source))
+                    {
+                        return refuse(LOSS);
                     }
-                    words.iter().all(|word| *word == Word::Fresh(*freshness))
+                    let blank = |m: &&&Member<FindCall>| {
+                        m.call.query.is_empty()
+                            && m.call.sources.contains(source)
+                            && m.allows(source, Operation::Find)
+                    };
+                    if !current_complete(reports, source) && list.iter().any(|m| blank(&m)) {
+                        return refuse(EMPTY);
+                    }
+                    let read = words.iter().filter(|word| **word != Word::Unread);
+                    read.clone().all(|word| *word == Word::Fresh(*freshness))
                 }
                 Some(_) => true,
                 // Ahead of the loss a source may also answer `unavailable`, so a lost store's Find joins any word.
                 None => {
-                    let fresh = words.iter().filter(|word| **word != Word::Lost);
+                    let fresh =
+                        (words.iter()).filter(|word| !matches!(word, Word::Lost | Word::Unread));
                     fresh
                         .clone()
                         .zip(fresh.skip(1))
@@ -1113,7 +1134,10 @@ impl Declared {
             let held = |source: &String, memory: &&String| {
                 (*source != MEMORY_SOURCE || !out.contains(memory)) && one(classes, source, memory)
             };
-            let count = |source: &String| self.memories.iter().filter(|m| held(source, m)).count();
+            let count = |source: &String| {
+                let common = self.memories.iter().filter(|m| held(source, m)).count();
+                self.scan_bound.map_or(common, |bound| common.min(bound))
+            };
             Some(first.iter().map(count).sum::<usize>())
         };
         for &class in component {
@@ -1202,30 +1226,40 @@ impl Declared {
         // excludes across a caution, and, where a sibling or a longer answer leaves it only some memories, one of
         // those. Under a scan bound a hide, a retirement or a correction can also change which rows the scan reaches.
         let full = |facts: &Facts| facts.hi <= facts.must.len();
-        let mut pairs = Vec::new();
-        for &class in component {
+        if self.writes.is_empty() {
+            return Ok(());
+        }
+        let mut links: Vec<(usize, usize)> = Vec::new();
+        for link in edges.iter().map(|&(prefix, of, _)| (prefix, of)) {
+            if !links.contains(&link) {
+                links.push(link);
+            }
+        }
+        let equal = component.iter().flat_map(|&class| {
             let calls = &finds.held[class].calls;
-            for (at, one) in calls.iter().enumerate() {
-                pairs.extend(
-                    calls[at + 1..]
-                        .iter()
-                        .map(|other| (one, other, class, class)),
-                );
-            }
-        }
-        for &(prefix, of, _) in &edges {
-            for one in &finds.held[prefix].calls {
-                pairs.extend(
-                    finds.held[of]
-                        .calls
-                        .iter()
-                        .map(|other| (one, other, prefix, of)),
-                );
-            }
-        }
-        let reads = |member: &Member<FindCall>| !member.call.query.is_empty();
-        let pairs = pairs
-            .into_iter()
+            (calls.iter().enumerate()).flat_map(move |(at, one)| {
+                calls[at + 1..]
+                    .iter()
+                    .map(move |other| (one, other, class, class))
+            })
+        });
+        let linked = links.iter().flat_map(|&(prefix, of)| {
+            (finds.held[prefix].calls.iter()).flat_map(move |one| {
+                finds.held[of]
+                    .calls
+                    .iter()
+                    .map(move |other| (one, other, prefix, of))
+            })
+        });
+        let reads = |member: &Member<FindCall>| {
+            let open = |source: &String| {
+                member.allows(source, Operation::Find) && !closed.contains(source.as_str())
+            };
+            !member.call.query.is_empty()
+                && (member.call.sources.iter().any(open) || member.call.candidates.is_some())
+        };
+        let pairs = equal
+            .chain(linked)
             .filter(|(one, other, ..)| reads(one) || reads(other));
         for (one, other, short, long) in pairs {
             let (short, named) = (&facts[&short], &facts[&long].must);
@@ -1244,7 +1278,7 @@ impl Declared {
             let reached = |memory: &String| {
                 [one, other]
                     .iter()
-                    .any(|m| self.reaches(m.grant.as_ref(), memory).is_ok())
+                    .any(|m| reads(m) && self.reaches(m.grant.as_ref(), memory).is_ok())
             };
             let between = (self.writes.iter())
                 .filter(|(at, memory, _)| (from..to).contains(at) && reached(memory));
@@ -1592,8 +1626,21 @@ impl Case {
                 if equal_to.is_some() {
                     class.expect.check(read, declared)?;
                 }
+                let reading = read.reply() == Some(false)
+                    && class.expect.refused.is_none()
+                    && class.expect.outcome != Some(ReadWord::Denied)
+                    && (class.calls.iter()).all(|m| m.allows(MEMORY_SOURCE, Operation::Read));
+                let seen = |then: &Declared, grant: Option<&Grant>, memory: &str| {
+                    then.served(memory).is_ok() && then.reaches(grant, memory).is_ok()
+                };
                 let across = |member: &&Rc<Member<ReadCall>>| {
-                    keyed.is_some() && member.call.keyed() == keyed && moved(member.step)
+                    keyed.is_some_and(|memory| {
+                        let earlier = seen(member.then(), member.grant.as_ref(), memory);
+                        reading
+                            && member.call.keyed() == Some(memory)
+                            && moved(member.step)
+                            && (earlier || seen(declared, grant, memory))
+                    })
                 };
                 if class.calls.iter().any(|member| across(&member)) {
                     return Err(LATER.into());
@@ -1834,9 +1881,7 @@ impl FindExpect {
             _ => false,
         };
         if find.query.is_empty() && self.sources.iter().flatten().any(read) {
-            return Err("a Find of the empty query reads no record, so each source it searches is complete and \
-                        current"
-                .into());
+            return Err(EMPTY.into());
         }
         let named = self.sources.iter().flatten().map(|report| &report.source);
         if self.sources.is_some() && !named.eq(&find.sources) {
@@ -2176,6 +2221,16 @@ struct Mark {
 enum Word {
     Fresh(Freshness),
     Lost,
+    /// `Unread` permits either `unavailable` or `complete` and `current` when the store is lost and `query_terms`
+    /// returns no terms.
+    Unread,
+}
+
+fn current_complete(reports: &[SourceReport], source: &str) -> bool {
+    let current = Coverage::Complete {
+        freshness: Freshness::Current,
+    };
+    (reports.iter()).any(|report| report.source == source && report.coverage == current)
 }
 
 /// Each Find class requires `lo` to `hi` results, including every memory in `must` and excluding every memory in
@@ -2341,7 +2396,9 @@ impl Declared {
         // only where the copy's word is `current` too.
         let current = Some(Word::Fresh(Freshness::Current));
         let termless = query_terms(&member.call.query).is_empty();
-        if termless && word != current {
+        if termless && word == Some(Word::Lost) {
+            Some(Word::Unread)
+        } else if termless && word != current {
             None
         } else {
             word
