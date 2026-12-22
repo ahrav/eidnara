@@ -146,8 +146,8 @@ impl NextPage {
 
 /// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
 /// query `matching`, at most `max_rows` of them. Prototype (outside seat h75): with `top`, the page holds the best `top`
-/// of those rows in the reference order alone, beside `ranked`, the count of the walk's candidates or of the rows it
-/// gathered; it ranks ahead of its reads by id where it can, and then ends where its walk ends.
+/// of those rows in the reference order alone, beside `ranked`, the count of the rows a scan counts toward its bound
+/// among the rows it ranked; it ranks ahead of its reads by id where it can, and then ends where its walk ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matching<'a> {
     pub decisions_of: &'a str,

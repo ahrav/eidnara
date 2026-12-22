@@ -73,9 +73,9 @@ pub(crate) struct Page {
     /// The position a truncated page of a scan answers to read on from.
     #[serde(default)]
     next: Option<Position>,
-    /// Prototype (outside seat h75): the count of the rows a ranked page ranked, of which it holds the best in the
-    /// reference order: the candidates of its walk, which its surface may not all serve, or the rows it gathered. A
-    /// page that holds every row it gathered, as each page does that was not asked for a cut, may leave it out.
+    /// Prototype (outside seat h75): the count of the rows a scan counts toward its bound among the rows a ranked
+    /// page ranked, of which it holds the best in the reference order. A page that holds every row it gathered, as
+    /// each page does that was not asked for a cut, may leave it out.
     #[serde(default)]
     ranked: Option<u64>,
 }
@@ -496,7 +496,7 @@ pub(crate) async fn search<D: Daemon>(
         let next = page.read_on_from(cursor.as_ref());
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
-        // The rows a ranked page ranked, where it holds fewer.
+        // The rows a scan counts among those a ranked page ranked, where it holds fewer.
         let cut = page
             .ranked
             .filter(|_| !whole)
@@ -505,8 +505,7 @@ pub(crate) async fn search<D: Daemon>(
         if let Some(gathered) = cut {
             // The cut stands where the scan bound does not end the scan among the rows the page ranked and the
             // scan keeps each row the page holds: a row it leaves out held the place of a row the page left out.
-            // The count is of the walk's candidates where the page ranked ahead of its reads, so a candidate the
-            // surface does not serve counts toward the bound here, where a whole page's scan does not count it.
+            // The page's count is of the rows this scan would count of it, read whole.
             let mut stands = memories_read.saturating_add(gathered) <= scan_bound;
             let mut memories = Vec::with_capacity(page.rows.len());
             for row in page.rows {
