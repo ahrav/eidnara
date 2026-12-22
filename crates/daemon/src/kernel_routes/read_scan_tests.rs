@@ -124,12 +124,13 @@ struct Fixture {
     commits: usize,
 }
 
-/// The text of a row's summary or rationale at one of three weights: a few words, about 20 KiB of them, or 250
-/// to 500 KiB of a control byte, which JSON writes in six bytes, so that three to five such rows pass a page's
-/// budget of 8 MiB.
+/// The text of a row's summary or rationale at one of four weights: a few words, the same words behind
+/// characters that JSON escapes or that take more than one byte, about 20 KiB of words, or 250 to 500 KiB of a
+/// control byte, which JSON writes in six bytes, so that three to five such rows pass a page's budget of 8 MiB.
 fn text(weight: u8, salt: usize) -> String {
     match weight {
-        0..=5 => format!("alpha bravo {salt}"),
+        0..=3 | 5 => format!("alpha bravo {salt}"),
+        4 => format!("\"q\" \\ / \u{e9}\u{1f600}\u{2028}\u{7f}\t\n alpha bravo {salt}"),
         6 => format!("charlie {salt} ").repeat(2_000),
         _ => "\u{1}".repeat(250_000 + (salt % 6) * 50_000),
     }
@@ -886,6 +887,9 @@ mod through_the_gateway {
         pages: usize,
         /// The reads among the calls that named object ids: the reads of the results' heads.
         heads: usize,
+        /// The chain lookups the gateway sent, and how many of them the last Find sent.
+        lookups: usize,
+        pub(super) find_lookups: usize,
         /// The first page's snapshot, and what the unpaged read serves at it.
         searched: Option<(i64, Vec<Served>)>,
         memo: ChainMemo,
@@ -902,6 +906,8 @@ mod through_the_gateway {
                 calls: 0,
                 pages: 0,
                 heads: 0,
+                lookups: 0,
+                find_lookups: 0,
                 searched: None,
                 memo: ChainMemo::new(MEMO_ENTRIES),
             }
@@ -986,6 +992,7 @@ mod through_the_gateway {
         async fn chain(&self, _: &(), ids: &[&str], _: Duration) -> Result<Vec<u8>, CallFailed> {
             let mut world = self.0.lock().unwrap();
             world.next_call();
+            world.lookups += 1;
             let entries = world.chains(ids, true).ok_or(CallFailed::Answered)?;
             let body = json!({"state": {"kind": "available"}, "chains": entries});
             Ok(serde_json::to_vec(&body).unwrap())
@@ -1193,6 +1200,7 @@ mod through_the_gateway {
         let tip_before = {
             let mut world = shared.lock().unwrap();
             (world.calls, world.pages, world.heads, world.searched) = (0, 0, 0, None);
+            world.lookups = 0;
             world.fixture.store.tip().unwrap()
         };
         let frozen = Instant::now();
@@ -1247,7 +1255,8 @@ mod through_the_gateway {
                 freshness: Freshness::Current,
             };
             let to_read: Vec<Best> = {
-                let world = shared.lock().unwrap();
+                let mut world = shared.lock().unwrap();
+                world.find_lookups = world.lookups;
                 if world.searched.is_none() {
                     // A query with no term reads no page.
                     let none = got.is_empty() && coverage == complete;
@@ -1499,5 +1508,57 @@ proptest::proptest! {
                 "the find of {:?} at {} under {:?}, at place {}", query, limit, scan_bound, place
             );
         }
+    }
+}
+
+/// Thirty-two memories of one project, each corrected 6,000 times, one correction of each to a commit. The head
+/// of such a chain costs a chain lookup 12,000 rows, so one lookup's 262,144 rows name the keys of 21 heads and
+/// leave the rest `unresolved`, and a Find of all 32 names the others by further lookups. The Find through the
+/// gateway answers the 32 keys `complete`, in more than one lookup, and under a scan bound of 40 rows and a limit
+/// of 20 as `through_the_gateway::find` holds every Find.
+#[test]
+fn a_find_names_each_key_where_its_results_chains_pass_the_rows_of_one_lookup() {
+    const RECORDS: usize = 32;
+    const LINKS: i64 = 6_000;
+    let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+    let mut world = through_the_gateway::World::new(Fixture::new());
+    let scope = world.fixture.scopes_a[0].clone();
+    let mut heads: Vec<String> = Vec::new();
+    for round in 0..=LINKS {
+        let next: Vec<String> = (0..RECORDS)
+            .map(|record| format!("c{record:02}-{round}"))
+            .collect();
+        let specs: Vec<kernel::DecisionSpec> = next
+            .iter()
+            .map(|id| {
+                world
+                    .fixture
+                    .spec(id, round + 1, Some(scope.clone()), MEMORY_DOMAIN, 0)
+            })
+            .collect();
+        let wrote = world.fixture.try_write(|envelope| {
+            for (place, spec) in specs.into_iter().enumerate() {
+                let id = spec.object_id.clone();
+                match heads.get(place) {
+                    Some(head) => envelope.correct_decision(head, spec).map(drop)?,
+                    None => envelope.insert_decision(spec).map(drop)?,
+                }
+                envelope.record_admission(admission(&id, EventKind::Other, None, user))?;
+            }
+            Ok(())
+        });
+        assert!(wrote, "round {round}");
+        heads = next;
+    }
+    world.ids.clone_from(&heads);
+    let shared = std::sync::Arc::new(std::sync::Mutex::new(world));
+    for (limit, scan_bound) in [(32, None), (20, None), (32, Some(40)), (20, Some(25))] {
+        let held = through_the_gateway::find(&shared, "alpha", limit, scan_bound);
+        assert_eq!(held, Ok(()), "the find at {limit} under {scan_bound:?}");
+        let lookups = shared.lock().unwrap().find_lookups;
+        assert!(
+            limit < 32 || lookups > 1,
+            "the find at {limit} sent {lookups} lookups"
+        );
     }
 }
