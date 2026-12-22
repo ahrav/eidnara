@@ -1474,6 +1474,42 @@ fn a_data_root_the_rule_refuses_is_named_on_standard_error() {
     );
 }
 
+/// The same rule on the generation store's path: a root that `start` made and `stop` left, whose
+/// `eidnara/lifecycle` its group may then write, as a copy that drops modes leaves it. `status` reads `stopped` and
+/// says to run `start`, and `start` reads `wedged` and says to inspect a daemon process, so standard error must name
+/// the directory.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_lifecycle_directory_the_rule_refuses_is_named_on_standard_error() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let data = root.path().join("data");
+    let _janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    assert_eq!(run(&data, &["stop"]).code, 0, "the daemon stops");
+    let lifecycle = data.join("eidnara").join("lifecycle");
+    std::fs::set_permissions(&lifecycle, std::fs::Permissions::from_mode(0o775))
+        .expect("the lifecycle directory's mode");
+
+    let refused = run(&data, &["start", "--payload-dir", payload_arg]);
+    let result = refused.json();
+    assert_eq!(result["ok"], false);
+    assert!(
+        refused
+            .stderr
+            .contains(lifecycle.to_str().expect("a UTF-8 temporary path")),
+        "start names no refused directory: result {result}, stderr {:?}",
+        refused.stderr
+    );
+}
+
 /// A daemon whose data root is removed under it is seen by no command and stopped by none: `status` reads `stopped`,
 /// `stop` answers `already_stopped`, and a `start` runs a second daemon beside the first. The daemon holds its
 /// coordination directory and its locks by descriptor, so it can tell that they no longer stand at their names, and
