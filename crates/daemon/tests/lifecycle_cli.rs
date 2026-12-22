@@ -1577,14 +1577,16 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
                 "{command}"
             );
         }
+        // A value that is set and not absolute is refused in the resolution's own words, as for the commands above.
+        let refused = format!("XDG_DATA_HOME={quoted} is not an absolute path");
         for (args, refusal) in [
             (
                 &["search", "status"][..],
-                "eidnara-host: search search.lifecycle.status: no data directory\n",
+                format!("eidnara-host: search search.lifecycle.status: {refused}\n"),
             ),
             (
                 &["install-search-admission", "manifest", "campaign"],
-                "eidnara-host: search admission not installed: no data directory\n",
+                format!("eidnara-host: search admission not installed: {refused}\n"),
             ),
         ] {
             let out = launch(args);
