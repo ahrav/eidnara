@@ -900,6 +900,9 @@ describe("createEidnaraCommandHandler", () => {
             );
             expect(context_researcherClient.session.create).toHaveBeenCalledTimes(1);
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+                expect.objectContaining({ path: { id: "ses-aug" } }),
+            );
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug" },
                 signal: expect.any(AbortSignal),
@@ -951,6 +954,9 @@ describe("createEidnaraCommandHandler", () => {
             );
 
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+                expect.objectContaining({ path: { id: "ses-aug-empty" } }),
+            );
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug-empty" },
                 signal: expect.any(AbortSignal),
