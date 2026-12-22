@@ -48,6 +48,66 @@ use serde_json::{Map, Value, json};
 /// measures the count again.
 pub const SEQUENCES: u64 = 24;
 
+/// For the outside lane of deadlines (`outside_lane.rs`): with this set, the runner passes a deadline below the
+/// longest and takes the second provider's answer where it is the first's or one the deadline rules allow
+/// ([`relaxed`]).
+pub static RELAX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The Finds and the Reads whose second answer was taken under the deadline rules.
+pub static RELAXED: [std::sync::atomic::AtomicUsize; 2] = [
+    std::sync::atomic::AtomicUsize::new(0),
+    std::sync::atomic::AtomicUsize::new(0),
+];
+
+/// Whether `got` is an answer the deadline rules allow where `exact` is the answer with the whole budget: a Find
+/// with no results whose sources each report as `exact` does, or `unavailable`, or `partial` with the gap
+/// `deadline` or with `exact`'s own gap, a denied source staying denied; a Read that answers `unavailable` where
+/// `exact` is neither refused nor denied.
+fn relaxed(step: &Step, exact: &Value, got: &Value) -> bool {
+    use std::sync::atomic::Ordering;
+    match step {
+        Step::Find(_) => {
+            let (Some(exact_sources), Some(got_sources)) =
+                (exact["sources"].as_array(), got["sources"].as_array())
+            else {
+                return false;
+            };
+            let allowed = got["results"].as_array().is_some_and(Vec::is_empty)
+                && exact_sources.len() == got_sources.len()
+                && exact_sources.iter().zip(got_sources).all(|(exact, got)| {
+                    exact == got
+                        || (exact["source"] == got["source"]
+                            && exact["outcome"] != "denied"
+                            && (got["outcome"] == "unavailable"
+                                || (got["outcome"] == "partial" && got["gap"] == "deadline")
+                                || (got["outcome"] == "partial"
+                                    && exact["outcome"] == "partial"
+                                    && got["gap"] == exact["gap"])))
+                });
+            if allowed {
+                RELAXED[0].fetch_add(1, Ordering::Relaxed);
+            }
+            allowed
+        }
+        Step::Read(_) => {
+            let word = |answer: &Value| {
+                let outcome = &answer["outcome"];
+                outcome
+                    .as_str()
+                    .or_else(|| outcome["outcome"].as_str())
+                    .map(str::to_owned)
+            };
+            let allowed = word(got).as_deref() == Some("unavailable")
+                && exact.get("refused").is_none()
+                && word(exact).is_some_and(|word| word != "denied");
+            if allowed {
+                RELAXED[1].fetch_add(1, Ordering::Relaxed);
+            }
+            allowed
+        }
+        _ => false,
+    }
+}
+
 /// What the lane does not draw, and who owns the difference it would show.
 pub struct Masked {
     pub not_drawn: &'static str,
@@ -933,7 +993,10 @@ pub fn run(
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
-        if let Some(entry) = MASK.iter().find(|entry| (entry.holds)(step)) {
+        let relax = RELAX.load(std::sync::atomic::Ordering::Relaxed);
+        if let Some((_, entry)) = (MASK.iter().enumerate())
+            .find(|(at, entry)| (entry.holds)(step) && !(relax && *at == 3))
+        {
             panic!(
                 "step {at} of sequence {seed} is {}, which the lane does not draw ({})",
                 entry.not_drawn, entry.owner
@@ -987,7 +1050,10 @@ pub fn run(
         {
             return Err(differ(Some(at), "a provider's error", answers, &closed));
         }
-        if answers[0] != answers[1] {
+        if answers[0] != answers[1]
+            && !(RELAX.load(std::sync::atomic::Ordering::Relaxed)
+                && relaxed(step, &answers[0], &answers[1]))
+        {
             return Err(differ(Some(at), "the answers", answers, &closed));
         }
         // Equal answers found the store lost on both providers or on neither.

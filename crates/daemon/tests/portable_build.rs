@@ -2165,3 +2165,37 @@ exec "$LAUNCHED_HOST" "$@"
     assert_eq!(counted, (263, 20, 3), "the filter's lines");
     assert_eq!(words.lines().count(), 286, "one word for each line sent");
 }
+
+/// The outside seat's lane on a real build: the generated sequences of the seeds the environment names, each on the
+/// scripted provider and on one real-build provider for the run.
+#[test]
+#[ignore = "the outside seat's lane on a real build; run with OUTSIDE_SEED_FROM and OUTSIDE_SEED_TO"]
+fn outside_generated_sequences_answer_alike_on_the_scripted_provider_and_a_real_build() {
+    let read = |name: &str, default: u64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(default)
+    };
+    let (from, to) = (read("OUTSIDE_SEED_FROM", 24), read("OUTSIDE_SEED_TO", 48));
+    let build = Build::new();
+    let mut real = build.provider();
+    let began = Instant::now();
+    let mut differing = Vec::new();
+    for seed in from..to {
+        let mut scripted = ScriptedProvider::memory_only();
+        if let Err(difference) = sequences::compare(seed, &mut scripted, &mut real) {
+            println!("OUTSIDE-DIFFERENCE real seed {seed}\n{difference}\nOUTSIDE-END seed {seed}");
+            differing.push(seed);
+        }
+    }
+    let stopped = real.stop();
+    println!(
+        "OUTSIDE-SUMMARY real seeds {from}..{to}: {} differ {:?} in {:.1} s, stop {:?}",
+        differing.len(),
+        differing,
+        began.elapsed().as_secs_f64(),
+        stopped.is_ok()
+    );
+    assert!(differing.is_empty(), "seeds {differing:?} differ");
+}

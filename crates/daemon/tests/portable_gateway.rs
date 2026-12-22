@@ -16,6 +16,10 @@ mod conformance;
 mod find;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/outside_lane.rs"]
+mod outside_lane;
+#[path = "portable_gateway/outside_race.rs"]
+mod outside_race;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]

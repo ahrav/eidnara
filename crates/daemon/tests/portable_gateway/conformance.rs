@@ -56,7 +56,7 @@ struct Store {
 }
 
 /// The provider over the gateway library.
-struct Library {
+pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
     store: Option<Store>,
 }
@@ -73,7 +73,7 @@ fn failed(what: &str, error: impl std::fmt::Debug) -> ProviderError {
 /// are sent again here. The tests' own seeding helper, which sends once, checks the store's tip around a
 /// refused attempt through a client of its own; this form holds no connection, since a case binds up to four
 /// gateways at once, the seed takes one more, and the daemon admits five connections.
-async fn admitted(
+pub(super) async fn admitted(
     config: &GatewayConfig,
     request: &BindRequest,
     statement: &SeedStatement<'_>,
@@ -92,7 +92,7 @@ async fn admitted(
 }
 
 impl Library {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()
@@ -122,6 +122,49 @@ impl Library {
                 drop(store.fixture);
             });
         }
+    }
+}
+
+impl Library {
+    /// For the outside lane of restarts (`outside_lane.rs`): ends every gateway of the open store, ends its daemon,
+    /// by SIGKILL, or by SIGTERM with SIGKILL half a second behind it where `graceful`, and starts another daemon on
+    /// the same state, whose store is open when this returns.
+    pub(super) fn restart(&mut self, graceful: bool) {
+        use host_runtime::TargetKind;
+
+        use super::support::direct_host::{Launch, wait_for_store};
+        let Some(store) = self.store.as_mut() else {
+            return;
+        };
+        let gateways = std::mem::take(&mut store.gateways);
+        self.runtime.block_on(async move {
+            for (_, gateway) in gateways {
+                gateway.close().await;
+            }
+        });
+        if graceful {
+            store.fixture.signal_term();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        store.fixture.kill();
+        let scratch = store._dirs[0].path().to_path_buf();
+        let state = store._dirs[1].path().to_path_buf();
+        let fixture = self.runtime.block_on(async {
+            let fixture = Launch::at(state)
+                .config_home(&scratch.join("config-home"))
+                .start();
+            let client = fixture.client().await;
+            let route = fixture
+                .open_route(&client, "context", TargetKind::ToolProvider, "readiness")
+                .await;
+            wait_for_store(&client, route, "readiness").await;
+            drop(client);
+            fixture
+        });
+        store.config = GatewayConfig::new(fixture.connection_file())
+            .with_home(Some(scratch.join("home")))
+            .with_reserved_probe(scratch.join("no-reserved-path"));
+        store.fixture = fixture;
     }
 }
 
