@@ -425,7 +425,7 @@ impl Client {
                 "client handshake timed out",
             ));
         }
-        // The single handshake deadline (§11.2) answers `handshake_timeout` from every substage,
+        // The single handshake deadline (§11) answers `handshake_timeout` from every substage,
         // the authentication's own timer, which runs over the same budget, among them.
         let authenticated =
             timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
