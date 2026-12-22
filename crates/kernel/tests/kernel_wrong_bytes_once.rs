@@ -13,12 +13,16 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use kernel::applicability::EvalBudget;
+use kernel::applicability::{
+    AppendOutcome, ApplicabilityCandidate, ApplicabilityEngine, CheckSpec, EvalBudget,
+    ObjectApplicabilitySpec, RepairIntent, commit_read_repair, snapshot_checkout,
+};
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
     ArtifactError, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, CommitIntent,
     DependentObservationQuery, DomainSpec, KernelError, KernelStore, ObservationDependencySpec,
-    ObservationPayload, ObservationSpec, ProviderEgress, Sensitivity,
+    ObservationPayload, ObservationSpec, ProviderEgress, QueryContext, ScopeMatchContext,
+    Sensitivity,
 };
 use rusqlite::Connection;
 
@@ -772,6 +776,67 @@ fn each_read_serves_again_on_readers_replaced_once() {
         })
         .collect();
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+#[path = "support/git_fixtures.rs"]
+mod git_fixtures;
+
+/// WR1 at the repair's target read, which a replayed repair alone runs on a pooled reader: the repair of a decision
+/// whose check fails in a checkout is committed once; zeros over the frames of the domains table and of its index
+/// then fail the repair's replay on each reader, at the target's row. With the log whole again each replay is
+/// served from the receipt, on readers replaced once. The store writes nothing in a replay, which
+/// [`Cold::whole_again`] holds.
+#[test]
+fn a_replayed_repair_serves_again_behind_wrong_bytes_in_its_target_read() {
+    let cold = Cold::start();
+    let decided =
+        |e: &mut kernel::Envelope<'_>| e.insert_decision(decision()).map(|_| String::new());
+    cold.store.commit(intent("decision"), decided).unwrap();
+    let checkout = tempfile::tempdir().unwrap();
+    let repo = git_fixtures::init_repo(checkout.path()).repo;
+    let head = git_fixtures::commit_snapshot(&repo, "main", &[], &[("kept", "kept\n")], "seed", 1);
+    git_fixtures::set_head_detached(&repo, head);
+    git_fixtures::materialize(&repo, head);
+    let unbounded = EvalBudget::unbounded();
+    let snapshot = snapshot_checkout(checkout.path(), &unbounded).unwrap();
+    let absent = CheckSpec::FileExists {
+        path: "absent".to_string(),
+    };
+    let candidate = ApplicabilityCandidate {
+        object_id: "decided".to_string(),
+        object_revision: 1,
+        payload: Some(ObjectApplicabilitySpec::new(vec![], vec![absent]).encode()),
+        ..ApplicabilityCandidate::default()
+    };
+    let (query, scope) = (QueryContext::default(), ScopeMatchContext::new());
+    let engine = ApplicabilityEngine::new();
+    let batch = engine.evaluate_batch(&snapshot, &query, &scope, &[candidate], &unbounded);
+    let repair =
+        RepairIntent::for_classification(&snapshot, &batch.objects[0], None, "test", 1).unwrap();
+    let commit = || commit_read_repair(&cold.store, &snapshot, &repair, &unbounded);
+    let first = commit();
+    assert!(
+        matches!(
+            first,
+            Ok(AppendOutcome::Landed {
+                replayed: false,
+                ..
+            })
+        ),
+        "the repair is committed once: {first:?}"
+    );
+    let replayed =
+        || commit().map(|outcome| matches!(outcome, AppendOutcome::Landed { replayed: true, .. }));
+    let whole = cold.zeros_over_pages(&cold.root_pages("tbl_name", "domains"));
+    for reader in 0..POOLED_READERS {
+        assert_eq!(replayed(), Err(KernelError::Io), "reader {reader}, zeros");
+    }
+    cold.whole_again(&whole);
+    for reader in 0..POOLED_READERS {
+        assert_eq!(replayed(), Ok(true), "replay {reader} over the whole log");
+    }
+    let replaced = (POOLED_READERS, POOLED_READERS);
+    assert_eq!(cold.store.reader_replacements_for_test(), replaced);
 }
 
 #[path = "support/wal_recovery_lock.rs"]
