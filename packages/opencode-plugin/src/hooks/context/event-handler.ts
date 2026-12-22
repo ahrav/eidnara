@@ -19,7 +19,7 @@ import {
     getSessionProperties,
 } from "./event-payloads";
 import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
-import { recordChildSession } from "./live-session-state";
+import { recordChildSession, recordSessionParent } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
 
@@ -68,6 +68,16 @@ export interface EventHandlerDeps {
     internalChildSessions?: Set<string>;
     /** `subagentSessions` records every session created with a non-empty `parentID`, in memory only. */
     subagentSessions?: Set<string>;
+    /** What the session events say of each session's parent; see `recordSessionParent`. */
+    sessionParents?: BoundedSessionMap<string | null>;
+    deletedSessions?: ReadonlySet<string>;
+}
+
+/** The session record a `session.created` or `session.updated` event carries as its `info`. */
+function recordEventParent(deps: EventHandlerDeps, info: unknown): void {
+    if (typeof info !== "object" || info === null) return;
+    const session = info as Record<string, unknown>;
+    if (typeof session.id === "string") recordSessionParent(deps, session.id, session);
 }
 
 /** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
@@ -95,6 +105,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
         if (input.event.type === "session.updated") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) invalidateToolPermissionDenied(sessionId);
+            // OpenCode sends the whole session behind each prompt and command it has stored.
+            recordEventParent(deps, properties?.info);
             return;
         }
 
@@ -103,6 +115,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!info) {
                 return;
             }
+            recordEventParent(deps, properties?.info);
 
             // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart.
             if (recordChildSession(deps, info.id, info).internalChild) {

@@ -806,6 +806,7 @@ export function registerRpcHandlers(
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
         internalChildSessions: liveSessionState.internalChildSessions,
+        sessionParents: liveSessionState.sessionParents,
     };
     // Daemon state is keyed by (session, project_root), so a poll reads the root the hooks write under; the caller's directory is the fallback when the host reports none.
     const routeRootFor = (sessionId: string, requested: unknown): Promise<string> =>

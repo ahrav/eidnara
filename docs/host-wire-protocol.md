@@ -949,6 +949,21 @@ answer comes, on `store_failed`, where a refusal names a fragment in `accepted`,
 and where the daemon accepted an earlier request of the line, the daemon can hold
 all or part of it.
 
+An agent writes the prompts of a subagent's session, and OpenCode stores them
+under the role `user`. So the OpenCode plugin offers the messages of a session only
+once OpenCode has named it as the user's own: by a session record that holds this
+session's `id` and no `parentID`, and that is whole, with `projectID`, `directory`,
+`title`, `time.created` and `time.updated`. The record is the answer to the plugin's
+read of the session, or the `info` of `session.created` or of `session.updated`,
+which OpenCode sends behind every prompt and command it has stored. A `parentID`
+that is a nonempty string names a subagent's session, which offers nothing, for good.
+Any other record names nothing. Neither does the answer to a read that a deletion of
+the session overtook, nor an event behind a deletion the plugin still remembers, one
+of the last 1,000. Until a session is named, its messages wait in OpenCode's store,
+and the first turn that ends after the naming offers them under their own ids, as
+far as they are at most 48 hours old. The line of a subtask command, above, does not wait,
+since an agent submits no command.
+
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the

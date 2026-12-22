@@ -471,3 +471,30 @@ repository, on the evaluation host.
   `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
   user meets the case is not measured.
+
+### D40. Capture takes nothing from an OpenCode session before OpenCode has named it
+
+- State: in force from the pull request that lands owner-queue row 229.
+- Choice: for memory capture an OpenCode session is a subagent's, the user's own, or not named yet. It is named by
+  OpenCode's record of it: the answer to the plugin's read, `session.created`, or `session.updated`, which OpenCode
+  sends behind every prompt and command it stores. A missing parent names the user's own session only in a whole
+  record of that session. A session that is not named offers nothing, at the submit and at the end of a turn; the
+  plugin keeps its place in the transcript, and the first turn that ends after the naming offers what waited. A log
+  line says once that capture waits.
+- Reason: the plugin took a session for the user's own unless it had learned of a parent. After a restart it learns
+  that by a read, which it tries twice, so where both failed an agent's prompt, such as "Always return JSON", was
+  stored as the user's rule. A rule nobody stated does harm in every later session; a late one costs a turn.
+- Rejected: to offer the prompt at the end of the turn and to trust that the event has come by then, since an event
+  can be late, missing or of another shape. To read a missing parent out of any record, since a partial one leaves it
+  out as well. To state the case as a limit in README.
+- Known limits: where the read fails at a submit, what the user said is offered at the end of that turn or of a later
+  one, and a prompt that asks for no reply waits for the next turn that ends. A session that OpenCode never names is
+  not captured, and neither is what is older than 48 hours by the time it is named. An event that comes behind a
+  deletion which the plugin has forgotten, one ahead of its last 1,000, can name the deleted session again. A read
+  that a deletion overtakes installs nothing, but whoever asked for it, the sidebar for one, still gets the directory
+  it answered. The task list, the injected memory and the opt-in source capture keep the check they had, so they can
+  still take such a subagent's session for the user's until the plugin learns of its parent. How often two reads fail
+  is not known.
+- Evidence: OpenCode 1.19.6's `SessionPrompt.prompt`, `Session.touch` and `Session.patch`, read in its source on 22
+  December 2026; the tests under `a session that OpenCode has not named yet` in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`.

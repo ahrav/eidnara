@@ -245,6 +245,35 @@ describe("resolveSessionDirectory", () => {
         expect([...subagentSessions]).toEqual(["ses-child"]);
     });
 
+    it.each<[string, (answer: PromiseWithResolvers<unknown>) => void, string]>([
+        [
+            "answers",
+            (answer) => answer.resolve({ data: { directory: "/from/sdk", parentID: "parent" } }),
+            "/from/sdk",
+        ],
+        ["fails", (answer) => answer.reject(new Error("gone")), "/launch"],
+    ])("installs nothing from a read that %s behind its session's deletion", async (_, settle, root) => {
+        const answer = Promise.withResolvers<unknown>();
+        const deps = {
+            client: { session: { get: () => answer.promise } } as never,
+            directory: "/launch",
+            sessionDirectoryBySession: new Map<string, string>(),
+            sessionMetadataReadStateBySession: new Map<string, SessionMetadataReadState>(),
+            subagentSessions: new Set<string>(),
+        };
+        const callers = [
+            resolveSessionDirectory(deps, "ses-deleted"),
+            resolveSessionDirectory(deps, "ses-deleted"),
+        ];
+        // The hook drops the state of a deleted session.
+        deps.sessionMetadataReadStateBySession.delete("ses-deleted");
+        settle(answer);
+        expect(await Promise.all(callers)).toEqual([root, root]);
+        expect(deps.sessionDirectoryBySession.size).toBe(0);
+        expect(deps.sessionMetadataReadStateBySession.size).toBe(0);
+        expect(deps.subagentSessions.size).toBe(0);
+    });
+
     it("keeps the first pin when concurrent first-time callers finish in the other order", async () => {
         let settleSlow: ((value: { data: { directory: string } }) => void) | undefined;
         let calls = 0;

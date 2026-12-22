@@ -52,6 +52,7 @@ import {
     addBoundedSession,
     type LiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
+    MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
@@ -168,6 +169,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deps.liveSessionState?.sessionMetadataReadStateBySession ?? new Map();
     const internalChildSessions = deps.liveSessionState?.internalChildSessions ?? new Set<string>();
     const subagentSessions = deps.liveSessionState?.subagentSessions ?? new Set<string>();
+    const sessionParents =
+        deps.liveSessionState?.sessionParents ??
+        new BoundedSessionMap<string | null>(MAX_TRACKED_SESSIONS);
     // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
     const sessionDirectoryDeps = {
         client: deps.client,
@@ -176,6 +180,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionMetadataReadStateBySession,
         subagentSessions,
         internalChildSessions,
+        sessionParents,
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
         resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
@@ -186,6 +191,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
         subagentSessions.delete(sessionId);
+        sessionParents.delete(sessionId);
     };
     // isSubagentSession waits for sessionDirectoryFor because the directory read classifies restored child sessions.
     const isSubagentSession = async (sessionId: string): Promise<boolean> => {
@@ -322,7 +328,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const excludedFromCapture = (sessionId: string): boolean =>
         deletedSessions.has(sessionId) ||
         subagentSessions.has(sessionId) ||
-        internalChildSessions.has(sessionId);
+        internalChildSessions.has(sessionId) ||
+        typeof sessionParents.peek(sessionId) === "string";
+    /** Whether OpenCode has named the session as the user's own. One that is not named yet may be a
+     * subagent's, whose prompts are an agent's words, so its messages wait in the transcript. */
+    const namedOwnSession = (sessionId: string): boolean => sessionParents.get(sessionId) === null;
+    const unnamedSessionsLogged = new Set<string>();
     /** A checkpoint already sending batches stops at the next one once its session is gone or
      * capture has closed; a batch started after either would re-enqueue fenced text. The mark is
      * pinned per checkpoint because `deletedSessions` is bounded and can forget a deletion while
@@ -348,12 +359,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const markCheckpointsDeleted = (sessionId: string): void => {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
     };
-    /** Offers `messages` detached, behind the session's earlier ones, and answers the outcome. */
+    /** Offers `messages` detached, behind the session's earlier ones, and answers the outcome. A
+     * session that OpenCode has not named yet offers nothing but a command's line, which an agent does
+     * not post and whose caller passes `offer`. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
         offer?: CaptureOffer,
-    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded"> => {
+    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed"> => {
         // Checkpoints for one session run in order, so the newest promise covers every earlier one.
         const previous = pendingUserCaptures.get(sessionId);
         const pending = (async () => {
@@ -364,6 +377,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (guard.stop()) return guard.stoppedBy();
                 const projectRoot = await sessionDirectoryFor(sessionId);
                 if (guard.stop()) return guard.stoppedBy();
+                if (!offer && !namedOwnSession(sessionId)) return "unnamed";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
@@ -486,6 +500,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const projectRoot = await sessionDirectoryFor(sessionId);
             // That read can classify this session as a child; a child never checkpoints or drains.
             if (excludedFromCapture(sessionId)) return;
+            // The watermark stays, so the first turn that ends behind the naming offers what waits.
+            if (!namedOwnSession(sessionId)) {
+                if (!unnamedSessionsLogged.has(sessionId))
+                    sessionLog.warn(
+                        sessionId,
+                        "memory capture waits: OpenCode has not said whether this session has a parent",
+                    );
+                addBoundedSession(unnamedSessionsLogged, sessionId);
+                return;
+            }
             // From here the user checkpoint may have queued a source, so the drain runs whatever
             // happens to the transcript read or this checkpoint.
             scope = { sessionId, projectRoot, model };
@@ -742,6 +766,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         client: deps.client,
         internalChildSessions,
         subagentSessions,
+        sessionParents,
+        deletedSessions,
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },

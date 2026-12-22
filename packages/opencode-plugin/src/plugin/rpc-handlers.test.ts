@@ -476,6 +476,8 @@ describe("registerRpcHandlers", () => {
         })) as unknown as StatusDetail;
         expect(detail.isSubagent).toBe(true);
         expect(liveSessionState.subagentSessions.has(sessionId)).toBe(true);
+        // Memory capture asks this map and reads the host no second time.
+        expect(liveSessionState.sessionParents.peek(sessionId)).toBe("ses-parent");
 
         // The completed read is memoized; a second request does not read the host again.
         await handlers.get("status-detail")?.({ sessionId });
