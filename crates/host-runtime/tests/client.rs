@@ -401,6 +401,70 @@ async fn a_call_after_the_runtime_of_the_clients_tasks_is_dropped_answers_connec
     host.shutdown_gracefully().await;
 }
 
+/// A daemon that stops answering inside the handshake: once from the client's hello on, which leaves the
+/// authentication without its answer, and once behind a completed authentication, which leaves the activation
+/// without its grant. The peer's last read shows that the client waits for the answer; the clock is then paused
+/// and moved by the wire document's 2 s (Section 11) and 2 ms for the timers' 1 ms steps. The connect answers
+/// `handshake_timeout`, and a connect whose deadline lies later moves the paused clock further.
+#[tokio::test]
+async fn a_connect_to_a_daemon_that_stops_answering_ends_handshake_timeout_inside_the_bound() {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    use tokio::io::AsyncReadExt as _;
+
+    let bound = Duration::from_secs(2) + Duration::from_millis(2);
+    for (stage, authenticates) in [("authentication", false), ("activation", true)] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let private = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        std::fs::set_permissions(directory.path(), private).expect("a private directory");
+        let socket = directory.path().join("setup.sock");
+        let listener = tokio::net::UnixListener::bind(&socket).expect("the daemon's socket");
+        let info = host_runtime::ConnectionInfo {
+            setup_socket: socket.to_str().expect("a UTF-8 path").to_owned(),
+            key: vec![0x5a; host_runtime::KEY_LEN],
+            daemon_id: [0x6b; host_runtime::DAEMON_ID_LEN],
+            pid: std::process::id(),
+            daemon_ver: format!("{}0.0.0-test", host_runtime::config::DAEMON_VER_PREFIX),
+        };
+        let publication = directory.path().join("connection.json");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&publication)
+            .and_then(|mut file| file.write_all(&serde_json::to_vec(&info).expect("encode")))
+            .expect("write the publication");
+
+        let mut connect = tokio::spawn(Client::connect(publication));
+        let (mut peer, _) = tokio::select! {
+            dialled = listener.accept() => dialled.expect("the client dials"),
+            early = &mut connect => panic!("the connect ended ahead of its dial: {early:?}"),
+        };
+        if authenticates {
+            let (key, id, version) = (&info.key, &info.daemon_id, &info.daemon_ver);
+            host_runtime::authenticate_server(&mut peer, key, id, version, bound)
+                .await
+                .expect("the daemon's half of the authentication");
+        } else {
+            let mut length = [0u8; 4];
+            peer.read_exact(&mut length).await.expect("hello length");
+            let mut hello = vec![0u8; u32::from_le_bytes(length) as usize];
+            peer.read_exact(&mut hello).await.expect("hello");
+        }
+
+        tokio::time::pause();
+        let paused = tokio::time::Instant::now();
+        tokio::time::advance(bound).await;
+        let error = connect
+            .await
+            .expect("the connect returns")
+            .expect_err("a daemon that stops answering completes no handshake");
+        assert_eq!(error.code(), "handshake_timeout", "the {stage}");
+        assert_eq!(paused.elapsed(), bound, "the {stage}");
+        tokio::time::resume();
+    }
+}
+
 /// Rust-client in-process witness for the payload-pool layout: a managed client attaches
 /// the sole profile, completes a daemon request in each direction at the maximum body,
 /// refuses one byte over it locally, and records the host's artifact identity and lifecycle
