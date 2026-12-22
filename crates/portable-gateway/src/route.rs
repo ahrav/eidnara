@@ -145,12 +145,14 @@ impl NextPage {
 }
 
 /// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
-/// query `matching`, at most `max_rows` of them.
+/// query `matching`, at most `max_rows` of them. Prototype (outside seat h75): with `top`, the page gathers those rows
+/// and holds the best `top` of them in the reference order alone, beside the count of the rows it gathered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matching<'a> {
     pub decisions_of: &'a str,
     pub matching: &'a str,
     pub max_rows: usize,
+    pub top: Option<usize>,
 }
 
 /// The rows a call of `kernel.read` on the explicit-search surface asks for. A page of a scan holds the rows its
@@ -246,6 +248,9 @@ impl Daemon for Wire {
             body["decisions_of"] = json!(asked.decisions_of);
             body["matching"] = json!(asked.matching);
             body["max_rows"] = json!(asked.max_rows);
+            if let Some(top) = asked.top {
+                body["top"] = json!(top);
+            }
         }
         match rows {
             Rows::Tip(_) => {}

@@ -73,6 +73,11 @@ pub(crate) struct Page {
     /// The position a truncated page of a scan answers to read on from.
     #[serde(default)]
     next: Option<Position>,
+    /// Prototype (outside seat h75): the count of the rows a ranked page gathered, of which it holds the best in the
+    /// reference order; a page that holds every row it gathered, as each page does that was not asked for a cut,
+    /// may leave it out.
+    #[serde(default)]
+    ranked: Option<u64>,
 }
 
 /// A place in serving order, as `kernel.read` answers one in `next`.
@@ -148,6 +153,9 @@ impl Page {
         self.state.kind == AVAILABLE
             && self.rows.len() <= PAGE_ROWS
             && i64::try_from(self.known_as_of).is_ok()
+            && self
+                .ranked
+                .is_none_or(|gathered| gathered >= self.rows.len() as u64)
             && self.rows.iter().all(|row| {
                 (row.object.object_kind == DECISION) == row.decision.is_some()
                     && row.object.created_commit_seq <= self.known_as_of
@@ -446,17 +454,22 @@ pub(crate) async fn search<D: Daemon>(
     let mut read_ids: HashSet<String> = HashSet::new();
     let mut snapshot = None;
     let mut max_rows = FIRST_PAGE_ROWS;
+    // Prototype (outside seat h75): the scan asks each page for its best `limit` rows alone, since no other row of the
+    // page can be among the best `limit` of the scan, and reads a page again whole where that cut does not stand.
+    let mut whole = false;
     let gap = loop {
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
             matching: &request.query,
             max_rows,
+            top: (!whole).then_some(limit),
         });
-        max_rows = PAGE_ROWS.min(2 * max_rows);
         let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
         let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
+        // The ids this page adds to the ids the scan has read, which a page read again whole names once more.
+        let mut named_here: Vec<String> = Vec::new();
         let page = page.filter(|page| {
             let mut on_page = HashSet::new();
             page.follows(cursor.as_ref())
@@ -464,7 +477,14 @@ pub(crate) async fn search<D: Daemon>(
                     // An id is one row of a scan: every id of a page is held for the page, and the ids the gateway
                     // names, of the binding's memory alone, across pages, within the scan bound and a key's length.
                     let id = &row.object.object_id;
-                    on_page.insert(id) && (!row.in_contract() || read_ids.insert(id.clone()))
+                    on_page.insert(id)
+                        && (!row.in_contract() || {
+                            let new = read_ids.insert(id.clone());
+                            if new {
+                                named_here.push(id.clone());
+                            }
+                            new
+                        })
                 })
         });
         let Some(page) = page else {
@@ -473,23 +493,60 @@ pub(crate) async fn search<D: Daemon>(
             }
             break Some(budget.gap());
         };
-        snapshot.get_or_insert(page.known_as_of);
         let next = page.read_on_from(cursor.as_ref());
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
-        for row in page.rows {
-            if budget.left().is_zero() {
-                return (Vec::new(), partial(Gap::Deadline));
-            }
-            if row.ranks() {
-                if memories_read >= scan_bound {
-                    past_bound = Some(row.object.created_commit_seq);
+        // The rows a ranked page gathered, where it left some of them out.
+        let cut = page
+            .ranked
+            .filter(|_| !whole)
+            .map(|gathered| usize::try_from(gathered).unwrap_or(usize::MAX))
+            .filter(|&gathered| gathered > page.rows.len());
+        if let Some(gathered) = cut {
+            // The cut stands where the scan bound does not end the scan among the rows the page gathered and the
+            // scan keeps each row the page holds: a row it leaves out held the place of a row the page left out.
+            let mut stands = memories_read.saturating_add(gathered) <= scan_bound;
+            let mut memories = Vec::with_capacity(page.rows.len());
+            for row in page.rows {
+                if !stands {
                     break;
                 }
-                memories_read += 1;
-                kept.extend(Memory::of(row, &terms, received.unix_ms));
+                if budget.left().is_zero() {
+                    return (Vec::new(), partial(Gap::Deadline));
+                }
+                let memory = (row.ranks())
+                    .then(|| Memory::of(row, &terms, received.unix_ms))
+                    .flatten();
+                stands = memory.is_some();
+                memories.extend(memory);
+            }
+            if !stands {
+                for id in named_here {
+                    read_ids.remove(&id);
+                }
+                whole = true;
+                continue;
+            }
+            memories_read += gathered;
+            kept.extend(memories);
+        } else {
+            for row in page.rows {
+                if budget.left().is_zero() {
+                    return (Vec::new(), partial(Gap::Deadline));
+                }
+                if row.ranks() {
+                    if memories_read >= scan_bound {
+                        past_bound = Some(row.object.created_commit_seq);
+                        break;
+                    }
+                    memories_read += 1;
+                    kept.extend(Memory::of(row, &terms, received.unix_ms));
+                }
             }
         }
+        whole = false;
+        max_rows = PAGE_ROWS.min(2 * max_rows);
+        snapshot.get_or_insert(page.known_as_of);
         kept = best(limit, kept);
         // Every row of a term the scan has not ranked, on this page or behind it, is of this commit or an older one.
         let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));

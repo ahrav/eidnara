@@ -4,11 +4,14 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use portable_contract::{FindRequest, REJECTED_APPROACH};
-use portable_gateway::{CallFailed, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire};
+use portable_gateway::{
+    CallFailed, Daemon as Seam, Gateway, Matching, Route, Rows, Unreachable, Wire,
+};
 use serde_json::{Value, json};
 
 use super::{
@@ -38,8 +41,25 @@ type Read = (usize, usize);
 struct Arm {
     wire: Wire,
     every_row: bool,
+    /// Drops the `top` of the scan's ask, so each page holds every row it gathered: the pages of the scan before the
+    /// ranked pages of the outside seat h75's prototype.
+    whole: bool,
     pages: Arc<Mutex<Read>>,
+    /// The rows of the pages a scan that sends its ask was served.
+    rows: Arc<AtomicUsize>,
     kept: Mutex<Pages>,
+}
+
+/// `rows` without the `top` of its ask.
+fn whole(rows: Rows<'_>) -> Rows<'_> {
+    fn whole(asked: Option<Matching<'_>>) -> Option<Matching<'_>> {
+        asked.map(|asked| Matching { top: None, ..asked })
+    }
+    match rows {
+        Rows::Tip(asked) => Rows::Tip(whole(asked)),
+        Rows::Next(next, asked) => Rows::Next(next, whole(asked)),
+        objects @ Rows::Objects { .. } => objects,
+    }
 }
 
 impl Seam for Arm {
@@ -64,8 +84,11 @@ impl Seam for Arm {
             Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
         };
         if !self.every_row {
+            let rows = if self.whole { whole(rows) } else { rows };
             let body = self.wire.read(route, rows, CALL_LIMIT).await?;
             let page: Value = serde_json::from_slice(&body).unwrap();
+            let served = page["rows"].as_array().map_or(0, Vec::len);
+            self.rows.fetch_add(served, Ordering::Relaxed);
             let rowless = page["truncated"] == true && page["rows"] == json!([]);
             let mut pages = self.pages.lock().unwrap();
             pages.0 += 1;
@@ -100,15 +123,30 @@ struct Asker {
     gateway: Gateway<Arm>,
     handle: String,
     pages: Arc<Mutex<Read>>,
+    rows: Arc<AtomicUsize>,
 }
 
 impl Asker {
+    /// A gateway whose scan reads whole pages: every row of the surface with `every_row`, and else the rows that
+    /// hold a term of its query.
     async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
+        Self::asking(daemon, every_row, true, scan_bound).await
+    }
+
+    /// A gateway whose scan sends what it asks for: the best `limit` rows of each page of the rows that hold a term.
+    async fn ranked(daemon: &Daemon, scan_bound: usize) -> Self {
+        Self::asking(daemon, false, false, scan_bound).await
+    }
+
+    async fn asking(daemon: &Daemon, every_row: bool, whole: bool, scan_bound: usize) -> Self {
         let pages = Arc::<Mutex<Read>>::default();
+        let rows = Arc::<AtomicUsize>::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
             every_row,
+            whole,
             pages: Arc::clone(&pages),
+            rows: Arc::clone(&rows),
             kept: Mutex::default(),
         };
         let mut gateway = Gateway::with_daemon(daemon.config(), seam)
@@ -120,12 +158,19 @@ impl Asker {
             gateway,
             handle,
             pages,
+            rows,
         }
+    }
+
+    /// The rows of the pages the scan of [`Asker::find`]'s last Find was served.
+    fn rows_served(&self) -> usize {
+        self.rows.load(Ordering::Relaxed)
     }
 
     /// The answer of a Find for `query` at `limit`, and the pages its scan read.
     async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
         *self.pages.lock().unwrap() = (0, 0);
+        self.rows.store(0, Ordering::Relaxed);
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
@@ -265,14 +310,32 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
 
     let asking = Asker::bound(&daemon, false, usize::MAX).await;
     let every_row = Asker::bound(&daemon, true, usize::MAX).await;
+    let ranked = Asker::ranked(&daemon, usize::MAX).await;
     let three = "trione tritwo trithree";
     for query in ["fewterm", "endsterm", "noneterm", "everyterm", three] {
         for limit in [1, 3, 10, 32] {
             let (found, _) = asking.find(query, limit).await;
             let (expected, _) = every_row.find(query, limit).await;
             assert_eq!(found, expected, "{query:?} at limit {limit}");
+            // Prototype (outside seat h75): the scan through ranked pages answers the same.
+            let (found, _) = ranked.find(query, limit).await;
+            assert_eq!(found, expected, "ranked, {query:?} at limit {limit}");
         }
     }
+
+    // Prototype (outside seat h75): the rows a scan to the store's end is served. Three of each four memories hold
+    // one of the three terms, 9,238 less 2,309, and the expired rejected approach holds all three: the scan of whole
+    // pages is served those 6,930 rows in its 5 pages, of which the fourth ends where the large memories' text
+    // passes the body's budget. The scan of ranked pages is served the best 3 rows of each page, and a page of 3
+    // rows passes no budget, so it reads 4 pages: of 512, 1,024 and 2,048 rows and of the rest. Its first page holds
+    // the expired approach, which the gateway leaves out, so it reads that page again whole: 3 rows, 512, and 3 for
+    // each of the 3 pages behind.
+    let (found, read) = asking.find(three, 3).await;
+    assert_eq!(found, answer([8_982, 8_984, 8_985], complete()));
+    assert_eq!((read, asking.rows_served()), ((5, 0), 6_930));
+    let (found, read) = ranked.find(three, 3).await;
+    assert_eq!(found, answer([8_982, 8_984, 8_985], complete()));
+    assert_eq!((read, ranked.rows_served()), ((5, 0), 3 + 512 + 3 * 3));
 
     // The newest commit holds the memories 8,982 to 9,237, and 8,983 is the first of them with none of the three.
     for (query, limit, keys, pages) in [
@@ -325,4 +388,11 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
     assert_eq!(half, answer([150, 290], scan_bound()));
     let half = every_row.find("halfterm rareterm", 2).await.0;
     assert_eq!(half, answer([290, 292], scan_bound()));
+    // Prototype (outside seat h75): a ranked page that gathered rows past the bound is read again whole, so the
+    // scan of ranked pages stops at the same row.
+    let ranked = Asker::ranked(&daemon, 100).await;
+    let few = ranked.find("fewterm", 10).await.0;
+    assert_eq!(few, answer([0, 1, 2], complete()));
+    let half = ranked.find("halfterm rareterm", 2).await.0;
+    assert_eq!(half, answer([150, 290], scan_bound()));
 }

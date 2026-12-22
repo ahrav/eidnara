@@ -66,6 +66,14 @@ pub(crate) struct ReadRequest {
     /// member.
     #[serde(default)]
     max_rows: Option<u64>,
+    /// Prototype (outside seat h75): the most rows a page read with `matching` holds of the rows it gathered,
+    /// from 1 to [`MAX_READ_ROWS`]. The page gathers its rows as it does without the member and ends where it
+    /// would; where it gathered more than `top`, it holds the best `top` of them in the portable contract's
+    /// reference order (more terms, then the newer commit, then the lower object id), in serving order, and its
+    /// member `ranked` holds the count of the rows it gathered. A page that cannot rank its rows holds them all
+    /// and no `ranked`.
+    #[serde(default)]
+    top: Option<u64>,
     /// Clock the lag age is measured against, so a test can place a read on
     /// either side of the age threshold; production reads take the wall clock.
     #[cfg(feature = "test-support")]
@@ -80,8 +88,8 @@ impl ReadRequest {
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
         const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
-            if self.decisions_of.is_some() || self.max_rows.is_some() {
-                return Err("decisions_of and max_rows stand with matching");
+            if self.decisions_of.is_some() || self.max_rows.is_some() || self.top.is_some() {
+                return Err("decisions_of, max_rows and top stand with matching");
             }
             return Ok(None);
         };
@@ -101,6 +109,15 @@ impl ReadRequest {
                 .filter(|rows| (1..=MAX_READ_ROWS).contains(rows))
                 .ok_or("max_rows is from 1 to 8192")?,
         };
+        let top = match self.top {
+            None => None,
+            Some(rows) => Some(
+                usize::try_from(rows)
+                    .ok()
+                    .filter(|rows| (1..=MAX_READ_ROWS).contains(rows))
+                    .ok_or("top is from 1 to 8192")?,
+            ),
+        };
         let terms = portable_contract::TermMatcher::new(query);
         if terms.is_empty() {
             return Err("matching holds no term");
@@ -109,6 +126,7 @@ impl ReadRequest {
             terms,
             domain_id: domain_id.clone(),
             max_rows,
+            top,
         }))
     }
 
@@ -501,30 +519,86 @@ const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 /// candidates its surface does not serve in few reads; their text can make a read smaller.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
-/// A read's `matching` query, with its domain and its most rows.
+/// A read's `matching` query, with its domain, its most rows and, on a ranked page, the most it holds.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
     domain_id: String,
     max_rows: usize,
+    top: Option<usize>,
 }
 
 impl Matching {
-    /// Whether a stored decision payload's summary, a line feed and its rationale hold a term of the query: the
-    /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
-    /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
-    fn holds(&self, payload: &[u8]) -> bool {
-        let Ok(kernel::DecisionPayload {
+    /// How many of the query's terms a stored decision payload's summary, a line feed and its rationale hold: the
+    /// text a page serves for the decision, decoded as the kernel decodes it, and the count the portable
+    /// contract's reference order ranks it by. `None` for a payload that does not decode.
+    fn count(&self, payload: &[u8]) -> Option<usize> {
+        let kernel::DecisionPayload {
             mut summary,
             rationale,
-        }) = serde_json::from_slice(payload)
-        else {
-            return true;
-        };
+        } = serde_json::from_slice(payload).ok()?;
         summary.reserve(rationale.len() + 1);
         summary.push('\n');
         summary.push_str(&rationale);
-        self.terms.matched(&summary) > 0
+        Some(self.terms.matched(&summary))
     }
+}
+
+/// Prototype (outside seat h75). Leaves in `rows`, the rows a matching page gathered in serving order, the best
+/// `top` of them in the portable contract's reference order, still in serving order, and answers whether the page
+/// is a ranked page. It is none, and its rows stay as they were, where a row to rank has no known count of terms
+/// (its payload was too long to test, or did not decode), an object id longer than a key of the contract, whose
+/// later bytes the gateway does not compare, or a commit that is no recency, and where the kept rows could pass
+/// the body's budget, each counted at its stored payload, six times its other texts, which the encoder may
+/// escape, and 1 KiB of names.
+fn rank_cut(
+    rows: &mut Vec<(VisibleRow, Option<PageDecision>)>,
+    top: usize,
+    listed: &HashMap<&str, &kernel::MatchingCandidate>,
+    counts: &HashMap<&str, usize>,
+) -> bool {
+    if rows.len() <= top {
+        return true;
+    }
+    let kept = {
+        let mut counted = Vec::with_capacity(rows.len());
+        for (row, _) in rows.iter() {
+            let id = row.object.object_id.as_str();
+            let (Some(&matched), Ok(recency)) =
+                (counts.get(id), u64::try_from(row.object.created_commit_seq))
+            else {
+                return false;
+            };
+            if id.len() > portable_contract::KEY_BYTES.1 {
+                return false;
+            }
+            counted.push(portable_contract::Counted {
+                matched,
+                recency,
+                id: id.as_bytes(),
+            });
+        }
+        let mut kept = vec![false; rows.len()];
+        let mut bytes: u64 = 0;
+        for position in portable_contract::rank_counted(top, &counted) {
+            kept[position] = true;
+            let weight = listed
+                .get(rows[position].0.object.object_id.as_str())
+                .map_or(u64::MAX, |candidate| {
+                    candidate
+                        .payload_bytes
+                        .saturating_add(candidate.text_bytes.saturating_mul(6))
+                        .saturating_add(1024)
+                });
+            bytes = bytes.saturating_add(weight);
+        }
+        if bytes > MAX_READ_ROW_BYTES as u64 {
+            return false;
+        }
+        kept
+    };
+    let mut kept = kept.into_iter();
+    rows.retain(|_| kept.next().unwrap_or(false));
+    true
 }
 
 /// The first rows after `before` in serving order, at most `max_rows`, of the decision objects of the domain that
@@ -556,11 +630,16 @@ fn matching_page(
     before: Option<ReadCursor>,
     matching: &Matching,
     budget: &EvalBudget,
-) -> Result<(Page, Option<ReadCursor>), KernelError> {
+) -> Result<(Page, Option<ReadCursor>, Option<usize>), KernelError> {
     let requested = match as_of {
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
+    let largest_payload = crate::dispatch::MAX_WIRE_BODY_BYTES as u64;
+    // The count of each payload the walk's test held, in the order it tested them: a payload that holds a term, and
+    // one that does not decode, which is held so the read by id fails the page that serves it among its rows, as a
+    // plain page's read fails.
+    let mut tested: Vec<Option<usize>> = Vec::new();
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
@@ -570,11 +649,26 @@ fn matching_page(
         kernel::WalkBounds {
             decisions: MAX_READ_ROWS,
             payload_bytes: MAX_WALK_BYTES,
-            largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
+            largest_payload,
         },
-        &mut |payload| matching.holds(payload),
+        &mut |payload| {
+            let count = matching.count(payload);
+            let held = count != Some(0);
+            if held {
+                tested.push(count);
+            }
+            held
+        },
         budget,
     )?;
+    // The walk lists its candidates in the order it tested them, and tests none whose payload is too long.
+    let mut tested = tested.into_iter();
+    let counts: HashMap<&str, usize> = walk
+        .candidates
+        .iter()
+        .filter(|candidate| candidate.payload_bytes <= largest_payload)
+        .filter_map(|candidate| Some((candidate.object_id.as_str(), tested.next()??)))
+        .collect();
     let listed: HashMap<&str, &kernel::MatchingCandidate> = walk
         .candidates
         .iter()
@@ -646,13 +740,21 @@ fn matching_page(
             break Some(ReadCursor::of(row));
         }
     };
+    // Prototype (outside seat h75): a page asked for its best `top` rows holds those alone, and names the count of
+    // the rows it gathered.
+    let mut rows = rows;
+    let gathered = rows.len();
+    let ranked = matching
+        .top
+        .filter(|&top| rank_cut(&mut rows, top, &listed, &counts))
+        .map(|_| gathered);
     let page = Page {
         known_as_of: requested,
         tip: walk.tip,
         rows,
         truncated: next.is_some(),
     };
-    Ok((page, next))
+    Ok((page, next, ranked))
 }
 
 pub(crate) fn read_visible(
@@ -964,8 +1066,12 @@ enum Pager<'a> {
     /// A plain page, judged by the serving policy or not.
     Plain { gated: bool },
     /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
-    /// byte budget cuts the page's rows, `next` is the last row the body holds.
-    Matching { next: Option<ServingPosition<'a>> },
+    /// byte budget cuts the page's rows, `next` is the last row the body holds. `ranked` is the count of the rows a
+    /// ranked page gathered (prototype, outside seat h75).
+    Matching {
+        next: Option<ServingPosition<'a>>,
+        ranked: Option<usize>,
+    },
 }
 
 /// The body of [`encode_page`], with the member `next` behind `known_as_of` where a matching page leaves rows out.
@@ -984,10 +1090,21 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
             let (_, cut) = write_rows(&mut body, page);
             page.truncated || cut
         }
-        Pager::Matching { next } => {
+        Pager::Matching { next, ranked } => {
             // The rows are written apart, since `next` stands before them and the byte budget can decide it.
             let mut rows = Vec::with_capacity(capacity);
             let (served, cut) = write_rows(&mut rows, page);
+            // A ranked page's rows are no prefix of the rows it gathered, so the budget's cut of them would name
+            // a wrong position to read on from: `rank_cut` keeps such a page under the budget, and one that
+            // passes it all the same fails. A page that left no row out is a plain page there, with no `ranked`.
+            let ranked = match ranked {
+                Some(gathered) if cut && gathered > page.rows.len() => {
+                    return Err(<serde_json::Error as serde::ser::Error>::custom(
+                        "a ranked page passed the body's budget",
+                    ));
+                }
+                ranked => ranked.filter(|_| !cut),
+            };
             let next = match (cut, served.checked_sub(1)) {
                 (true, Some(last)) => {
                     let object = &page.rows[last].0.object;
@@ -1004,6 +1121,10 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
                 body.extend_from_slice(b",\"object_id\":");
                 push_json_string(&mut body, next.object_id);
                 body.push(b'}');
+            }
+            if let Some(gathered) = ranked {
+                body.extend_from_slice(b",\"ranked\":");
+                write_int(&mut body, i64::try_from(gathered).unwrap_or(i64::MAX));
             }
             body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
@@ -1128,9 +1249,9 @@ impl HandlerCore {
                 (None, Some(matching)) => matching_page(
                     &store, &project, surface, as_of, before, matching, budget,
                 )
-                .map(|(page, next)| {
+                .map(|(page, next, ranked)| {
                     let next = next.as_ref().map(ReadCursor::position);
-                    encode(&page, Pager::Matching { next })
+                    encode(&page, Pager::Matching { next, ranked })
                 }),
                 (None, None) => newest_page(&store, &project, surface, as_of, before, budget)
                     .map(|page| encode_page(&page, gated)),
@@ -1679,6 +1800,7 @@ mod tests {
                 terms: portable_contract::TermMatcher::new("needle"),
                 domain_id: domain.to_owned(),
                 max_rows: MAX_READ_ROWS,
+                top: None,
             };
             let oldest =
                 rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
@@ -1689,7 +1811,7 @@ mod tests {
             let mut served: Vec<String> = Vec::new();
             let mut before = None;
             loop {
-                let (page, next) = matching_page(
+                let (page, next, _) = matching_page(
                     &store,
                     &project,
                     Surface::ExplicitSearch,
@@ -1713,7 +1835,8 @@ mod tests {
                 });
                 assert_eq!(oldest.execute(payload, [written.unwrap()]).unwrap(), 1);
                 let next = next.as_ref().map(ReadCursor::position);
-                let body = encode(&page, Pager::Matching { next }).unwrap();
+                let ranked = None;
+                let body = encode(&page, Pager::Matching { next, ranked }).unwrap();
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 let rows = body["rows"].as_array().unwrap();
                 let id = |row: &Value| row["object"]["object_id"].as_str().unwrap().to_owned();
