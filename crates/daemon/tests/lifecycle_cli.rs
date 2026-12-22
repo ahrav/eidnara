@@ -1734,6 +1734,14 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
         .expect("eidnara-host runs");
     let answer: Value = serde_json::from_slice(&refused.stdout).expect("one result line");
     assert_result(&answer, "status", false, "unavailable", "data_dir_too_long");
+    assert_eq!(refused.status.code(), Some(1));
+    let default_root = home.join(".local/share");
+    assert_eq!(
+        String::from_utf8_lossy(&refused.stderr),
+        format!(
+            "eidnara-host: data directory {default_root:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+        )
+    );
     assert!(
         !too_long.exists() && !home.exists(),
         "a refused data root was created"
