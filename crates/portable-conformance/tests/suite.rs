@@ -2428,17 +2428,17 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
         "{result:?}"
     );
-    // A put past a summary's bound that a correction brings within it: the stub that returns the put's revision
-    // serves the record past its bound; a run that reads the latest text alone passes it.
-    let shrunk = r#", {"correct": {"memory": "big", "summary": "q", "rationale": "r"}}"#;
-    let case = with_memory(
-        &format!(", {}{shrunk}, {BIND}{find}", put_as("big", &big))
-            .replace(r#""count": 1"#, r#""count": 2"#),
-    );
+    // A put past a summary's bound that a correction brings within it, behind a copy of `memory` taken at the put: the
+    // stub that returns the put's revision, which the copy holds, serves the record past its bound; a run that reads
+    // the bound of the latest text alone passes it.
+    let shrunk = r#", {"store": {"behind": {"source": "memory"}}}, {"correct": {"memory": "big", "summary": "q", "rationale": "r"}}"#;
+    let steps = format!(", {}, {BIND}{shrunk}{find}", put_as("big", &big))
+        .replace(r#""count": 1"#, r#""includes": ["m"]"#);
+    let case = named(with_memory(&steps), "memory");
     assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
     let result = alone(&mut faulty(Fault::ResultsAtPut), &case);
     assert!(
-        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("past a field's bound")),
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
 }
