@@ -85,7 +85,8 @@
 //! # A gateway that gives its connection back (prototype)
 //!
 //! [`Gateway::pooled`] makes a gateway whose binding keeps a connection only while it works requests: an outside
-//! seat's prototype (h72), which no caller of this repository uses and which changes nothing for [`Gateway::new`].
+//! seat's prototype (h72), which `eidnara-host gateway` serves through only where `EIDNARA_GATEWAY_IDLE_MS` is
+//! set, and which changes nothing for [`Gateway::new`].
 //! [`serve_pooled`] tells such a gateway that it has no request where no line arrived for a given time, the
 //! binding's route and connection end there, and the next call to the daemon opens them again inside its own time
 //! limit, as [`Pooled`] states. A Bind still takes a connection and answers `daemon_busy` without one. A Find or a

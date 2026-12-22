@@ -1,4 +1,5 @@
-//! A prototype of the outside seat h72, off unless a caller builds its gateway with [`Gateway::pooled`]: a
+//! A prototype of the outside seat h72, off unless a caller builds its gateway with [`Gateway::pooled`], as the
+//! `gateway` subcommand does where its idle setting is given: a
 //! daemon seam whose route gives its connection back while the gateway has no request, and takes one again at the
 //! next call.
 //!
