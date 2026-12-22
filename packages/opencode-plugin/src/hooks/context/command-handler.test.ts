@@ -899,6 +899,7 @@ describe("createEidnaraCommandHandler", () => {
                 {},
             );
             expect(context_researcherClient.session.create).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug" },
                 signal: expect.any(AbortSignal),
@@ -917,7 +918,7 @@ describe("createEidnaraCommandHandler", () => {
                 },
             });
 
-            // The capture reader, given the stored user message of the sent parts, offers the prompt alone.
+            // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone.
             const [sent] = context_researcherClient.session.promptAsync.mock.calls.at(
                 -1,
             ) as unknown as [{ body: { parts: unknown[] } }];
@@ -925,6 +926,38 @@ describe("createEidnaraCommandHandler", () => {
             expect([...openCodeCaptureMessages([stored])]).toEqual([
                 { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
             ]);
+        });
+
+        it("sends the prompt alone when context_researcher returns nothing", async () => {
+            const context_researcherClient = {
+                session: {
+                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                    prompt: mock(async () => undefined),
+                    promptAsync: mock(async () => undefined),
+                    messages: mock(async () => ({ data: [] })),
+                    delete: mock(async () => ({ data: undefined })),
+                },
+            };
+            const { run } = setup(undefined, {
+                context_researcher: {
+                    config: { timeout_ms: 5_000 },
+                    projectPath: "/repo/project",
+                    resolveSessionDirectory: () => "/repo/project",
+                    client: context_researcherClient as never,
+                },
+            });
+
+            await expectSentinel(
+                run("eidnara-aug", "ses-aug-empty", "Plain prompt"),
+                "eidnara-aug",
+            );
+
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
+                path: { id: "ses-aug-empty" },
+                signal: expect.any(AbortSignal),
+                body: { parts: [{ type: "text", text: "Plain prompt" }] },
+            });
         });
 
         it("reports when context_researcher is not configured", async () => {

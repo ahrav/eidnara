@@ -293,7 +293,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
 }
 
 /**
- * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the result as a user message.
+ * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part.
  */
 async function executeAugmentation(
     deps: {
@@ -351,9 +351,10 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    let augmentation: string | undefined;
+    const augmentation = context_researcherResult
+        ? `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`
+        : undefined;
     if (context_researcherResult) {
-        augmentation = `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`;
         sessionLog(
             sessionId,
             `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
