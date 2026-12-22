@@ -4,12 +4,18 @@
 
 use super::*;
 
-/// The code a read with `members` beside today's members answers: `Some(code)` for an error, `None` for an answer.
-async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
+/// A read of the project's `explicit_search` surface at the tip with `members` beside today's members.
+fn with_members(daemon: &Daemon, members: &Value) -> Value {
     let mut request = read_request(&daemon.project, SESSION, "explicit_search", None);
     for (key, value) in members.as_object().unwrap() {
         request[key] = value.clone();
     }
+    request
+}
+
+/// The code a read with `members` beside today's members answers: `Some(code)` for an error, `None` for an answer.
+async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
+    let request = with_members(daemon, &members);
     match daemon
         .handler
         .dispatch_value_for_test(daemon.route, request)
@@ -126,12 +132,25 @@ async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// Each member at its bounds is served: a query of one term and of 4,096 bytes, `max_rows` of 1 and of 8,192, and
-/// `gated: false` and `before` beside them.
+/// Each member at its bounds is served, on a store whose one written row holds the needle: a query of one term and
+/// of 4,096 bytes, `max_rows` of 1 and of 8,192, and `gated: false` and `before` beside them each answer the state
+/// `available`, and a body whose three members are `null` answers the body of the plain read. A route that
+/// answers a member at its bound, or a `null` member, with a state of its own and no error code fails here.
 #[tokio::test]
 async fn a_read_with_the_matching_members_at_their_bounds_is_served() {
     let daemon = Daemon::start().await;
     seed_domain(&daemon.store());
+    let written = daemon
+        .commit(
+            "written",
+            vec![write("written-row", "a needle", "")],
+            vec![],
+        )
+        .await;
+    assert_state(&written, "available", None);
+    let plain = daemon.read("explicit_search", None).await;
+    assert_state(&plain, "available", None);
+    assert!(object_ids(&plain).contains(&"written-row".to_owned()));
     let long = format!("needle {}", "é".repeat((4_096 - 7) / 2));
     assert_eq!(long.len(), 4_095);
     for members in [
@@ -143,10 +162,17 @@ async fn a_read_with_the_matching_members_at_their_bounds_is_served() {
             "decisions_of": DOMAIN,
             "before": {"created_commit_seq": 1, "object_id": ""},
         }),
-        json!({"matching": null, "decisions_of": null, "max_rows": null}),
     ] {
-        assert_eq!(refused(&daemon, members.clone()).await, None, "{members}");
+        let page = daemon
+            .call(daemon.route, with_members(&daemon, &members))
+            .await;
+        assert_state(&page, "available", None);
     }
+    let absent = json!({"matching": null, "decisions_of": null, "max_rows": null});
+    let page = daemon
+        .call(daemon.route, with_members(&daemon, &absent))
+        .await;
+    assert_eq!(page, plain);
     daemon.handler.shutdown().await.unwrap();
 }
 
