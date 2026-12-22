@@ -1392,7 +1392,7 @@ describe("Pi eviction past entries the context event omits", () => {
     });
 });
 
-describe("Pi user rows carry the plugin's record that the user did not type them", () => {
+describe("Pi user rows carry the plugin's record that it does not offer them as the user's", () => {
     const BODY =
         "Prepare the release notes for v2.\n\nCut release branches from main every Tuesday.\n";
     /** Pi's stored form: an expanded template beside its record, an extension's message beside a record with no text, and a typed message with none. */

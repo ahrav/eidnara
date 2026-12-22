@@ -1916,7 +1916,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             pi_units(&pi_session(), &pi_user("pi-u1", "run it", 5500)).unwrap(),
             vec![USER],
         ),
-        // The Pi plugin's record on a user row, `userTyped: false`, says nobody typed any of the message's text.
+        // The Pi plugin's record on a user row, `userTyped: false`, says the plugin does not offer the message's text as the user's.
         (
             pi_units(
                 &pi_session(),
