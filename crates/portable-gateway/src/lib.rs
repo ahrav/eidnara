@@ -1,10 +1,11 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, answers Find and Read over the workspace's memory, and seeds test
-//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out.
+//! memory through the daemon's commit. [`serve`] frames the three as a process does, one line in and one line out;
+//! [`serve_arrivals`] does the same over the lines an [`Ingress`] reads ahead, and sheds a line its client gave up.
 //!
 //! The gateway is trusted code. It reaches the daemon through the internal client, which holds the daemon's key;
 //! no value this crate returns carries that key, and the crate writes no log of its own.
-//! [`serve`] sends diagnostics to the caller's writer.
+//! [`serve`] and [`serve_arrivals`] send diagnostics to the caller's writer.
 //! It never starts a daemon and sends no start request: it connects to the connection file its caller names, and
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.

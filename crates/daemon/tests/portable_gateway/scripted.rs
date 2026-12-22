@@ -2280,18 +2280,19 @@ async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
 }
 
 /// G1, G2 and the log, every value worked by hand from the script's clock, which moves by each call's time alone.
-/// Six lines arrive together; the first, a Find of 2 s, holds the gateway 1,251 ms, so each line behind it waited
+/// Nine lines arrive together; the first, a Find of 2 s, holds the gateway 1,251 ms, so each line behind it waited
 /// 1,251 ms. A Find and a Read of 1 s waited longer than their deadline and the grace of 250 ms: each answers
-/// `unavailable` with no call. A Find of 1 s of an unknown handle answers `denied`, as its check gives, with no call.
-/// A Find of 1,001 ms waited exactly its deadline and the grace and is worked, its call limited to its whole
-/// 1,001 ms, and a Find of 2 s is worked with its whole 2 s from its take-up. Each `answered` line holds its wait
-/// and a `duration_us` from its take-up: 1,251 ms for the first, 0 for a line that made no call and 10 ms for the
-/// last.
+/// `unavailable` with no call. A Find and a Read of 1 s of an unknown handle answer `denied`, as their check gives,
+/// with no call, and a second Bind answers `already_bound`. A Find of 1,001 ms waited exactly its deadline and the
+/// grace and is worked, its call limited to its whole 1,001 ms; the same Find arrived a nanosecond earlier is shed.
+/// A Find of 2 s is worked with its whole 2 s from its take-up. Each `answered` line holds its wait and a
+/// `duration_us` from its take-up: 1,251 ms for the first, 0 for a line that made no call and 10 ms for the last.
 ///
 /// A gateway that sheds nothing sends the two shed lines' calls, which the script does not hold; one that sheds at
-/// the deadline with no grace sheds the Find of 1,001 ms; one that sheds ahead of the checks answers the unknown
-/// handle `unavailable`; and one that counts a budget from the arrival answers the Find of 1,001 ms `unavailable` and
-/// limits the last call to 749 ms.
+/// the deadline with no grace sheds the Find of 1,001 ms; one that sheds ahead of the checks answers an unknown
+/// handle `unavailable`; one that judges the edge in whole milliseconds works the Find a nanosecond past it; and one
+/// that counts a budget from the arrival answers the Find of 1,001 ms `unavailable` and limits the last call to
+/// 749 ms.
 #[tokio::test]
 async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with_no_call() {
     let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
@@ -2308,13 +2309,21 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
     };
     let mut shed_read = read_request(&handle, "m-1", 1, 1000);
     shed_read.request_id = "r-shed".to_owned();
+    let mut unknown_read = read_request("h-unknown", "m-1", 1, 1000);
+    unknown_read.request_id = "r-unknown".to_owned();
     let at = fixture.double.clock.now();
     let arrivals = [
         arrival(find("f-hold", &handle, 2000), at),
         arrival(find("f-shed", &handle, 1000), at),
         arrival(Request::Read(shed_read), at),
         arrival(find("f-unknown", "h-unknown", 1000), at),
+        arrival(Request::Read(unknown_read), at),
+        arrival(
+            Request::Bind(bind_request("b-2", &[1], "ws-alpha", "p-1")),
+            at,
+        ),
         arrival(find("f-edge", &handle, 1001), at),
+        arrival(find("f-past", &handle, 1001), at - Duration::from_nanos(1)),
         arrival(find("f-whole", &handle, 2000), at),
     ];
     let (mut output, mut log) = (Vec::new(), Vec::new());
@@ -2330,7 +2339,10 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
             found("f-shed", outcome("unavailable")),
             json!({"request_id": "r-shed", "outcome": "unavailable"}),
             found("f-unknown", outcome("denied")),
+            json!({"request_id": "r-unknown", "outcome": "denied"}),
+            json!({"request_id": "b-2", "refusal": "already_bound"}),
             found("f-edge", complete()),
+            found("f-past", outcome("unavailable")),
             found("f-whole", complete()),
         ]
     );
@@ -2346,7 +2358,10 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
             answered("f-shed", "unavailable", 0, 1_251_000),
             answered("r-shed", "unavailable", 0, 1_251_000),
             answered("f-unknown", "denied", 0, 1_251_000),
+            answered("r-unknown", "denied", 0, 1_251_000),
+            answered("b-2", "already_bound", 0, 1_251_000),
             answered("f-edge", "complete", 0, 1_251_000),
+            answered("f-past", "unavailable", 0, 1_251_000),
             answered("f-whole", "complete", 10_000, 1_251_000),
             json!({"event": "input_ended"}),
         ]

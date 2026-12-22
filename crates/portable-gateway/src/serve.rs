@@ -1,12 +1,13 @@
 //! The gateway as a process: [`serve`] reads request lines from a reader, writes one answer line for each to a
 //! writer and one diagnostic line for each answer to another. [`serve_arrivals`] does the same over lines an
-//! [`Ingress`] read ahead of their turn, each with the instant it arrived, and does no work on a Find or a Read whose
-//! client has given it up.
+//! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a Find or a Read whose client
+//! has given it up: such a line is checked and answered `unavailable` with no call.
 
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
@@ -125,7 +126,7 @@ async fn respond<D: Daemon>(
 ) -> io::Result<()> {
     let waited = received.at.saturating_duration_since(arrived);
     let mut answered = match line {
-        Some(line) => answer(gateway, line, arrived, received).await?,
+        Some(line) => answer(gateway, line, arrived, waited, received).await?,
         None => refused(None)?,
     };
     answered.line.push(b'\n');
@@ -173,18 +174,22 @@ const INGRESS_BYTES: usize = 1 << 20;
 
 /// The lines of an input, read by a thread of their own as they arrive and stamped with [`Instant::now`] when their
 /// last byte is read, so the gateway knows how long a line waited when it takes the line up. The stamp is of the
-/// process's clock, which is the gateway's unless a test replaced it.
+/// process's clock, which is the gateway's unless a test replaced it. On Linux that clock leaves out time the host
+/// spent suspended, so a suspension counts toward no line's wait and errs toward working the line.
 ///
 /// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line alone, and one line
-/// more that it has read and waits to hand over; while they are held it reads no further, so the input's writer
-/// waits. A line over the contract's bound is discarded as [`serve`] discards it. The thread ends at the end of the
-/// input, at a failed read, which it hands on behind the lines it read, or at the next line it would hand over once
-/// the `Ingress` is dropped; a thread blocked in a read of the input stays so until the read ends, and the process
-/// may end around it.
+/// more that it has read and waits to hand over, which it copies only once there is room for it; while they are
+/// held it reads no further, so the input's writer waits. A line still in the input while the thread waits is
+/// stamped when the thread reads it, so the time it waited there counts toward no wait. A line over the contract's
+/// bound is discarded as [`serve`] discards it. The thread ends at the end of the input, at a failed read, which it
+/// hands on behind the lines it read, at a panic of the input's reader, which [`Ingress::next`] hands on as an error
+/// in place of the input's end, or at the next line it would hand over once the `Ingress` is dropped; a thread
+/// blocked in a read of the input stays so until the read ends, and the process may end around it.
 #[derive(Debug)]
 pub struct Ingress {
     arrivals: Receiver<io::Result<Arrival>>,
     room: Arc<Room>,
+    reader: Option<JoinHandle<()>>,
 }
 
 impl Ingress {
@@ -192,8 +197,8 @@ impl Ingress {
     pub fn start(mut input: impl BufRead + Send + 'static) -> io::Result<Self> {
         let (lines, arrivals) = sync_channel(INGRESS_LINES);
         let room = Arc::new(Room::default());
-        let held = Arc::clone(&room);
-        std::thread::Builder::new()
+        let shared = Arc::clone(&room);
+        let reader = std::thread::Builder::new()
             .name("gateway-ingress".to_owned())
             .spawn(move || {
                 let mut buffer = Vec::new();
@@ -207,23 +212,37 @@ impl Ingress {
                         }
                     };
                     let at = Instant::now();
-                    let line = (read == Line::Within).then(|| buffer.clone());
-                    let bytes = line.as_ref().map_or(0, Vec::len);
-                    if !held.take(bytes) || lines.send(Ok(Arrival { line, at })).is_err() {
+                    let within = read == Line::Within;
+                    if !shared.take(if within { buffer.len() } else { 0 }) {
+                        return;
+                    }
+                    let line = within.then(|| buffer.clone());
+                    if lines.send(Ok(Arrival { line, at })).is_err() {
                         return;
                     }
                 }
             })?;
-        Ok(Self { arrivals, room })
+        Ok(Self {
+            arrivals,
+            room,
+            reader: Some(reader),
+        })
     }
 }
 
 impl Iterator for Ingress {
     type Item = io::Result<Arrival>;
 
-    /// The next line, waiting for it as a read of the input waits; `None` at the end of the input.
+    /// The next line, waiting for it as a read of the input waits; `None` at the end of the input, and an error once
+    /// where the thread ended in a panic of the input's reader.
     fn next(&mut self) -> Option<Self::Item> {
-        let arrival = self.arrivals.recv().ok()?;
+        let Ok(arrival) = self.arrivals.recv() else {
+            let panicked = self
+                .reader
+                .take()
+                .is_some_and(|reader| reader.join().is_err());
+            return panicked.then(|| Err(io::Error::other("the input's reader panicked")));
+        };
         if let Ok(Arrival {
             line: Some(line), ..
         }) = &arrival
@@ -243,35 +262,53 @@ impl Drop for Ingress {
 /// The bytes of the lines an [`Ingress`] holds, and whether it was dropped.
 #[derive(Debug, Default)]
 struct Room {
-    held: Mutex<(usize, bool)>,
+    held: Mutex<Held>,
     freed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Held {
+    bytes: usize,
+    closed: bool,
+}
+
+/// What a line of `bytes` counts against [`INGRESS_BYTES`]: a longer line counts as the whole bound.
+fn charge(bytes: usize) -> usize {
+    bytes.min(INGRESS_BYTES)
 }
 
 impl Room {
     /// Waits until a line of `bytes` fits beside the lines held, a line longer than [`INGRESS_BYTES`] until none is
     /// held, and counts it; `false` once the `Ingress` is dropped.
     fn take(&self, bytes: usize) -> bool {
-        let bytes = bytes.min(INGRESS_BYTES);
+        let bytes = charge(bytes);
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        while !held.1 && held.0 + bytes > INGRESS_BYTES {
+        while !held.closed && held.bytes + bytes > INGRESS_BYTES {
             held = self
                 .freed
                 .wait(held)
                 .unwrap_or_else(PoisonError::into_inner);
         }
-        held.0 += bytes;
-        !held.1
+        held.bytes += bytes;
+        !held.closed
     }
 
-    /// Counts a line of `bytes` as handed over.
+    /// Counts a line of `bytes` as handed over; it was counted by [`Room::take`], so the count holds its charge.
     fn give(&self, bytes: usize) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        held.0 = held.0.saturating_sub(bytes.min(INGRESS_BYTES));
+        debug_assert!(
+            held.bytes >= charge(bytes),
+            "a line handed over was never counted"
+        );
+        held.bytes = held.bytes.saturating_sub(charge(bytes));
         self.freed.notify_one();
     }
 
     fn close(&self) {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner).1 = true;
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .closed = true;
         self.freed.notify_one();
     }
 }
@@ -344,17 +381,19 @@ fn refused(request_id: Option<String>) -> io::Result<Answered> {
     Answered::of(&answer, request_id, word(&Refusal::MalformedRequest))
 }
 
-/// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`.
+/// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
 async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: &[u8],
     arrived: Instant,
+    waited: Duration,
     received: Received,
 ) -> io::Result<Answered> {
     // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended behind its wait,
-    // so it passes the checks as any line does and then answers as a spent budget answers, with no call.
-    let waited = received.at.saturating_duration_since(arrived);
-    let budget = |deadline_ms: u32| {
+    // so it passes the checks as any line does and then answers as a spent budget answers, with no call: `search`
+    // and the lookup a Read starts with return before any call once the budget is spent. Its wall time stays the
+    // take-up's, and nothing reads it.
+    let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
         if waited > given_up {
             Received {
@@ -376,7 +415,7 @@ async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, budget(request.deadline_ms)).await;
+            let answer = gateway.find(&request, start(request.deadline_ms)).await;
             let outcome = match &answer.body {
                 FindBody::Refused { refusal } => word(refusal),
                 FindBody::Found { sources, .. } => sources
@@ -387,7 +426,7 @@ async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Read(request)) => {
-            let answer = gateway.read(&request, budget(request.deadline_ms).at).await;
+            let answer = gateway.read(&request, start(request.deadline_ms).at).await;
             let outcome = match &answer.body {
                 ReadBody::Refused { refusal } => word(refusal),
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),
@@ -439,11 +478,12 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::task::{Context, Poll, Waker};
+    use std::time::{Duration, Instant};
 
     use portable_contract::MAX_LINE_BYTES;
     use serde_json::{Value, json};
 
-    use super::{Arrival, Ingress, Line, Served, next_line, serve};
+    use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
     use crate::{Gateway, GatewayConfig};
 
     /// The lines `next_line` reads from `input` through a buffer of 4,096 bytes, each as its length and whether it
@@ -539,19 +579,161 @@ mod tests {
         let input = std::io::Cursor::new(line.repeat(1024));
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(input, Arc::clone(&read));
-        let mut ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
-        let mut held = 0;
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
+        let held = settled(&read, 256 * 4096);
+        assert!(held <= 257 * 4096 + 4096, "the ingress read {held} bytes");
+        // Each line is stamped as the thread reads it: the lines read before the thread stopped arrived before now.
+        // A stamp taken where the gateway takes a line would fall behind it.
+        let taken = Instant::now();
+        let arrivals = drained(ingress);
+        assert_eq!(arrivals.len(), 1024);
+        assert!(arrivals[..256].iter().all(|arrival| arrival.at < taken));
+        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4096);
+    }
+
+    /// G3: lines that count no bytes, as empty lines do, are held to 1,024: of 4,096 lines of 64 bytes with their line
+    /// feeds, 256 KiB in all, the ingress holds 1,024 and one more that waits, through a reader of 64 bytes; an
+    /// ingress with no line bound would read them all, and then every one arrives.
+    #[test]
+    fn an_ingress_holds_no_more_than_1024_lines_ahead_of_the_gateway() {
+        let mut line = vec![b'a'; 63];
+        line.push(b'\n');
+        let input = std::io::Cursor::new(line.repeat(4096));
+        let read = Arc::new(AtomicUsize::new(0));
+        let counted = Counted(input, Arc::clone(&read));
+        let ingress = Ingress::start(BufReader::with_capacity(64, counted)).unwrap();
+        let held = settled(&read, 1025 * 64);
+        assert!(held <= 1025 * 64 + 64, "the ingress read {held} bytes");
+        assert_eq!(drained(ingress).len(), 4096);
+    }
+
+    /// A line longer than the byte bound is held alone: behind a short line, a line of 2 MiB waits until the short
+    /// one is taken and then arrives whole, and the line behind it follows. A thread that held it to the bound like
+    /// any line would wait for room that never comes.
+    #[test]
+    fn an_ingress_hands_over_a_line_longer_than_its_bound_alone() {
+        let mut input = b"a\n".to_vec();
+        input.extend(vec![b'x'; 2 << 20]);
+        input.extend_from_slice(b"\nnext\n");
+        let ingress = Ingress::start(std::io::Cursor::new(input)).unwrap();
+        let lengths: Vec<usize> = drained(ingress)
+            .iter()
+            .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(lengths, [1, 2 << 20, 4]);
+    }
+
+    /// A reader that hands out `first` and then panics.
+    struct Panicking(Option<&'static [u8]>);
+
+    impl Read for Panicking {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let first = self.0.take().expect("the input's reader panics");
+            buffer[..first.len()].copy_from_slice(first);
+            Ok(first.len())
+        }
+    }
+
+    /// An ingress whose reader panics hands the line before the panic on, then an error in place of the input's end,
+    /// then nothing. One that took the panic for the end would let the gateway end as if its input had.
+    #[test]
+    fn an_ingress_whose_reader_panics_ends_with_an_error() {
+        let mut ingress = Ingress::start(BufReader::new(Panicking(Some(b"first\n")))).unwrap();
+        let first = ingress.next().unwrap().unwrap();
+        assert_eq!(first.line.as_deref(), Some(b"first".as_slice()));
+        let error = ingress.next().unwrap().expect_err("the panic is an error");
+        assert_eq!(error.to_string(), "the input's reader panicked");
+        assert!(ingress.next().is_none());
+    }
+
+    /// A reader that sends on `dropped` when it is dropped.
+    struct Dropped<R>(R, std::sync::mpsc::Sender<()>);
+
+    impl<R: Read> Read for Dropped<R> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.0.read(buffer)
+        }
+    }
+
+    impl<R> Drop for Dropped<R> {
+        fn drop(&mut self) {
+            let _ = self.1.send(());
+        }
+    }
+
+    /// An ingress that is dropped while its thread waits for room ends the thread, which drops its reader. A thread
+    /// that the drop did not wake would hold its reader and wait for ever.
+    #[test]
+    fn a_dropped_ingress_ends_its_thread() {
+        let mut line = vec![b'a'; 4095];
+        line.push(b'\n');
+        let read = Arc::new(AtomicUsize::new(0));
+        let (dropped, ended) = std::sync::mpsc::channel();
+        let input = Dropped(
+            Counted(std::io::Cursor::new(line.repeat(512)), Arc::clone(&read)),
+            dropped,
+        );
+        let ingress = Ingress::start(BufReader::with_capacity(4096, input)).unwrap();
+        settled(&read, 256 * 4096);
+        drop(ingress);
+        assert!(
+            ended.recv_timeout(Duration::from_secs(10)).is_ok(),
+            "the thread held its reader"
+        );
+    }
+
+    /// The bytes `read` counts once they reach `at_least` and then stay the same for five readings 20 ms apart, or
+    /// what they are after 10 s.
+    fn settled(read: &AtomicUsize, at_least: usize) -> usize {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let (mut last, mut same) = (usize::MAX, 0);
+        while Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
             let now = read.load(Ordering::SeqCst);
-            if now > 0 && now == held {
+            same = if now == last { same + 1 } else { 0 };
+            last = now;
+            if now >= at_least && same >= 5 {
                 break;
             }
-            held = now;
         }
-        assert!(held <= 257 * 4096 + 4096, "the ingress read {held} bytes");
-        assert_eq!(ingress.by_ref().count(), 1024);
-        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4096);
+        last
+    }
+
+    /// Every arrival of `ingress`, taken on a thread of its own so that an ingress that never hands one over fails
+    /// the test after 10 s and does not hang it.
+    fn drained(ingress: Ingress) -> Vec<Arrival> {
+        let (sender, arrivals) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(ingress.map(Result::unwrap).collect::<Vec<_>>());
+        });
+        arrivals
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the ingress handed every line over")
+    }
+
+    /// An ingress whose input fails behind a line hands the error on behind that line: `serve_arrivals` answers the
+    /// line, logs it and ends with the error, logging no `input_ended`, as `serve` does. An ingress that took the
+    /// failure for the input's end would let the gateway exit as if its input had ended.
+    #[test]
+    fn an_input_that_fails_behind_a_line_ends_serve_arrivals_with_its_error() {
+        let line = unbound_read("r-1");
+        let input = BufReader::new(io::Cursor::new(line.into_bytes()).chain(Failing));
+        let arrivals = Ingress::start(input).unwrap();
+        let (mut gateway, mut output, mut log) = (unbound(), Vec::new(), Vec::new());
+        let served = ready(serve_arrivals(
+            &mut gateway,
+            arrivals,
+            &mut output,
+            &mut log,
+        ));
+        let error = served.expect_err("the input's failure ended the serving");
+        assert_eq!(error.to_string(), "the input is gone");
+        assert_eq!(values(&output), [denied("r-1")]);
+        let logged: Vec<(Value, Value)> = values(&log)
+            .into_iter()
+            .map(|note| (note["event"].clone(), note["request_id"].clone()))
+            .collect();
+        assert_eq!(logged, [(json!("answered"), json!("r-1"))]);
     }
 
     /// Polls a future that reaches no daemon to its end; none of the requests below awaits anything.
