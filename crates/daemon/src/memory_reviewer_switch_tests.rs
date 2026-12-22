@@ -1261,17 +1261,55 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     assert_eq!(later["text"], TYPED);
     assert!(later["time"].is_string(), "{later}");
 
-    // A typed line written before the earlier statement's source is no later word of the user's, whenever capture recorded it.
-    let rig = a_later_statement_at(
-        STATED_AT_MS - 1_000,
-        COMMAND_BODY,
-        Some("/release v2"),
-        TYPED_LINE,
-        "first",
-    )
-    .await;
-    assert_eq!(rig.drain().await, 0, "an older typed line reviews nothing");
-    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    // A typed line written before the earlier statement's source, or in the same millisecond, is no later word of the user's, whenever capture recorded it.
+    for at_ms in [STATED_AT_MS - 1_000, STATED_AT_MS] {
+        let rig = a_later_statement_at(
+            at_ms,
+            COMMAND_BODY,
+            Some("/release v2"),
+            TYPED_LINE,
+            "first",
+        )
+        .await;
+        assert_eq!(rig.drain().await, 0, "no later typed line: {at_ms}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    }
+}
+
+/// A note the agent stores during a command's turn is as old as the commit that recorded it. The command's typed line, written before that commit and captured after it, is the note's origin and starts no review of it; the line of a command sent after the note is later evidence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() {
+    const NOTE: &str = "User stated: cut release branches from main every Wednesday.";
+    for (after_ms, reviews) in [(-6_000, 0), (60_000, 1)] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let at_ms = later_than_now(after_ms);
+        commit_decision(
+            &rig,
+            "mem_note_release",
+            crate::canonical_memory::MEMORY_DOMAIN_ID,
+            "repo",
+            NOTE,
+        );
+        let command = opencode_user("s2", "cmd-1", at_ms, COMMAND_BODY, Some("/release v2"));
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+            .await;
+        capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, reviews, "{after_ms}");
+        let reviewed: Vec<(Value, Value)> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .map(|state: Value| {
+                (
+                    state["memory"]["text"].clone(),
+                    state["later"][0]["text"].clone(),
+                )
+            })
+            .collect();
+        let expected = vec![(json!(NOTE), json!(stated(TYPED_LINE))); reviews];
+        assert_eq!(reviewed, expected, "{after_ms}");
+    }
 }
 
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
