@@ -308,8 +308,7 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
         ),
         (Fault::RefusesRead, PASSES, "a well-formed Read is refused"),
         // A provider that issues one handle to two Binds, or the placeholder, passes a case of two Binds without
-        // these checks; here the earlier cases of the run bound the reused handle before `restart.json`'s first Bind,
-        // so a check kept for each case alone passes it too.
+        // these checks.
         (
             Fault::ReusesHandle,
             RESTART,
@@ -329,6 +328,17 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             result(&report, name)
         );
     }
+    // An earlier case of the run bound the reused handle, so `restart.json` fails at its first Bind, its third step: a
+    // check kept for each case alone fails it at its second Bind, behind the close.
+    let report = run(&mut faulty(Fault::ReusesHandle), &cases, HOST_REVISION);
+    assert!(
+        matches!(
+            result(&report, RESTART),
+            CaseResult::Fail { step: Some(2), .. }
+        ),
+        "{:?}",
+        result(&report, RESTART)
+    );
 }
 
 #[test]
@@ -2072,24 +2082,44 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
         stub.unwritten_keys = true;
         assert_eq!(alone(&mut stub, &case), CaseResult::Pass, "{expect}");
     }
-    // Nor does that candidate meet `includes` of the seeded memory at its latest pair: a run that counts it as the
-    // seed passes an answer that holds the host's record alone.
+    // Nor does that candidate meet `includes` or `labels` of the seeded memory at its latest pair, nor do two such
+    // candidates meet `before` of their two memories in the stated order: a run that counts a candidate as the seed
+    // for one of the three passes an answer that holds the host's records alone. A count, and an exclusion of the
+    // memory, hold at that pair as at any other.
     let latest = entry.replace(
         r#""revision": 0"#,
         &format!(r#""revision": {MAX_REVISION}"#),
     );
-    let rest = format!(r#""candidates": [{latest}], "expect": {{"includes": ["m"]}}"#);
-    let case = with_memory(&format!(
-        ", {BIND}{}",
-        find_of("g", r#"["memory"]"#, 5, &rest)
-    ));
-    let mut stub = Stub::new(memory_takes);
-    (stub.unwritten_keys, stub.fault) = (true, Some(Fault::RevisionAtMax));
-    let result = alone(&mut stub, &case);
-    assert!(
-        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("is not found")),
-        "{result:?}"
+    let at_latest = |puts: &str, candidates: &str, expect: &str| {
+        let rest = format!(r#""candidates": [{candidates}], "expect": {expect}"#);
+        let find = find_of("g", r#"["memory"]"#, 5, &rest);
+        let mut stub = Stub::new(memory_takes);
+        (stub.unwritten_keys, stub.fault) = (true, Some(Fault::RevisionAtMax));
+        alone(&mut stub, &with_memory(&format!("{puts}, {BIND}{find}")))
+    };
+    // The stub numbers downward from MAX_REVISION and ranks the later candidate first, so `n`, the second put,
+    // holds the second key at MAX_REVISION - 1, and its candidate stands ahead of `m`'s in the request.
+    let second = latest
+        .replace(UNWRITTEN_KEY, &format!("{UNWRITTEN_KEY}-1"))
+        .replace(&MAX_REVISION.to_string(), &(MAX_REVISION - 1).to_string());
+    let two = (
+        format!(", {}", put_as("n", "q")),
+        format!("{second}, {latest}"),
     );
+    for (puts, candidates, expect, step) in [
+        ("", &latest, r#"{"includes": ["m"]}"#, 3),
+        ("", &latest, r#"{"labels": {"m": "none"}}"#, 3),
+        (&*two.0, &two.1, r#"{"before": [["m", "n"]]}"#, 4),
+    ] {
+        let result = at_latest(puts, candidates, expect);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("is not found")),
+            "{expect}: {result:?}"
+        );
+    }
+    for expect in [r#"{"count": 1}"#, r#"{"count": 1, "excludes": ["m"]}"#] {
+        assert_eq!(at_latest("", &latest, expect), CaseResult::Pass, "{expect}");
+    }
     // A source that takes candidates finds nothing where a Find carries none, though the binding has records.
     let bare = with_memory(&format!(
         ", {bind}{}",
@@ -2343,11 +2373,15 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         r#"{correct}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}{}"#,
         correct.replace("q2", "q3")
     );
-    let behind = with_memory(&format!("{copied}{find}")).replacen(
-        r#"{"name": "t", "#,
-        r#"{"name": "t", "capability": {"source": "memory", "operation": "find"}, "#,
-        1,
-    );
+    let named = |case: String, source: &str| {
+        let capability = format!(r#""capability": {{"source": "{source}", "operation": "find"}}"#);
+        case.replacen(
+            r#"{"name": "t", "#,
+            &format!(r#"{{"name": "t", {capability}, "#),
+            1,
+        )
+    };
+    let behind = named(with_memory(&format!("{copied}{find}")), "memory");
     assert_eq!(
         alone(&mut Stub::new(memory_only), &behind),
         CaseResult::Pass
@@ -2357,9 +2391,45 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
         "{result:?}"
     );
+    // The copy may answer at the revision it holds: behind a copy of `memory` taken ahead of a correction, the put's
+    // revision passes. Where that correction takes the head past a field's bound, the memory is no longer served and
+    // the same answer fails: a run that reads the bound of the returned revision's text alone passes it.
+    let big = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));
+    let copy_then = |summary: &str| {
+        let found = find.replace(r#"{"count": 1}"#, r#"{"includes": ["m"]}"#);
+        let steps = format!(
+            r#", {}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}, {{"correct": {{"memory": "big", "summary": "{summary}", "rationale": "r"}}}}{found}"#,
+            put_as("big", "q")
+        );
+        alone(
+            &mut faulty(Fault::ResultsAtPut),
+            &named(with_memory(&steps), "memory"),
+        )
+    };
+    assert_eq!(copy_then("q2"), CaseResult::Pass);
+    let result = copy_then(&big);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
+        "{result:?}"
+    );
+    // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
+    // `memory` no longer holds. A run that lets a copy of any source excuse a superseded revision passes the stub.
+    let both = |_: usize| vec![capability("memory"), capability("derived")];
+    let steps = format!(
+        r#", {}, {{"store": {{"behind": {{"source": "derived"}}}}}}{correct}{find}"#,
+        bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#)
+    );
+    let other = named(with_memory(&steps), "derived");
+    assert_eq!(alone(&mut Stub::new(both), &other), CaseResult::Pass);
+    let mut at_put = Stub::new(both);
+    at_put.fault = Some(Fault::ResultsAtPut);
+    let result = alone(&mut at_put, &other);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
     // A put past a summary's bound that a correction brings within it: the stub that returns the put's revision
     // serves the record past its bound; a run that reads the latest text alone passes it.
-    let big = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));
     let shrunk = r#", {"correct": {"memory": "big", "summary": "q", "rationale": "r"}}"#;
     let case = with_memory(
         &format!(", {}{shrunk}, {BIND}{find}", put_as("big", &big))

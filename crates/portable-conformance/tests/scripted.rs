@@ -1160,6 +1160,9 @@ enum Rule {
     /// A copy behind that returns a retired record it copied, where its text holds a term of the query: in the place
     /// of the answer's last result, or, with `true`, alone where the answer holds none and nowhere else.
     CopyKeepsRetired(bool),
+    /// No fault: the records that match a query latest write first, whatever number of its terms each holds, an order
+    /// among matching records that the contract leaves to the provider.
+    NewestFirst,
     /// A Read of a hidden key at a revision below the hidden one, which the memory held before a correction, answers
     /// `changed`; at any other revision it reads as an unwritten key.
     ChangedBelowHidden,
@@ -1221,6 +1224,8 @@ struct Broken {
     retired: Vec<String>,
     /// Set once a store state put the derived copy behind, until the case's `open`.
     behind: bool,
+    /// The keys in the order of their latest put or correction.
+    written: Vec<String>,
 }
 
 impl Broken {
@@ -1238,6 +1243,7 @@ impl Broken {
             marked_for: HashMap::new(),
             retired: Vec::new(),
             behind: false,
+            written: Vec::new(),
         }
     }
 
@@ -1278,6 +1284,7 @@ impl Provider for Broken {
         self.marked_for.clear();
         self.retired.clear();
         self.behind = false;
+        self.written.clear();
         self.inner.open(scan_bound)
     }
 
@@ -1307,6 +1314,8 @@ impl Provider for Broken {
                 .entry(key.clone())
                 .or_default()
                 .push(*revision);
+            self.written.retain(|written| written != key);
+            self.written.push(key.clone());
         }
         match (statement, &stored) {
             (Statement::Put { memory, workspace }, Some(Stored { key, .. })) => {
@@ -1372,8 +1381,19 @@ impl Provider for Broken {
         if let Rule::ClampsFindDeadline(end) = self.rule {
             sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
+        // Under `NewestFirst` the scripted provider is asked the most results the contract allows, so the wrapper ranks
+        // every match itself and cuts at the limit the Find sent; a limit below the range stays as sent, and is refused.
+        let asked = sent.request.limit;
+        if self.rule == Rule::NewestFirst && asked >= LIMIT.0 {
+            sent.request.limit = asked.max(LIMIT.1);
+        }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
+            if self.rule == Rule::NewestFirst {
+                let written = |key: &String| self.written.iter().position(|held| held == key);
+                results.sort_by_key(|result| std::cmp::Reverse(written(&result.key)));
+                results.truncate(asked as usize);
+            }
             for result in results.iter_mut() {
                 result.label = self.label(gateway, &result.key, result.label);
             }
@@ -1789,6 +1809,41 @@ fn the_run_holds_a_hidden_memory_out_of_the_results_of_every_source() {
             "{rule:?}: {result:?}"
         );
     }
+}
+
+/// The contract leaves the order among the records that match a query to the provider. A provider that ranks them
+/// latest write first, whatever number of the query's terms each holds, passes `find-stale-scan-bound.json`: behind
+/// the retirement, its Find that pins the survivor matches the survivor alone. The same file with that Find asking
+/// `tango oldest`, which a second record of the copy matches, passes the reference provider and fails this one.
+#[test]
+fn a_provider_that_ranks_matching_records_latest_write_first_passes_the_stale_scan_bound_file() {
+    let name = named_in("find-stale-scan-bound.json");
+    let case = (fixtures().into_iter())
+        .find(|case| case.name == name)
+        .expect("the case file loads");
+    let on = |provider: &mut dyn Provider, case: &Case| {
+        let report = run(provider, std::slice::from_ref(case), HOST_REVISION);
+        report.cases[0].result.clone()
+    };
+    assert_eq!(
+        on(&mut Broken::new(Rule::NewestFirst), &case),
+        CaseResult::Pass
+    );
+    let mut ordered = case.clone();
+    for step in &mut ordered.steps {
+        if let Step::Find(find) = step
+            && find.query == "oldest latest"
+        {
+            find.query = "tango oldest".into();
+        }
+    }
+    assert_ne!(ordered, case);
+    assert_eq!(on(&mut ScriptedProvider::new(), &ordered), CaseResult::Pass);
+    let result = on(&mut Broken::new(Rule::NewestFirst), &ordered);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(14), reason } if reason.contains("differs from the answer of")),
+        "{result:?}"
+    );
 }
 
 /// The need for Find on the cautioned source that a hide adds, on a provider that lists `memory` alone and refuses a
