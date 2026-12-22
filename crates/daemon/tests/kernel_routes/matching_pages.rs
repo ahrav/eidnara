@@ -1,0 +1,812 @@
+//! `kernel.read`'s matching pages: the members `matching`, `decisions_of` and `max_rows`, which stand together,
+//! and the pages they ask for. A matching page holds, of one domain's decisions, those whose summary, a line feed
+//! and rationale hold a term of the query, as the contract crate's term functions count them.
+
+use super::*;
+
+/// The code a read with `members` beside today's members answers: `Some(code)` for an error, `None` for an answer.
+async fn refused(daemon: &Daemon, members: Value) -> Option<String> {
+    let mut request = read_request(&daemon.project, SESSION, "explicit_search", None);
+    for (key, value) in members.as_object().unwrap() {
+        request[key] = value.clone();
+    }
+    match daemon
+        .handler
+        .dispatch_value_for_test(daemon.route, request)
+        .await
+    {
+        PreparedOutcome::Response(_) => None,
+        PreparedOutcome::Error { code, .. } => Some(code),
+        PreparedOutcome::Streamed => panic!("kernel route streamed"),
+    }
+}
+
+/// Each body that misuses the three members is refused with `invalid_params` before the route reads a row: a
+/// member without `matching`, `matching` without `decisions_of`, any of them beside `object_ids` or `gated: true`,
+/// a member out of its bound or of another type, and a query with no term. The table holds on the default
+/// branch, where the route knows none of the members, as it holds where it serves them.
+#[tokio::test]
+async fn a_read_that_misuses_the_matching_members_is_refused_with_invalid_params() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let query = "needle";
+    for (case, members) in [
+        ("matching alone", json!({"matching": query})),
+        ("decisions_of alone", json!({"decisions_of": DOMAIN})),
+        ("max_rows alone", json!({"max_rows": 10})),
+        (
+            "decisions_of and max_rows",
+            json!({"decisions_of": DOMAIN, "max_rows": 10}),
+        ),
+        (
+            "matching and max_rows",
+            json!({"matching": query, "max_rows": 10}),
+        ),
+        (
+            "beside object_ids",
+            json!({"matching": query, "decisions_of": DOMAIN, "object_ids": ["a"]}),
+        ),
+        (
+            "decisions_of beside object_ids",
+            json!({"decisions_of": DOMAIN, "object_ids": ["a"]}),
+        ),
+        (
+            "beside gated",
+            json!({"matching": query, "decisions_of": DOMAIN, "gated": true}),
+        ),
+        (
+            "an empty query",
+            json!({"matching": "", "decisions_of": DOMAIN}),
+        ),
+        (
+            "a query of 4,097 bytes",
+            json!({"matching": "a".repeat(4_097), "decisions_of": DOMAIN}),
+        ),
+        (
+            "a query of 4,097 bytes of two-byte characters",
+            json!({"matching": format!("a{}", "é".repeat(2_048)), "decisions_of": DOMAIN}),
+        ),
+        (
+            "a query with no term",
+            json!({"matching": "!? -- ,", "decisions_of": DOMAIN}),
+        ),
+        (
+            "max_rows 0",
+            json!({"matching": query, "decisions_of": DOMAIN, "max_rows": 0}),
+        ),
+        (
+            "max_rows 8,193",
+            json!({"matching": query, "decisions_of": DOMAIN, "max_rows": 8_193}),
+        ),
+        (
+            "a negative max_rows",
+            json!({"matching": query, "decisions_of": DOMAIN, "max_rows": -1}),
+        ),
+        (
+            "a fractional max_rows",
+            json!({"matching": query, "decisions_of": DOMAIN, "max_rows": 1.5}),
+        ),
+        (
+            "max_rows as text",
+            json!({"matching": query, "decisions_of": DOMAIN, "max_rows": "10"}),
+        ),
+        (
+            "matching as a number",
+            json!({"matching": 7, "decisions_of": DOMAIN}),
+        ),
+        (
+            "matching as a list",
+            json!({"matching": [query], "decisions_of": DOMAIN}),
+        ),
+        (
+            "decisions_of as a list",
+            json!({"matching": query, "decisions_of": [DOMAIN]}),
+        ),
+        (
+            "decisions_of as a number",
+            json!({"matching": query, "decisions_of": 7}),
+        ),
+    ] {
+        assert_eq!(
+            refused(&daemon, members).await.as_deref(),
+            Some("invalid_params"),
+            "{case}"
+        );
+    }
+    // The bounds themselves are no refusal of the shape: a plain read beside them answers.
+    assert_eq!(refused(&daemon, json!({})).await, None);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Each member at its bounds is served: a query of one term and of 4,096 bytes, `max_rows` of 1 and of 8,192, and
+/// `gated: false` and `before` beside them.
+#[tokio::test]
+async fn a_read_with_the_matching_members_at_their_bounds_is_served() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let long = format!("needle {}", "é".repeat((4_096 - 7) / 2));
+    assert_eq!(long.len(), 4_095);
+    for members in [
+        json!({"matching": "needle", "decisions_of": DOMAIN}),
+        json!({"matching": format!("{long}x"), "decisions_of": DOMAIN, "max_rows": 1}),
+        json!({"matching": "needle", "decisions_of": DOMAIN, "max_rows": 8_192, "gated": false}),
+        json!({
+            "matching": "needle",
+            "decisions_of": DOMAIN,
+            "before": {"created_commit_seq": 1, "object_id": ""},
+        }),
+    ] {
+        assert_eq!(refused(&daemon, members.clone()).await, None, "{members}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A matching read of `query` on `route` at `as_of` behind `before`, asking for at most `max_rows` rows.
+fn matching_request(
+    project: &Path,
+    query: &str,
+    as_of: i64,
+    before: Option<&Value>,
+    max_rows: Option<usize>,
+) -> Value {
+    let mut request = read_request(project, SESSION, "explicit_search", Some(as_of));
+    request["matching"] = json!(query);
+    request["decisions_of"] = json!(DOMAIN);
+    if let Some(before) = before {
+        request["before"] = before.clone();
+    }
+    if let Some(max_rows) = max_rows {
+        request["max_rows"] = json!(max_rows);
+    }
+    request
+}
+
+/// A row's position in serving order, as `before` takes it.
+fn position(row: &Value) -> (i64, String) {
+    (
+        row["object"]["created_commit_seq"].as_i64().unwrap(),
+        row["object"]["object_id"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// Whether the position `later` stands behind `earlier` in serving order.
+fn behind(later: &(i64, String), earlier: &(i64, String)) -> bool {
+    later.0 < earlier.0 || (later.0 == earlier.0 && later.1 > earlier.1)
+}
+
+/// Every plain page of the project's surface at `as_of`, read to the one that says no row follows: the pages'
+/// rows and the first page's `tip`.
+async fn plain_rows(daemon: &Daemon, as_of: i64) -> (Vec<Value>, i64) {
+    let mut rows: Vec<Value> = Vec::new();
+    let mut tip = None;
+    loop {
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(as_of));
+        if let Some(last) = rows.last() {
+            let (created_commit_seq, object_id) = position(last);
+            request["before"] =
+                json!({"created_commit_seq": created_commit_seq, "object_id": object_id});
+        }
+        let page = daemon.call(daemon.route, request).await;
+        assert_state(&page, "available", None);
+        tip.get_or_insert(page["tip"].as_i64().unwrap());
+        assert!(
+            page.get("next").is_none(),
+            "a plain page carries no next: {}",
+            page["next"]
+        );
+        rows.extend(page["rows"].as_array().unwrap().iter().cloned());
+        if page["truncated"] == false {
+            return (rows, tip.unwrap());
+        }
+    }
+}
+
+/// The text a page serves for a decision row: its summary, a line feed and its rationale.
+fn served_text(row: &Value) -> String {
+    let payload = &row["decision"]["payload"];
+    format!(
+        "{}\n{}",
+        payload["summary"].as_str().unwrap(),
+        payload["rationale"].as_str().unwrap()
+    )
+}
+
+/// The rows of `plain` a matching page of `query` serves: the decision objects of the domain whose text holds a
+/// term of the query, as the contract crate's reference function counts the terms.
+fn holding_a_term(plain: &[Value], query: &str) -> Vec<Value> {
+    let terms = portable_contract::query_terms(query);
+    plain
+        .iter()
+        .filter(|row| {
+            row["object"]["object_kind"] == "decision"
+                && row["object"]["domain_id"] == DOMAIN
+                && portable_contract::matched_terms(&terms, &served_text(row)) > 0
+        })
+        .cloned()
+        .collect()
+}
+
+/// How a pager asks for the matching pages of one read: the first page's most rows, or none for the member's
+/// absence, and whether each later page asks twice the rows of the page before it, up to a plain page's 8,192.
+#[derive(Debug, Clone, Copy)]
+struct Asking {
+    first: Option<usize>,
+    doubling: bool,
+}
+
+/// The three ways the pages are asked for: 512 rows doubling, 8,192 rows, and 300 rows.
+const ASKINGS: [Asking; 3] = [
+    Asking {
+        first: Some(512),
+        doubling: true,
+    },
+    Asking {
+        first: None,
+        doubling: false,
+    },
+    Asking {
+        first: Some(300),
+        doubling: false,
+    },
+];
+
+/// The matching pages of `query` at `as_of`, asked as `asking` says, each sending the `next` of the page before it
+/// as `before`, read to the one that says no row follows. Each page holds the snapshot's `known_as_of` and `tip`,
+/// carries `next` exactly where it says rows follow, and its `next` stands behind each of its rows and behind the
+/// request's `before`, and names its last row or no object.
+async fn matching_pages(
+    daemon: &Daemon,
+    query: &str,
+    as_of: i64,
+    tip: i64,
+    asking: Asking,
+) -> Vec<Value> {
+    let mut pages: Vec<Value> = Vec::new();
+    let mut most = asking.first;
+    loop {
+        let before = pages.last().map(|page: &Value| page["next"].clone());
+        let request = matching_request(&daemon.project, query, as_of, before.as_ref(), most);
+        let page = daemon.call(daemon.route, request).await;
+        assert_state(&page, "available", None);
+        assert_eq!(
+            (&page["known_as_of"], &page["tip"], &page["gated"]),
+            (&json!(as_of), &json!(tip), &json!(false)),
+            "{asking:?}"
+        );
+        let rows = page["rows"].as_array().unwrap();
+        if let Some(max) = most {
+            assert!(rows.len() <= max, "{asking:?}");
+        }
+        let truncated = page["truncated"].as_bool().unwrap();
+        assert_eq!(
+            page.get("next").is_some(),
+            truncated,
+            "{asking:?}: {}",
+            page["next"]
+        );
+        if truncated {
+            let next = (
+                page["next"]["created_commit_seq"].as_i64().unwrap(),
+                page["next"]["object_id"].as_str().unwrap().to_owned(),
+            );
+            assert_eq!(page["next"].as_object().unwrap().len(), 2);
+            for row in rows.iter().take(rows.len().saturating_sub(1)) {
+                assert!(behind(&next, &position(row)), "{asking:?}: {next:?}");
+            }
+            if let Some(last) = rows.last().map(position) {
+                assert!(next == last || behind(&next, &last), "{asking:?}: {next:?}");
+            }
+            if let Some(before) = &before {
+                let before = (
+                    before["created_commit_seq"].as_i64().unwrap(),
+                    before["object_id"].as_str().unwrap().to_owned(),
+                );
+                assert!(behind(&next, &before), "{asking:?}: {next:?} {before:?}");
+            }
+            if !next.1.is_empty() {
+                assert_eq!(
+                    Some(&next),
+                    rows.last().map(position).as_ref(),
+                    "{asking:?}"
+                );
+            }
+        }
+        pages.push(page);
+        if !truncated {
+            return pages;
+        }
+        assert!(pages.len() < 1_000, "{asking:?}: the pages never end");
+        if asking.doubling {
+            most = most.map(|most| (most * 2).min(8_192));
+        }
+    }
+}
+
+/// The rows of `pages`, in order.
+fn rows_of(pages: &[Value]) -> Vec<Value> {
+    pages
+        .iter()
+        .flat_map(|page| page["rows"].as_array().unwrap().iter().cloned())
+        .collect()
+}
+
+/// The words the generated texts are made of, not ASCII alone, in more than one case.
+const WORDS: [&str; 14] = [
+    "été",
+    "Été",
+    "ÉTÉ",
+    "über",
+    "Über",
+    "日本語",
+    "zebra",
+    "Zebra",
+    "crab🦀",
+    "ärger",
+    "naïve",
+    "straße",
+    "plain",
+    "ascii",
+];
+
+/// The queries a generated store is read with: terms that few, some and many rows hold, and one no row holds.
+const QUERIES: [&str; 7] = [
+    "été",
+    "über zebra",
+    "日本語",
+    "ärger naïve straße",
+    "crab",
+    "plain ascii über zebra",
+    "qqqxx",
+];
+
+/// A text of every word, which holds each term of every query but the last.
+fn every_word() -> String {
+    WORDS.join(" ")
+}
+
+/// A deterministic generator of the store's shapes.
+struct Lcg(u64);
+
+impl Lcg {
+    fn below(&mut self, bound: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) % bound
+    }
+}
+
+/// A store decision `id` of `domain_id` under `scope_id`, with its summary and rationale.
+fn decision(
+    id: &str,
+    domain_id: &str,
+    scope_id: &str,
+    summary: &str,
+    rationale: &str,
+) -> DecisionSpec {
+    DecisionSpec {
+        decision_id: format!("decision-{id}"),
+        object_id: id.to_owned(),
+        domain_id: domain_id.to_owned(),
+        proposition_id: None,
+        scope_id: Some(scope_id.to_owned()),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "architecture".to_owned(),
+        payload: DecisionPayload {
+            summary: summary.to_owned(),
+            rationale: rationale.to_owned(),
+        },
+        source_kind: "repo".to_owned(),
+        source_id: format!("lineage-{id}"),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    }
+}
+
+/// A plugin's write of the decision `id` with `summary` and `rationale`.
+fn write(id: &str, summary: &str, rationale: &str) -> Value {
+    json!({"op": "insert_decision", "spec": {
+        "decision_id": format!("decision-{id}"),
+        "object_id": id,
+        "domain_id": DOMAIN,
+        "decision_kind": "memory",
+        "payload": {"summary": summary, "rationale": rationale},
+        "source_id": format!("lineage-{id}"),
+        "source_revision": 1,
+    }})
+}
+
+/// A generated store of `memories` decisions of the project, in commits of 1 to 97, whose texts hold up to three
+/// of [`WORDS`], each in the summary or the rationale. Beside them stand rows a matching page leaves out, each
+/// holding every word: decisions of another domain under the project's scope, another workspace's rows between
+/// the project's commits, an observation of the domain under the project's scope, a secret row and a rejected row.
+async fn generated(seed: u64, memories: usize) -> Daemon {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let first = daemon
+        .commit(
+            "first",
+            vec![write("memory-first", "the first memory", "été")],
+            vec![],
+        )
+        .await;
+    assert_state(&first, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    store
+        .commit(intent("other-domain"), |envelope| {
+            envelope.insert_domain(kernel::DomainSpec {
+                domain_id: "other-domain".to_owned(),
+                object_id: "other-domain-object".to_owned(),
+                name: "other".to_owned(),
+                source_kind: "fixture".to_owned(),
+                source_id: "other-domain".to_owned(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let words = every_word();
+    let other_domain = (0..5)
+        .map(|index| {
+            let id = format!("other-domain-{index}");
+            decision(&id, "other-domain", &scope_id, &words, &words)
+        })
+        .collect();
+    commit_admitted(&store, "other-domain-rows", other_domain);
+    let (route_b, root_b) = daemon.bind_project("other-workspace").await;
+    let mut rng = Lcg(seed);
+    let (mut written, mut commit) = (0, 0);
+    while written < memories {
+        let size = (1 + rng.below(97) as usize).min(memories - written);
+        let specs = (written..written + size)
+            .map(|index| {
+                let mut summary = format!("memory {index:05}");
+                let mut rationale = String::from("because");
+                for _ in 0..rng.below(4) {
+                    let word = WORDS[rng.below(WORDS.len() as u64) as usize];
+                    let into = if rng.below(2) == 0 {
+                        &mut summary
+                    } else {
+                        &mut rationale
+                    };
+                    into.push(' ');
+                    into.push_str(word);
+                }
+                let id = format!("memory-{index:05}");
+                decision(&id, DOMAIN, &scope_id, &summary, &rationale)
+            })
+            .collect();
+        commit_admitted(&store, &format!("memories-{commit}"), specs);
+        written += size;
+        commit += 1;
+        if commit % 5 == 0 {
+            let id = format!("other-workspace-{commit}");
+            let key = format!("other-{commit}");
+            let request = commit_request(
+                &root_b,
+                "session-b",
+                &key,
+                vec![write(&id, &words, &words)],
+                vec![],
+            );
+            assert_state(&daemon.call(route_b, request).await, "available", None);
+        }
+    }
+    store
+        .commit(intent("observation"), |envelope| {
+            let mut observation = code_observation(1, "observed-lineage");
+            observation.scope_id = Some(scope_id.clone());
+            observation.payload.summary = every_word();
+            envelope.insert_observation(observation)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let mut secret = decision("secret-row", DOMAIN, &scope_id, &words, &words);
+    secret.sensitivity = Sensitivity::Secret;
+    commit_admitted(&store, "secret-row", vec![secret]);
+    let rejected = daemon
+        .commit(
+            "rejected",
+            vec![write("rejected-row", &words, &words)],
+            vec![],
+        )
+        .await;
+    assert_state(&rejected, "available", None);
+    let reject = daemon
+        .commit(
+            "reject",
+            vec![disposition("rejected-row", "explicit_reject")],
+            vec![],
+        )
+        .await;
+    assert_state(&reject, "available", None);
+    daemon
+}
+
+/// The matching pages of each query, asked three ways, equal the plain pages' rows of the domain whose summary, a
+/// line feed and rationale hold a term, as the contract crate's reference function counts the terms: the same
+/// values in the same order, at the snapshot's `known_as_of` and `tip`. They stay so, at the snapshot, behind a
+/// later write that holds every word and a later rejection of a row of the snapshot that holds a term.
+#[tokio::test]
+async fn matching_pages_asked_three_ways_equal_the_plain_pages_rows_that_hold_a_term() {
+    let daemon = generated(1482, 3_000).await;
+    let as_of = daemon.tip();
+    let (plain, tip) = plain_rows(&daemon, as_of).await;
+    assert!(
+        plain
+            .iter()
+            .any(|row| row["object"]["domain_id"] == "other-domain")
+    );
+    let mut held = Vec::new();
+    for query in QUERIES {
+        let expected = holding_a_term(&plain, query);
+        for asking in ASKINGS {
+            let pages = matching_pages(&daemon, query, as_of, tip, asking).await;
+            assert_eq!(rows_of(&pages), expected, "{query} {asking:?}");
+        }
+        held.push((query, expected));
+    }
+    assert!(
+        held.iter().any(|(_, rows)| rows.len() > 1_024),
+        "a doubling pager asks a third page"
+    );
+    assert!(held.iter().any(|(_, rows)| rows.is_empty()));
+    let terms = portable_contract::query_terms(QUERIES[1]);
+    assert!(
+        held[1].1.iter().any(|row| portable_contract::matched_terms(
+            &terms,
+            row["decision"]["payload"]["summary"].as_str().unwrap()
+        ) == 0),
+        "a row holds its term in its rationale alone"
+    );
+    let rejected = held[0].1[0]["object"]["object_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let later = daemon
+        .commit("later", vec![write("later-row", &every_word(), "")], vec![])
+        .await;
+    assert_state(&later, "available", None);
+    let reject = daemon
+        .commit(
+            "reject-later",
+            vec![disposition(&rejected, "explicit_reject")],
+            vec![],
+        )
+        .await;
+    assert_state(&reject, "available", None);
+    let tip = daemon.tip();
+    assert_eq!(plain_rows(&daemon, as_of).await, (plain, tip));
+    for (query, expected) in held {
+        for asking in ASKINGS {
+            let pages = matching_pages(&daemon, query, as_of, tip, asking).await;
+            assert_eq!(
+                rows_of(&pages),
+                expected,
+                "{query} {asking:?} behind the writes"
+            );
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A store whose first route write made the project's scope, the project's term value, and its scope id.
+async fn project_store() -> (Daemon, String, String) {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let first = daemon
+        .commit(
+            "first",
+            vec![write("memory-first", "the first memory", "")],
+            vec![],
+        )
+        .await;
+    assert_state(&first, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    let value = daemon.store().scope_terms(&scope_id).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    (daemon, value, scope_id)
+}
+
+/// Commits `count` admitted decisions of the scope `scope_id` in one commit, their ids `{prefix}-{index}`, every
+/// second one holding the needle.
+fn commit_rows(daemon: &Daemon, scope_id: &str, prefix: &str, count: usize) {
+    let specs = (0..count)
+        .map(|index| {
+            let summary = if index % 2 == 0 {
+                "a needle"
+            } else {
+                "a thread"
+            };
+            decision(
+                &format!("{prefix}-{index:05}"),
+                DOMAIN,
+                scope_id,
+                summary,
+                "",
+            )
+        })
+        .collect();
+    commit_admitted(&daemon.store(), prefix, specs);
+}
+
+/// A walk past its bound ends between two commits, and its page answers the newest commit it did not test with
+/// an empty object id, also where it holds no row and where its last decision tested is one the project may not
+/// see. Two writes of another writer's scope, which the scope terms' statement keeps and the project's scope
+/// filter refuses, stand between the project's: the first page tests the newer one alone and holds no row, and the
+/// second tests the project's newer rows and the older write to the bound. The pages together list each row
+/// that holds the needle once.
+#[tokio::test]
+async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() {
+    use daemon::kernel_routes::read::MAX_READ_ROWS;
+
+    let (daemon, value, scope_id) = project_store().await;
+    let store = daemon.store();
+    commit_range_scope(&store, &value);
+    commit_rows(&daemon, &scope_id, "project-older", 100);
+    let older = daemon.tip();
+    commit_rows(
+        &daemon,
+        "scope-elsewhere",
+        "elsewhere-older",
+        MAX_READ_ROWS - 100,
+    );
+    commit_rows(&daemon, &scope_id, "project-newer", 100);
+    let newer = daemon.tip();
+    commit_rows(&daemon, "scope-elsewhere", "elsewhere-newer", MAX_READ_ROWS);
+    let as_of = daemon.tip();
+    let (plain, tip) = plain_rows(&daemon, as_of).await;
+    let expected = holding_a_term(&plain, "needle");
+    assert_eq!(expected.len(), 100);
+    let pages = matching_pages(&daemon, "needle", as_of, tip, ASKINGS[1]).await;
+    assert_eq!(rows_of(&pages), expected);
+    let nexts: Vec<&Value> = pages.iter().map(|page| &page["next"]).collect();
+    assert_eq!(
+        nexts,
+        [
+            &json!({"created_commit_seq": newer, "object_id": ""}),
+            &json!({"created_commit_seq": older, "object_id": ""}),
+            &Value::Null,
+        ]
+    );
+    assert_eq!(pages[0]["rows"], json!([]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A scope whose terms do not load fails every matching page whose walk tests a decision of it, whatever the query
+/// and whatever that decision's text holds, as it fails the plain page; a page whose walk reaches no decision of it
+/// is served.
+#[tokio::test]
+async fn a_scope_whose_terms_do_not_load_fails_each_matching_page_that_tests_its_decision() {
+    let (daemon, value, scope_id) = project_store().await;
+    let store = daemon.store();
+    commit_range_scope(&store, &value);
+    commit_rows(&daemon, &scope_id, "project-older", 10);
+    let older = daemon.tip();
+    let elsewhere = decision("elsewhere-row", DOMAIN, "scope-elsewhere", "no term", "");
+    commit_admitted(&store, "elsewhere", vec![elsewhere]);
+    commit_rows(&daemon, &scope_id, "project-newer", 10);
+    add_undecodable_branch_term(&daemon, "scope-elsewhere");
+    let plain = daemon.read("explicit_search", None).await;
+    assert_ne!(plain["state"]["kind"], "available", "{plain}");
+    let as_of = daemon.tip();
+    let behind = json!({"created_commit_seq": older, "object_id": ""});
+    for query in ["needle", "thread", "qqqxx"] {
+        let request = matching_request(&daemon.project, query, as_of, None, None);
+        let page = daemon.call(daemon.route, request).await;
+        assert_eq!(page["state"], plain["state"], "{query}");
+        assert!(page.get("rows").is_none(), "{page}");
+        let request = matching_request(&daemon.project, query, as_of, Some(&behind), None);
+        let page = daemon.call(daemon.route, request).await;
+        assert_state(&page, "available", None);
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A decision object without its decision row fails the plain page, and is on no matching page and fails none:
+/// the decision row ends at the snapshot while its registry row stays live, as a damaged store could hold it.
+#[tokio::test]
+async fn a_decision_object_without_its_decision_row_fails_the_plain_page_and_no_matching_page() {
+    let (daemon, _, _) = project_store().await;
+    let rows = (0..10)
+        .map(|index| {
+            let summary = if index % 2 == 0 {
+                "a needle"
+            } else {
+                "a thread"
+            };
+            write(&format!("rows-{index:05}"), summary, "")
+        })
+        .collect();
+    assert_state(
+        &daemon.commit("rows", rows, vec![]).await,
+        "available",
+        None,
+    );
+    let later = daemon
+        .commit("later", vec![write("later-row", "plain", "")], vec![])
+        .await;
+    assert_state(&later, "available", None);
+    let tip = daemon.tip();
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE decisions SET invalidated_commit_seq=?1 WHERE object_id='rows-00000'",
+            [tip],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let plain = daemon.read("explicit_search", None).await;
+    assert_state(&plain, "unavailable", Some("store_unsupported"));
+    for (query, held) in [
+        ("needle", [2, 4, 6, 8].as_slice()),
+        ("thread", &[1, 3, 5, 7, 9]),
+    ] {
+        let request = matching_request(&daemon.project, query, tip, None, None);
+        let page = daemon.call(daemon.route, request).await;
+        assert_state(&page, "available", None);
+        let ids: Vec<String> = held
+            .iter()
+            .map(|index| format!("rows-{index:05}"))
+            .collect();
+        assert_eq!(served_order(&page), ids, "{query}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A matching page ends where the read by id cuts it on the decisions' payload sizes, with its first row kept
+/// whatever it weighs, and then where the encoder cuts it at its serialized bytes: the newest row, whose payload
+/// passes the byte budget alone, stands alone on the first page, and the 7,000 rows behind it, whose payloads fit
+/// the budget and whose encodings do not, are cut by the encoder, whose page names its last row as `next`. The
+/// pages together equal the plain pages' rows that hold the term.
+#[tokio::test]
+async fn a_matching_page_is_cut_at_the_payload_sizes_with_its_first_row_kept_and_at_its_bytes() {
+    use daemon::kernel_routes::read::MAX_READ_ROW_BYTES;
+
+    let (daemon, _, scope_id) = project_store().await;
+    let filler = "x".repeat(990);
+    for commit in 0..7 {
+        let specs = (commit * 1_000..(commit + 1) * 1_000)
+            .map(|index| {
+                let id = format!("filled-{index:05}");
+                decision(&id, DOMAIN, &scope_id, &format!("needle {filler}"), "")
+            })
+            .collect();
+        commit_admitted(&daemon.store(), &format!("filled-{commit}"), specs);
+    }
+    let heavy = decision("heavy-row", DOMAIN, &scope_id, "needle", "");
+    commit_admitted(&daemon.store(), "heavy", vec![heavy]);
+    let payload = serde_json::to_vec(&DecisionPayload {
+        summary: format!("needle {}", "y".repeat(MAX_READ_ROW_BYTES)),
+        rationale: String::new(),
+    })
+    .unwrap();
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE decisions SET decision_payload=?1 WHERE object_id='heavy-row'",
+            [payload],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let as_of = daemon.tip();
+    let (plain, tip) = plain_rows(&daemon, as_of).await;
+    let expected = holding_a_term(&plain, "needle");
+    assert_eq!(expected.len(), 7_001);
+    let pages = matching_pages(&daemon, "needle", as_of, tip, ASKINGS[1]).await;
+    assert_eq!(rows_of(&pages), expected);
+    assert_eq!(served_order(&pages[0]), ["heavy-row"]);
+    assert_eq!(pages[0]["next"]["object_id"], "heavy-row");
+    assert_eq!(pages.len(), 3);
+    let encoded = pages[1]["rows"].as_array().unwrap();
+    assert!(encoded.len() < 7_000, "{}", encoded.len());
+    assert_eq!(
+        pages[1]["next"]["object_id"],
+        encoded.last().unwrap()["object"]["object_id"]
+    );
+    daemon.handler.shutdown().await.unwrap();
+}

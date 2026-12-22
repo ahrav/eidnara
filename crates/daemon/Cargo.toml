@@ -57,6 +57,8 @@ gix = { workspace = true }
 host-runtime = { workspace = true }
 # The `gateway` subcommand of `eidnara-host` serves the portable contract through the gateway library.
 portable-gateway = { workspace = true }
+# A matching page of `kernel.read` counts a query's terms in a decision's text as the portable contract does.
+portable-contract = { workspace = true }
 async-trait = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }
