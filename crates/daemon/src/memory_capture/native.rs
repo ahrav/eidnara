@@ -1646,7 +1646,7 @@ impl CaptureWork {
             };
             let settled_rows: Vec<String> = changed
                 .iter()
-                .filter(|(by, row)| *by < at || committed.contains(row))
+                .filter(|plan| plan.0 < at || moved.contains(plan))
                 .map(|(_, row)| row.clone())
                 .chain(quoted.iter().flat_map(links))
                 .collect();

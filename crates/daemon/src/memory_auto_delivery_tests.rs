@@ -15335,36 +15335,34 @@ async fn a_repeat_follows_an_earlier_contest_that_gave_way_and_is_kept() {
     }
 }
 
-/// A statement a reading named is left out for the frozen plan of an
-/// earlier source, and for a later message's plan only where that plan
-/// committed. The release day stands contested by a doubt, beside the
-/// package manager; the route reads statements. One batch of a question
-/// about the package manager whose message also says the release day again
-/// word for word, which the reading names and the extractor does not
-/// propose; and a later correction of the package manager and the release
-/// day, whose derived successor id holds a row. The question gave way and
-/// freezes after the correction, which the Kernel refuses: that plan moved
-/// no row, so the read statement joins, names the contested statement as
-/// its copy and settles the contest, as in message order, and the question
-/// keeps its contest of the package manager.
-#[tokio::test]
-async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_refused() {
-    let (asked, yarn) = (
-        "Do we still use pnpm for installs?",
-        "Use yarn for installs in this repository.",
-    );
-    let doubt = "Did we stop cutting release branches on Thursday?";
+/// The batch of the read-statement tests, on a route that reads statements,
+/// behind a stored release day and package manager: a question about the
+/// package manager whose message also says the release day again word for
+/// word, which the reading names and the extractor does not propose, and a
+/// later correction of the package manager and the release day, with
+/// `occupant` at its derived successor id. With `asks_first` a question
+/// about the release day opens the batch; without it the release day stands
+/// contested by that question, stored before. Returns the jobs' outcomes in
+/// message order and the delivered block.
+async fn read_statement_batch(
+    asks_first: bool,
+    occupant: Occupant,
+) -> (Vec<(bool, u32, u32, Option<String>)>, String) {
+    let (asked, yarn) = (ASKED_PNPM, "Use yarn for installs in this repository.");
+    let doubt = DOUBTED_THURSDAY;
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
     let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
     capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
-    let doubted = [("m9", "user", doubt)];
-    capture(&handler, FIRST, "s1", &doubted, |_, existing| {
+    let doubting = |existing: &[Value]| {
         vec![Extracted {
             contests: ids_of(existing, &[&stated(THURSDAY)]),
             ..fact(doubt)
         }]
-    })
-    .await;
+    };
+    if !asks_first {
+        let doubted = [("m9", "user", doubt)];
+        capture(&handler, FIRST, "s1", &doubted, |_, rows| doubting(rows)).await;
+    }
     let reading = DaemonConfig {
         statement_reading: crate::config::StatementReadingConfig {
             enabled: true,
@@ -15375,12 +15373,16 @@ async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_r
     bind(&handler, SECOND, &project, "s2", reading);
     let manager = memory_id(&handler, &project, &stated(PNPM));
     let (first, second) = (format!("{asked} {THURSDAY}"), format!("{yarn} {TUESDAY}"));
-    let messages = [
+    let mut messages = vec![
         ("m2", "user", first.as_str()),
         ("m3", "user", second.as_str()),
     ];
+    if asks_first {
+        messages.insert(0, ("m1", "user", doubt));
+    }
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    occupy_derived_id(&handler, &project, &jobs[1], &manager, Occupant::Capture);
+    let last = jobs.last().expect("the correction is queued");
+    occupy_derived_id(&handler, &project, last, &manager, occupant);
     let read = |message: &str| {
         if message == first {
             vec![THURSDAY]
@@ -15390,6 +15392,9 @@ async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_r
     };
     let extract = |text: &str, existing: &[Value]| {
         let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == doubt {
+            return doubting(existing);
+        }
         if text == second {
             return vec![
                 replacing(yarn, &id(PNPM)[0]),
@@ -15402,9 +15407,26 @@ async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_r
         }]
     };
     drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
-    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
+    let outcomes = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    (outcomes, block)
+}
+
+const ASKED_PNPM: &str = "Do we still use pnpm for installs?";
+const DOUBTED_THURSDAY: &str = "Did we stop cutting release branches on Thursday?";
+
+/// A statement a reading named is left out for the frozen plan of an
+/// earlier source, and for a later message's plan only where that plan
+/// committed. The release day stands contested by a doubt. The question
+/// about the package manager gave way and freezes after the later
+/// correction, which the Kernel refuses: that plan moved no row, so the
+/// read statement joins, names the contested statement as its copy and
+/// settles the contest, as in message order, and the question keeps its
+/// contest of the package manager.
+#[tokio::test]
+async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_refused() {
+    let (outcomes, block) = read_statement_batch(false, Occupant::Capture).await;
+    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
     let line = line_of(&block, &stated(THURSDAY));
     assert!(
         !line.contains("; contested "),
@@ -15412,8 +15434,46 @@ async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_r
     );
     let line = line_of(&block, &stated(PNPM));
     assert!(
-        line.ends_with(&format!(": \"{}\")", stated(asked))),
+        line.ends_with(&format!(": \"{}\")", stated(ASKED_PNPM))),
         "the question contests the package manager: {block}"
+    );
+}
+
+/// With the id free the later correction commits first and replaces the
+/// release day. The read statement names a row that plan moved and is left
+/// out, as a repeat the extractor proposed adds nothing, and both sources
+/// commit in the pass.
+#[tokio::test]
+async fn a_read_statement_is_left_out_for_a_later_plan_that_committed() {
+    let (outcomes, block) = read_statement_batch(false, Occupant::Nobody).await;
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2], "{block}");
+    assert!(
+        block.contains(&stated(TUESDAY))
+            && !block.contains(&stated(THURSDAY))
+            && !block.contains("contested"),
+        "the correction replaces the release day: {block}"
+    );
+}
+
+/// A refused later plan leaves the statement in also where an earlier
+/// message's commit moved the row. A question about the release day opens
+/// the batch, keeps its contest behind the refused correction and commits,
+/// which moves the statement. The read statement of the middle message
+/// names a row no later plan moved: it joins, meets the earlier message's
+/// move, and its source waits to be extracted again, as a repeat the
+/// extractor proposed does; the restatement is not dropped.
+#[tokio::test]
+async fn a_read_statement_meets_an_earlier_messages_move_behind_a_refused_later_plan() {
+    let (outcomes, block) = read_statement_batch(true, Occupant::Capture).await;
+    assert_eq!(
+        outcomes,
+        [(true, 1, 0, None), waits_again(), waits_again()],
+        "{block}"
+    );
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the earlier question contests the release day: {block}"
     );
 }
 
