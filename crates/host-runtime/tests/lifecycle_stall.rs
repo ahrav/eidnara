@@ -602,6 +602,12 @@ impl HostProcess {
 
 impl Drop for HostProcess {
     fn drop(&mut self) {
+        // Resumed first, so a test that panics with the host stopped leaves no stopped process; a
+        // reaped child's process id is not signalled.
+        if let Ok(None) = self.child.try_wait() {
+            let pid = rustix::process::Pid::from_child(&self.child);
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::CONT);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
