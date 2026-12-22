@@ -13900,7 +13900,7 @@ async fn a_source_behind_a_claim_kept_on_a_backoff_is_published_in_the_pass() {
     .await;
     let statement = memory_id(&handler, &project, &stated(THURSDAY));
     let (messages, (correction, question), extract) = contest_batch(&handler, false).await;
-    short_waits(&handler);
+    waits(&handler, Duration::from_secs(5), Duration::from_millis(200));
     let (release, holder) = hold_writer(&handler.kernel.kernel_store().unwrap());
     drain(&handler, SECOND, "s2", &messages, extract).await;
     drop(release);
