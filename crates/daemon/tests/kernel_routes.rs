@@ -9765,12 +9765,42 @@ enum Hold {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_held_tier_read_of_one_open_holds_no_other_route() {
+    // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
+    const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
+    if std::env::var_os(CHILD).is_none() {
+        let config_home = tempfile::tempdir().unwrap();
+        let config_dir = config_home.path().join("eidnara");
+        fs::create_dir(&config_dir).unwrap();
+        fs::write(
+            config_dir.join("eidnara.jsonc"),
+            r#"{ "history_summarizer": { "model": "model-a" } }"#,
+        )
+        .unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(stringify!(
+                a_held_tier_read_of_one_open_holds_no_other_route
+            ))
+            .arg("--nocapture")
+            .env("XDG_CONFIG_HOME", config_home.path())
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
     for hold in [Hold::Nothing, Hold::ProjectTier, Hold::UserTier] {
         others_are_served_beside(hold).await;
     }
 }
 
 async fn others_are_served_beside(hold: Hold) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
 
     const BOUND: Duration = Duration::from_secs(30);
@@ -9778,9 +9808,14 @@ async fn others_are_served_beside(hold: Hold) {
     let (begun, mut read_begun) = tokio::sync::mpsc::unbounded_channel();
     let (release, held) = mpsc::channel::<()>();
     let gate = Arc::new(Mutex::new(None));
+    let standing_loads = Arc::new(AtomicUsize::new(0));
     let handler = Handler::new().with_tier_read_hook_for_test({
         let gate = Arc::clone(&gate);
+        let standing_loads = Arc::clone(&standing_loads);
         move |project_root: Option<&Path>| {
+            if project_root.is_some_and(|root| root.ends_with("project")) {
+                standing_loads.fetch_add(1, Ordering::SeqCst);
+            }
             let named = match hold {
                 Hold::Nothing => false,
                 Hold::ProjectTier => project_root.is_some_and(|root| root.ends_with("held")),
@@ -9835,6 +9870,39 @@ async fn others_are_served_beside(hold: Hold) {
         .unwrap_or_else(|_| panic!("{hold:?}: the standing route has no answer"))
         .unwrap();
     assert_state(&standing, "available", None);
+
+    let loads_before = standing_loads.load(Ordering::SeqCst);
+    let pass = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        let request = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "held-tier-read",
+            "serializer_profile": "owned-llmrunner",
+            "session_id": SESSION,
+            "render_config": "held-tier-read",
+            "messages": [{
+                "mid": "m1",
+                "ordinal": 1,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+                    "meta": {"harness_id": "m1"}
+                }
+            }]
+        });
+        async move { daemon.call(daemon.route, request).await }
+    });
+    let pass = tokio::time::timeout(BOUND, pass)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route's pass has no answer"))
+        .unwrap();
+    assert_eq!(pass["status"], "ok", "{hold:?}: {pass}");
+    assert!(
+        standing_loads.load(Ordering::SeqCst) > loads_before,
+        "{hold:?}: the pass loads the config: {pass}"
+    );
 
     if hold != Hold::Nothing {
         assert!(!held_open.is_finished(), "{hold:?}: the read is still held");
