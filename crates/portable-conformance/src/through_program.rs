@@ -66,7 +66,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::provider::{Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored};
-use crate::through_client::{Seen, held, serve};
+use crate::through_client::{Seen, Variation, held, serve};
 
 /// How long the program has to end once its input closes, and its output behind that.
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
@@ -199,6 +199,7 @@ pub struct ThroughProgram<P> {
     /// A directory of the caller's, in which each relay's pipes stand in a directory of their own.
     scratch: PathBuf,
     start_wait: Duration,
+    vary: Vec<Variation>,
 }
 
 impl<P: Provider + Send + 'static> ThroughProgram<P> {
@@ -221,7 +222,15 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
             env,
             scratch: std::path::absolute(&scratch).unwrap_or(scratch),
             start_wait: Self::START_WAIT,
+            vary: Vec::new(),
         }
+    }
+
+    /// As [`ThroughClient::varied`](crate::ThroughClient::varied): the far ends send each answer line under `vary`.
+    #[must_use]
+    pub fn varied(mut self, vary: &[Variation]) -> Self {
+        self.vary = vary.to_vec();
+        self
     }
 
     /// The same provider with `wait` in place of [`Self::START_WAIT`] for the program to start its gateway
@@ -300,7 +309,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         }
         let seen = Arc::new(Seen::default());
         let inner = Arc::clone(&self.inner);
-        let (name, far) = (gateway.to_owned(), Arc::clone(&seen));
+        let (name, far, vary) = (gateway.to_owned(), Arc::clone(&seen), self.vary.clone());
         let (read_from, write_to) = (pipes.requests(), pipes.answers());
         let (opens, opening) = mpsc::channel();
         let far_end = move || {
@@ -312,7 +321,7 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
                 return;
             };
             let _ = opens.send(());
-            serve(&inner, &name, read, write, &far);
+            serve(&inner, &name, read, write, &far, &vary);
         };
         let spawned = thread::Builder::new().name("through-program".to_owned());
         let thread = (spawned.spawn(far_end)).map_err(|cause| failed("a thread", cause))?;

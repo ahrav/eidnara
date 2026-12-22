@@ -55,6 +55,9 @@
 //! where it lands, in the gateway's next step or outside any step. The adapter closes a gateway on the wrapped
 //! provider only where a call of the provider reached that gateway.
 //!
+//! Behind [`ThroughClient::varied`] a far end writes each answer line under the [`Variation`]s given, as a later
+//! build of version 1 may send it: the line's form and what a client passes over change, and no answer does.
+//!
 //! With a client between, the check a provider over a process makes on each answer line no longer stands between
 //! the suite and what it judges, and a step out of range holds the client to its rule and says nothing of the
 //! provider. A run through a client is so a second run beside the run at the interface, not a replacement of it:
@@ -285,17 +288,112 @@ fn encoded<T: Serialize>(answer: Result<T, ProviderError>) -> Result<Vec<u8>, Pr
     Ok(line)
 }
 
+/// One way a later build of version 1 may send an answer line that a build of release 1 does not. A client reads
+/// the line under each as it reads the line release 1 sends, and a provider decides none of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Variation {
+    /// The keys in the order of their names, which every varied line holds: the order `serde_json` keeps them
+    /// in, unless a workspace turns its `preserve_order` on and so keeps them as sent.
+    Order,
+    /// White space behind each token, a carriage return among it.
+    Space,
+    /// The letters and digits at each second place of a string, from its first, as their escapes, and so each
+    /// character that JSON must escape. A member's name is such a string.
+    Escapes,
+    /// Two members that release 1 does not define in each object, ahead of its own and behind them. The one ahead
+    /// holds what a JSON library may refuse: a lone surrogate, a number past every width and a name twice.
+    Members,
+    /// An unknown spelling of each word that is its own fallback. A word whose fallback is another stays as sent.
+    Words,
+    /// Entries a client drops, behind the capabilities and behind each capability's operations.
+    Entries,
+    /// Ahead of the line, lines a client discards: a refusal under no request id, one under an id no request
+    /// holds, an object that is no answer, a list, bytes that are no UTF-8, text that is no JSON and an empty line.
+    Discarded,
+}
+
+impl Variation {
+    /// Every variation, for a run behind all of them.
+    pub const ALL: [Self; 7] = {
+        use Variation::{Discarded, Entries, Escapes, Members, Order, Space, Words};
+        [Order, Space, Escapes, Members, Words, Entries, Discarded]
+    };
+}
+
+const DISCARDED: &[u8] = b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"varied\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n";
+const AHEAD: &str = r#""varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}]"#;
+const BEHIND: &str = r#""varied_behind":{"request_id":"varied","refusal":"varied"}"#;
+const DROPPED: &str = r#""varied_word",7,{"source":"varied"}"#;
+/// Each word that is its own fallback, behind the name of its member.
+const OWN_FALLBACK: [&str; 3] = ["outcome:unavailable", "freshness:stale", "label:disputed"];
+
+/// The lines a far end sends for the answer line `line` under `vary`: `line` itself under no variation.
+fn varied(line: Vec<u8>, vary: &[Variation]) -> Vec<u8> {
+    match (!vary.is_empty()).then(|| serde_json::from_slice(&line)) {
+        Some(Ok(answer @ Value::Object(_))) => {
+            let ahead = DISCARDED.repeat(vary.contains(&Variation::Discarded).into());
+            [ahead, written(&answer, "", vary), b"\n".to_vec()].concat()
+        }
+        _ => line,
+    }
+}
+
+/// `value`, the member `name` of its object or an entry of that member, as the variations of `vary` write it.
+fn written(value: &Value, name: &str, vary: &[Variation]) -> Vec<u8> {
+    let on = |one| vary.contains(&one);
+    let space: &[u8] = if on(Variation::Space) { b" \t\r" } else { b"" };
+    let token = |token: &str| [token.as_bytes(), space].concat();
+    let unknown = |one, member: &str| on(one).then(|| token(member));
+    let mut parts = Vec::new();
+    let ends = match value {
+        Value::Object(members) => {
+            parts.extend(unknown(Variation::Members, AHEAD));
+            for (name, member) in members {
+                let named = written(&name.as_str().into(), "", vary);
+                parts.push([named, token(":"), written(member, name, vary)].concat());
+            }
+            parts.extend(unknown(Variation::Members, BEHIND));
+            ["{", "}"]
+        }
+        Value::Array(entries) => {
+            parts.extend(entries.iter().map(|entry| written(entry, "", vary)));
+            let dropped = matches!(name, "capabilities" | "operations");
+            parts.extend(unknown(Variation::Entries, DROPPED).filter(|_| dropped));
+            ["[", "]"]
+        }
+        Value::String(text) => {
+            let word = format!("{name}:{text}");
+            let own = on(Variation::Words) && OWN_FALLBACK.contains(&word.as_str());
+            let text = if own { "varied_word" } else { text };
+            if !on(Variation::Escapes) {
+                return token(&Value::from(text).to_string());
+            }
+            let escaped = text.chars().enumerate().map(|(at, character)| {
+                let escape = format!("\\u{:04X}", u32::from(character));
+                let second = at % 2 == 0 && character.is_ascii_alphanumeric();
+                let raw = !second && character >= ' ' && character != '"' && character != '\\';
+                if raw { character.to_string() } else { escape }
+            });
+            return token(&format!("\"{}\"", escaped.collect::<String>()));
+        }
+        other => return token(&other.to_string()),
+    };
+    [token(ends[0]), parts.join(&token(",")[..]), token(ends[1])].concat()
+}
+
 /// The far end of one client's pipes: reads each line the client wrote, gives its request to the wrapped provider
 /// on `gateway` and writes the answer's line. A line the contract refuses is answered as a provider answers it.
 /// Where the provider fails a call or panics in it, the far end keeps the failure in `seen` and leaves, so the
 /// client sees its gateway end. Once `seen` is retired, a line the far end reads reaches no provider: the check
 /// stands behind the provider's lock, which a `close` or an `open` behind the retirement takes.
+/// Each answer line goes out as [`varied`] gives it under `vary`.
 pub(crate) fn serve<P: Provider>(
     inner: &Mutex<P>,
     gateway: &str,
     requests: impl std::io::Read,
     mut answers: impl Write,
     seen: &Seen,
+    vary: &[Variation],
 ) {
     let bound = u64::try_from(MAX_LINE_BYTES).unwrap_or(u64::MAX);
     let mut requests = BufReader::new(requests);
@@ -334,7 +432,7 @@ pub(crate) fn serve<P: Provider>(
                 encoded(Ok(refusal))
             }
         };
-        match answer {
+        match answer.map(|line| varied(line, vary)) {
             Ok(line) if answers.write_all(&line).is_ok() => {}
             Ok(_) => return,
             Err(failure) => {
@@ -479,6 +577,7 @@ pub struct ThroughClient<P, C = Client> {
     raw: HashSet<String>,
     routes: Routes,
     opens: u64,
+    vary: Vec<Variation>,
     make: Box<dyn Fn(Answers, Requests) -> std::io::Result<C>>,
 }
 
@@ -495,8 +594,17 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
             raw: HashSet::new(),
             routes: Routes::default(),
             opens: 0,
+            vary: Vec::new(),
             make: Box::new(make),
         }
+    }
+
+    /// The same provider with far ends that send each answer line under the variations of `vary`:
+    /// [`Variation::ALL`], or one alone for a run that names the variation a case fails at.
+    #[must_use]
+    pub fn varied(mut self, vary: &[Variation]) -> Self {
+        self.vary = vary.to_vec();
+        self
     }
 
     /// The steps of the run by route, for a run that has ended: it first retires every client still open, as the
@@ -537,9 +645,10 @@ impl<P: Provider + Send + 'static, C: CaseClient> ThroughClient<P, C> {
                 gateway.to_owned(),
                 Arc::clone(&seen.0),
             );
+            let vary = self.vary.clone();
             let end = thread::Builder::new()
                 .name("through-client".to_owned())
-                .spawn(move || serve(&inner, &name, requests, answered, &far))
+                .spawn(move || serve(&inner, &name, requests, answered, &far, &vary))
                 .map_err(failed)?;
             self.ends.threads.retain(|end| !end.is_finished());
             self.ends.threads.push(end);
@@ -759,4 +868,41 @@ pub fn comparison(direct: &Report, through: &Report) -> Vec<String> {
         }
     }
     differ
+}
+
+#[cfg(test)]
+mod tests {
+    use portable_contract::{ReadAnswer, decode_answer};
+
+    use super::{Variation, varied};
+
+    /// Each variation alone writes the line as the list gives it, worked by hand from the line, in the order of
+    /// [`Variation::ALL`]: a far end that leaves one out fails at its entry. Under all of them a line reads as the
+    /// line it varies where its strings hold what JSON escapes and text beyond ASCII: a far end that writes a
+    /// quote, a backslash or a control character as it stands fails that.
+    #[test]
+    fn each_variation_writes_its_line_and_a_line_with_escapes_keeps_its_reading() {
+        let written: [&[u8]; 7] = [
+            br#"{"capabilities":[],"outcome":"unavailable"}"#,
+            b"{ \t\r\"capabilities\" \t\r: \t\r[ \t\r] \t\r, \t\r\"outcome\" \t\r: \t\r\"unavailable\" \t\r} \t\r",
+            br#"{"\u0063a\u0070a\u0062i\u006Ci\u0074i\u0065s":[],"\u006Fu\u0074c\u006Fm\u0065":"\u0075n\u0061v\u0061i\u006Ca\u0062l\u0065"}"#,
+            br#"{"varied_ahead":["\ud800",1e400,{"refusal":"varied","refusal":"varied"}],"capabilities":[],"outcome":"unavailable","varied_behind":{"request_id":"varied","refusal":"varied"}}"#,
+            br#"{"capabilities":[],"outcome":"varied_word"}"#,
+            br#"{"capabilities":["varied_word",7,{"source":"varied"}],"outcome":"unavailable"}"#,
+            b"{\"refusal\":\"malformed_request\"}\n{\"request_id\":\"varied\",\"refusal\":\"malformed_request\"}\n{}\n[]\n\xff\nvaried\n\n{\"capabilities\":[],\"outcome\":\"unavailable\"}",
+        ];
+        let sent = br#"{"outcome":"unavailable","capabilities":[]}"#;
+        for (one, written) in Variation::ALL.iter().zip(written) {
+            let line = varied(sent.to_vec(), &[*one]);
+            let wrote = String::from_utf8_lossy(&line);
+            assert!(line == [written, b"\n"].concat(), "{one:?} wrote {wrote}");
+        }
+        let held = serde_json::json!("a\\u0041 \\n \"q\" \u{1} \u{7f} \u{e9} \u{1F600} 9\\");
+        let line =
+            format!(r#"{{"request_id":{held},"outcome":"changed","key":{held},"revision":7}}"#);
+        let lines = varied(line.clone().into_bytes(), &Variation::ALL);
+        let last = lines.split(|&byte| byte == b'\n').rev().nth(1);
+        let read = decode_answer::<ReadAnswer>(line.as_bytes()).expect("an answer of Read");
+        assert_eq!(decode_answer(last.expect("the varied line")), Some(read));
+    }
 }
