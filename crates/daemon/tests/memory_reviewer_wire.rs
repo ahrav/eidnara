@@ -442,8 +442,13 @@ async fn a_review_read_keeps_to_the_bound_projects_ledger_behind_a_retargeted_li
     std::fs::create_dir_all(&other).unwrap();
     std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink(&other, &link).unwrap();
+    let bound = daemon.project().canonicalize().unwrap();
     for (request, before) in requests.into_iter().zip(before) {
+        // The ledger follows the route, not the spelling of the request.
+        let mut resolved = request.clone();
+        resolved["project_root"] = json!(bound);
         assert_eq!(daemon.call_on(route, request).await, before);
+        assert_eq!(daemon.call_on(route, resolved).await, before);
     }
 }
 
