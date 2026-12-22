@@ -1333,6 +1333,7 @@ async fn held_beside_waiters(held: Option<&mut StallWatch>, oldest: Option<StdIn
             return;
         }
         if held.begun.changed().await.is_err() {
+            // Cannot run: `held.egress` owns the notifier's sender, so it outlives this wait.
             return std::future::pending().await;
         }
     }

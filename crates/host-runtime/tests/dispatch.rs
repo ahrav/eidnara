@@ -1383,8 +1383,8 @@ async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
 }
 
 /// E4: `host.shutdown` is answered while a reservation holds every byte of the ordinary egress
-/// budget, which this rule does not retire, and the host stops. A shutdown answer charged to the
-/// egress budget waits behind the reservation and fails here.
+/// budget, which this rule does not retire. A shutdown answer charged to the egress budget waits
+/// behind the reservation and fails here.
 #[tokio::test]
 async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
     let host = TestHost::start_with(|config| {

@@ -27,7 +27,8 @@ pub(crate) mod contract_tests;
 pub enum ReadClose {
     /// CleanEof reports a clean close at a frame boundary before any byte of the next frame.
     CleanEof,
-    /// Corrupt reports structural stream corruption, a transport fault, or a read-deadline expiry.
+    /// Corrupt reports structural stream corruption, a transport or publication fault, the frame
+    /// deadline's expiry on an unpublished frame, or a retirement under the stall rule.
     Corrupt(&'static str),
     /// The read side was cancelled; the writer may still be draining.
     Cancelled,
