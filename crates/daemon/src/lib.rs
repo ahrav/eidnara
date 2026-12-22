@@ -5138,11 +5138,12 @@ impl HandlerCore {
     /// behind it, and a row read while the root names another directory is refused as lineage on
     /// another root, since the store cannot say whose it is.
     async fn durable_lineage(&self, session_id: &str, resolved_root: &Path) -> Option<bool> {
+        let deletes = self.source_capture.epoch();
         let store = self.store()?;
         if !store.has_cache_state(session_id).unwrap_or(false) {
             return None;
         }
-        let (asked, session) = (Arc::clone(&store), session_id.to_string());
+        let (asked, session) = (store, session_id.to_string());
         let root = resolved_root.to_path_buf();
         let proven = kernel_routes::blocking(move || {
             let names_itself = || canonical_root(&root) == root;
@@ -5157,17 +5158,24 @@ impl HandlerCore {
         .await
         .ok()
         .flatten();
-        if proven == Some(true) {
-            let roots = &self.transform_session_roots;
-            let mut map = roots.lock().expect("transform session roots mutex");
-            let proven_roots = map.entry(session_id.to_string()).or_default();
-            proven_roots.insert(resolved_root.to_path_buf());
-            drop(map);
-            // A `session.delete` since the question purges this entry, or has left no cache state.
-            if !store.has_cache_state(session_id).unwrap_or(false) {
-                let mut map = roots.lock().expect("transform session roots mutex");
-                map.remove(session_id);
+        // A `session.delete` advances the delete epoch behind its commit and ahead of its purge of this map. Rows read
+        // ahead of one are gone, and the session may have been made anew on another root, so the answer is neither
+        // published nor returned: the store is asked again. Under the map's lock a delete that the epoch does not show
+        // purges what is inserted here.
+        let stands = {
+            let mut roots = self
+                .transform_session_roots
+                .lock()
+                .expect("transform session roots mutex");
+            let stands = deletes == self.source_capture.epoch();
+            if stands && proven == Some(true) {
+                let proven_roots = roots.entry(session_id.to_string()).or_default();
+                proven_roots.insert(resolved_root.to_path_buf());
             }
+            stands
+        };
+        if !stands {
+            return Box::pin(self.durable_lineage(session_id, resolved_root)).await;
         }
         proven
     }
@@ -7338,6 +7346,7 @@ impl HandlerCore {
                 // The second advance fences a pass observed while this delete held the gate.
                 core.named_files.delete_session(&session_id);
                 // A source capture handed off before this delete rechecks its ticket under the same gate and publishes nothing.
+                // A lineage lookup compares the epoch as well: the advance stays behind the store's delete and ahead of the purge below.
                 core.source_capture.invalidate_sessions();
                 deleted
             };
@@ -34225,6 +34234,91 @@ mod tests {
         std::os::unix::fs::symlink(&other, &project).unwrap();
         let behind = call_facade_on_channel(&handler, 8, "eidnara_note", write).await;
         assert!(!tool_is_error(behind), "behind the replaced root");
+    }
+
+    /// A proof that the store gave ahead of a `session.delete` is neither published nor answered behind it: the store is asked again. A note call is polled once while tasks of the test's own hold the whole blocking pool, so that its lookup waits; the pool is then let go, and the test waits for the call's waker, so that the lookup has answered and the call has not gone on. Behind a delete of another session the call is served, by the store's second answer. Behind a delete of its own session and a pass of that session on another root, the call and the next on its route are refused as lineage on another root.
+    #[test]
+    fn a_proof_read_ahead_of_a_session_delete_is_decided_again_behind_it() {
+        use std::sync::atomic::AtomicBool;
+        use std::task::{Context, Wake, Waker};
+        const POOL: usize = 2;
+        struct Woken(AtomicBool);
+        impl Wake for Woken {
+            fn wake(self: Arc<Self>) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(POOL)
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let (handler, _store, dir, project) = handler_with_store_and_resolver(
+                Arc::new(ProducerState::default()),
+                default_test_config(),
+                Arc::new(MissingSessionResolver),
+            );
+            let other = canonical_root(dir.path()).join("other-project");
+            std::fs::create_dir_all(&other).unwrap();
+            let bind = |channel, root: &Path| {
+                let binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+                handler.bind_route(test_route(channel), binding);
+            };
+            let pass = |channel| {
+                let pass = request(vec![ck("m0", 0, "a")]);
+                call_transform_request_on_channel(&handler, channel, pass)
+            };
+            let write = json!({"action": "write", "content": "a note"});
+            // A note call on a new route 8 of the session, whose proof on the project the store alone holds, left behind its lookup's answer.
+            let paused_call = || {
+                bind(8, &project);
+                let (release, held) = std::sync::mpsc::channel::<()>();
+                let held = Arc::new(Mutex::new(held));
+                for _ in 0..POOL {
+                    let held = Arc::clone(&held);
+                    tokio::task::spawn_blocking(move || held.lock().unwrap().recv().is_ok());
+                }
+                let woken = Arc::new(Woken(AtomicBool::new(false)));
+                let waker = Waker::from(Arc::clone(&woken));
+                let call = call_facade_on_channel(&handler, 8, "eidnara_note", write.clone());
+                let mut call = Box::pin(call);
+                let first = call.as_mut().poll(&mut Context::from_waker(&waker));
+                assert!(first.is_pending(), "the call waits for its lookup");
+                drop(release);
+                let deadline = Instant::now() + Duration::from_secs(30);
+                while !woken.0.load(Ordering::SeqCst) {
+                    assert!(Instant::now() < deadline, "the lookup did not answer");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                call
+            };
+            bind(7, &project);
+            assert_eq!(pass(7).await["committed"], json!(true));
+            handler.unbind_route(test_route(7));
+
+            let beside = paused_call();
+            handler.source_capture.invalidate_sessions();
+            assert!(!tool_is_error(beside.await), "behind another delete");
+            // The close of the session's only route leaves its proof to the store again.
+            handler.unbind_route(test_route(8));
+
+            let paused = paused_call();
+            let delete = json!({ "method": "session.delete", "session_id": "ses" });
+            let deleted = handler
+                .core
+                .handle_session_delete_value(test_route(8), &delete);
+            assert_eq!(tool_body(deleted.await)["ok"], json!(true));
+            bind(9, &other);
+            assert_eq!(pass(9).await["committed"], json!(true));
+            let refused = (
+                "session_unresolved".to_string(),
+                CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+            );
+            assert_eq!(error_frame(paused.await), refused, "the paused call");
+            let next = call_facade_on_channel(&handler, 8, "eidnara_note", write).await;
+            assert_eq!(error_frame(next), refused, "the next call on its route");
+        });
     }
 
     /// The store's proof of a session counts for the bound project alone: while the bound root names another directory, and once it is a directory of its own again, lineage on the other project proves nothing and the call is refused as lineage on another root.
