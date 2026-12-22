@@ -217,6 +217,25 @@ impl TestHost {
         rustix::process::kill_process(pid, signal).expect("signal reaches the test host");
     }
 
+    /// Stops this host by `SIGSTOP` and returns once the kernel reports it stopped.
+    fn suspend(&self) {
+        self.signal(rustix::process::Signal::STOP);
+        let stat = format!("/proc/{}/stat", self.child.id());
+        let started = Instant::now();
+        // The state is the first field behind the command's closing parenthesis.
+        while !std::fs::read_to_string(&stat)
+            .expect("the host's stat")
+            .rsplit_once(") ")
+            .is_some_and(|(_, rest)| rest.starts_with('T'))
+        {
+            assert!(
+                started.elapsed() < HOST_READY,
+                "the test host never stopped"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     /// Runs one command of the shipped binary against this host's data root: its exit code, its one JSON line, and
     /// how long it took.
     fn run(&self, command: &str) -> (i32, Value, Duration) {
@@ -232,11 +251,17 @@ impl Drop for TestHost {
 }
 
 fn run_at(root: &Path, command: &str) -> (i32, Value, Duration) {
+    run_with(root, &[command], &[])
+}
+
+/// [`run_at`] with arguments and environment variables of the command's own.
+fn run_with(root: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, Duration) {
     let started = Instant::now();
     let output = Command::new(BIN)
-        .arg(command)
+        .args(args)
         .env_clear()
         .env("XDG_DATA_HOME", root)
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .output()
         .expect("eidnara-host runs");
@@ -542,4 +567,152 @@ async fn status_takes_no_reply_from_a_successor_of_the_daemon_its_probe_judged()
     let result = serde_json::from_slice(&output.stdout).expect("one JSON line");
     assert_unobserved(output.status.code().expect("exit code"), &result);
     drop(successor);
+}
+
+/// How long a lifecycle command may take against a daemon that gives no answer: its 2 s handshake and the rest of its
+/// work. A command that retries the connect up to its 10 s cap waits longer.
+const ANSWER_BOUND: Duration = Duration::from_secs(5);
+
+/// A lifecycle command that met a running daemon, committed nothing and answered `reason` inside [`ANSWER_BOUND`]:
+/// exit 1, the state `running`, the remedy of an inspection and the check `lifecycle.publication` failed with that
+/// reason.
+fn assert_running_and_failed(
+    (code, result, elapsed): (i32, Value, Duration),
+    reason: &str,
+) -> Value {
+    assert!(elapsed < ANSWER_BOUND, "{elapsed:?}: {result}");
+    assert_eq!(code, 1, "{result}");
+    assert_eq!(result["ok"], false, "{result}");
+    assert_eq!(result["state"], "running", "{result}");
+    assert_eq!(result["reason"], reason, "{result}");
+    assert_eq!(result["remediation"], "inspect_daemon_process", "{result}");
+    let publication = check(&result, "lifecycle.publication").expect("the publication check");
+    assert_eq!(
+        (&publication["status"], &publication["reason"]),
+        (&Value::from("fail"), &Value::from(reason)),
+        "{result}"
+    );
+    result
+}
+
+/// Resumes a stopped host and reads that it still stands and serves: `status`, which asks its `host.status`, reads
+/// it healthy with no further check.
+fn assert_resumed_and_running(host: &mut TestHost) {
+    assert!(
+        host.child.try_wait().expect("child state").is_none(),
+        "the command ended the daemon"
+    );
+    host.signal(rustix::process::Signal::CONT);
+    let (code, status, _) = host.run("status");
+    assert_eq!(
+        (code, &status["reason"]),
+        (0, &Value::from("healthy")),
+        "{status}"
+    );
+    assert_eq!(
+        check_ids(&status),
+        ["lifecycle.fences", "lifecycle.publication"]
+    );
+}
+
+/// Removes the setup socket the host's publication names, so a connect fails for another reason than time.
+fn remove_setup_socket(host: &TestHost) {
+    let publication = host_runtime::runtime_dir_path(Some(host.root.path()))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let info = host_runtime::read_connection_file(&publication).expect("the publication");
+    std::fs::remove_file(&info.setup_socket).expect("the setup socket is removed");
+}
+
+/// `restart` with a development payload that it stages ahead of its handshake.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+fn restart_with_dev_payload(host: &TestHost) -> (i32, Value, Duration) {
+    if !cfg!(debug_assertions) {
+        panic!("the development payload needs a debug build");
+    }
+    let payload = tempfile::tempdir().expect("payload");
+    let payload = payload.path();
+    std::fs::create_dir_all(payload.join("bin")).expect("payload bin dir");
+    std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("payload tool");
+    let restart = [
+        "restart",
+        "--payload-dir",
+        payload.to_str().expect("payload path"),
+    ];
+    run_with(
+        host.root.path(),
+        &restart,
+        &[("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")],
+    )
+}
+
+fn assert_no_effects(result: &Value) {
+    assert_eq!(
+        result["effects"],
+        serde_json::json!({"stop_committed": false, "start_committed": false}),
+        "{result}"
+    );
+}
+
+/// Z1: `stop` against a daemon stopped by a signal gets no answer to its handshake, asks no stop and answers
+/// `shutdown_timeout` with the state `running`, the stop uncommitted, and the publication check failed; the daemon
+/// still stands. A `stop` that folds the connect that got no answer into `authentication_failed` fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout() {
+    let mut host = TestHost::start("healthy").await;
+    host.suspend();
+    assert_running_and_failed(host.run("stop"), "shutdown_timeout");
+    assert_resumed_and_running(&mut host);
+}
+
+/// Z2, the control: a connect that fails for another reason than time, here at a daemon whose setup socket is gone,
+/// keeps `authentication_failed`. A `stop` that renames every failed connect a timeout fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_reason() {
+    let mut host = TestHost::start("healthy").await;
+    remove_setup_socket(&host);
+    assert_running_and_failed(host.run("stop"), "authentication_failed");
+    assert!(
+        host.child.try_wait().expect("child state").is_none(),
+        "the command ended the daemon"
+    );
+}
+
+/// Z2 for `start` and `restart`, gated as their Z1 rows: each keeps `authentication_failed` at a daemon whose setup
+/// socket is gone, `restart` with both effects false. A command that renames its own failed connect a timeout fails
+/// here.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_and_restart_keep_authentication_failed_for_a_connect_that_fails_for_another_reason()
+{
+    let host = TestHost::start("healthy").await;
+    remove_setup_socket(&host);
+    assert_running_and_failed(host.run("start"), "authentication_failed");
+    let result =
+        assert_running_and_failed(restart_with_dev_payload(&host), "authentication_failed");
+    assert_no_effects(&result);
+}
+
+/// Z1 for `start`, at the release's target as the other start tests: against a daemon stopped by a signal `start`
+/// answers `startup_timeout` with the state `running` and the publication check failed, and the daemon still stands.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout() {
+    let mut host = TestHost::start("healthy").await;
+    host.suspend();
+    assert_running_and_failed(host.run("start"), "startup_timeout");
+    assert_resumed_and_running(&mut host);
+}
+
+/// Z1 for `restart`, gated as `start`: against a daemon stopped by a signal `restart` answers `shutdown_timeout` with
+/// both effects false, the state `running` and the publication check failed, and the daemon still stands. `restart`
+/// stages its successor from a development payload ahead of its handshake.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout() {
+    let mut host = TestHost::start("healthy").await;
+    host.suspend();
+    let result = assert_running_and_failed(restart_with_dev_payload(&host), "shutdown_timeout");
+    assert_no_effects(&result);
+    assert_resumed_and_running(&mut host);
 }
