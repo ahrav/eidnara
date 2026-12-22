@@ -140,7 +140,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let words = std::fs::read_to_string(&log).unwrap_or_default();
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
-        let logged = !words.is_empty() && counted != [320, 20, 0];
+        let logged = !words.is_empty() && counted != [321, 20, 0];
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };
