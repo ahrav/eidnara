@@ -8,7 +8,7 @@ use std::cell::RefCell;
 
 use kernel::applicability::EvalBudget;
 use kernel::{
-    CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
+    CommitIntent, DecisionPayload, DecisionSpec, DecisionTest, Dimension, DomainSpec, KernelStore,
     MatchingDecisions, ProjectScope, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
     ServingPosition, WalkBounds,
 };
@@ -995,5 +995,101 @@ fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_th
         let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
         assert_eq!(found.by_scope, !second);
         assert_eq!(ids(&found), expected(&written, older));
+    }
+}
+
+/// A test that passes over each decision whose stored payload is no longer than `longest_passed`, and notes
+/// what the walk asks it and what it hands it.
+struct PassesOverShort {
+    longest_passed: u64,
+    asked: Vec<(i64, u64)>,
+    handed: Vec<(i64, String)>,
+}
+
+impl DecisionTest for PassesOverShort {
+    fn passes_over(&mut self, row: i64, payload_bytes: u64) -> bool {
+        self.asked.push((row, payload_bytes));
+        payload_bytes <= self.longest_passed
+    }
+
+    fn keeps(&mut self, row: i64, payload: &[u8]) -> bool {
+        let text = String::from_utf8(payload.to_vec()).unwrap();
+        let needle = text.contains("needle");
+        self.handed.push((row, text));
+        needle
+    }
+}
+
+/// One walk of `store` under `alpha`'s term at the tip with `test`, testing at most `most` decisions.
+fn walk_with(store: &KernelStore, test: &mut PassesOverShort, most: usize) -> MatchingDecisions {
+    let bounds = WalkBounds {
+        decisions: most,
+        ..UNBOUNDED
+    };
+    store
+        .matching_decisions_within_budget(
+            store.tip().unwrap(),
+            None,
+            ALPHA,
+            &ProjectScope::new(ALPHA_DIGEST).unwrap(),
+            None,
+            bounds,
+            test,
+            &EvalBudget::unbounded(),
+        )
+        .unwrap()
+}
+
+/// A decision the walk's test passes over is left out with its payload unread, and counts toward the walk's
+/// bound as a tested one. The store's payloads without the needle are the shorter ones, so a test that passes
+/// over a payload of their length is handed the payloads with the needle alone and keeps the plain walk's
+/// candidates; the walk asks it about each decision of `alpha`'s scopes once, under the row it then hands the
+/// payload of. A wrong walk that read a payload before it asked would hand the test the short payloads too, and
+/// one that left the decisions passed over out of its count would be cut at a later commit than the plain walk.
+#[test]
+fn a_decision_the_test_passes_over_is_left_out_unread_and_counts_toward_the_bound() {
+    let longest_without = serde_json::to_vec(&DecisionPayload {
+        summary: "a line without it".to_string(),
+        rationale: "under scope-a2".to_string(),
+    })
+    .unwrap()
+    .len() as u64;
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let mut test = PassesOverShort {
+            longest_passed: longest_without,
+            asked: Vec::new(),
+            handed: Vec::new(),
+        };
+        let found = walk_with(&store, &mut test, usize::MAX);
+        assert_eq!(ids(&found), expected(&written, tip));
+        assert_eq!(test.asked.len(), tested_at(&written, tip));
+        let mut rows: Vec<i64> = test.asked.iter().map(|(row, _)| *row).collect();
+        rows.sort_unstable();
+        rows.dedup();
+        assert_eq!(rows.len(), test.asked.len(), "a row was asked about twice");
+        assert_eq!(test.handed.len(), expected(&written, tip).len());
+        for (row, text) in &test.handed {
+            assert!(
+                text.contains("needle"),
+                "a payload passed over was read: {text}"
+            );
+            assert!(test.asked.contains(&(*row, text.len() as u64)));
+        }
+
+        // Each commit holds four decisions of `alpha`'s scopes: a bound of 8 ends the plain walk before its third.
+        let (plain, _) = walk(&store, tip, None, None, 8).unwrap();
+        let mut all = PassesOverShort {
+            longest_passed: u64::MAX,
+            asked: Vec::new(),
+            handed: Vec::new(),
+        };
+        let passed = walk_with(&store, &mut all, 8);
+        assert!(plain.cut.is_some());
+        assert_eq!(passed.cut, plain.cut);
+        assert_eq!(all.asked.len(), 8);
+        assert!(passed.candidates.is_empty() && all.handed.is_empty());
     }
 }

@@ -594,7 +594,7 @@ fn matching_page(
             payload_bytes: MAX_WALK_BYTES,
             largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
         },
-        &mut |payload| matching.holds(payload, &mut scratch),
+        &mut |payload: &[u8]| matching.holds(payload, &mut scratch),
         budget,
     )?;
     let listed: HashMap<&str, &kernel::MatchingCandidate> = walk

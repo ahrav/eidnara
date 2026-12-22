@@ -279,6 +279,28 @@ pub struct WalkBounds {
     pub largest_payload: u64,
 }
 
+/// The test a [`KernelStore::matching_decisions_within_budget`] walk puts each decision it lists to. A closure
+/// over a stored payload is such a test, and passes over nothing.
+pub trait DecisionTest {
+    /// Whether the walk leaves the decision out with its payload unread. `row` names the decision's row of the
+    /// table `decisions`, and `payload_bytes` the bytes of its stored payload; the kernel writes a row's payload
+    /// once, so what a test learned of a row from an earlier payload of that length holds for this one. A test
+    /// that passes over a decision answers as its [`DecisionTest::keeps`] would answer `false` for the payload.
+    fn passes_over(&mut self, row: i64, payload_bytes: u64) -> bool {
+        let _ = (row, payload_bytes);
+        false
+    }
+
+    /// Whether the decision at `row`, whose stored payload is `payload`, is a candidate.
+    fn keeps(&mut self, row: i64, payload: &[u8]) -> bool;
+}
+
+impl<F: FnMut(&[u8]) -> bool> DecisionTest for F {
+    fn keeps(&mut self, _row: i64, payload: &[u8]) -> bool {
+        self(payload)
+    }
+}
+
 /// Consecutive visible rows of one surface in serving order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleChunk {
@@ -3592,6 +3614,8 @@ impl KernelStore {
     ///
     /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and
     /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`.
+    /// A decision that `keeps` passes over ([`DecisionTest::passes_over`]) costs its step alone: its payload is
+    /// not read, and it counts toward both bounds as a tested one does.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
@@ -3601,7 +3625,7 @@ impl KernelStore {
         project: &crate::ProjectScope,
         own_scope: Option<&str>,
         bounds: WalkBounds,
-        keeps: &mut dyn FnMut(&[u8]) -> bool,
+        keeps: &mut dyn DecisionTest,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
@@ -3664,11 +3688,13 @@ impl KernelStore {
             let mut candidates = Vec::new();
             for row in listed {
                 let kept = row.payload_bytes > bounds.largest_payload
-                    || statement
-                        .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
-                            Ok(keeps(bytes_column(stored, 0)?.unwrap_or_default()))
-                        })
-                        .map_err(map_sqlite)?;
+                    || (!keeps.passes_over(row.rowid, row.payload_bytes)
+                        && statement
+                            .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
+                                let payload = bytes_column(stored, 0)?.unwrap_or_default();
+                                Ok(keeps.keeps(row.rowid, payload))
+                            })
+                            .map_err(map_sqlite)?);
                 if kept {
                     let (text_bytes, unserved_bytes): (i64, i64) = tx
                         .query_row_cached(
