@@ -6416,7 +6416,7 @@ mod tests {
     fn a_reply_answering_each_source_once_keeps_its_decisions_beside_invented_ids() {
         let memory = output()["decisions"][1]["memories"][0].clone();
         let mut many = vec![memory.clone(); 68];
-        many.push(json!({"category":"PROJECT_RULES","content":"Fix the test now.","quote":"Now fix the test.","speaker":"other"}));
+        many.push(json!({"category":"PROJECT_RULES","content":"Staging runs on port 4321.","quote":"Use port 4321 for staging.","speaker":"other"}));
         many.push(json!({"category":"CONSTRAINTS","content":"The test needs a fix.","quote":"Now fix the test.","speaker":"user"}));
         let unknown = [
             json!({"message_id":"invented-1","memories":[]}),
@@ -6439,6 +6439,7 @@ mod tests {
         assert_eq!(first.memories.len(), 1);
         assert_eq!(first.memories[0].content, "Staging uses port 4321.");
         assert!(first.evidence.is_empty());
+        assert_eq!(first.memories[0].speaker, Some(Speaker::User));
         assert!(kept[1].as_ref().unwrap().memories.is_empty());
 
         let mut local = rows(output());
