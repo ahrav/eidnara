@@ -3529,7 +3529,7 @@ mod tests {
 
     /// The two connect helpers at a publication whose setup socket takes the dial and answers nothing. A connect that
     /// the command's own deadline cuts short, ahead of the client's 2 s handshake bound, reads as no answer in both;
-    /// a budget already spent and a dial that fails read as every other failed connect. A helper that reads only the
+    /// a budget already spent and a dial that fails read as they did before this change. A helper that reads only the
     /// client's `handshake_timeout` as no answer, or a spent budget or a failed dial as one, fails here.
     #[test]
     fn a_connect_that_the_commands_own_deadline_cuts_short_reads_as_no_answer() {
@@ -3576,6 +3576,10 @@ mod tests {
         assert_eq!(
             runtime.authenticate(&publication, Instant::now()),
             Err(false)
+        );
+        assert_eq!(
+            runtime.shutdown(&publication, Instant::now()),
+            Err(SHUTDOWN_FAILED)
         );
         drop(silent);
         std::fs::remove_file(&socket).expect("the setup socket is removed");

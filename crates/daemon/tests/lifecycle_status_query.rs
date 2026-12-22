@@ -711,7 +711,7 @@ fn remove_setup_socket(host: &TestHost) {
     std::fs::remove_file(&info.setup_socket).expect("the setup socket is removed");
 }
 
-/// Changes the key in the host's publication, so the daemon answers a connect and refuses its credential.
+/// Changes the key in the host's publication, so the daemon answers a connect and its proof fails under that key.
 fn replace_connection_key(host: &TestHost) {
     let publication = publication_at(host.root.path());
     let bytes = std::fs::read(&publication).expect("the publication");
@@ -736,13 +736,20 @@ fn gate_in(dir: &Path) -> PathBuf {
     gate
 }
 
-fn hold_at(gate: &Path) -> rustix::fd::OwnedFd {
+/// Holds the command at its gate: returns once the command reads the gate. A command that ends ahead of its gate
+/// fails here with its answer.
+fn hold_at(gate: &Path, command: &mut Child) -> rustix::fd::OwnedFd {
     let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
-    let asked = Instant::now();
     loop {
-        match rustix::fs::open(gate, flags, rustix::fs::Mode::empty()) {
-            Ok(held) => return held,
-            Err(error) => assert!(asked.elapsed() < HOST_READY, "the gate: {error}"),
+        if let Ok(held) = rustix::fs::open(gate, flags, rustix::fs::Mode::empty()) {
+            return held;
+        }
+        if command.try_wait().expect("child state").is_some() {
+            let mut answer = String::new();
+            if let Some(mut stdout) = command.stdout.take() {
+                let _ = std::io::Read::read_to_string(&mut stdout, &mut answer);
+            }
+            panic!("the command ended ahead of its gate: {answer}");
         }
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -874,7 +881,8 @@ async fn start_and_restart_answer_no_timeout_where_the_probe_behind_the_handshak
 }
 
 /// Z2, the control: a connect that fails for another reason than time keeps `authentication_failed`, at a daemon
-/// whose setup socket is gone and at one that answers and refuses the credential its publication carries. A `stop`
+/// whose setup socket is gone and at one that answers and whose proof fails under the key its publication carries.
+/// A `stop`
 /// that renames every failed connect a timeout, or every one but a failed dial, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_reason() {
@@ -887,7 +895,8 @@ async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_r
 }
 
 /// Z2 for `start` and `restart`, gated as their Z1 rows: each keeps `authentication_failed` at a daemon whose setup
-/// socket is gone and at one that refuses the credential, `restart` with both effects false. A command that renames
+/// socket is gone and at one whose proof fails under the publication's key, `restart` with both effects false. A
+/// command that renames
 /// its own failed connect a timeout fails here.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1057,11 +1066,11 @@ async fn stop_keeps_its_answer_for_a_call_with_no_outcome_behind_an_answered_han
         "EIDNARA_SHUTDOWN_CALL_GATE",
         gate.to_str().expect("gate path"),
     )];
-    let stop = host_command(host.root.path(), &["stop"], &gated)
+    let mut stop = host_command(host.root.path(), &["stop"], &gated)
         .stdout(Stdio::piped())
         .spawn()
         .expect("stop starts");
-    let held = hold_at(&gate);
+    let held = hold_at(&gate, &mut stop);
     host.suspend();
     drop(held);
     let (code, result) = answer_of(stop);
@@ -1096,11 +1105,11 @@ async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_
         ),
     ];
     let payload = DevPayload::new();
-    let restart = host_command(host.root.path(), &payload.restart(), &gated)
+    let mut restart = host_command(host.root.path(), &payload.restart(), &gated)
         .stdout(Stdio::piped())
         .spawn()
         .expect("restart starts");
-    let held = hold_at(&gate);
+    let held = hold_at(&gate, &mut restart);
     host.suspend();
     let released = Instant::now();
     drop(held);
@@ -1141,11 +1150,11 @@ fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_ru
         )
     };
     let _started = Killed(daemon);
-    let start = host_command(&data, &["start", "--payload-dir", &real], &env)
+    let mut start = host_command(&data, &["start", "--payload-dir", &real], &env)
         .stdout(Stdio::piped())
         .spawn()
         .expect("start starts");
-    let held = hold_at(&gate);
+    let held = hold_at(&gate, &mut start);
     let pid = daemon().expect("the daemon the command started has published");
     suspend_process(pid);
     drop(held);
