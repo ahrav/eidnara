@@ -448,8 +448,8 @@ repository, on the evaluation host.
 - Known limits: a line that is refused or does not reach the daemon is lost, with a log line and the capture warning,
   and one that waits when the user quits is lost with a log line. The id names no stored message, so an undo of the
   message cannot lead to the line, and a session review, which reads stored messages, never reads it. Where the hook
-  is called twice for one command, or two copies of the plugin are loaded, the same words are offered twice, and the
-  text check of D25 keeps one statement.
+  is called twice for one command, or two copies of the plugin are loaded, the same words are offered twice and read
+  twice; D25 then keeps one statement where the two readings give the same text.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; the tests under `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
