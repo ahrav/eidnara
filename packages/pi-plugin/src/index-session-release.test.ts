@@ -1809,6 +1809,30 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { ...DROPPED_OFFERS, unprompted: null },
         },
+        {
+            row: "session",
+            order: "row 6d with the clock stepped back in the run, ahead of its 65 inputs",
+            steps: [
+                ...STARTED,
+                typedAt(1, "/zero"),
+                ...steers(LINES.slice(1), 2),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "/next"),
+                { start: 302 },
+                stored("next", body("/next"), 301, 303),
+                CHECKPOINT,
+                { queued: true },
+                stored("zero", body("/zero"), 305, 310),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), next: null, zero: null },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
