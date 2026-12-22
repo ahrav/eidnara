@@ -883,6 +883,46 @@ describe("eidnara hook", () => {
             expect(typedLineOffers(fake)).toBe(offered);
         });
 
+        it("charges a held checkpoint whose whole read fails a wait, so the hold ends behind two checkpoints of either kind", async () => {
+            useTempDataHome("capture-command-failed-read-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const transcript: unknown[] = [
+                plainMessage("native-ahead"),
+                commandMessage("native-command"),
+                plainMessage("native-plain"),
+            ];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            const reads = storedTranscripts(client, { [SESSION]: transcript });
+            const read = client.session.messages as unknown as ReturnType<typeof mock>;
+            const answer = read.getMockImplementation() as (request: never) => Promise<unknown>;
+            listing(client, 1000);
+            // The first checkpoint holds the watermark at the message ahead of the command.
+            await hook.event(idleOf(SESSION));
+            // 31 later messages put it outside the tail, and two whole reads then fail.
+            for (let index = 0; index < 31; index += 1)
+                transcript.push(plainMessage(`later-${index}`));
+            let failures = 2;
+            read.mockImplementation(async (request: { query: { limit?: number } }) => {
+                const answered = await answer(request as never);
+                if (request.query.limit === undefined && failures-- > 0)
+                    throw new Error("read timed out");
+                return answered;
+            });
+            for (let checkpoint = 0; checkpoint < 3; checkpoint += 1)
+                await hook.event(idleOf(SESSION));
+            // Behind the third checkpoint's whole read the watermark passes the command, so the
+            // next checkpoint reads the tail alone and offers the newer message; a failed read
+            // charged no wait would hold it again and read the whole transcript a fifth time.
+            transcript.push(plainMessage("newest"));
+            await hook.event(idleOf(SESSION));
+            await hook.memoryCaptureDrain.settle();
+            expect(reads[SESSION]).toBe(4);
+            expect(typedLineOffers(fake)).toBe(0);
+            expect(capturedMessages(fake).map(({ id }) => id)).toContain("newest");
+        });
+
         it("derives assistant capture text once from the whole message, never per text part", async () => {
             useTempDataHome("capture-single-derivation-");
             const fake = createFakeModuleClient(({ method }) => ({
