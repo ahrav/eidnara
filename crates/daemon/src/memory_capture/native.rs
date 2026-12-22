@@ -657,6 +657,37 @@ pub(super) fn settle_links(memories: &mut Vec<CapturedMemory>) -> Vec<bool> {
     kept_for_contests
 }
 
+/// The answer for one source with each further target restored that the
+/// release of unsupported targets dropped for an earlier source's claim
+/// ([`super::CapturedMessage::given_way`]), beside the targets restored.
+/// A target is restored to the memory that replaces the target it was
+/// named beside, once, and only where no memory of the source claims it.
+/// `None` and no target when none is restored.
+fn given_way_targets(
+    decision: &super::CapturedMessage,
+) -> (Option<super::CapturedMessage>, Vec<String>) {
+    let mut restored = decision.clone();
+    let mut targets = Vec::new();
+    for (primary, further) in &decision.given_way {
+        if restored
+            .memories
+            .iter()
+            .any(|memory| claimed_rows(memory).contains(further))
+        {
+            continue;
+        }
+        let replacing = restored
+            .memories
+            .iter_mut()
+            .find(|memory| memory.replaces.as_ref() == Some(primary));
+        if let Some(memory) = replacing {
+            memory.also_replaces.push(further.clone());
+            targets.push(further.clone());
+        }
+    }
+    ((!targets.is_empty()).then_some(restored), targets)
+}
+
 /// Settles the contests of one batch across its sources, after each source
 /// settled its own links. A target any source of the batch replaces or
 /// retires is contested by none of them, so the replacement commits against
@@ -664,7 +695,12 @@ pub(super) fn settle_links(memories: &mut Vec<CapturedMemory>) -> Vec<bool> {
 /// names it, so two sources leave one record on it. A memory its source
 /// kept only for its contests (see [`settle_links`]) is dropped when this
 /// pass strips them; every other memory is still written.
-pub(super) fn settle_batch_contests(batch: &mut [(Vec<CapturedMemory>, Vec<bool>)]) {
+///
+/// Returns, for each source, the targets it gave way on: those whose
+/// contest it lost to another source's replacement or retirement.
+pub(super) fn settle_batch_contests(
+    batch: &mut [(Vec<CapturedMemory>, Vec<bool>)],
+) -> Vec<Vec<String>> {
     let removed: Vec<String> = batch
         .iter()
         .flat_map(|(memories, _)| memories)
@@ -672,21 +708,80 @@ pub(super) fn settle_batch_contests(batch: &mut [(Vec<CapturedMemory>, Vec<bool>
         .cloned()
         .collect();
     let mut contested: Vec<String> = Vec::new();
-    for (memories, kept_for_contests) in batch {
-        let mut named = Vec::new();
-        let mut flags = std::mem::take(kept_for_contests).into_iter();
-        memories.retain_mut(|memory| {
-            memory.contests.retain(|target| {
-                let kept = !removed.contains(target) && !contested.contains(target);
-                if kept {
-                    named.push(target.clone());
-                }
-                kept
-            });
-            !(flags.next().unwrap_or(false) && memory.contests.is_empty())
+    batch
+        .iter_mut()
+        .map(|(memories, kept_for_contests)| {
+            let flags = std::mem::take(kept_for_contests);
+            let yielded = settle_source_contests(memories, flags, &removed, &contested);
+            contested.extend(memories.iter().flat_map(|memory| memory.contests.clone()));
+            yielded
+        })
+        .collect()
+}
+
+/// Settles the contests of one source of a batch: a memory contests no
+/// target of `removed` and none of `contested`, the targets other sources
+/// contest. A memory its source kept only for its contests
+/// (`kept_for_contests`, see [`settle_links`]) is dropped when this strips
+/// them.
+///
+/// Returns the targets whose contest `removed` stripped.
+fn settle_source_contests(
+    memories: &mut Vec<CapturedMemory>,
+    kept_for_contests: Vec<bool>,
+    removed: &[String],
+    contested: &[String],
+) -> Vec<String> {
+    let mut yielded = Vec::new();
+    let mut flags = kept_for_contests.into_iter();
+    memories.retain_mut(|memory| {
+        memory.contests.retain(|target| {
+            if removed.contains(target) {
+                yielded.push(target.clone());
+                return false;
+            }
+            !contested.contains(target)
         });
-        contested.append(&mut named);
+        !(flags.next().unwrap_or(false) && memory.contests.is_empty())
+    });
+    yielded
+}
+
+/// The rows a memory replaces or retires.
+fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
+    let mut rows = memory.also_replaces.clone();
+    rows.extend(memory.replaces.clone());
+    rows
+}
+
+/// The order in which a submission freezes its sources, as indexes into
+/// `gave_way`, the targets each source gave way on. Sources freeze in
+/// message order, but a source that gave way on a target follows each other
+/// source whose own links (`claims`) claim it, where the two do not both
+/// restore it, so it is judged once that claim is published: the walk from
+/// the earliest waiting source along those claims takes the first source it
+/// reaches that waits on none, or the first member of a cycle of such claims.
+fn freeze_order(gave_way: &[Vec<String>], claims: &[Vec<String>]) -> Vec<usize> {
+    let (mut order, mut waiting) = (Vec::new(), (0..gave_way.len()).collect::<Vec<_>>());
+    while !waiting.is_empty() {
+        let blocker = |at: usize| {
+            let source = waiting[at];
+            let blocks = |other: &usize| {
+                let restored =
+                    |t: &String| claims[source].contains(t) && gave_way[*other].contains(t);
+                *other != source
+                    && (gave_way[source].iter()).any(|t| claims[*other].contains(t) && !restored(t))
+            };
+            waiting.iter().position(blocks)
+        };
+        let (mut at, mut seen) = (0, Vec::new());
+        while let Some(by) = blocker(at).filter(|_| !seen.contains(&at)) {
+            seen.push(at);
+            at = by;
+        }
+        order.push(waiting.remove(at));
     }
+    order
 }
 
 /// Whether the dispatch about to be issued is the source's last attempt:
@@ -1221,10 +1316,15 @@ impl CaptureWork {
             }
         };
         // Each source's memories are settled first, then the batch's
-        // contests across sources, and only then is any plan frozen.
+        // contests across sources, and only then is any plan frozen. A
+        // source whose further target an earlier source's claim holds is
+        // settled once more with that target restored
+        // ([`given_way_targets`]), for publication to freeze when no plan
+        // it commits claims the target.
         let mut accepted = Vec::new();
         let mut settled = Vec::new();
         let mut reads = Vec::new();
+        let (mut sources, mut gave_way) = (Vec::new(), Vec::new());
         for (index, (job, decision)) in plan.jobs.iter().zip(decisions).enumerate() {
             let decision = match decision {
                 Ok(decision) => decision,
@@ -1234,6 +1334,14 @@ impl CaptureWork {
                     continue;
                 }
             };
+            let (restored, targets) = given_way_targets(&decision);
+            sources.push((index, job, decision, false));
+            sources.extend(restored.map(|restored| (index, job, restored, true)));
+            gave_way.push(targets);
+        }
+        // Each source's settlement before the batch's contest pass.
+        let mut own = Vec::new();
+        for (index, job, decision, restored) in sources {
             let attribution = if super::is_user_source(job) {
                 USER_STATED
             } else {
@@ -1355,11 +1463,19 @@ impl CaptureWork {
                 }
             }
             let kept_for_contests = settle_links(&mut memories);
+            if restored {
+                *own.last_mut().expect("the source settled as validated") =
+                    (memories, kept_for_contests);
+                continue;
+            }
+            own.push((memories.clone(), kept_for_contests.clone()));
             accepted.push((index, job.clone()));
             settled.push((memories, kept_for_contests));
             reads.push((read, extracted));
         }
-        settle_batch_contests(&mut settled);
+        for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
+            targets.extend(contests);
+        }
         // A class changes nothing on a memory of an assistant source, so
         // such a memory keeps the class its proposal carried.
         for ((_, job), (memories, _)) in accepted.iter().zip(&mut settled) {
@@ -1382,9 +1498,69 @@ impl CaptureWork {
         // stay as it is, so a later statement still names it, and
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<String> = Vec::new();
-        for (((index, mut job), (quoted, _)), (read, extracted)) in
-            accepted.into_iter().zip(settled).zip(reads)
+        // A source that gave way on a target freezes after the sources that
+        // claim it ([`freeze_order`]). Where a plan committed in the pass or
+        // a source still to freeze claims each such target, it freezes as
+        // the batch settled it. Otherwise it is settled again from its own
+        // links against those claims and the earlier contests, and keeps its
+        // contest or its retirement; behind a claim the gate or the budget
+        // left frozen, it waits for the next drain, which publishes both in
+        // message order.
+        let rows = |settlements: &[(Vec<CapturedMemory>, Vec<bool>)],
+                    of: fn(&CapturedMemory) -> Vec<String>|
+         -> Vec<Vec<String>> {
+            let of_source = |(memories, _): &(Vec<CapturedMemory>, Vec<bool>)| {
+                memories.iter().flat_map(of).collect()
+            };
+            settlements.iter().map(of_source).collect()
+        };
+        // A source's restored claims order it, and only its batch claims
+        // stand for the sources that freeze before it.
+        let order = freeze_order(&gave_way, &rows(&own, claimed_rows));
+        let (claimed, named) = (
+            rows(&settled, claimed_rows),
+            rows(&settled, |memory| memory.contests.clone()),
+        );
+        let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
+            .zip(own.into_iter().zip(gave_way))
+            .enumerate()
+            .collect();
+        sources.sort_by_key(|(at, _)| order.iter().position(|source| source == at));
+        let [mut committed, mut contested, mut kept]: [Vec<String>; 3] = Default::default();
+        for (step, (at, ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)))) in
+            sources.into_iter().enumerate()
         {
+            let still = order[step + 1..].iter().flat_map(|&at| &claimed[at]);
+            let standing: Vec<String> = committed.iter().chain(still).cloned().collect();
+            let mut quoted = if gave_way.iter().all(|target| standing.contains(target)) {
+                batch
+            } else {
+                let (mut memories, flags) = own;
+                for memory in &mut memories {
+                    memory
+                        .also_replaces
+                        .retain(|target| !(gave_way.contains(target) && standing.contains(target)));
+                }
+                let earlier = contested.iter().chain(named[..at].iter().flatten());
+                let earlier: Vec<String> = earlier.cloned().collect();
+                settle_source_contests(&mut memories, flags, &standing, &earlier);
+                if super::is_user_source(&job) {
+                    super::class_contesting_work(&mut memories, &plan.existing);
+                }
+                memories
+            };
+            // A memory that only repeats a row the plan of a later message
+            // committed ahead of it replaced repeats the old value, as in
+            // [`settle_links`].
+            quoted.retain_mut(|memory| {
+                let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
+                    committed.contains(row)
+                        && claimed[at + 1..].iter().any(|rows| rows.contains(row))
+                });
+                memory.duplicate_of.take_if(|_| repeats);
+                !repeats || !memory.contests.is_empty()
+            });
+            let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
             // holds it word for word is one this source or an earlier
             // frozen plan replaces or retires: its words are the ones that
@@ -1564,14 +1740,23 @@ impl CaptureWork {
                 job.attempts += 1;
                 // The batch shares one budget: every plan is frozen, and a
                 // plan the budget does not reach is committed by the next
-                // drain's plan window.
-                if Instant::now() < budget {
+                // drain's plan window, as is one behind a claim left frozen.
+                let published = if waits || Instant::now() >= budget {
+                    super::Published::Held
+                } else {
                     self.publish_or_recover(
                         &job,
                         job_settlement(settlements, &job),
                         budget.min(Instant::now() + self.commit_wait),
-                    )?;
+                    )?
+                };
+                let rows = held.iter().flat_map(links);
+                match published {
+                    super::Published::Completed => committed.extend(rows),
+                    super::Published::Held => kept.extend(rows),
+                    super::Published::Recovered => continue,
                 }
+                contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
             }
         }
         Ok(())

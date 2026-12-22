@@ -153,6 +153,14 @@ impl ReferenceIds {
                 .into_iter()
                 .map(|decision| {
                     let mut source = decision?;
+                    let canonical = |target: &mut String| {
+                        let i = names
+                            .iter()
+                            .position(|name| name == target)
+                            .ok_or("capture link was not offered")?;
+                        target.clone_from(&existing[i].id);
+                        Ok::<_, &'static str>(())
+                    };
                     for memory in &mut source.memories {
                         for target in memory
                             .replaces
@@ -161,12 +169,11 @@ impl ReferenceIds {
                             .chain(&mut memory.contests)
                             .chain(&mut memory.duplicate_of)
                         {
-                            let i = names
-                                .iter()
-                                .position(|name| name == target)
-                                .ok_or("capture link was not offered")?;
-                            target.clone_from(&existing[i].id);
+                            canonical(target)?;
                         }
+                    }
+                    for target in source.given_way.iter_mut().flat_map(|(p, f)| [p, f]) {
+                        canonical(target)?;
                     }
                     Ok(source)
                 })

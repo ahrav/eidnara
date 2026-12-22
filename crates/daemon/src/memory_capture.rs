@@ -556,6 +556,7 @@ struct MessageDecision {
 
 /// A parsed response in source order, independent of the model's output order.
 /// Empty lists are explicit no-memory decisions, not failed requests.
+#[derive(Clone)]
 pub struct CapturedMessage {
     pub source_id: String,
     pub memories: Vec<CapturedMemory>,
@@ -566,6 +567,9 @@ pub struct CapturedMessage {
     /// evidence for the widening of the source's cut quotations and are
     /// stored nowhere.
     pub evidence: Vec<CapturedMemory>,
+    /// The further targets the release of unsupported targets dropped for an
+    /// earlier source's claim, each after the replacement it was named beside.
+    pub given_way: Vec<(String, String)>,
 }
 
 /// The fixed extraction role has no tools. A primary model's willingness to
@@ -915,12 +919,14 @@ fn parse_capture_batch(
             }
             keep_grounded_leads(&message.text, &mut decision.memories);
             let evidence: Vec<CapturedMemory> = decision.memories.drain(evidence).collect();
+            let mut given_way = Vec::new();
             let released = release_unsupported_targets(
                 &mut decision.memories,
                 message,
                 existing,
                 &replaced,
                 &|memory| states(index, memory),
+                &mut given_way,
             );
             // Words are a lasting statement on a change reading's word only
             // while they replace the statement it named: with that link
@@ -946,6 +952,7 @@ fn parse_capture_batch(
                 source_id: message.id.clone(),
                 memories: decision.memories,
                 evidence,
+                given_way,
             })
         })
         .collect())
@@ -1314,6 +1321,8 @@ fn approved_copy<'a>(
 /// quotation. A user's replacement of a target an earlier source of the
 /// batch claimed in `replaced` is kept for validation to refuse. A further target is dropped when it is
 /// unprovided, protected, claimed, or no restatement of the replaced memory.
+/// A further target an earlier source's claim in `replaced` holds is pushed
+/// to `given_way` beside its replacement target.
 /// A duplicate link is dropped when its target is unprovided, when the
 /// proposal of a user message also named a replacement, and when the
 /// proposal contests a memory while the duplicated memory shares no content
@@ -1335,6 +1344,7 @@ fn release_unsupported_targets(
     existing: &[ExistingCaptureMemory],
     replaced: &BTreeSet<String>,
     states: &dyn Fn(&CapturedMemory) -> bool,
+    given_way: &mut Vec<(String, String)>,
 ) -> usize {
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
@@ -1415,9 +1425,12 @@ fn release_unsupported_targets(
         match primary {
             Some(primary) => {
                 memory.also_replaces.retain(|target| {
-                    provided(target)
-                        .is_some_and(|further| further.can_replace && restates(primary, further))
-                        && claimed.insert(target.clone())
+                    let restated = provided(target)
+                        .is_some_and(|further| further.can_replace && restates(primary, further));
+                    if restated && replaced.contains(target) {
+                        given_way.push((primary.id.clone(), target.clone()));
+                    }
+                    restated && claimed.insert(target.clone())
                 });
                 memory.duplicate_of = None;
             }
@@ -2433,13 +2446,14 @@ impl CaptureWork {
     /// holds when the gate is taken, read with the dispatch count beside it;
     /// a job that holds none then has nothing to publish. A failure carries
     /// both, so the recovery acts on that freeze of the plan and on no later
-    /// one. A failure before the plan is read carries none.
+    /// one. A failure before the plan is read carries none. Returns how the
+    /// publication left the source when it reached no Kernel failure.
     fn publish(
         &self,
         job: &CaptureJob,
         settlement: SettlementOutcome,
         deadline: Instant,
-    ) -> Result<(), (Unpublished, Option<Frozen>)> {
+    ) -> Result<Published, (Unpublished, Option<Frozen>)> {
         let unread = || (Unpublished::Retained, None);
         // Session deletion takes the same gate. No await occurs while it is
         // held, and deletion cannot race a post-check capture publication.
@@ -2448,7 +2462,7 @@ impl CaptureWork {
                 Ok(gate) => break gate,
                 Err(std::sync::TryLockError::Poisoned(_)) => panic!("capture publication mutex"),
                 Err(std::sync::TryLockError::WouldBlock) if Instant::now() >= deadline => {
-                    return Ok(());
+                    return Ok(Published::Held);
                 }
                 Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
             }
@@ -2460,7 +2474,7 @@ impl CaptureWork {
             .frozen_memory_capture(&job.project, &job.job_id)
             .map_err(|_| unread())?
         else {
-            return Ok(());
+            return Ok(Published::Recovered);
         };
         let frozen = Frozen { plan, attempts };
         let prepared = frozen.plan.as_str();
@@ -2513,7 +2527,7 @@ impl CaptureWork {
             .lock()
             .expect("native capture leases mutex")
             .forget_reading(&job.job_id);
-        Ok(())
+        Ok(Published::Completed)
     }
 
     /// A rejected kernel transaction wrote nothing, and each recovery acts
@@ -2525,16 +2539,18 @@ impl CaptureWork {
     /// frozen counts as a dispatch, so its backoff doubles and the source is
     /// abandoned at the dispatch cap. Any other failure keeps the plan and
     /// retries on the dispatch backoff. A failure before the plan was read
-    /// sets the backoff on the job as the queue read it.
+    /// sets the backoff on the job as the queue read it. Returns how the
+    /// publication left the source.
     fn publish_or_recover(
         &self,
         job: &CaptureJob,
         settlement: SettlementOutcome,
         deadline: Instant,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Published, &'static str> {
         use memory_store::memory_capture::CaptureRefusal;
-        let Err((recovery, frozen)) = self.publish(job, settlement, deadline) else {
-            return Ok(());
+        let (recovery, frozen) = match self.publish(job, settlement, deadline) {
+            Ok(published) => return Ok(published),
+            Err(unpublished) => unpublished,
         };
         let now = now_ms();
         let Some(frozen) = frozen else {
@@ -2548,6 +2564,7 @@ impl CaptureWork {
                     false,
                     now,
                 )
+                .map(|()| Published::Recovered)
                 .map_err(|_| "store_failed");
         };
         let retry_at = now.saturating_add(capture_retry_delay_ms(frozen.attempts));
@@ -2588,8 +2605,21 @@ impl CaptureWork {
         if outcome.map_err(|_| "store_failed")? == CaptureRefusal::Abandoned {
             eprintln!("daemon: memory capture source abandoned: {code}");
         }
-        Ok(())
+        Ok(Published::Recovered)
     }
+}
+
+/// How one publication left its source.
+pub(super) enum Published {
+    /// The store completed the source on a receipt, a replayed one among them.
+    Completed,
+    /// The plan stays frozen with no backoff for the next drain's plan
+    /// window: the capture gate stayed held to the deadline, or the
+    /// publication was not tried.
+    Held,
+    /// Nothing committed: the plan was released, refused or kept on a
+    /// backoff, or the queue held none.
+    Recovered,
 }
 
 /// One freeze of a plan: the bytes a publication read from the queue and the
