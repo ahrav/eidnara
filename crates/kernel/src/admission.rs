@@ -3662,7 +3662,7 @@ impl KernelStore {
             });
             let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
             let mut candidates = Vec::new();
-            for row in &listed {
+            for row in listed {
                 let kept = row.payload_bytes > bounds.largest_payload
                     || statement
                         .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
@@ -3679,7 +3679,7 @@ impl KernelStore {
                         .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
-                        object_id: row.object_id.clone(),
+                        object_id: row.object_id,
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
                         unserved_bytes: unserved_bytes.max(0) as u64,
@@ -3769,9 +3769,6 @@ impl KernelStore {
     }
 }
 
-/// The four columns a matching walk lists a decision by; the payload is not copied for its length.
-const LISTED_COLUMNS: &str = "created_commit_seq,object_id,rowid,length(decision_payload)";
-
 /// A decision a matching walk lists to test.
 struct ListedDecision {
     created: i64,
@@ -3851,7 +3848,7 @@ impl<'a> MatchingWalk<'a> {
         })
     }
 
-    /// Lists the decision of a row that starts with [`LISTED_COLUMNS`], of the commit the walk is in.
+    /// Lists the decision of a row of either form's statement, of the commit the walk is in.
     fn list(&mut self, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
         if let Some(object_id) = text_column(row, 1)? {
             self.commit.push(ListedDecision {
@@ -3930,14 +3927,11 @@ fn walk_one_scope<'a>(
     const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
-    static ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
-        format!(
-            "SELECT {LISTED_COLUMNS} FROM decisions INDEXED BY idx_decisions_scope_fk
-             WHERE scope_id=:scope AND rowid<=:last_row
-               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-             ORDER BY rowid DESC"
-        )
-    });
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload)
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope AND rowid<=:last_row
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY rowid DESC";
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
@@ -3967,7 +3961,7 @@ fn walk_one_scope<'a>(
     if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
         return Ok(None);
     }
-    let mut statement = tx.prepare_cached(&ROWS_SQL).map_err(map_sqlite)?;
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
     let mut rows = statement
         .query(rusqlite::named_params! {
             ":scope": scope_id,
@@ -4008,15 +4002,13 @@ fn walk_commits(
     walk: &mut MatchingWalk<'_>,
     judge: &mut ScopeJudge<'_, '_>,
 ) -> Result<(), KernelError> {
-    static ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
-        format!(
-            "SELECT {LISTED_COLUMNS},scope_id FROM decisions INDEXED BY idx_decisions_known_as_of
-             WHERE created_commit_seq<=:from
-               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-             ORDER BY created_commit_seq DESC"
-        )
-    });
-    let mut statement = tx.prepare_cached(&ROWS_SQL).map_err(map_sqlite)?;
+    const ROWS_SQL: &str =
+        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY created_commit_seq DESC";
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
     let mut rows = statement
         .query(rusqlite::named_params! {":from": walk.from, ":requested": walk.requested})
         .map_err(map_sqlite)?;
