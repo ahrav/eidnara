@@ -6,11 +6,12 @@
 //! wrote stands, synced or not. A power cut also takes the bytes that were written and not yet synced, while a
 //! name made durable by a later sync of anything on the same volume stands. This host gives no way to cut power,
 //! so the test builds the state on the disk from the daemon's own record: `strace` follows the daemon from its
-//! first start on a fresh data root and writes each of its calls that writes a file or syncs one; a memory is
+//! first start on a fresh data root and writes each of its calls that writes, syncs or renames a file; a memory is
 //! written through the seeding mode; the daemon is ended with SIGKILL; and each file under the data root that
-//! the record shows written and never synced is left a name with no bytes. Every other file keeps all the bytes
-//! the daemon wrote, which is the best a cut leaves them. The data root is new and the record covers the daemon's
-//! whole life, so a file the daemon never synced held nothing durable before it either.
+//! the record shows written and never synced, under any name it had, is left a name with no bytes. Every other
+//! file keeps all the bytes the daemon wrote, which is the best a cut leaves them. The data root is new and the
+//! record covers the daemon's whole life, so a file the daemon never synced held nothing durable before it
+//! either.
 //!
 //! What the test holds: the daemon that starts on that state serves the memory whose write was acknowledged
 //! before the cut, as `content` to a Read and as a result of a `complete` Find, within 30 s of its start. Its
@@ -96,7 +97,7 @@ impl Build {
     }
 
     /// The daemon's first start, with `strace` on the command and on every process it starts. The record takes
-    /// each call that writes a descriptor or syncs one, with the descriptor's path beside it.
+    /// each call that writes a descriptor, syncs one or renames a file, with the descriptor's path beside it.
     fn start_recorded(&self) {
         let strace = std::env::var_os("PATH")
             .and_then(|path| {
@@ -108,7 +109,7 @@ impl Build {
         let payload = self.scratch.path().join("payload");
         let record = self.record();
         let answer = self.scratch.path().join("start.json");
-        let calls = "trace=write,pwrite64,writev,pwritev,pwritev2,fsync,fdatasync";
+        let calls = "trace=write,pwrite64,writev,pwritev,pwritev2,fsync,fdatasync,rename,renameat,renameat2";
         let mut args = vec!["-f", "-y", "-qq", "-e", calls, "-e", "signal=none", "-o"];
         args.extend([
             record.to_str().expect("UTF-8"),
@@ -191,16 +192,26 @@ impl Build {
         }
     }
 
-    /// The files under the data root that the record shows written and never synced, and that stand now.
+    /// The files under the data root that the record shows written and never synced, and that stand now. A file
+    /// keeps its writes and its syncs across a rename, so a file synced under an earlier name is none of them.
     fn never_synced(&self) -> Vec<PathBuf> {
         let record =
             std::fs::read_to_string(self.record()).expect("the record of the daemon's calls");
         let (mut written, mut synced) = (BTreeSet::new(), BTreeSet::new());
-        for (name, path) in record.lines().filter_map(call_of) {
-            match name {
-                "fsync" | "fdatasync" => synced.insert(path),
-                _ => written.insert(path),
-            };
+        for line in record.lines() {
+            if let Some((from, to)) = rename_of(line) {
+                if written.remove(&from) {
+                    written.insert(to.clone());
+                }
+                if synced.remove(&from) {
+                    synced.insert(to);
+                }
+            } else if let Some((name, path)) = call_of(line) {
+                match name {
+                    "fsync" | "fdatasync" => synced.insert(path.to_owned()),
+                    _ => written.insert(path.to_owned()),
+                };
+            }
         }
         assert!(
             synced
@@ -232,6 +243,31 @@ fn call_of(line: &str) -> Option<(&str, &str)> {
     let (name, rest) = line.split_once(' ')?.1.trim_start().split_once('(')?;
     let rest = rest.trim_start_matches(|digit: char| digit.is_ascii_digit());
     Some((name, rest.strip_prefix('<')?.split_once('>')?.0))
+}
+
+/// The two paths of a record line of a rename that succeeded, such as
+/// `41 renameat(9</root/run>, ".connection.json.tmp", 9</root/run>, "connection.json") = 0`. A name that is not
+/// absolute stands under its directory descriptor's path; a plain `rename` of such a name gives none.
+fn rename_of(line: &str) -> Option<(String, String)> {
+    let (name, rest) = line
+        .strip_suffix(" = 0")?
+        .split_once(' ')?
+        .1
+        .trim_start()
+        .split_once('(')?;
+    if !["rename", "renameat", "renameat2"].contains(&name) {
+        return None;
+    }
+    let mut parts = rest.split('"');
+    let (before, from, between, to) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let under = |directory: &str, entry: &str| {
+        if entry.starts_with('/') {
+            return Some(entry.to_owned());
+        }
+        let directory = directory.split_once('<')?.1.split_once('>')?.0;
+        Some(format!("{}/{entry}", directory.trim_end_matches('/')))
+    };
+    Some((under(before, from)?, under(between, to)?))
 }
 
 /// A gateway process bound to the test's workspace, its answers read by a thread so that every wait has a bound.
@@ -344,6 +380,7 @@ fn the_memory_is_served_behind_the_daemons_end(cut: bool) {
         for path in &unsynced {
             std::fs::write(path, b"").expect("a file left with no bytes");
         }
+        eprintln!("the cut left with no bytes: {names:?}");
     }
 
     let started = build.start();
