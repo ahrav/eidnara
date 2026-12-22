@@ -1151,6 +1151,50 @@ fn a_failed_start_is_stopped_and_a_daemon_running_already_is_left_alone() {
     );
 }
 
+/// A launcher that had stood unchanged for the provider's two seconds when it was hashed is checked at each start
+/// by its place, its length and its two times, and no longer by its bytes. Bytes of the same length written over it
+/// move its change time, also where its modification time is set back, so the start is refused as it was when
+/// every start hashed the bytes. A check that left the change time out would start the changed launcher, whose
+/// digest the report does not name.
+#[test]
+fn a_settled_launcher_rewritten_with_its_length_and_modification_time_kept_is_not_started() {
+    use std::io::Write as _;
+
+    let recorded = Recorded::new();
+    let launcher = recorded.scratch.path().join("launcher");
+    // The digest is kept by the launcher's times only where both lie more than two whole seconds back.
+    std::thread::sleep(std::time::Duration::from_millis(3_100));
+    let mut provider = recorded.provider(&[]);
+    let modified = std::fs::metadata(&launcher)
+        .and_then(|meta| meta.modified())
+        .expect("the launcher's modification time");
+    let changed = RECORDING_LAUNCHER.replacen("# The next word", "# the next word", 1);
+    assert_eq!(changed.len(), RECORDING_LAUNCHER.len());
+    assert_ne!(changed, RECORDING_LAUNCHER);
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&launcher)
+        .expect("the launcher opens");
+    file.write_all(changed.as_bytes())
+        .expect("the launcher changes");
+    file.set_modified(modified)
+        .expect("the modification time is set back");
+    drop(file);
+    let meta = std::fs::metadata(&launcher).expect("the launcher's state");
+    assert_eq!(
+        (meta.len(), meta.modified().ok()),
+        (RECORDING_LAUNCHER.len() as u64, Some(modified))
+    );
+    let refused = provider.open(None).err();
+    assert!(
+        refused
+            .as_ref()
+            .is_some_and(|error| error.0.contains("changed after")),
+        "{refused:?}"
+    );
+    assert_eq!(recorded.calls(), Vec::<String>::new());
+}
+
 /// A child's standard output is kept to its bound and read to its end: a status read past 1 MiB, or one whose output
 /// a grandchild holds open past the wait, fails the start, which is then stopped, where it came back empty before;
 /// so does a status read that names `unavailable` with no terminal record.

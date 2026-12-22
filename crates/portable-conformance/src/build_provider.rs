@@ -26,6 +26,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -128,7 +129,8 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again. Both constructors fail where the data root, the temporary directory or a directory above either breaks
+    /// again: by the launcher's bytes, or by its [`Stamp`] where it had stood unchanged for [`SETTLED`] when its
+    /// bytes were hashed. Both constructors fail where the data root, the temporary directory or a directory above either breaks
     /// the product's ownership and mode rule, and where the data root holds a managed directory.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
@@ -1058,15 +1060,74 @@ fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
 }
 
+/// How long a file's modification and change times must have stood before its digest is kept by its [`Stamp`]. A
+/// file system keeps a time to a grain, two seconds at the coarsest, so a write right behind another can leave both
+/// times as they stand; behind this wait every write moves the change time.
+const SETTLED: Duration = Duration::from_secs(2);
+
+/// What the file system keeps of an open file beside its bytes: its device and inode, its length, and its
+/// modification and change times in seconds and nanoseconds. A write, a truncation, a replacement by another file
+/// and a change of the modification time each move one of them, the change time where nothing else: no call of a
+/// user sets it.
+#[derive(PartialEq, Eq)]
+struct Stamp {
+    place: (u64, u64),
+    bytes: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl Stamp {
+    /// The stamp of `file` where both of its times lie more than [`SETTLED`] before the present second; `None` for
+    /// a file written or changed since, and where the file's state or the clock cannot be read.
+    fn settled(file: &std::fs::File) -> Option<Self> {
+        let meta = file.metadata().ok()?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+        let horizon = i64::try_from(now.checked_sub(SETTLED)?.as_secs()).ok()?;
+        (meta.mtime() < horizon && meta.ctime() < horizon).then(|| Self {
+            place: (meta.dev(), meta.ino()),
+            bytes: meta.len(),
+            modified: (meta.mtime(), meta.mtime_nsec()),
+            changed: (meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+}
+
+/// The digests this process took of files that had settled, by the stamp each file had before and behind the read
+/// of its bytes. A test binary starts many providers over one launcher, and a debug build of the product's
+/// launcher takes half a second to hash.
+static DIGESTS: Mutex<Vec<(Stamp, String)>> = Mutex::new(Vec::new());
+
+/// The SHA-256 of the file at `path`, as `sha256sum` prints it. A file whose [`Stamp`] had settled is hashed once
+/// in a process while the stamp stands; any other file is hashed at every call. One call hashes at a time, so
+/// providers that start together over one launcher hash it once.
 fn sha256(path: &Path) -> Result<String, ProviderError> {
     let file =
         std::fs::File::open(path).map_err(|cause| failed(&path.display().to_string(), cause))?;
+    let mut digests = DIGESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let stamp = Stamp::settled(&file);
+    let kept = |digests: &[(Stamp, String)]| {
+        let at = digests
+            .iter()
+            .position(|(kept, _)| Some(kept) == stamp.as_ref());
+        at.map(|at| digests[at].1.clone())
+    };
+    if let Some(digest) = kept(&digests) {
+        return Ok(digest);
+    }
+    let read = file.try_clone();
+    let read = read.map_err(|cause| failed(&path.display().to_string(), cause))?;
     let mut command = Command::new("sha256sum");
-    let ran = finish(command.stdin(file))?;
+    let ran = finish(command.stdin(read))?;
     let digest = (ran.stdout.get(..64))
         .filter(|digest| ran.status.success() && digest.iter().all(u8::is_ascii_hexdigit));
     let digest = digest.ok_or_else(|| error("sha256sum printed no digest"))?;
-    Ok(String::from_utf8_lossy(digest).to_ascii_lowercase())
+    let digest = String::from_utf8_lossy(digest).to_ascii_lowercase();
+    // The digest is of the stamp's bytes only where the stamp stands on both sides of the read.
+    if let Some(stamp) = stamp.filter(|stamp| Stamp::settled(&file).as_ref() == Some(stamp)) {
+        digests.push((stamp, digest.clone()));
+    }
+    Ok(digest)
 }
 
 pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
