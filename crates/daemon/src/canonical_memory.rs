@@ -33,14 +33,76 @@ pub struct CanonicalMemory {
 
 /// The facts, quoted contests and file lines one read's block renders, by object id, each fact
 /// with the source revision the read served it at. An additive HARD freezes it beside m0 as the
-/// `m0-inventory` unit, with `project` set to the digest of the project m0 was composed for.
+/// `m0-inventory` unit, with `project` set to the digest of the project m0 was composed for and
+/// `history` to the stamp of the kernel history the read came from. An `oversized` inventory
+/// holds no item: the block's items did not fit the unit's bounds.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MemoryInventory {
     #[serde(default)]
     pub project: String,
+    #[serde(default)]
+    pub history: u64,
+    #[serde(default)]
+    pub oversized: bool,
     pub facts: Vec<(String, i64)>,
     pub contests: Vec<String>,
     pub files: Vec<String>,
+}
+
+impl MemoryInventory {
+    /// The inventory of `project` and `history` that records a block too large to list.
+    pub fn oversized(project: String, history: u64) -> Self {
+        Self {
+            project,
+            history,
+            oversized: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the block it stands for held kernel memory: an item, or items too many to list.
+    pub fn holds_memory(&self) -> bool {
+        self.oversized
+            || !self.facts.is_empty()
+            || !self.contests.is_empty()
+            || !self.files.is_empty()
+    }
+
+    /// Whether any of `ids` is a fact, quoted contest or file record of this inventory.
+    pub fn lists_any(&self, ids: &[String]) -> bool {
+        ids.iter().any(|id| {
+            self.facts.iter().any(|(fact, _)| fact == id)
+                || self.contests.contains(id)
+                || self.files.contains(id)
+        })
+    }
+}
+
+/// The kernel commits and history an inventory check reads against: `frozen`, the commit of the
+/// read m0 was composed from; `read`, the pass's pinned commit; `history`, that read's
+/// [`history_stamp`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InventoryReads {
+    pub frozen: i64,
+    pub read: i64,
+    pub history: u64,
+}
+
+/// What an inventory check found: every item served, the ids of the items no longer served, or
+/// a read that failed or crossed into another kernel history and so proves nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InventoryCheck {
+    Served,
+    Withdrawn(Vec<String>),
+    Failed,
+}
+
+/// A nonzero stamp of the kernel history `incarnation` names. A restore and a reopen each give
+/// the store a new incarnation, and so a new stamp.
+pub fn history_stamp(incarnation: kernel::CommitReadIncarnation) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    incarnation.hash(&mut hasher);
+    hasher.finish() | 1
 }
 
 /// The rows one kernel snapshot's block renders: the named files, most used
@@ -63,6 +125,9 @@ pub struct CanonicalMemorySnapshot {
     served_set_digest: String,
     /// What `rows` renders by object id.
     inventory: MemoryInventory,
+    /// The [`history_stamp`] of the kernel history the rows were read from; 0 for a snapshot
+    /// built from rows alone.
+    history: u64,
 }
 
 impl CanonicalMemorySnapshot {
@@ -145,6 +210,7 @@ impl CanonicalMemorySnapshot {
             revision: hasher.finish(),
             served_set_digest,
             inventory: MemoryInventory::default(),
+            history: 0,
         }
     }
 
@@ -192,8 +258,20 @@ impl CanonicalMemorySnapshot {
         &self.inventory
     }
 
-    fn with_inventory(mut self, inventory: MemoryInventory) -> Self {
+    /// The snapshot with `inventory` as what its block renders.
+    pub(crate) fn with_inventory(mut self, inventory: MemoryInventory) -> Self {
         self.inventory = inventory;
+        self
+    }
+
+    /// The [`history_stamp`] of the kernel history the rows were read from.
+    pub fn history(&self) -> u64 {
+        self.history
+    }
+
+    /// The snapshot read from the kernel history `history` stamps.
+    pub(crate) fn with_history(mut self, history: u64) -> Self {
+        self.history = history;
         self
     }
 
@@ -450,10 +528,13 @@ fn read_at_tip(
         Ok(store) => store,
         Err(outcome) => return CanonicalMemoryRead::Withheld(outcome),
     };
-    let tip = match store.tip() {
-        Ok(tip) => tip,
+    // The tip and the history it belongs to come from one reader, and the read ends by requiring
+    // that history again, so a restore during the read withholds it instead of mixing histories.
+    let target = match store.capture_commit_read_target() {
+        Ok(target) => target,
         Err(error) => return CanonicalMemoryRead::Withheld(KernelOutcome::from(error)),
     };
+    let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
         let mut response = read_other_sessions(
             &store,
@@ -497,7 +578,7 @@ fn read_at_tip(
         let contests = show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
-        Ok(injectable_snapshot_with(
+        let snapshot = injectable_snapshot_with(
             response,
             unread,
             files,
@@ -505,7 +586,9 @@ fn read_at_tip(
             memory_budget_tokens,
             row_handle,
         )
-        .quoting(&contests))
+        .quoting(&contests);
+        store.require_incarnation(target.incarnation)?;
+        Ok(snapshot.with_history(history_stamp(target.incarnation)))
     };
     match read() {
         Ok(snapshot) => CanonicalMemoryRead::Available(snapshot),
@@ -555,67 +638,100 @@ pub(crate) fn delivered_rows(
 /// The most successor links an inventory check follows from a fact its read no longer serves.
 const MAX_SUCCESSOR_HOPS: usize = 16;
 
-/// Whether every fact, quoted contest and file line of `inventory` is still served in `project`
-/// at kernel commit `read`. A fact is served when the auto-inject surface shows it at the source
-/// revision it was served at, or when the chain of successor links committed by `read` reaches a
-/// fact that surface shows in the same read. A contest is served while it stays quotable, and a
-/// file line while explicit search shows it unhidden at normal sensitivity. A read that fails
-/// answers no, so the epoch that asked takes its HARD.
+/// Which items of `inventory` are no longer served in `project`, checked at the pass's pinned
+/// commit `reads.read` on the kernel history `reads.history` stamps.
+///
+/// A fact is served when the auto-inject surface shows it at the source revision it was served
+/// at. A fact that surface no longer has is served only while it is still shown at the freeze
+/// commit `reads.frozen` under the current classes, and the chain of successor links committed by
+/// the pinned commit reaches a fact the surface shows in the same read. A contest is served while
+/// it stays quotable, and a file record while explicit search shows it unhidden at normal
+/// sensitivity. A failed read, and a store whose history is not the one the pinned read came
+/// from, answer [`InventoryCheck::Failed`].
 pub(crate) fn inventory_served(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
     inventory: &MemoryInventory,
-    read: i64,
-) -> bool {
-    let served = kernel
+    reads: InventoryReads,
+) -> InventoryCheck {
+    let withdrawn = kernel
         .kernel_store()
         .map_err(|outcome| outcome.state_key())
         .and_then(|store| {
-            inventory_rows_served(&store, project, inventory, read)
+            inventory_withdrawals(&store, project, inventory, reads)
                 .map_err(|error| format!("{error:?}"))
         });
-    served.unwrap_or_else(|error| {
-        eprintln!("daemon: project memory inventory read at {read} failed: {error}");
-        false
-    })
+    match withdrawn {
+        Ok(withdrawn) if withdrawn.is_empty() => InventoryCheck::Served,
+        Ok(withdrawn) => InventoryCheck::Withdrawn(withdrawn),
+        Err(error) => {
+            eprintln!(
+                "daemon: project memory inventory read at {} failed: {error}",
+                reads.read
+            );
+            InventoryCheck::Failed
+        }
+    }
 }
 
-fn inventory_rows_served(
+fn inventory_withdrawals(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     inventory: &MemoryInventory,
-    read: i64,
-) -> Result<bool, kernel::KernelError> {
+    reads: InventoryReads,
+) -> Result<Vec<String>, kernel::KernelError> {
+    let target = store.capture_commit_read_target()?;
+    if history_stamp(target.incarnation) != reads.history || target.through_commit < reads.read {
+        return Err(kernel::KernelError::InvalidInput);
+    }
+    let mut withdrawn = Vec::new();
     let ids: Vec<String> = inventory.facts.iter().map(|(id, _)| id.clone()).collect();
     let facts: std::collections::HashMap<String, _> =
-        served_objects(store, project, Surface::AutoInject, read, &ids)?
+        served_objects(store, project, Surface::AutoInject, reads.read, &ids)?
             .into_iter()
             .map(|served| (served.0.object.object_id.clone(), served))
             .collect();
+    let mut gone = Vec::new();
     for (id, revision) in &inventory.facts {
-        let served = match facts.get(id) {
+        match facts.get(id) {
             Some((row, decision)) => {
-                shown_fact(row, decision.as_ref()) && row.object.source_revision == *revision
+                if !(shown_fact(row, decision.as_ref()) && row.object.source_revision == *revision)
+                {
+                    withdrawn.push(id.clone());
+                }
             }
-            None => replaced_by_served(store, project, id, read)?,
-        };
-        if !served {
-            return Ok(false);
+            None => gone.push((id, *revision)),
         }
     }
-    let quotable = quotable_observations(store, project, read, &inventory.contests)?;
-    if inventory
-        .contests
-        .iter()
-        .any(|id| !quotable.contains_key(id))
-    {
-        return Ok(false);
+    if !gone.is_empty() {
+        let ids: Vec<String> = gone.iter().map(|(id, _)| (*id).clone()).collect();
+        let frozen: std::collections::HashMap<String, _> =
+            served_objects(store, project, Surface::AutoInject, reads.frozen, &ids)?
+                .into_iter()
+                .map(|served| (served.0.object.object_id.clone(), served))
+                .collect();
+        for (id, revision) in gone {
+            let unchanged = frozen.get(id).is_some_and(|(row, decision)| {
+                shown_fact(row, decision.as_ref()) && row.object.source_revision == revision
+            });
+            if !(unchanged && replaced_by_served(store, project, id, reads.read)?) {
+                withdrawn.push(id.clone());
+            }
+        }
     }
+    let quotable = quotable_observations(store, project, reads.read, &inventory.contests)?;
+    withdrawn.extend(
+        inventory
+            .contests
+            .iter()
+            .filter(|id| !quotable.contains_key(*id))
+            .cloned(),
+    );
     let files: std::collections::HashSet<String> = served_objects(
         store,
         project,
         Surface::ExplicitSearch,
-        read,
+        reads.read,
         &inventory.files,
     )?
     .into_iter()
@@ -625,7 +741,15 @@ fn inventory_rows_served(
     })
     .map(|(row, _)| row.object.object_id)
     .collect();
-    Ok(inventory.files.iter().all(|id| files.contains(id)))
+    withdrawn.extend(
+        inventory
+            .files
+            .iter()
+            .filter(|id| !files.contains(*id))
+            .cloned(),
+    );
+    store.require_incarnation(target.incarnation)?;
+    Ok(withdrawn)
 }
 
 /// Whether the successor chain of fact `id`, each link committed by `read`, reaches within
@@ -1324,15 +1448,9 @@ fn injectable_snapshot_with(
         decisions,
         ..
     } = response;
-    // Each row's source revision, read before the trim chooses what the block renders.
-    let revisions: std::collections::HashMap<String, i64> = rows
-        .iter()
-        .map(|row| (row.object.object_id.clone(), row.object.source_revision))
-        .collect();
-    let files: std::collections::HashSet<String> = named_files
-        .iter()
-        .map(|file| file.object_id.clone())
-        .collect();
+    // The source revision of each row the block can render as a fact, read before the trim
+    // chooses what it renders.
+    let mut revisions = std::collections::HashMap::new();
     let mut lasting = Vec::new();
     let mut current_work = Vec::new();
     for row in rows
@@ -1345,6 +1463,7 @@ fn injectable_snapshot_with(
         if !is_positive_memory_category(&decision.decision_kind) {
             continue;
         }
+        revisions.insert(decision.object_id.clone(), row.object.source_revision);
         let work = crate::memory_capture::is_current_work(&row.object, decision);
         let memory = CanonicalMemory {
             object_id: decision.object_id.clone(),
@@ -1427,8 +1546,8 @@ fn injectable_snapshot_with(
         }
     }
     let mut inventory = MemoryInventory::default();
-    for row in &rows {
-        if files.contains(&row.object_id) {
+    for row in rows.iter().filter(|row| delivers_an_object(&row.category)) {
+        if row.category == crate::memory_render::NAMED_FILES_SECTION {
             inventory.files.push(row.object_id.clone());
         } else if let Some(revision) = revisions.get(&row.object_id) {
             inventory.facts.push((row.object_id.clone(), *revision));
@@ -3595,9 +3714,9 @@ mod tests {
     }
 
     /// The inventory holds each fact the block renders with the source revision the read served
-    /// it at, and a check whose read fails answers that the inventory is not served.
+    /// it at, and no row the block does not render as a fact.
     #[test]
-    fn the_inventory_holds_the_rendered_facts_and_a_failed_check_answers_no() {
+    fn the_inventory_holds_the_rendered_facts_only() {
         let mut revised = visible_row("mem_b", "decision", SurfaceVisibility::Visible);
         revised.object.source_revision = 4;
         let rows = vec![
@@ -3614,12 +3733,84 @@ mod tests {
         let mut facts = snapshot.inventory().facts.clone();
         facts.sort();
         assert_eq!(facts, [("mem_a".to_string(), 1), ("mem_b".to_string(), 4)]);
-        let kernel = KernelOpenCoordinator::new();
-        assert!(!inventory_served(
-            &kernel,
-            &project("/repo"),
-            snapshot.inventory(),
-            7
-        ));
+    }
+
+    /// A stored row whose id is the id of the block's `ALSO_IN_MEMORY` line enters the inventory
+    /// only when the block renders that row as a fact, so the inventory lists exactly the fact
+    /// rows the block renders while the notice line renders.
+    #[test]
+    fn a_row_that_shares_the_notice_id_enters_the_inventory_only_when_rendered() {
+        let long =
+            |name: &str| format!("{name} {}", "keeps the block within its budget ".repeat(30));
+        let shared = "also:statements";
+        for kind in ["NOT_A_CATEGORY", "PROJECT_RULES"] {
+            let rows = vec![
+                visible_row("mem_kept", "decision", SurfaceVisibility::Visible),
+                visible_row("mem_out", "decision", SurfaceVisibility::Visible),
+                visible_row(shared, "decision", SurfaceVisibility::Visible),
+            ];
+            let decisions = vec![
+                decision("mem_kept", "PROJECT_RULES", &long("Kept")),
+                decision("mem_out", "PROJECT_RULES", &long("Out")),
+                decision(shared, kind, &long("Shared")),
+            ];
+            let budget = (1..4_000)
+                .map(f64::from)
+                .find(|budget| {
+                    let snapshot =
+                        injectable_snapshot(response(rows.clone(), decisions.clone()), *budget);
+                    snapshot
+                        .rows()
+                        .iter()
+                        .any(|row| row.category == ALSO_IN_MEMORY_SECTION)
+                })
+                .expect("a budget renders the notice line");
+            let snapshot = injectable_snapshot(response(rows, decisions), budget);
+            let rendered: Vec<&str> = snapshot
+                .rows()
+                .iter()
+                .filter(|row| row.category != ALSO_IN_MEMORY_SECTION)
+                .map(|row| row.object_id.as_str())
+                .collect();
+            let facts: Vec<&str> = snapshot
+                .inventory()
+                .facts
+                .iter()
+                .map(|(id, _)| id.as_str())
+                .collect();
+            assert_eq!(facts, rendered, "{kind}");
+        }
+    }
+
+    /// A check on an open kernel reads nothing as proof when the store's history is not the one
+    /// the pinned read came from, or its tip is below the pinned commit.
+    #[test]
+    fn an_inventory_check_on_another_history_or_past_the_tip_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(dir.path()).unwrap();
+        let target = store.capture_commit_read_target().unwrap();
+        let inventory = MemoryInventory::default();
+        let reads = InventoryReads {
+            frozen: target.through_commit,
+            read: target.through_commit,
+            history: history_stamp(target.incarnation),
+        };
+        let project = project("/repo");
+        assert_eq!(
+            inventory_withdrawals(&store, &project, &inventory, reads),
+            Ok(Vec::new())
+        );
+        for stale in [
+            InventoryReads {
+                history: reads.history ^ 2,
+                ..reads
+            },
+            InventoryReads {
+                read: reads.read + 1,
+                ..reads
+            },
+        ] {
+            assert!(inventory_withdrawals(&store, &project, &inventory, stale).is_err());
+        }
     }
 }

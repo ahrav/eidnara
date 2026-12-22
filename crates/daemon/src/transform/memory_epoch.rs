@@ -1,10 +1,11 @@
 //! KD-E02 on the additive path: a Pi or OpenCode pass keeps m0 across a project-memory epoch
 //! while m0's inventory is still served; a disable, a withdrawn inventory, a missing inventory,
-//! a project move, the folding path, and Claude Code keep the epoch's HARD.
+//! a withheld read of an m0 that holds kernel memory, another kernel history, a project move,
+//! the folding path, and Claude Code keep the epoch's HARD.
 
 use memory_store::MemoryStore;
 
-use super::tests::{canonical_read, item, pctx, req, store, with_usage};
+use super::tests::{canonical_read, item, pctx, req, served_bytes as served, store, with_usage};
 use super::*;
 
 const FIRST: (&str, &str, &str) = ("mem_first", "PROJECT_RULES", "First rule.");
@@ -64,10 +65,14 @@ impl Session {
 
     /// A pass at `input_tokens` of 200,000: 1,000 defers, 150,000 passes the execute threshold.
     fn pass(&self, input_tokens: u64) -> TransformResponse {
+        self.attempt(input_tokens).unwrap()
+    }
+
+    fn attempt(&self, input_tokens: u64) -> Result<TransformResponse, TransformError> {
         let messages = vec![item("u1", 1, "live prompt")];
         let mut request = with_usage(req("epoch", self.cfg, messages), input_tokens, 200_000);
         request.serializer_profile = self.profile.to_string();
-        transform(&self.store, &request, &self.ctx).unwrap()
+        transform(&self.store, &request, &self.ctx)
     }
 
     fn meta(&self) -> ModuleMeta {
@@ -95,6 +100,10 @@ impl Session {
             .and_then(|frozen| frozen.revision())
     }
 
+    fn inventory(&self) -> Option<MemoryInventory> {
+        m0_inventory(&self.store.load("epoch").unwrap().core)
+    }
+
     /// Rewrites the stored core with `edit`, as a store written by another build holds it.
     fn rewrite_core(&self, edit: impl FnOnce(&mut CoreState)) {
         let loaded = self.store.load("epoch").unwrap();
@@ -103,6 +112,27 @@ impl Session {
         let version = loaded.row_version;
         self.store
             .commit("epoch", version, &core, &loaded.meta)
+            .unwrap();
+    }
+
+    fn set_inventory_payload(&self, payload: &str) {
+        self.rewrite_core(|core| {
+            let unit = core
+                .frozen_units
+                .iter_mut()
+                .find(|unit| unit.key == M0_INVENTORY_KEY)
+                .unwrap();
+            unit.frozen_payload = payload.to_string();
+        });
+    }
+
+    fn arm_pending_epoch(&self) {
+        let loaded = self.store.load("epoch").unwrap();
+        let mut meta = loaded.meta.clone();
+        meta.project_memory_epoch_pending = true;
+        let version = loaded.row_version;
+        self.store
+            .commit("epoch", version, &loaded.core, &meta)
             .unwrap();
     }
 }
@@ -115,13 +145,12 @@ fn outcome(response: &TransformResponse) -> Outcome<'_> {
     )
 }
 
-fn served(response: &TransformResponse) -> String {
-    serde_json::to_string(response.messages()).unwrap()
-}
-
-/// A kernel that no longer serves a fact of any m0 inventory at commit 9.
-fn withdrawn_by_9(_inventory: &MemoryInventory, read: i64) -> bool {
-    read < 9
+/// A kernel that no longer serves any fact of an m0 inventory at commit 9.
+fn withdrawn_by_9(inventory: &MemoryInventory, reads: InventoryReads) -> InventoryCheck {
+    if reads.read < 9 {
+        return InventoryCheck::Served;
+    }
+    InventoryCheck::Withdrawn(inventory.facts.iter().map(|(id, _)| id.clone()).collect())
 }
 
 fn withheld() -> Option<CanonicalMemoryRead> {
@@ -129,6 +158,20 @@ fn withheld() -> Option<CanonicalMemoryRead> {
         crate::kernel_routes::UnavailableReason::StoreStarting,
     );
     Some(CanonicalMemoryRead::Withheld(outcome))
+}
+
+/// [`canonical_read`] of a store whose kernel history `history` stamps.
+fn read_in_history(
+    known_as_of: i64,
+    rows: &[(&str, &str, &str)],
+    history: u64,
+) -> Option<CanonicalMemoryRead> {
+    let Some(CanonicalMemoryRead::Available(snapshot)) = canonical_read(known_as_of, rows) else {
+        unreachable!("a canonical read is available");
+    };
+    Some(CanonicalMemoryRead::Available(
+        snapshot.with_history(history),
+    ))
 }
 
 #[test]
@@ -139,8 +182,9 @@ fn an_epoch_between_injected_revisions_keeps_m0_and_reports_it_held_once() {
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
         let held = s.pass(1_000);
         assert_eq!(outcome(&held), HELD, "{profile}");
-        // Every row is served byte for byte.
+        // Every row is served byte for byte, under the composition m0 was frozen with.
         assert_eq!(served(&held), served(&s.first), "{profile}");
+        assert_eq!(held.project_memory, frozen.project_memory, "{profile}");
         let meta = s.meta();
         assert_eq!(meta.project_memory, frozen.project_memory, "{profile}");
         assert!(meta.m1_external_revision != frozen.m1_external_revision);
@@ -151,7 +195,7 @@ fn an_epoch_between_injected_revisions_keeps_m0_and_reports_it_held_once() {
 }
 
 #[test]
-fn a_disable_or_a_withdrawn_inventory_rebuilds_m0_and_a_withheld_read_changes_nothing() {
+fn a_disable_or_a_withdrawn_inventory_rebuilds_m0() {
     for profile in NATIVE {
         let mut off = Session::new(profile, false);
         off.ctx.memory_enabled = false;
@@ -168,16 +212,62 @@ fn a_disable_or_a_withdrawn_inventory_rebuilds_m0_and_a_withheld_read_changes_no
         assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         let bytes = served(&rebuilt);
         assert!(bytes.contains("Second rule.") && !bytes.contains("First rule."));
+    }
+}
 
-        let mut kept = Session::new(profile, false);
-        let frozen = kept.meta();
-        kept.ctx.project_memory = withheld();
-        let pass = kept.pass(150_000);
-        assert_eq!(outcome(&pass), STEADY, "{profile}");
-        assert_eq!(served(&pass), served(&kept.first), "{profile}");
-        let meta = kept.meta();
-        assert_eq!(meta.m1_external_revision, frozen.m1_external_revision);
-        assert_eq!(meta.project_memory, frozen.project_memory, "{profile}");
+#[test]
+fn a_withdrawn_item_the_read_still_renders_fails_the_pass_and_writes_nothing() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        s.ctx.memory_inventory_served = &withdrawn_by_9;
+        // The pass's read renders the fact the check found withdrawn.
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        let version = s.store.load("epoch").unwrap().row_version;
+        let failed = s.attempt(1_000);
+        assert!(
+            matches!(failed, Err(TransformError::WithdrawnMemoryInRead)),
+            "{profile}: {:?}",
+            failed.map(|response| outcome(&response).0.to_owned())
+        );
+        assert_eq!(s.store.load("epoch").unwrap().row_version, version);
+        // A read that no longer renders it composes the HARD.
+        s.ctx.project_memory = canonical_read(9, &[SECOND]);
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(!served(&rebuilt).contains("First rule."), "{profile}");
+        let facts = s.inventory().unwrap().facts;
+        assert_eq!(facts, [("mem_second".to_string(), 1)], "{profile}");
+    }
+}
+
+#[test]
+fn a_withheld_read_rebuilds_an_m0_of_kernel_memory_once_and_keeps_a_pending_epoch() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        s.arm_pending_epoch();
+        s.ctx.project_memory = withheld();
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(!served(&rebuilt).contains("First rule."), "{profile}");
+        assert!(s.meta().project_memory_epoch_pending, "{profile}");
+        // The rebuilt m0 holds no kernel memory, so a withheld read changes nothing more.
+        let kept = s.pass(1_000);
+        assert_eq!(
+            (outcome(&kept), kept.committed),
+            (STEADY, false),
+            "{profile}"
+        );
+        assert!(s.meta().project_memory_epoch_pending, "{profile}");
+        // A HARD of another cause during the withheld read keeps the pending epoch.
+        s.cfg = "cfg-2";
+        assert_eq!(outcome(&s.pass(1_000)).0, "HARD", "{profile}");
+        assert!(s.meta().project_memory_epoch_pending, "{profile}");
+        // The first available read rebuilds m0 and consumes the epoch.
+        s.ctx.project_memory = canonical_read(5, &[FIRST]);
+        let recovered = s.pass(1_000);
+        assert_eq!(outcome(&recovered), HARD_EPOCH, "{profile}");
+        assert!(served(&recovered).contains("First rule."), "{profile}");
+        assert!(!s.meta().project_memory_epoch_pending, "{profile}");
     }
 }
 
@@ -192,27 +282,51 @@ fn every_pass_with_a_newer_read_checks_the_inventory_whether_or_not_the_block_mo
         assert_eq!((outcome(&checked), checked.committed), (STEADY, false));
         // The same block, read after the fact was withdrawn.
         s.ctx.memory_inventory_served = &withdrawn_by_9;
-        s.ctx.project_memory = canonical_read(9, &[FIRST]);
+        s.ctx.project_memory = canonical_read(9, &[SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
     }
 }
 
 #[test]
-fn a_missing_inventory_or_one_of_another_project_takes_the_hard() {
+fn an_m0_with_no_readable_inventory_rebuilds_at_the_next_pass() {
     for profile in NATIVE {
-        let mut legacy = Session::new(profile, false);
-        legacy.rewrite_core(|core| {
-            core.frozen_units
-                .retain(|unit| unit.key != M0_INVENTORY_KEY)
-        });
-        legacy.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
-        assert_eq!(outcome(&legacy.pass(1_000)), HARD_EPOCH, "{profile}");
-        let unit = m0_inventory(&legacy.store.load("epoch").unwrap().core);
-        assert_eq!(
-            unit.map(|unit| unit.project),
-            Some(legacy.ctx.memory_project.to_owned())
-        );
+        // No unit, as a build before the inventory stored it, and a unit that does not parse.
+        for edit in [None, Some("{not an inventory")] {
+            let s = Session::new(profile, false);
+            match edit {
+                None => s.rewrite_core(|core| {
+                    core.frozen_units
+                        .retain(|unit| unit.key != M0_INVENTORY_KEY)
+                }),
+                Some(payload) => s.set_inventory_payload(payload),
+            }
+            // The same block at the same commit: no epoch and no newer read.
+            let rebuilt = s.pass(1_000);
+            assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile} {edit:?}");
+            let inventory = s.inventory().unwrap();
+            assert_eq!(inventory.project, s.ctx.memory_project, "{profile}");
+            assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile} {edit:?}");
+        }
+    }
+}
 
+#[test]
+fn an_oversized_inventory_holds_no_epoch_and_rebuilds_no_steady_pass() {
+    for profile in NATIVE {
+        let mut s = Session::new(profile, false);
+        let oversized = MemoryInventory::oversized(s.ctx.memory_project.to_owned(), 0);
+        s.set_inventory_payload(&serde_json::to_string(&oversized).unwrap());
+        s.ctx.project_memory = canonical_read(7, &[FIRST]);
+        let steady = s.pass(1_000);
+        assert_eq!((outcome(&steady), steady.committed), (STEADY, false));
+        s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
+        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
+    }
+}
+
+#[test]
+fn another_project_or_kernel_history_or_a_rewound_tip_takes_the_hard() {
+    for profile in NATIVE {
         // A move to another project rebuilds m0 with no epoch, also on a withheld read.
         for read in [canonical_read(5, &[FIRST]), withheld()] {
             let mut moved = Session::new(profile, false);
@@ -220,77 +334,119 @@ fn a_missing_inventory_or_one_of_another_project_takes_the_hard() {
             moved.ctx.project_memory = read;
             assert_eq!(outcome(&moved.pass(1_000)), HARD_EPOCH, "{profile}");
         }
+        // The same block read from another kernel history, at the frozen commit or below it.
+        for read in [
+            read_in_history(5, &[FIRST], 7),
+            read_in_history(3, &[FIRST], 0),
+        ] {
+            let mut restored = Session::new(profile, false);
+            restored.ctx.project_memory = read;
+            assert_eq!(outcome(&restored.pass(1_000)), HARD_EPOCH, "{profile}");
+            assert_eq!(outcome(&restored.pass(1_000)), STEADY, "{profile}");
+        }
     }
 }
 
 #[test]
-fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_left_out() {
+fn a_stored_inventory_reads_back_as_written_and_an_oversized_one_is_marked() {
     let s = Session::new("pi", false);
-    let id = |seed: &str| format!("mem_{}", seed.repeat(32));
+    let id = |seed: &str| format!("mem_{}", seed.repeat(2));
     let inventory = MemoryInventory {
-        project: "9f".repeat(32),
+        project: "9f".repeat(2),
+        history: 7,
+        oversized: false,
         facts: vec![(id("a1"), 3), (id("b2"), i64::MAX)],
         contests: vec![id("c3")],
         files: vec![id("d4")],
     };
-    let unit = inventory_unit(&inventory).unwrap();
+    let unit = inventory_unit(&inventory);
+    assert_eq!(
+        unit.frozen_payload,
+        r#"{"project":"9f9f","history":7,"oversized":false,"facts":[["mem_a1a1",3],["mem_b2b2",9223372036854775807]],"contests":["mem_c3c3"],"files":["mem_d4d4"]}"#
+    );
     s.rewrite_core(|core| {
         core.frozen_units
             .retain(|unit| unit.key != M0_INVENTORY_KEY);
         core.frozen_units.push(unit);
     });
-    let stored = m0_inventory(&s.store.load("epoch").unwrap().core);
-    assert_eq!(stored.as_ref(), Some(&inventory));
-    let oversized = MemoryInventory {
-        facts: vec![(id("e5"), 1); MAX_M0_INVENTORY_BYTES / 64],
+    assert_eq!(s.inventory().as_ref(), Some(&inventory));
+    let listed = MemoryInventory {
+        facts: vec![(id("e5"), 1); MAX_M0_INVENTORY_BYTES / 8],
         ..inventory
     };
-    assert!(inventory_unit(&oversized).is_none());
+    assert_eq!(
+        inventory_unit(&listed).frozen_payload,
+        r#"{"project":"9f9f","history":7,"oversized":true,"facts":[],"contests":[],"files":[]}"#
+    );
+}
+
+#[test]
+fn an_inventory_that_would_pass_the_lineage_copy_limit_is_stored_oversized() {
+    // Each fact fits the block, and the whole inventory fits its own bound.
+    let ids: Vec<String> = (0..1_600).map(|n| format!("mem_{n:064x}")).collect();
+    let content = "keep the rendered block within the lineage copy limit ".repeat(4);
+    let rows: Vec<(&str, &str, &str)> = ids
+        .iter()
+        .map(|id| (id.as_str(), "PROJECT_RULES", content.as_str()))
+        .collect();
+    let s = Session::first_read("pi", false, canonical_read(5, &rows));
+    let core = s.store.load("epoch").unwrap().core;
+    let listed = MemoryInventory {
+        facts: ids.iter().map(|id| (id.clone(), 1)).collect(),
+        project: s.ctx.memory_project.to_owned(),
+        ..MemoryInventory::default()
+    };
+    assert!(serde_json::to_string(&listed).unwrap().len() <= MAX_M0_INVENTORY_BYTES);
+    let inventory = s.inventory().unwrap();
+    assert!(inventory.oversized && inventory.facts.is_empty());
+    assert!(serde_json::to_string(&core).unwrap().len() <= MAX_CORE_WITH_INVENTORY_BYTES);
+    // Without the inventory's items the same core fits, so the items alone would pass the limit.
+    let mut with_items = core.clone();
+    let unit = with_items
+        .frozen_units
+        .iter_mut()
+        .find(|unit| unit.key == M0_INVENTORY_KEY)
+        .unwrap();
+    unit.frozen_payload = serde_json::to_string(&listed).unwrap();
+    assert!(
+        serde_json::to_string(&with_items).unwrap().len() > memory_store::MAX_DURABLE_TEXT_BYTES
+    );
 }
 
 #[test]
 fn a_disable_after_a_withheld_composition_rebuilds_m0_without_the_profile() {
-    for profile in NATIVE {
-        let mut s = Session::first_read(profile, false, withheld());
-        assert!(served(&s.first).contains(PROFILE), "{profile}");
+    for (profile, folds) in NATIVE
+        .into_iter()
+        .flat_map(|profile| [(profile, false), (profile, true)])
+    {
+        let mut s = Session::first_read(profile, folds, withheld());
+        assert!(served(&s.first).contains(PROFILE), "{profile} {folds}");
         s.ctx.memory_enabled = false;
         s.ctx.project_memory = None;
         let rebuilt = s.pass(1_000);
-        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
-        assert!(!served(&rebuilt).contains(PROFILE), "{profile}");
-        assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile} {folds}");
+        assert!(!served(&rebuilt).contains(PROFILE), "{profile} {folds}");
+        assert_ne!(outcome(&s.pass(1_000)).0, "HARD", "{profile} {folds}");
     }
 }
 
 #[test]
-fn a_withheld_read_keeps_the_pending_epoch_for_the_first_available_read() {
+fn a_disable_a_soft_already_recorded_still_rebuilds_the_m0_it_left() {
     for profile in NATIVE {
-        // An m0 frozen from a withheld read takes its HARD at the first available read.
-        let mut s = Session::first_read(profile, false, withheld());
-        s.ctx.project_memory = canonical_read(5, &[FIRST]);
-        let rebuilt = s.pass(1_000);
-        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
-        assert!(served(&rebuilt).contains("First rule."), "{profile}");
-
         let mut s = Session::new(profile, false);
         let loaded = s.store.load("epoch").unwrap();
         let mut meta = loaded.meta.clone();
-        meta.project_memory_epoch_pending = true;
+        meta.memory_disabled = true;
         let version = loaded.row_version;
         s.store
             .commit("epoch", version, &loaded.core, &meta)
             .unwrap();
-        s.ctx.project_memory = withheld();
+        s.ctx.memory_enabled = false;
+        s.ctx.project_memory = None;
+        let rebuilt = s.pass(1_000);
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
+        assert!(!served(&rebuilt).contains("First rule."), "{profile}");
         assert_eq!(outcome(&s.pass(1_000)), STEADY, "{profile}");
-        assert!(s.meta().project_memory_epoch_pending, "{profile}");
-        // A HARD of another cause during the withheld read keeps the pending epoch.
-        s.cfg = "cfg-2";
-        assert_eq!(outcome(&s.pass(1_000)).0, "HARD", "{profile}");
-        assert!(s.meta().project_memory_epoch_pending, "{profile}");
-        s.ctx.project_memory = canonical_read(5, &[FIRST]);
-        // The HARD froze the withheld read, so the first available read rebuilds m0.
-        assert_eq!(outcome(&s.pass(1_000)), HARD_EPOCH, "{profile}");
-        assert!(!s.meta().project_memory_epoch_pending, "{profile}");
     }
 }
 
@@ -329,9 +485,9 @@ fn a_profile_that_cannot_hold_rebuilds_the_m0_a_native_pass_held() {
         let mut s = Session::new(profile, false);
         s.ctx.project_memory = canonical_read(9, &[FIRST, SECOND]);
         assert_eq!(outcome(&s.pass(1_000)), HELD, "{profile}");
-        s.profile = SerializerProfile::ClaudeCodeAnthropic.wire_id();
+        s.profile = "owned-llmrunner";
         let rebuilt = s.pass(1_000);
-        assert_eq!(outcome(&rebuilt).0, "HARD", "{profile}");
+        assert_eq!(outcome(&rebuilt), HARD_EPOCH, "{profile}");
         assert!(served(&rebuilt).contains("Second rule."), "{profile}");
         assert_eq!(outcome(&s.pass(1_000)).2, None, "{profile}");
     }

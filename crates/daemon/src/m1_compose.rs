@@ -43,8 +43,8 @@ pub struct M1RevisionSignal {
 
 impl M1RevisionSignal {
     /// The in-session digest of this signal's history, note, and profile inputs with
-    /// `memory_revision` as the project-memory revision. `None` gives the digest the
-    /// additive path stores, which leaves the project-memory revision to the external hash.
+    /// `memory_revision` as the project-memory revision. The additive path passes the revision m0
+    /// was frozen with, so a held epoch leaves the digest as stored.
     pub fn in_session_revision(&self, memory_revision: Option<u64>) -> u64 {
         let mut in_session = DefaultHasher::new();
         "eidnara-m1-claim-in-session-v1".hash(&mut in_session);

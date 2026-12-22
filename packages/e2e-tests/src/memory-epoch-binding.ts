@@ -270,13 +270,16 @@ export async function memoryEpochWhileToolRuns(
         "sig-after",
     ]);
     if (run.passes === undefined) return;
-    const held = (lines: string[]) =>
-        lines.filter(
-            (line) =>
-                /(?:^|\s)applied=true(?:\s|$)/.test(line) &&
-                /(?:^|\s)project_memory_epoch=held(?:\s|$)/.test(line),
-        );
+    const isHeld = (line: string) =>
+        /(?:^|\s)applied=true(?:\s|$)/.test(line) &&
+        /(?:^|\s)project_memory_epoch=held(?:\s|$)/.test(line);
+    const settled = (lines: string[]) => {
+        const index = lines.findIndex(isHeld);
+        return index >= 0 && index < lines.length - 1;
+    };
     const deadline = Date.now() + 15_000;
-    while (held(run.passes()).length === 0 && Date.now() < deadline) await Bun.sleep(100);
-    expect(held(run.passes())).toHaveLength(1);
+    while (!settled(run.passes()) && Date.now() < deadline) await Bun.sleep(100);
+    const lines = run.passes();
+    expect(lines.filter(isHeld)).toHaveLength(1);
+    expect(lines.at(-1)).toMatch(/(?:^|\s)applied=true .*project_memory_epoch=none(?:\s|$)/);
 }

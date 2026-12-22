@@ -2914,6 +2914,9 @@ pub struct HandlerCore {
     reduction_injection: Mutex<HashMap<String, Vec<ReductionDecision>>>,
     #[cfg(test)]
     after_transform_commit: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Runs once before the next inventory check reads the kernel.
+    #[cfg(test)]
+    before_inventory_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Stands in for the Kernel's answer to the next serve write, between the fold's Memory Store commit and the write:
     /// `Some(None)` is a Kernel that is not Ready, and `Some(Some(error))` is a commit that returned `error`.
     #[cfg(test)]
@@ -3564,6 +3567,9 @@ struct PassEnv {
     project_path: String,
     note_project_path: String,
     project_memory: Option<canonical_memory::CanonicalMemoryRead>,
+    /// The read that replaces `project_memory` once an inventory check found an item withdrawn that
+    /// `project_memory` still renders; a pass reads again at most once.
+    reread_memory: std::sync::OnceLock<Option<canonical_memory::CanonicalMemoryRead>>,
     /// The project files the submitted window showed in use, recorded once the pass's transform has succeeded.
     named_files: Option<named_files::Observed>,
     /// `use_outcome_settled` records this pass's serve-write handoff to a Ready Kernel, regardless of outcome. If the Kernel is
@@ -3579,6 +3585,16 @@ struct PassEnv {
     timings: PassTimings,
     // Fields drop in declaration order, so request-owned bytes go before their charges.
     _held: PassHold,
+}
+
+impl PassEnv {
+    /// The project-memory read every surface of the pass composes from: the re-read once one
+    /// was taken, else the pass's first read.
+    fn project_memory(&self) -> Option<&canonical_memory::CanonicalMemoryRead> {
+        self.reread_memory
+            .get()
+            .map_or(self.project_memory.as_ref(), Option::as_ref)
+    }
 }
 
 struct PassStart {
@@ -4054,6 +4070,8 @@ impl Handler {
             reduction_injection: Mutex::new(HashMap::new()),
             #[cfg(test)]
             after_transform_commit: Mutex::new(None),
+            #[cfg(test)]
+            before_inventory_check: Mutex::new(None),
             #[cfg(test)]
             use_outcome_fault: Mutex::new(None),
             #[cfg(test)]
@@ -4644,6 +4662,7 @@ impl Handler {
             test_client: Mutex::new(HashMap::new()),
             reduction_injection: Mutex::new(HashMap::new()),
             after_transform_commit: Mutex::new(None),
+            before_inventory_check: Mutex::new(None),
             use_outcome_fault: Mutex::new(None),
             use_outcome_delete_fault: Mutex::new(None),
             between_transform_and_prepare: Mutex::new(None),
@@ -9968,6 +9987,7 @@ impl HandlerCore {
             project_path,
             note_project_path,
             project_memory,
+            reread_memory: std::sync::OnceLock::new(),
             named_files,
             use_outcome_settled: std::sync::atomic::AtomicBool::new(false),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
@@ -10008,7 +10028,6 @@ impl HandlerCore {
             route_project_root,
             project_path,
             note_project_path,
-            project_memory,
             pass_now,
             ..
         } = env;
@@ -10024,11 +10043,22 @@ impl HandlerCore {
             },
         );
         let (kernel, project) = (&self.kernel, &binding.kernel_project);
-        let memory_inventory_served = |inventory: &canonical_memory::MemoryInventory, read: i64| {
-            canonical_memory::inventory_served(kernel, project, inventory, read)
-        };
+        let memory_inventory_served =
+            |inventory: &canonical_memory::MemoryInventory,
+             reads: canonical_memory::InventoryReads| {
+                #[cfg(test)]
+                if let Some(hook) = self
+                    .before_inventory_check
+                    .lock()
+                    .expect("interleave hook mutex")
+                    .take()
+                {
+                    hook();
+                }
+                canonical_memory::inventory_served(kernel, project, inventory, reads)
+            };
         let producer_ctx = transform::ProducerContext {
-            project_memory: project_memory.clone(),
+            project_memory: env.project_memory().cloned(),
             project_path,
             note_project_path,
             project_directory: route_project_root,
@@ -10082,7 +10112,22 @@ impl HandlerCore {
                 .remove(&parsed.session_id)
                 .unwrap_or_default(),
         };
-        let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
+        let mut pass = match transform_with_projection_cached(store, parsed, &producer_ctx) {
+            // The check saw an item withdrawn that this read still renders, so the pass reads
+            // again, once, and every surface composes from that read.
+            Err(transform::TransformError::WithdrawnMemoryInRead)
+                if env.reread_memory.get().is_none() =>
+            {
+                let reread = binding
+                    .config
+                    .memory_auto_inject
+                    .then(|| self.project_memory_read(binding, &binding.config, &parsed.session_id))
+                    .flatten();
+                let _ = env.reread_memory.set(reread);
+                return self.run_transform(env, pass_state, derived);
+            }
+            attempt => attempt?,
+        };
         self.promote_derived_state(store, env, &mut pass);
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it after the bookkeeping its commit implies.
         if pass.boundary_read_error.is_some() {
@@ -10098,15 +10143,13 @@ impl HandlerCore {
         {
             return;
         }
-        let Some(canonical_memory::CanonicalMemoryRead::Available(snapshot)) =
-            env.project_memory.as_ref()
+        let Some(canonical_memory::CanonicalMemoryRead::Available(snapshot)) = env.project_memory()
         else {
             return;
         };
         debug_assert_eq!(
             pass.response.project_memory,
-            env.project_memory
-                .as_ref()
+            env.project_memory()
                 .map(canonical_memory::CanonicalMemoryRead::composition),
             "the recorded snapshot is the composition the pass froze"
         );
@@ -10421,7 +10464,7 @@ impl HandlerCore {
                 now: env.pass_now,
                 snapshot_generation: env.snapshot_generation,
                 timings,
-                project_memory: env.project_memory.as_ref(),
+                project_memory: env.project_memory(),
             },
         )
     }

@@ -10,7 +10,9 @@
 //! Synthetic items are stripped before boundary detection.
 //! The `eidnara_*` ID namespace is reserved so synthetic blocks cannot masquerade as the real boundary.
 
-use crate::canonical_memory::{CanonicalMemory, CanonicalMemoryRead, MemoryInventory};
+use crate::canonical_memory::{
+    CanonicalMemory, CanonicalMemoryRead, InventoryCheck, InventoryReads, MemoryInventory,
+};
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
 };
@@ -92,9 +94,15 @@ const SYNTH_REGION_KIND: &str = "synthesized-region";
 /// served, which no pass renders.
 const M0_INVENTORY_KEY: &str = "m0-inventory";
 /// The largest m0 inventory a HARD stores: half the store's bound on one durable text, so a
-/// redaction that grows the text stays inside it. A larger inventory is left out and reads as
-/// missing.
+/// redaction that grows the text stays inside it. A larger inventory is stored as its
+/// [`MemoryInventory::oversized`] form.
 const MAX_M0_INVENTORY_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES / 2;
+/// The largest serialized core a HARD stores with the whole m0 inventory. A lineage copy scans
+/// the whole core as one durable text and writes the anchor block id, a mid and its index
+/// escaped at up to six bytes a byte, as its boundary; a core past this bound stores the
+/// inventory's oversized form instead.
+const MAX_CORE_WITH_INVENTORY_BYTES: usize =
+    memory_store::MAX_DURABLE_TEXT_BYTES - 6 * (crate::wire::MAX_MID_BYTES + 21);
 /// A tail reduction uses this key prefix for reduced tool output or a superseded edit.
 /// `red:<target_id>` — the target is the real tail item whose bytes are replaced.
 const RED_KEY_PREFIX: &str = "red:";
@@ -594,9 +602,10 @@ pub struct ProducerContext<'a> {
     /// The canonical digest of the project the pass composes for. An m0 inventory frozen for
     /// another project takes the HARD.
     pub memory_project: &'a str,
-    /// Answers whether every fact, quoted contest and file line of an m0 inventory is still
-    /// served at the given kernel commit; a failed read answers no.
-    pub memory_inventory_served: &'a (dyn Fn(&MemoryInventory, i64) -> bool + Sync),
+    /// Checks every fact, quoted contest and file line of an m0 inventory against the kernel at
+    /// the given commits and history.
+    pub memory_inventory_served:
+        &'a (dyn Fn(&MemoryInventory, InventoryReads) -> InventoryCheck + Sync),
     /// Route binding freezes the smart-drop selector gate.
     pub smart_drops: bool,
     /// The host-side idle predicate uses this effective cache TTL.
@@ -685,10 +694,11 @@ fn follow_withheld_read(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) {
 }
 
 /// How an additive Pi or OpenCode pass treats a project-memory epoch while memory stays injected
-/// and its m0 was frozen from a canonical read.
+/// and m0's inventory belongs to the pass's project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EpochHold {
-    /// The pass's read is withheld, which is no change: m0 and the observed revision stay.
+    /// The pass's read is withheld and m0 holds no kernel memory: no change, and m0 and the
+    /// observed revision stay.
     Withheld,
     /// The block's revision moved, or a state-sync epoch arrived, or a read newer than m0's
     /// freeze was checked, and every fact, quoted contest and file line of m0's inventory is
@@ -697,26 +707,49 @@ enum EpochHold {
 }
 
 /// The hold an epoch or an inventory check takes on an additive Pi or OpenCode pass; `None`
-/// sends it to its HARD: no inventory, an inventory of another project, memory no longer
-/// injected, an available read after an m0 frozen from no canonical read, or an inventoried
-/// fact, contest or file line the pinned read's commit no longer serves.
+/// sends it to its HARD: no inventory, an inventory of another project or an oversized one,
+/// memory no longer injected, an available read after an m0 frozen from no canonical read, or a
+/// check that failed or found an item withdrawn. A withdrawn item that the pass's own read still
+/// renders fails the pass, so the HARD composes from a read taken after the check.
 fn memory_epoch_hold(
     meta: &ModuleMeta,
     ctx: &ProducerContext<'_>,
     inventory: Option<&MemoryInventory>,
-) -> Option<EpochHold> {
-    let inventory = inventory.filter(|inventory| inventory.project == ctx.memory_project)?;
-    match ctx.injected_memory()? {
-        CanonicalMemoryRead::Withheld(_) => Some(EpochHold::Withheld),
-        CanonicalMemoryRead::Available(read) => {
-            let canonical = matches!(
-                meta.project_memory,
-                Some(ProjectMemoryComposition::Canonical { .. })
-            );
-            (canonical && (ctx.memory_inventory_served)(inventory, read.known_as_of()))
-                .then_some(EpochHold::Held)
+) -> Result<Option<EpochHold>, TransformError> {
+    let Some(inventory) = inventory
+        .filter(|inventory| inventory.project == ctx.memory_project && !inventory.oversized)
+    else {
+        return Ok(None);
+    };
+    let read = match ctx.injected_memory() {
+        None => return Ok(None),
+        Some(CanonicalMemoryRead::Withheld(_)) => return Ok(Some(EpochHold::Withheld)),
+        Some(CanonicalMemoryRead::Available(read)) => read,
+    };
+    let Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) = &meta.project_memory else {
+        return Ok(None);
+    };
+    let reads = InventoryReads {
+        frozen: *known_as_of,
+        read: read.known_as_of(),
+        history: read.history(),
+    };
+    match (ctx.memory_inventory_served)(inventory, reads) {
+        InventoryCheck::Served => Ok(Some(EpochHold::Held)),
+        InventoryCheck::Withdrawn(ids) if read.inventory().lists_any(&ids) => {
+            Err(TransformError::WithdrawnMemoryInRead)
         }
+        InventoryCheck::Withdrawn(_) | InventoryCheck::Failed => Ok(None),
     }
+}
+
+/// Whether turning memory off owes a HARD that rebuilds m0 without its memory blocks: on the
+/// first disabled pass, and on a later one while a composition, withheld at the freeze or kept
+/// by a SOFT that recorded the switch, is still frozen.
+fn memory_disable_due(meta: &ModuleMeta, ctx: &ProducerContext<'_>) -> bool {
+    meta.initialized
+        && !ctx.memory_enabled
+        && (!meta.memory_disabled || meta.project_memory.is_some())
 }
 
 /// The m0 inventory an additive HARD froze beside m0; `None` when the core holds none or it does
@@ -729,27 +762,57 @@ fn m0_inventory(core: &CoreState) -> Option<MemoryInventory> {
     serde_json::from_str(&unit.frozen_payload).ok()
 }
 
-/// The m0 inventory unit an additive HARD freezes: the pass's project and what its read's block
-/// serves; `None` past [`MAX_M0_INVENTORY_BYTES`].
-fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> Option<FrozenUnit> {
-    let mut inventory = match ctx.injected_memory() {
-        Some(CanonicalMemoryRead::Available(read)) => read.inventory().clone(),
-        _ => MemoryInventory::default(),
+/// The m0 inventory unit an additive HARD freezes: the pass's project, its read's history, and
+/// what that read's block serves, or the oversized form past [`MAX_M0_INVENTORY_BYTES`].
+fn m0_inventory_unit(ctx: &ProducerContext<'_>) -> FrozenUnit {
+    let (mut inventory, history) = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => (read.inventory().clone(), read.history()),
+        _ => (MemoryInventory::default(), 0),
     };
     inventory.project = ctx.memory_project.to_owned();
+    inventory.history = history;
     inventory_unit(&inventory)
 }
 
-/// `inventory` as the frozen unit [`m0_inventory`] reads; `None` past [`MAX_M0_INVENTORY_BYTES`].
-fn inventory_unit(inventory: &MemoryInventory) -> Option<FrozenUnit> {
-    let payload = serde_json::to_string(inventory).ok()?;
-    (payload.len() <= MAX_M0_INVENTORY_BYTES).then(|| FrozenUnit {
+/// `inventory` as the frozen unit [`m0_inventory`] reads, or its oversized form past
+/// [`MAX_M0_INVENTORY_BYTES`].
+fn inventory_unit(inventory: &MemoryInventory) -> FrozenUnit {
+    let listed = serde_json::to_string(inventory)
+        .ok()
+        .filter(|payload| payload.len() <= MAX_M0_INVENTORY_BYTES);
+    let payload = listed.unwrap_or_else(|| {
+        let oversized = MemoryInventory::oversized(inventory.project.clone(), inventory.history);
+        serde_json::to_string(&oversized).unwrap_or_default()
+    });
+    FrozenUnit {
         key: M0_INVENTORY_KEY.to_string(),
         kind: M0_INVENTORY_KEY.to_string(),
         frozen_payload: payload,
         durability_class: cache_stability::DurabilityClass::Lineage,
         reset_rule: String::new(),
-    })
+    }
+}
+
+/// Stores the oversized form of `core`'s m0 inventory when the serialized core with the whole
+/// inventory passes [`MAX_CORE_WITH_INVENTORY_BYTES`].
+fn bound_core_with_inventory(core: &mut CoreState) {
+    if serde_json::to_string(&*core).is_ok_and(|json| json.len() <= MAX_CORE_WITH_INVENTORY_BYTES) {
+        return;
+    }
+    let Some(unit) = core
+        .frozen_units
+        .iter_mut()
+        .find(|unit| unit.key == M0_INVENTORY_KEY)
+    else {
+        return;
+    };
+    let Ok(inventory) = serde_json::from_str::<MemoryInventory>(&unit.frozen_payload) else {
+        return;
+    };
+    let oversized = MemoryInventory::oversized(inventory.project, inventory.history);
+    if let Ok(payload) = serde_json::to_string(&oversized) {
+        unit.frozen_payload = payload;
+    }
 }
 
 /// A history segment end anchor: the bare mid of the segment's end block and its `sequence`.
@@ -1964,6 +2027,10 @@ pub enum TransformError {
     /// More rows landed above the folded sequence mid-pass than m1 reads; retried like a CAS conflict.
     #[error("history_segment set moved under the pass: more new rows than the m1 row cap")]
     HistorySegmentSetMoved,
+    /// The inventory check found an item withdrawn that the pass's own project-memory read still
+    /// renders; the pass composes nothing from that read.
+    #[error("the pass's project-memory read renders an item its inventory check found withdrawn")]
+    WithdrawnMemoryInRead,
     #[error("search: {0}")]
     Search(String),
     #[error("wire: {0}")]
@@ -3086,8 +3153,13 @@ fn apply_additive_only(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
+    // A withheld read observes no memory, so a pending state-sync epoch waits for an available one.
+    let read_withheld = matches!(
+        ctx.injected_memory(),
+        Some(CanonicalMemoryRead::Withheld(_))
+    );
     let project_memory_epoch_hard_due =
-        loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+        loaded.meta.project_memory_epoch_pending && ctx.injects_memory() && !read_withheld;
     let native = serializer_profile.is_some_and(SerializerProfile::serves_native);
     let inventory = m0_inventory(&loaded.core);
     let frozen_memory_revision = ctx
@@ -3113,31 +3185,52 @@ fn apply_additive_only(
         && inventory
             .as_ref()
             .is_some_and(|inventory| inventory.project != ctx.memory_project);
-    // Turning memory off rebuilds m0 without its blocks, also after a composition withheld at
-    // the freeze and after a SOFT that recorded the switch.
-    let memory_disable_due = loaded.meta.initialized
-        && !ctx.memory_enabled
-        && (!loaded.meta.memory_disabled || loaded.meta.project_memory.is_some());
+    let memory_disable_due = memory_disable_due(&loaded.meta, ctx);
+    let frozen_as_of = match &loaded.meta.project_memory {
+        Some(ProjectMemoryComposition::Canonical { known_as_of, .. }) => Some(*known_as_of),
+        _ => None,
+    };
+    let available_read = match ctx.injected_memory() {
+        Some(CanonicalMemoryRead::Available(read)) => Some(read),
+        _ => None,
+    };
+    // A Pi or OpenCode m0 is held only on proof: an m0 with no readable inventory, one that holds
+    // kernel memory under a withheld read, and one read from another kernel history or past a
+    // rewound tip rebuild at this pass.
+    let unproven_m0 = native
+        && loaded.meta.initialized
+        && match &inventory {
+            None => true,
+            Some(inventory) => {
+                (read_withheld && inventory.holds_memory())
+                    || frozen_as_of
+                        .zip(available_read)
+                        .is_some_and(|(frozen, read)| {
+                            read.history() != inventory.history || read.known_as_of() < frozen
+                        })
+            }
+        };
     let epoch_due = external_revision_changed || project_memory_epoch_hard_due;
     // Every Pi or OpenCode pass whose read is newer than m0's freeze checks the inventory, so a
     // fact m0 holds that a later block leaves out still takes its HARD when it is withdrawn.
     let inventory_check_due = native
-        && inventory.is_some()
-        && match (&loaded.meta.project_memory, ctx.injected_memory()) {
-            (
-                Some(ProjectMemoryComposition::Canonical { known_as_of, .. }),
-                Some(CanonicalMemoryRead::Available(read)),
-            ) => read.known_as_of() > *known_as_of,
-            _ => false,
-        };
-    let epoch_hold = (native && (epoch_due || inventory_check_due))
-        .then(|| memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref()))
-        .flatten();
+        && inventory
+            .as_ref()
+            .is_some_and(|inventory| !inventory.oversized)
+        && frozen_as_of
+            .zip(available_read)
+            .is_some_and(|(frozen, read)| read.known_as_of() > frozen);
+    let epoch_hold = if native && (epoch_due || inventory_check_due) && !unproven_m0 {
+        memory_epoch_hold(&loaded.meta, ctx, inventory.as_ref())?
+    } else {
+        None
+    };
     let epoch_held = epoch_due && epoch_hold == Some(EpochHold::Held);
     let external_revision_changed =
         (external_revision_changed || unapplied_memory) && epoch_hold.is_none();
     let project_memory_epoch_hard_due = project_moved
         || memory_disable_due
+        || unproven_m0
         || ((project_memory_epoch_hard_due || inventory_check_due) && epoch_hold.is_none());
     // The additive m1 digest hashes the revision m0 was frozen with, so a held epoch latches no
     // m1 refresh.
@@ -3305,7 +3398,7 @@ fn apply_additive_only(
             };
             let mut rendered_units = vec![synth_region("m0", composition.m0_bytes)];
             rendered_units.push(m1_unit);
-            rendered_units.extend(m0_inventory_unit(ctx));
+            rendered_units.push(m0_inventory_unit(ctx));
             core.frozen_units.clear();
             core.pending_changes.clear();
             core.step(PassInput {
@@ -3316,6 +3409,7 @@ fn apply_additive_only(
                 queued: Vec::new(),
                 run_started: false,
             })?;
+            bound_core_with_inventory(&mut core);
 
             let applied_m1_signal = revision_signal_for_context(
                 store,
@@ -3346,7 +3440,7 @@ fn apply_additive_only(
             meta.m1_user_profile_version = meta.user_profile_version;
             meta.m1_external_revision = applied_m1_signal.external_revision;
             // A withheld read observed no memory, so a pending epoch waits for an available one.
-            if epoch_hold != Some(EpochHold::Withheld) {
+            if !read_withheld {
                 meta.project_memory_epoch_pending = false;
             }
             meta.synthetic_todo = None;
@@ -4166,8 +4260,8 @@ fn apply_once(
     let external_revision_changed = loaded.meta.initialized
         && loaded.meta.m1_external_revision != 0
         && m1_signal.external_revision != loaded.meta.m1_external_revision;
-    let project_memory_epoch_hard_due =
-        loaded.meta.project_memory_epoch_pending && ctx.injects_memory();
+    let project_memory_epoch_hard_due = memory_disable_due(&loaded.meta, ctx)
+        || (loaded.meta.project_memory_epoch_pending && ctx.injects_memory());
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
@@ -14147,8 +14241,11 @@ pub(crate) mod tests {
     }
 
     /// A kernel that still serves every fact of any m0 inventory.
-    pub(crate) fn inventory_served(_inventory: &MemoryInventory, _read: i64) -> bool {
-        true
+    pub(crate) fn inventory_served(
+        _inventory: &MemoryInventory,
+        _reads: InventoryReads,
+    ) -> InventoryCheck {
+        InventoryCheck::Served
     }
 
     /// The project digest of the producer context [`pctx`] builds.
@@ -14201,24 +14298,27 @@ pub(crate) mod tests {
         known_as_of: i64,
         rows: &[(&str, &str, &str)],
     ) -> Option<CanonicalMemoryRead> {
+        let rows: Vec<CanonicalMemory> = rows
+            .iter()
+            .map(|(object_id, category, content)| CanonicalMemory {
+                object_id: object_id.to_string(),
+                category: category.to_string(),
+                content: content.to_string(),
+            })
+            .collect();
+        // The read renders each row as a fact served at source revision 1.
+        let inventory = MemoryInventory {
+            facts: rows.iter().map(|row| (row.object_id.clone(), 1)).collect(),
+            ..MemoryInventory::default()
+        };
         Some(CanonicalMemoryRead::Available(
-            crate::canonical_memory::CanonicalMemorySnapshot::new(
-                known_as_of,
-                false,
-                rows.iter()
-                    .map(|(object_id, category, content)| {
-                        crate::canonical_memory::CanonicalMemory {
-                            object_id: object_id.to_string(),
-                            category: category.to_string(),
-                            content: content.to_string(),
-                        }
-                    })
-                    .collect(),
-            ),
+            crate::canonical_memory::CanonicalMemorySnapshot::new(known_as_of, false, rows)
+                .with_inventory(inventory),
         ))
     }
 
-    fn served_bytes(response: &TransformResponse) -> String {
+    /// The messages `response` serves, as JSON.
+    pub(crate) fn served_bytes(response: &TransformResponse) -> String {
         serde_json::to_string(response.messages()).unwrap()
     }
 
