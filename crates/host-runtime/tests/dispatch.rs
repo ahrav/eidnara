@@ -1131,6 +1131,353 @@ async fn a_control_rejection_settles_while_ordinary_egress_is_exhausted() {
     host.shutdown_gracefully().await;
 }
 
+/// Bytes of each answer a client is owed while it stands still: two of them fill the 8 MiB class
+/// of its ring, and ten hold the shared egress budget of one largest frame.
+const OWED_ANSWER_BYTES: u64 = 6 * 1024 * 1024;
+
+/// Answers a client asks for before it stands still: more than its ring and the egress budget
+/// take together, so the rest wait on the budget ahead of any later charge.
+const OWED_ANSWERS: usize = 16;
+
+/// Opens a route on `client` and asks for [`OWED_ANSWERS`] answers of [`OWED_ANSWER_BYTES`]
+/// without reading them, then lets the handlers send. Returns once two answers have landed in
+/// the client's ring and ten more hold the egress budget, with the rest of its charges waiting
+/// on the budget ahead of any later charge: the calls' correlations, and the instant the
+/// handlers were let send, before which no answer stood unwritten.
+async fn owe_answers_unread(
+    host: &TestHost,
+    client: &mut RawClient,
+    session: &str,
+) -> (Vec<u64>, tokio::time::Instant) {
+    let (channel, epoch) = client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
+        .await
+        .expect("route");
+    let mut corrs = Vec::with_capacity(OWED_ANSWERS);
+    for _ in 0..OWED_ANSWERS {
+        let corr = client.next_corr();
+        client
+            .send_frame(
+                TY_REQUEST,
+                FLAGS_INTERACTIVE,
+                channel,
+                epoch,
+                corr,
+                &mode_body(serde_json::json!({
+                    "mode": "reserve_then_await_completion",
+                    "bytes": OWED_ANSWER_BYTES
+                })),
+            )
+            .await
+            .expect("send a large answer's request");
+        corrs.push(corr);
+    }
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while host.handler.output_reservation_count() < 10 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the egress budget takes ten answers"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let released = tokio::time::Instant::now();
+    for _ in 0..OWED_ANSWERS {
+        host.handler.release_completion();
+    }
+    // Two answers publish into the client's ring and return their bytes to two more charges.
+    while host.handler.output_reservation_count() < 12 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the client's ring takes two answers"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    (corrs, released)
+}
+
+/// Opens a route of `client` for [`send_echo`]. A route opens on channel 0, whose answer is charged
+/// to the egress budget too, so a test opens its routes before any client holds that budget.
+async fn open(client: &mut RawClient, session: &str) -> (u16, u32) {
+    client
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", session)
+        .await
+        .expect("route")
+}
+
+/// Sends one echo request on `route` of `client`.
+async fn send_echo(client: &mut RawClient, (channel, epoch): (u16, u32)) -> u64 {
+    let corr = client.next_corr();
+    client
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &support::echo_body("beside"),
+        )
+        .await
+        .expect("send echo");
+    corr
+}
+
+/// E1, E2: beside a client that stands still with more answers owed than its ring takes, another
+/// client's answer arrives within the stall bound and one retirement, the still client is closed,
+/// and the other's connection stands and is served again. The frame deadline is far past the
+/// bound, so a host that retires at the frame deadline alone fails here, and one that closes the
+/// waiter fails on its second answer.
+#[tokio::test]
+async fn a_client_standing_still_with_answers_owed_is_closed_while_another_is_served() {
+    beside_a_still_client(false).await;
+}
+
+/// E1 for a channel-0 answer: a `host.status` beside the still client waits on the egress budget
+/// by the same record as a handler's answer, and is answered within the bound and one
+/// retirement. A status answer whose wait went unrecorded waits out the frame deadline here.
+#[tokio::test]
+async fn a_status_read_beside_a_still_client_is_answered_within_the_bound() {
+    beside_a_still_client(true).await;
+}
+
+/// The other client asks a `host.status` when `status`, else an echo, beside a still client.
+async fn beside_a_still_client(status: bool) {
+    let bound = Duration::from_millis(300);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut still = host.client().await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    owe_answers_unread(&host, &mut still, "still").await;
+
+    let asked = tokio::time::Instant::now();
+    let corr = if status {
+        other
+            .control(&serde_json::json!({"op": "host.status"}))
+            .await
+            .expect("send status")
+    } else {
+        send_echo(&mut other, beside).await
+    };
+    let (_, answer) = other
+        .frames_until_corr(corr, BUDGET)
+        .await
+        .expect("the other client's answer arrives");
+    let waited = asked.elapsed();
+    assert_eq!(answer.ty, TY_RESPONSE);
+    assert!(
+        waited < bound + Duration::from_secs(1),
+        "the answer waited {waited:?} behind the still client, past the bound and its margin"
+    );
+    // The still client reads what its ring held, and then the end of its connection.
+    let mut answered = 0;
+    let closed = loop {
+        match still.frame_within(BUDGET).await {
+            Ok(frame) => answered += usize::from(frame.ty == TY_RESPONSE),
+            Err(error) => break !error.starts_with("timed out"),
+        }
+    };
+    assert!(closed, "the client that holds the budget unread is closed");
+    assert!(
+        answered < OWED_ANSWERS,
+        "the closed client had {answered} answers"
+    );
+
+    let route = open(&mut other, "again").await;
+    let again = send_echo(&mut other, route).await;
+    let (_, answer) = other
+        .frames_until_corr(again, BUDGET)
+        .await
+        .expect("the other client's connection stands");
+    assert_eq!(answer.ty, TY_RESPONSE);
+
+    host.shutdown_gracefully().await;
+}
+
+/// E2: a client that stands still with only its own answers waiting on the egress budget keeps
+/// its connection past the stall bound and then reads every answer. A host that recorded a
+/// handler's wait under another id than its writer's reads those waits as another connection's
+/// and closes the client here.
+#[tokio::test]
+async fn a_still_client_with_only_its_own_answers_waiting_is_not_closed() {
+    let bound = Duration::from_millis(300);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    // Writer ids count from zero in a process: an idle client first, so the still client's is not
+    // the id a host that recorded waits under a constant would happen to use.
+    let _idle = host.client().await;
+    let mut still = host.client().await;
+    owe_answers_unread(&host, &mut still, "still").await;
+    tokio::time::sleep(bound * 4).await;
+    let mut answered = 0;
+    while answered < OWED_ANSWERS {
+        let frame = still
+            .frame_within(BUDGET)
+            .await
+            .expect("the still client keeps its connection and every answer");
+        answered += usize::from(frame.ty == TY_RESPONSE);
+    }
+    host.shutdown_gracefully().await;
+}
+
+/// E3: a client that stops reading for less than the stall bound, while another client's answer
+/// waits behind its own, keeps its connection and every call, and the other answer is served
+/// after them. A host that retired a reader at a pause shorter than the bound, or on a clock
+/// that reads only the wait, fails here.
+#[tokio::test]
+async fn a_client_that_pauses_for_less_than_the_bound_keeps_every_call() {
+    let bound = Duration::from_secs(3);
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+        config.timing.stall_bound = bound;
+    })
+    .await;
+    let mut slow = host.client().await;
+    let mut other = host.client().await;
+    let beside = open(&mut other, "beside").await;
+    let again = open(&mut slow, "again").await;
+    let (owed, released) = owe_answers_unread(&host, &mut slow, "slow").await;
+    let mut owed: HashSet<u64> = owed.into_iter().collect();
+
+    let corr = send_echo(&mut other, beside).await;
+    // The pause: the slow client reads nothing for a time under the bound.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        released.elapsed() < bound,
+        "the pause stays under the bound"
+    );
+    assert!(
+        other
+            .frame_within(Duration::from_millis(100))
+            .await
+            .is_err(),
+        "the other answer waits behind the paused client's own"
+    );
+
+    while !owed.is_empty() {
+        let frame = slow
+            .frame_within(BUDGET)
+            .await
+            .expect("every owed answer arrives");
+        assert_eq!(frame.ty, TY_RESPONSE, "each call is answered: {frame:?}");
+        assert!(owed.remove(&frame.corr), "one answer for each call");
+    }
+    let (_, answer) = other
+        .frames_until_corr(corr, BUDGET)
+        .await
+        .expect("the other client's answer follows");
+    assert_eq!(answer.ty, TY_RESPONSE);
+    let again = send_echo(&mut slow, again).await;
+    let (_, answer) = slow
+        .frames_until_corr(again, BUDGET)
+        .await
+        .expect("the paused client's connection stands");
+    assert_eq!(answer.ty, TY_RESPONSE);
+
+    host.shutdown_gracefully().await;
+}
+
+/// E4: `host.shutdown` is answered while a reservation holds every byte of the ordinary egress
+/// budget, which this rule does not retire, and the host stops. A shutdown answer charged to the
+/// egress budget waits behind the reservation and fails here.
+#[tokio::test]
+async fn host_shutdown_is_answered_while_the_egress_budget_is_spent() {
+    let host = TestHost::start_with(|config| {
+        config.timing.frame_deadline = Duration::from_secs(20);
+    })
+    .await;
+    let mut holder = host.client().await;
+    let (channel, epoch) = holder
+        .route_open(LINKED_MODULE_ID, ROOT, "opencode", "egress-hold")
+        .await
+        .expect("route");
+    // `bytes + HEADER_LEN` equals `EGRESS_RESERVED_BYTES`, so ordinary egress is empty.
+    let corr = holder.next_corr();
+    holder
+        .send_frame(
+            TY_REQUEST,
+            FLAGS_INTERACTIVE,
+            channel,
+            epoch,
+            corr,
+            &mode_body(serde_json::json!({
+                "mode": "reserve_then_await_completion",
+                "bytes": 64 * 1024 * 1024
+            })),
+        )
+        .await
+        .expect("send maximum response request");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while host.handler.output_reservation_count() < 1 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the maximum reservation never landed"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let mut stopper = host.client().await;
+    let stop = stopper
+        .control(&serde_json::json!({"op": "host.shutdown"}))
+        .await
+        .expect("send shutdown");
+    let (_, response) = stopper
+        .frames_until_corr(stop, Duration::from_secs(2))
+        .await
+        .expect("the shutdown answer does not wait for ordinary egress");
+    assert_eq!(response.ty, TY_RESPONSE);
+    assert_eq!(response.json()["op"], "host.shutdown");
+
+    host.handler.release_completion();
+    host.shutdown().await.expect("the host stops");
+}
+
+/// E4 at the second place that writes the answer: a `host.shutdown` that finds the stop committed
+/// is answered while a handler holds a reservation of every egress byte through blocking work.
+/// The stop's drain cancels a handler that waits, as the one of the test above, and frees its
+/// reservation, so only work it cannot cancel keeps the budget spent behind the commit; the drain
+/// waits for that work before it fences the read loops, so the second request is read. A refused
+/// `route.open` behind the first answer shows that the answer's write hook ran, which sets the
+/// drain and commits the stop in one call, so the second request takes the committed branch. A
+/// committed request's answer charged to the egress budget waits for the blocking work and fails
+/// here.
+#[tokio::test]
+async fn a_committed_host_shutdown_is_answered_while_blocking_work_holds_the_egress_budget() {
+    let host = TestHost::start().await;
+    let release = ReleaseOnDrop(&host.handler);
+    let _holder = start_held_blocking_work(&host, "egress-hold", "blocking_hold_egress", 1).await;
+
+    let mut first = host.client().await;
+    let mut second = host.client().await;
+    let shutdown = serde_json::json!({"op": "host.shutdown"});
+    for (requester, client) in [("first", &mut first), ("second", &mut second)] {
+        let stop = client.control(&shutdown).await.expect("send shutdown");
+        let (_, response) = client
+            .frames_until_corr(stop, Duration::from_secs(2))
+            .await
+            .unwrap_or_else(|error| {
+                panic!("the {requester} shutdown answer waits for ordinary egress: {error}")
+            });
+        assert_eq!(response.ty, TY_RESPONSE);
+        assert_eq!(response.json()["op"], "host.shutdown");
+        assert_eq!(
+            client
+                .route_open(LINKED_MODULE_ID, ROOT, "opencode", "behind-the-commit")
+                .await,
+            Err("target_unavailable".to_owned()),
+            "the write hook of the {requester} answer's stop has run"
+        );
+    }
+
+    drop(release);
+    host.shutdown().await.expect("the host stops");
+}
+
 #[tokio::test]
 async fn closing_a_route_settles_its_admitted_work() {
     let host = TestHost::start().await;
