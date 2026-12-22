@@ -5220,6 +5220,8 @@ mod interleaved_loads {
 
     const BROKEN: &str = "{";
     const MEMORY_OFF: &str = r#"{ "memory": { "enabled": false } }"#;
+    /// A user document that parses and that the authority check rejects for its unknown key.
+    const REJECTED: &str = r#"{ "history_summarizer": { "model": "model-c", "not_a_key": 1 } }"#;
 
     #[derive(Clone)]
     struct Fixture {
@@ -5331,9 +5333,14 @@ mod interleaved_loads {
 
         for (root, admitted) in [(&fixture.root, 70.0), (&fixture.other_root, 80.0)] {
             write_project(root, BROKEN);
-            let config = fixture.load(root);
-            assert_unresolved(&config);
-            assert_eq!(config.execute_threshold_percentage, admitted, "{root:?}");
+            for load in ["first", "second"] {
+                let config = fixture.load(root);
+                assert_unresolved(&config);
+                assert_eq!(
+                    config.execute_threshold_percentage, admitted,
+                    "{root:?}, the {load} load of the broken file"
+                );
+            }
         }
     }
 
@@ -5367,6 +5374,39 @@ mod interleaved_loads {
         assert!(!config.memory_enabled);
     }
 
+    /// The first load reads the user's document, and a second load admits an edit of it before the first admits what it read. When the file parses no more, the edit still stands.
+    #[test]
+    fn a_user_document_read_ahead_of_a_newer_load_replaces_no_admitted_edit() {
+        let fixture = Fixture::new();
+        let nested = fixture.clone();
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            drop(
+                nested
+                    .cache
+                    .try_lock()
+                    .expect("a tier is read with no lock"),
+            );
+            if project_root.is_some() {
+                return read_tier(project_root, held);
+            }
+            let read = read_source(SourceIdentity::of(&nested.user), held);
+            nested.write_user("model-b");
+            assert_eq!(nested.load(&nested.root).model_chain, ["model-b"]);
+            Some(read)
+        };
+        let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        assert_eq!(
+            first.model_chain,
+            ["model-a"],
+            "a load answers what it read"
+        );
+
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert_eq!(config.model_chain, ["model-b"]);
+    }
+
     /// When a nested load memoizes the merged config from before an edit, the outer load answers from its own read of the edited user or project tier: `MEMORY_OFF` disables memory, and `BROKEN` yields an unresolved config.
     #[test]
     fn a_load_answers_the_edit_it_read_beside_a_memo_from_before_the_edit() {
@@ -5381,6 +5421,12 @@ mod interleaved_loads {
         for (fixture, (user_tier, text)) in cases {
             let nested = fixture.clone();
             let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                drop(
+                    nested
+                        .cache
+                        .try_lock()
+                        .expect("a tier is read with no lock"),
+                );
                 let identity = match project_root {
                     Some(root) => discover_tier(root.join(".eidnara/eidnara")),
                     None => SourceIdentity::of(&nested.user),
@@ -5514,9 +5560,13 @@ mod interleaved_loads {
         assert!(without_user.model_chain.is_empty());
     }
 
+    /// The user's file stops parsing, or comes to hold a document the authority check rejects, while the first load waits for its project tier. Another root's load then answers the document the first load read.
     #[test]
     fn a_user_document_is_admitted_ahead_of_the_project_read() {
-        for warm in [false, true] {
+        for (warm, unusable) in [false, true]
+            .into_iter()
+            .flat_map(|warm| [(warm, BROKEN), (warm, REJECTED)])
+        {
             let fixture = Fixture::new();
             if warm {
                 fixture.load(&fixture.root);
@@ -5524,18 +5574,18 @@ mod interleaved_loads {
             fixture.write_user("model-b");
             fixture.load_around(
                 &fixture.root,
-                |fixture| {
-                    std::fs::write(&fixture.user, BROKEN).unwrap();
+                move |fixture| {
+                    std::fs::write(&fixture.user, unusable).unwrap();
                     let other = fixture.load(&fixture.other_root);
                     assert_unresolved(&other);
-                    assert_eq!(other.model_chain, ["model-b"]);
+                    assert_eq!(other.model_chain, ["model-b"], "{unusable}");
                 },
                 |_| {},
             );
         }
     }
 
-    /// The older load read 80, the newer one admitted the edit to 70, and eight other roots then evicted that entry. The older load admits nothing, so a broken file leaves the root the default of 65 and every other root its own document.
+    /// The older load read 80, the newer one admitted the edit to 70, and eight other roots then evicted that entry. The older load admits nothing, so a broken file leaves the root the default of 65 and every other root its own document. An entry admitted before all of these, and kept by a later load of its broken file, is evicted behind the root's: the number the cache keeps is the highest among the evicted and not the last.
     #[test]
     fn a_late_load_of_an_evicted_root_admits_nothing_and_evicts_no_other_root() {
         let threshold =
@@ -5544,12 +5594,21 @@ mod interleaved_loads {
         let others: Vec<PathBuf> = (0..ADMITTED_PROJECT_CAPACITY)
             .map(|index| fixture.other_root.join(index.to_string()))
             .collect();
+        write_project(&fixture.other_root, &threshold(66));
+        fixture.load(&fixture.other_root);
         write_project(&fixture.root, &threshold(80));
         let first = fixture.load_around(&fixture.root, |_| {}, {
             let others = others.clone();
             move |fixture| {
                 write_project(&fixture.root, &threshold(70));
                 fixture.load(&fixture.root);
+                write_project(&fixture.other_root, BROKEN);
+                assert_eq!(
+                    fixture
+                        .load(&fixture.other_root)
+                        .execute_threshold_percentage,
+                    66.0
+                );
                 for (index, other) in others.iter().enumerate() {
                     write_project(other, &threshold(71 + index));
                     fixture.load(other);
