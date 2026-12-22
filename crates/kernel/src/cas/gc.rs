@@ -378,12 +378,12 @@ impl KernelStore {
                    WHERE state='Reclaiming'
                  UNION SELECT artifact_digest FROM artifact_pending_unlinks",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let digests = statement
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         Ok(digests
             .into_iter()
             .filter(|digest| is_artifact_digest(digest))

@@ -18,7 +18,7 @@ use crate::sqlite_runtime::{
     SqliteEngineIdentity, compute_marker_digest, evaluate_sqlite_runtime_gate,
     probe_sqlite_engine_identity_off_path,
 };
-use crate::{CachedSql, current_time_ms, map_sqlite};
+use crate::{CachedSql, current_time_ms, map_sqlite, map_sqlite_to_io};
 
 const BUSY_TIMEOUT_MS: i64 = 5_000;
 const PREPARED_STATEMENT_CACHE_CAPACITY: usize = 128;
@@ -894,9 +894,9 @@ impl KernelStore {
         let mut reader = self.hand_out_reader(index, reader)?;
         // After its first read, the transaction keeps one snapshot for the
         // closure. Several reads therefore observe one consistent state.
-        let tx = reader.transaction().map_err(|_| KernelError::Io)?;
-        let value = operation(&tx).map_err(|_| KernelError::Io)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        let tx = reader.transaction().map_err(map_sqlite_to_io)?;
+        let value = operation(&tx).map_err(map_sqlite_to_io)?;
+        tx.commit().map_err(map_sqlite_to_io)?;
         Ok(value)
     }
 }
