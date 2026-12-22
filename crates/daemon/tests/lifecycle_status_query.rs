@@ -1,4 +1,6 @@
-//! `eidnara-host status` asks a running daemon's `host.status` once, and `probe` asks nothing.
+//! `eidnara-host status` asks a running daemon's `host.status` once, and `probe` asks nothing; `start`, `stop` and
+//! `restart` tell a daemon that gives the handshake no answer from a connect that fails for another reason, and a
+//! `start` whose own child has ended answers at once.
 //!
 //! The daemon here is a test host: this binary, re-executed as a child, runs a `host-runtime` host at a private data
 //! root whose health carries one recorded kernel block of `tests/fixtures/kernel-health-blocks.json`. A host stopped
@@ -575,12 +577,19 @@ const ANSWER_BOUND: Duration = Duration::from_secs(5);
 
 /// A lifecycle command that met a running daemon, committed nothing and answered `reason` inside [`ANSWER_BOUND`]:
 /// exit 1, the state `running`, the remedy of an inspection and the check `lifecycle.publication` failed with that
-/// reason.
+/// reason and remedy. A timeout reason comes no sooner than the client's handshake deadline.
 fn assert_running_and_failed(
     (code, result, elapsed): (i32, Value, Duration),
     reason: &str,
 ) -> Value {
     assert!(elapsed < ANSWER_BOUND, "{elapsed:?}: {result}");
+    if reason.ends_with("_timeout") {
+        let waited = host_runtime::CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100);
+        assert!(
+            elapsed >= waited,
+            "the command waited on no handshake: {elapsed:?}: {result}"
+        );
+    }
     assert_eq!(code, 1, "{result}");
     assert_eq!(result["ok"], false, "{result}");
     assert_eq!(result["state"], "running", "{result}");
@@ -588,8 +597,16 @@ fn assert_running_and_failed(
     assert_eq!(result["remediation"], "inspect_daemon_process", "{result}");
     let publication = check(&result, "lifecycle.publication").expect("the publication check");
     assert_eq!(
-        (&publication["status"], &publication["reason"]),
-        (&Value::from("fail"), &Value::from(reason)),
+        (
+            &publication["status"],
+            &publication["reason"],
+            &publication["remediation"]
+        ),
+        (
+            &Value::from("fail"),
+            &Value::from(reason),
+            &Value::from("inspect_daemon_process")
+        ),
         "{result}"
     );
     result
@@ -650,6 +667,7 @@ fn restart_with_dev_payload(host: &TestHost) -> (i32, Value, Duration) {
     )
 }
 
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 fn assert_no_effects(result: &Value) {
     assert_eq!(
         result["effects"],
@@ -761,8 +779,23 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
 
     let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
     let cap = [("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")];
+    // Stops a daemon the real payload started where an assertion fails before the explicit stop.
+    struct Janitor<'a>(&'a Path, bool);
+    impl Drop for Janitor<'_> {
+        fn drop(&mut self) {
+            if self.1 {
+                let _ = Command::new(BIN)
+                    .arg("stop")
+                    .env_clear()
+                    .env("XDG_DATA_HOME", self.0)
+                    .output();
+            }
+        }
+    }
+    let mut janitor = Janitor(&data, true);
     let (code, result, _) = run_with(&data, &["start", "--payload-dir", &real], &cap);
     let (stop_code, stopped, _) = run_at(&data, "stop");
+    janitor.1 = false;
     assert_eq!(
         (code, &result["reason"]),
         (0, &Value::from("started")),

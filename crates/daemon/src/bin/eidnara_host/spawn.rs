@@ -657,5 +657,30 @@ mod tests {
             ended.terminate(Duration::from_secs(5)),
             "terminate reaps it"
         );
+
+        let killed = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep spawns");
+        let killed = SpawnedChild {
+            pid: killed.id() as libc::pid_t,
+        };
+        // SAFETY: `kill` has no memory effects; `pid` names this test's unreaped child.
+        unsafe {
+            libc::kill(killed.pid, libc::SIGKILL);
+        }
+        let started = Instant::now();
+        while !killed.has_exited() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "a killed child reads ended"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            killed.terminate(Duration::from_secs(5)),
+            "terminate reaps it"
+        );
     }
 }

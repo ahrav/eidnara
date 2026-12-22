@@ -3502,6 +3502,13 @@ mod tests {
             )),
             ("running", "pass", "healthy")
         );
+        // Other stop failures with no stop committed keep the check passing.
+        for reason in ["lifecycle_busy", "internal_error"] {
+            assert_eq!(
+                publication_verdict(DaemonResult::stop_failed("stop", false, "running", reason)),
+                ("running", "pass", "healthy")
+            );
+        }
     }
 
     #[test]
