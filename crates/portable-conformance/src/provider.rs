@@ -39,6 +39,10 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 /// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
 /// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
 /// whose malformed Find or Read is answered.
+///
+/// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
+/// whose sources keep keys of their own maps them to that key in its adapter: the run fails a result under a key no
+/// put returned on a source that takes no candidates, and holds a hidden memory out of every source by that key.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;

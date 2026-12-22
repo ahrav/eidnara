@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadWord, Step, load_cases, source_name,
+    ReadCall, ReadWord, Step, load_cases, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
@@ -188,6 +188,8 @@ struct CaseState {
     workspaces: HashMap<String, BindTarget>,
     memories: HashMap<String, Remembered>,
     handles: HashMap<String, String>,
+    /// Every handle an accepted Bind answer of the case issued, which no later one issues again.
+    issued: HashSet<String>,
     /// The Bind request of each gateway's binding, whose sources and operations the binding allows.
     grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
     /// The source-and-operation pairs, and the sources listed with `candidates`, of the case's first accepted
@@ -257,6 +259,15 @@ fn echoed(expected: Option<&str>, answered: Option<&str>) -> Result<(), String> 
     }
 }
 
+/// Whether a field of the memory passes its bound, so that no provider serves it (the contract's rule on bounds).
+fn outsized(memory: &Memory) -> bool {
+    let content = &memory.content;
+    let texts = [&content.category, &content.summary, &content.rationale];
+    texts.iter().any(|text| text.len() > MAX_TEXT_FIELD_BYTES)
+        || memory.writer.len() > MAX_SOURCE_KIND_BYTES
+        || memory.lineage.len() > MAX_LINEAGE_BYTES
+}
+
 /// The contract's bound that a key and a revision a provider gave leave, by its name.
 fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
     let (fewest, most) = KEY_BYTES;
@@ -306,6 +317,7 @@ impl Run<'_> {
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             handles: HashMap::new(),
+            issued: HashSet::new(),
             grants: HashMap::new(),
             first: None,
             lost: false,
@@ -527,6 +539,17 @@ impl Run<'_> {
                         "the binding's handle holds {bytes} bytes, outside HANDLE_BYTES, {fewest} to {most}"
                     ));
                 }
+                if handle == NO_BINDING {
+                    return Err(
+                        "the binding's handle is the one the suite sends where no Bind bound"
+                            .into(),
+                    );
+                }
+                if !state.issued.insert(handle.clone()) {
+                    return Err(
+                        "the binding's handle is one an earlier Bind of the case issued".into(),
+                    );
+                }
                 let (fewest, most) = NAME_BYTES;
                 let names = [&scope.workspace, &scope.principal];
                 if names
@@ -550,6 +573,13 @@ impl Run<'_> {
                     .any(|capability| !source_name(&capability.source))
                 {
                     return Err("the binding lists a capability of no source name".into());
+                }
+                if (capabilities.iter())
+                    .any(|c| c.candidates && !c.operations.contains(&Operation::Find))
+                {
+                    return Err(
+                        "the binding lists candidates for a source it serves no Find on".into(),
+                    );
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
                 let offered = listed(&capabilities);
@@ -748,20 +778,35 @@ impl Run<'_> {
                 );
             }
         }
-        // The memory source may return a memory's own key only while the memory remains visible and the binding
-        // reaches its workspace, and no source returns the key of a memory the case has hidden.
+        // Every source returns a seeded memory under the key its put returned, so a key names the memory on each
+        // source. A result equal to a candidate the request supplied is the host's own; any other result on a source
+        // that takes no candidates names a key a put returned. The memory source returns a memory only while it
+        // remains visible, within its fields' bounds and of a workspace the binding reaches, and no source returns a
+        // memory the case has hidden.
         if let FindBody::Found { results, .. } = &answer.body {
-            let reached = |memory: &Remembered| state.reaches(&find.gateway, memory);
-            let own = |result: &FindResult| {
-                let memory = result.source == MEMORY_SOURCE;
-                let barred = |m: &Remembered| m.hidden || memory && (m.gone || !reached(m));
-                (state.memories.values()).any(|m| m.key == result.key && barred(m))
+            let takes =
+                |source: &String| (state.first.as_ref()).is_some_and(|(_, t)| t.contains(source));
+            let supplied = |result: &&FindResult| {
+                (sent.request.candidates.iter().flatten()).any(|entry| {
+                    (&entry.source, &entry.key, entry.revision)
+                        == (&result.source, &result.key, result.revision)
+                })
             };
-            if results.iter().any(own) {
-                return Err(
-                    "a result is hidden or retired, or lies in a workspace the binding does not reach"
-                        .into(),
-                );
+            for result in results.iter().filter(|result| !supplied(result)) {
+                let on_memory = result.source == MEMORY_SOURCE;
+                let barred = |m: &Remembered| {
+                    let unseen = m.gone || outsized(&m.memory) || !state.reaches(&find.gateway, m);
+                    m.hidden || on_memory && unseen
+                };
+                match (state.memories.values()).find(|m| m.key == result.key) {
+                    None if !takes(&result.source) => {
+                        return Err("a result names a key no put of the case returned".into());
+                    }
+                    Some(memory) if barred(memory) => {
+                        return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
+                    }
+                    _ => {}
+                }
             }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
@@ -785,7 +830,8 @@ impl Run<'_> {
     }
 }
 
-/// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer.
+/// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer, as
+/// `one_report` compares reports.
 fn prefix(longer: &FindBody, body: &FindBody, limit: u32, name: &str) -> Result<(), String> {
     let (
         FindBody::Found { results, sources },
@@ -798,7 +844,7 @@ fn prefix(longer: &FindBody, body: &FindBody, limit: u32, name: &str) -> Result<
         return Err(format!("the answer or the answer of {name:?} is refused"));
     };
     let first = &all[..all.len().min(limit as usize)];
-    if results != first || sources != reports {
+    if results != first || !one_report(sources, reports, false) {
         return Err(format!(
             "the answer is not the first {limit} results and the reports of {name:?}"
         ));
@@ -952,11 +998,13 @@ impl Run<'_> {
             }
             KeyRef::Ahead(memory) => {
                 let memory = &state.memories[memory];
-                let other = memory
-                    .latest
-                    .checked_add(1)
-                    .filter(|&next| next <= MAX_REVISION);
-                (memory.key.clone(), other.unwrap_or(MAX_REVISION - 1))
+                let unheld = |revision: &u64| !memory.issued.contains(revision);
+                let upward = (memory.latest + 1..=MAX_REVISION).find(unheld);
+                let revision = upward.or_else(|| (0..=MAX_REVISION).rev().find(unheld));
+                (
+                    memory.key.clone(),
+                    revision.expect("a memory holds few revisions"),
+                )
             }
             KeyRef::Unwritten => (state.unwritten_key(), 0),
         };

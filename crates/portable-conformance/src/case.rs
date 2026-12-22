@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, Candidate, Coverage, FindRequest, Freshness, Label, MAX_LINEAGE_BYTES,
+    BindRequest, Candidate, Coverage, FindRequest, Freshness, Gap, Label, MAX_LINEAGE_BYTES,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadRequest,
     Refusal, SourceReport, decode_request, expired, query_terms,
 };
@@ -319,7 +319,9 @@ pub struct FindExpect {
     /// An earlier Find whose answer this one equals in every field but the request id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_to: Option<String>,
-    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds.
+    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds, but
+    /// that a report `complete` here and `partial` with `scan_bound` there, or the other way, at one freshness,
+    /// holds too: a scan stopped by its bound may vouch at one limit and not at another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix_of: Option<String>,
 }
@@ -350,8 +352,8 @@ pub enum KeyRef {
     First(String),
     /// The pair its latest put or correction returned.
     Latest(String),
-    /// The memory's key with a revision that is not its latest: the latest plus one, or `MAX_REVISION - 1` where
-    /// the latest is `MAX_REVISION`.
+    /// The memory's key with a revision it never held: the first upward from its latest, or, where the latest
+    /// and every revision above it up to `MAX_REVISION` are held, the first downward from `MAX_REVISION`.
     Ahead(String),
     Unwritten,
 }
@@ -736,8 +738,32 @@ impl Declared {
             let classes = || component.iter().map(|&class| &finds.held[class]);
             let members = || classes().flat_map(|class| class.calls.iter().map(|member| &**member));
             let stated: Vec<_> = classes().flat_map(|class| &class.expect.sources).collect();
-            if stated.windows(2).any(|pair| pair[0] != pair[1]) {
+            if stated
+                .windows(2)
+                .any(|pair| !one_report(pair[0], pair[1], true))
+            {
                 return Err(CLASH.into());
+            }
+            // A prefix vouches for its cut wherever a Find it is a prefix of, through any number of them, does.
+            for &class in &component {
+                let (mut open, mut longer) = (vec![class], BTreeSet::new());
+                while let Some(at) = open.pop() {
+                    let named = finds.held[at].calls.iter();
+                    let named = named.filter_map(|m| m.call.expect.prefix_of.as_ref());
+                    open.extend(
+                        named
+                            .map(|name| finds.class[name])
+                            .filter(|&of| longer.insert(of)),
+                    );
+                }
+                let reports = |class: usize| finds.held[class].expect.sources.as_deref();
+                if (longer.iter()).any(|&of| {
+                    reports(class)
+                        .zip(reports(of))
+                        .is_some_and(|(short, long)| !one_report(short, long, false))
+                }) {
+                    return Err(CLASH.into());
+                }
             }
             let reports = stated.first().map_or(&[][..], |reports| reports);
             let refused = members().any(|member| member.call.reply() == Some(true))
@@ -2128,6 +2154,23 @@ impl ReadExpect {
 /// Whether both values are stated and differ.
 fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
     one.is_some() && other.is_some() && one != other
+}
+
+/// Whether a prefix's reports are those of the Find it is a prefix of: the same sources in order, each with one
+/// coverage, but that the prefix may report `complete` where the longer Find reports `partial` with `scan_bound` at one
+/// freshness, and with `either` the other way too. How a provider vouches for a cut is its own under the contract's
+/// coverage rule, so a scan stopped by its bound may vouch for a short cut and not for a longer one.
+pub(crate) fn one_report(prefix: &[SourceReport], longer: &[SourceReport], either: bool) -> bool {
+    let holds = |short: &Coverage, long: &Coverage| {
+        let vouched = matches!((short, long), (Coverage::Complete { freshness: one },
+            Coverage::Partial { gap: Gap::ScanBound, freshness: other }) if one == other);
+        short == long || vouched
+    };
+    prefix.len() == longer.len()
+        && (prefix.iter().zip(longer)).all(|(short, long)| {
+            let (one, other) = (&short.coverage, &long.coverage);
+            short.source == long.source && (holds(one, other) || either && holds(other, one))
+        })
 }
 
 /// Appends each entry of `from` that `into` does not hold yet.
