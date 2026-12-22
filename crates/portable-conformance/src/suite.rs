@@ -100,6 +100,28 @@ pub fn run_dir(
 /// of its own. The report lists the cases by position, so two cases of one name both stand in it; `load_cases`
 /// refuses such a pair. An empty run fails.
 pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> Report {
+    report(provider, cases, host_revision, Case::needs)
+}
+
+/// Runs cases as [`run`] does, with no check of the case: each case needs the capability it names alone, and a case
+/// that `Case::check` refuses runs its steps, so a test sees how a provider answers a case the loader refuses.
+#[cfg(test)]
+pub(crate) fn run_unchecked(
+    provider: &mut dyn Provider,
+    cases: &[Case],
+    host_revision: &str,
+) -> Report {
+    report(provider, cases, host_revision, |case| {
+        Ok(case.capability.iter().cloned().collect())
+    })
+}
+
+fn report(
+    provider: &mut dyn Provider,
+    cases: &[Case],
+    host_revision: &str,
+    needs: fn(&Case) -> Result<Vec<Needed>, String>,
+) -> Report {
     let mut run = Run {
         provider,
         sent: 0,
@@ -111,7 +133,7 @@ pub fn run(provider: &mut dyn Provider, cases: &[Case], host_revision: &str) -> 
         .enumerate()
         .map(|(number, case)| CaseReport {
             name: case.name.clone(),
-            result: run.case(number, case),
+            result: run.case(number, case, needs(case)),
         })
         .collect();
     let not_served: Vec<NotServed> = cases
@@ -253,8 +275,13 @@ fn pair_bounds(key: &str, revision: u64) -> Result<(), String> {
 }
 
 impl Run<'_> {
-    fn case(&mut self, number: usize, case: &Case) -> CaseResult {
-        let opened = case.needs().and_then(|needs| {
+    fn case(
+        &mut self,
+        number: usize,
+        case: &Case,
+        needs: Result<Vec<Needed>, String>,
+    ) -> CaseResult {
+        let opened = needs.and_then(|needs| {
             let root = self.provider.open(case.scan_bound).map_err(failed)?.root;
             if !root.starts_with('/') {
                 Err("the provider's root is not an absolute path".to_owned())

@@ -68,7 +68,7 @@ export function reasonPrecedence(reason: DaemonReason): number | null {
     return FAILING_REASONS.get(reason)?.precedence ?? null;
 }
 
-// `shutdown_timeout` carries the state the stop phase last observed; the binary reports `running` when the shutdown request's commit is uncertain.
+// `shutdown_timeout` carries the state the stop phase last observed; the binary reports `running` when the shutdown request's commit is uncertain, and when the daemon gave the handshake no answer so no shutdown request was sent (at `stop`, or at `restart` before its stop).
 const FIXED_REASON_STATES: Partial<Record<DaemonReason, readonly [DaemonState, ...DaemonState[]]>> =
     {
         healthy: ["running"],
