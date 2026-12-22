@@ -47,10 +47,10 @@
 //! reference, evidence on another event, a capped or secret-bearing reason,
 //! or an inserted row id under a verifier prefix answers `invalid_input`; a nonexistent,
 //! retired, uncited, or foreign evidence id answers `not_found`; an asserted
-//! class above the derivation answers `class_over_declared`; a Kernel
-//! admission refusal answers `admission_policy`; an identity reused with
-//! different bytes answers `operation_key_reused`. Each refusal writes
-//! nothing, and a preview answers the same name its commit would.
+//! class above the derivation answers `class_over_declared`; a Kernel admission refusal, or a
+//! reporter taint other than `user_inferred` on a decision the user stated or approved, answers
+//! `admission_policy`; an identity reused with different bytes answers `operation_key_reused`. Each
+//! refusal writes nothing, and a preview answers the same name its commit would.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
 //! `Envelope::record_admission` (the memory classifier, review acceptance,
@@ -856,10 +856,13 @@ pub(crate) fn names_bound_project(
 
 /// The admission request `event` makes against a live decision of the bound
 /// project, once the object and every approval it would rest on are in scope.
+/// A reporter whose taint is not the user's is refused, whatever it cites, on
+/// a decision that [`refuse_rewriting_user_authority`] protects.
 fn disposition_request(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
     args: DispositionArgs<'_>,
+    reporter_taint: TaintClass,
 ) -> Result<(PriorDecision, AdmissionRequest), KernelError> {
     let DispositionArgs {
         object_id,
@@ -872,6 +875,9 @@ fn disposition_request(
     let state = caller_target(envelope, filter, object_id)?;
     if state.object.object_kind != "decision" || state.object.invalidated_commit_seq.is_some() {
         return Err(KernelError::NotFound);
+    }
+    if reporter_taint != TaintClass::UserInferred {
+        refuse_rewriting_user_authority(envelope, object_id)?;
     }
     let (prior, stored_approval) = envelope
         .subject_admission(object_id)?
@@ -951,7 +957,7 @@ fn record_disposition(
     args: DispositionArgs<'_>,
     reporter: &DisputeReporter,
 ) -> Result<DispositionResult, KernelError> {
-    let (prior, request) = disposition_request(envelope, filter, args)?;
+    let (prior, request) = disposition_request(envelope, filter, args, reporter.taint_class)?;
     let decision = if dispute::is_dispute(args.event.kind()) {
         envelope.record_dispute_admission(
             request,
@@ -1002,11 +1008,13 @@ impl PreviewRun {
         &mut self,
         preview: &mut Preview<'_>,
         args: DispositionArgs<'_>,
+        reporter_taint: TaintClass,
     ) -> Result<DispositionPreview, KernelError> {
         let DispositionArgs {
             object_id, event, ..
         } = args;
-        let (prior, request) = disposition_request(preview, &mut self.filter, args)?;
+        let (prior, request) =
+            disposition_request(preview, &mut self.filter, args, reporter_taint)?;
         let evaluation = preview.preview_admission(request)?;
         let served = self.served.get(object_id).ok_or(KernelError::NotFound)?;
         let current = match self.judged.get(object_id) {
@@ -1058,7 +1066,7 @@ fn preview(store: &KernelStore, plan: &CommitPlan) -> Result<(i64, PreviewOutcom
             plan.operations
                 .iter()
                 .map(|operation| match operation.disposition() {
-                    Some(args) => run.disposition(preview, args),
+                    Some(args) => run.disposition(preview, args, plan.reporter.taint_class),
                     None => Err(KernelError::InvalidInput),
                 })
                 .collect::<Result<Vec<_>, _>>()

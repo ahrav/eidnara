@@ -4705,6 +4705,11 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
     for (approval, scope) in approvals {
         seed_approval(&daemon, approval, scope);
     }
+    // A model learns no more of another project's approval than of an unknown id.
+    let foreign = vec![disposition("approval-foreign", "quarantine")];
+    daemon
+        .assert_refused_without_writing("foreign-subject", foreign, "not_found")
+        .await;
 
     for (index, (root_approval, scope)) in (1..).zip(approvals) {
         let approval = match chain {
@@ -4843,7 +4848,7 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 "override" => disposition_with_approval(&subject, "mark_stale", "approval-local"),
                 _ => disposition(&subject, "mark_stale"),
             });
-            let response = daemon.commit(&key, operations, vec![]).await;
+            let response = daemon.commit_by_user(&key, operations, false).await;
 
             if scope == Some(scope_id.as_str()) || case == "override" {
                 assert_state(&response, "available", None);
@@ -5547,6 +5552,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         operations.clone(),
         vec![],
     );
+    request["source_kind"] = json!("user");
     request["preview"] = json!(true);
     let refused = daemon
         .handler
@@ -5563,7 +5569,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
     // Each operation previews alone; the relaxation is granted while the
     // approval still holds.
     let alone = daemon
-        .preview("approval-alone", vec![operations[0].clone()])
+        .commit_by_user("approval-alone", vec![operations[0].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(
@@ -5571,13 +5577,13 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         "{alone}"
     );
     let alone = daemon
-        .preview("relax-alone", vec![operations[1].clone()])
+        .commit_by_user("relax-alone", vec![operations[1].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(alone["previews"][0]["denied"], false, "{alone}");
     assert_eq!(alone["previews"][0]["disposition"], "stale", "{alone}");
 
-    let applied = daemon.commit("coupled", operations, vec![]).await;
+    let applied = daemon.commit_by_user("coupled", operations, false).await;
     assert_state(&applied, "available", None);
     assert_eq!(
         applied["dispositions"][1],
@@ -5699,6 +5705,13 @@ impl Daemon {
             request["preview"] = json!(true);
         }
         self.call(self.route, request).await
+    }
+
+    /// A commit, or a preview, as the user's command sends it.
+    async fn commit_by_user(&self, key: &str, operations: Vec<Value>, preview: bool) -> Value {
+        let cause = "/eidnara-memory-mark";
+        self.commit_as(key, operations, "user", "user:opencode", cause, preview)
+            .await
     }
 
     /// Ingests one evidence artifact and cites it from a decision of the bound
@@ -6216,7 +6229,8 @@ async fn a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_s
 /// demotes its dependents in the same commit; each `approval_revoked` row the
 /// cascade writes carries the dispute's reason under its own subject, and the
 /// disputed approval keeps its historical maturity while its effective
-/// support falls to `candidate`.
+/// support falls to `candidate`. A model's source kind is refused the same
+/// dispute, and an event on the dependent that names the approval.
 #[tokio::test]
 async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents() {
     let daemon = Daemon::start().await;
@@ -6247,12 +6261,16 @@ async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_depende
     assert_ne!(approval_prior.maturity, "candidate");
     let evidence = daemon.project_evidence("cited", 9).await;
 
+    let operations = vec![dispute("approval", "mark_disputed", cites_id(&evidence))];
+    daemon
+        .assert_refused_without_writing("dispute-approval", operations.clone(), "admission_policy")
+        .await;
+    let on_dependent = disposition_with_approval("decision-object-1", "mark_stale", "approval");
+    daemon
+        .assert_refused_without_writing("on-dependent", vec![on_dependent], "admission_policy")
+        .await;
     let disputed = daemon
-        .commit(
-            "dispute-approval",
-            vec![dispute("approval", "mark_disputed", cites_id(&evidence))],
-            vec![],
-        )
+        .commit_by_user("dispute-approval", operations, false)
         .await;
     assert_state(&disputed, "available", None);
     let approval = latest_admission(&daemon, "approval");

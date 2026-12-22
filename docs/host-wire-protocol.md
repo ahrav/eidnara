@@ -2821,7 +2821,11 @@ the ended fact holds no contest. The extractor is
 told which reference memories are `contested`; the flag reads the stored
 `contested_by` record, whether or not a reader still shows that contest. A host `kernel.commit` that supersedes or retires a
 decision admitted as explicit user text, or one admitted on an approval,
-answers `invalid:admission_policy`. `memory.auto_inject.enabled` is user-only
+answers `invalid:admission_policy`. A `disposition` whose resolved
+taint class is not `user_inferred` (a source kind other than `user`, or `user`
+with a lower class asserted that the route admits), on such a decision, answers
+the same for each event, as a preview and as a commit, and writes nothing.
+`memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
 and each plugin strips it from the project tier. False composes m0 with
 neither the `<project-memory>` nor the user-profile block and m1 with no

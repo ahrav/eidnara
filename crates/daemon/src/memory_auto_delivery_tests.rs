@@ -2057,16 +2057,241 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
             )
             .await,
     );
-    assert_eq!(rejected["state"]["kind"], "available", "{rejected}");
-    let refused = body(
-        handler
-            .dispatch_value_for_test(test_route(FIRST), retire("retire-rejected", &user))
-            .await,
-    );
     assert_eq!(
-        refused["state"]["reason"], "admission_policy",
-        "a disposition that drops the approval leaves the statement protected: {refused}"
+        rejected["state"],
+        json!({"kind": "invalid", "reason": "admission_policy"}),
+        "{rejected}"
     );
+}
+
+/// The route's five disposition events, each with the disposition it leaves.
+const DISPOSITIONS: [(&str, &str); 5] = [
+    ("mark_stale", "stale"),
+    ("mark_disputed", "disputed"),
+    ("explicit_reject", "rejected"),
+    ("contradict", "contradicted"),
+    ("quarantine", "quarantined"),
+];
+
+/// Captures [`PNPM`] in `s1` as the user's own statement and returns the
+/// memory's object id.
+async fn state_pnpm(handler: &Handler, project: &Path) -> String {
+    capture(handler, FIRST, "s1", &[("m1", "user", PNPM)], |_, _| {
+        vec![fact(PNPM)]
+    })
+    .await;
+    memory_id(handler, project, &stated(PNPM))
+}
+
+/// `event` on `object_id`, with a repository reference where the event takes
+/// evidence.
+fn disposition_of(object_id: &str, event: &str) -> Value {
+    let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
+    if matches!(event, "mark_disputed" | "contradict") {
+        operation["evidence_ref"] = json!({"path": "a", "git_object_id": "0".repeat(40)});
+    }
+    operation
+}
+
+/// The answer to `operation`, sent under a source kind and the taint class it
+/// asserts, as a preview or as a commit.
+async fn commit_as(
+    handler: &Handler,
+    project: &Path,
+    (source_kind, asserted_taint): (&str, Option<&str>),
+    key: &str,
+    operation: Value,
+    preview: bool,
+) -> Value {
+    let mut request =
+        kernel_route_fixtures::commit_request(project, "s1", key, vec![operation], Vec::new());
+    request["source_kind"] = json!(source_kind);
+    request["asserted_taint_class"] = json!(asserted_taint);
+    request["preview"] = json!(preview);
+    body(
+        handler
+            .dispatch_value_for_test(test_route(FIRST), request)
+            .await,
+    )
+}
+
+/// A disposition whose reporter's taint is not the user's is refused on the
+/// user's statement and on the record that approves it: each event, under each
+/// source kind of a model and under `user` with a lower class asserted, as a
+/// preview, as a commit and as that commit sent again, and also where it cites
+/// live evidence the caller wrote or an unknown evidence id. The Kernel's rows,
+/// the next session's block and explicit search stay as they were.
+#[tokio::test]
+async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it() {
+    const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let statement = state_pnpm(&handler, &project).await;
+    let approval = statement.replacen("mem_", "stm_", 1);
+    assert_eq!(live_statement_records(&handler, &project), [stated(PNPM)]);
+
+    let text = b"The repository installs with npm.";
+    let mut begin = kernel_route_fixtures::ingest_begin_request(&project, "s1", "model-1", text, 1);
+    begin["request"]["source_kind"] = json!("assistant");
+    begin["request"]["domain_id"] = json!("memory");
+    begin["request"]["provenance"] = Value::Null;
+    for request in [
+        begin,
+        kernel_route_fixtures::ingest_page_request(&project, "s1", "model-1", 0, text),
+        kernel_route_fixtures::ingest_finish_request(&project, "s1", "model-1"),
+    ] {
+        let answer = body(
+            handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await,
+        );
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let note = json!({"op": "insert_decision", "spec": {
+        "decision_id": "dec-note",
+        "object_id": "mem-note",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "evidence_id": "evidence-model-1",
+        "payload": {"summary": "The repository installs with npm.", "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }});
+    let noted = commit_as(&handler, &project, ASSISTANT, "note", note, false).await;
+    assert_eq!(noted["state"]["kind"], "available", "{noted}");
+    let citing = |object_id: &str, evidence_id: &str| json!({"op": "disposition", "object_id": object_id, "event": "contradict", "evidence_id": evidence_id});
+    let usable = commit_as(
+        &handler,
+        &project,
+        ASSISTANT,
+        "usable",
+        citing("mem-note", "evidence-model-1"),
+        true,
+    )
+    .await;
+    assert_eq!(
+        usable["state"]["kind"], "available",
+        "a dispute may cite the evidence: {usable}"
+    );
+
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let written = || -> (Vec<(String, String, String)>, i64, i64) {
+        let connection = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+        let rows = connection
+            .prepare(
+                "SELECT subject_object_id, event_kind, disposition FROM admission_decisions
+                  WHERE subject_object_id IN (?1, ?2) ORDER BY commit_seq, admission_decision_id",
+            )
+            .unwrap()
+            .query_map([&statement, &approval], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let count = |table: &str| {
+            connection
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+                .unwrap()
+        };
+        (rows, count("commit_log"), count("operation_receipts"))
+    };
+    let served = async || {
+        (
+            project_memory_block(&serve(&handler, THIRD, "s3").await),
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+        )
+    };
+    let served_before = served().await;
+    assert!(
+        served_before
+            .0
+            .as_ref()
+            .is_some_and(|block| block.contains(&stated(PNPM))),
+        "{served_before:?}"
+    );
+    let visible = (stated(PNPM), "visible".to_string());
+    assert!(served_before.1.contains(&visible), "{served_before:?}");
+    let written_before = written();
+    assert_eq!(written_before.0.len(), 2, "{written_before:?}");
+
+    for reporter in [
+        ASSISTANT,
+        ("model", None),
+        ("memory_classifier", None),
+        ("user", Some("assistant_inference")),
+        ("user", Some("personal")),
+    ] {
+        for subject in [&statement, &approval] {
+            let operations = DISPOSITIONS
+                .iter()
+                .map(|(event, _)| disposition_of(subject, event))
+                .chain(["evidence-model-1", "evidence-unknown"].map(|id| citing(subject, id)));
+            for (index, operation) in operations.enumerate() {
+                let key = format!("{}-{subject}-{index}", reporter.0);
+                for preview in [true, false, false] {
+                    let refused = commit_as(
+                        &handler,
+                        &project,
+                        reporter,
+                        &key,
+                        operation.clone(),
+                        preview,
+                    )
+                    .await;
+                    assert_eq!(
+                        refused["state"],
+                        json!({"kind": "invalid", "reason": "admission_policy"}),
+                        "{reporter:?} {operation} preview={preview}: {refused}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(written(), written_before);
+    assert_eq!(served().await, served_before);
+}
+
+/// Each event is applied on the user's statement under `user`, the source kind
+/// the user's command sends, and on an agent's note under `assistant`. Behind
+/// the user's own event the statement still takes no dispute and no retirement
+/// from a model.
+#[tokio::test]
+async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note() {
+    const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
+    for (event, disposition) in DISPOSITIONS {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let statement = state_pnpm(&handler, &project).await;
+        write_agent_note(&handler, &project, "The repository installs with npm.").await;
+        for (reporter, subject) in [
+            (("user", None), statement.as_str()),
+            (ASSISTANT, "mem-agent"),
+        ] {
+            for (preview, results) in [(true, "previews"), (false, "dispositions")] {
+                let operation = disposition_of(subject, event);
+                let applied =
+                    commit_as(&handler, &project, reporter, subject, operation, preview).await;
+                assert_eq!(applied["state"]["kind"], "available", "{applied}");
+                let result = &applied[results][0];
+                assert_eq!(result["disposition"], disposition, "{applied}");
+                assert_eq!(result["denied"], false, "{applied}");
+            }
+        }
+        for (key, operation) in [
+            ("dispute", disposition_of(&statement, "mark_disputed")),
+            (
+                "retire",
+                json!({"op": "retire_decision", "object_id": statement}),
+            ),
+        ] {
+            let refused = commit_as(&handler, &project, ASSISTANT, key, operation, false).await;
+            assert_eq!(
+                refused["state"]["reason"], "admission_policy",
+                "{key} behind the user's {event}: {refused}"
+            );
+        }
+    }
 }
 
 #[tokio::test]
