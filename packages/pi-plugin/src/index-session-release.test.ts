@@ -1578,6 +1578,29 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { zero: null, ...ownLines(1, 65) },
         },
+        {
+            row: "covered",
+            order: "a template steered into a run ahead of its first model call, behind two entries the count covers",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/steer"),
+                typedAt(22, "/next"),
+                { queued: true },
+                stored("steer", body("/steer"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 34 },
+                typedAt(35, "/tag"),
+                { queued: true },
+                stored("next", body("/next"), 33, 36),
+                stored("tag", body("/tag"), 37, 38),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: null, next: null, tag: "/tag" },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])

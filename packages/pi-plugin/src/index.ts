@@ -1085,6 +1085,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 .at(-1);
             if (same) take(entry, same);
         }
+        // The marked events go once as many entries were offered nothing among them: behind
+        // the entry that brings the count to their number, so that the pairing's next entry
+        // finds none of them among its candidates, and behind both passes.
+        const release = () => {
+            if (typing.silenced < typing.waiting.filter((input) => input.marked).length) return;
+            typing.waiting = typing.waiting.filter((input) => !input.marked);
+            typing.silenced = 0;
+        };
         for (const entry of users) {
             if (offers.has(entry)) continue;
             const found = candidates(entry);
@@ -1096,13 +1104,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             }
             offers.set(entry, null);
             for (const input of found) input.marked = true;
-            if (found.length > 0) typing.silenced += 1;
+            if (found.length === 0) continue;
+            typing.silenced += 1;
+            release();
         }
-        // The marked events go once as many entries were offered nothing among them.
-        if (typing.silenced >= typing.waiting.filter((input) => input.marked).length) {
-            typing.waiting = typing.waiting.filter((input) => !input.marked);
-            typing.silenced = 0;
-        }
+        release();
         for (const entry of users) {
             const offer = offers.get(entry);
             if (offer === undefined) continue;
