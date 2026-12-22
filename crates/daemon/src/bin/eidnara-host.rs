@@ -493,7 +493,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
-/// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
+/// runtime or its log's writer thread does not start, or a read of its input or a write or a flush of its output fails. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
