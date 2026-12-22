@@ -13670,7 +13670,7 @@ async fn a_source_that_gave_way_keeps_its_place_ahead_of_later_unrelated_sources
 /// which commits; a correction of the release day that retires the first
 /// echo and asks about the second; and a correction of the second echo,
 /// whose derived successor id holds a row, that retires the first echo or
-/// asks about it (finding C3 of round 1). The second source gave way on the
+/// asks about it. The second source gave way on the
 /// second echo to the third, so it freezes after it: a restoration the
 /// committed correction settled makes no cycle, the Kernel refuses the
 /// third, and the second keeps its contest of the second echo and commits.
@@ -13764,7 +13764,7 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
     }
 }
 
-/// Finding C2 of round 1: a cycle is broken only where no source it waits on
+/// A cycle is broken only where no source it waits on
 /// is free. The cycle of [`sources_whose_claims_form_a_cycle_commit_in_one_pass`]
 /// whose first source also asks about the integration rule, and a third
 /// correction of that rule whose derived successor id holds a row. The
@@ -13829,7 +13829,7 @@ async fn a_cycle_waits_for_a_claim_outside_it_before_it_is_broken() {
     );
 }
 
-/// Finding (a) of the last gate round of #1458: a source that gave way to a
+/// A source that gave way to a
 /// later message's claim freezes after it, and that claim's plan also
 /// contests a row the source repeats word for word. The committed contest
 /// moved the row, so the repeat adds nothing, as a repeat of a replaced row
@@ -13888,7 +13888,7 @@ async fn a_repeat_of_a_row_a_later_committed_contest_moved_adds_nothing() {
     assert_eq!(block.matches(&stated(THURSDAY)).count(), 1, "{block}");
 }
 
-/// Finding (c) of the last gate round of #1458: a claim the Kernel keeps on
+/// A claim the Kernel keeps on
 /// a backoff is no claim held frozen. With the Kernel writer held through
 /// the contest batch's submission, the correction's plan is kept with a
 /// write failure, and the question that gave way to it is settled again
@@ -13923,7 +13923,7 @@ async fn a_source_behind_a_claim_kept_on_a_backoff_is_published_in_the_pass() {
     assert_eq!(plan["memories"][0]["contests"], json!([statement]));
 }
 
-/// The fix check of round 1's C11: a repeat adds nothing only where a
+/// A repeat adds nothing only where a
 /// completed plan of a later message moved its row. The release day's
 /// correction commits first; a later message repeats the release day word
 /// for word; a third corrects the echo and retires the release day as a
@@ -13959,7 +13959,7 @@ async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
     assert_eq!(job_outcome(&store, &jobs[1]), waits_again());
 }
 
-/// The fix check of round 1's C11 and finding C13: a repeat adds nothing,
+/// A repeat adds nothing,
 /// and a contest moves its row, only where the row is an approved
 /// statement. A question about the package manager whose user also states
 /// an agent's note in its words, and a later correction of the package
@@ -14042,7 +14042,7 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
     }
 }
 
-/// Finding C4 of round 1: the contest of a plan left frozen is no contest
+/// The contest of a plan left frozen is no contest
 /// that commits. With the submission's budget spent, one batch of a
 /// correction of the release day, a correction of the package manager that
 /// asks about the release day, and a second question about the release day.
@@ -14102,7 +14102,7 @@ async fn a_frozen_plans_contest_leaves_a_later_source_its_contest() {
     );
 }
 
-/// Finding C12 of round 1: a source that repeats a row an earlier message
+/// A source that repeats a row an earlier message
 /// claims follows that message. One batch of a correction of the release
 /// day that asks about the package manager, and a correction of the package
 /// manager that repeats the release day word for word. The first gave way to
