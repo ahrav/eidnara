@@ -2703,6 +2703,7 @@ pub mod group_registry {
             body.push_str(&checksum);
             body.push('\n');
             // A record is visible only once it is complete: a host crash between create and write must not leave a truncated record that the sweep discards without signaling its group.
+            // The sync puts the bytes on the volume before the rename names them: a power cut behind the rename would else leave a published name with no bytes, whose boot line is gone with them.
             let temp = dir.join(format!(".{name}.tmp"));
             let written = fs::OpenOptions::new()
                 .write(true)
@@ -2713,7 +2714,8 @@ pub mod group_registry {
                     use std::io::Write;
                     // The `open(2)` mode is umask-filtered; `fchmod` through the descriptor forces `0600` so a successor daemon can read the record after a crash.
                     file.set_permissions(fs::Permissions::from_mode(0o600))?;
-                    file.write_all(body.as_bytes())
+                    file.write_all(body.as_bytes())?;
+                    file.sync_all()
                 })
                 .and_then(|()| fs::rename(&temp, &path));
             if written.is_err() {
@@ -2837,6 +2839,11 @@ pub mod group_registry {
         let Some(text) = read_pinned_record(path)? else {
             return Ok(0);
         };
+        // A published record of no bytes names no group. A host publishes a record only once its bytes are written and synced, so within one boot none of its own is empty: such a record is what a power cut left of a record that an earlier build renamed with no sync, and it is of an earlier boot. It is removed without signaling, as a record of another boot is.
+        if text.is_empty() {
+            remove_swept_record(path)?;
+            return Ok(0);
+        }
         // A record from a different boot is removed without signaling because its PIDs may be reused. The boot line is trusted only when the record's checksum verifies, so a corrupted boot line cannot masquerade as a stale record.
         if Entry::verified_body(&text)
             .and_then(|body| body.lines().nth(1))

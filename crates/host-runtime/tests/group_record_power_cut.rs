@@ -136,3 +136,20 @@ fn the_sweep_retires_the_record_of_a_host_that_was_killed() {
 fn the_sweep_retires_a_record_whose_bytes_a_power_cut_took() {
     the_sweep_behind_a_host_that_ended(true);
 }
+
+/// What a cut left of a record that an earlier build renamed with no sync: a published name with no bytes. It
+/// names no group, and the sweep retires it; a sweep that retains it fails every later start of the daemon.
+#[test]
+fn the_sweep_retires_a_record_of_no_bytes_that_an_earlier_build_left() {
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let root = StateRoot::resolve(Some(scratch.path())).expect("the state root resolves");
+    let record = root.path().join("41999-00c0ffee00c0ffee");
+    std::fs::write(&record, b"").expect("a record of no bytes");
+
+    let swept = sweep_orphaned_groups(&root);
+    assert!(matches!(swept, Ok(0)), "the sweep: {swept:?}");
+    assert!(
+        !record.exists(),
+        "the sweep left the record in the registry"
+    );
+}
