@@ -31,12 +31,14 @@ pub(crate) struct NativeCaptureState {
 }
 
 /// How long capture publication waits: one call's shared allowance for
-/// committing frozen plans, and the longest one publication waits for the
-/// capture gate and the Kernel writer.
+/// committing frozen plans, the longest one publication waits for the capture
+/// gate and the Kernel writer, and how long it scans the project's statement
+/// records.
 #[derive(Clone, Copy)]
 pub(crate) struct CaptureWaits {
     pub(crate) plan_commit_budget: Duration,
     pub(crate) commit_wait: Duration,
+    pub(crate) statement_scan: Duration,
 }
 
 impl Default for CaptureWaits {
@@ -44,6 +46,7 @@ impl Default for CaptureWaits {
         Self {
             plan_commit_budget: super::PLAN_COMMIT_BUDGET,
             commit_wait: super::COMMIT_WAIT,
+            statement_scan: super::STATEMENT_SCAN,
         }
     }
 }
@@ -291,6 +294,7 @@ impl HandlerCore {
             source_capture: Arc::clone(&self.source_capture),
             plan_commit_budget: waits.plan_commit_budget,
             commit_wait: waits.commit_wait,
+            statement_scan: waits.statement_scan,
             judging: self.block_order_starter(),
             pasted_text: self.pasted_text.clone(),
         }

@@ -2222,7 +2222,12 @@ and grants none: the user's statement, as the rule above defines it, is
 eligible for approval when its `lifetime` is `lasting`, `unsettled`, `current_work`, or absent. For each eligible statement that capture writes as a fact, the approving attempt writes a statement record in the
 `user-statements` domain, an `adr_accepted` decision admitted as explicit user
 text, and then admits the fact on that approval; the statement is approved, and the Kernel serves it on
-automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). A user's statement whose `lifetime` is `request` or
+automatic surfaces, once the Kernel accepts both the record and the admission that rests on it (the refusal rule below covers the other case). The commit first looks the statement up, by its
+text without its label, edge whitespace, and closing `.` or `!`, among the statement records of the project. An approved fact
+of the same text, lead and delivery class makes it write no fact. A fact of that kind the user rejected makes it a fact that is
+stored `rejected` in turn, with no statement record, and that no surface serves. Where the lookup does not read the project's
+records within one second, or finds more than 1,024 of the texts the message states, and has met neither, the statement is stored as a labeled memory for explicit search with no statement
+record, it contests nothing, and `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. A user's statement whose `lifetime` is `request` or
 `status` is stored as a labeled memory for explicit search under the rules
 of every labeled memory; it has no statement record, and
 `decisions_approval_refused` leaves it uncounted: the turn a request was

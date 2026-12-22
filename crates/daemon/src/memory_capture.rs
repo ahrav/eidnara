@@ -2597,6 +2597,8 @@ struct CaptureWork {
     plan_commit_budget: Duration,
     /// The longest one publication waits for the gate and the writer.
     commit_wait: Duration,
+    /// How long one publication scans the project's statement records.
+    statement_scan: Duration,
     judging: crate::block_order::Starter,
     pasted_text: PastedTextKey,
 }
@@ -2816,7 +2818,10 @@ impl CaptureWork {
             prepared,
             settlement,
             self.pasted_text.enabled(),
-            deadline,
+            PublicationTime {
+                deadline,
+                statement_scan: self.statement_scan,
+            },
             &mut reasons,
         ) {
             Ok(receipt) => receipt,
@@ -2987,6 +2992,16 @@ fn unpublished(error: kernel::KernelError) -> Unpublished {
 /// How long one capture publication waits for the capture gate and then the
 /// Kernel writer.
 pub(super) const COMMIT_WAIT: Duration = Duration::from_secs(5);
+/// How long one publication may scan the statement records of its project, a
+/// fifth of [`COMMIT_WAIT`], so that the scan, a second one under the writer and
+/// the commit fit in it. A project whose records take longer gets each new
+/// statement stored for explicit search alone.
+pub(super) const STATEMENT_SCAN: Duration = Duration::from_secs(1);
+/// The statement records one lookup reads after its scan matched them by text,
+/// 16 reads of [`kernel_routes::read::MAX_READ_OBJECT_IDS`]: a commit reads them
+/// again under the writer when the store moved since. A new statement whose text
+/// has more is stored for explicit search alone.
+const MATCHED_RECORDS: usize = 1_024;
 /// How long one drain call spends committing frozen plans before it prepares
 /// the extraction window, and how long one submission spends committing the
 /// plans it froze: a third of the 30 s a harness allows one exchange. Plans
@@ -5889,6 +5904,79 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) speaker: Option<Speaker>,
 }
 
+/// What the project's statement records hold of the sentences that one session
+/// review can write, looked up as capture looks up a statement it approves.
+#[derive(Default)]
+pub(crate) struct ReviewedTexts {
+    texts: Vec<String>,
+    records: StatementRecords,
+}
+
+impl ReviewedTexts {
+    pub(crate) fn read<'a>(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        sentences: impl Iterator<Item = &'a str>,
+    ) -> Result<Self, kernel::KernelError> {
+        Self::read_within(kernel, project, sentences, STATEMENT_SCAN)
+    }
+
+    fn read_within<'a>(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        sentences: impl Iterator<Item = &'a str>,
+        statement_scan: Duration,
+    ) -> Result<Self, kernel::KernelError> {
+        let texts: Vec<String> = sentences
+            .map(|text| statement_text(text).to_owned())
+            .collect();
+        let time = PublicationTime {
+            deadline: Instant::now() + COMMIT_WAIT,
+            statement_scan,
+        };
+        let records = {
+            let keys = texts.iter().map(String::as_str).collect();
+            recorded_statements(kernel, project, &keys, time)?
+        };
+        Ok(Self { texts, records })
+    }
+
+    /// Whether the user rejected a memory of the words of `sentence` in the delivery class that `current_work` names,
+    /// as the predecessor of `envelope`'s commit holds it. A lookup that did not reach its end proves no absence, so
+    /// it counts as a rejection.
+    pub(crate) fn may_be_rejected(
+        &self,
+        envelope: &kernel::Envelope<'_>,
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        sentence: &str,
+        current_work: bool,
+    ) -> Result<bool, kernel::KernelError> {
+        let time = PublicationTime {
+            deadline: Instant::now() + COMMIT_WAIT,
+            statement_scan: STATEMENT_SCAN,
+        };
+        let keys = self.texts.iter().map(String::as_str).collect();
+        let reread = self
+            .records
+            .behind(envelope, kernel, project, &keys, time)?;
+        let records = reread.as_ref().unwrap_or(&self.records);
+        let found = restated(
+            envelope,
+            project,
+            records,
+            (sentence, None),
+            Some(current_work),
+        )?;
+        Ok(is_rejection(found.as_ref()))
+    }
+}
+
+/// Whether what a lookup found keeps a session review from writing the sentence.
+fn is_rejection(found: Option<&Restated>) -> bool {
+    !matches!(found, None | Some(Restated::Approved(_)))
+}
+
 /// Whether `sentence` is one or more whole sentences of `text` that read as
 /// statements: the quotation shape capture approves as the user's own
 /// statement.
@@ -6194,18 +6282,23 @@ struct Recorded {
     unreadable: bool,
 }
 
+/// The project's statement records whose text is one of a plan's checked
+/// statements, as one commit serves them.
+#[derive(Default)]
 struct StatementRecords {
     by_key: HashMap<String, Recorded>,
-    /// The read stopped at its row or byte cap.
-    truncated: bool,
-    /// The commit the read saw and the store incarnation of that commit.
+    /// The ids of the records the scans matched by text, visible or not.
+    matched: std::collections::BTreeSet<String>,
+    /// The commit the read saw and the store incarnation of that commit;
+    /// `None` for a plan that holds no checked statement.
     snapshot: Option<(i64, kernel::CommitReadIncarnation)>,
+    /// A lookup ended at its time limit or at [`MATCHED_RECORDS`], so a text
+    /// `by_key` does not hold can still have a record.
+    cut: bool,
 }
 
 #[cfg(test)]
 thread_local! {
-    static STATEMENT_READ_ROWS: std::cell::Cell<usize> =
-        const { std::cell::Cell::new(kernel_routes::read::MAX_READ_ROWS) };
     static LOGGED_NOTES: std::cell::RefCell<Vec<String>> =
         const { std::cell::RefCell::new(Vec::new()) };
     static AFTER_STATEMENT_READ: std::cell::Cell<Option<StatementReadHook>> =
@@ -6215,79 +6308,197 @@ thread_local! {
 #[cfg(test)]
 type StatementReadHook = Box<dyn FnOnce(&kernel::KernelStore)>;
 
-fn statement_read_caps() -> (usize, usize) {
-    #[cfg(test)]
-    let rows = STATEMENT_READ_ROWS.with(std::cell::Cell::get);
-    #[cfg(not(test))]
-    let rows = kernel_routes::read::MAX_READ_ROWS;
-    (rows, kernel_routes::read::MAX_READ_ROW_BYTES)
+/// The time one publication has.
+#[derive(Clone, Copy)]
+struct PublicationTime {
+    /// When its waits for the capture gate, a reader and the writer end.
+    deadline: Instant,
+    /// How long one scan of the project's statement records may run.
+    statement_scan: Duration,
 }
 
-/// `recorded_statements` maps each checked statement's [`statement_text`]
-/// to the memory ids of visible statement records with that text. Each id
-/// is the record's `rationale.memory` field, whatever the memory's current
-/// disposition. The read sees commit `as_of`, or the committed tip when
-/// `as_of` is `None`.
+impl PublicationTime {
+    fn budget(&self) -> kernel::applicability::EvalBudget {
+        kernel::applicability::EvalBudget::new(Some(self.deadline), Arc::default())
+    }
+}
+
+/// The texts the commit of `output` looks up: each checked statement's
+/// [`statement_text`]. A plan of another version writes nothing and has none.
+fn checked_texts(output: &PreparedCapture) -> HashSet<&str> {
+    output
+        .memories
+        .iter()
+        .filter(|memory| output.version == CAPTURE_PLAN_VERSION && is_checked_statement(memory))
+        .map(|memory| statement_text(&memory.content))
+        .collect()
+}
+
+/// `recorded_statements` maps each of `keys`, the [`statement_text`] of a
+/// checked statement, to the memory ids of the project's visible statement
+/// records with that text, at the committed tip. Each id is the record's
+/// `rationale.memory` field, whatever the memory's current disposition.
 fn recorded_statements(
     kernel: &kernel::KernelStore,
     project: &ProjectBinding,
-    output: &PreparedCapture,
-    deadline: Instant,
-    as_of: Option<i64>,
+    keys: &HashSet<&str>,
+    time: PublicationTime,
 ) -> Result<StatementRecords, kernel::KernelError> {
-    let mut records = StatementRecords {
-        by_key: HashMap::new(),
-        truncated: false,
-        snapshot: None,
+    if keys.is_empty() {
+        return Ok(StatementRecords::default());
+    }
+    let target = kernel.capture_commit_read_target_within_budget(&time.budget())?;
+    let records = StatementRecords {
+        snapshot: Some((target.through_commit, target.incarnation)),
+        ..StatementRecords::default()
     };
-    let keys: HashSet<&str> = output
-        .memories
-        .iter()
-        .filter(|memory| is_checked_statement(memory))
-        .map(|memory| statement_text(&memory.content))
-        .collect();
-    if keys.is_empty() || output.version != CAPTURE_PLAN_VERSION {
-        return Ok(records);
-    }
-    let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
-    let target = kernel.capture_commit_read_target_within_budget(&budget)?;
-    let as_of = as_of.unwrap_or(target.through_commit);
-    records.snapshot = Some((as_of, target.incarnation));
-    let read = kernel_routes::read::read_visible_page(
-        kernel,
-        project,
-        kernel::Surface::ExplicitSearch,
-        Some(as_of),
-        kernel_routes::read::RowSelection::DomainDecisions(STATEMENT_DOMAIN_ID),
-        None,
-        statement_read_caps(),
-        false,
-        Some(&budget),
-        None,
-    )?;
-    records.truncated = read.truncated;
-    for row in read
-        .rows
-        .iter()
-        .filter(|row| is_statement_record(&row.object))
-    {
-        let Some(decision) = read.decisions.get(&row.object.object_id) else {
-            continue;
+    records.read_after(0, kernel, project, keys, time)
+}
+
+impl StatementRecords {
+    /// `self` as commit `as_of` serves it. The scan reads the commits after
+    /// the one `self` saw alone, so a commit can do this while it holds the
+    /// writer. A store of another incarnation holds another history: the
+    /// publication fails, and the plan is kept and published again.
+    fn at(
+        &self,
+        as_of: i64,
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        keys: &HashSet<&str>,
+        time: PublicationTime,
+    ) -> Result<Self, kernel::KernelError> {
+        let Some((seen, incarnation)) = self.snapshot else {
+            return Ok(Self::default());
         };
-        let key = statement_text(&decision.payload.summary);
-        if !keys.contains(key) {
-            continue;
-        }
-        let recorded = records.by_key.entry(key.to_owned()).or_default();
-        let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
-            .ok()
-            .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
-        match memory {
-            Some(memory) => recorded.memories.push(memory),
-            None => recorded.unreadable = true,
+        kernel
+            .require_incarnation(incarnation)
+            .map_err(|_| kernel::KernelError::Busy)?;
+        let records = Self {
+            by_key: HashMap::new(),
+            matched: self.matched.clone(),
+            snapshot: Some((as_of, incarnation)),
+            cut: self.cut,
+        };
+        records.read_after(seen, kernel, project, keys, time)
+    }
+
+    /// `self` as the predecessor of `envelope`'s commit serves it, or `None` where `self` was read there. No commit
+    /// and no restore lands while the commit holds the writer.
+    fn behind(
+        &self,
+        envelope: &kernel::Envelope<'_>,
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        keys: &HashSet<&str>,
+        time: PublicationTime,
+    ) -> Result<Option<Self>, kernel::KernelError> {
+        let tip = envelope.commit_seq() - 1;
+        match self.snapshot {
+            Some((as_of, incarnation))
+                if as_of != tip || kernel.require_incarnation(incarnation).is_err() =>
+            {
+                self.at(tip, kernel, project, keys, time).map(Some)
+            }
+            _ => Ok(None),
         }
     }
-    Ok(records)
+
+    /// Adds the records of `keys` that commits after `after` wrote, up to the
+    /// commit `self.snapshot` names, and reads every matched one at that commit.
+    ///
+    /// A scan the time limit ends is no failure: the project holds more
+    /// records than the limit covers, and the same scan would end there
+    /// again. One the publication's own deadline ends first says nothing of
+    /// the project, so it fails, and the plan is kept.
+    fn read_after(
+        mut self,
+        after: i64,
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        keys: &HashSet<&str>,
+        time: PublicationTime,
+    ) -> Result<Self, kernel::KernelError> {
+        #[derive(Deserialize)]
+        struct Stored<'a> {
+            #[serde(borrow)]
+            summary: std::borrow::Cow<'a, str>,
+        }
+        let Some((as_of, _)) = self.snapshot else {
+            return Ok(self);
+        };
+        let budget = time.budget();
+        let mut matches = self.matched.len();
+        let scan = kernel.scan_decision_payloads(
+            STATEMENT_DOMAIN_ID,
+            &project.scope_id(),
+            (after, as_of),
+            &budget,
+            time.statement_scan,
+            // A payload that does not decode is matched, so the read below
+            // meets it and fails as every read of a damaged row does.
+            |payload| {
+                let matched = serde_json::from_slice::<Stored<'_>>(payload)
+                    .map_or(true, |stored| {
+                        keys.contains(statement_text(&stored.summary))
+                    });
+                matches += usize::from(matched);
+                matched && matches <= MATCHED_RECORDS
+            },
+        )?;
+        self.cut |= !scan.complete || matches > MATCHED_RECORDS;
+        self.matched.extend(scan.object_ids);
+        let ids: Vec<String> = self.matched.iter().cloned().collect();
+        let mut pending: Vec<&[String]> = ids
+            .chunks(kernel_routes::read::MAX_READ_OBJECT_IDS)
+            .collect();
+        while let Some(chunk) = pending.pop() {
+            let read = kernel_routes::read::read_visible_page(
+                kernel,
+                project,
+                kernel::Surface::ExplicitSearch,
+                Some(as_of),
+                kernel_routes::read::RowSelection::Objects(chunk),
+                None,
+                (
+                    kernel_routes::read::MAX_READ_ROWS,
+                    kernel_routes::read::MAX_READ_ROW_BYTES,
+                ),
+                true,
+                Some(&budget),
+                None,
+            )?;
+            // A read the byte cap cut short is taken again in halves; one id is
+            // served whatever it weighs.
+            if read.truncated && chunk.len() > 1 {
+                let (first, second) = chunk.split_at(chunk.len() / 2);
+                pending.extend([first, second]);
+                continue;
+            }
+            for row in read
+                .rows
+                .iter()
+                .filter(|row| is_statement_record(&row.object))
+            {
+                let Some(decision) = read.decisions.get(&row.object.object_id) else {
+                    continue;
+                };
+                let key = statement_text(&decision.payload.summary);
+                if !keys.contains(key) {
+                    continue;
+                }
+                let recorded = self.by_key.entry(key.to_owned()).or_default();
+                let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
+                    .ok()
+                    .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
+                match memory {
+                    Some(memory) => recorded.memories.push(memory),
+                    None => recorded.unreadable = true,
+                }
+            }
+        }
+        Ok(self)
+    }
 }
 
 enum Restated {
@@ -6295,23 +6506,26 @@ enum Restated {
     /// delivery class.
     Approved(String),
     Rejected(String),
-    /// The lookup could not finish: the read was truncated, a record did
-    /// not decode, a walk reached its bound, or an admission was unreadable.
+    /// The scan of the project's statement records ended at its time limit, or
+    /// at its bound on matches, with neither found.
+    Unread,
+    /// The lookup could not finish: a record did not decode, a walk reached
+    /// its bound, or an admission was unreadable.
     Unknown,
 }
 
-/// The lookup returns `Approved(head)` as soon as it finds an approved
-/// match.
+/// What `records` hold of the statement `content` under `lead`, in the
+/// delivery class `work` names. The lookup returns `Approved(head)` as soon as
+/// it finds an approved match.
 fn restated(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
     records: &StatementRecords,
-    memory: &CapturedMemory,
-    attributed: bool,
+    (content, lead): (&str, Option<&str>),
+    work: Option<bool>,
 ) -> Result<Option<Restated>, kernel::KernelError> {
-    let recorded = records.by_key.get(statement_text(&memory.content));
-    let mut incomplete = records.truncated || recorded.is_some_and(|recorded| recorded.unreadable);
-    let work = attributed.then_some(memory.lifetime == Some(Lifetime::CurrentWork));
+    let recorded = records.by_key.get(statement_text(content));
+    let mut incomplete = recorded.is_some_and(|recorded| recorded.unreadable);
     let mut rejected = None;
     for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
         let head = match live_successor(envelope, project, stored)? {
@@ -6334,10 +6548,10 @@ fn restated(
             incomplete = true;
             continue;
         };
-        if statement_text(&decision.payload.summary) != statement_text(&memory.content) {
+        if statement_text(&decision.payload.summary) != statement_text(content) {
             continue;
         }
-        let (lead, current_work) = if is_capture_memory(&row.object) {
+        let (stored_lead, current_work) = if is_capture_memory(&row.object) {
             let Ok(rationale) =
                 serde_json::from_str::<CaptureRationale>(&decision.payload.rationale)
             else {
@@ -6352,9 +6566,9 @@ fn restated(
             (None, false)
         };
         if !is_same_statement(
-            (&decision.payload.summary, lead.as_deref()),
-            &memory.content,
-            memory.lead.as_deref(),
+            (&decision.payload.summary, stored_lead.as_deref()),
+            content,
+            lead,
         ) || !native::matches_delivery_class(work, current_work)
         {
             continue;
@@ -6379,6 +6593,7 @@ fn restated(
     }
     Ok(match rejected {
         Some(row) => Some(Restated::Rejected(row)),
+        None if records.cut => Some(Restated::Unread),
         None if incomplete => Some(Restated::Unknown),
         None => None,
     })
@@ -6424,7 +6639,8 @@ fn live_successor(
 /// Commits one source's frozen plan. `reasons` receives one citation reason
 /// and one anchor reason per capture decision the commit writes; a statement
 /// record has its own lineage and no anchor and adds neither. A replayed
-/// receipt writes nothing and adds none.
+/// receipt writes nothing and adds none, and is read before anything else, so a
+/// plan the Kernel holds committed replays whatever the project holds.
 ///
 /// A memory of a user source without standing ([`has_standing`]) is written
 /// without its replacements and contests. The receipt's digest covers
@@ -6436,7 +6652,7 @@ fn live_successor(
 /// `reasons` then also receives one approval-refused reason per
 /// user-attributed memory the labeled commit wrote, so the user's words stay
 /// on explicit search and the refusal is counted. Both commits wait for the
-/// Kernel writer until `deadline`, and each starts from an empty `reasons`.
+/// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -6446,10 +6662,29 @@ fn publish_captured_memories(
     frozen: &str,
     settlement: SettlementOutcome,
     pasted_text: bool,
-    deadline: Instant,
+    time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
 ) -> Result<kernel::CommitReceipt, kernel::KernelError> {
     use sha2::{Digest, Sha256};
+    let intent = || -> Result<kernel::CommitIntent, kernel::KernelError> {
+        Ok(kernel::CommitIntent {
+            producer: "memory_capture".into(),
+            operation_key: project
+                .operation_key("memory_capture", &job.job_id)
+                .ok_or(kernel::KernelError::InvalidInput)?,
+            request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
+            actor: "agent:memory_capture".into(),
+            cause: "automatic project memory capture".into(),
+        })
+    };
+    // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
+    // left to the commit, which replays its receipt, so that it waits for no reader.
+    if !checked_texts(&output).is_empty()
+        && let (_, Some(receipt)) = kernel
+            .preview_within_budget(&time.budget(), |preview| preview.stored_receipt(intent()?))?
+    {
+        return Ok(receipt);
+    }
     // Read before any link is cleared: a plan that corrected something as it
     // was frozen keeps the rule for a plan that corrects.
     let corrects = output
@@ -6511,7 +6746,8 @@ fn publish_captured_memories(
             earlier.extend(rows(&restated)?);
         }
     }
-    let recorded = recorded_statements(kernel, project, output, deadline, None)?;
+    let keys = checked_texts(output);
+    let recorded = recorded_statements(kernel, project, &keys, time)?;
     #[cfg(test)]
     if let Some(hook) = AFTER_STATEMENT_READ.with(std::cell::Cell::take) {
         hook(kernel);
@@ -6524,30 +6760,9 @@ fn publish_captured_memories(
         reasons.clear();
         approval_refused.set(false);
         notes.borrow_mut().clear();
-        let intent = kernel::CommitIntent {
-            producer: "memory_capture".into(),
-            operation_key: project
-                .operation_key("memory_capture", &job.job_id)
-                .ok_or(kernel::KernelError::InvalidInput)?,
-            request_digest: format!("{:x}", Sha256::digest(frozen.as_bytes())),
-            actor: "agent:memory_capture".into(),
-            cause: "automatic project memory capture".into(),
-        };
-        kernel.commit_before(deadline, intent, |envelope| {
-            // The commit uses its predecessor sequence as the snapshot for a
-            // reread.
-            let reread;
-            let recorded = match recorded.snapshot {
-                Some((as_of, incarnation))
-                    if as_of.checked_add(1) != Some(envelope.commit_seq())
-                        || kernel.require_incarnation(incarnation).is_err() =>
-                {
-                    let tip = envelope.commit_seq() - 1;
-                    reread = recorded_statements(kernel, project, output, deadline, Some(tip))?;
-                    &reread
-                }
-                _ => &recorded,
-            };
+        kernel.commit_before(time.deadline, intent()?, |envelope| {
+            let reread = recorded.behind(envelope, kernel, project, &keys, time)?;
+            let recorded = reread.as_ref().unwrap_or(&recorded);
             let plan = Publication {
                 project,
                 job,
@@ -6679,7 +6894,13 @@ fn write_captured_memories(
     for (index, memory) in output.memories.iter().enumerate() {
         let attributed = stated[index].stated && has_eligible_lifetime(memory);
         restatements.push(if is_checked_statement(memory) {
-            restated(envelope, project, recorded, memory, attributed)
+            restated(
+                envelope,
+                project,
+                recorded,
+                (&memory.content, memory.lead.as_deref()),
+                attributed.then_some(memory.lifetime == Some(Lifetime::CurrentWork)),
+            )
         } else {
             Ok(None)
         });
@@ -6759,6 +6980,7 @@ fn write_captured_memories(
         }
         let mut rejected = None;
         let mut unchecked = false;
+        let mut unread = false;
         match std::mem::replace(&mut restatements[index], Ok(None))? {
             Some(Restated::Approved(head)) => {
                 for target in memory.contests.iter().filter(|target| **target != head) {
@@ -6770,9 +6992,15 @@ fn write_captured_memories(
                 continue;
             }
             Some(Restated::Rejected(row)) => rejected = Some(row),
+            Some(Restated::Unread) => unread = true,
             Some(Restated::Unknown) => unchecked = true,
             None => {}
         }
+        // Whether the lookup lets the statement act. A contest puts its words on
+        // the line of the statement it names, in every block, so words the user
+        // rejected, and words no scan could tell from those, contest nothing and
+        // are not approved.
+        let cleared = rejected.is_none() && !unread;
         // Each target with the live work in progress it names, which a
         // whole statement of any class may end. Every target is judged
         // before any is written.
@@ -6865,7 +7093,7 @@ fn write_captured_memories(
         if stated && let Some(restated) = &memory.duplicate_of {
             rationale.insert("restates".to_owned(), json!(restated));
         }
-        if !memory.contests.is_empty() && rejected.is_none() {
+        if !memory.contests.is_empty() && cleared {
             rationale.insert("contests".to_owned(), json!(memory.contests));
         }
         if let Some(lifetime) = memory.lifetime {
@@ -6951,7 +7179,7 @@ fn write_captured_memories(
                 restated_notes.push((statement, note));
             }
         }
-        if rejected.is_none() {
+        if cleared {
             pending.push(PendingContest {
                 targets: &memory.contests,
                 observation: id.to_owned(),
@@ -6970,7 +7198,7 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let approves = attributed && rejected.is_none();
+        let approves = attributed && cleared;
         let statement = if approves && approval == Approval::Record {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
@@ -6993,6 +7221,11 @@ fn write_captured_memories(
             kernel_routes::commit::reject_capture(envelope, id)?;
             notes.borrow_mut().push(format!(
                 "stored {id} rejected: it repeats rejected memory {row}"
+            ));
+        }
+        if unread {
+            notes.borrow_mut().push(format!(
+                "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
             ));
         }
         if unchecked {
@@ -7112,7 +7345,10 @@ mod tests {
             frozen,
             settlement,
             false,
-            Instant::now() + COMMIT_WAIT,
+            PublicationTime {
+                deadline: Instant::now() + COMMIT_WAIT,
+                statement_scan: STATEMENT_SCAN,
+            },
             reasons,
         )
     }
@@ -15205,23 +15441,79 @@ mod tests {
         );
     }
 
-    /// A read cut at its row cap proves no absence. A statement whose
-    /// record lies past the cut is written as it was before the check, and
-    /// the commit logs one line; an approved copy inside the cut still
-    /// makes its repeat write nothing.
+    /// Writes `count` statement records of the project, newer than every row
+    /// `kernel` holds, the one at `index` with the words `text(index)`.
+    /// Each has a source message of its own: the Kernel accepts 64 statement
+    /// records of one message at most.
+    fn fill_statement_records(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        count: usize,
+        text: impl Fn(usize) -> String,
+    ) {
+        const ROWS: usize = 256;
+        for first in (0..count).step_by(ROWS) {
+            kernel
+                .commit_before(
+                    Instant::now() + COMMIT_WAIT,
+                    kernel::CommitIntent {
+                        producer: "test".into(),
+                        operation_key: project
+                            .operation_key("test", &format!("fill-{first}"))
+                            .unwrap(),
+                        request_digest: "0".repeat(64),
+                        actor: "test".into(),
+                        cause: "the statements of a long project".into(),
+                    },
+                    |envelope| {
+                        let (mut domains, mut ready, mut refusal) = (HashSet::new(), false, None);
+                        kernel_routes::commit::ensure_scope(
+                            envelope,
+                            project,
+                            &mut ready,
+                            &mut domains,
+                            &mut refusal,
+                        )?;
+                        for index in first..count.min(first + ROWS) {
+                            let filler = CapturedMemory {
+                                content: format!("{USER_STATED}: {}", text(index)),
+                                ..memory("Filler.")
+                            };
+                            let id = format!("mem_{index:032x}");
+                            record_statement(
+                                envelope,
+                                project,
+                                &job(&format!("job-fill-{index}")),
+                                &filler,
+                                &id,
+                                &mut domains,
+                            )?;
+                        }
+                        Ok(String::new())
+                    },
+                )
+                .unwrap();
+        }
+    }
+
+    /// The lookup of a statement has no row cap: behind more newer records
+    /// than one bounded read serves, a repeat of a statement the user rejected
+    /// is stored rejected, and a repeat of an approved one writes nothing.
     #[test]
-    fn a_truncated_statement_read_writes_an_unmatched_statement_unchecked() {
+    fn a_statement_record_behind_a_full_read_of_newer_ones_is_found() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
-        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
-        let older = "Logs rotate every night.";
-        let newer = "Traces stay for a week.";
-        let (source, plan) = stated_job("job-older", &[older.to_string()]);
-        publish_plan(&kernel, &project, &source, &plan);
-        let rejected = published_id(&source, 0);
-        let (source, plan) = stated_job("job-newer", &[newer.to_string()]);
-        publish_plan(&kernel, &project, &source, &plan);
+        let rejected_rule = "Logs rotate every night.";
+        let approved_rule = "Backups run at noon.";
+        let state = |key: &str, statement: &str| {
+            let (mut source, plan) = stated_job(key, &[statement.to_string()]);
+            source.session_id = key.into();
+            let receipt = publish_plan(&kernel, &project, &source, &plan);
+            (published_id(&source, 0), receipt.result)
+        };
+        let (rejected, _) = state("job-rejected", rejected_rule);
+        state("job-approved", approved_rule);
         dispose(
             &kernel,
             &project,
@@ -15229,28 +15521,268 @@ mod tests {
             "reject",
             kernel::EventKind::ExplicitReject,
         );
-        STATEMENT_READ_ROWS.with(|rows| rows.set(1));
+        fill_statement_records(
+            &kernel,
+            &project,
+            kernel_routes::read::MAX_READ_ROWS,
+            |index| format!("Filler {index}."),
+        );
         LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
 
-        let (mut again, plan) = stated_job("job-newer-again", &[newer.to_string()]);
-        again.session_id = "another-session".into();
-        assert_eq!(publish_plan(&kernel, &project, &again, &plan).result, "0");
-        let (mut repeat, plan) = stated_job("job-older-again", &[older.to_string()]);
-        repeat.session_id = "third-session".into();
-        publish_plan(&kernel, &project, &repeat, &plan);
-        STATEMENT_READ_ROWS.with(|rows| rows.set(kernel_routes::read::MAX_READ_ROWS));
-        let unchecked = published_id(&repeat, 0);
+        assert_eq!(state("job-approved-again", approved_rule).1, "0");
+        let (repeat, _) = state("job-rejected-again", rejected_rule);
         assert_eq!(
-            dispositions(&kernel, &[&rejected, &unchecked]),
+            dispositions(&kernel, &[&rejected, &repeat]),
             [
                 Some(kernel::Disposition::Rejected),
-                Some(kernel::Disposition::Active)
+                Some(kernel::Disposition::Rejected)
             ]
         );
-        assert!(delivered_rows(&kernel, &project).contains(&stated(older)));
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [format!("{USER_STATED}: {approved_rule}")]
+        );
         assert_eq!(
             LOGGED_NOTES.with(|logged| logged.take()),
-            [unchecked_note(&unchecked)]
+            [format!(
+                "stored {repeat} rejected: it repeats rejected memory {rejected}"
+            )]
+        );
+    }
+
+    /// The records of one text are read in batches, so a rejected statement is
+    /// found among more records of its own words than one read by ids takes.
+    #[test]
+    fn a_rejected_statement_among_many_records_of_its_text_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Logs rotate every night.";
+        let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let rejected = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &rejected,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        // Each names a memory the store does not hold.
+        fill_statement_records(
+            &kernel,
+            &project,
+            2 * kernel_routes::read::MAX_READ_OBJECT_IDS + 1,
+            |_| rule.to_string(),
+        );
+        let (mut repeat, plan) = stated_job("job-repeat", &[rule.to_string()]);
+        repeat.session_id = "another-session".into();
+        publish_plan(&kernel, &project, &repeat, &plan);
+        assert_eq!(
+            dispositions(&kernel, &[&published_id(&repeat, 0)]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+    }
+
+    /// A lookup reads as many matches as its bound. One more, and it proves no
+    /// absence: the statement is stored for explicit search alone, and the plan
+    /// commits.
+    #[test]
+    fn a_statement_with_more_records_of_its_text_than_a_lookup_reads_is_not_approved() {
+        let rule = "Logs rotate every night.";
+        for (records, visibility) in [
+            (MATCHED_RECORDS, kernel::SurfaceVisibility::Visible),
+            (MATCHED_RECORDS + 1, kernel::SurfaceVisibility::Labeled),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            // Each names a memory the store does not hold.
+            fill_statement_records(&kernel, &project, records, |_| rule.to_string());
+            let (source, plan) = stated_job("job-stated", &[rule.to_string()]);
+            assert_eq!(publish_plan(&kernel, &project, &source, &plan).result, "1");
+            let id = published_id(&source, 0);
+            assert_eq!(
+                object_state(&kernel, &format!("stm_{}", &id[4..])).is_some(),
+                visibility == kernel::SurfaceVisibility::Visible,
+                "{records} records"
+            );
+            let stored = (format!("{USER_STATED}: {rule}"), visibility);
+            assert!(
+                searched_rows(&kernel, &project).contains(&stored),
+                "{records} records"
+            );
+        }
+    }
+
+    /// A record committed after the first lookup's snapshot is counted once: by
+    /// the later scan, which reads its commit, and not by the first as well. So
+    /// it brings the matches to their bound and not past it.
+    #[test]
+    fn a_record_that_lands_behind_the_first_snapshot_counts_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Logs rotate every night.";
+        let time = PublicationTime {
+            deadline: Instant::now() + 12 * COMMIT_WAIT,
+            statement_scan: 12 * COMMIT_WAIT,
+        };
+        fill_statement_records(&kernel, &project, MATCHED_RECORDS - 1, |_| rule.to_string());
+        let target = kernel
+            .capture_commit_read_target_within_budget(&time.budget())
+            .unwrap();
+        let (source, plan) = stated_job("job-late", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let first = StatementRecords {
+            snapshot: Some((target.through_commit, target.incarnation)),
+            ..StatementRecords::default()
+        }
+        .read_after(0, &kernel, &project, &checked_texts(&plan), time)
+        .unwrap();
+        assert_eq!(
+            (first.matched.len(), first.cut),
+            (MATCHED_RECORDS - 1, false)
+        );
+        let tip = kernel.tip().unwrap();
+        let then = first
+            .at(tip, &kernel, &project, &checked_texts(&plan), time)
+            .unwrap();
+        assert_eq!((then.matched.len(), then.cut), (MATCHED_RECORDS, false));
+    }
+
+    /// A scan its time limit ends proves no absence, so nothing is approved on
+    /// it: the user's statement is stored for explicit search alone, with no
+    /// statement record, and the plan commits. Stated again when the scan
+    /// fits its time, it is approved.
+    #[test]
+    fn a_statement_whose_record_scan_is_cut_is_stored_for_search_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Deploys run from tags.";
+        let row = |visibility| (format!("{USER_STATED}: {rule}"), visibility);
+        let state = |key: &str, statement_scan: Duration| {
+            let (mut source, plan) = stated_job(key, &[rule.to_string()]);
+            source.session_id = key.into();
+            let receipt = publish_captured_memories(
+                &kernel,
+                &project,
+                &source,
+                plan.clone(),
+                &serde_json::to_string(&plan).unwrap(),
+                SettlementOutcome::Settled,
+                false,
+                PublicationTime {
+                    deadline: Instant::now() + COMMIT_WAIT,
+                    statement_scan,
+                },
+                &mut Vec::new(),
+            )
+            .unwrap();
+            (published_id(&source, 0), receipt.result)
+        };
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (cut, written) = state("job-cut", Duration::ZERO);
+        assert_eq!(written, "1");
+        assert_eq!(
+            searched_rows(&kernel, &project),
+            [row(kernel::SurfaceVisibility::Labeled)]
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+        assert!(object_state(&kernel, &format!("stm_{}", &cut[4..])).is_none());
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [format!(
+                "stored {cut} for explicit search alone: the lookup of its text among the project's statement records was cut short"
+            )]
+        );
+
+        assert_eq!(state("job-again", STATEMENT_SCAN).1, "1");
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [format!("{USER_STATED}: {rule}")]
+        );
+    }
+
+    /// A session review asks whether the user rejected a sentence. A scan its
+    /// time limit ends proves no absence, so the answer is yes then, and no for
+    /// words without a record and for a statement that stands.
+    #[test]
+    fn a_review_takes_a_sentence_whose_record_scan_is_cut_for_a_rejected_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (stands, unsaid) = ("Deploys run from tags.", "Logs rotate every night.");
+        let (source, plan) = stated_job("job-stands", &[stands.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        for (sentence, statement_scan, expected) in [
+            (stands, STATEMENT_SCAN, false),
+            (unsaid, STATEMENT_SCAN, false),
+            (unsaid, Duration::ZERO, true),
+        ] {
+            let sentences = std::iter::once(sentence);
+            let texts =
+                ReviewedTexts::read_within(&kernel, &project, sentences, statement_scan).unwrap();
+            let (_, rejected) = kernel
+                .preview(Instant::now() + COMMIT_WAIT, |preview| {
+                    let found = restated(
+                        preview,
+                        &project,
+                        &texts.records,
+                        (sentence, None),
+                        Some(false),
+                    )?;
+                    Ok(is_rejection(found.as_ref()))
+                })
+                .unwrap();
+            assert_eq!(rejected, expected, "{sentence} {statement_scan:?}");
+        }
+    }
+
+    /// A wait for a Kernel reader that ends at the publication's deadline
+    /// fails the publication, which keeps the plan: it is not taken for a
+    /// scan too long for the project.
+    #[test]
+    fn a_reader_the_statement_read_does_not_get_fails_the_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (_, plan) = stated_job("job-waits", &["Deploys run from tags.".to_string()]);
+        let read = |wait: Duration| {
+            let time = PublicationTime {
+                deadline: Instant::now() + wait,
+                statement_scan: Duration::ZERO,
+            };
+            recorded_statements(&kernel, &project, &checked_texts(&plan), time)
+                .map(|records| records.cut)
+        };
+        assert_eq!(
+            kernel.with_readers_held_for_test(|| read(Duration::from_millis(50))),
+            Err(kernel::KernelError::Deadline)
+        );
+        assert_eq!(read(COMMIT_WAIT), Ok(true));
+    }
+
+    /// A plan the Kernel holds a receipt for replays it and reads no statement
+    /// record, so its replay does not depend on how many the project holds.
+    #[test]
+    fn a_committed_plan_replays_without_reading_the_statement_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (source, plan) = stated_job("job-replayed", &["Deploys run from tags.".to_string()]);
+        let first = publish_plan(&kernel, &project, &source, &plan);
+        AFTER_STATEMENT_READ.with(|hook| hook.set(Some(Box::new(|_| {}))));
+        let again = publish_plan(&kernel, &project, &source, &plan);
+        assert!(
+            AFTER_STATEMENT_READ.with(|hook| hook.take().is_some()),
+            "the replay ends before the records are read"
+        );
+        assert!(again.replayed && !first.replayed);
+        assert_eq!(
+            (again.commit_seq, again.result),
+            (first.commit_seq, first.result)
         );
     }
 
@@ -15626,6 +16158,43 @@ mod tests {
                 .collect::<Vec<_>>(),
             [format!("{USER_STATED}: {shown}")]
         );
+    }
+
+    /// A statement the user rejects between the record read and the commit is
+    /// stored rejected when it is stated again: the commit reads the records
+    /// it had matched as its own predecessor serves them.
+    #[test]
+    fn a_statement_rejected_between_the_record_read_and_the_commit_stays_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Release notes list every breaking change.";
+        let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let rejected = published_id(&first, 0);
+        let (racing, row) = (project.clone(), rejected.clone());
+        AFTER_STATEMENT_READ.with(|hook| {
+            hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
+                dispose(
+                    kernel,
+                    &racing,
+                    &row,
+                    "reject",
+                    kernel::EventKind::ExplicitReject,
+                );
+            })));
+        });
+        let (mut repeat, plan) = stated_job("job-repeat", &[rule.to_string()]);
+        repeat.session_id = "another-session".into();
+        assert_eq!(publish_plan(&kernel, &project, &repeat, &plan).result, "1");
+        assert_eq!(
+            dispositions(&kernel, &[&rejected, &published_id(&repeat, 0)]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Rejected)
+            ]
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
     }
 
     /// A project's newest memories are assistant reports, more than one

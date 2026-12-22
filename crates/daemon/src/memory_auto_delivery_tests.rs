@@ -2420,6 +2420,176 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
     }
 }
 
+const FRIDAYS: &str = "Always deploy on Fridays.";
+
+/// Captures [`FRIDAYS`] as the one statement of a new session's message and
+/// returns the id of the memory it is stored as.
+async fn state_fridays(handler: &Handler, project: &Path, channel: u16, session: &str) -> String {
+    bind(handler, channel, project, session, capture_config());
+    let message = [(session, "user", FRIDAYS)];
+    let job = enqueue(handler, channel, session, &message).await.remove(0);
+    drain(handler, channel, session, &message, |_, _| {
+        vec![fact(FRIDAYS)]
+    })
+    .await;
+    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+    format!("mem_{}", &digest[..32])
+}
+
+/// `/eidnara-memory-mark <event> <id>` as both plugins send it for a user:
+/// a preview of the one disposition, and its commit unless the preview is
+/// denied. Returns the disposition before, the disposition after, and
+/// whether the mark was denied.
+async fn mark(handler: &Handler, project: &Path, id: &str, event: &str) -> (String, String, bool) {
+    let mut verdict = Value::Null;
+    for (preview, verdicts) in [(true, "previews"), (false, "dispositions")] {
+        let mut request = kernel_route_fixtures::commit_request(
+            project,
+            "s2",
+            &format!("{event}:{id}"),
+            vec![json!({"op": "disposition", "object_id": id, "event": event})],
+            Vec::new(),
+        );
+        request["source_kind"] = json!("user");
+        if preview {
+            request["preview"] = json!(true);
+        }
+        let mut answer = body(
+            handler
+                .dispatch_value_for_test(test_route(SECOND), request)
+                .await,
+        );
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        verdict = answer[verdicts][0].take();
+        if verdict["denied"] == json!(true) {
+            break;
+        }
+    }
+    (
+        verdict["previous_disposition"].as_str().unwrap().to_owned(),
+        verdict["disposition"].as_str().unwrap().to_owned(),
+        verdict["denied"].as_bool().unwrap(),
+    )
+}
+
+/// The disposition each memory's own latest admission holds.
+fn own_dispositions(handler: &Handler, ids: &[&String]) -> Vec<&'static str> {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let (_, dispositions) = kernel
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            ids.iter()
+                .map(|id| {
+                    let (own, _) = preview.subject_admission(id)?.unwrap();
+                    Ok(own.disposition.as_str())
+                })
+                .collect::<Result<Vec<_>, kernel::KernelError>>()
+        })
+        .unwrap();
+    dispositions
+}
+
+/// What a session that starts now is given of the rule: whether its block
+/// holds it, and the visibility of each row explicit search serves.
+async fn fridays_served(
+    handler: &Handler,
+    project: &Path,
+    channel: u16,
+    session: &str,
+) -> (bool, Vec<String>) {
+    bind(handler, channel, project, session, capture_config());
+    let block = project_memory_block(&serve(handler, channel, session).await);
+    let mut rows = Vec::new();
+    for (summary, visibility) in explicit_search(handler, (channel, session), project).await {
+        assert_eq!(summary, stated(FRIDAYS));
+        rows.push(visibility);
+    }
+    rows.sort();
+    (
+        block.is_some_and(|block| block.contains(&stated(FRIDAYS))),
+        rows,
+    )
+}
+
+/// The way back from a rejection. A rule the user rejected keeps the
+/// approval of its own statement record, so the user's `mark_stale` on its
+/// id moves it from `rejected` to `stale`. The same words stated after that
+/// are approved as a row of their own, which the next block holds. Stated
+/// before that they are stored rejected, and that second row never held an
+/// approval, so the same mark on its id is denied.
+#[tokio::test]
+async fn a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let given = async |channel: u16, session: &str| {
+        fridays_served(&handler, &project, channel, session).await
+    };
+    let verdict =
+        |before: &str, after: &str, denied: bool| (before.to_owned(), after.to_owned(), denied);
+    let nothing = (false, Vec::<String>::new());
+
+    let first = state_fridays(&handler, &project, 31, "states-1").await;
+    assert_eq!(given(41, "reads-1").await, (true, vec!["visible".into()]));
+    assert_eq!(
+        mark(&handler, &project, &first, "explicit_reject").await,
+        verdict("active", "rejected", false)
+    );
+    assert_eq!(given(42, "reads-2").await, nothing);
+
+    let repeated = state_fridays(&handler, &project, 32, "states-2").await;
+    assert_eq!(
+        own_dispositions(&handler, &[&first, &repeated]),
+        ["rejected", "rejected"]
+    );
+    assert_eq!(given(43, "reads-3").await, nothing);
+    assert_eq!(
+        mark(&handler, &project, &repeated, "mark_stale").await,
+        verdict("rejected", "rejected", true),
+        "the repeat holds no approval"
+    );
+
+    assert_eq!(
+        mark(&handler, &project, &first, "mark_stale").await,
+        verdict("rejected", "stale", false)
+    );
+    assert_eq!(
+        given(44, "reads-4").await,
+        (false, vec!["labeled".into()]),
+        "the mark alone puts nothing in the block"
+    );
+
+    let restated = state_fridays(&handler, &project, 33, "states-3").await;
+    assert_eq!(
+        own_dispositions(&handler, &[&first, &repeated, &restated]),
+        ["stale", "rejected", "active"]
+    );
+    assert_eq!(
+        given(45, "reads-5").await,
+        (true, vec!["labeled".into(), "visible".into()])
+    );
+}
+
+/// The way back rests on the approval. Where the user rejected the
+/// statement record too, the rejected rule has no valid approval left, and
+/// `mark_stale` is denied and leaves it rejected.
+#[tokio::test]
+async fn a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = state_fridays(&handler, &project, 31, "states-1").await;
+    let record = rule.replacen("mem_", "stm_", 1);
+    for id in [&rule, &record] {
+        let (_, after, denied) = mark(&handler, &project, id, "explicit_reject").await;
+        assert_eq!((after.as_str(), denied), ("rejected", false), "{id}");
+    }
+    assert_eq!(
+        mark(&handler, &project, &rule, "mark_stale").await,
+        ("rejected".to_owned(), "rejected".to_owned(), true)
+    );
+    assert_eq!(own_dispositions(&handler, &[&rule]), ["rejected"]);
+    assert_eq!(
+        fridays_served(&handler, &project, 41, "reads-1").await,
+        (false, Vec::new())
+    );
+}
+
 #[tokio::test]
 async fn a_long_session_carries_one_bounded_block_that_changes_only_with_other_sessions() {
     const LONG: u16 = 30;
@@ -3833,6 +4003,7 @@ fn waits(handler: &Handler, plan_commit_budget: Duration, commit_wait: Duration)
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait,
+            ..Default::default()
         },
     );
 }
@@ -4017,6 +4188,110 @@ async fn a_held_kernel_writer_costs_one_allowance_and_the_drain_still_issues_sou
         (1, 0),
         "with the writer free the next drain commits all three"
     );
+}
+
+/// A plan whose scan of the project's statement records ends at its time limit
+/// completes in the drain that meets it: its statement is on explicit search,
+/// labeled, and in no block. A later plan of the same drain completes behind
+/// it, and nothing is left to publish again.
+#[tokio::test]
+async fn a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    handler.native_capture.lock().unwrap().set_waits_for_test(
+        crate::memory_capture::CaptureWaits {
+            statement_scan: Duration::ZERO,
+            ..Default::default()
+        },
+    );
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let jobs = enqueue(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY), ("m2", "user", PNPM)],
+    )
+    .await;
+    let nothing = json!({"version": 3, "model": "test/model", "memories": []}).to_string();
+    for (job, plan) in jobs.iter().zip([statement_plan(THURSDAY), nothing]) {
+        let row = store.capture_row_for_test(&digest, job);
+        assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+        let frozen = store.prepare_memory_capture(row, &plan).unwrap();
+        assert!(frozen.is_some(), "the plan is frozen");
+    }
+
+    let next = json!({"method": "memory.capture.next", "session_id": "s1", "model": "custom-native/model"});
+    body(
+        handler
+            .handle_native_capture_next(test_route(FIRST), &next)
+            .await,
+    );
+    let status = store.memory_capture_status(&digest).unwrap();
+    assert_eq!(
+        (
+            status.pending,
+            status.prepared,
+            status.failed,
+            status.completed
+        ),
+        (0, 0, 0, 2)
+    );
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(THURSDAY), "labeled".to_string())]
+    );
+    assert_eq!(
+        project_memory_block(&serve(&handler, SECOND, "s2").await),
+        None
+    );
+}
+
+/// Words no scan could tell from words the user rejected contest nothing: a
+/// statement whose record scan is cut is on explicit search, labeled, and the
+/// block of the next session shows the statement it contests without it.
+#[tokio::test]
+async fn a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_contest() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |text, _| vec![fact(text)],
+    )
+    .await;
+    handler.native_capture.lock().unwrap().set_waits_for_test(
+        crate::memory_capture::CaptureWaits {
+            statement_scan: Duration::ZERO,
+            ..Default::default()
+        },
+    );
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", TUESDAY)],
+        |text, existing| {
+            vec![Extracted {
+                contests: vec![offered_id(existing, &stated(THURSDAY), None)],
+                ..fact(text)
+            }]
+        },
+    )
+    .await;
+    let mut searched = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    searched.sort();
+    let mut expected = vec![
+        (stated(THURSDAY), "visible".to_string()),
+        (stated(TUESDAY), "labeled".to_string()),
+    ];
+    expected.sort();
+    assert_eq!(searched, expected);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("the approved statement is delivered");
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    assert!(!block.contains("Tuesday"), "{block}");
 }
 
 /// A session deletion holds the capture gate for the whole call. The plan

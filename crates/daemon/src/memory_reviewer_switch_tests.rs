@@ -5502,6 +5502,71 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
+/// A rule that the user rejected stays rejected on the road of the session review. Its words stated again replace nothing and contest nothing: the statement that stands keeps its place and its line, and no row of the words is served. The user's earlier correction of that statement is written then. Without the rejection the same answer replaces the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_rule_back() {
+    let rule = "`cargo release` cuts the branches every Monday.";
+    let correction = "Branches are cut on Tuesdays from now on.";
+    for (rejects, effect, corrects) in [
+        (false, "replaced", false),
+        (true, "replaced", false),
+        (true, "narrowed", false),
+        (true, "replaced", true),
+    ] {
+        let case = format!("rejects {rejects}, {effect}, corrects {corrects}");
+        let rig = Rig::open_with(detection_config()).await;
+        rig.state_rules(&[THURSDAY, rule]).await;
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let first: Value = serde_json::from_str(&detection_attempts(&rig)[0].prompt).unwrap();
+        assert_eq!(first["statements"].as_array().unwrap().len(), 2, "{case}");
+        let id = memory_id(&rig, &stated(rule)).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        } else {
+            // It leaves the block without a rejection, so its words can be approved again.
+            dispose(&rig, &id, "mark_stale").await;
+        }
+        assert!(!rig.block().await.contains(rule), "{case}");
+
+        let mut changes = Vec::new();
+        for (index, (sentence, effect)) in [(correction, "replaced"), (rule, effect)]
+            .into_iter()
+            .skip(usize::from(!corrects))
+            .enumerate()
+        {
+            let at_ms = 1_700_000_000_000 + index as u64;
+            rig.publish_later(&format!("later-{index}"), at_ms, sentence)
+                .await;
+            changes.push(json!({
+                "statement": "s1", "effect": effect, "message": format!("m{}", index + 1),
+                "sentence": sentence, "speaker": "user", "confidence": "high",
+            }));
+        }
+        rig.settle_capture().await;
+        rig.answers(&[&json!({ "changes": changes }).to_string()]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        let block = rig.block().await;
+        let standing = match (rejects, corrects) {
+            (false, _) => rule,
+            (true, true) => correction,
+            (true, false) => THURSDAY,
+        };
+        assert!(block.contains(&stated(standing)), "{case}: {block}");
+        assert_eq!(block.contains(rule), !rejects, "{case}: {block}");
+        assert!(!block.contains("; contested "), "{case}: {block}");
+        assert_eq!(
+            block.contains(THURSDAY),
+            standing == THURSDAY,
+            "{case}: {block}"
+        );
+        let served = searched(&rig, rule).await;
+        assert_eq!(served.is_empty(), rejects, "{case}: {served:?}");
+    }
+}
+
 /// A sentence in a paragraph of its own replaces the statement through the session review, whatever other paragraph the message holds: the rule leaves the block and the user's sentence stands there. The same words as a list item or a quoted line below another paragraph, or as an item of a list that is the whole message, change nothing and contest nothing, though the model reads them as the user's with high confidence: the rule's line ends with its text, and the pass records no row of them. A build that asks the review for a message of one block leaves the rule delivered in the first row, and one that asks no place at all marks it contested in the others.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review() {

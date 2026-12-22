@@ -395,16 +395,19 @@ repository, on the evaluation host.
   rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date a target.
   Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
   at commit.
+  Points (b) and (c) read as owner-queue row 164 changed them on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing
   `.` or `!` marks, with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
   (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
   that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
-  checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the
-  project's statement records, bounded by the publication deadline and the row and byte caps of
-  `kernel_routes::read`, maps each key to the memories those records name and keeps the commit it read and the
-  store's incarnation. Inside the commit, a store that holds a later commit or another incarnation is read
-  again at the commit's predecessor: the writer guard keeps every commit and restore out until the plan
+  checked once the duplicate rule writes it beside that row. Before the writer is taken, one scan of the
+  project's statement records, retired ones included, picks out by its stored text each record of a key, with
+  no cap on rows or bytes, and reads of those records in batches, as the committed tip serves them, map each key to the
+  memories they name. The scan runs on the interruptible reader for at most one second (`STATEMENT_SCAN`) of
+  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). Inside the commit, a store that holds a later commit is scanned over the commits
+  since alone, and the matched records are read at the commit's predecessor; a store of another incarnation
+  fails the publication, which is tried again: the writer guard keeps every commit and restore out until the plan
   writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes,
   each such memory is followed through the rows that superseded it, at most 16. A live approved row of the
   statement's class makes the statement write nothing, and each contest the statement names, other than one of
@@ -412,36 +415,67 @@ repository, on the evaluation host.
   its class whose own disposition is `rejected` makes the statement a row of its own, admitted without
   approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
   `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit
-  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence: a truncated
-  read, a record whose memory id does not decode, a walk that reaches its bound, a live row with no served row
-  or no decision row, a capture row whose rationale does not decode, or an admission the Kernel refuses to
-  read. With no approved or rejected match found, such a statement is written as it was before this check, and
-  the commit logs one line naming it.
+  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence. A lookup its
+  time limit or that bound ends would end there again, so the plan is not kept for another try: with no approved or rejected
+  match among the records it did reach, the statement is stored for explicit search alone, labeled and with no
+  statement record, the row records its contests in neither its rationale nor the rows it names, as a rejected
+  one does, the commit logs one line naming it, and the job completes. A wait for a reader or for the
+  writer, or a scan, that the publication's own deadline ends fails the publication, and the plan is kept. A lookup that
+  met a damaged or unusual row is the other case: a record whose
+  memory id does not decode, a walk that reaches its bound, a live row with no served row or no decision row, a
+  capture row whose rationale does not decode, or an admission the Kernel refuses to read. With no approved or
+  rejected match found, such a statement is written as it was before this check, and the commit logs one line
+  naming it.
 - Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
   approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
   finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
   the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
   its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
   words the user rejected leave the statements they name as they are.
-- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled
-  row the user rejects, and a memory whose statement record was itself rejected, have none. A `review_only`
-  row is hidden on explicit search too. A match found only at commit settles no contest: an unlinked repeat of
-  a contested statement writes nothing and the contest stays. The check belongs to capture publication:
-  session review's `record_reviewed_sentence` writes the sentence it records as it stands, so it can store
-  again the words of a memory the user rejected. A commit whose store holds a later commit than the read
-  reads the records again while it holds the writer. The log lines are best effort: a retry that replays the
-  stored receipt logs none.
+- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled row the
+  user rejects, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
+  explicit search too. A user who states a rejected rule again in the same words, in the same delivery class and under
+  the same lead, gets such a row, and no message beyond the daemon's log line. No event of the Kernel's admission table
+  returns the rejected memory itself to `active`, and a correction of its lineage is refused. The way back is two steps:
+  `/eidnara-memory-mark mark_stale <object_id>` moves the memory to `stale` while the approval of its own statement
+  record is valid, and the same words stated after that are approved as a row of their own. The id is the first rejected
+  memory's, which no block and no search shows and that log line names; the mark on a repeat, which holds no approval,
+  is denied. A match found only at commit settles no contest: an unlinked repeat of a contested statement writes nothing
+  and the contest stays. A session review looks up the sentence that it would write in the same way, inside its commit,
+  whatever it does with it: words that the user rejected replace, contest, retire and end nothing, and neither do words
+  whose lookup met a damaged row or did not reach its end. An earlier message's change of that statement is written in
+  their place. A quotation that capture stores as the correction of another memory is not looked up, so a correction in
+  the words of a rejected rule is approved. A project whose records take longer than the scan's second gets each new
+  statement of the user on explicit search alone, until a scan fits: the statement stated again then is approved as a
+  row of its own. The scan takes the time it is given on the host it runs on, so a slow disk can end one that a faster
+  one would finish. On an x86-64 server that held the store in memory, a release build read 300,000 records of some 470
+  bytes in 0.26 seconds at the most, so a second reaches about a million there; a store that comes from the disk was not
+  measured. The log lines are best effort: a plan whose receipt is stored replays it before anything is read, and logs
+  none.
 - Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
   `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
   `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
   `a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks`,
-  `a_truncated_statement_read_writes_an_unmatched_statement_unchecked`,
+  `a_statement_record_behind_a_full_read_of_newer_ones_is_found`,
+  `a_rejected_statement_among_many_records_of_its_text_is_found`,
+  `a_statement_with_more_records_of_its_text_than_a_lookup_reads_is_not_approved`,
+  `a_record_that_lands_behind_the_first_snapshot_counts_once`,
+  `a_statement_whose_record_scan_is_cut_is_stored_for_search_alone`,
+  `a_reader_the_statement_read_does_not_get_fails_the_publication`,
+  `a_committed_plan_replays_without_reading_the_statement_records`,
   `a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked`,
   `a_statement_that_contests_another_takes_the_stored_statement_checks`,
-  `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`, and
-  `a_statement_recorded_between_the_record_read_and_the_commit_is_found` in
-  `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
-  `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
+  `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`,
+  `a_statement_recorded_between_the_record_read_and_the_commit_is_found` and
+  `a_statement_rejected_between_the_record_read_and_the_commit_stays_rejected` and
+  `a_review_takes_a_sentence_whose_record_scan_is_cut_for_a_rejected_one` in `crates/daemon/src/memory_capture.rs`,
+  `a_plan_whose_record_scan_is_cut_completes_and_the_next_plan_runs`,
+  `a_statement_whose_record_scan_is_cut_reaches_no_block_through_its_contest`,
+  `a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again` and
+  `a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected` in
+  `crates/daemon/src/memory_auto_delivery_tests.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` and
+  `a_session_review_brings_no_rejected_rule_back` in `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them;
+  this host compiled nothing.
 
 ### D30. A line that OpenCode wrote in the user's place stays in the request
 
