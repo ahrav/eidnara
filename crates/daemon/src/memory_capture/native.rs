@@ -1788,7 +1788,7 @@ impl CaptureWork {
                         committed.extend(rows);
                     }
                     super::Published::Held => kept.extend(rows),
-                    super::Published::Recovered => continue,
+                    super::Published::Recovered => {}
                 }
             }
         }
