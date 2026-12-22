@@ -1209,6 +1209,53 @@ fn read_rows() -> Vec<Row> {
             )),
             Refused(LATER),
         ),
+        // Rejects a loader that takes a caution with the word the memory already carries for a write of it: the Read's
+        // label is that word on both sides.
+        (
+            "1487: Reads by the latest key joined across a caution that repeats the memory's word",
+            case({
+                let mut repeated = joined(&latest, caution("kept", "outdated"));
+                repeated.insert(3, caution("kept", "outdated"));
+                repeated
+            }),
+            Loads,
+        ),
+        // Rejects a loader that drops the repeat in the rule of the key alone: the rule of content reads the writes too.
+        (
+            "1487: the same where the earlier Read states the memory's content and its word",
+            case(steps(&[
+                caution("kept", "outdated"),
+                read(
+                    latest.clone(),
+                    json!({"name": "x", "expect": {"outcome": "content", "memory": "kept", "label": "outdated"}}),
+                ),
+                caution("kept", "outdated"),
+                read(latest.clone(), json!({"expect": {"equal_to": "x"}})),
+            ])),
+            Loads,
+        ),
+        // Rejects a loader that drops a caution which repeats the word ahead of it, and not one after which the word
+        // stands as the earlier Read carried it.
+        (
+            "1487: the same across two cautions, the second of which gives the memory its first word back",
+            case({
+                let mut back = joined(&latest, caution("kept", "disputed"));
+                back.insert(3, caution("kept", "outdated"));
+                back.insert(6, caution("kept", "outdated"));
+                back
+            }),
+            Loads,
+        ),
+        // Rejects a loader that takes every caution of a cautioned memory for a repeat: this one changes its word.
+        (
+            "1487: the same across a caution that changes the memory's word",
+            case({
+                let mut changed = joined(&latest, caution("kept", "disputed"));
+                changed.insert(3, caution("kept", "outdated"));
+                changed
+            }),
+            Refused(LATER),
+        ),
         (
             "1406 R7: the same across a correction",
             case(joined(&latest, correct("kept", 3))),

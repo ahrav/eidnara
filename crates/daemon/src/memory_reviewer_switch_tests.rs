@@ -5302,11 +5302,38 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
-/// A user who states one rule in two messages leaves two delivered rows of the same text, recorded by one commit. A later message that replaces the rule changes both: each row's change has a key of its own, so the second is written and neither row stays delivered.
+/// Session review supplies the second row because capturing the same rule twice yields one searchable row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     let rig = Rig::open_with(detection_config()).await;
     rig.state_rules(&[THURSDAY, THURSDAY]).await;
+    assert_eq!(
+        searched(&rig, THURSDAY).await.len(),
+        1,
+        "the second capture of the text writes no row"
+    );
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    rig.handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .commit(kernel_route_fixtures::intent("second-row"), |envelope| {
+            crate::memory_capture::record_reviewed_sentence(
+                envelope,
+                &project,
+                &crate::memory_capture::ReviewedSentence {
+                    session: "s1",
+                    message: "m1",
+                    text: THURSDAY,
+                    sentence: THURSDAY,
+                    category: "PROJECT_RULES",
+                    current_work: false,
+                    speaker: Some(crate::memory_capture::Speaker::User),
+                },
+                true,
+            )
+        })
+        .unwrap();
     rig.answers(&[NO_CHANGES]);
     rig.drain().await;
     let block = rig.block().await;

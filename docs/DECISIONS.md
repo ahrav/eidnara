@@ -372,3 +372,59 @@ repository, on the evaluation host.
   record.
 - Evidence: the parent specification #1321 for the first deliverable; `release/host-release.json` for (a);
   `crates/storage/AGENTS.md` for (b); the records under `docs/properties/` and #1322 for (c).
+
+### D25. A capture commit checks each new statement against the project's stored statements by text
+
+- State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that
+  pull request. Owner-queue row 160, a replacement from a capture job held back past a newer statement of the
+  same fact, is out of this decision: the queue's job rows are pruned, swept, and re-created, a target's
+  rationale names no harness, and enqueue times are wall-clock milliseconds, so those rows cannot date a target.
+  Row 160 stays in the owner queue for a design note that records the statement's capture time with the memory
+  at commit.
+- Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
+  without its `User stated: ` or `Assistant reported: ` label, edge whitespace, and closing `.` or `!` marks,
+  with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
+  (`native::matches_delivery_class`) of that link apply to every match. (b) A checked statement is a memory
+  that names no `replaces` or `also_replaces` and holds no pasted block; one that names a `duplicate_of` row is
+  checked once the duplicate rule writes it beside that row. Before the writer is taken, one read of the
+  project's statement records, bounded by the publication deadline and the row and byte caps of
+  `kernel_routes::read`, maps each key to the memories those records name and keeps the commit it read and the
+  store's incarnation. Inside the commit, a store that holds a later commit or another incarnation is read
+  again at the commit's predecessor: the writer guard keeps every commit and restore out until the plan
+  writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes,
+  each such memory is followed through the rows that superseded it, at most 16. A live approved row of the
+  statement's class makes the statement write nothing, and each contest the statement names, other than one of
+  that row, is recorded with that row as the observation, as a duplicate's stored row is. Else a live row of
+  its class whose own disposition is `rejected` makes the statement a row of its own, admitted without
+  approval and given the `explicit_reject` event, so it holds the disposition `rejected` and the visibility
+  `review_only`; the row records its contests in neither its rationale nor the rows it names, and the commit
+  logs one line naming the rejected memory. (c) A lookup that cannot finish is no proof of absence: a truncated
+  read, a record whose memory id does not decode, a walk that reaches its bound, a live row with no served row
+  or no decision row, a capture row whose rationale does not decode, or an admission the Kernel refuses to
+  read. With no approved or rejected match found, such a statement is written as it was before this check, and
+  the commit logs one line naming it.
+- Reason: owner-queue rows 206 and 164. A statement record holds the text and the memory id of every
+  approved capture statement, and a user's rejection of the memory leaves the record visible, so one read
+  finds both the copies two sessions race to write and the statements the user rejected. The rejected state is
+  the state the user's rejection gave the same words, so the restatement stays out of every block and keeps
+  its row. A contest puts the contesting memory's words beside the statement it names in every block, so the
+  words the user rejected leave the statements they name as they are.
+- Known limits: the rejected check covers a rejected memory that holds a visible statement record. A labeled
+  row the user rejects, and a memory whose statement record was itself rejected, have none. A `review_only`
+  row is hidden on explicit search too. A match found only at commit settles no contest: an unlinked repeat of
+  a contested statement writes nothing and the contest stays. The check belongs to capture publication:
+  session review's `record_reviewed_sentence` writes the sentence it records as it stands, so it can store
+  again the words of a memory the user rejected. A commit whose store holds a later commit than the read
+  reads the records again while it holds the writer. The log lines are best effort: a retry that replays the
+  stored receipt logs none.
+- Evidence: the tests `a_statement_committed_after_the_plan_was_frozen_is_stored_once`,
+  `a_statement_the_user_rejected_is_stored_rejected_when_stated_again`,
+  `a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved`,
+  `a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks`,
+  `a_truncated_statement_read_writes_an_unmatched_statement_unchecked`,
+  `a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked`,
+  `a_statement_that_contests_another_takes_the_stored_statement_checks`,
+  `a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked`, and
+  `a_statement_recorded_between_the_record_read_and_the_commit_is_found` in
+  `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
+  `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.

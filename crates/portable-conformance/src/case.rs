@@ -668,9 +668,17 @@ impl Declared {
         Ok(())
     }
 
-    /// Each write that follows the step, with its step, its memory and what it does.
+    /// Each write that follows the step, with its step, its memory and what it does. A caution is one only where the
+    /// memory is served with another word now than at the step: an answer carries the word, however often a case
+    /// states it.
     fn writes_after(&self, step: usize) -> impl Iterator<Item = &(usize, String, Write)> + Clone {
-        (self.writes.iter()).filter(move |(at, ..)| *at > step)
+        let relabelled = move |memory: &String| {
+            let then = self.state(memory, step).and_then(|mark| mark.caution);
+            then != self.cautions.get(memory).copied()
+        };
+        (self.writes.iter()).filter(move |(at, memory, write)| {
+            *at > step && (*write != Write::Caution || relabelled(memory))
+        })
     }
 
     fn served(&self, memory: &str) -> Result<(), String> {
