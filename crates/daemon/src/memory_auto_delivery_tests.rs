@@ -18395,3 +18395,76 @@ async fn a_source_that_leaves_while_an_earlier_publication_waits_holds_no_claim(
     );
     assert!(!block.contains(&stated(TUESDAY)), "{block}");
 }
+
+/// An error out of a publication leaves no later source of its batch
+/// unfrozen. One batch of a correction of the release day, whose derived
+/// successor id holds a row, and an unrelated statement. The Kernel refuses
+/// the correction, and the store refuses the write that would release its
+/// plan, so its publication returns an error. The statement behind it is
+/// still frozen, with no publication, and the submission then answers as it
+/// does for a store failure.
+#[tokio::test]
+async fn a_failed_publication_leaves_the_sources_behind_it_frozen() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let messages = [("m2", "user", TUESDAY), ("m3", "user", HUGO)];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
+    // A connection of the test's own plants the refusal: the store's
+    // connections make no trigger.
+    let refuse = "CREATE TRIGGER refuse_release BEFORE UPDATE OF last_error ON memory_capture_jobs \
+        WHEN NEW.last_error='reconciliation_conflict' \
+        BEGIN SELECT RAISE(ABORT,'refused'); END";
+    let file = "SELECT file FROM pragma_database_list WHERE name='main'";
+    let file: String = store
+        .with_conn_for_test(|conn| conn.query_row(file, [], |row| row.get(0)))
+        .unwrap();
+    let raw = rusqlite::Connection::open(file).unwrap();
+    raw.execute(refuse, []).unwrap();
+    drop(raw);
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(prompt_texts(&prompt), [TUESDAY, HUGO]);
+    let offered = prompt["existing_memories"].as_array().unwrap();
+    let target = ids_of(offered, &[&stated(THURSDAY)]);
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            let mut memory = json!({
+                "category": "PROJECT_RULES",
+                "content": "A project fact.",
+                "quote": message["text"],
+                "speaker": "user",
+            });
+            if message["text"] == TUESDAY {
+                memory["replaces"] = json!(target[0]);
+                memory["lifetime"] = json!("lasting");
+            }
+            json!({"message_id": message["id"], "memories": [memory]})
+        })
+        .collect();
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": "s2",
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": json!({"version": 1, "decisions": decisions}).to_string(),
+    });
+    let answered = body(
+        handler
+            .handle_native_capture_submit(test_route(SECOND), &submission)
+            .await,
+    );
+    assert_eq!(answered["state"], "pending", "{answered}");
+    assert!(
+        queue_row(&store, &jobs[0]).5.is_some(),
+        "the refused correction keeps the plan the store did not release"
+    );
+    assert!(
+        queue_row(&store, &jobs[1]).5.is_some() && !job_outcome(&store, &jobs[1]).0,
+        "the statement behind the failed publication is frozen and not published"
+    );
+}

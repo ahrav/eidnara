@@ -1604,6 +1604,10 @@ impl CaptureWork {
         // Each row a completed plan's commit moved (replaced, retired or
         // rewrote), beside the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
+        // The first error a publication returned. Its source is read as held;
+        // the sources behind it are still frozen, with no publication, and the
+        // error is returned last, for the caller to record on each of them.
+        let mut failed = None;
         while !waiting.is_empty() {
             let next = next_source(
                 &waiting, &gave_way, &repeats, &claims, &restores, &committed,
@@ -1838,14 +1842,15 @@ impl CaptureWork {
                 // The batch shares one budget: every plan is frozen, and a
                 // plan the budget does not reach, or one behind a claim left
                 // frozen, stays ripe for later drains, tried in queue order.
-                let published = if waits || Instant::now() >= budget {
+                let published = if waits || failed.is_some() || Instant::now() >= budget {
                     super::Published::Held
                 } else {
-                    self.publish_or_recover(
-                        &job,
-                        job_settlement(settlements, &job),
-                        budget.min(Instant::now() + self.commit_wait),
-                    )?
+                    let deadline = budget.min(Instant::now() + self.commit_wait);
+                    (self.publish_or_recover(&job, job_settlement(settlements, &job), deadline))
+                        .unwrap_or_else(|error| {
+                            failed = Some(error);
+                            super::Published::Held
+                        })
                 };
                 let rows = held.iter().flat_map(links);
                 match published {
@@ -1879,7 +1884,7 @@ impl CaptureWork {
                 }
             }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 }
 
