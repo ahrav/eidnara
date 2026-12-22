@@ -762,8 +762,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         steps: PairingStep[];
         /** Each user entry's offer: its typed line, its stored text, or `null` for nothing. */
         offers: Record<string, string | null>;
-        /** Why the row is skipped: an order this change states as a limit, held for later. */
-        ignored?: string;
     }
     /** The records a row's offers call for: one beside each entry not offered its stored text. */
     function recordsOf({ steps, offers }: PairingRow) {
@@ -1439,10 +1437,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "chain",
-            ignored:
-                "The chain runs through templates typed during a run, behind one that Pi never " +
-                "delivered, and lasts for the session: a stated limit of #1477, since each bound " +
-                "found moves a pinned order toward another message's line or a body.",
             order: "a marked event outlives its run's settle, ahead of the templates of the next two runs",
             steps: [
                 ...STARTED,
@@ -1474,7 +1468,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { start: "Start.", x: null, go: "Go.", a: "/a", on: "On.", b: "/b" },
+            offers: { start: "Start.", x: null, go: "Go.", a: null, on: "On.", b: null },
         },
         {
             row: "stepped",
@@ -1570,15 +1564,12 @@ describe("Pi daemon transport across runtime teardown", () => {
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
-        (row.ignored ? it.skip : it)(
-            `offers each message of row ${row.row} its own typed line or nothing: ${row.order}`,
-            async () => {
-                expect(await pairingOutcome(row.steps)).toEqual({
-                    offers: row.offers,
-                    records: recordsOf(row),
-                });
-            },
-        );
+        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
+            expect(await pairingOutcome(row.steps)).toEqual({
+                offers: row.offers,
+                records: recordsOf(row),
+            });
+        });
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
         const typed = new Set(["/review crates/upload", "Use port 4321 for staging."]);
