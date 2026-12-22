@@ -1407,6 +1407,7 @@ fn a_line_is_judged_with_the_shortest_request_id_a_run_sends() {
         limit: 5,
         deadline_ms: 1000,
         candidates: Some(candidates),
+        content_bytes: None,
     };
     // The bytes of a line with a one-byte request id, its line feed left out.
     let bytes = |request: FindRequest| {

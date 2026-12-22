@@ -103,6 +103,7 @@ fn each_request_decodes_to_its_fields_and_encodes_back() {
             limit: 5,
             deadline_ms: 1000,
             candidates: None,
+            content_bytes: None,
         })
     );
     let with_candidates = find(
@@ -189,6 +190,44 @@ fn out_of_range_and_ill_typed_values_are_refused_and_each_bound_is_accepted() {
     for query in [String::new(), "q".repeat(4096)] {
         decoded(&find_with("1", "10", &query));
     }
+}
+
+/// The prototype's field: a Find's `content_bytes` is optional and an integer from 1 to 2 MiB (2,097,152). A
+/// decoder that clamps, or that reads `null` or 0 as the absent member, decodes one of the refused lines.
+#[test]
+fn a_finds_content_bytes_is_optional_and_bounded() {
+    let with = |content_bytes: &str| {
+        format!("{},\"content_bytes\":{content_bytes}}}}}", {
+            let find = find_with("1", "10", "q");
+            find.strip_suffix("}}").unwrap().to_owned()
+        })
+    };
+    for (content_bytes, bytes) in [("1", 1), ("4096", 4096), ("2097152", 2_097_152)] {
+        let Request::Find(find) = decoded(&with(content_bytes)) else {
+            panic!("a Find decodes to a Find");
+        };
+        assert_eq!(find.content_bytes, Some(bytes));
+    }
+    let Request::Find(find) = decoded(&find_with("1", "10", "q")) else {
+        panic!("a Find decodes to a Find");
+    };
+    assert_eq!(find.content_bytes, None, "the absent member asks for none");
+    for content_bytes in [
+        "0",
+        "2097153",
+        "4294967296",
+        "1.0",
+        "1e1",
+        "-1",
+        "-0",
+        r#""1""#,
+        "null",
+        "true",
+        "[1]",
+    ] {
+        refused_with_id(&with(content_bytes));
+    }
+    refused_with_id(&with("1,\"content_bytes\":1"));
 }
 
 #[test]

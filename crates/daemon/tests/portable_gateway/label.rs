@@ -80,6 +80,7 @@ fn find_request(handle: &str, limit: u32) -> FindRequest {
         limit,
         deadline_ms: 5_000,
         candidates: None,
+        content_bytes: None,
     }
 }
 

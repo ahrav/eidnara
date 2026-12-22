@@ -686,6 +686,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         limit: 5,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     });
     let unavailable = FindBody::Found {
         results: Vec::new(),
@@ -1426,6 +1427,7 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         limit: 1,
         deadline_ms: 100,
         candidates: None,
+        content_bytes: None,
     });
     let began = Instant::now();
     let late = provider.find("g", &find).err();
@@ -1664,6 +1666,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             limit: 1,
             deadline_ms,
             candidates: None,
+            content_bytes: None,
         })
     };
     let find = move || find_by("kilo", 1000);

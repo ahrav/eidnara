@@ -229,6 +229,7 @@ exit 7
         limit: 5,
         deadline_ms: 1,
         candidates: Some((0..32).map(candidate).collect()),
+        content_bytes: None,
     };
     assert_eq!(client.find(find), Reply::Unavailable);
     std::fs::write(&marker, b"").unwrap();

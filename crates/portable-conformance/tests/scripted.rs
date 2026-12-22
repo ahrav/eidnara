@@ -402,6 +402,7 @@ fn find_on(
         limit,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     };
     (provider.find("g", &sent(request))).expect("the call completes")
 }
@@ -548,6 +549,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
         source: source.into(),
         operations,
         candidates: false,
+        content: false,
     };
     let refused = BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
@@ -822,6 +824,7 @@ fn a_request_whose_line_yields_no_request_id_is_refused_with_none() {
         limit: 5,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     };
     found = (provider.find("g", &sent(request))).expect("the call completes");
     let refused = FindBody::Refused {
@@ -921,6 +924,8 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 key: stored.key.clone(),
                 revision: stored.revision,
                 label: Some(*label),
+                content: None,
+                provenance: None,
             })
             .collect();
         assert_eq!(
@@ -1000,6 +1005,8 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(label),
+            content: None,
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1086,6 +1093,8 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(Label::Inferred),
+            content: None,
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1362,6 +1371,8 @@ impl Provider for Broken {
                     key: key.clone(),
                     revision: *revision,
                     label: Some(Label::Inferred),
+                    content: None,
+                    provenance: None,
                 }));
             }
         }

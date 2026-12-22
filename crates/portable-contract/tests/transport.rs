@@ -93,6 +93,7 @@ fn find_request(deadline_ms: u32) -> FindRequest {
         limit: 3,
         deadline_ms,
         candidates: None,
+        content_bytes: None,
     }
 }
 
@@ -108,6 +109,7 @@ fn find_with_candidates(deadline_ms: u32, count: usize, field: &str) -> FindRequ
         .collect();
     FindRequest {
         candidates: Some(candidates),
+        content_bytes: None,
         ..find_request(deadline_ms)
     }
 }

@@ -1232,6 +1232,7 @@ fn find(id: &str) -> Request {
         limit: 5,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     })
 }
 

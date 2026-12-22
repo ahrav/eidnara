@@ -711,6 +711,7 @@ impl Side<'_> {
             limit: find.limit,
             deadline_ms: find.deadline_ms,
             candidates: None,
+            content_bytes: None,
         };
         let sent = Sent {
             request,

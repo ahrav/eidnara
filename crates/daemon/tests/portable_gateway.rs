@@ -12,6 +12,8 @@ mod support;
 
 #[path = "portable_gateway/conformance.rs"]
 mod conformance;
+#[path = "portable_gateway/content.rs"]
+mod content;
 #[path = "portable_gateway/find.rs"]
 mod find;
 #[path = "portable_gateway/label.rs"]
@@ -875,6 +877,7 @@ async fn at_the_daemons_bound_a_further_bind_is_busy_while_the_bound_gateways_se
                 limit: 32,
                 deadline_ms: 5000,
                 candidates: None,
+                content_bytes: None,
             };
             let answer =
                 serde_json::to_value(gateway.find(&request, Received::now()).await).unwrap();

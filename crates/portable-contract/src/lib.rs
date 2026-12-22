@@ -2,8 +2,9 @@
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
 //! only together with it. Requests are closed: [`decode_request`], the one entry point that checks a line's shape
-//! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the one
-//! range check that needs its capabilities, on `candidates`, before it weighs the handle. Answers are open:
+//! and ranges, refuses every line the contract does not define, and nothing is clamped; a provider adds the
+//! range checks that need its capabilities, on `candidates` and on a prototype's `content_bytes`, before it weighs
+//! the handle. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
 //! and reads each unknown word as its documented fallback.
 //!
@@ -86,6 +87,11 @@ pub const KEY_BYTES: (usize, usize) = (1, 512);
 
 /// The highest revision, 2^53 - 1; the lowest is 0.
 pub const MAX_REVISION: u64 = (1 << 53) - 1;
+
+/// The fewest and most bytes of content a Find asks its results to carry: the UTF-8 bytes of the attached records'
+/// three text fields, source kinds and lineages together. Six times the most, the widest JSON escaping, fits a
+/// line beside the rest of a Find's answer.
+pub const CONTENT_BYTES: (u32, u32) = (1, 2 * 1024 * 1024);
 
 /// The most candidates one Find carries.
 pub const MAX_CANDIDATES: usize = 1024;

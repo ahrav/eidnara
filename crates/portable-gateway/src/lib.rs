@@ -331,12 +331,14 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
     }
 }
 
-/// What the build serves, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read.
+/// What the build serves, whatever a request allowed: [`MEMORY_SOURCE`] with Find and Read. A gateway started to
+/// attach content ([`Gateway::with_find_content`]) lists `content: true` for the source beside these.
 pub fn capabilities() -> Vec<Capability> {
     vec![Capability {
         source: MEMORY_SOURCE.to_owned(),
         operations: SERVED_OPERATIONS.to_vec(),
         candidates: false,
+        content: false,
     }]
 }
 
@@ -346,6 +348,8 @@ pub struct Gateway<D: Daemon = Wire> {
     daemon: D,
     clock: Clock,
     scan_bound: usize,
+    /// Whether a Find may ask for its results' content: a prototype's launch setting, off unless it is given.
+    find_content: bool,
     binding: Option<Binding<D>>,
     /// Set where a Find or a Read finds the daemon lost, as [`Gateway::lost`] states.
     lost: AtomicBool,
@@ -386,6 +390,7 @@ impl<D: Daemon> Gateway<D> {
             daemon,
             clock: Arc::new(std::time::Instant::now),
             scan_bound: DEFAULT_SCAN_BOUND,
+            find_content: false,
             binding: None,
             lost: AtomicBool::new(false),
         }
@@ -417,6 +422,17 @@ impl<D: Daemon> Gateway<D> {
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
+            ..self
+        }
+    }
+
+    /// The same gateway serving a Find's `content_bytes`: Bind's capabilities list `content: true` for
+    /// [`MEMORY_SOURCE`], and a Find that carries the member has each result's record attached, in rank order, while
+    /// the record fits what is left of that budget. Without this setting the gateway answers as release 1 does: its
+    /// capabilities hold no `content`, and it refuses a Find that carries the member with `malformed_request`.
+    pub fn with_find_content(self) -> Self {
+        Self {
+            find_content: true,
             ..self
         }
     }
@@ -487,7 +503,13 @@ impl<D: Daemon> Gateway<D> {
             body: BindBody::Bound {
                 version,
                 handle,
-                capabilities: capabilities(),
+                capabilities: capabilities()
+                    .into_iter()
+                    .map(|capability| Capability {
+                        content: self.find_content,
+                        ..capability
+                    })
+                    .collect(),
                 scope,
             },
         }
@@ -508,7 +530,9 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a Find received at `received`, checked in the contract's order: a request that carries
-    /// `candidates` is refused with `malformed_request`, since no source of this build takes them; an unknown
+    /// `candidates` is refused with `malformed_request`, since no source of this build takes them; so is one
+    /// that carries `content_bytes` where the gateway is not started to attach content
+    /// ([`Gateway::with_find_content`]) or the Find names no source that takes it; an unknown
     /// handle, a Find before Bind and a binding that does not allow Find answer `denied` for every requested
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
@@ -534,7 +558,11 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Find's only output"]
     pub async fn find(&self, request: &FindRequest, received: Received) -> FindAnswer {
         let request_id = Some(request.request_id.clone());
-        if request.candidates.is_some() {
+        // The one range check that needs the capabilities: a source takes `content_bytes` where the build lists
+        // `content: true` for it, and a Find that names no such source is refused before its handle is weighed.
+        let takes_content =
+            self.find_content && request.sources.iter().any(|source| source == MEMORY_SOURCE);
+        if request.candidates.is_some() || (request.content_bytes.is_some() && !takes_content) {
             return FindAnswer {
                 request_id,
                 body: FindBody::Refused {

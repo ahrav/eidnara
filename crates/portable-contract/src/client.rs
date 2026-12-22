@@ -1393,6 +1393,7 @@ mod tests {
                 limit: 3,
                 deadline_ms: 5000,
                 candidates: Some(candidates),
+                content_bytes: None,
             })
         };
         let length = |request: &Request| serde_json::to_vec(request).unwrap().len();

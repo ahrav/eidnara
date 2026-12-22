@@ -1414,6 +1414,7 @@ impl FindCall {
             limit: self.limit,
             deadline_ms: self.deadline_ms,
             candidates: self.candidates.clone(),
+            content_bytes: None,
         };
         let extra = self.extra.clone();
         Sent { request, extra }.line()

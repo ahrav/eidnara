@@ -4,6 +4,9 @@
 //! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
 //! budgeted calls.
+//!
+//! A prototype: a Find that carries `content_bytes`, on a gateway started to attach content, has each result's
+//! record attached from that read of the heads, in rank order, while the record fits what is left of the budget.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,8 +14,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
-    expired, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, MemoryContent,
+    Provenance, Scope, TermMatcher, expired, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -470,7 +473,16 @@ pub(crate) async fn search<D: Daemon>(
     let ranked = kept.len();
     kept.retain(|memory| named(&memory.object_id));
     let gap = gap.or_else(|| (kept.len() < ranked).then(|| budget.gap()));
-    let Ok((results, unkeyed)) = keys(daemon, route, &budget, kept, snapshot).await else {
+    let Ok((results, unkeyed)) = keys(
+        daemon,
+        route,
+        &budget,
+        kept,
+        snapshot,
+        request.content_bytes,
+    )
+    .await
+    else {
         return (Vec::new(), Coverage::Unavailable);
     };
     let gap = gap.or(unkeyed);
@@ -542,12 +554,18 @@ fn decoded<T: DeserializeOwned>(
 /// that does, or that a spent budget keeps unsent, leaves out the ids it would ask for, with `read_interrupted` or,
 /// where the budget ended, `deadline`; the first cause met stays. A call whose connection ends, or whose answer, read
 /// while the budget lasts, refuses the route's root, is [`Lost`], and the whole Find answers `unavailable`.
+///
+/// Where the Find asks for content, each result, in rank order, carries its record while the record's bytes fit what
+/// is left of `content_bytes`: the row that the read of the heads served, which is the row a Read of the result's key
+/// and revision would read at that state, under the label the lookup gave. The read of the heads is made either way,
+/// so the content costs no call.
 async fn keys<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     kept: Vec<Memory>,
     snapshot: u64,
+    content_bytes: Option<u32>,
 ) -> Result<(Vec<FindResult>, Option<Gap>), Lost> {
     if kept.is_empty() {
         return Ok((Vec::new(), None));
@@ -603,6 +621,7 @@ async fn keys<D: Daemon>(
                     first_id,
                     caution,
                     served: None,
+                    record: None,
                 });
             }
             // The lookup that would have settled the id got no answer: its gap is that lookup's.
@@ -611,20 +630,30 @@ async fn keys<D: Daemon>(
         }
     }
     gap = gap.or(retry_gap);
-    if !served(daemon, route, budget, &mut keyed, snapshot).await? {
+    let attach = content_bytes.is_some();
+    if !served(daemon, route, budget, &mut keyed, snapshot, attach).await? {
         let left_out = keyed.iter().any(|keyed| keyed.served == Some(false));
         let first = gap.or(left_out.then_some(Gap::ReadInterrupted));
         return Ok((Vec::new(), first.or(Some(budget.gap()))));
     }
+    let mut room = content_bytes.map_or(0, |bytes| usize::try_from(bytes).unwrap_or(usize::MAX));
     let mut results = Vec::with_capacity(keyed.len());
     for keyed in keyed {
         match keyed.served {
-            Some(true) => results.push(FindResult {
-                source: MEMORY_SOURCE.to_owned(),
-                key: keyed.first_id,
-                revision: keyed.memory.revision,
-                label: keyed.caution,
-            }),
+            Some(true) => {
+                let record = keyed.record.filter(|record| record.bytes() <= room);
+                room -= record.as_ref().map_or(0, Record::bytes);
+                let (content, provenance) =
+                    record.map(|record| record.answered(keyed.caution)).unzip();
+                results.push(FindResult {
+                    source: MEMORY_SOURCE.to_owned(),
+                    key: keyed.first_id,
+                    revision: keyed.memory.revision,
+                    label: keyed.caution,
+                    content,
+                    provenance,
+                });
+            }
             _ => gap = Some(Gap::ReadInterrupted),
         }
     }
@@ -658,6 +687,65 @@ struct Keyed {
     /// A read by id determines whether the daemon serves the head as it was scanned, with no labeled mark where the
     /// lookup gave no caution; the mark that read serves it with decides no label.
     served: Option<bool>,
+    /// The head's record as the read by id served it, kept where the Find asks for content and the head confirms
+    /// its result.
+    record: Option<Record>,
+}
+
+/// The text of a head's row that a Read's content answer holds: the decision's kind, summary and rationale, and the
+/// object's source kind and lineage.
+struct Record {
+    category: String,
+    summary: String,
+    rationale: String,
+    source_kind: String,
+    lineage: String,
+}
+
+impl Record {
+    /// The record of `row`, whose text is taken out of it; `None` for a row with no decision.
+    fn taken(row: &mut Row) -> Option<Self> {
+        let decision = row.decision.take()?;
+        Some(Self {
+            category: decision.decision_kind,
+            summary: decision.payload.summary,
+            rationale: decision.payload.rationale,
+            source_kind: std::mem::take(&mut row.object.source_kind),
+            lineage: std::mem::take(&mut row.object.source_id),
+        })
+    }
+
+    /// The UTF-8 bytes a Find's `content_bytes` counts for the record.
+    fn bytes(&self) -> usize {
+        [
+            &self.category,
+            &self.summary,
+            &self.rationale,
+            &self.source_kind,
+            &self.lineage,
+        ]
+        .into_iter()
+        .map(String::len)
+        .sum()
+    }
+
+    /// The record as Read answers it for a head the lookup gave `caution`: the content and provenance of Read's
+    /// `content` outcome.
+    fn answered(self, caution: Option<Label>) -> (MemoryContent, Provenance) {
+        (
+            MemoryContent {
+                category: self.category,
+                summary: self.summary,
+                rationale: self.rationale,
+            },
+            Provenance {
+                source_kind: self.source_kind,
+                lineage: self.lineage,
+                label: caution,
+                scope: Scope::Workspace,
+            },
+        )
+    }
 }
 
 /// Reads the heads of `keyed` by id at the tip and marks each one the daemon serves, or as left out; `false` when a
@@ -666,13 +754,15 @@ struct Keyed {
 /// for. A head confirms its result only as the row the scan ranked: within the contract, at the ranked revision
 /// and created by the same commit, since an object's creating commit and revision never change. A head the read
 /// serves with the labeled mark, where the lookup gave no caution, confirms none: the lookup read it hidden or
-/// served with no label, another state than the read's, and no word for its label was read.
+/// served with no label, another state than the read's, and no word for its label was read. With `attach`, a head
+/// that confirms its result leaves its record with it.
 async fn served<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     keyed: &mut [Keyed],
     snapshot: u64,
+    attach: bool,
 ) -> Result<bool, Lost> {
     let mut as_of = None;
     loop {
@@ -689,7 +779,7 @@ async fn served<D: Daemon>(
             as_of,
         };
         let asked: HashSet<&str> = unread.iter().copied().collect();
-        let Some(heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
+        let Some(mut heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
             let mut ids = HashSet::new();
             as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
                 as_of == heads.known_as_of
@@ -704,16 +794,18 @@ async fn served<D: Daemon>(
         let mut progressed = false;
         for keyed in keyed.iter_mut().filter(|keyed| keyed.served.is_none()) {
             let id = keyed.memory.object_id.as_str();
-            let Some(head) = heads.rows.iter().find(|row| row.object.object_id == id) else {
+            let Some(head) = heads.rows.iter_mut().find(|row| row.object.object_id == id) else {
                 continue;
             };
             let revision = u64::try_from(head.object.source_revision);
-            keyed.served = Some(
-                head.in_contract()
-                    && revision == Ok(keyed.memory.revision)
-                    && head.object.created_commit_seq == keyed.memory.recency
-                    && (keyed.caution.is_some() || !head.labeled),
-            );
+            let confirmed = head.in_contract()
+                && revision == Ok(keyed.memory.revision)
+                && head.object.created_commit_seq == keyed.memory.recency
+                && (keyed.caution.is_some() || !head.labeled);
+            keyed.served = Some(confirmed);
+            if attach && confirmed {
+                keyed.record = Record::taken(head);
+            }
             progressed = true;
         }
         if !heads.truncated || !progressed {

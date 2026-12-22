@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::{
-    DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
+    CONTENT_BYTES, DEADLINE_MS, HANDLE_BYTES, KEY_BYTES, LIMIT, MAX_CANDIDATE_FIELDS,
     MAX_CANDIDATE_FIELDS_TOTAL_BYTES, MAX_CANDIDATES, MAX_DIRECTORY_BYTES, MAX_LINE_BYTES,
     MAX_LIST_ENTRIES, MAX_QUERY_BYTES, MAX_REVISION, NAME_BYTES, REQUEST_ID_BYTES, WORD_BYTES,
 };
@@ -109,6 +109,16 @@ pub struct FindRequest {
         deserialize_with = "present_bounded::<MAX_CANDIDATES, _, _>"
     )]
     pub candidates: Option<Vec<Candidate>>,
+    /// The bytes of content the caller asks the results to carry, in rank order: a result's record is attached
+    /// while the UTF-8 bytes of its three text fields, its source kind and its lineage fit what is left of this
+    /// budget. `None`, the absent member, asks for none. A client sends the member only where Bind's capabilities
+    /// list `content: true` for a requested source; a provider whose build does not define it refuses the line.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub content_bytes: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,7 +160,8 @@ pub struct Malformed {
 /// type, when a number is not an integer, or when a value is out of range. A list that the contract bounds is
 /// refused at its first entry past the bound, so the decode keeps no more of it than the bound. The provider then
 /// refuses a present `candidates`, an empty list among them, where an entry's source or every requested source lacks
-/// `candidates: true`, before it weighs the handle.
+/// `candidates: true`, before it weighs the handle, and a present `content_bytes`, a prototype's member, where no
+/// requested source lists `content: true`.
 pub fn decode_request(line: &[u8]) -> Result<Request, Malformed> {
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     if line.len() >= MAX_LINE_BYTES || line.contains(&b'\n') || std::str::from_utf8(line).is_err() {
@@ -226,6 +237,9 @@ impl FindRequest {
             && words_ok(&self.sources)
             && (LIMIT.0..=LIMIT.1).contains(&self.limit)
             && (DEADLINE_MS.0..=DEADLINE_MS.1).contains(&self.deadline_ms)
+            && self
+                .content_bytes
+                .is_none_or(|bytes| (CONTENT_BYTES.0..=CONTENT_BYTES.1).contains(&bytes))
             && self.candidates.as_deref().is_none_or(|candidates| {
                 let mut seen = HashSet::new();
                 candidates.len() <= MAX_CANDIDATES

@@ -666,6 +666,7 @@ impl Run<'_> {
             limit: find.limit,
             deadline_ms: find.deadline_ms,
             candidates: find.candidates.clone(),
+            content_bytes: None,
         };
         let sent = Sent {
             request,

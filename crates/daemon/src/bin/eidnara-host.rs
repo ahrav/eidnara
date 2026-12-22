@@ -513,6 +513,10 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     });
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    // A prototype's launch setting: a gateway started with this variable serves a Find's `content_bytes`.
+    if std::env::var_os("EIDNARA_GATEWAY_FIND_CONTENT").is_some() {
+        gateway = gateway.with_find_content();
+    }
     let served = runtime.block_on(async {
         let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
         let served = portable_gateway::serve(&mut gateway, input, output, &mut log).await;

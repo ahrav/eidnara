@@ -94,6 +94,7 @@ fn find_request(handle: &str, query: &str, limit: u32) -> FindRequest {
         limit,
         deadline_ms: BUDGET_MS,
         candidates: None,
+        content_bytes: None,
     }
 }
 

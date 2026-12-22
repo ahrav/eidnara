@@ -270,6 +270,7 @@ async fn scan(
         limit: u32::try_from(limit).unwrap(),
         deadline_ms: 5_000,
         candidates: None,
+        content_bytes: None,
     };
     let received = Received {
         at,

@@ -215,18 +215,22 @@ impl Sealed for BindAnswer {
 
 /// Reads one entry of `capabilities`; `None` within stands for an entry that is no capability, which is left out.
 fn capability(line: &mut Reader) -> Option<Option<Capability>> {
-    let (mut source, mut operations, mut candidates) = (None, None, Some(false));
-    line.object(&["source", "operations", "candidates"], |line, member| {
+    let (mut source, mut operations) = (None, None);
+    let (mut candidates, mut content) = (Some(false), Some(false));
+    let members = ["source", "operations", "candidates", "content"];
+    line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?,
             // An entry that is no string or no word this crate knows is left out.
             1 => operations = entries(line, false, |line| Some(line.string()?.and_then(named)))?,
             2 => candidates = line.raw()?.parse().ok(),
+            3 => content = line.raw()?.parse().ok(),
             _ => return None,
         }
         Some(())
     })?;
-    let (Some(source), Some(operations), Some(candidates)) = (source, operations, candidates)
+    let (Some(source), Some(operations), Some(candidates), Some(content)) =
+        (source, operations, candidates, content)
     else {
         return Some(None);
     };
@@ -234,6 +238,7 @@ fn capability(line: &mut Reader) -> Option<Option<Capability>> {
         source: source.into_string(),
         operations,
         candidates,
+        content,
     }))
 }
 
@@ -267,15 +272,28 @@ impl Sealed for FindAnswer {
     }
 }
 
-/// Reads one entry of `results`; `None` within stands for an entry that is no result.
+/// Reads one entry of `results`; `None` within stands for an entry that is no result. A `content` and a
+/// `provenance` that do not both hold every member Read's content answer needs read as absent, so the caller reads
+/// that result with Read.
 fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     let (mut source, mut key, mut revision, mut label) = (None, None, None, None);
-    line.object(&["source", "key", "revision", "label"], |line, member| {
+    let (mut content, mut provenance) = ([None; 3], [None; 4]);
+    let members = [
+        "source",
+        "key",
+        "revision",
+        "label",
+        "content",
+        "provenance",
+    ];
+    line.object(&members, |line, member| {
         match member {
             0 => source = line.string()?,
             1 => key = line.string()?,
             2 => revision = line.raw()?.parse().ok(),
             3 => label = Some(line.string()?),
+            4 => content = strings(line, ["category", "summary", "rationale"])?,
+            5 => provenance = strings(line, ["source_kind", "lineage", "label", "scope"])?,
             _ => return None,
         }
         Some(())
@@ -285,12 +303,47 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
     else {
         return Some(None);
     };
+    let (content, provenance) = attached(content, provenance).unzip();
     Some(Some(FindResult {
         source: source.into_string(),
         key: key.into_string(),
         revision,
         label,
+        content,
+        provenance,
     }))
+}
+
+/// The record a result carries, where its `content` and `provenance` hold every member of Read's content answer.
+fn attached(
+    content: [Option<Option<Text>>; 3],
+    provenance: [Option<Option<Text>>; 4],
+) -> Option<(MemoryContent, Provenance)> {
+    let [
+        Some(Some(category)),
+        Some(Some(summary)),
+        Some(Some(rationale)),
+    ] = content
+    else {
+        return None;
+    };
+    let [Some(Some(source_kind)), Some(Some(lineage)), label, scope] = provenance else {
+        return None;
+    };
+    let (label, scope) = (optional(label)?, named(scope??)?);
+    Some((
+        MemoryContent {
+            category: category.into_string(),
+            summary: summary.into_string(),
+            rationale: rationale.into_string(),
+        },
+        Provenance {
+            source_kind: source_kind.into_string(),
+            lineage: lineage.into_string(),
+            label,
+            scope,
+        },
+    ))
 }
 
 /// Reads one entry of `sources`; `None` within stands for an entry that is no report.
@@ -497,6 +550,9 @@ pub struct Capability {
     /// Whether a Find of this source takes `candidates`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub candidates: bool,
+    /// Whether a Find of this source takes `content_bytes` and may attach a result's record to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content: bool,
 }
 
 /// The scope a binding grants: one workspace, as one principal.
@@ -551,6 +607,13 @@ pub struct FindResult {
         deserialize_with = "word"
     )]
     pub label: Option<Label>,
+    /// The record's content where the Find asked for it with `content_bytes` and the record fit the budget: what
+    /// a Read of this result's key and revision answers with `content` at the instant the provider made the
+    /// answer. It is present together with `provenance` or not at all; a result without it is read with Read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<MemoryContent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<Provenance>,
 }
 
 /// What a Find did with one requested source.

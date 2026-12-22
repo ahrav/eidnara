@@ -414,6 +414,7 @@ fn find_request(handle: &str, query: &str, limit: u32, deadline_ms: u32) -> Find
         limit,
         deadline_ms,
         candidates: None,
+        content_bytes: None,
     }
 }
 
@@ -1558,6 +1559,7 @@ async fn a_find_with_candidates_is_malformed() {
         for candidates in [vec![], vec![candidate]] {
             let request = FindRequest {
                 candidates: Some(candidates),
+                content_bytes: None,
                 ..find_request(&handle, "alpha", 2, 1000)
             };
             assert_eq!(

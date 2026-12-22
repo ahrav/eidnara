@@ -83,11 +83,13 @@ fn bind_answers_decode_and_encode_back() {
                         source: "memory".to_owned(),
                         operations: vec![Operation::Find, Operation::Read],
                         candidates: false,
+                        content: false,
                     },
                     Capability {
                         source: "notes".to_owned(),
                         operations: vec![Operation::Find],
                         candidates: true,
+                        content: false,
                     },
                 ],
                 scope: BindingScope {
@@ -146,12 +148,16 @@ fn find_answers_decode_and_encode_back() {
                     key: "k-1".to_owned(),
                     revision: 3,
                     label: None,
+                    content: None,
+                    provenance: None,
                 },
                 FindResult {
                     source: "memory".to_owned(),
                     key: "k-2".to_owned(),
                     revision: 0,
                     label: Some(Label::Inferred),
+                    content: None,
+                    provenance: None,
                 },
             ],
             sources: vec![
@@ -279,11 +285,13 @@ fn unknown_fields_and_capabilities_are_ignored() {
                 source: "memory".to_owned(),
                 operations: vec![Operation::Find, Operation::Read],
                 candidates: false,
+                content: false,
             },
             Capability {
                 source: "notes".to_owned(),
                 operations: vec![],
                 candidates: false,
+                content: false,
             },
         ]
     );
@@ -300,6 +308,8 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     key: "k".to_owned(),
                     revision: 1,
                     label: None,
+                    content: None,
+                    provenance: None,
                 }],
                 sources: vec![SourceReport {
                     source: "memory".to_owned(),
@@ -889,6 +899,7 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
         source: "memory".to_owned(),
         operations: vec![Operation::Read],
         candidates: false,
+        content: false,
     }];
     assert_eq!(capabilities(bound), kept);
     // `candidates` written out as `false` is a capability with no candidates.
@@ -911,6 +922,7 @@ fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_li
             source: "memory".to_owned(),
             operations: vec![Operation::Read],
             candidates: false,
+            content: false,
         }]
     );
     // `capabilities` is no list where it is `null` or an object, so the binding holds no list there and does not
@@ -1168,6 +1180,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 source: "notes".to_owned(),
                 operations: vec![Operation::Find, Operation::Read],
                 candidates: true,
+                content: false,
             }],
             scope: BindingScope {
                 workspace: "ws".to_owned(),
@@ -1194,6 +1207,8 @@ fn every_member_a_provider_encodes_decodes_back() {
                 key: "k".to_owned(),
                 revision: 4,
                 label: Some(Label::Outdated),
+                content: None,
+                provenance: None,
             }],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),
@@ -1280,6 +1295,7 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
             source: "memory".to_owned(),
             operations: vec![Operation::Read],
             candidates: false,
+            content: false,
         }]
     );
 }
@@ -1541,6 +1557,7 @@ fn a_string_where_a_number_or_a_boolean_is_defined_is_no_value_whatever_it_holds
                 source: "memory".to_owned(),
                 operations: vec![Operation::Read],
                 candidates: false,
+                content: false,
             }],
             "{text}"
         );
@@ -1593,4 +1610,74 @@ fn an_object_or_a_list_where_a_number_or_a_boolean_is_defined_is_no_value() {
             "{value}"
         );
     }
+}
+
+/// The prototype's members: a result's `content` and `provenance` decode as Read's content answer holds them and
+/// encode back, and a capability's `content` decodes. A `content` or a `provenance` that lacks a member Read's
+/// answer needs, and one of the two alone, read as absent beside the result, which stays: the caller then reads
+/// that result with Read. A decoder that drops the result with its attachment, or that keeps half an attachment,
+/// fails the second half.
+#[test]
+fn a_results_content_and_provenance_decode_together_or_read_as_absent() {
+    let line = |attached: &str| {
+        format!(
+            r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":4,"label":"inferred"{attached}}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
+        )
+    };
+    let result = |attached: &str| {
+        let found: FindAnswer = decoded(&line(attached));
+        let FindBody::Found { mut results, .. } = found.body else {
+            panic!("a found answer");
+        };
+        assert_eq!(results.len(), 1, "the result stays");
+        results.remove(0)
+    };
+    let content = r#","content":{"category":"FACT","summary":"s","rationale":"r"}"#;
+    let provenance = r#","provenance":{"source_kind":"assistant","lineage":"l","label":"inferred","scope":"workspace"}"#;
+    let whole = result(&format!("{content}{provenance}"));
+    assert_eq!(
+        whole.content,
+        Some(MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "s".to_owned(),
+            rationale: "r".to_owned(),
+        })
+    );
+    assert_eq!(
+        whole.provenance,
+        Some(Provenance {
+            source_kind: "assistant".to_owned(),
+            lineage: "l".to_owned(),
+            label: Some(Label::Inferred),
+            scope: Scope::Workspace,
+        })
+    );
+    let _: FindAnswer = round_trip(&line(&format!("{content}{provenance}")));
+
+    let bare = result("");
+    assert_eq!((&bare.content, &bare.provenance), (&None, &None));
+    for attached in [
+        content.to_owned(),
+        provenance.to_owned(),
+        format!(r#","content":{{"category":"FACT","summary":"s"}}{provenance}"#),
+        format!(r#"{content},"provenance":{{"source_kind":"assistant","scope":"workspace"}}"#),
+        format!(r#"{content},"provenance":{{"source_kind":"assistant","lineage":"l"}}"#),
+        format!(r#","content":"FACT"{provenance}"#),
+        format!(r#","content":null{provenance}"#),
+    ] {
+        assert_eq!(result(&attached), bare, "{attached}");
+    }
+
+    let bound: BindAnswer = decoded(
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"source":"memory","operations":["find","read"],"content":true}],"scope":{"workspace":"w","principal":"p"}}"#,
+    );
+    assert_eq!(
+        capabilities(bound),
+        vec![Capability {
+            source: "memory".to_owned(),
+            operations: vec![Operation::Find, Operation::Read],
+            candidates: false,
+            content: true,
+        }]
+    );
 }

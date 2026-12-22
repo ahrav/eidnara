@@ -87,6 +87,7 @@ fn round_trip(client: &mut Client, workspace: &str, query: &str) -> bool {
         limit: 1,
         deadline_ms: 5000,
         candidates: None,
+        content_bytes: None,
     };
     let Reply::Answer(found) = client.find(find) else {
         return false;

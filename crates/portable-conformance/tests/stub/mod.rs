@@ -32,6 +32,7 @@ pub fn capability(source: &str) -> Capability {
         source: source.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        content: false,
     }
 }
 
@@ -577,6 +578,8 @@ impl Provider for Stub {
                             key,
                             revision,
                             label,
+                            content: None,
+                            provenance: None,
                         };
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
@@ -840,6 +843,8 @@ impl Stub {
                     key: row.key.clone(),
                     revision: row.revision + u64::from(ahead),
                     label: self.label(row),
+                    content: None,
+                    provenance: None,
                 };
                 ranked.push((matched, number, result));
             }

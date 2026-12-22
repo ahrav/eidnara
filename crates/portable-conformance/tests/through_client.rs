@@ -1391,6 +1391,7 @@ fn find_under(request_id: String, limit: u32) -> Sent<FindRequest> {
         limit,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     };
     let extra = serde_json::Map::new();
     Sent { request, extra }

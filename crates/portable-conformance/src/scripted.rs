@@ -109,6 +109,7 @@ impl ScriptedProvider {
             source: source.into(),
             operations: vec![Operation::Find],
             candidates: false,
+            content: false,
         };
         Self::listing(vec![
             memory_capability(),
@@ -241,6 +242,7 @@ fn memory_capability() -> Capability {
         source: MEMORY_SOURCE.into(),
         operations: vec![Operation::Find, Operation::Read],
         candidates: false,
+        content: false,
     }
 }
 
@@ -542,6 +544,8 @@ impl Provider for ScriptedProvider {
                     key: row.key.clone(),
                     revision: row.revision,
                     label: Some(record.unwrap_or(row).label()),
+                    content: None,
+                    provenance: None,
                 }
             })
             .collect();

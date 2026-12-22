@@ -130,6 +130,7 @@ fn an_extra_member_that_names_any_field_of_its_request_is_refused() {
         limit: 1,
         deadline_ms: 1,
         candidates: Some(vec![]),
+        content_bytes: None,
     };
     let read = ReadRequest {
         request_id: "r".into(),
@@ -220,6 +221,7 @@ fn a_sent_request_carries_its_extra_members_on_the_line() {
         limit: 5,
         deadline_ms: 1000,
         candidates: None,
+        content_bytes: None,
     };
     let plain = Sent {
         request: request.clone(),
