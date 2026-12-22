@@ -14909,3 +14909,95 @@ async fn the_events_that_cite_nothing_take_a_user_statement_out_of_the_block_und
         );
     }
 }
+
+/// A handler opened anew over the memory store and the Kernel under
+/// `scratch`, once the handler before it has let go of both, with the three
+/// channels bound to sessions that the handler before it never served.
+async fn restarted_over(scratch: &Path, project: &Path) -> (Handler, Arc<MemoryStore>) {
+    let data_home = scratch.join("data");
+    let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
+    let handler = Handler::with_producer_factory_config_resolver(
+        Arc::new(TestProducerFactory {
+            state: Arc::new(ProducerState::default()),
+        }),
+        capture_config(),
+        Arc::new(MissingSessionResolver),
+    );
+    handler.install_store_for_test(Arc::clone(&store));
+    let root = scratch.join("kernel");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match kernel::KernelStore::open(&root) {
+            Ok(released) => break drop(released),
+            Err(kernel::KernelError::Held) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            Err(error) => panic!("reopen the kernel after a restart: {error}"),
+        }
+    }
+    handler.kernel.set_expected(true);
+    handler
+        .kernel
+        .open(root, StoreOpenPolicy::default(), handler.cancel.clone())
+        .await;
+    assert_eq!(handler.kernel.state(), kernel_routes::KernelState::Ready);
+    for (channel, session) in [(FIRST, "s4"), (SECOND, "s5"), (THIRD, "s6")] {
+        bind(&handler, channel, project, session, capture_config());
+    }
+    (handler, store)
+}
+
+/// A witness of a fault, which passes while the fault stands. The
+/// contradiction of the test above holds behind a restart. The user states
+/// two rules, and the one a `contradict` under the memory tool's source
+/// kind hid stays out of the block, of explicit search, of Find and of Read
+/// for a handler opened anew over the same memory store and the same
+/// Kernel, in a session the first handler never served. The other rule is
+/// delivered there, so the handler behind the restart does serve a block.
+#[tokio::test]
+async fn a_user_statement_hidden_under_the_memory_tools_source_kind_stays_out_behind_a_restart() {
+    let (handler, store, scratch, project) = delivery_handler(capture_config()).await;
+    let key = state_pnpm(&handler, &project).await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let block = next_block(&handler)
+        .await
+        .expect("both rules are delivered");
+    assert!(
+        block.contains(&stated(PNPM)) && block.contains(&stated(THURSDAY)),
+        "{block}"
+    );
+    let contradict = dispute_of(&key, "contradict");
+    let applied = as_the_memory_tool(&handler, &project, "contradict", contradict, false).await;
+    assert_eq!(
+        applied["dispositions"][0]["disposition"], "contradicted",
+        "{applied}"
+    );
+    handler.shutdown().await.unwrap();
+    drop(handler);
+    drop(store);
+
+    let (handler, _store) = restarted_over(scratch.path(), &project).await;
+    let block = project_memory_block(&serve(&handler, THIRD, "s6").await)
+        .expect("the other rule is delivered behind the restart");
+    assert!(
+        block.contains(&stated(THURSDAY)) && !block.contains("pnpm"),
+        "{block}"
+    );
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s6"), &project).await,
+        [(stated(THURSDAY), "visible".to_string())]
+    );
+    let (gateway, handle) = bound_gateway(&handler, scratch.path(), &project).await;
+    assert_eq!(found(&gateway, &handle).await, find_answer(json!([])));
+    assert_eq!(
+        read_answer(&gateway, &handle, &key).await,
+        json!({"request_id": "r-1", "outcome": "missing"})
+    );
+}
