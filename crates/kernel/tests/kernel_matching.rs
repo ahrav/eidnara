@@ -271,8 +271,13 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
             assert_eq!(found.by_scope, !second, "one scope is read by its own rows");
             assert_eq!(found.cut, None);
             assert_eq!(ids(&found), expected(&written, as_of));
-            assert_eq!(found.tested, tested_at(&written, as_of));
-            assert_eq!(handed.len(), found.tested);
+            assert_eq!(handed.len(), tested_at(&written, as_of));
+            let behind_the_tip = walk(&store, as_of, Some((tip, "")), None, usize::MAX).unwrap();
+            assert_eq!(
+                ids(&behind_the_tip.0),
+                expected(&written, as_of),
+                "a position past the snapshot"
+            );
             assert!(
                 handed
                     .iter()
@@ -320,7 +325,8 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
             let mut after: Option<i64> = None;
             let mut walks = 0;
             loop {
-                let (found, _) = walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
+                let (found, handed) =
+                    walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
                 walks += 1;
                 assert_eq!(found.by_scope, !second);
                 let newest = after.unwrap_or(tip);
@@ -335,18 +341,19 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
                     .collect();
                 let whole: usize = commits.iter().map(|&created| per_commit(created)).sum();
                 assert_eq!(
-                    found.tested, whole,
+                    handed.len(),
+                    whole,
                     "a walk tests its commits whole ({most})"
                 );
                 let first = commits.last().map_or(0, |&created| per_commit(created));
                 assert!(
-                    found.tested <= most.max(first),
+                    handed.len() <= most.max(first),
                     "{} tested past the bound {most}",
-                    found.tested
+                    handed.len()
                 );
                 if let Some(cut) = found.cut {
                     assert!(
-                        found.tested + per_commit(cut) > most,
+                        handed.len() + per_commit(cut) > most,
                         "the cut commit fits the bound ({most})"
                     );
                     assert!(
@@ -644,4 +651,79 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
         .unwrap()
         .0;
     assert_eq!(ids(&behind), expected(&written, older));
+}
+
+/// Where the one scope the statement keeps for the term does not name the project, the walk reads that scope's
+/// rows alone and tests none of them; where its terms do not load, a walk that meets one of its decisions fails,
+/// and a walk at a snapshot that holds none of them is served.
+#[test]
+fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 0);
+    let before_the_range = store.tip().unwrap();
+    store
+        .commit(intent("range"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some(format!("{ALPHA_DIGEST}~")),
+                    ..ScopeTermSpec::default()
+                }],
+                ..project_scope("scope-range", ALPHA_DIGEST)
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_under(&store, "range-rows", &["scope-range".to_string()]);
+    let tip = store.tip().unwrap();
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(found.by_scope, "the statement keeps one scope");
+    assert!(ids(&found).is_empty() && handed.is_empty(), "{handed:?}");
+    connection(root.path())
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-range',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-range'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        walk(&store, tip, None, None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    let earlier = walk(&store, before_the_range, None, None, usize::MAX)
+        .unwrap()
+        .0;
+    assert!(ids(&earlier).is_empty());
+}
+
+/// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
+/// `beta` scope whose terms do not load, and a `beta` decision whose scope id is no text, leave the walk's
+/// candidates as they are.
+#[test]
+fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), true);
+    let tip = store.tip().unwrap();
+    let connection = connection(root.path());
+    connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    connection
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-b',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-b'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    let changed = connection
+        .execute(
+            "UPDATE decisions SET scope_id=CAST(x'ff62' AS TEXT) WHERE object_id='beta-01-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(!found.by_scope);
+    assert_eq!(ids(&found), expected(&written, tip));
 }

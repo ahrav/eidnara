@@ -244,8 +244,6 @@ pub struct MatchingDecisions {
     pub tip: i64,
     /// Each decision the test kept, in serving order.
     pub candidates: Vec<MatchingCandidate>,
-    /// How many decisions the walk tested.
-    pub tested: usize,
     /// The newest commit whose decisions the walk did not test, where its bound ended it before the oldest; the
     /// walk tested every decision of each newer commit it reached.
     pub cut: Option<i64>,
@@ -3547,21 +3545,24 @@ impl KernelStore {
     ///
     /// The walk reads the table `decisions` alone, so a decision costs its step and the caller's test of its
     /// payload, and no join of the served read. It tests no visibility and no snapshot bound beyond the creating
-    /// commit: a candidate is a row to read by id, and that read decides what a surface serves, at the snapshot.
+    /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
+    /// serves, at the snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
     /// the decisions it tested past `most_tested`, which it names as [`MatchingDecisions::cut`]; a first commit
     /// that alone holds more is tested whole, so each call goes on past `after`.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
-    /// its own transaction and judges them once. So no payload of another project's scope is read, and a kept
-    /// scope whose terms do not load fails the walk, whatever its decisions' text holds. Where exactly one scope
+    /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
+    /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
+    /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
     /// can match the term, the walk reads that scope's decisions through the scope index, newest row first, and
     /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
-    /// of the table standing in the order of their commits, which the one writer keeps by appending: the walk
-    /// checks the order of the rows it reads and that the scope's newest row stands behind the newest commit it
-    /// reads, and on a row out of order there it walks the commit index instead. Otherwise the walk reads the
-    /// commit index and passes over each decision of another scope before its payload is read.
+    /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
+    /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
+    /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
+    /// order there it walks the commit index instead. Otherwise the walk reads the commit index and passes over
+    /// each decision of another scope, and each scope id that is no text, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
@@ -3578,7 +3579,7 @@ impl KernelStore {
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
-        let read = |tx: &Transaction<'_>, _| {
+        let read = |tx: &Transaction<'_>, tip| {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
             }
@@ -3641,16 +3642,14 @@ impl KernelStore {
                 }
             }
             Ok(MatchingDecisions {
-                tip: 0,
+                tip,
                 candidates,
-                tested: listed.len(),
                 cut,
                 by_scope,
             })
         };
-        let (tip, found) =
-            self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)?;
-        Ok(MatchingDecisions { tip, ..found })
+        self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
+            .map(|(_, found)| found)
     }
 
     /// Everything a dispatch decision for `candidates` needs, read in one
@@ -3850,9 +3849,10 @@ impl ScopeJudge<'_, '_> {
 }
 
 /// Walks the decisions of `scope_id` through the scope index, newest row first, behind the last row of the newest
-/// commit the walk reads, where `judge` admits the scope. Answers `None`, for the walk to be made by the commit
-/// index, where a row stands out of the order of the commits: a row newer than a row read before it or than that
-/// commit, or the scope's newest row standing before that commit's last row and created at or before it.
+/// commit the walk reads, where `judge` admits the scope when the walk meets its first decision. Answers `None`,
+/// for the walk to be made by the commit index, where a row stands out of the order of the commits: a row whose
+/// commit is newer than that of a row of a higher rowid or than the walk's newest commit, or the scope's newest
+/// row standing at a rowid past that commit's last row while created at or before it.
 fn walk_one_scope<'a>(
     tx: &Transaction<'_>,
     mut walk: MatchingWalk<'a>,
@@ -3872,9 +3872,6 @@ fn walk_one_scope<'a>(
          WHERE scope_id=:scope AND rowid<=:last_row
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
          ORDER BY rowid DESC";
-    if !judge.admits(scope_id)? {
-        return Ok(Some(walk));
-    }
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
@@ -3917,6 +3914,9 @@ fn walk_one_scope<'a>(
         if created > walk.from || walk.current.is_some_and(|current| created > current) {
             return Ok(None);
         }
+        if !judge.admits(scope_id)? {
+            return Ok(Some(walk));
+        }
         if !walk.enters(created) {
             return Ok(Some(walk));
         }
@@ -3948,10 +3948,12 @@ fn walk_commits(
         if !walk.enters(created) {
             return Ok(());
         }
-        if let (Some(scope_id), Some(object_id)) = (
-            text_column(row, 3).map_err(map_sqlite)?,
-            text_column(row, 1).map_err(map_sqlite)?,
-        ) && judge.admits(scope_id)?
+        // A scope id that is no text names no scope the walk can judge, so its decision is passed over.
+        let Ok(Some(scope_id)) = row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() else {
+            continue;
+        };
+        if judge.admits(scope_id)?
+            && let Some(object_id) = text_column(row, 1).map_err(map_sqlite)?
         {
             walk.list(created, object_id, row.get(2).map_err(map_sqlite)?);
         }
