@@ -471,12 +471,21 @@ async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_con
     daemon.await_release(1, "the stalled gateways' kills").await;
 
     let left = bind_four(&daemon, "behind").await;
+    // A client of the internal library, as an integration's process makes one.
+    let integration = match Client::connect(daemon.fixture.connection_file()).await {
+        Ok(client) => {
+            client.close().await.expect("client closes");
+            "connects".to_owned()
+        }
+        Err(error) => format!("is refused with {}", error.code()),
+    };
     let status = daemon.client.host_status().await.expect("host.status");
     assert_eq!(
         left,
         4,
         "behind twelve gateways that stalled in their connect and were killed, the daemon binds {left} of four \
-         gateways; its status holds {} as quarantined and reads {}",
+         gateways and a further client of the internal library {integration}; its status holds {} as quarantined \
+         and reads {}",
         status.shared_memory["accounting"]["quarantined"]["client_instances"],
         status.shared_memory["state"]
     );
