@@ -127,11 +127,18 @@ mod tests {
         .unwrap()
     }
 
-    /// The count of the walk's own test: the matcher's, over the decoded texts with a line feed between them.
+    /// The count the rule defines, which the walk's own test takes through the matcher: how many of the query's
+    /// terms the decoded texts, with a line feed between them and lowered whole, contain.
     fn decoded_count(query: &str, payload: &[u8]) -> Option<usize> {
         let kernel::DecisionPayload { summary, rationale } =
             serde_json::from_slice(payload).ok()?;
-        Some(portable_contract::TermMatcher::new(query).matched(&format!("{summary}\n{rationale}")))
+        let lowered = format!("{summary}\n{rationale}").to_lowercase();
+        let terms = portable_contract::query_terms(query);
+        Some(
+            (terms.iter())
+                .filter(|term| lowered.contains(term.as_str()))
+                .count(),
+        )
     }
 
     fn count(query: &str, payload: &[u8]) -> Option<usize> {

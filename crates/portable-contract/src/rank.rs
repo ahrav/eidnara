@@ -115,11 +115,32 @@ pub struct Counted<'a> {
 /// with [`rank_counted`], so it can check its deadline between entries.
 #[must_use]
 pub fn matched_terms(terms: &[String], text: &str) -> usize {
-    let text = text.to_lowercase();
+    let text = lowered_for(terms, text);
     terms
         .iter()
         .filter(|term| text.contains(term.as_str()))
         .count()
+}
+
+/// `text` lowered as far as a search for `terms` can tell.
+///
+/// `str::to_lowercase` lowers a text character by character from its first character outside ASCII on, which
+/// costs several times the lowering of `A` to `Z` alone. The two give one count wherever no term can tell them
+/// apart: in a text of ASCII, where they give one text; and, where every term is ASCII, in a text that holds
+/// neither `İ` (U+0130), which lowers to `i` and a combining dot, nor the Kelvin sign (U+212A), which lowers to
+/// `k`. Every other character outside ASCII lowers to characters outside ASCII, so the runs of ASCII in the
+/// lowered text are the lowered runs of ASCII in the text, and a term of ASCII stands inside one such run or
+/// nowhere.
+fn lowered_for(terms: &[String], text: &str) -> String {
+    let by_bytes = text.is_ascii()
+        || (terms.iter().all(|term| term.is_ascii())
+            && !text.contains('\u{130}')
+            && !text.contains('\u{212A}'));
+    if by_bytes {
+        text.to_ascii_lowercase()
+    } else {
+        text.to_lowercase()
+    }
 }
 
 /// [`rank`] over entries whose term counts are taken: the positions of at most `limit` entries with a count
