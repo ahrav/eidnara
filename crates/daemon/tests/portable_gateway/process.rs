@@ -1094,6 +1094,7 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
     for note in &mut log {
         let note = note.as_object_mut().expect("a JSON object");
         note.remove("duration_us");
+        note.remove("wait_us");
     }
     let noted =
         |id: &str| json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable"});
