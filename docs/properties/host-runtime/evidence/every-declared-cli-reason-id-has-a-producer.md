@@ -14,14 +14,14 @@ questions.
 ## Evidence trail
 
 The declared list is `cli.reasons.failing_by_precedence` in
-`release/host-release.json:71`, 31 entries. Surveying `crates/` for a Rust site
+`release/host-release.json:71`, 31 entries at the survey. Surveying `crates/` for a Rust site
 that emits each, excluding test code and excluding the `remediation_for` table
 itself, splits them cleanly.
 
 Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
-`unsupported_platform`, `unsupported_state_schema`, `lifecycle_busy`, and `wedged`
-come from `instance_failure` (`eidnara-host.rs:336-348`), with
-`unsupported_platform` also at `:833` and `:997`. `insufficient_storage`,
+`unsupported_platform`, `lifecycle_busy`, and `wedged`
+come from `instance_failure` (`eidnara-host.rs:792-809`), with
+`unsupported_platform` also at `:1447`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`:344-350`), with `native_payload_invalid` also at `:899`
 and `:902`. `native_payload_missing` is at `:1003` and `:1024`;
@@ -40,6 +40,19 @@ else: `unsupported_filesystem` (`:89`), `unsupported_install_layout` (`:91`),
 `incompatible_module` (`:107`), `incompatible_epochs` (`:108`),
 `storage_starting` and `local_embeddings_starting` (`:109`), `storage_unavailable`
 (`:112`), and `local_embeddings_degraded` (`:113`).
+
+The list held 31 entries at that survey and holds 36 today. The five that came
+later were surveyed on their own, by name. `data_dir_too_long` and
+`data_dir_insecure` come from `instance_failure`
+(`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
+socket path fits no Unix socket address, the second for a root, or a directory on
+the way to it, that the rule of owner, mode and link refuses.
+`kernel_ingestion_fail_closed` comes from `cmd_status` in the same file.
+`kernel_starting` and `kernel_unavailable` have no Rust site that emits them as a
+lifecycle reason: `kernelReadiness`
+(`packages/opencode-plugin/src/shared/host-lifecycle/managed-policy.ts`) emits
+both, and the other uses of the word `kernel_unavailable` in `crates/` are error
+codes and counters of other vocabularies.
 
 For `unsupported_filesystem` the survey was completed outside `crates/`, and it
 corrects the catalog. A producer does exist, in TypeScript:
@@ -82,14 +95,14 @@ raw (`:77`), and the caller at `generation.rs:1320-1321` maps it through
 preceding `statat` failure at `store_fs.rs:72` takes the same path.
 
 All of these capability failures are `GenerationError::NativePayloadInvalid`, which
-`generation_failure` maps at `eidnara-host.rs:353` to
+`generation_failure` maps at `eidnara-host.rs:814` to
 `("stopped", "native_payload_invalid")`. Its remediation, per both the contract
 and `remediation_for` at `:93`, is **`reinstall_eidnara`**. A user whose
 payload bytes are entirely intact, and whose only problem is a data root on a
 filesystem that cannot perform an atomic same-directory exchange or a same-device
 rename, is told to reinstall Eidnara. The precedence table makes the
-substitution worse rather than neutral: `unsupported_filesystem` sits at index 2
-and `native_payload_invalid` at index 6, so the correct diagnosis is also the
+substitution worse rather than neutral: `unsupported_filesystem` sits at index 4
+and `native_payload_invalid` at index 8, so the correct diagnosis is also the
 higher-precedence one.
 
 ## Timing windows and dependencies
@@ -109,7 +122,7 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2742-2841`), pins
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2782-2882`), pins
 reason to remediation in both directions and skips `harness_unavailable`
 explicitly; it proves the table matches the contract and says nothing about
 whether any id can be emitted.
@@ -119,8 +132,8 @@ whether any id can be emitted.
 ### Q: None recorded in the catalog. Verified here instead: does every declared id have a producer, and what do the conditions for `unsupported_filesystem` actually map to?
 
 - Sources examined: `release/host-release.json:71` onward, all 31 entries;
-  a per-id grep of `crates/` for each; `eidnara-host.rs:89-121`, `:336-356`,
-  `:1866-1898`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
+  a per-id grep of `crates/` for each; `eidnara-host.rs:89-121`, `:792-818`,
+  `:1897-1929`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
   `managed-policy.ts:190-207`.
