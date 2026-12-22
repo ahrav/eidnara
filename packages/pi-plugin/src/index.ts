@@ -104,7 +104,7 @@ import {
     setTodoSnapshot,
 } from "./tools/todo-view-pi";
 import { PiBranchIndex, type PiBranchReader } from "./transform/pi-branch";
-import { piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
+import { cacheWarmedAt, piPassFields, projectRelativeDirectory } from "./transform/pi-pass-inputs";
 import { createPiTransform, type PiEviction } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
@@ -833,6 +833,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         messages,
                         completedAtMs,
                         now: Date.now(),
+                        cacheWarmedAtMs: cacheWarmedAt(ctx.sessionManager),
                         // A session with no project identity records no named file, so its
                         // passes carry no working directory.
                         workingDirectory: deps.projectIdentity
