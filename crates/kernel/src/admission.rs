@@ -262,6 +262,17 @@ pub struct MatchingCandidate {
     pub payload_bytes: u64,
 }
 
+/// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WalkBounds {
+    /// The most decisions it tests, where its first commit alone holds no more.
+    pub decisions: usize,
+    /// The stored payload bytes past which it goes on to no further commit.
+    pub payload_bytes: u64,
+    /// The bytes of the longest stored payload it reads.
+    pub largest_payload: u64,
+}
+
 /// Consecutive visible rows of one surface in serving order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleChunk {
@@ -3550,9 +3561,10 @@ impl KernelStore {
     /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
     /// serves, at the snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
-    /// the decisions it tested past `most_tested`, or that follows once the stored payloads it tested pass
-    /// `most_bytes` bytes; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
-    /// more is tested whole, so each call goes on past `after`.
+    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
+    /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
+    /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
+    /// not read: its decision is a candidate untested, so the read by id judges it.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3580,7 +3592,7 @@ impl KernelStore {
         scope: ScopeTermFilter<'_>,
         project: &crate::ProjectScope,
         own_scope: Option<&str>,
-        (most_tested, most_bytes): (usize, u64),
+        bounds: WalkBounds,
         keeps: &mut dyn FnMut(&[u8]) -> bool,
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
@@ -3601,7 +3613,7 @@ impl KernelStore {
                 matching: matching_scope_ids.as_ref(),
                 verdicts: HashMap::new(),
             };
-            let new_walk = || MatchingWalk::new(after, requested, most_tested, most_bytes);
+            let new_walk = || MatchingWalk::new(after, requested, bounds);
             let only = matching_scope_ids
                 .as_ref()
                 .filter(|ids| ids.len() == 1)
@@ -3633,11 +3645,12 @@ impl KernelStore {
             let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
             let mut candidates = Vec::new();
             for row in &listed {
-                let kept = statement
-                    .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
-                        Ok(keeps(bytes_column(stored, 0)?.unwrap_or_default()))
-                    })
-                    .map_err(map_sqlite)?;
+                let kept = row.payload_bytes > bounds.largest_payload
+                    || statement
+                        .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
+                            Ok(keeps(bytes_column(stored, 0)?.unwrap_or_default()))
+                        })
+                        .map_err(map_sqlite)?;
                 if kept {
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
@@ -3729,12 +3742,14 @@ impl KernelStore {
     }
 }
 
+/// The columns a matching walk lists a decision by; the length is read without the payload.
+const LISTED_COLUMNS: &str = "created_commit_seq,object_id,rowid,length(decision_payload)";
+
 /// A decision a matching walk lists to test.
 struct ListedDecision {
     created: i64,
     object_id: String,
     rowid: i64,
-    /// The bytes of its stored payload.
     payload_bytes: u64,
 }
 
@@ -3745,8 +3760,7 @@ struct MatchingWalk<'a> {
     requested: i64,
     /// The newest commit the walk reads.
     from: i64,
-    most_tested: usize,
-    most_bytes: u64,
+    bounds: WalkBounds,
     listed: Vec<ListedDecision>,
     /// The payload bytes of the decisions in `listed`.
     listed_bytes: u64,
@@ -3757,18 +3771,12 @@ struct MatchingWalk<'a> {
 }
 
 impl<'a> MatchingWalk<'a> {
-    fn new(
-        after: Option<ServingPosition<'a>>,
-        requested: i64,
-        most_tested: usize,
-        most_bytes: u64,
-    ) -> Self {
+    fn new(after: Option<ServingPosition<'a>>, requested: i64, bounds: WalkBounds) -> Self {
         Self {
             after,
             requested,
             from: after.map_or(requested, |after| after.created_commit_seq.min(requested)),
-            most_tested,
-            most_bytes,
+            bounds,
             listed: Vec::new(),
             listed_bytes: 0,
             commit: Vec::new(),
@@ -3795,8 +3803,8 @@ impl<'a> MatchingWalk<'a> {
     fn close(&mut self) -> bool {
         if !self.commit.is_empty()
             && !self.listed.is_empty()
-            && (self.listed.len() + self.commit.len() > self.most_tested
-                || self.listed_bytes > self.most_bytes)
+            && (self.listed.len() + self.commit.len() > self.bounds.decisions
+                || self.listed_bytes > self.bounds.payload_bytes)
         {
             self.cut = self.current;
             return false;
@@ -3816,14 +3824,17 @@ impl<'a> MatchingWalk<'a> {
         })
     }
 
-    /// Lists a decision of the commit the walk is in.
-    fn list(&mut self, created: i64, object_id: &str, rowid: i64, payload_bytes: i64) {
-        self.commit.push(ListedDecision {
-            created,
-            object_id: object_id.to_owned(),
-            rowid,
-            payload_bytes: payload_bytes.max(0) as u64,
-        });
+    /// Lists the decision of a row that starts with [`LISTED_COLUMNS`], of the commit the walk is in.
+    fn list(&mut self, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
+        if let Some(object_id) = text_column(row, 1)? {
+            self.commit.push(ListedDecision {
+                created: row.get(0)?,
+                object_id: object_id.to_owned(),
+                rowid: row.get(2)?,
+                payload_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -3892,11 +3903,14 @@ fn walk_one_scope<'a>(
     const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
-    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload)
-         FROM decisions INDEXED BY idx_decisions_scope_fk
-         WHERE scope_id=:scope AND rowid<=:last_row
-           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY rowid DESC";
+    static ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT {LISTED_COLUMNS} FROM decisions INDEXED BY idx_decisions_scope_fk
+             WHERE scope_id=:scope AND rowid<=:last_row
+               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+             ORDER BY rowid DESC"
+        )
+    });
     let newest: Option<i64> = tx
         .query_row_cached(
             NEWEST_COMMIT_SQL,
@@ -3926,7 +3940,7 @@ fn walk_one_scope<'a>(
     if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
         return Ok(None);
     }
-    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    let mut statement = tx.prepare_cached(&ROWS_SQL).map_err(map_sqlite)?;
     let mut rows = statement
         .query(rusqlite::named_params! {
             ":scope": scope_id,
@@ -3955,11 +3969,7 @@ fn walk_one_scope<'a>(
         if !walk.enters(created) {
             return Ok(Some(walk));
         }
-        if let Some(object_id) = text_column(row, 1).map_err(map_sqlite)? {
-            let rowid = row.get(2).map_err(map_sqlite)?;
-            let payload_bytes = row.get(3).map_err(map_sqlite)?;
-            walk.list(created, object_id, rowid, payload_bytes);
-        }
+        walk.list(row).map_err(map_sqlite)?;
     }
     walk.close();
     Ok(Some(walk))
@@ -3971,13 +3981,15 @@ fn walk_commits(
     walk: &mut MatchingWalk<'_>,
     judge: &mut ScopeJudge<'_, '_>,
 ) -> Result<(), KernelError> {
-    const ROWS_SQL: &str =
-        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
-         FROM decisions INDEXED BY idx_decisions_known_as_of
-         WHERE created_commit_seq<=:from
-           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
-         ORDER BY created_commit_seq DESC";
-    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    static ROWS_SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT {LISTED_COLUMNS},scope_id FROM decisions INDEXED BY idx_decisions_known_as_of
+             WHERE created_commit_seq<=:from
+               AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+             ORDER BY created_commit_seq DESC"
+        )
+    });
+    let mut statement = tx.prepare_cached(&ROWS_SQL).map_err(map_sqlite)?;
     let mut rows = statement
         .query(rusqlite::named_params! {":from": walk.from, ":requested": walk.requested})
         .map_err(map_sqlite)?;
@@ -4000,12 +4012,8 @@ fn walk_commits(
         ) {
             continue;
         }
-        if judge.admits(scope_id)?
-            && let Some(object_id) = text_column(row, 1).map_err(map_sqlite)?
-        {
-            let rowid = row.get(2).map_err(map_sqlite)?;
-            let payload_bytes = row.get(3).map_err(map_sqlite)?;
-            walk.list(created, object_id, rowid, payload_bytes);
+        if judge.admits(scope_id)? {
+            walk.list(row).map_err(map_sqlite)?;
         }
     }
     walk.close();

@@ -534,15 +534,15 @@ impl Matching {
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
 /// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
 /// holds, past which it tests only a first commit that alone holds more, goes on to no further commit once their
-/// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The candidates it keeps are read by id through
-/// [`read_visible_page`], so each row served passes every check a plain page's row passes, at the page's snapshot; a
-/// candidate of another domain is left out there. The reads by id count the candidates' stored payload sizes as one
-/// read of them all would, so the page ends where one such read would: at `max_rows` served rows, where the payload
-/// sizes pass the budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at
-/// the end of the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve
-/// shapes no such end; the walk's cut counts each decision it tested, served or not. The next position is the page's
-/// last row where a served row stands behind it, and the newest commit that holds a decision the walk would test and
-/// did not, with an empty object id, where the walk's bound ended the page.
+/// payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The candidates it keeps are read by id through [`read_visible_page`], so
+/// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
+/// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
+/// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
+/// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
+/// the rows. The rows' ends are decided by served rows alone, so a candidate the surface does not serve shapes no
+/// such end; the walk's cut counts each decision it tested, served or not.
+/// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
+/// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -562,7 +562,11 @@ fn matching_page(
         project.scope_term(),
         project.scope(),
         Some(&project.scope_id()),
-        (MAX_READ_ROWS, MAX_WALK_BYTES),
+        kernel::WalkBounds {
+            decisions: MAX_READ_ROWS,
+            payload_bytes: MAX_WALK_BYTES,
+            largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
+        },
         &mut |payload| matching.holds(payload),
         budget,
     )?;

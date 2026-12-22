@@ -10,7 +10,7 @@ use kernel::applicability::EvalBudget;
 use kernel::{
     CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
     MatchingDecisions, ProjectScope, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
-    ServingPosition,
+    ServingPosition, WalkBounds,
 };
 
 /// Commits of the store, each of [`COMMIT_ROWS`] decisions.
@@ -215,16 +215,27 @@ fn walk(
     own_scope: Option<&str>,
     most: usize,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
-    walk_within(store, as_of, after, own_scope, (most, u64::MAX))
+    let bounds = WalkBounds {
+        decisions: most,
+        ..UNBOUNDED
+    };
+    walk_within(store, as_of, after, own_scope, bounds)
 }
 
-/// [`walk`] under both bounds: the most decisions, and the payload bytes behind which no further commit is tested.
+/// The bounds of a walk that ends at the oldest decision alone and reads every payload.
+const UNBOUNDED: WalkBounds = WalkBounds {
+    decisions: usize::MAX,
+    payload_bytes: u64::MAX,
+    largest_payload: u64::MAX,
+};
+
+/// [`walk`] under each of a walk's bounds.
 fn walk_within(
     store: &KernelStore,
     as_of: i64,
     after: Option<(i64, &str)>,
     own_scope: Option<&str>,
-    bounds: (usize, u64),
+    bounds: WalkBounds,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
     let handed = RefCell::new(Vec::new());
     let mut keeps = |payload: &[u8]| {
@@ -428,7 +439,10 @@ fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
                     tested += 1;
                 }
                 let position = after.map(|cut| (cut, ""));
-                let bounds = (usize::MAX, most_bytes);
+                let bounds = WalkBounds {
+                    payload_bytes: most_bytes,
+                    ..UNBOUNDED
+                };
                 let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
                 let cut = left.get(tested).map(|(created, _)| *created);
                 assert_eq!(found.cut, cut, "{most_bytes} bytes behind {after:?}");
@@ -443,6 +457,41 @@ fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
             }
             assert_eq!(listed, expected(&written, tip), "{most_bytes} bytes");
         }
+    }
+}
+
+/// A payload longer than the walk's bound on one payload is not read: its decision is a candidate with the length of
+/// its payload, whatever the walk's test would say, and a payload at the bound is read and tested. The bound here is
+/// the longest payload without the needle, so each decision that holds it is a candidate no test was handed.
+#[test]
+fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let bytes = |scope: &str, summary: &str| {
+            let (summary, rationale) = (summary.to_string(), format!("under {scope}"));
+            let payload = DecisionPayload { summary, rationale };
+            serde_json::to_vec(&payload).unwrap().len() as u64
+        };
+        let longest_scope = if second { "scope-a2" } else { "scope-a" };
+        let bounds = WalkBounds {
+            largest_payload: bytes(longest_scope, "a line without it"),
+            ..UNBOUNDED
+        };
+        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(ids(&found), expected(&written, tip));
+        for candidate in &found.candidates {
+            let row = (written.iter()).find(|row| row.object_id == candidate.object_id);
+            let scope = row.and_then(|row| row.scope).unwrap();
+            let stored = bytes(scope, "a line with the needle in it");
+            assert_eq!(candidate.payload_bytes, stored);
+        }
+        assert_eq!(
+            handed.len(),
+            tested_at(&written, tip) - found.candidates.len()
+        );
+        assert!(handed.iter().all(|payload| !payload.contains("needle")));
     }
 }
 

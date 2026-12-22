@@ -1032,6 +1032,42 @@ async fn a_payload_that_does_not_decode_fails_the_matching_page_that_reaches_its
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A stored payload past the wire's frame, which no commit writes, is not read by the walk and is kept for the read
+/// by id: on a row the surface serves, the matching page fails as the plain page does, though the payload decodes
+/// and holds no term, and on a row the surface hides it fails neither.
+#[tokio::test]
+async fn a_payload_past_the_frame_fails_the_matching_page_of_a_served_row_alone() {
+    let (daemon, value, scope_id) = project_store().await;
+    commit_range_scope(&daemon.store(), &value);
+    commit_hidden(&daemon, &scope_id, "hidden", 1);
+    commit_rows(&daemon, &scope_id, "rows", 4);
+    let payload = serde_json::to_vec(&DecisionPayload {
+        summary: "z".repeat(daemon::dispatch::MAX_WIRE_BODY_BYTES),
+        rationale: String::new(),
+    })
+    .unwrap();
+    let connection = core_connection(&daemon);
+    let longer = "UPDATE decisions SET decision_payload=?1 WHERE object_id=?2";
+    for (object_id, fails) in [("hidden-00000", false), ("rows-00000", true)] {
+        let changed = connection.execute(longer, rusqlite::params![payload, object_id]);
+        assert_eq!(changed.unwrap(), 1, "{object_id}");
+        let plain = daemon.read("explicit_search", None).await;
+        assert_eq!(plain["state"]["kind"] != "available", fails, "{object_id}");
+        let tip = daemon.tip();
+        if fails {
+            let request = matching_request(&daemon.project, "needle", tip, None, None);
+            let page = daemon.call(daemon.route, request).await;
+            assert_eq!(page["state"], plain["state"], "{object_id}");
+        } else {
+            let (rows, _) = plain_rows(&daemon, tip).await;
+            let pages = matching_pages(&daemon, "needle", tip, tip, ASKINGS[1]).await;
+            assert_eq!(rows_of(&pages), holding_a_term(&rows, "needle"));
+            assert_eq!(rows_of(&pages).len(), 2);
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A decision object without its decision row fails the plain page, and is on no matching page and fails none:
 /// the decision row ends at the snapshot while its registry row stays live, as a damaged store could hold it.
 #[tokio::test]
