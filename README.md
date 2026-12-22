@@ -184,8 +184,9 @@ What a fresh install does:
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
-Turning Eidnara off leaves the changes that Eidnara's setup, `eidnara doctor --force`, or the OpenCode conflict
-dialog made:
+Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction, and on OMP its own
+memory, can stay off until you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor
+--force`, or the OpenCode conflict dialog made these changes:
 
 - OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
@@ -194,11 +195,10 @@ dialog made:
 - OMP: `compaction.enabled` set to `false` while Eidnara compaction was on, and `memory.backend` set to `off` while
   Eidnara memory was on.
 
-To get a setting back, restore the value you had before Eidnara in the config layer that sets it. Check what the
-host resolves with `opencode debug config` or `omp config get <key> --json`, run in the directory and environment
-the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply. Other layers a host
-supports, such as managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode
-hooks live in oh-my-opencode's own config files, which those checks do not read.
+Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
+the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`
+apply. Other layers a host supports, such as managed, organization, remote, or launch-flag configs, can set the same
+keys. The oh-my-opencode hooks live in oh-my-opencode's own config files, which those checks do not read.
 
 `enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
 resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
@@ -229,10 +229,11 @@ instructions carry no authority from the user. Each file's text is normalized (a
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
 where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
-128 KiB; later files in the list are still tried. A user config `"project_docs": { "files": [] }` leaves the block
-out. An existing session gets the frame line at its next composition of the session-start message: the start of a
-new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so an
-edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+128 KiB; later files in the list are still tried. That cap counts the rendered block's bytes and not model tokens, so
+a long file can cost more input than the whole memory budget. A user config `"project_docs": { "files": [] }` leaves
+the block out. An existing session gets the frame line at its next composition of the session-start message: the start
+of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
+an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
 
 ## Model calls Eidnara adds
 
