@@ -775,14 +775,35 @@ describe("eidnara hook", () => {
                 1,
                 ["native-ahead", "native-plain", "native-last", "native-command", "native-second"],
             ],
-        ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (_, transcript, whole, offered) => {
+            [
+                "another directory's listing answered first",
+                [commandMessage("native-command"), plainMessage("native-plain")],
+                2,
+                ["elsewhere-m", "native-plain", "native-command"],
+            ],
+        ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
             useTempDataHome("capture-command-late-listing-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
             }));
             const { hook, client } = createCaptureHook(fake, transcript);
             const reads = storedTranscripts(client, { [SESSION]: transcript });
-            listing(client, 1);
+            const list = listing(client, 1);
+            if (name.startsWith("another")) {
+                // A session in another directory, whose listing answers, checkpoints first.
+                client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+                    data: { directory: path.id === "elsewhere" ? "/elsewhere" : "/project" },
+                })) as never;
+                list.mockReset();
+                list.mockImplementation((async ({ query }: { query: { directory: string } }) => {
+                    if (query.directory === "/project" && list.mock.calls.length <= 2)
+                        throw new Error("starting");
+                    return {
+                        data: [{ name: query.directory === "/project" ? "release" : "other" }],
+                    };
+                }) as never);
+                await hook.event(idleOf("elsewhere"));
+            }
             await hook.event(idleOf(SESSION));
             await hook.event(idleOf(SESSION));
             await hook.memoryCaptureDrain.settle();

@@ -238,9 +238,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
-    let commandsListed = false;
+    // The directories whose listing answered; another directory's listing is asked on its own.
+    const listedDirectories = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const listCommands = async (directory: string): Promise<void> => {
-        if (commandsListed) return;
+        if (listedDirectories.has(directory)) return;
         const listed = normalizeSDKResponse<unknown>(
             await withTimeout(
                 Promise.resolve(deps.client.command.list({ query: { directory } } as never)),
@@ -256,7 +257,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const name = (command as { name?: unknown } | null)?.name;
             if (typeof name === "string") knownCommands.add(name);
         }
-        commandsListed = true;
+        listedDirectories.set(directory, true);
     };
     const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
     const notifyCaptureIncomplete = () =>
