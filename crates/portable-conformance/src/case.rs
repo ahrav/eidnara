@@ -80,8 +80,8 @@ const STALE: &str = "a report says stale exactly where the copy its source answe
 const LOSS: &str = "a Find behind the loss of the store reports a source it reads unavailable, or complete and current \
                     where its query may hold no term";
 
-const EMPTY: &str =
-    "a Find of the empty query reads no record, so each source it searches is complete and current";
+const EMPTY: &str = "a Find of the empty query reads no record, so each source it searches is complete and current, \
+                     and so is each prefix of it";
 
 /// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
 /// caution or a hide marks it.
@@ -1083,13 +1083,15 @@ impl Declared {
             let reads_none = |class: usize| {
                 (component.iter()).all(|&other| {
                     let stated = finds.held[other].expect.sources.iter().flatten();
-                    let vouched = other != class && !finds.longer(other).contains(&class);
+                    let vouched = || other != class && !finds.longer(other).contains(&class);
                     stated
                         .filter(|r| r.source == *source)
                         .all(|r| match r.coverage {
                             Coverage::Complete { freshness } => freshness == Freshness::Current,
                             Coverage::Partial { gap, freshness } => {
-                                vouched && gap == Gap::ScanBound && freshness == Freshness::Current
+                                gap == Gap::ScanBound
+                                    && freshness == Freshness::Current
+                                    && vouched()
                             }
                             _ => true,
                         })
