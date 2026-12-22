@@ -2319,6 +2319,44 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("reads as an unwritten key")),
         "{result:?}"
     );
+    // Two linked Reads that state no outcome are held to it alike.
+    let linked = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""name": "x", "expect": {}"#,
+    ) + &read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""expect": {"equal_to": "x"}"#,
+    );
+    let linked = with_memory(&format!(", {}, {BIND}{linked}", put_as("big", &over)));
+    let result = alone(&mut Stub::new(memory_only), &linked);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("reads as an unwritten key")),
+        "{result:?}"
+    );
+    // Behind a copy of `memory`, a revision neither the copy nor the records hold fails: the put's, under a copy
+    // taken after one correction and the records moved by a second.
+    let copied = format!(
+        r#"{correct}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}{}"#,
+        correct.replace("q2", "q3")
+    );
+    let behind = with_memory(&format!("{copied}{find}")).replacen(
+        r#"{"name": "t", "#,
+        r#"{"name": "t", "capability": {"source": "memory", "operation": "find"}, "#,
+        1,
+    );
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &behind),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::ResultsAtPut), &behind);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
     // A put past a summary's bound that a correction brings within it: the stub that returns the put's revision
     // serves the record past its bound; a run that reads the latest text alone passes it.
     let big = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));

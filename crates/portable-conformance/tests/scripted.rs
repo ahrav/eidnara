@@ -1852,4 +1852,15 @@ fn a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding
         matches!(result, CaseResult::Fail { step: Some(5), reason } if reason.contains("does not reach")),
         "{result:?}"
     );
+    // One wrapper across two cases: each case's foreign pair is its own, so the wrapper's homes start empty at open.
+    let twice = [case.clone(), case];
+    let report = run(
+        &mut Broken::new(Rule::ForeignOn(DERIVED_SOURCE)),
+        &twice,
+        HOST_REVISION,
+    );
+    let failed = |c: &portable_conformance::CaseReport| {
+        matches!(&c.result, CaseResult::Fail { step: Some(5), .. })
+    };
+    assert!(report.cases.iter().all(failed), "{report:?}");
 }

@@ -824,9 +824,10 @@ impl Run<'_> {
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches
         // and that no hide named. The memory source returns a memory only while it remains visible, with its head
-        // and the returned revision within their fields' bounds, and at its latest revision, or at a revision it held
-        // once a copy of `memory` is behind. That last rule is judged behind `found`, whose named expectations give
-        // the sharper reason where a case states one.
+        // and the returned revision within their fields' bounds, and at its latest revision, or at the revision it held
+        // when a copy of `memory` last fell behind: the contract's one state is the records or the copy, which may catch
+        // up. That last rule is judged behind `found`, whose named expectations give the sharper reason where a case
+        // states one.
         let mut unheld = false;
         if let FindBody::Found { results, .. } = &answer.body {
             let taking =
