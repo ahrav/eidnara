@@ -1561,6 +1561,23 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { go: "Go.", a: null, ...ownLines(1, 64), b: null },
         },
+        {
+            row: "hidden",
+            order: "the clock steps back behind a template's entry and ahead of a line's, read for the first time behind the bound's drops",
+            steps: [
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                stored("zero", body("/zero"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                stored("line-1", "Line 1.", 21, 5),
+                ...lineEntries(2, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { zero: null, ...ownLines(1, 65) },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])

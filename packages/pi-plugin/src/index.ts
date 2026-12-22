@@ -944,13 +944,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
-     * `notBefore`.
+     * `notBefore`, or with `past` leaves each such entry out and reads on: a clock that stepped
+     * back times a later entry below an earlier one.
      */
     function entriesAfter(
         sessionId: string,
         reader: PiBranchReader,
         leaf: string | undefined,
         notBefore: number,
+        past = false,
     ) {
         const branch = branchOf(sessionId);
         branch.sync(reader);
@@ -960,7 +962,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const entry = reader.getEntry(branch.idAt(index) as string);
             if (!entry) break;
             const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
-            if (stop < 0 && time < notBefore) break;
+            if (stop < 0 && time < notBefore) {
+                if (past) continue;
+                break;
+            }
             entries.push(entry);
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
@@ -1049,7 +1054,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             lost?.at ?? Number.POSITIVE_INFINITY,
             oldest?.at ?? Number.POSITIVE_INFINITY,
         );
-        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore);
+        const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
                 entry.type === "message" &&
