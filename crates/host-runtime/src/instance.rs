@@ -1069,7 +1069,7 @@ mod tests {
     }
 
     /// The standard library's own address of a socket path is the oracle: the longest accepted root fits it, and one
-    /// byte more does not. The longer root has as many characters as the bound has bytes.
+    /// byte more does not: a root of as many characters as the bound has bytes, and the longest behind two separators.
     #[test]
     fn the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address() {
         use std::os::unix::net::SocketAddr;
@@ -1081,11 +1081,11 @@ mod tests {
             assert!(SocketAddr::from_pathname(socket(&root)).is_ok());
         }
         let longer = PathBuf::from(format!("/{}é", "x".repeat(MAX_DATA_DIR_LEN - 2)));
-        assert!(SocketAddr::from_pathname(socket(&longer)).is_err());
-        assert!(matches!(
-            data_dir_path(Some(&longer)),
-            Err(InstanceError::DataDirTooLong(root)) if root == longer
-        ));
+        for root in [longer, PathBuf::from(format!("{}//", longest.display()))] {
+            assert!(SocketAddr::from_pathname(socket(&root)).is_err());
+            let refused = data_dir_path(Some(&root)).expect_err("a root with no address");
+            assert!(matches!(refused, InstanceError::DataDirTooLong(path) if path == root));
+        }
     }
 
     #[test]
