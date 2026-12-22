@@ -276,6 +276,9 @@ Measured on public coding-agent histories, replayed through the real Pi agent lo
 
 `docs/ROADMAP.md` ranks the remaining losses.
 
+Memory reminds the agent and does not stop it. For a rule that must never be broken, add something that can refuse the
+tool call: a `permission` rule in OpenCode's configuration, or an extension that blocks the call in Pi.
+
 ## Repository layout
 
 | Path | Holds |
