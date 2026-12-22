@@ -870,6 +870,14 @@ async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, bool> {
     }
 }
 
+/// A test's gate: where the environment variable `name` names a FIFO, the caller reads it to its end before it goes on.
+#[cfg(feature = "test-support")]
+fn test_gate(name: &str) {
+    if let Some(gate) = std::env::var_os(name) {
+        let _ = std::fs::read(gate);
+    }
+}
+
 struct Runtime {
     inner: tokio::runtime::Runtime,
 }
@@ -930,6 +938,9 @@ impl Runtime {
             return Err(SHUTDOWN_FAILED);
         }
         let path = publication.to_path_buf();
+        // A test's gates ahead of the connect and, below, between the connect and the call.
+        #[cfg(feature = "test-support")]
+        test_gate("EIDNARA_SHUTDOWN_CONNECT_GATE");
         self.inner.block_on(async move {
             // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
             // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
@@ -940,6 +951,8 @@ impl Runtime {
                     SHUTDOWN_AUTHENTICATION_FAILED
                 }
             })?;
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
             let remaining = deadline.saturating_duration_since(Instant::now());
             match tokio::time::timeout(remaining, async {
                 let result = client.host_shutdown().await;
@@ -1095,11 +1108,9 @@ fn cmd_status() -> DaemonResult {
     if !result.ok || result.state != "running" {
         return result;
     }
-    // A test's gate between the probe and the query: a FIFO that this variable names is read to its end first.
+    // A test's gate between the probe and the query.
     #[cfg(feature = "test-support")]
-    if let Some(gate) = std::env::var_os("EIDNARA_STATUS_QUERY_GATE") {
-        let _ = std::fs::read(gate);
-    }
+    test_gate("EIDNARA_STATUS_QUERY_GATE");
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;

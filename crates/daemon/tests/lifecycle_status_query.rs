@@ -727,6 +727,27 @@ fn publication_at(root: &Path) -> PathBuf {
         .join(host_runtime::CONNECTION_FILE_NAME)
 }
 
+/// A FIFO that a command reads to its end where one of its test gates names it: the command waits at the gate from
+/// the moment the FIFO opens for writing until the returned descriptor is dropped.
+fn gate_in(dir: &Path) -> PathBuf {
+    let gate = dir.join("gate");
+    let mode = rustix::fs::Mode::from_raw_mode(0o600);
+    rustix::fs::mknodat(rustix::fs::CWD, &gate, rustix::fs::FileType::Fifo, mode, 0).expect("gate");
+    gate
+}
+
+fn hold_at(gate: &Path) -> rustix::fd::OwnedFd {
+    let flags = OFlags::WRONLY | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let asked = Instant::now();
+    loop {
+        match rustix::fs::open(gate, flags, rustix::fs::Mode::empty()) {
+            Ok(held) => return held,
+            Err(error) => assert!(asked.elapsed() < HOST_READY, "the gate: {error}"),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// The exit code and the one JSON line of a command that was spawned with its output piped.
 fn answer_of(command: Child) -> (i32, Value) {
     let output = command.wait_with_output().expect("the command ends");
@@ -1021,5 +1042,130 @@ fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root
         (code, &result["state"], &result["reason"]),
         (1, &Value::from("running"), &Value::from("lifecycle_busy")),
         "{result}"
+    );
+}
+
+/// Z2 behind an answered handshake: a `stop` that authenticated and whose call stays without an outcome answers as
+/// before this change, `shutdown_timeout` with the state `running` and the stop committed, so the publication check
+/// passes. A gate holds the command between its handshake and its call while the host is stopped by a signal. A
+/// `stop` that reads the call's missing outcome as a handshake with no answer fails the check, and fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_keeps_its_answer_for_a_call_with_no_outcome_behind_an_answered_handshake() {
+    let host = TestHost::start("healthy").await;
+    let gate = gate_in(host.root.path());
+    let gated = [(
+        "EIDNARA_SHUTDOWN_CALL_GATE",
+        gate.to_str().expect("gate path"),
+    )];
+    let stop = host_command(host.root.path(), &["stop"], &gated)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("stop starts");
+    let held = hold_at(&gate);
+    host.suspend();
+    drop(held);
+    let (code, result) = answer_of(stop);
+    assert_eq!(code, 1, "{result}");
+    assert_eq!(
+        (&result["state"], &result["reason"]),
+        (&Value::from("running"), &Value::from("shutdown_timeout")),
+        "{result}"
+    );
+    let publication = check(&result, "lifecycle.publication").expect("the publication check");
+    assert_eq!(
+        (&publication["status"], &publication["reason"]),
+        (&Value::from("pass"), &Value::from("healthy")),
+        "{result}"
+    );
+}
+
+/// Z1 inside `restart`'s stop phase, gated as its Z1 row: a daemon that answered the command's first handshake and
+/// gives the second, its stop's, no answer. A gate holds the command ahead of that connect while the host is stopped
+/// by a signal: `shutdown_timeout` with both effects false, the state `running` and the publication check failed,
+/// and the daemon still stands. A stop phase that leaves the check passing, or reports the stop committed, fails here.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn restart_answers_a_daemon_that_gives_its_stops_handshake_no_answer_as_a_timeout() {
+    let mut host = TestHost::start("healthy").await;
+    let gate = gate_in(host.root.path());
+    let gated = [
+        DevPayload::ENV,
+        (
+            "EIDNARA_SHUTDOWN_CONNECT_GATE",
+            gate.to_str().expect("gate path"),
+        ),
+    ];
+    let payload = DevPayload::new();
+    let restart = host_command(host.root.path(), &payload.restart(), &gated)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("restart starts");
+    let held = hold_at(&gate);
+    host.suspend();
+    let released = Instant::now();
+    drop(held);
+    let (code, result) = answer_of(restart);
+    let result = assert_running_and_failed((code, result, released.elapsed()), "shutdown_timeout");
+    assert_no_effects(&result);
+    assert_resumed_and_running(&mut host);
+}
+
+/// The stated limit of the cleanup stop, pinned, gated as the other start tests: behind this command's own
+/// authenticated child and a failed selection commit, a cleanup stop whose handshake gets no answer answers
+/// `shutdown_timeout` with the state `running`, and the publication check passes, since the start is committed and
+/// the command authenticated that daemon moments before. A gate holds the command ahead of the cleanup stop's connect
+/// while the daemon it started is stopped by a signal; resumed, the daemon stops on the next `stop`.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_running() {
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+    let gate = gate_in(root.path());
+    let env = [
+        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
+        ("EIDNARA_HOST_TEST_FAIL_SELECTION_FSYNC", "1"),
+        (
+            "EIDNARA_SHUTDOWN_CONNECT_GATE",
+            gate.to_str().expect("gate path"),
+        ),
+    ];
+    let daemon = || {
+        Some(
+            host_runtime::read_connection_file(publication_at(&data))
+                .ok()?
+                .pid,
+        )
+    };
+    let _started = Killed(daemon);
+    let start = host_command(&data, &["start", "--payload-dir", &real], &env)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start starts");
+    let held = hold_at(&gate);
+    let pid = daemon().expect("the daemon the command started has published");
+    suspend_process(pid);
+    drop(held);
+    let (code, result) = answer_of(start);
+    signal_process(pid, rustix::process::Signal::CONT);
+    let (stop_code, stopped, _) = run_at(&data, "stop");
+    assert_eq!(
+        (code, &result["state"], &result["reason"]),
+        (1, &Value::from("running"), &Value::from("shutdown_timeout")),
+        "{result}"
+    );
+    let publication = check(&result, "lifecycle.publication").expect("the publication check");
+    assert_eq!(
+        (&publication["status"], &publication["reason"]),
+        (&Value::from("pass"), &Value::from("healthy")),
+        "{result}"
+    );
+    assert_eq!(
+        (stop_code, &stopped["reason"]),
+        (0, &Value::from("stopped")),
+        "{stopped}"
     );
 }
