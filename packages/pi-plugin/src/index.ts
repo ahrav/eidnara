@@ -95,7 +95,7 @@ import {
     isOmpHostProcess,
 } from "./subagent-runner";
 import { clearPiSystemPromptSession, observePiSystemPrompt } from "./system-prompt";
-import { registerEidnaraTools } from "./tools";
+import { hostKeepsTool, registerEidnaraTools } from "./tools";
 import {
     parseTodos,
     registerTodoOverlay,
@@ -828,8 +828,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         modelKey,
                         systemPromptHash,
                         // `eidnara_reduce` registration is process-wide and latched at boot.
-                        reduceRegistered: !compactionOff,
-                        todowriteRegistered: todowriteEnabled,
+                        reduceRegistered: !compactionOff && hostKeepsTool(pi, "eidnara_reduce"),
+                        todowriteRegistered: todowriteEnabled && hostKeepsTool(pi, "todowrite"),
                         messages,
                         completedAtMs,
                         now: Date.now(),

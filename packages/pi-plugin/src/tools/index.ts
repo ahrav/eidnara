@@ -99,3 +99,19 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
         );
     }
 }
+
+/**
+ * Whether the host kept the tool `name`. Pi takes a tool that `--tools` does not name, or that
+ * `--exclude-tools` names, out of its registry for the whole session. The registry is asked and
+ * not the active tools: a plan mode switches those within a session, and each change of the answer
+ * makes the daemon rebuild the front of the request. A host can list bare names. A host that lists no
+ * tool counts as keeping every one: such a run adds no output to reduce. A session continued without
+ * tools keeps the marks, and can still get the reminder on output from before.
+ */
+export function hostKeepsTool(pi: Pick<ExtensionAPI, "getAllTools">, name: string): boolean {
+    const listed: readonly unknown[] = pi.getAllTools?.() ?? [];
+    return (
+        listed.length === 0 ||
+        listed.some((tool) => tool === name || (tool as { name?: unknown } | null)?.name === name)
+    );
+}

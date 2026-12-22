@@ -859,3 +859,29 @@ describe("Pi tag strips at the edges of a message", () => {
         }
     });
 });
+
+describe("Pi's tool list and the pass", () => {
+    it.each([
+        ["both", ["read", "eidnara_reduce", "todowrite"], [true, true]],
+        ["neither", ["read", "eidnara_search"], [false, false]],
+        ["the task list alone", ["read", "todowrite"], [false, true]],
+    ])("reports the tools a tool list of Pi's keeps: %s", async (_, tools, kept) => {
+        writeUserConfig(CHAIN);
+        const { call, transforms } = daemon(keepWindow);
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools,
+                extensionFactories: [eidnaraPiExtension],
+            });
+            await harness.session.prompt("question");
+            // A plan mode leaves the reading tools active for a while; the pass goes on as before.
+            harness.session.setActiveToolsByName(["read"]);
+            await harness.session.prompt("plan");
+            const sent = transforms.map((body) => [body.tool_present, body.todo_tool_present]);
+            expect(sent).toEqual([kept, kept]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+});
