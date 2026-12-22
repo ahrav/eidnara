@@ -762,6 +762,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         steps: PairingStep[];
         /** Each user entry's offer: its typed line, its stored text, or `null` for nothing. */
         offers: Record<string, string | null>;
+        /** Why the row is skipped: an order this change states as a limit, held for later. */
+        ignored?: string;
     }
     /** The records a row's offers call for: one beside each entry not offered its stored text. */
     function recordsOf({ steps, offers }: PairingRow) {
@@ -1436,6 +1438,45 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { a: null, b: null, c: null, d: null },
         },
         {
+            row: "chain",
+            ignored:
+                "The chain runs through templates typed during a run, behind one that Pi never " +
+                "delivered, and lasts for the session; the default branch offers them other " +
+                "messages' lines there, and the bound is held for the next capture cycle.",
+            order: "a marked event outlives its run's settle, ahead of the templates of the next two runs",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/x"),
+                typedAt(22, "/gone"),
+                { queued: true },
+                stored("x", body("/x"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "Go."),
+                { start: 32 },
+                stored("go", "Go.", 31, 33),
+                CHECKPOINT,
+                typedAt(34, "/a"),
+                { queued: true },
+                stored("a", body("/a"), 35, 36),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(40, "On."),
+                { start: 42 },
+                stored("on", "On.", 41, 43),
+                CHECKPOINT,
+                typedAt(44, "/b"),
+                { queued: true },
+                stored("b", body("/b"), 45, 46),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", x: null, go: "Go.", a: "/a", on: "On.", b: "/b" },
+        },
+        {
             row: "floor",
             order: "an entry appended before the bound's drops, read for the first time behind them",
             steps: [
@@ -1513,12 +1554,15 @@ describe("Pi daemon transport across runtime teardown", () => {
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
-        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
-            expect(await pairingOutcome(row.steps)).toEqual({
-                offers: row.offers,
-                records: recordsOf(row),
-            });
-        });
+        (row.ignored ? it.skip : it)(
+            `offers each message of row ${row.row} its own typed line or nothing: ${row.order}`,
+            async () => {
+                expect(await pairingOutcome(row.steps)).toEqual({
+                    offers: row.offers,
+                    records: recordsOf(row),
+                });
+            },
+        );
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
         const typed = new Set(["/review crates/upload", "Use port 4321 for staging."]);
