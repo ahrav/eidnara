@@ -3638,11 +3638,13 @@ Read at one snapshot (`as_of`) from the first page to the one that says
 `before`, the matching pages hold exactly the rows that the plain pages of that
 snapshot hold, that are decision objects of the domain `decisions_of`, and
 whose summary, a line feed and rationale, as the page serves them, hold a term
-of the query: the same JSON values in the same order, with equal `known_as_of`
-and `tip`. A matching page answers `gated: false`.
+of the query: the same JSON values in the same order, with equal `known_as_of`,
+and with equal `tip` where no commit lands between the reads. A matching page
+answers `gated: false`.
 
-A page's walk tests at most 8,192 decisions, whole commits newest first, and
-ends between two commits; a first commit that alone holds more is tested
+A page's walk tests at most 8,192 decisions of the project's scopes, of every
+domain and every visibility, whole commits newest first, and ends between two
+commits; a first commit that alone holds more is tested
 whole. It tests a decision only under a scope that names the route's project
 as the route's scope filter judges it: of the scopes whose project term the
 Kernel's scope-term statement keeps for the project (an exact or set value
@@ -3653,7 +3655,7 @@ is read. A decision it passes over counts toward no bound.
 A page reads the decisions its walk kept by id through the route's served
 read, so each row it serves passes every check a plain page's row passes, and
 it counts their stored payload sizes as one read of them all would. The page
-ends past `max_rows` served rows; where those payload sizes pass the plain
+ends at `max_rows` served rows; where those payload sizes pass the plain
 page's byte budget, with the page's first row kept whatever it weighs; where
 the encoder cuts it at its serialized bytes, the same budget, also with the
 first row kept; behind the last commit its walk tested, where the walk's bound
@@ -3669,8 +3671,8 @@ the bytes), `next` is the position of its last row. Where its walk's bound
 ended it, `next` names the newest commit the walk did not test, with an empty
 `object_id`. So `next` stands behind every row of its page and behind the
 request's `before` in serving order, and never names an object the route's
-project may not see. A page whose walk tested only decisions that the project's
-surface does not serve answers:
+project may not see. A page whose walk's bound ended it, having tested only
+decisions that the project's surface does not serve, answers:
 
 ```json
 {"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}
@@ -3681,10 +3683,13 @@ own scope, or of the scope of a decision its walk tests, do not load, whatever
 that decision's text holds. It checks no decision for its registry row: a
 decision object without its decision row fails a plain page, is on no matching
 page and fails none. The walk loads a kept scope's terms where it meets the
-scope's first decision, before that decision's text is read. A decision the
-walk tests whose stored payload does not decode is kept, so the page's read by
-id fails on it where the surface serves its object, whatever the query. A
-failure is answered as that failure's state alone, with no `rows` member.
+scope's first decision in a commit it reaches, the commit its bound ends it
+before among them, and before that decision's text is read; so a page also
+fails on such a scope whose decisions the surface hides, which a plain page
+passes over. A decision the walk tests whose stored payload does not decode is
+kept, so the read by id fails the page that reaches its row, where it is a
+decision object of the domain `decisions_of` that the surface serves, whatever
+the query. A failure is answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change unless it sends one: with `matching`, it reads truncated pages that can

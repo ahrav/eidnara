@@ -202,20 +202,18 @@ describe("FakeKernel read filtering and row cap", () => {
             { decisions_of: "memory" },
             { max_rows: 2 },
             { max_rows: 0 },
+            { max_rows: "2" },
+            { decisions_of: false },
             { matching: "oldest", decisions_of: "memory", max_rows: 2 },
         ]) {
             expect(() => kernel.reply(readCall(members))).toThrow(
                 expect.objectContaining({ kind: "terminal", code: "invalid_params" }),
             );
         }
-        for (const members of [{}, { matching: null, decisions_of: null, max_rows: null }]) {
-            const plain = kernel.reply(readCall(members)) as ReadReply;
-            expect(plain.rows.map((row) => row.object.object_id)).toEqual([
-                "mem_c",
-                "mem_b",
-                "mem_a",
-            ]);
-        }
+        const plain = kernel.reply(readCall({})) as ReadReply;
+        expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
+        const nulls = { matching: null, decisions_of: null, max_rows: null };
+        expect(kernel.reply(readCall(nulls))).toEqual(plain);
     });
 
     it("scopes rows to the object_ids filter", () => {
