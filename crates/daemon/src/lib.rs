@@ -27836,6 +27836,16 @@ mod tests {
                 .pending
         };
         assert_eq!((pending(&project), pending(&other)), (1, 0));
+        let third = json!({"method":"memory.capture","session_id":"ses","project_root":other,"messages":[{"id":"u2","role":"user","text":"Use port 8765 for staging."}]});
+        assert_eq!(
+            error_code(handler.dispatch_value(test_route(7), third).await),
+            "invalid_params"
+        );
+        assert_eq!(
+            (pending(&project), pending(&other)),
+            (1, 0),
+            "a refused body queues nothing"
+        );
         let next = json!({"method":"memory.review.classify.next","session_id":"ses","project_root":link,"classifier":CLASSIFIER});
         assert_eq!(
             call_dispatch_request(&handler, next).await["state"],
