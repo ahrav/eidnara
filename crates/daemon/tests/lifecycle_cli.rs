@@ -1839,6 +1839,13 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     handle_of(&gateway.exchange(&bind("b-2", "ws-refused")), "b-2");
     let (status, _, log) = gateway.finish();
     assert_eq!(status, 0, "{log}");
+    // The gateway started while the root's parent was refused, so the first line of its log names that directory.
+    let notice = format!(
+        "eidnara-host gateway: refused data directory (refusing insecure managed directory ancestor at {}: \
+         wrong type, owner, mode, or link count), so Bind answers daemon_unreachable",
+        root.path().display()
+    );
+    assert_eq!(log.lines().next(), Some(&*notice), "{log}");
     assert_eq!(daemon_id(&data), incumbent, "the daemon was replaced");
     let stopped = run(&data, &["stop"]);
     assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
