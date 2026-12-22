@@ -185,7 +185,7 @@ describe.skipIf(!sandboxAvailable())("sandbox isolation", () => {
 
     afterAll(() => {
         outsider?.kill("SIGKILL");
-        rmSync(runRoot, { recursive: true, force: true });
+        if (runRoot) rmSync(runRoot, { recursive: true, force: true });
     });
 
     function inSandbox(script: string): Record<string, string> {
