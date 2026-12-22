@@ -433,23 +433,31 @@ repository, on the evaluation host.
 
 - State: in force from the pull request that lands owner-queue row 180, part (3).
 - Choice: where such a command has typed arguments, the plugin's `command.execute.before` hook offers
-  `/<name> <arguments>` to memory capture at once, as the user's words, under an id made for that submission. One
-  call of the hook is one command: two equal commands are two messages, and a request that the transport repeats
-  carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. Whoever can
-  post to the user's OpenCode server speaks as the user, for a command as for a prompt; README says so.
+  `/<name> <arguments>` to memory capture at once, as the user's words, under an id made for that call of the hook.
+  Two equal commands are two messages, and a request that the transport repeats carries the same id. The plugin keeps
+  no copy for a second try, and OpenCode's message stays as it is. No citation waits for a message of that id. Whoever
+  can post to the user's OpenCode server speaks as the user, for a command as for a prompt; README says so.
 - Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
-  not captured, so a rule typed there reached no memory. The hook is the one event that holds the arguments apart
-  from the command's text, and it comes before the message has an id. No event says who posted.
+  not captured, so a rule typed there reached no memory. The hook holds the arguments apart from the command's text
+  ahead of the message, which has no id yet. OpenCode's `command.executed` event holds them too, and nothing in it
+  says that the command ran in a subagent. No event says who posted.
 - Rejected: to add the line to the message as an ignored text part. OpenCode would then title a session that opens with
   `/review main` from its own tool sentence, show the line in the terminal, and put it back into the prompt at an undo.
   Also rejected: to keep the line in the plugin until the message is known, which has to pair the two and loses or
   repeats lines at a restart, a refusal, and a reused id; and to pass the line to the next hook on the part itself,
   which holds only while OpenCode copies the part's unknown members.
-- Known limits: a line that is refused or does not reach the daemon is lost, with a log line and the capture warning,
-  and one that waits when the user quits is lost with a log line. The id names no stored message, so an undo of the
-  message cannot lead to the line, and a session review, which reads stored messages, never reads it. Where the hook
-  is called twice for one command, or two copies of the plugin are loaded, the same words are offered twice and read
-  twice; D25 then keeps one statement where the two readings give the same text.
+- Known limits: the line is offered once. The log says that it is lost where the daemon has nothing of it: a refusal of
+  the whole line, a daemon whose own configuration has capture off, and a deletion of the session or a close of the
+  plugin, at a quit or a reload, before the line was sent. It says that the line is not confirmed where the daemon may
+  hold all or part of it: an answer that did not come, a call in the transport that a deletion or the time limit ended,
+  sent or not, and a refusal that names fragments the daemon had queued. A refusal and a missing answer also ask for
+  the capture warning, which shows once until a drain of the project ends with no work left. The log holds no word of
+  the line. The id names no stored message, so an undo of the message cannot lead to the line, and a session review,
+  which reads stored messages, never reads it. Where the hook is called twice for one command, or two copies of the
+  plugin are loaded, the same words are offered twice; whether they leave one statement or two is D25's check of the
+  text, the lead, and the delivery class. A script that posts a command into a subagent's session before OpenCode has
+  named it as one speaks as the user. A plugin behind this one that rewrites the command's parts can cause a second
+  offer, by a text part that it adds, or a lost line, by the text part that it removes.
 - Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
   and in the source of 1.19.6; the tests under `a command that runs in a subagent` in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a

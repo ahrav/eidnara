@@ -51,7 +51,7 @@ import {
     START_NOTICE_REMEDY,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
-import { log } from "./shared/logger";
+import { flushLogger, log } from "./shared/logger";
 import { refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { liveNotification } from "./shared/rpc-notifications";
@@ -275,9 +275,47 @@ const server: Plugin = async (ctx) => {
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
+    let disposal: Promise<void> | undefined;
+    /**
+     * Retires this instance, once. OpenCode 1.19.6 calls the plugin's `dispose` hook for that and
+     * sends the disposal event past the plugin; the event, where a version sends it, asks for the same.
+     */
+    const dispose = (): Promise<void> => {
+        disposal ??= (async () => {
+            heldRefusal = undefined;
+            try {
+                rpcServer?.stop();
+            } catch {
+                // best-effort
+            }
+            log(
+                "[eidnara] instance disposed — stopped RPC server; stopping capture and disconnecting the daemon transport",
+            );
+            // Every reload builds a new client, so the old one is torn down here; otherwise its socket, channel poller, route handles, and ring mappings stay cached for the process lifetime.
+            // A capture drain still running would redial that transport on its next daemon call
+            // and prepare fresh private projects nobody disposes, and a user checkpoint still
+            // resolving its directory would do the same, so capture stops first. The disposal
+            // settles only when this chain does, so the replacement instance never sees this
+            // one's projects retired under it.
+            await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
+                log(`[eidnara] native capture drain stop failed: ${error}`);
+            });
+            try {
+                moduleClient.disconnect();
+                // The private projects are process-global; a reloaded instance prepares fresh ones on demand.
+                await disposeNativeCaptureProjects(ctx.client);
+            } catch (error) {
+                log(`[eidnara] native capture project cleanup failed: ${error}`);
+            }
+            // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
+            flushLogger();
+        })();
+        return disposal;
+    };
 
     return {
         tool: tools,
+        dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
@@ -286,33 +324,7 @@ const server: Plugin = async (ctx) => {
             },
             onInstanceDisposed: (disposedDirectory: string) => {
                 if (path.resolve(disposedDirectory) !== path.resolve(ownInstanceDirectory)) return;
-                heldRefusal = undefined;
-                try {
-                    rpcServer?.stop();
-                } catch {
-                    // best-effort
-                }
-                log(
-                    "[eidnara] instance disposed — stopped RPC server; stopping capture and disconnecting the daemon transport",
-                );
-                // Every reload builds a new client, so the old one is torn down here; otherwise its socket, channel poller, route handles, and ring mappings stay cached for the process lifetime.
-                // A capture drain still running would redial that transport on its next daemon call
-                // and prepare fresh private projects nobody disposes, and a user checkpoint still
-                // resolving its directory would do the same, so capture stops first. The disposal
-                // event settles only when this chain does, so the replacement instance never sees
-                // this one's projects retired under it.
-                return (eidnara?.closeMemoryCapture() ?? Promise.resolve())
-                    .catch((error) => {
-                        log(`[eidnara] native capture drain stop failed: ${error}`);
-                    })
-                    .then(() => {
-                        moduleClient.disconnect();
-                        // The private projects are process-global; a reloaded instance prepares fresh ones on demand.
-                        return disposeNativeCaptureProjects(ctx.client);
-                    })
-                    .catch((error) => {
-                        log(`[eidnara] native capture project cleanup failed: ${error}`);
-                    });
+                return dispose();
             },
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.

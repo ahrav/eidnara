@@ -13,6 +13,7 @@ import {
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
+import { HostCallError } from "../../shared/host-client/errors";
 import * as logger from "../../shared/logger";
 import { type CaptureMessage, MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
 import { TimeoutError } from "../../shared/with-timeout";
@@ -28,7 +29,7 @@ import {
     sharedStateForTest,
 } from "./kernel-transport";
 import { createLiveSessionState, MAX_LIVE_USAGE_SESSIONS } from "./live-session-state";
-import { isModuleCallBodyValid } from "./module-transport";
+import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
@@ -560,6 +561,13 @@ describe("eidnara hook", () => {
             prompt: `Review ${ARGUMENTS}. Never change public APIs.`,
         });
         const body = () => ({ type: "text", text: "Never change public APIs." });
+        const LOST = "memory capture lost a command's line: ";
+        const UNCONFIRMED =
+            "memory capture did not confirm a command's line, and the daemon may hold all or part of it: ";
+        const aboutLines = (spy: { mock: { calls: unknown[][] } }) =>
+            spy.mock.calls
+                .map(([message]) => String(message))
+                .filter((message) => message.includes("a command's line"));
 
         function subtaskHook(
             overrides: Partial<EidnaraDeps> = {},
@@ -698,6 +706,7 @@ describe("eidnara hook", () => {
 
         it("stops a line that waits behind an offer while its session is deleted", async () => {
             useTempDataHome("capture-subtask-deleted-");
+            const logSpy = spyOn(logger, "log");
             const first = Promise.withResolvers<unknown>();
             const { hook, run, offered } = subtaskHook({}, () => first.promise);
             await run(ARGUMENTS, [subtask()]);
@@ -711,6 +720,149 @@ describe("eidnara hook", () => {
             first.resolve({ state: "accepted" });
             for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
             expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([
+                `${LOST}its session was deleted before it was sent`,
+            ]);
+        });
+
+        const answer = (state: string, accepted?: string[]) => () => ({ state, accepted });
+        const fails =
+            (...error: ConstructorParameters<typeof HostCallError>) =>
+            () => {
+                throw new HostCallError(...error);
+            };
+        const REFUSED = "Memory capture checkpoint not accepted (queue_full)";
+        it.each<[string, () => unknown, string, number]>([
+            [
+                "a daemon whose capture is off",
+                answer("disabled"),
+                `${LOST}capture is off in the daemon`,
+                0,
+            ],
+            ["a refusal that queued nothing", answer("queue_full", []), `${LOST}${REFUSED}`, 1],
+            [
+                "a refusal behind a fragment it queued",
+                answer("queue_full", ["fragment"]),
+                `${UNCONFIRMED}${REFUSED}`,
+                1,
+            ],
+            ["a call that was never sent", fails("not_sent", "no daemon"), `${LOST}no daemon`, 1],
+            [
+                "an answer that did not come",
+                fails("outcome_unknown", "no answer"),
+                `${UNCONFIRMED}no answer`,
+                1,
+            ],
+        ])("says what became of its line behind %s, without its words", async (_, respond, said, warnings) => {
+            useTempDataHome("capture-subtask-outcome-");
+            const logSpy = spyOn(logger, "log");
+            const { client, run, offered } = subtaskHook({}, respond);
+            await run(ARGUMENTS, [subtask()]);
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual([said]);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(warnings);
+            expect(JSON.stringify(logSpy.mock.calls)).not.toContain("clippy");
+        });
+
+        it("says at the start of a close which line it loses, and waits for the one that is sent", async () => {
+            useTempDataHome("capture-subtask-closing-");
+            const logSpy = spyOn(logger, "log");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            let closed = false;
+            const closing = hook.closeMemoryCapture().then(() => {
+                closed = true;
+            });
+            const said = [`${LOST}capture closed before it was sent`];
+            expect(aboutLines(logSpy)).toEqual(said);
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(closed).toBe(false);
+            first.resolve({ state: "accepted" });
+            await closing;
+            expect(offered()).toHaveLength(1);
+            expect(aboutLines(logSpy)).toEqual(said);
+        });
+
+        /** A real transport whose lane for the session another request holds until `release`. */
+        function heldTransport() {
+            const held = Promise.withResolvers<unknown>();
+            const sent: string[] = [];
+            const host = {
+                close: async () => {},
+                closeRoute: async () => {},
+                request: (_route: unknown, { method }: { method: string }) => {
+                    sent.push(method);
+                    if (method === "session.status") return held.promise;
+                    return Promise.resolve({
+                        state: method === "memory.capture" ? "accepted" : "ready",
+                    });
+                },
+            };
+            const transport = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+            Object.assign(transport, {
+                client: host,
+                ensureRoute: async (sessionId: string) => ({
+                    client: host,
+                    route: { channel: 9, epoch: 1 },
+                    routeKey: `${sessionId}\0/project`,
+                    generation: 0,
+                }),
+            });
+            const holding = transport.call({
+                sessionId: SESSION,
+                projectRoot: "/project",
+                method: "session.status",
+                body: { method: "session.status" },
+            });
+            const release = async (): Promise<void> => {
+                held.resolve({ ok: true });
+                await holding;
+                for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            };
+            return { transport: transport as unknown as RustModeModuleClient, sent, release };
+        }
+
+        it.each([
+            ["a command's line", false],
+            ["a command's line", true],
+            ["an idle checkpoint", false],
+            ["an idle checkpoint", true],
+        ])("sends %s that waits in the transport only while capture is open (closed: %p)", async (what, closes) => {
+            useTempDataHome("capture-subtask-lane-");
+            const logSpy = spyOn(logger, "log");
+            const { transport, sent, release } = heldTransport();
+            const { client, hook, run } = subtaskHook({ rustModeModuleClient: transport });
+            const line = what === "a command's line";
+            client.session.messages = mock(async () => ({
+                data: [
+                    {
+                        info: { id: "native-idle", role: "user", time: { created: Date.now() } },
+                        parts: [{ type: "text", text: "Always run clippy." }],
+                    },
+                ],
+            })) as never;
+            const idling = line
+                ? run(ARGUMENTS, [subtask()])
+                : hook.event({
+                      event: { type: "session.idle", properties: { sessionID: SESSION } },
+                  });
+            for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            expect(sent).toEqual(["session.status"]);
+            if (closes) await hook.closeMemoryCapture();
+            await release();
+            await idling;
+            await hook.memoryCaptureDrain.settle();
+            expect(sent.filter((method) => method === "memory.capture")).toHaveLength(
+                closes ? 0 : 1,
+            );
+            expect(aboutLines(logSpy)).toEqual(
+                line && closes ? [`${LOST}capture closed before it was sent`] : [],
+            );
+            expect(client.tui.showToast).toHaveBeenCalledTimes(0);
         });
 
         it("reads no session for a command submitted after the close", async () => {

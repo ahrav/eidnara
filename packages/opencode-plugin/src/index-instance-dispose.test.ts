@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostModuleTransport } from "./hooks/context/module-transport";
+import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
 import { disposeInstance, freshPluginServer } from "./testing/plugin-server";
 
@@ -69,6 +70,61 @@ describe("daemon transport teardown on instance disposal", () => {
 
             await disposeInstance(hooks, directory);
             expect(disconnectSpy).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    test("the dispose hook says which command's line it loses before it waits, and cleans up once", async () => {
+        const first = Promise.withResolvers<unknown>();
+        let offers = 0;
+        const callSpy = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async ({ method }) => {
+                if (method !== "memory.capture") return { state: "ready" };
+                offers += 1;
+                return first.promise;
+            },
+        );
+        const logSpy = spyOn(logger, "log");
+        const flushSpy = spyOn(logger, "flushLogger");
+        try {
+            const server = await freshPluginServer();
+            const client = fakeClient();
+            const hooks = await server({
+                directory,
+                client: {
+                    ...client,
+                    session: { ...client.session, get: async () => ({ data: { directory } }) },
+                },
+            });
+            const submit = hooks["command.execute.before"] as (
+                input: unknown,
+                output: unknown,
+            ) => Promise<void>;
+            const dispose = hooks.dispose as () => Promise<void>;
+            const typed = { command: "review", sessionID: "ses", arguments: "always run clippy" };
+            await submit(typed, { parts: [{ type: "subtask", command: "review" }] });
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offers).toBe(1);
+            await submit(typed, { parts: [{ type: "subtask", command: "review" }] });
+
+            const disposing = dispose();
+            // The close writes the log one timer behind its start, while the first offer still waits.
+            await Bun.sleep(5);
+            expect(logSpy.mock.calls.map(([message]) => message)).toContain(
+                "memory capture lost a command's line: capture closed before it was sent",
+            );
+            expect(flushSpy).toHaveBeenCalled();
+            expect(disconnectSpy).not.toHaveBeenCalled();
+
+            first.resolve({ state: "accepted" });
+            await disposing;
+            await disposeInstance(hooks, directory);
+            await dispose();
+            expect(offers).toBe(1);
+            expect(disconnectSpy).toHaveBeenCalledTimes(1);
+        } finally {
+            callSpy.mockRestore();
+            logSpy.mockRestore();
+            flushSpy.mockRestore();
         }
     });
 });

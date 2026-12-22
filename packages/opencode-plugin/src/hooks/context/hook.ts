@@ -14,10 +14,11 @@ import type { PluginContext } from "../../plugin/types";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { projectConfigDisabled } from "../../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
-import { log, sessionLog } from "../../shared/logger";
+import { flushLogger, log, sessionLog } from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    type CaptureOffer,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     type MemoryCaptureDrain,
@@ -322,6 +323,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         projectConfigDisabled();
     /** Set by `closeMemoryCapture`; checkpoints that resume afterwards write nothing. */
     let captureClosed = false;
+    /** Aborted by `closeMemoryCapture`: a checkpoint's call that waits in the transport is never sent,
+     * and one that was sent waits for its answer no longer. */
+    const captureStop = new AbortController();
     /** Capture excludes deleted and child sessions. Callers re-check after `sessionDirectoryFor`
      * because that read can add `sessionId` to the child-session sets. */
     const excludedFromCapture = (sessionId: string): boolean =>
@@ -334,16 +338,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * a long checkpoint is still running. */
     const checkpointMarks = new Map<string, Set<{ deleted: boolean }>>();
     const guardCheckpoint = (sessionId: string) => {
-        const mark = { deleted: excludedFromCapture(sessionId) };
+        const excluded = excludedFromCapture(sessionId);
+        const mark = { deleted: deletedSessions.has(sessionId) };
         let marks = checkpointMarks.get(sessionId);
         if (!marks) checkpointMarks.set(sessionId, (marks = new Set()));
         marks.add(mark);
-        const stop = (): boolean => captureClosed || mark.deleted || excludedFromCapture(sessionId);
+        const stop = (): boolean =>
+            captureClosed || mark.deleted || excluded || excludedFromCapture(sessionId);
+        /** Why `stop` answers true. */
+        const stoppedBy = (): "deleted" | "closed" | "excluded" =>
+            mark.deleted ? "deleted" : captureClosed ? "closed" : "excluded";
         const release = (): void => {
             marks?.delete(mark);
             if (marks?.size === 0) checkpointMarks.delete(sessionId);
         };
-        return { stop, release };
+        return { stop, stoppedBy, release };
     };
     const markCheckpointsDeleted = (sessionId: string): void => {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
@@ -352,7 +361,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
-    ): ReturnType<typeof captureCheckpoint> => {
+        offer?: CaptureOffer,
+    ): Promise<"accepted" | "disabled" | "deleted" | "closed" | "excluded"> => {
         // Checkpoints for one session run in order, so the newest promise covers every earlier one.
         const previous = pendingUserCaptures.get(sessionId);
         const pending = (async () => {
@@ -360,17 +370,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const guard = guardCheckpoint(sessionId);
             try {
                 await previous?.catch(() => undefined);
-                if (guard.stop()) return "stopped";
+                if (guard.stop()) return guard.stoppedBy();
                 const projectRoot = await sessionDirectoryFor(sessionId);
-                if (guard.stop()) return "stopped";
+                if (guard.stop()) return guard.stoppedBy();
                 const model = liveModelBySession.get(sessionId);
-                return await captureCheckpoint({
+                const outcome = await captureCheckpoint({
                     sessionId,
                     projectRoot,
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
                     stop: guard.stop,
+                    signal: captureStop.signal,
+                    offer,
                 });
+                return outcome === "stopped" ? guard.stoppedBy() : outcome;
             } finally {
                 guard.release();
             }
@@ -386,25 +399,53 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .catch(() => undefined);
         return pending;
     };
+    /** What each command's line that nothing was sent of yet says at a close. */
+    const waitingLines = new Set<() => void>();
     /**
      * Offers the typed line of a command that runs in a subagent, as the user submits it. OpenCode
      * has given the message no id yet, so the line gets one of its own, new for each submission.
-     * It is sent once, with no copy for a second try: one that a failure or a close stops is lost.
+     * It is offered once, with no copy for a second try. The log says when that offer ends without
+     * the daemon's yes: as lost where nothing was sent, as unconfirmed where the daemon may hold it.
      */
     const offerCommandLine = (sessionId: string, line: string): void => {
-        if (captureClosed || captureDisabled() || untypedRun) return;
-        const lost = (reason: string) => log(`memory capture lost a command's line: ${reason}`);
+        if (captureClosed || captureDisabled() || untypedRun || excludedFromCapture(sessionId))
+            return;
+        const offer: CaptureOffer = { handed: false, maybeStored: false };
+        let told = false;
+        const tell = (reason: string): void => {
+            if (told) return;
+            told = true;
+            log(
+                offer.maybeStored
+                    ? `memory capture did not confirm a command's line, and the daemon may hold all or part of it: ${reason}`
+                    : `memory capture lost a command's line: ${reason}`,
+            );
+        };
+        const stopped = (reason: string): void =>
+            tell(offer.maybeStored ? reason : `${reason} before it was sent`);
+        const closed = (): void => stopped("capture closed");
+        const waiting = (): void => {
+            if (!offer.handed) closed();
+        };
+        waitingLines.add(waiting);
         const id = `opencode-command-${randomUUID()}`;
-        void offerUserMessages(sessionId, [{ id, role: "user", text: line }]).then(
-            (outcome) => {
-                if (outcome === "stopped" && captureClosed)
-                    lost("capture closed before it was sent");
-            },
-            (error) => {
-                lost(error instanceof Error ? error.message : "unknown error");
-                warnCaptureIncomplete(sessionDirectoryBySession.get(sessionId) ?? deps.directory);
-            },
-        );
+        void offerUserMessages(sessionId, [{ id, role: "user", text: line }], offer)
+            .then(
+                (outcome) => {
+                    if (outcome === "closed") closed();
+                    else if (outcome === "deleted") stopped("its session was deleted");
+                    else if (outcome === "disabled") tell("capture is off in the daemon");
+                },
+                (error) => {
+                    if (captureClosed && !offer.handed) return closed();
+                    tell(error instanceof Error ? error.message : "unknown error");
+                    if (captureClosed) return;
+                    warnCaptureIncomplete(
+                        sessionDirectoryBySession.get(sessionId) ?? deps.directory,
+                    );
+                },
+            )
+            .finally(() => waitingLines.delete(waiting));
     };
     const checkpointUser = (sessionId: string, output: unknown): void => {
         if (captureClosed || captureDisabled()) return;
@@ -491,6 +532,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     },
                 }),
                 stop: guard.stop,
+                signal: captureStop.signal,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
@@ -524,7 +566,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             log(
                 `memory capture checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
             );
-            warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
+            if (!captureClosed) warnCaptureIncomplete(scope?.projectRoot ?? deps.directory);
         } finally {
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
@@ -533,9 +575,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
     };
     /** Stops capture for this hook before its transport is torn down: later checkpoints write
-     * nothing, pending user checkpoints settle, and the drain cancels its batch in flight. */
+     * nothing, no call that still waits is sent, pending user checkpoints settle, and the drain
+     * cancels its batch in flight. */
     const closeMemoryCapture = async (): Promise<void> => {
         captureClosed = true;
+        // OpenCode's terminal ends the process five seconds into a quit, which the waits below can
+        // outlast, so what is lost is said and written first.
+        for (const waiting of waitingLines) waiting();
+        captureStop.abort(new Error("memory capture closed"));
+        // A call that stood in the transport has ended by the next turn, and its line has said so.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        flushLogger();
         await Promise.all([...activeUserCaptures].map((pending) => pending.catch(() => undefined)));
         await memoryCaptureDrain.close();
     };

@@ -699,7 +699,7 @@ text, an identity, a path, a digest, or a project.
 | `publish_ms_last`, `publish_ms_max` | unsigned integer | wall time of the last and the longest publication |
 | `documents_unchanged`, `documents_retired`, `documents_missing`, `documents_not_regular`, `documents_oversize`, `documents_not_utf8`, `documents_unreadable`, `documents_refused` | unsigned integer | configured repository documents a pass read for its prompt block, by outcome: unchanged against the live revision; retired after a verified removal; missing with no live revision; skipped as not a regular file, past a size cap, not UTF-8, or unreadable; and reads a refusal, a deadline, or a failed commit dropped |
 | `expiry_retired`, `expiry_retained` | unsigned integer | harness captures past their retention deadline: retired outright, and retired while a citation kept their evidence |
-| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off; a hashed source id that names no descriptor; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
+| `decisions_cited`, `decisions_source_capture_off`, `decisions_source_id_unjoinable`, `decisions_publish_budget_expired`, `decisions_descriptor_not_found` | unsigned integer | memory-capture decisions committed, by citation reason: cited a captured message; source or memory consent off; a source id that names no stored message, a fragment's hashed id or the id of a command's typed line; the session's source publish was refused, ended on its deadline, or outlasted its 5 s budget while the submit waited, and the lookup found no descriptor; no live descriptor of the message |
 | `decisions_anchored`, `decisions_head_unavailable` | unsigned integer | memory-capture decisions committed, by anchor reason: anchored at the frozen checkout HEAD; no readable HEAD |
 | `decisions_approval_refused` | unsigned integer | user statements a plan committed as labeled memories for explicit search after the Kernel's admission policy refused the plan's approving commit at a statement record or at the admission that rests on it; every eligible user statement that the labeled commit writes, one whose `lifetime` is `lasting`, `unsettled`, `current_work`, or absent, is counted |
 | `oldest_deferred_age_ms` | unsigned integer or `null` | `null` means no unit is pending |
@@ -929,12 +929,20 @@ without this hint.
 An OpenCode command that runs in a subagent is stored as one `subtask` part,
 which has no place for the typed line. Where the user typed arguments, the
 OpenCode plugin offers that line, `/<name> <arguments>`, once, as the command is
-submitted. OpenCode has given the message no id by then, so the entry's `id` is
-`opencode-command-<UUID>`, new for each submission. No stored message has that
-id: a reader that joins a capture row's message id to the harness's store finds
-none, and an undo of the message does not name the row. The plugin keeps no copy
-for a second try, so a line that is refused, that does not reach the daemon, or
-that waits when the plugin closes is lost.
+submitted, as an entry of role `user`. The hook that sees the submission is
+given no message id, so the plugin makes one for each call of the hook,
+`opencode-command-<UUID>`. That is the entry's `id` where the line is at most
+16 KiB; a longer line goes as fragments under the ids that a stored message's
+fragments get. No stored message has either id: a reader that joins a capture
+row's message id to the harness's store finds none, an undo of the message does
+not name the row, and its decisions cite no message and wait for no source
+publish. For the statement rules below, `opencode-command-<UUID>` counts as the
+entry's own message id. The plugin keeps no copy for a second try: this line is
+the exception to the rule that unacknowledged input stays available for retry.
+It is lost where the daemon refuses it whole or answers `disabled`, and where
+its session is deleted or the plugin closes, at a quit or a reload, before it is
+sent. Where no answer comes, or a refusal names a fragment in `accepted`, the
+daemon can hold all or part of the line.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
@@ -943,7 +951,7 @@ identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
 first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
-must remain available for retry. Limits are 1,024 pending sources per project
+must remain available for retry, but for the line of an OpenCode command that runs in a subagent (above). Limits are 1,024 pending sources per project
 and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
 
 A connected harness requests work with the common envelope and

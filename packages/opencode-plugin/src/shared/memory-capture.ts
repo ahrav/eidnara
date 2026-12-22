@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { normalizeSummarizerChain } from "../config/fold-authority";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
+import { isHostCallError } from "./host-client/errors";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
 
 export interface CaptureMessage {
@@ -674,6 +675,20 @@ export function createMemoryCaptureDrain(
     };
 }
 
+/** What became of a checkpoint's batches, for a caller that keeps no copy to offer again. */
+export interface CaptureOffer {
+    /** The client holds a batch that may have left it. */
+    handed: boolean;
+    /** The daemon took text of a batch, or may have: a lost answer proves neither. */
+    maybeStored: boolean;
+}
+
+/** Whether a refusal says that the daemon queued none of the batch. */
+function refusedWhole(response: unknown): boolean {
+    const accepted = (response as { accepted?: unknown } | null)?.accepted;
+    return Array.isArray(accepted) && accepted.length === 0;
+}
+
 /** The cache saves repeat uploads only. Daemon receipts, not this cache, own
  * durability and replay. Failures leave entries unacknowledged for next time.
  * `"disabled"` means the daemon wrote nothing; callers must not treat the input as offered.
@@ -688,6 +703,9 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
         messages: Iterable<CaptureMessage>;
         /** Consulted before every daemon call; a multi-batch checkpoint must not outlive its session. */
         stop?: () => boolean;
+        /** Ends a call that waits in the client, and the wait for the answer of one that was sent. */
+        signal?: AbortSignal;
+        offer?: CaptureOffer;
     }): Promise<"accepted" | "disabled" | "stopped"> => {
         let disabled = false;
         let stopped = false;
@@ -704,18 +722,32 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 bytes = 0;
                 return;
             }
-            const response = await client.call({
-                sessionId: input.sessionId,
-                projectRoot: input.projectRoot,
-                method: "memory.capture",
-                body: {
+            const { offer, signal } = input;
+            if (offer) offer.handed = true;
+            let response: unknown;
+            try {
+                response = await client.call({
+                    sessionId: input.sessionId,
+                    projectRoot: input.projectRoot,
                     method: "memory.capture",
-                    session_id: input.sessionId,
-                    project_root: input.projectRoot,
-                    model: input.model,
-                    messages: batch,
-                },
-            });
+                    body: {
+                        method: "memory.capture",
+                        session_id: input.sessionId,
+                        project_root: input.projectRoot,
+                        model: input.model,
+                        messages: batch,
+                    },
+                    ...(signal ? { signal } : {}),
+                });
+            } catch (error) {
+                // The client throws the signal's own reason only for a call it has not sent.
+                const unsent =
+                    (signal?.aborted === true && error === signal.reason) ||
+                    (isHostCallError(error) && error.kind === "not_sent");
+                if (offer && unsent) offer.handed = false;
+                else if (offer) offer.maybeStored = true;
+                throw error;
+            }
             const state = stateOf(response);
             // The daemon may be disabled while this hook's config still permits capture; it wrote
             // nothing, so nothing is acknowledged and nothing failed.
@@ -726,6 +758,8 @@ export function createMemoryCaptureCheckpoint(client: Pick<RustModeModuleClient,
                 bytes = 0;
                 return;
             }
+            if (offer && (state === "accepted" || !refusedWhole(response)))
+                offer.maybeStored = true;
             if (state !== "accepted") {
                 throw new Error(
                     `Memory capture checkpoint not accepted (${state === "queue_full" || state === "store_failed" || state === "project_mismatch" ? state : "invalid_response"})`,
