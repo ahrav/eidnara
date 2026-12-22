@@ -1,9 +1,8 @@
 import type { PluginContext } from "../../plugin/types";
-import type { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
-    recordChildSession,
-    recordSessionParent,
+    type LiveSessionState,
+    recordSession,
     type SessionMetadataReadState,
 } from "./live-session-state";
 
@@ -32,8 +31,10 @@ export interface SessionDirectoryDeps {
     subagentSessions?: Set<string>;
     /** Tracks child sessions whose directory response carries the internal `eidnara-` title prefix. */
     internalChildSessions?: Set<string>;
-    /** What each session's whole record says of its parent; see `recordSessionParent`. */
-    sessionParents?: BoundedSessionMap<string | null>;
+    /** What OpenCode's record says of each session; see `recordSession`. */
+    sessionOrigins?: LiveSessionState["sessionOrigins"];
+    /** A session whose deletion is remembered is read no more and gets nothing installed. */
+    deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
 export type SessionDirectoryResolver = (
@@ -48,9 +49,11 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
 /**
  * The daemon keys session state by `(session, project_root)`, so all calls for one session use one
  * directory. A missing, failed, or slow read pins the fallback directory so later successful reads
- * cannot change the daemon route. Child classification is independent of routing and gets one
- * retry after a failed first read. A deletion drops the read's state, and an answer that comes
- * behind it installs nothing.
+ * cannot change the daemon route. The record's word on the session, its parent for one, is independent
+ * of routing and gets one retry after a first read that failed or, where the caller keeps
+ * `sessionOrigins`, did not name the session. A record of another session is a failed read. A
+ * deletion drops the read's state, and an answer that comes behind it installs nothing; while the
+ * deletion is remembered, no read begins.
  */
 export async function resolveSessionDirectory(
     deps: SessionDirectoryDeps,
@@ -74,6 +77,7 @@ export async function resolveSessionDirectory(
         (fallbackDirectory && fallbackDirectory.length > 0
             ? fallbackDirectory
             : knownSessionDirectory(deps, sessionId));
+    if (deps.deletedSessions?.has(sessionId)) return fallback;
     const sessionClient = deps.client?.session;
     if (!sessionClient?.get) return pin(deps, sessionId, fallback);
     const attempts = metadataState?.inFlight
@@ -87,7 +91,9 @@ export async function resolveSessionDirectory(
             "session directory read timed out",
         ).then((response) => {
             const value = (response as { data?: unknown } | null)?.data;
-            return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+            if (!value || typeof value !== "object") return null;
+            const session = value as Record<string, unknown>;
+            return session.id === undefined || session.id === sessionId ? session : null;
         });
     if (metadataState?.inFlight === undefined) {
         metadataStates?.set(sessionId, {
@@ -105,19 +111,17 @@ export async function resolveSessionDirectory(
         const session = await inFlight;
         const directory = nonEmptyDirectory(session?.directory) ?? fallback;
         if (!isLive()) return installed(directory);
-        if (session) {
-            recordChildSession(deps, sessionId, session);
-            recordSessionParent(deps, sessionId, session);
-            metadataStates?.set(sessionId, {
-                attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
-                retryAfterMs: Number.POSITIVE_INFINITY,
-            });
-        } else {
-            metadataStates?.set(sessionId, {
-                attempts,
-                retryAfterMs: Date.now() + sessionMetadataRetryDelayMs,
-            });
-        }
+        if (session) recordSession(deps, sessionId, session);
+        const complete = session !== null && (deps.sessionOrigins?.has(sessionId) ?? true);
+        metadataStates?.set(
+            sessionId,
+            complete
+                ? {
+                      attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
+                      retryAfterMs: Number.POSITIVE_INFINITY,
+                  }
+                : { attempts, retryAfterMs: Date.now() + sessionMetadataRetryDelayMs },
+        );
         return pin(deps, sessionId, directory);
     } catch {
         if (!isLive()) return installed(fallback);

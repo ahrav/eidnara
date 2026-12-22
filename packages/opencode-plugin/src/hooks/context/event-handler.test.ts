@@ -119,6 +119,8 @@ function buildHarness(): Harness {
         contextUsageMap: new BoundedSessionMap<ContextUsageEntry>(8),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
+        sessionOrigins: new BoundedSessionMap<string | number>(8),
+        deletedSessions: new Set<string>(),
         onSessionCacheInvalidated: (id) => calls.cache.push(id),
         onSessionDeleted: (sessionId, directory) => calls.deleted.push({ sessionId, directory }),
     };
@@ -209,6 +211,30 @@ describe("createEventHandler — session.created", () => {
         expect(deps.internalChildSessions?.has("child-0")).toBe(false);
         expect(deps.subagentSessions?.has("child-1")).toBe(true);
         expect(deps.subagentSessions?.has("child-1000")).toBe(true);
+    });
+});
+
+describe("createEventHandler — a session's record", () => {
+    it.each([
+        "session.created",
+        "session.updated",
+    ])("%s tells every reader of a parent, but not of another session's nor of a deleted one's", async (type) => {
+        const { deps, handle } = buildHarness();
+        const info = { id: "child-1", parentID: "parent-1", title: "eidnara-x" };
+        const recorded = () => [
+            deps.sessionOrigins?.peek(info.id),
+            deps.subagentSessions?.has(info.id),
+            deps.internalChildSessions?.has(info.id),
+        ];
+
+        await handle(type, { sessionID: "other", info });
+        deps.deletedSessions?.add(info.id);
+        await handle(type, { sessionID: info.id, info });
+        expect(recorded()).toEqual([undefined, false, false]);
+
+        deps.deletedSessions?.delete(info.id);
+        await handle(type, { sessionID: info.id, info });
+        expect(recorded()).toEqual(["parent-1", true, true]);
     });
 });
 

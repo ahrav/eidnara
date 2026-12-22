@@ -477,10 +477,15 @@ describe("registerRpcHandlers", () => {
         expect(detail.isSubagent).toBe(true);
         expect(liveSessionState.subagentSessions.has(sessionId)).toBe(true);
         // Memory capture asks this map and reads the host no second time.
-        expect(liveSessionState.sessionParents.peek(sessionId)).toBe("ses-parent");
+        expect(liveSessionState.sessionOrigins.peek(sessionId)).toBe("ses-parent");
 
         // The completed read is memoized; a second request does not read the host again.
         await handlers.get("status-detail")?.({ sessionId });
+        expect(reads).toEqual([sessionId]);
+
+        // The hooks and the polls share what the plugin remembers of deletions.
+        liveSessionState.deletedSessions.add("ses-gone");
+        await handlers.get("status-detail")?.({ sessionId: "ses-gone" });
         expect(reads).toEqual([sessionId]);
     });
 

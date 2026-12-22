@@ -37,67 +37,67 @@ export interface LiveSessionState {
      */
     subagentSessions: Set<string>;
     /**
-     * `sessionParents` holds what OpenCode has said of a session's parent: its id for a subagent's
-     * session, `null` for the user's own, which has none. A session that is absent is not named yet,
-     * and memory capture, the map's one reader, offers none of its prompts.
+     * `sessionOrigins` holds what OpenCode has said of a session: the id of its parent for a subagent's
+     * session, and for the user's own, which has none, its creation time in epoch milliseconds. A
+     * session that is absent is not named yet, and memory capture, the map's one reader, offers none
+     * of its messages.
      */
-    sessionParents: BoundedSessionMap<string | null>;
+    sessionOrigins: BoundedSessionMap<string | number>;
+    /** The last 1,000 sessions deleted in this process; what comes in behind a deletion must not
+     * bring back what is kept of its session. */
+    deletedSessions: Set<string>;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
 export const INTERNAL_CHILD_TITLE_PREFIX = "eidnara-";
 
-/** A session the host reports with a parent is a subagent; one whose title carries the internal prefix is also a hidden Eidnara child. */
-export function recordChildSession(
-    sets: { subagentSessions?: Set<string>; internalChildSessions?: Set<string> },
-    sessionId: string,
-    session: { parentID?: unknown; title?: unknown },
-): { internalChild: boolean } {
-    const isChild = typeof session.parentID === "string" && session.parentID.length > 0;
-    if (!isChild) return { internalChild: false };
-    if (sets.subagentSessions) addBoundedSession(sets.subagentSessions, sessionId);
-    const internalChild =
-        typeof session.title === "string" && session.title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
-    if (internalChild && sets.internalChildSessions) {
-        addBoundedSession(sets.internalChildSessions, sessionId);
-    }
-    return { internalChild };
-}
-
-/** Whether a session record of OpenCode's holds what every whole one does. */
-function isWholeSession(session: Record<string, unknown>): boolean {
+/** When OpenCode created the session, where `session` holds what every whole record of its does. */
+function wholeSessionCreatedAt(session: Record<string, unknown>): number | undefined {
     const time = session.time as { created?: unknown; updated?: unknown } | null | undefined;
-    return (
-        typeof session.projectID === "string" &&
+    return typeof session.projectID === "string" &&
         session.projectID !== "" &&
         typeof session.directory === "string" &&
         session.directory !== "" &&
         typeof session.title === "string" &&
         typeof time?.created === "number" &&
         typeof time.updated === "number"
-    );
+        ? time.created
+        : undefined;
 }
 
 /**
- * Records whether OpenCode's record of a session, from a read or an event, names a parent. A
- * missing `parentID` says that the session has none only in a whole record of this very session;
- * any other record names nothing, and neither does one of a session in `deletedSessions`. A session
- * once named a subagent's stays one.
+ * Records what OpenCode's record of a session, from a read or an event, says of it. One with a parent
+ * is a subagent's and stays one, and one whose title carries the internal prefix is a hidden Eidnara
+ * child as well. A missing `parentID` names the user's own session only in a whole record of this
+ * very session. Any other record names nothing, and one of a session in `deletedSessions` says
+ * nothing at all.
  */
-export function recordSessionParent(
-    state: {
-        sessionParents?: BoundedSessionMap<string | null>;
-        deletedSessions?: ReadonlySet<string>;
-    },
+export function recordSession(
+    state: Partial<
+        Pick<
+            LiveSessionState,
+            "subagentSessions" | "internalChildSessions" | "sessionOrigins" | "deletedSessions"
+        >
+    >,
     sessionId: string,
     session: Record<string, unknown>,
-): void {
-    const { sessionParents, deletedSessions } = state;
-    if (!sessionParents || session.id !== sessionId || deletedSessions?.has(sessionId)) return;
-    const { parentID } = session;
-    if (typeof parentID === "string" && parentID !== "") sessionParents.set(sessionId, parentID);
-    else if (parentID === undefined && isWholeSession(session) && !sessionParents.peek(sessionId))
-        sessionParents.set(sessionId, null);
+): { internalChild: boolean } {
+    const { subagentSessions, internalChildSessions, sessionOrigins, deletedSessions } = state;
+    if (deletedSessions?.has(sessionId)) return { internalChild: false };
+    const { parentID, title } = session;
+    const named = session.id === sessionId;
+    if (typeof parentID !== "string" || parentID === "") {
+        const createdAt = parentID === undefined ? wholeSessionCreatedAt(session) : undefined;
+        if (named && createdAt !== undefined && typeof sessionOrigins?.peek(sessionId) !== "string")
+            sessionOrigins?.set(sessionId, createdAt);
+        return { internalChild: false };
+    }
+    if (named) sessionOrigins?.set(sessionId, parentID);
+    if (subagentSessions) addBoundedSession(subagentSessions, sessionId);
+    const internalChild =
+        typeof title === "string" && title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
+    if (internalChild && internalChildSessions) addBoundedSession(internalChildSessions, sessionId);
+    return { internalChild };
 }
 
 /** Bounds retained session IDs when deletion events are absent; matches the plugin's other per-session caps. */
@@ -127,6 +127,7 @@ export function createLiveSessionState(): LiveSessionState {
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
-        sessionParents: new BoundedSessionMap<string | null>(MAX_TRACKED_SESSIONS),
+        sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
+        deletedSessions: new Set<string>(),
     };
 }

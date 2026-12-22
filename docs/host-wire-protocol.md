@@ -957,11 +957,15 @@ session's `id` and no `parentID`, and that is whole, with `projectID`, `director
 read of the session, or the `info` of `session.created` or of `session.updated`,
 which OpenCode sends behind every prompt and command it has stored. A `parentID`
 that is a nonempty string names a subagent's session, which offers nothing, for good.
-Any other record names nothing. Neither does the answer to a read that a deletion of
+Any other record names nothing, and an event that names one session and carries
+the record of another names neither. Neither does the answer to a read that a deletion of
 the session overtook, nor an event behind a deletion the plugin still remembers, one
 of the last 1,000. Until a session is named, its messages wait in OpenCode's store,
-and the first turn that ends after the naming offers them under their own ids, as
-far as they are at most 48 hours old. The line of a subtask command, above, does not wait,
+and so do the prompts behind them. The first checkpoint after the naming, at the end
+of a turn or at a compaction, offers them in order, under their own ids, as far as
+they are at most 48 hours old when it reads them. A message that is older than the
+session's own `time.created` is not offered: a fork holds such copies, and a copy of an
+agent's prompt bears no mark. The line of a subtask command, above, does not wait,
 since an agent submits no command.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not

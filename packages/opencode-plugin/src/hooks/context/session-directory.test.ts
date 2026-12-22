@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
-import type { SessionMetadataReadState } from "./live-session-state";
+import { createLiveSessionState, type SessionMetadataReadState } from "./live-session-state";
 import {
     __sessionDirectoryTest,
     knownSessionDirectory,
@@ -272,6 +272,50 @@ describe("resolveSessionDirectory", () => {
         expect(deps.sessionDirectoryBySession.size).toBe(0);
         expect(deps.sessionMetadataReadStateBySession.size).toBe(0);
         expect(deps.subagentSessions.size).toBe(0);
+    });
+
+    it.each<[string, Record<string, unknown>, string]>([
+        [
+            "another session's record, which counts as a failed read",
+            { id: "ses-other", directory: "/other", parentID: "ses-parent" },
+            "/launch",
+        ],
+        ["a record that names no session", { directory: "/from/sdk" }, "/from/sdk"],
+    ])("reads once more behind %s, and keeps the first directory", async (_, first, root) => {
+        __sessionDirectoryTest.setRetryDelayMs(0);
+        const own = {
+            id: "ses-own",
+            projectID: "project",
+            directory: "/own",
+            title: "A session",
+            time: { created: 5, updated: 6 },
+        };
+        const answers = [first, own];
+        const get = mock(async () => ({ data: answers.shift() }));
+        const live = createLiveSessionState();
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(live.subagentSessions.size).toBe(0);
+        expect(live.sessionOrigins.has("ses-own")).toBe(false);
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(live.sessionOrigins.peek("ses-own")).toBe(5);
+        expect(await resolveSessionDirectory(deps, "ses-own")).toBe(root);
+        expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads and installs nothing for a session whose deletion is remembered", async () => {
+        const get = mock(async () => ({
+            data: { directory: "/from/sdk", parentID: "ses-parent" },
+        }));
+        const live = createLiveSessionState();
+        live.deletedSessions.add("ses-deleted");
+        const deps = { ...live, client: { session: { get } } as never, directory: "/launch" };
+
+        expect(await resolveSessionDirectory(deps, "ses-deleted")).toBe("/launch");
+        expect(get).not.toHaveBeenCalled();
+        expect(live.sessionDirectoryBySession.size).toBe(0);
+        expect(live.sessionMetadataReadStateBySession.size).toBe(0);
     });
 
     it("keeps the first pin when concurrent first-time callers finish in the other order", async () => {
