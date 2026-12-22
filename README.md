@@ -19,12 +19,13 @@ sessions, and a long session keeps working inside its context window.
   block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
-  line, a rule that comes after a line of yours ending in a colon, or a rule typed directly behind a file as in
-  `pi @notes.txt "..."`. So does any rule in a message of more than 16 KiB, such as one with a pasted log. When you
-  accept the agent's proposal in a word, memory may keep your reply, but not the convention you agreed to. The cure is
-  the same each time: state the rule in a message of its own, as a plain sentence that starts with an ordinary word and
-  holds no question mark. `memory.statement_reading.enabled` in the user configuration can bring a rule into the block
-  from a list, after a colon or behind a file, where the reading finds it to be your statement. It normally adds one
+  line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
+  `pi @notes.txt "..."`, or a rule put as a question, such as "Could you always run the tests before committing?". So
+  does any rule in a message of more than 16 KiB, such as one with a pasted log. When you accept the agent's proposal in
+  a word, memory may keep your reply, but not the convention you agreed to. The cure is the same each time: state the
+  rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
+  `memory.statement_reading.enabled` in the user configuration can bring a rule into the block from a list, after a
+  colon, behind a file or out of such a question, where the reading finds it to be your statement. It normally adds one
   model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
   when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
   on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
@@ -36,6 +37,8 @@ sessions, and a long session keeps working inside its context window.
   eligible for the block after the limit passes. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
   the block and appears in `eidnara_search` results. A stale rule leaves the block.
+  When you change a convention that a document of the project states, change the document too: Eidnara does not compare
+  the two, and a session can be given both.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
   open work a block leaves out. A rule marked stale leaves both the block and the tool's results. The list of named
   files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
