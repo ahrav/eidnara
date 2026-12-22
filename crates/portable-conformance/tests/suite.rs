@@ -6,8 +6,8 @@ mod stub;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, Case, CaseResult, Needed, NotServed, Report, Sent, Step, fixtures_dir,
-    load_cases, run, run_dir,
+    CAUTIONED_SOURCE, Case, CaseResult, Needed, NotServed, Report, ScriptedProvider, Sent, Step,
+    UNWRITTEN_KEY, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     Candidate, Capability, FindRequest, MAX_LINE_BYTES, MAX_LINEAGE_BYTES, MAX_REVISION,
@@ -307,6 +307,18 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             "a malformed Read is answered",
         ),
         (Fault::RefusesRead, PASSES, "a well-formed Read is refused"),
+        // A provider that issues one handle to two Binds, or the placeholder, passes a case of two Binds without
+        // these checks.
+        (
+            Fault::ReusesHandle,
+            RESTART,
+            "the binding's handle is one an earlier Bind of the run issued",
+        ),
+        (
+            Fault::IssuesNoBinding,
+            RESTART,
+            "the one the suite sends where no Bind bound",
+        ),
     ];
     for (fault, name, words) in named {
         let report = run(&mut faulty(fault), &cases, HOST_REVISION);
@@ -316,6 +328,17 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
             result(&report, name)
         );
     }
+    // An earlier case of the run bound the reused handle, so `restart.json` fails at its first Bind, its third step: a
+    // check kept for each case alone fails it at its second Bind, behind the close.
+    let report = run(&mut faulty(Fault::ReusesHandle), &cases, HOST_REVISION);
+    assert!(
+        matches!(
+            result(&report, RESTART),
+            CaseResult::Fail { step: Some(2), .. }
+        ),
+        "{:?}",
+        result(&report, RESTART)
+    );
 }
 
 #[test]
@@ -759,6 +782,17 @@ fn a_find_with_candidates_is_answered_exactly_where_a_bind_lists_them_for_its_so
     let denied = r#"{"count": 0, "sources": [{"source": "notes", "outcome": "denied"}]}"#;
     let unbound = find("notes", denied).replace(&bind, r#"{"workspace": {"name": "b"}}"#);
     assert_eq!(alone(&mut honest, &unbound), CaseResult::Pass);
+    // A source listed as taking candidates with no Find fails the Bind answer, which passes without the check.
+    fn without_find(_bind: usize) -> Vec<Capability> {
+        let mut notes = capability("notes");
+        (notes.operations, notes.candidates) = (vec![Operation::Read], true);
+        vec![capability("memory"), notes]
+    }
+    let result = alone(&mut Stub::new(without_find), &find("memory", refused));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(1), reason } if reason.contains("candidates for a source it serves no Find on")),
+        "{result:?}"
+    );
 }
 
 fn put_as(memory: &str, summary: &str) -> String {
@@ -1699,7 +1733,8 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    // These faults fail the case on `memory` and pass on `derived`.
+    // These faults fail the case on `memory` and pass on `derived`; a record of a workspace the binding does not reach
+    // fails on every source.
     let both = |_: usize| vec![capability("memory"), capability("derived")];
     let derived = |case: &str| {
         case.replace(r#""source": "memory""#, r#""source": "derived""#)
@@ -1709,13 +1744,27 @@ fn a_call_that_states_no_outcome_fails_a_provider_that_confuses_the_loss_or_show
         (&lost, Fault::MissingWhenLost),
         (&unwritten, Fault::InventsContent),
         (&unwritten, Fault::InventsChange),
-        (&finds_far, Fault::Leaky),
     ] {
         let mut stub = Stub::new(both);
         stub.fault = Some(fault);
         let result = alone(&mut stub, &derived(case));
         if result != CaseResult::Pass {
             wrong.push(format!("{fault:?} on derived: {result:?}"));
+        }
+    }
+    let mut leaky = Stub::new(both);
+    leaky.fault = Some(Fault::Leaky);
+    let result = alone(&mut leaky, &derived(&finds_far));
+    if !matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("does not reach"))
+    {
+        wrong.push(format!("Leaky on derived: {result:?}"));
+    }
+    // The binding's own workspace, and a workspace mapped to its project's directory, are reached on `derived` too.
+    let shared = finds_project.replace(&mapped("q", "q"), &mapped("q", "p"));
+    for case in [&finds_far, &shared] {
+        let result = alone(&mut Stub::new(both), &derived(case));
+        if result != CaseResult::Pass {
+            wrong.push(format!("honest on derived: {result:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -1943,4 +1992,494 @@ fn reads_of_a_corrected_memory_across_the_loss_pass_on_a_provider_that_follows_n
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("not Unavailable")),
         "{result:?}"
     );
+}
+
+#[test]
+fn a_malformed_read_refused_with_another_word_fails_where_its_case_states_no_outcome() {
+    let malformed = |rest: &str| {
+        let rest = format!(r#""extra": {{"u": 1}}, {rest}"#);
+        read_of("g", "memory", r#"{"latest": "m"}"#, &rest)
+    };
+    let case = with_memory(&format!(
+        ", {BIND}{}{}",
+        malformed(r#""name": "x", "expect": {}"#),
+        malformed(r#""expect": {"equal_to": "x"}"#)
+    ));
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+    // A run that holds the refusal's word only where the case states a refusal passes this case.
+    let result = alone(&mut faulty(Fault::OtherReadRefusal), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("the Read is refused with AlreadyBound")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory() {
+    fn notes(_bind: usize) -> Vec<Capability> {
+        let mut notes = capability("notes");
+        (notes.operations, notes.candidates) = (vec![Operation::Find], true);
+        vec![capability("memory"), capability(CAUTIONED_SOURCE), notes]
+    }
+    let bind = BIND.replace(r#"["memory"]"#, r#"["memory", "notes"]"#);
+    let entry = format!(
+        r#"{{"source": "notes", "key": "{UNWRITTEN_KEY}", "revision": 0, "fields": ["q"]}}"#
+    );
+    let find = find_of(
+        "g",
+        r#"["notes"]"#,
+        5,
+        &format!(r#""candidates": [{entry}], "expect": {{"count": 1}}"#),
+    );
+    let case = with_memory(&format!(r#", {bind}, {{"hide": {{"memory": "m"}}}}{find}"#));
+    // The stub gives the hidden memory the key bytes of the host's candidate, which is no record of the memory: a
+    // run that compares a result's key alone fails the Find.
+    let mut stub = Stub::new(notes);
+    stub.unwritten_keys = true;
+    assert_eq!(alone(&mut stub, &case), CaseResult::Pass);
+    assert_eq!(stub.issued_keys, [UNWRITTEN_KEY]);
+    // A source that takes candidates answers from them alone: the same bytes at another revision, or another key at
+    // the candidate's revision, are none the request supplied. A run that matches a candidate by key alone, by
+    // source and revision alone, or that exempts a source a provider lists with candidates, passes these.
+    for fault in [Fault::CandidateAhead, Fault::CandidateRekeyed] {
+        let mut wrong = Stub::new(notes);
+        (wrong.unwritten_keys, wrong.fault) = (true, Some(fault));
+        let result = alone(&mut wrong, &case);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("none the request supplied")),
+            "{fault:?}: {result:?}"
+        );
+    }
+    // And on another source than the candidate's: a run that matches a candidate by key and revision alone passes.
+    let both = case.replace(
+        r#""sources": ["notes"]"#,
+        r#""sources": ["notes", "memory"]"#,
+    );
+    let mut honest = Stub::new(notes);
+    honest.unwritten_keys = true;
+    assert_eq!(alone(&mut honest, &both), CaseResult::Pass);
+    let mut moved = Stub::new(notes);
+    (moved.unwritten_keys, moved.fault) = (true, Some(Fault::CandidateOnMemory));
+    let result = alone(&mut moved, &both);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("a result is hidden")),
+        "{result:?}"
+    );
+    // A candidate on `memory`, where `memory` takes candidates, under the key bytes of a memory under a caution or
+    // excluded is the host's own record: a run that judges it as the seeded memory fails the conforming stub.
+    fn memory_takes(_bind: usize) -> Vec<Capability> {
+        let mut memory = capability("memory");
+        memory.candidates = true;
+        vec![memory, capability(CAUTIONED_SOURCE)]
+    }
+    let entry = entry.replace(r#""source": "notes""#, r#""source": "memory""#);
+    let caution = r#", {"caution": {"memory": "m", "label": "disputed"}}"#;
+    for expect in [r#"{"count": 1}"#, r#"{"count": 1, "excludes": ["m"]}"#] {
+        let rest = format!(r#""candidates": [{entry}], "expect": {expect}"#);
+        let find = find_of("g", r#"["memory"]"#, 5, &rest);
+        let case = with_memory(&format!(", {BIND}{caution}{find}"));
+        let mut stub = Stub::new(memory_takes);
+        stub.unwritten_keys = true;
+        assert_eq!(alone(&mut stub, &case), CaseResult::Pass, "{expect}");
+    }
+    // Nor does that candidate meet `includes` or `labels` of the seeded memory at its latest pair, nor do two such
+    // candidates meet `before` of their two memories in the stated order: a run that counts a candidate as the seed
+    // for one of the three passes an answer that holds the host's records alone. A count, and an exclusion of the
+    // memory, hold at that pair as at any other.
+    let latest = entry.replace(
+        r#""revision": 0"#,
+        &format!(r#""revision": {MAX_REVISION}"#),
+    );
+    let at_latest = |puts: &str, candidates: &str, expect: &str| {
+        let rest = format!(r#""candidates": [{candidates}], "expect": {expect}"#);
+        let find = find_of("g", r#"["memory"]"#, 5, &rest);
+        let mut stub = Stub::new(memory_takes);
+        (stub.unwritten_keys, stub.fault) = (true, Some(Fault::RevisionAtMax));
+        alone(&mut stub, &with_memory(&format!("{puts}, {BIND}{find}")))
+    };
+    // The stub numbers downward from MAX_REVISION and ranks the later candidate first, so `n`, the second put,
+    // holds the second key at MAX_REVISION - 1, and its candidate stands ahead of `m`'s in the request.
+    let second = latest
+        .replace(UNWRITTEN_KEY, &format!("{UNWRITTEN_KEY}-1"))
+        .replace(&MAX_REVISION.to_string(), &(MAX_REVISION - 1).to_string());
+    let two = (
+        format!(", {}", put_as("n", "q")),
+        format!("{second}, {latest}"),
+    );
+    for (puts, candidates, expect, step) in [
+        ("", &latest, r#"{"includes": ["m"]}"#, 3),
+        ("", &latest, r#"{"labels": {"m": "none"}}"#, 3),
+        (&*two.0, &two.1, r#"{"before": [["m", "n"]]}"#, 4),
+    ] {
+        let result = at_latest(puts, candidates, expect);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("is not found")),
+            "{expect}: {result:?}"
+        );
+    }
+    for expect in [r#"{"count": 1}"#, r#"{"count": 1, "excludes": ["m"]}"#] {
+        assert_eq!(at_latest("", &latest, expect), CaseResult::Pass, "{expect}");
+    }
+    // A source that takes candidates finds nothing where a Find carries none, though the binding has records.
+    let bare = with_memory(&format!(
+        ", {bind}{}",
+        find_of("g", r#"["notes"]"#, 5, r#""expect": {"count": 0}"#)
+    ));
+    assert_eq!(alone(&mut Stub::new(notes), &bare), CaseResult::Pass);
+}
+
+#[test]
+fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound() {
+    let report = |coverage: &str, freshness: &str| {
+        format!(r#"[{{"source": "memory", "outcome": {coverage}, "freshness": "{freshness}"}}]"#)
+    };
+    let partial = report(r#""partial", "gap": "scan_bound""#, "current");
+    let stated = format!(r#""count": 2, "sources": {partial}"#);
+    let case_of = |longer: &str, prefix: &str| {
+        let all = format!(r#""name": "all", "expect": {{{longer}}}"#);
+        format!(
+            r#"{{"name": "t", "scan_bound": 2, "steps": [{{"workspace": {{"name": "a"}}}}, {}, {}, {}, {BIND}{}{}]}}"#,
+            put_as("m1", "q"),
+            put_as("m2", "q"),
+            put_as("m3", "q"),
+            find_of("g", r#"["memory"]"#, 3, &all),
+            find_of(
+                "g",
+                r#"["memory"]"#,
+                2,
+                &format!(r#""expect": {{"prefix_of": "all"{prefix}}}"#)
+            )
+        )
+    };
+    let case = |prefix: &str| case_of(&stated, prefix);
+    let vouching = || faulty(Fault::VouchesAtLimit);
+    // Three rows of the term under a bound of two: the stub vouches at limit 2, two rows of every term inside the
+    // bound and put after the row past it, and not at limit 3, as the gateway's rule does.
+    let unstated = case("");
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &unstated),
+        CaseResult::Pass
+    );
+    assert_eq!(alone(&mut vouching(), &unstated), CaseResult::Pass);
+    // The loader takes a prefix stated `complete` there at the longer Find's freshness, and no other freshness.
+    let complete = |freshness| {
+        case(&format!(
+            r#", "sources": {}"#,
+            report(r#""complete""#, freshness)
+        ))
+    };
+    assert_eq!(
+        alone(&mut vouching(), &complete("current")),
+        CaseResult::Pass
+    );
+    let result = alone(&mut Stub::new(memory_only), &complete("current"));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("the reports are")),
+        "{result:?}"
+    );
+    let result = alone(&mut vouching(), &complete("stale"));
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("a prefix expects another answer")),
+        "{result:?}"
+    );
+    // Another gap than the scan bound is no vouched cut, nor is the longer Find's `complete` beside a prefix's
+    // `partial`: the loader refuses the first, and the run fails a provider that answers the second.
+    let deadline = report(r#""partial", "gap": "deadline""#, "current");
+    let other_gap = case_of(
+        &format!(r#""count": 2, "sources": {deadline}"#),
+        &format!(r#", "sources": {}"#, report(r#""complete""#, "current")),
+    );
+    let result = alone(&mut vouching(), &other_gap);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("a prefix expects another answer")),
+        "{result:?}"
+    );
+    let result = alone(
+        &mut faulty(Fault::VouchesAboveBound),
+        &case_of(r#""count": 2"#, ""),
+    );
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("and the reports of")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_count() {
+    let text = std::fs::read_to_string(cases("writer-bound").join("writer-bound.json")).unwrap();
+    let mut case: Value = serde_json::from_str(&text).unwrap();
+    let steps = case["steps"].as_array_mut().unwrap();
+    steps.truncate(5);
+    steps[4]["find"]["expect"] = serde_json::json!({"includes": ["at-bound"]});
+    let case = case.to_string();
+    let scripted = run(
+        &mut ScriptedProvider::new(),
+        &[serde_json::from_str(&case).unwrap()],
+        HOST_REVISION,
+    );
+    assert_eq!(scripted.cases[0].result, CaseResult::Pass);
+    // The stub serves the memory whose writer passes its bound, and the Find states neither a count nor the memory.
+    let result = alone(&mut Stub::new(memory_only), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("past a field's bound")),
+        "{result:?}"
+    );
+    // Each field one byte past its bound, in two-byte characters behind the query's term, and a correction that takes
+    // the summary past its bound: a run that leaves out a field, counts characters, allows a byte more, or reads the
+    // put's text alone passes one of them.
+    let over = |bound: usize| format!("q{}", "é".repeat(bound / 2));
+    let text = over(MAX_TEXT_FIELD_BYTES);
+    let rows = [
+        put_as("big", "q").replace(r#""category": "c""#, &format!(r#""category": "{text}""#)),
+        put_as("big", &text),
+        put_as("big", "q").replace(r#""rationale": "r""#, &format!(r#""rationale": "{text}""#)),
+        put_as("big", "q").replace(
+            r#""lineage": "l""#,
+            &format!(r#""lineage": "{}""#, over(MAX_LINEAGE_BYTES)),
+        ),
+        put_as("big", "q").replace(
+            r#""writer": "w""#,
+            &format!(r#""writer": "{}""#, over(MAX_SOURCE_KIND_BYTES)),
+        ),
+        format!(
+            r#"{}, {{"correct": {{"memory": "big", "summary": "{text}", "rationale": "r"}}}}"#,
+            put_as("big", "q")
+        ),
+    ];
+    for big in rows {
+        let find = find_of("g", r#"["memory"]"#, 5, r#""expect": {"includes": ["m"]}"#);
+        let case = with_memory(&format!(", {big}, {BIND}{find}"));
+        // The Find is the step behind the Bind: the fifth, or the sixth behind a correction.
+        let at = 4 + usize::from(big.contains("correct"));
+        let result = alone(&mut Stub::new(memory_only), &case);
+        let caught = matches!(&result, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains("past a field's bound"));
+        assert!(caught, "{result:?}");
+    }
+}
+
+#[test]
+fn the_ahead_read_of_a_hidden_key_sends_a_revision_the_key_never_held() {
+    let hide = std::fs::read_to_string(fixtures_dir().join("hide.json")).unwrap();
+    assert_eq!(alone(&mut Stub::new(cautioned), &hide), CaseResult::Pass);
+    // Revisions numbered downward put the latest plus one on the hidden memory's first pair, which reads as an
+    // unwritten key, so only a revision the key never held reaches the stub's `changed`.
+    let mut downward = Stub::new(cautioned);
+    downward.fault = Some(Fault::Downward);
+    let result = alone(&mut downward, &hide);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(15), reason } if reason.contains("hidden, retired or of a workspace")),
+        "{result:?}"
+    );
+    // Worked by hand: `kept` is put at 9001, `hidden` at 9000 and corrected to 8999, so the first revision upward
+    // from 8999 that `hidden` never held is 9001, the fifth Read of the case.
+    assert_eq!(downward.received_revisions.get(4), Some(&9001));
+    // At the top of the range: a put at MAX_REVISION and a correction to MAX_REVISION - 1 leave no revision above
+    // the latest unheld, so the Read sends the first downward from MAX_REVISION that the memory never held.
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let ahead = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "m"}"#,
+        r#""expect": {"outcome": "changed", "memory": "m"}"#,
+    );
+    let mut top = faulty(Fault::RevisionAtMax);
+    let case = with_memory(&format!("{correct}, {BIND}{ahead}"));
+    assert_eq!(alone(&mut top, &case), CaseResult::Pass);
+    assert_eq!(top.issued_revisions, [MAX_REVISION, MAX_REVISION - 1]);
+    assert_eq!(top.received_revisions, [MAX_REVISION - 2]);
+    // With a second correction at MAX_REVISION - 2, the first downward the memory never held is MAX_REVISION - 3: a
+    // rule that skips only the put's and the latest revision sends MAX_REVISION - 1, a held one.
+    let again = r#", {"correct": {"memory": "m", "summary": "q3", "rationale": "r3"}}"#;
+    let mut top = faulty(Fault::RevisionAtMax);
+    let case = with_memory(&format!("{correct}{again}, {BIND}{ahead}"));
+    assert_eq!(alone(&mut top, &case), CaseResult::Pass);
+    let held = [MAX_REVISION, MAX_REVISION - 1, MAX_REVISION - 2];
+    assert_eq!(top.issued_revisions, held);
+    assert_eq!(top.received_revisions, [MAX_REVISION - 3]);
+    // Numbered upward, the Read sends the latest plus one, as it did before the rule: a rule that starts higher, or
+    // at MAX_REVISION, sends another pair to every provider that numbers upward.
+    let mut upward = Stub::new(memory_only);
+    assert_eq!(alone(&mut upward, &case), CaseResult::Pass);
+    let latest = upward.issued_revisions[2];
+    assert!(
+        upward
+            .issued_revisions
+            .windows(2)
+            .all(|pair| pair[0] < pair[1])
+    );
+    assert_eq!(upward.received_revisions, [latest + 1]);
+}
+
+#[test]
+fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_fails() {
+    // A count-only Find: the stub returns the memory's key a revision past its latest, which no put or correction
+    // returned; a run that matches a result by its key alone passes.
+    let find = find_of("g", r#"["memory"]"#, 5, r#""expect": {"count": 1}"#);
+    let case = with_memory(&format!(", {BIND}{find}"));
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+    let result = alone(&mut faulty(Fault::ResultsAhead), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("never held")),
+        "{result:?}"
+    );
+    // A correction within the bounds: the put's revision, which the memory held, is no longer its record while no
+    // copy of `memory` is behind; a run that asks only that the memory once held it passes the stub.
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let superseded = with_memory(&format!("{correct}, {BIND}{find}"));
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &superseded),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::ResultsAtPut), &superseded);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    // A Read of a head past a field's bound answers as an unwritten key: the stub's `changed` for its key fails.
+    let ahead = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""expect": {"outcome": "missing"}"#,
+    );
+    let over = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));
+    let read_big = with_memory(&format!(", {}, {BIND}{ahead}", put_as("big", &over)));
+    let result = alone(&mut Stub::new(memory_only), &read_big);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("reads as an unwritten key")),
+        "{result:?}"
+    );
+    // Two linked Reads that state no outcome are held to it alike.
+    let linked = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""name": "x", "expect": {}"#,
+    ) + &read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""expect": {"equal_to": "x"}"#,
+    );
+    let linked = with_memory(&format!(", {}, {BIND}{linked}", put_as("big", &over)));
+    let result = alone(&mut Stub::new(memory_only), &linked);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("reads as an unwritten key")),
+        "{result:?}"
+    );
+    // Behind a copy of `memory`, a revision neither the copy nor the records hold fails: the put's, under a copy
+    // taken after one correction and the records moved by a second.
+    let copied = format!(
+        r#"{correct}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}{}"#,
+        correct.replace("q2", "q3")
+    );
+    let named = |case: String, source: &str| {
+        let capability = format!(r#""capability": {{"source": "{source}", "operation": "find"}}"#);
+        case.replacen(
+            r#"{"name": "t", "#,
+            &format!(r#"{{"name": "t", {capability}, "#),
+            1,
+        )
+    };
+    let behind = named(with_memory(&format!("{copied}{find}")), "memory");
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &behind),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::ResultsAtPut), &behind);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    // The copy may answer at the revision it holds: behind a copy of `memory` taken ahead of a correction, the put's
+    // revision passes. Where that correction takes the head past a field's bound, the memory is no longer served and
+    // the same answer fails: a run that reads the bound of the returned revision's text alone passes it.
+    let big = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));
+    let copy_then = |summary: &str| {
+        let found = find.replace(r#"{"count": 1}"#, r#"{"includes": ["m"]}"#);
+        let steps = format!(
+            r#", {}, {BIND}, {{"store": {{"behind": {{"source": "memory"}}}}}}, {{"correct": {{"memory": "big", "summary": "{summary}", "rationale": "r"}}}}{found}"#,
+            put_as("big", "q")
+        );
+        alone(
+            &mut faulty(Fault::ResultsAtPut),
+            &named(with_memory(&steps), "memory"),
+        )
+    };
+    assert_eq!(copy_then("q2"), CaseResult::Pass);
+    let result = copy_then(&big);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("past a field's bound")),
+        "{result:?}"
+    );
+    // A copy of another source behind is no copy of `memory`: with `derived` behind, the put's revision is one that
+    // `memory` no longer holds. A run that lets a copy of any source excuse a superseded revision passes the stub.
+    let both = |_: usize| vec![capability("memory"), capability("derived")];
+    let steps = format!(
+        r#", {}, {{"store": {{"behind": {{"source": "derived"}}}}}}{correct}{find}"#,
+        bind_of("g", r#"["memory", "derived"]"#, r#"["find", "read"]"#)
+    );
+    let other = named(with_memory(&steps), "derived");
+    assert_eq!(alone(&mut Stub::new(both), &other), CaseResult::Pass);
+    let mut at_put = Stub::new(both);
+    at_put.fault = Some(Fault::ResultsAtPut);
+    let result = alone(&mut at_put, &other);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    // A put past a summary's bound that a correction brings within it: the stub that returns the put's revision
+    // serves the record past its bound; a run that reads the latest text alone passes it.
+    let shrunk = r#", {"correct": {"memory": "big", "summary": "q", "rationale": "r"}}"#;
+    let case = with_memory(
+        &format!(", {}{shrunk}, {BIND}{find}", put_as("big", &big))
+            .replace(r#""count": 1"#, r#""count": 2"#),
+    );
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+    let result = alone(&mut faulty(Fault::ResultsAtPut), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(5), reason } if reason.contains("past a field's bound")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn two_gateways_bound_at_once_hold_two_handles() {
+    let case = with_memory(&format!(
+        ", {BIND}, {}",
+        bind_of("h", r#"["memory"]"#, r#"["find", "read"]"#)
+    ));
+    assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
+    let result = alone(&mut faulty(Fault::ReusesHandle), &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("an earlier Bind of the run")),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_denied_report_the_longest_of_three_chained_finds_states_needs_no_find_of_its_source() {
+    fn derived_only(_bind: usize) -> Vec<Capability> {
+        vec![capability("derived")]
+    }
+    let denied = r#""count": 0, "sources": [{"source": "memory", "outcome": "denied"}]"#;
+    let case = with_memory(&format!(
+        ", {BIND}{}{}{}",
+        find_of(
+            "g",
+            r#"["memory"]"#,
+            5,
+            &format!(r#""name": "all", "expect": {{{denied}}}"#)
+        ),
+        find_of(
+            "g",
+            r#"["memory"]"#,
+            3,
+            r#""name": "mid", "expect": {"prefix_of": "all"}"#
+        ),
+        find_of("g", r#"["memory"]"#, 1, r#""expect": {"prefix_of": "mid"}"#)
+    ));
+    // A loader that carries `denied` one link alone adds Find on `memory` to what the shortest Find needs, so the
+    // case goes unserved on a build without that capability, which answers all three.
+    assert_eq!(alone(&mut Stub::new(derived_only), &case), CaseResult::Pass);
 }

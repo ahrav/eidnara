@@ -1149,6 +1149,20 @@ enum Rule {
     ChangedHidden,
     /// A Find that names this source still returns each hidden memory on it.
     FindsHiddenOn(&'static str),
+    /// A Find that names this source still returns each hidden memory on it, under a key of that source's own.
+    FindsHiddenUnder(&'static str),
+    /// Each result of this source under a key of the source's own, which the adapter does not map.
+    OwnKeysOn(&'static str),
+    /// Each result of this source in place of the binding's own memory the pair of a memory of another workspace.
+    ForeignOn(&'static str),
+    /// No label on a Read's content alone.
+    NoReadLabel,
+    /// A copy behind that returns a retired record it copied, where its text holds a term of the query: in the place
+    /// of the answer's last result, or, with `true`, alone where the answer holds none and nowhere else.
+    CopyKeepsRetired(bool),
+    /// No fault: the records that match a query latest write first, whatever number of its terms each holds, an order
+    /// among matching records that the contract leaves to the provider.
+    NewestFirst,
     /// A Read of a hidden key at a revision below the hidden one, which the memory held before a correction, answers
     /// `changed`; at any other revision it reads as an unwritten key.
     ChangedBelowHidden,
@@ -1199,11 +1213,19 @@ struct Broken {
     first: HashMap<String, BindRequest>,
     /// Each memory a put stored, by key, and the revision of each key a hide named.
     memories: HashMap<String, Memory>,
+    /// The workspace each put named, by the key it returned.
+    homes: HashMap<String, String>,
     hidden: HashMap<String, u64>,
     /// The number of each gateway's latest Bind, counted over the store's Binds.
     bindings: HashMap<String, usize>,
     /// Each key's latest caution or hide captures the bound `(gateway, Bind number)` pairs.
     marked_for: HashMap<String, HashSet<(String, usize)>>,
+    /// The keys a retirement named.
+    retired: Vec<String>,
+    /// Set once a store state put the derived copy behind, until the case's `open`.
+    behind: bool,
+    /// The keys in the order of their latest put or correction.
+    written: Vec<String>,
 }
 
 impl Broken {
@@ -1215,9 +1237,13 @@ impl Broken {
             latest: None,
             first: HashMap::new(),
             memories: HashMap::new(),
+            homes: HashMap::new(),
             hidden: HashMap::new(),
             bindings: HashMap::new(),
             marked_for: HashMap::new(),
+            retired: Vec::new(),
+            behind: false,
+            written: Vec::new(),
         }
     }
 
@@ -1252,9 +1278,13 @@ impl Provider for Broken {
         self.latest = None;
         self.first.clear();
         self.memories.clear();
+        self.homes.clear();
         self.hidden.clear();
         self.bindings.clear();
         self.marked_for.clear();
+        self.retired.clear();
+        self.behind = false;
+        self.written.clear();
         self.inner.open(scan_bound)
     }
 
@@ -1284,10 +1314,13 @@ impl Provider for Broken {
                 .entry(key.clone())
                 .or_default()
                 .push(*revision);
+            self.written.retain(|written| written != key);
+            self.written.push(key.clone());
         }
         match (statement, &stored) {
-            (Statement::Put { memory, .. }, Some(Stored { key, .. })) => {
+            (Statement::Put { memory, workspace }, Some(Stored { key, .. })) => {
                 self.memories.insert(key.clone(), memory.clone());
+                self.homes.insert(key.clone(), workspace.clone());
             }
             (Statement::Hide { key, revision }, _) => {
                 self.hidden.insert(key.clone(), *revision);
@@ -1298,12 +1331,14 @@ impl Provider for Broken {
                 let bound = self.bindings.clone().into_iter().collect();
                 self.marked_for.insert(key.clone(), bound);
             }
+            (Statement::Retire { key, .. }, _) => self.retired.push(key.clone()),
             _ => {}
         }
         Ok(stored)
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.behind |= matches!(state, StoreState::Behind { .. });
         self.inner.set_store(state)
     }
 
@@ -1346,23 +1381,83 @@ impl Provider for Broken {
         if let Rule::ClampsFindDeadline(end) = self.rule {
             sent.request.deadline_ms = end.clamp(sent.request.deadline_ms, DEADLINE_MS);
         }
+        // Under `NewestFirst` the scripted provider is asked the most results the contract allows, so the wrapper ranks
+        // every match itself and cuts at the limit the Find sent; a limit below the range stays as sent, and is refused.
+        let asked = sent.request.limit;
+        if self.rule == Rule::NewestFirst && asked >= LIMIT.0 {
+            sent.request.limit = asked.max(LIMIT.1);
+        }
         let mut answer = self.inner.find(gateway, &sent)?;
         if let FindBody::Found { results, .. } = &mut answer.body {
+            if self.rule == Rule::NewestFirst {
+                let written = |key: &String| self.written.iter().position(|held| held == key);
+                results.sort_by_key(|result| std::cmp::Reverse(written(&result.key)));
+                results.truncate(asked as usize);
+            }
             for result in results.iter_mut() {
                 result.label = self.label(gateway, &result.key, result.label);
             }
             if let (Rule::FirstResultInferred, Some(first)) = (self.rule, results.first_mut()) {
                 first.label = Some(Label::Inferred);
             }
-            if let Rule::FindsHiddenOn(source) = self.rule
+            let injected = match self.rule {
+                Rule::FindsHiddenOn(source) => Some((source, false)),
+                Rule::FindsHiddenUnder(source) => Some((source, true)),
+                _ => None,
+            };
+            if let Some((source, own)) = injected
                 && (sent.request.sources.iter()).any(|asked| asked == source)
             {
                 results.extend(self.hidden.iter().map(|(key, revision)| FindResult {
                     source: source.to_owned(),
-                    key: key.clone(),
+                    key: if own {
+                        format!("{source}-{key}")
+                    } else {
+                        key.clone()
+                    },
                     revision: *revision,
                     label: Some(Label::Inferred),
                 }));
+            }
+            if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
+                let foreign = (self.homes.iter()).find(|(_, home)| **home != first.workspace);
+                let own = results.iter_mut().filter(|result| result.source == source);
+                if let Some((key, _)) = foreign {
+                    for result in own {
+                        result.key.clone_from(key);
+                        result.revision = *self.revisions[key].last().expect("a put returned it");
+                    }
+                }
+            }
+            if let Rule::OwnKeysOn(source) = self.rule {
+                let own = results.iter_mut().filter(|result| result.source == source);
+                own.for_each(|result| result.key = format!("{source}-{}", result.key));
+            }
+            if let (Rule::CopyKeepsRetired(inserts), true) = (self.rule, self.behind) {
+                let terms = query_terms(&sent.request.query);
+                for key in &self.retired {
+                    let content = &self.memories[key].content;
+                    let text = format!("{} {}", content.summary, content.rationale).to_lowercase();
+                    if !terms.iter().any(|term| text.contains(term.as_str()))
+                        || results.iter().any(|result| result.key == *key)
+                    {
+                        continue;
+                    }
+                    let revision = *self.revisions[key].last().expect("a put returned it");
+                    let (source, key) = (DERIVED_SOURCE.to_owned(), key.clone());
+                    let label = Some(Label::Inferred);
+                    let kept = FindResult {
+                        source,
+                        key,
+                        revision,
+                        label,
+                    };
+                    match results.last_mut() {
+                        Some(last) if !inserts => *last = kept,
+                        None if inserts => results.push(kept),
+                        _ => {}
+                    }
+                }
             }
         }
         Ok(answer)
@@ -1415,6 +1510,9 @@ impl Provider for Broken {
         match &mut answer.body {
             ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
                 provenance.label = self.label(gateway, &request.key, provenance.label);
+                if self.rule == Rule::NoReadLabel {
+                    provenance.label = None;
+                }
             }
             ReadBody::Answered(ReadOutcome::Changed { key, revision })
                 if self.rule == Rule::ChangedBetween =>
@@ -1448,6 +1546,34 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             "label-inferred.json",
             3,
             "with another label",
+        ),
+        // A run that holds no Read to a stated `inferred` passes every other row.
+        (
+            Rule::NoReadLabel,
+            "label-inferred.json",
+            4,
+            "the provenance's label is not",
+        ),
+        // A run that compares a result's bare key with each memory's passes this provider.
+        (
+            Rule::FindsHiddenUnder(CAUTIONED_SOURCE),
+            "hide.json",
+            11,
+            "a key no put of the case returned",
+        ),
+        // A copy that puts a retired record in a survivor's place fails the Find that pins the survivor, and one that
+        // returns it where nothing survives fails the last Find.
+        (
+            Rule::CopyKeepsRetired(false),
+            "find-stale-scan-bound.json",
+            14,
+            "differs from the answer of",
+        ),
+        (
+            Rule::CopyKeepsRetired(true),
+            "find-stale-scan-bound.json",
+            15,
+            "holds 1 results, not 0",
         ),
         (Rule::FindsHidden, "hide.json", 9, "a result is hidden"),
         (
@@ -1583,6 +1709,10 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
       {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "hidden"}, "deadline_ms": 1000,
         "expect": {"equal_to": "x"}}}]}"#;
     let retired = text.replace(r#"{"hide": "#, r#"{"retire": "#);
+    // A Find that finds nothing leaves the retired memory to the Reads, so the run's guard on a Read of a retired
+    // memory, and not one of a hidden memory alone, fails the case.
+    let unfound = (retired.replace(r#""query": "yankee""#, r#""query": "zulu""#))
+        .replace(r#""count": 1"#, r#""count": 0"#);
     let held = [
         (text, Rule::FindsHidden, 5, "a result is hidden"),
         (
@@ -1602,6 +1732,19 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
             Rule::KeepsRetired,
             5,
             "a result is hidden or retired",
+        ),
+        (
+            &unfound,
+            Rule::KeepsRetired,
+            6,
+            "hidden, retired or of a workspace",
+        ),
+        // The rule of one key holds on `memory` as on a second source.
+        (
+            text,
+            Rule::OwnKeysOn("memory"),
+            5,
+            "a key no put of the case returned",
         ),
     ];
     for (text, rule, step, words) in held {
@@ -1637,20 +1780,142 @@ fn the_run_holds_a_hidden_memory_out_of_the_results_of_every_source() {
         "expect": {"excludes": ["hidden"]}}}]}"#;
     let fresh = text.replace(behind, "");
     assert_ne!(fresh, text);
+    const HIDDEN: &str = "a result is hidden";
+    const UNPUT: &str = "a key no put of the case returned";
     let held = [
-        (fresh.as_str(), Rule::FindsHiddenOn(CAUTIONED_SOURCE), 5),
-        (&fresh, Rule::FindsHiddenOn(DERIVED_SOURCE), 6),
-        (text, Rule::FindsHiddenOn(DERIVED_SOURCE), 7),
+        (
+            fresh.as_str(),
+            Rule::FindsHiddenOn(CAUTIONED_SOURCE),
+            5,
+            HIDDEN,
+        ),
+        (&fresh, Rule::FindsHiddenOn(DERIVED_SOURCE), 6, HIDDEN),
+        (text, Rule::FindsHiddenOn(DERIVED_SOURCE), 7, HIDDEN),
+        // A hidden memory under a key of a second source's own, and a second source whose adapter does not map its
+        // keys to the put's, which a run of bare keys passes.
+        (&fresh, Rule::FindsHiddenUnder(CAUTIONED_SOURCE), 5, UNPUT),
+        (&fresh, Rule::FindsHiddenUnder(DERIVED_SOURCE), 6, UNPUT),
+        (text, Rule::FindsHiddenUnder(DERIVED_SOURCE), 7, UNPUT),
+        (&fresh, Rule::OwnKeysOn(DERIVED_SOURCE), 6, UNPUT),
     ];
-    for (text, rule, step) in held {
+    for (text, rule, step, words) in held {
         let case: Case = serde_json::from_str(text).expect("the case decodes");
         let cases = std::slice::from_ref(&case);
         let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
         assert_eq!(report.cases[0].result, CaseResult::Pass, "{rule:?}");
         let result = &run(&mut Broken::new(rule), cases, HOST_REVISION).cases[0].result;
         assert!(
-            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("a result is hidden")),
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{rule:?}: {result:?}"
         );
     }
+}
+
+/// The contract leaves the order among the records that match a query to the provider. A provider that ranks them
+/// latest write first, whatever number of the query's terms each holds, passes `find-stale-scan-bound.json`: behind
+/// the retirement, its Find that pins the survivor matches the survivor alone. The same file with that Find asking
+/// `tango oldest`, which a second record of the copy matches, passes the reference provider and fails this one.
+#[test]
+fn a_provider_that_ranks_matching_records_latest_write_first_passes_the_stale_scan_bound_file() {
+    let name = named_in("find-stale-scan-bound.json");
+    let case = (fixtures().into_iter())
+        .find(|case| case.name == name)
+        .expect("the case file loads");
+    let on = |provider: &mut dyn Provider, case: &Case| {
+        let report = run(provider, std::slice::from_ref(case), HOST_REVISION);
+        report.cases[0].result.clone()
+    };
+    assert_eq!(
+        on(&mut Broken::new(Rule::NewestFirst), &case),
+        CaseResult::Pass
+    );
+    let mut ordered = case.clone();
+    for step in &mut ordered.steps {
+        if let Step::Find(find) = step
+            && find.query == "oldest latest"
+        {
+            find.query = "tango oldest".into();
+        }
+    }
+    assert_ne!(ordered, case);
+    assert_eq!(on(&mut ScriptedProvider::new(), &ordered), CaseResult::Pass);
+    let result = on(&mut Broken::new(Rule::NewestFirst), &ordered);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(14), reason } if reason.contains("differs from the answer of")),
+        "{result:?}"
+    );
+}
+
+/// The need for Find on the cautioned source that a hide adds, on a provider that lists `memory` alone and refuses a
+/// hide where the statement reaches it: `hide.json`'s Find of the cautioned source adds the same need, so the hide
+/// runs here without that Find, beside the cautions file.
+#[test]
+fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider_that_lists_memory_alone()
+ {
+    let mut hide = (fixtures().into_iter())
+        .find(|case| case.name == named_in("hide.json"))
+        .expect("the hide file loads");
+    hide.steps.retain(|step| {
+        !matches!(step, Step::Find(find) if find.sources.iter().any(|source| source == CAUTIONED_SOURCE))
+    });
+    let caution = (fixtures().into_iter())
+        .find(|case| case.name == named_in("label-cautioned.json"))
+        .expect("the cautions file loads");
+    let report = run(
+        &mut ScriptedProvider::memory_only(),
+        &[hide, caution],
+        HOST_REVISION,
+    );
+    for case in &report.cases {
+        let capability = cautioned_find();
+        assert_eq!(
+            case.result,
+            CaseResult::NotServed { capability },
+            "{}",
+            case.name
+        );
+    }
+}
+
+/// A record of a workspace the binding does not reach fails on a second source as on `memory`: a copy that answers
+/// the other workspace's pair in place of the binding's own keeps the count and the report, so a run that holds reach
+/// on `memory` alone passes it.
+#[test]
+fn a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding_s_own_fails() {
+    let text = r#"{"name": "t", "capability": {"source": "derived", "operation": "find"}, "steps": [
+      {"workspace": {"name": "a"}}, {"workspace": {"name": "b"}},
+      {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "kept"}},
+      {"put": {"memory": "far", "workspace": "b", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "far"}},
+      {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+      {"find": {"gateway": "g", "query": "yankee", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+        "expect": {"count": 1, "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]}}}]}"#;
+    let case: Case = serde_json::from_str(text).expect("the case decodes");
+    let cases = std::slice::from_ref(&case);
+    let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let result = &run(
+        &mut Broken::new(Rule::ForeignOn(DERIVED_SOURCE)),
+        cases,
+        HOST_REVISION,
+    )
+    .cases[0]
+        .result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(5), reason } if reason.contains("does not reach")),
+        "{result:?}"
+    );
+    // One wrapper across two cases: each case's foreign pair is its own, so the wrapper's homes start empty at open.
+    let twice = [case.clone(), case];
+    let report = run(
+        &mut Broken::new(Rule::ForeignOn(DERIVED_SOURCE)),
+        &twice,
+        HOST_REVISION,
+    );
+    let failed = |c: &portable_conformance::CaseReport| {
+        matches!(&c.result, CaseResult::Fail { step: Some(5), .. })
+    };
+    assert!(report.cases.iter().all(failed), "{report:?}");
 }

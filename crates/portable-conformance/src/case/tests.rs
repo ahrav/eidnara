@@ -712,13 +712,72 @@ fn report_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        // The longer Find may stop at its scan bound where the empty-query prefix vouches for its cut (F8 of #1464).
         (
-            "rule 3 (1342 L6): an empty-query prefix of a Find that states partial",
+            "rule 3 (1342 L6, F8): an empty-query prefix of a Find that states partial",
             behind_bound(
                 none(5, l_with(partial.clone())),
                 find_of("", 1, of_l.clone()),
             ),
+            Loads,
+        ),
+        // Rejects a rule that lets only a Find the empty-query one is a prefix of state the scan bound.
+        (
+            "rule 3 (F8): an empty-query prefix beside a sibling prefix that states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    none(5, l_with(partial.clone())),
+                    find_of("", 1, of_l.clone()),
+                    none(1, json!({"expect": {"prefix_of": "l", "sources": partial}})),
+                ])),
+                1,
+            ),
+            Loads,
+        ),
+        // Rejects a rule that takes any gap of a longer Find for a vouched cut.
+        (
+            "rule 3 (F8): an empty-query prefix of a Find that states partial with another gap",
+            behind_bound(
+                none(
+                    5,
+                    l_with(
+                        json!([{"source": "memory", "outcome": "partial", "gap": "deadline",
+                        "freshness": "current"}]),
+                    ),
+                ),
+                find_of("", 1, of_l.clone()),
+            ),
             Refused(EMPTY),
+        ),
+        // Rejects a rule that holds the direct prefixes of an empty-query Find alone to its report.
+        (
+            "rule 3 (F8): a prefix two links below an empty-query Find states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    find_of("", 5, json!({"name": "l", "expect": {"count": 0}})),
+                    none(3, json!({"name": "m", "expect": {"prefix_of": "l"}})),
+                    none(1, json!({"expect": {"prefix_of": "m", "sources": partial}})),
+                ])),
+                1,
+            ),
+            Refused(EMPTY),
+        ),
+        // Behind the loss a termless prefix reads no record either; rejects a rule that judges it by the longer
+        // Find's report alone.
+        (
+            "rule 3 (F8): behind the loss a termless prefix of a Find that states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    none(5, l_with(partial.clone())),
+                    json!({"store": "unavailable"}),
+                    find_of(" ? ! ", 1, of_l.clone()),
+                ])),
+                1,
+            ),
+            Loads,
         ),
         (
             "rule 3 (1342 L6): a prefix that states partial of an empty-query Find",
@@ -2093,7 +2152,10 @@ fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
                 sources: reports,
             },
             true,
-        ) => *first == results[..results.len().min(limit as usize)] && sources == reports,
+        ) => {
+            *first == results[..results.len().min(limit as usize)]
+                && super::one_report(reports, sources, false)
+        }
         (longer, joined, _) => longer == joined,
     };
     ([facts(longer), facts(joined)], met)

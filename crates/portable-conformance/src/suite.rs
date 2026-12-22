@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, FindCall, FindExpect, KeyRef, MEMORY_SOURCE, Needed,
-    ReadCall, ReadWord, Step, load_cases, source_name,
+    ReadCall, ReadWord, Step, load_cases, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
@@ -127,6 +127,7 @@ fn report(
         sent: 0,
         listed: HashSet::new(),
         lacking: Vec::new(),
+        issued_handles: HashSet::new(),
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -176,6 +177,8 @@ struct Run<'p> {
     listed: HashSet<Needed>,
     /// For each case that was not served, in the run's order, every capability its Bind answer lacked.
     lacking: Vec<Vec<Needed>>,
+    /// Every handle an accepted Bind answer of the run issued, which no later one, of any case, issues again.
+    issued_handles: HashSet<String>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -219,6 +222,10 @@ struct Remembered {
     latest: u64,
     /// Every revision the put and the corrections returned, which no later correction gives again.
     issued: Vec<u64>,
+    /// The revisions whose text, as the put or correction that returned them gave it, passes a field's bound.
+    past_bound: HashSet<u64>,
+    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer.
+    copied: Option<u64>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
@@ -255,6 +262,39 @@ fn echoed(expected: Option<&str>, answered: Option<&str>) -> Result<(), String> 
             "the answer's request id is {answered:?}, not {expected:?}"
         ))
     }
+}
+
+/// Whether a Find's result is a candidate the request supplied, by its source, key and revision together.
+fn supplied(request: &FindRequest, result: &FindResult) -> bool {
+    (request.candidates.iter().flatten()).any(|entry| {
+        (&entry.source, &entry.key, entry.revision)
+            == (&result.source, &result.key, result.revision)
+    })
+}
+
+/// The revision [`KeyRef::Ahead`] sends for a memory whose latest revision is `latest` and which has held each of
+/// `held`: the first upward from `latest` that it never held, or, where every one up to `MAX_REVISION` is held, the
+/// first downward from `MAX_REVISION`. Every runner of a case's steps sends this revision.
+///
+/// # Panics
+///
+/// Where `latest` and `held` together hold every revision of the range, which no memory of a case does.
+#[must_use]
+pub fn ahead_revision(latest: u64, held: &[u64]) -> u64 {
+    let unheld = |revision: &u64| *revision != latest && !held.contains(revision);
+    let upward = (latest.saturating_add(1)..=MAX_REVISION).find(unheld);
+    let revision = upward.or_else(|| (0..=MAX_REVISION).rev().find(unheld));
+    revision.expect("a memory holds few revisions")
+}
+
+/// Whether each text field, the source kind and the lineage lie within the contract's bounds, past which no provider
+/// serves a memory.
+fn within_bounds(content: &MemoryContent, source_kind: &str, lineage: &str) -> bool {
+    [&content.category, &content.summary, &content.rationale]
+        .iter()
+        .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
+        && source_kind.len() <= MAX_SOURCE_KIND_BYTES
+        && lineage.len() <= MAX_LINEAGE_BYTES
 }
 
 /// The contract's bound that a key and a revision a provider gave leave, by its name.
@@ -309,8 +349,8 @@ impl Run<'_> {
             grants: HashMap::new(),
             first: None,
             lost: false,
-            served: None,
             finds: HashMap::new(),
+            served: None,
             reads: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
@@ -375,6 +415,7 @@ impl Run<'_> {
                 if state.memories.values().any(|other| other.key == key) {
                     return Err("the provider stored the memory under another memory's key".into());
                 }
+                let past = !within_bounds(&memory.content, &memory.writer, &memory.lineage);
                 let remembered = Remembered {
                     memory,
                     home: put.workspace.clone(),
@@ -382,6 +423,8 @@ impl Run<'_> {
                     first: revision,
                     latest: revision,
                     issued: vec![revision],
+                    past_bound: past.then_some(revision).into_iter().collect(),
+                    copied: None,
                     caution: None,
                     gone: false,
                     hidden: false,
@@ -412,6 +455,10 @@ impl Run<'_> {
                 let content = &mut memory.memory.content;
                 content.summary.clone_from(&correct.summary);
                 content.rationale.clone_from(&correct.rationale);
+                let held = &memory.memory;
+                if !within_bounds(&held.content, &held.writer, &held.lineage) {
+                    memory.past_bound.insert(revision);
+                }
             }
             Step::Retire(retire) => {
                 let memory = state.memories.get_mut(&retire.memory).expect("checked");
@@ -443,6 +490,11 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
+                if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
+                {
+                    let memories = state.memories.values_mut();
+                    memories.for_each(|memory| memory.copied = Some(memory.latest));
+                }
                 self.provider.set_store(store).map_err(failed)?;
             }
             Step::Bind(bind) => return self.bind(state, bind),
@@ -527,6 +579,17 @@ impl Run<'_> {
                         "the binding's handle holds {bytes} bytes, outside HANDLE_BYTES, {fewest} to {most}"
                     ));
                 }
+                if handle == NO_BINDING {
+                    return Err(
+                        "the binding's handle is the one the suite sends where no Bind bound"
+                            .into(),
+                    );
+                }
+                if !self.issued_handles.insert(handle.clone()) {
+                    return Err(
+                        "the binding's handle is one an earlier Bind of the run issued".into(),
+                    );
+                }
                 let (fewest, most) = NAME_BYTES;
                 let names = [&scope.workspace, &scope.principal];
                 if names
@@ -550,6 +613,13 @@ impl Run<'_> {
                     .any(|capability| !source_name(&capability.source))
                 {
                     return Err("the binding lists a capability of no source name".into());
+                }
+                if (capabilities.iter())
+                    .any(|c| c.candidates && !c.operations.contains(&Operation::Find))
+                {
+                    return Err(
+                        "the binding lists candidates for a source it serves no Find on".into(),
+                    );
                 }
                 state.handles.insert(bind.gateway.clone(), handle);
                 let offered = listed(&capabilities);
@@ -653,13 +723,15 @@ impl CaseState {
             .map_or_else(|| NO_BINDING.to_owned(), Clone::clone)
     }
 
-    /// `rank` locates the memory's latest pair within the memory source's results.
-    fn rank(&self, results: &[FindResult], memory: &str) -> Option<usize> {
+    /// `rank` locates the memory's latest pair within the memory source's results, where the request supplied no
+    /// candidate of that pair.
+    fn rank(&self, request: &FindRequest, results: &[FindResult], memory: &str) -> Option<usize> {
         let memory = &self.memories[memory];
         results.iter().position(|result| {
             result.source == MEMORY_SOURCE
                 && result.key == memory.key
                 && result.revision == memory.latest
+                && !supplied(request, result)
         })
     }
 
@@ -748,23 +820,54 @@ impl Run<'_> {
                 );
             }
         }
-        // The memory source may return a memory's own key only while the memory remains visible and the binding
-        // reaches its workspace, and no source returns the key of a memory the case has hidden.
+        // Every source returns a seeded memory under the key its put returned, so a key names the memory on each
+        // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
+        // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches
+        // and that no hide named. The memory source returns a memory only while it remains visible, with its head
+        // and the returned revision within their fields' bounds, and at its latest revision, or at the revision it held
+        // when a copy of `memory` last fell behind: the contract's one state is the records or the copy, which may catch
+        // up. That last rule is judged behind `found`, whose named expectations give the sharper reason where a case
+        // states one.
+        let mut unheld = false;
         if let FindBody::Found { results, .. } = &answer.body {
-            let reached = |memory: &Remembered| state.reaches(&find.gateway, memory);
-            let own = |result: &FindResult| {
-                let memory = result.source == MEMORY_SOURCE;
-                let barred = |m: &Remembered| m.hidden || memory && (m.gone || !reached(m));
-                (state.memories.values()).any(|m| m.key == result.key && barred(m))
-            };
-            if results.iter().any(own) {
-                return Err(
-                    "a result is hidden or retired, or lies in a workspace the binding does not reach"
-                        .into(),
-                );
+            let taking =
+                |source: &String| (state.first.as_ref()).is_some_and(|(_, t)| t.contains(source));
+            for result in results
+                .iter()
+                .filter(|result| !supplied(&sent.request, result))
+            {
+                if taking(&result.source) {
+                    return Err(
+                        "a result of a source that takes candidates is none the request supplied"
+                            .into(),
+                    );
+                }
+                let on_memory = result.source == MEMORY_SOURCE;
+                let barred = |m: &Remembered| {
+                    let past = m.past_bound.contains(&result.revision);
+                    let served = !past && !m.past_bound.contains(&m.latest);
+                    m.hidden || !state.reaches(&find.gateway, m) || on_memory && (m.gone || !served)
+                };
+                match (state.memories.values()).find(|m| m.key == result.key) {
+                    None => {
+                        return Err("a result names a key no put of the case returned".into());
+                    }
+                    Some(memory) if barred(memory) => {
+                        return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
+                    }
+                    Some(memory) => {
+                        let held = memory.issued.contains(&result.revision);
+                        let current = result.revision == memory.latest
+                            || memory.copied == Some(result.revision);
+                        unheld |= on_memory && !(held && current);
+                    }
+                }
             }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
+        if unheld {
+            return Err("a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into());
+        }
         if let Some(longer) = &find.expect.prefix_of {
             prefix(
                 &state.finds[longer],
@@ -785,7 +888,8 @@ impl Run<'_> {
     }
 }
 
-/// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer.
+/// Checks that a Find's answer holds the first `limit` results and the reports of the longer Find's answer, as
+/// `one_report` compares reports.
 fn prefix(longer: &FindBody, body: &FindBody, limit: u32, name: &str) -> Result<(), String> {
     let (
         FindBody::Found { results, sources },
@@ -798,7 +902,7 @@ fn prefix(longer: &FindBody, body: &FindBody, limit: u32, name: &str) -> Result<
         return Err(format!("the answer or the answer of {name:?} is refused"));
     };
     let first = &all[..all.len().min(limit as usize)];
-    if results != first || sources != reports {
+    if results != first || !one_report(sources, reports, false) {
         return Err(format!(
             "the answer is not the first {limit} results and the reports of {name:?}"
         ));
@@ -873,14 +977,14 @@ fn found(
     if let Some(memory) = expect
         .includes
         .iter()
-        .find(|memory| state.rank(results, memory).is_none())
+        .find(|memory| state.rank(request, results, memory).is_none())
     {
         return Err(format!(
             "{memory:?} is not found under its current key and revision"
         ));
     }
     for (memory, word) in &expect.labels {
-        let Some(at) = state.rank(results, memory) else {
+        let Some(at) = state.rank(request, results, memory) else {
             return Err(format!(
                 "{memory:?} is not found under its current key and revision"
             ));
@@ -893,7 +997,9 @@ fn found(
         }
     }
     // A memory under a stated caution carries its word in each memory-source result of its key, whatever the case
-    // states of it.
+    // states of it; a candidate the request supplied is the host's own record.
+    let seeded =
+        |result: &&FindResult| result.source == MEMORY_SOURCE && !supplied(request, result);
     let cautioned = |result: &FindResult| {
         (state.memories.values()).any(|memory| {
             memory.key == result.key
@@ -902,14 +1008,14 @@ fn found(
                     .is_some_and(|caution| result.label != Some(caution.label()))
         })
     };
-    if (results.iter()).any(|result| result.source == MEMORY_SOURCE && cautioned(result)) {
+    if (results.iter()).filter(seeded).any(cautioned) {
         return Err("a memory under a stated caution is found with another label".into());
     }
     let found_under_its_key = |memory: &str| {
         let key = &state.memories[memory].key;
-        results
-            .iter()
-            .any(|result| result.source == MEMORY_SOURCE && result.key == *key)
+        (results.iter())
+            .filter(seeded)
+            .any(|result| result.key == *key)
     };
     if let Some(memory) = expect
         .excludes
@@ -919,7 +1025,10 @@ fn found(
         return Err(format!("{memory:?} is found"));
     }
     for (first, second) in &expect.before {
-        match (state.rank(results, first), state.rank(results, second)) {
+        match (
+            state.rank(request, results, first),
+            state.rank(request, results, second),
+        ) {
             (Some(ahead), Some(behind)) if ahead < behind => {}
             (Some(_), Some(_)) => {
                 return Err(format!("{first:?} does not rank ahead of {second:?}"));
@@ -952,11 +1061,10 @@ impl Run<'_> {
             }
             KeyRef::Ahead(memory) => {
                 let memory = &state.memories[memory];
-                let other = memory
-                    .latest
-                    .checked_add(1)
-                    .filter(|&next| next <= MAX_REVISION);
-                (memory.key.clone(), other.unwrap_or(MAX_REVISION - 1))
+                (
+                    memory.key.clone(),
+                    ahead_revision(memory.latest, &memory.issued),
+                )
             }
             KeyRef::Unwritten => (state.unwritten_key(), 0),
         };
@@ -1058,9 +1166,11 @@ fn read_met(
     };
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
-            if memory.gone || !state.reaches(&read.gateway, memory) =>
+            if memory.gone
+                || !state.reaches(&read.gateway, memory)
+                || memory.past_bound.contains(&memory.latest) =>
         {
-            return Err("a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, neither content nor changed".into());
+            return Err("a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed".into());
         }
         (ReadOutcome::Content { .. }, Some(memory)) if request.revision != memory.latest => {
             return Err("the content's revision is not the memory's latest".into());
@@ -1140,11 +1250,7 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
             provenance,
         } => {
             *revision <= MAX_REVISION
-                && [&content.category, &content.summary, &content.rationale]
-                    .iter()
-                    .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
-                && provenance.source_kind.len() <= MAX_SOURCE_KIND_BYTES
-                && provenance.lineage.len() <= MAX_LINEAGE_BYTES
+                && within_bounds(content, &provenance.source_kind, &provenance.lineage)
         }
         ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
         _ => true,
