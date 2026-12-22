@@ -341,6 +341,7 @@ impl KernelStore {
         // The database is opened by pathname below, so the root is checked once
         // more before the pathname is used for anything that could write.
         assert_root_unchanged(&root_directory, &root)?;
+        play_back_bootstrap_journal(&db_path)?;
         let header = inspect_header(&db_path)?;
         if let Some(hook) = hook.as_mut() {
             hook(OpenPhase::BeforeDatabaseOpen);
@@ -923,6 +924,39 @@ fn classify_empty_family(path: &Path) -> Result<HeaderState, KernelError> {
         return Err(KernelError::Inconclusive);
     }
     Ok(HeaderState::Pristine)
+}
+
+/// Prototype of the outside seat h81: plays back the rollback journal that this store's own first open leaves
+/// when its process ends inside a commit of the bootstrap.
+///
+/// The bootstrap writes the schema and then switches the file to WAL, both in SQLite's rollback mode, so a
+/// process that ends inside either commit leaves a journal beside a main file that carries the kernel's header
+/// and has no `-wal` yet. A writer's first read plays such a journal back and unlinks it: the schema's leads to
+/// an empty main file, which the open then takes as pristine, and the switch's to the schema in rollback mode,
+/// which the open then classifies. The read-only classification below cannot do either and would answer
+/// `Inconclusive` at every later open. The caller holds the lease. A family with a `-wal`, and one whose header
+/// is not the kernel's, are left to the classification untouched.
+fn play_back_bootstrap_journal(path: &Path) -> Result<(), KernelError> {
+    if !entry_exists(&suffix_path(path, "-journal"))? || entry_exists(&suffix_path(path, "-wal"))? {
+        return Ok(());
+    }
+    if !matches!(inspect_header(path), Ok(HeaderState::Kernel)) {
+        return Ok(());
+    }
+    let writer = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(|_| KernelError::Inconclusive)?;
+    writer
+        .pragma_update(None, "busy_timeout", BUSY_TIMEOUT_MS)
+        .map_err(|_| KernelError::Inconclusive)?;
+    writer
+        .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .map(drop)
+        .map_err(|_| KernelError::Inconclusive)
 }
 
 fn inspect_header(path: &Path) -> Result<HeaderState, KernelError> {
