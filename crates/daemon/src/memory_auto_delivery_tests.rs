@@ -154,6 +154,20 @@ async fn drain(
     messages: &[(&str, &str, &str)],
     extract: impl Fn(&str, &[Value]) -> Vec<Extracted>,
 ) {
+    drain_read(handler, channel, session, messages, |_| Vec::new(), extract).await;
+}
+
+/// [`drain`] on a route whose statement reading is on: the reading of each
+/// user message is answered with the quotations `read` names for it, each
+/// a lasting statement of the user.
+async fn drain_read(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    messages: &[(&str, &str, &str)],
+    read: impl Fn(&str) -> Vec<&'static str>,
+    extract: impl Fn(&str, &[Value]) -> Vec<Extracted>,
+) {
     let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
     let mut unseen: Vec<&str> = messages.iter().map(|(_, _, text)| *text).collect();
     while !unseen.is_empty() {
@@ -164,6 +178,15 @@ async fn drain(
         );
         assert_eq!(work["state"], "work", "{work}");
         let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        if work["system"] == memory_capture::STATEMENT_READING_SYSTEM_PROMPT {
+            let statements: Vec<Value> = read(prompt["message"].as_str().unwrap())
+                .into_iter()
+                .map(|quote| json!({"quote": quote, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"}))
+                .collect();
+            let output = json!({"statements": statements}).to_string();
+            submit_capture(handler, channel, session, &work, output).await;
+            continue;
+        }
         let existing = prompt["existing_memories"].as_array().unwrap().clone();
         let decisions: Vec<Value> = prompt["messages"]
             .as_array()
@@ -210,22 +233,34 @@ async fn drain(
                 json!({"message_id": message["id"], "memories": memories})
             })
             .collect();
-        let submission = json!({
-            "method": "memory.capture.submit",
-            "session_id": session,
-            "lease": work["lease"],
-            "model": work["model"],
-            "output": json!({"version": 1, "decisions": decisions}).to_string(),
-        });
-        assert_eq!(
-            body(
-                handler
-                    .handle_native_capture_submit(test_route(channel), &submission)
-                    .await
-            )["state"],
-            "processed"
-        );
+        let output = json!({"version": 1, "decisions": decisions}).to_string();
+        submit_capture(handler, channel, session, &work, output).await;
     }
+}
+
+/// Submits `output` as the answer to the capture work item `work`.
+async fn submit_capture(
+    handler: &Handler,
+    channel: u16,
+    session: &str,
+    work: &Value,
+    output: String,
+) {
+    let submission = json!({
+        "method": "memory.capture.submit",
+        "session_id": session,
+        "lease": work["lease"],
+        "model": work["model"],
+        "output": output,
+    });
+    assert_eq!(
+        body(
+            handler
+                .handle_native_capture_submit(test_route(channel), &submission)
+                .await
+        )["state"],
+        "processed"
+    );
 }
 
 pub(super) fn body(outcome: PreparedOutcome) -> Value {
@@ -15272,6 +15307,88 @@ async fn a_repeat_follows_an_earlier_contest_that_gave_way_and_is_kept() {
             "the question contests the release day: {block}"
         );
     }
+}
+
+/// A statement a reading named is left out for the frozen plan of an
+/// earlier source, and for a later message's plan only where that plan
+/// committed. The release day stands contested by a doubt, beside the
+/// package manager; the route reads statements. One batch of a question
+/// about the package manager whose message also says the release day again
+/// word for word, which the reading names and the extractor does not
+/// propose; and a later correction of the package manager and the release
+/// day, whose derived successor id holds a row. The question gave way and
+/// freezes after the correction, which the Kernel refuses: that plan moved
+/// no row, so the read statement joins, names the contested statement as
+/// its copy and settles the contest, as in message order, and the question
+/// keeps its contest of the package manager.
+#[tokio::test]
+async fn a_read_statement_is_kept_when_the_later_plan_that_replaces_its_row_is_refused() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let doubted = [("m9", "user", doubt)];
+    capture(&handler, FIRST, "s1", &doubted, |_, existing| {
+        vec![Extracted {
+            contests: ids_of(existing, &[&stated(THURSDAY)]),
+            ..fact(doubt)
+        }]
+    })
+    .await;
+    let reading = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            ..Default::default()
+        },
+        ..capture_config()
+    };
+    bind(&handler, SECOND, &project, "s2", reading);
+    let manager = memory_id(&handler, &project, &stated(PNPM));
+    let (first, second) = (format!("{asked} {THURSDAY}"), format!("{yarn} {TUESDAY}"));
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[1], &manager, Occupant::Capture);
+    let read = |message: &str| {
+        if message == first {
+            vec![THURSDAY]
+        } else {
+            Vec::new()
+        }
+    };
+    let extract = |text: &str, existing: &[Value]| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                replacing(TUESDAY, &id(THURSDAY)[0]),
+            ];
+        }
+        vec![Extracted {
+            contests: id(PNPM),
+            ..fact(asked)
+        }]
+    };
+    drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        !line.contains("; contested "),
+        "the read statement settles the contest of the release day: {block}"
+    );
+    let line = line_of(&block, &stated(PNPM));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(asked))),
+        "the question contests the package manager: {block}"
+    );
 }
 
 /// A correction replaces a statement that was recorded beside an agent's
