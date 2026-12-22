@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import type { CompactionEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import {
     defaultTransformCaptureAdmission,
     ReferenceableAllowance,
+    readOwnDataProperty,
     type TransformCaptureAdmission,
 } from "@eidnara/opencode/hooks/context/transform-capture";
 import {
@@ -220,18 +222,25 @@ export interface PiPassResult {
     entriesAligned: number;
 }
 
-/** The compaction Pi commits for an eviction (spec D3, D13). */
+/**
+ * The compaction Pi commits for an eviction (spec D3, D13). The digest of `summary` in `details`
+ * marks the committed entry as Eidnara's own.
+ */
 export interface PiEviction {
     summary: string;
     firstKeptEntryId: string;
     tokensBefore: number;
-    details: { sequence: number };
+    details: { sequence: number; eidnaraSummarySha256: string };
 }
 
 /** The rendered boundary the daemon acknowledged and the m0 text it rendered with it. */
 interface Acknowledged {
     boundary: TransformBoundary;
     summary: string;
+}
+
+function sha256Hex(text: string): string {
+    return createHash("sha256").update(text).digest("hex");
 }
 
 function textOf(message: Json | undefined): string | undefined {
@@ -265,6 +274,29 @@ function latestCompaction(
     const latest = branch.latestCompaction();
     const entry = latest === undefined ? undefined : reader.getEntry(branch.idAt(latest) ?? "");
     return entry?.type === "compaction" ? entry : undefined;
+}
+
+/** Characters of a summary that are hashed at most; a longer one is not taken for an eviction's. */
+const MAX_MARKED_SUMMARY_CHARS = 4 * 1024 * 1024;
+
+/**
+ * The summary of `committed`, a compaction entry, where an Eidnara eviction wrote it: a hook gave
+ * it, and its `details` hold the sequence and the digest of that text. Any other compaction gives
+ * `undefined`. Its fields are another program's and can hold anything, so each is read as own data,
+ * and the text is hashed only once everything else fits.
+ */
+function evictedSummary(committed: CompactionEntry | undefined): string | undefined {
+    const summary = readOwnDataProperty(committed, "summary");
+    const details = readOwnDataProperty(committed, "details");
+    const digest = readOwnDataProperty(details, "eidnaraSummarySha256");
+    return readOwnDataProperty(committed, "fromHook") === true &&
+        typeof summary === "string" &&
+        summary.length <= MAX_MARKED_SUMMARY_CHARS &&
+        Number.isSafeInteger(readOwnDataProperty(details, "sequence")) &&
+        typeof digest === "string" &&
+        digest === sha256Hex(summary)
+        ? summary
+        : undefined;
 }
 
 export function createPiTransform(options: PiTransformOptions) {
@@ -419,36 +451,39 @@ export function createPiTransform(options: PiTransformOptions) {
         const kept = branch.idAt(keptAt);
         if (kept === undefined) return undefined;
         const committed = latestCompaction(branch, reader);
-        // A compaction that already evicted through this boundary, or one that keeps less, leaves nothing to evict.
-        if (
-            committed &&
-            ((committed.firstKeptEntryId === kept &&
-                (committed.details as { sequence?: unknown } | undefined)?.sequence ===
-                    ack.boundary.sequence) ||
-                (branch.indexOf(committed.firstKeptEntryId) ?? -1) > keptAt)
-        )
-            return undefined;
+        if (committed) {
+            const committedAt = branch.indexOf(committed.firstKeptEntryId) ?? -1;
+            const details = readOwnDataProperty(committed, "details");
+            // At the same cut, a compaction with this very text leaves nothing to evict, whoever
+            // wrote it, and neither does an eviction of this boundary, whose m0 can have changed
+            // since. A sequence without a digest beside it can be another extension's number. The host
+            // may have stored the entry without `fromHook`, as OMP does, so that is not asked here.
+            const repeated =
+                readOwnDataProperty(committed, "summary") === ack.summary ||
+                (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
+                    readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined);
+            // A compaction that keeps less leaves nothing to evict either.
+            if (committedAt > keptAt || (committedAt === keptAt && repeated)) return undefined;
+        }
         return {
             summary: ack.summary,
             firstKeptEntryId: kept,
             tokensBefore,
-            details: { sequence: ack.boundary.sequence },
+            details: {
+                sequence: ack.boundary.sequence,
+                eidnaraSummarySha256: sha256Hex(ack.summary),
+            },
         };
     }
 
     return {
         run,
         eviction,
-        /** Whether the branch's latest compaction is one an Eidnara eviction committed. */
-        ownsCompaction(sessionId: string, reader: PiBranchReader): boolean {
+        /** The summary of the branch's latest compaction, where an Eidnara eviction committed it. */
+        committedEviction(sessionId: string, reader: PiBranchReader): string | undefined {
             const branch = options.branchOf(sessionId);
             branch.sync(reader);
-            const committed = latestCompaction(branch, reader);
-            return (
-                committed?.fromHook === true &&
-                typeof (committed.details as { sequence?: unknown } | undefined)?.sequence ===
-                    "number"
-            );
+            return evictedSummary(latestCompaction(branch, reader));
         },
         /**
          * `folds` returns `false` after a declined pass until a pass supplies replacement
