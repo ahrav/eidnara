@@ -34271,7 +34271,7 @@ mod tests {
         assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
-    /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool call and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread, and the bind's reads of both, on the same thread, show that the record sees one. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
+    /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool calls and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread, and the bind's reads of both, on the same thread, show that the record sees one. A memory tool call is sent ahead of any pass of the process, behind a pass, and by a new route of the session once the close of its first has left its proof to the store: the store resolves the root on the blocking pool, where the record shows its read. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
     #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
     #[ignore = "needs strace and leave to attach to this process, which the CI does not set up: cargo test --locked -p daemon --all-features --lib -- --ignored behind_its_open_a_route_reads_no_link_of_its_root_on_the_serving_thread"]
     #[tokio::test(flavor = "current_thread")]
@@ -34350,6 +34350,12 @@ mod tests {
         let idle = binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "idle");
         handler.bind_route(test_route(8), idle);
         part_ends();
+        // Ahead of any pass of this process, and of a session with none: nothing in memory proves either session.
+        let write = json!({"action": "write", "content": "a note"});
+        for channel in [7, 8] {
+            let ahead = call_facade_on_channel(&handler, channel, "eidnara_note", write.clone());
+            assert!(!tool_is_error(ahead.await));
+        }
         let capture = json!({"method":"memory.capture","session_id":"ses","project_root":link,"messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
         assert_eq!(
             call_dispatch_request(&handler, capture).await["state"],
@@ -34363,13 +34369,21 @@ mod tests {
         let pass =
             call_transform_request_on_channel(&handler, 7, request(vec![ck("m0", 0, "a")])).await;
         assert_eq!(pass["committed"], json!(true), "{pass}");
-        let write = json!({"action": "write", "content": "a note"});
         assert!(!tool_is_error(
-            call_facade(&handler, "eidnara_note", write).await
+            call_facade(&handler, "eidnara_note", write.clone()).await
         ));
         part_ends();
         handler.unbind_route(test_route(7));
         part_ends();
+        // The close left the session's proof to the store alone, which a new route of the session asks.
+        let again = binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        handler.bind_route(test_route(9), again);
+        part_ends();
+        assert!(!tool_is_error(
+            call_facade_on_channel(&handler, 9, "eidnara_note", write).await
+        ));
+        part_ends();
+        handler.unbind_route(test_route(9));
         handler.unbind_route(test_route(8));
         part_ends();
 
@@ -34378,17 +34392,22 @@ mod tests {
         // A line of the record is the thread's id, padded, and the call, whose first quoted string is the path read.
         let reads = record.lines().filter_map(|line| {
             let (id, call) = line.split_once(' ')?;
-            (id == thread && call.trim_start().starts_with("readlink")).then_some(call)
+            (call.trim_start().starts_with("readlink")).then_some((id == thread, call))
         });
         let read_of = |call: &str, path: &Path| call.split('"').nth(1) == path.to_str();
-        let mut parts = vec![Vec::new()];
-        for read in reads {
-            match read_of(read, &mark) {
-                true => parts.push(Vec::new()),
-                false => parts.last_mut().unwrap().push(read),
+        // The serving thread's reads of each part, and beside them the reads of every other thread.
+        let (mut parts, mut elsewhere) = (vec![Vec::new()], vec![Vec::new()]);
+        for (own, read) in reads {
+            if own && read_of(read, &mark) {
+                parts.push(Vec::new());
+                elsewhere.push(Vec::new());
+            } else if own {
+                parts.last_mut().unwrap().push(read);
+            } else {
+                elsewhere.last_mut().unwrap().push(read);
             }
         }
-        assert_eq!(parts.len(), 5, "four marks end four parts: {record}");
+        assert_eq!(parts.len(), 7, "six marks end six parts: {record}");
         for root in [&link, &resolved] {
             assert!(
                 parts[0].iter().any(|read| read_of(read, root)),
@@ -34396,9 +34415,20 @@ mod tests {
             );
         }
         let none: Vec<&str> = Vec::new();
-        assert_eq!(parts[1], none, "the bodies, the pass and the tool call");
+        assert_eq!(
+            parts[1], none,
+            "the tool calls ahead of a pass, the bodies, the pass and the tool call"
+        );
         assert_eq!(parts[2], none, "a close that leaves the project a route");
-        assert_eq!(parts[3], none, "the close of the project's last route");
+        assert_eq!(parts[4], none, "the tool call that the store proves");
+        assert!(
+            elsewhere[4].iter().any(|read| read_of(read, &resolved)),
+            "the store was asked, on another thread: {record}"
+        );
+        assert_eq!(
+            parts[5], none,
+            "the closes, the second of the project's last route"
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]
