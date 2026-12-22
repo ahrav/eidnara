@@ -2974,7 +2974,7 @@ pub struct HandlerCore {
     /// A validated transform route maps to a session and route root; a cache row for that session cannot authenticate a facade opened on another root.
     transform_route_channels: Mutex<HashMap<RouteHandle, (String, PathBuf)>>,
     /// In-process lineage for sessions with a bound route; the durable `transform_session_roots`
-    /// table is the authority that outlives teardown and restart, and `module_knows_transform_session`
+    /// table is the authority that outlives teardown and restart, and `durable_lineage`
     /// re-populates this from it, so the map stays bounded by live sessions.
     transform_session_roots: Mutex<HashMap<String, HashSet<PathBuf>>>,
     state_sync_seeds: Mutex<StateSyncSeedCoordinator>,
@@ -5100,10 +5100,11 @@ impl HandlerCore {
             .ok_or(BindingError::Unbound)
     }
 
-    /// Whether `session_id` is proven on `resolved_root`: an in-process root observation, a
-    /// durable root plus cache state, or a live transform route on that root. Root-scoped
+    /// Whether this process holds `session_id` proven on `resolved_root`: a root observation with
+    /// cache state or with a live transform route on that root. Root-scoped
     /// counterpart of `session_has_transform_lineage`; both walk the same three sources and
-    /// must change together when a lineage source is added or removed.
+    /// must change together when a lineage source is added or removed. The store's rows are
+    /// `durable_lineage`'s to ask.
     /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
     fn module_knows_transform_session(&self, session_id: &str, resolved_root: &Path) -> bool {
         let root_observed = self
@@ -5113,28 +5114,7 @@ impl HandlerCore {
             .get(session_id)
             .is_some_and(|roots| roots.contains(resolved_root));
         if !root_observed {
-            let Some(store) = self.store() else {
-                return false;
-            };
-            // The store resolves the root anew, so its answer is kept under what the root names now.
-            let canonical_project_root = canonical_root(resolved_root);
-            let durable_root_observed = canonical_project_root.to_str().is_some_and(|root| {
-                store
-                    .knows_transform_session_root(session_id, root)
-                    .unwrap_or(false)
-            });
-            if !durable_root_observed || !store.has_cache_state(session_id).unwrap_or(false) {
-                return false;
-            }
-            // After a process restart, the durable proof pairs the canonical root with the accepted transform commit.
-            // A genuinely different root cannot authorize the same session.
-            self.transform_session_roots
-                .lock()
-                .expect("transform session roots mutex")
-                .entry(session_id.to_string())
-                .or_default()
-                .insert(canonical_project_root.clone());
-            return true;
+            return false;
         }
         if self
             .store()
@@ -5149,6 +5129,50 @@ impl HandlerCore {
             .any(|(session, root)| session == session_id && root == resolved_root)
     }
 
+    /// What the store's lineage rows say of a session with cache state that this process does not
+    /// hold proven on `resolved_root`: `Some(true)` where a row is the root, `Some(false)` where
+    /// they are lineage on another root, `None` with no cache state or no row. The store resolves
+    /// the root and each row anew, so it is asked on the blocking pool, where a root whose file
+    /// system does not answer holds no runtime thread. It answers for what the root names when it
+    /// is asked: a row proves the session where the root names itself ahead of the question and
+    /// behind it, and a row read while the root names another directory is refused as lineage on
+    /// another root, since the store cannot say whose it is.
+    async fn durable_lineage(&self, session_id: &str, resolved_root: &Path) -> Option<bool> {
+        let store = self.store()?;
+        if !store.has_cache_state(session_id).unwrap_or(false) {
+            return None;
+        }
+        let (asked, session) = (Arc::clone(&store), session_id.to_string());
+        let root = resolved_root.to_path_buf();
+        let proven = kernel_routes::blocking(move || {
+            let names_itself = || canonical_root(&root) == root;
+            let stood = names_itself();
+            let row = |root| asked.knows_transform_session_root(&session, root);
+            if matches!(root.to_str().map(row), Some(Ok(true))) {
+                return Some(stood && names_itself());
+            }
+            let other = asked.knows_transform_session_root_other_than(&session, &root);
+            other.unwrap_or(false).then_some(false)
+        })
+        .await
+        .ok()
+        .flatten();
+        if proven == Some(true) {
+            let roots = &self.transform_session_roots;
+            let mut map = roots.lock().expect("transform session roots mutex");
+            let proven_roots = map.entry(session_id.to_string()).or_default();
+            proven_roots.insert(resolved_root.to_path_buf());
+            drop(map);
+            // A `session.delete` since the question purges this entry, or has left no cache state.
+            if !store.has_cache_state(session_id).unwrap_or(false) {
+                let mut map = roots.lock().expect("transform session roots mutex");
+                map.remove(session_id);
+            }
+        }
+        proven
+    }
+
+    /// Whether this process holds `session_id` with lineage on a root other than `resolved_root`.
     fn session_lineage_on_another_root(&self, session_id: &str, resolved_root: &Path) -> bool {
         let other = |root: &PathBuf| root != resolved_root;
         if self
@@ -5160,22 +5184,11 @@ impl HandlerCore {
         {
             return true;
         }
-        if self
-            .transform_route_channels
+        self.transform_route_channels
             .lock()
             .expect("transform route channels mutex")
             .values()
             .any(|(session, root)| session == session_id && other(root))
-        {
-            return true;
-        }
-        let Some(store) = self.store() else {
-            return false;
-        };
-        store.has_cache_state(session_id).unwrap_or(false)
-            && store
-                .knows_transform_session_root_other_than(session_id, resolved_root)
-                .unwrap_or(false)
     }
 
     /// Whether any transform lineage exists for `session_id` under any root: an in-process root,
@@ -12557,10 +12570,15 @@ impl HandlerCore {
                 let resolved_root = binding.kernel_project.root();
                 if self.module_knows_transform_session(bound_session, resolved_root) {
                     true
-                } else if self.session_lineage_on_another_root(bound_session, resolved_root) {
-                    return Err(cross_root_lineage_error());
                 } else {
-                    !self.session_has_transform_lineage(bound_session)
+                    let durable = self.durable_lineage(bound_session, resolved_root).await;
+                    if durable == Some(false)
+                        || durable.is_none()
+                            && self.session_lineage_on_another_root(bound_session, resolved_root)
+                    {
+                        return Err(cross_root_lineage_error());
+                    }
+                    durable == Some(true) || !self.session_has_transform_lineage(bound_session)
                 }
             }
             _ => false,
@@ -34168,10 +34186,51 @@ mod tests {
         );
     }
 
-    /// The store's proof of a session holds for what the bound root names when it is asked: once the root is a directory of its own again, lineage on the other project proves nothing.
+    /// The store's row of a session on a route's root proves the session there, whatever this process holds of it on another root, and the proof is this process's own from then on: the session's next call is served while the root names another directory, as that of a session a pass of this process proved is.
     #[cfg(unix)]
     #[tokio::test(flavor = "current_thread")]
-    async fn durable_lineage_seen_through_a_replaced_root_proves_nothing_once_it_is_back() {
+    async fn the_stores_proof_of_a_session_holds_for_each_root_and_behind_a_replaced_root() {
+        let (handler, _store, dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let other = canonical_root(dir.path()).join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let bind = |channel, root: &Path| {
+            let binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            handler.bind_route(test_route(channel), binding);
+        };
+        // A pass on each root, and the close of each route, leave both proofs to the store alone.
+        let mut messages = Vec::new();
+        for (ordinal, root) in [&project, &other].into_iter().enumerate() {
+            bind(7, root);
+            messages.push(ck(&format!("m{ordinal}"), ordinal as u64, "a"));
+            let pass = request(messages.clone());
+            let passed = call_transform_request_on_channel(&handler, 7, pass).await;
+            assert_eq!(passed["committed"], json!(true), "{passed}");
+            handler.unbind_route(test_route(7));
+        }
+        bind(8, &project);
+        bind(9, &other);
+        let write = json!({"action": "write", "content": "a note"});
+        for channel in [8, 9] {
+            let each = call_facade_on_channel(&handler, channel, "eidnara_note", write.clone());
+            assert!(
+                !tool_is_error(each.await),
+                "the store proves route {channel}"
+            );
+        }
+        std::fs::rename(&project, dir.path().join("aside")).unwrap();
+        std::os::unix::fs::symlink(&other, &project).unwrap();
+        let behind = call_facade_on_channel(&handler, 8, "eidnara_note", write).await;
+        assert!(!tool_is_error(behind), "behind the replaced root");
+    }
+
+    /// The store's proof of a session counts for the bound project alone: while the bound root names another directory, and once it is a directory of its own again, lineage on the other project proves nothing and the call is refused as lineage on another root.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_lineage_on_what_a_replaced_root_names_proves_nothing_for_the_bound_project() {
         let (handler, store, dir, project) = handler_with_store_and_resolver(
             Arc::new(ProducerState::default()),
             default_test_config(),
@@ -34200,17 +34259,16 @@ mod tests {
         std::fs::rename(&project, &aside).unwrap();
         std::os::unix::fs::symlink(&other, &project).unwrap();
         let write = json!({"action": "write", "content": "a note"});
+        let refused = (
+            "session_unresolved".to_string(),
+            CROSS_ROOT_LINEAGE_MESSAGE.to_string(),
+        );
         let through = call_facade_on_channel(&handler, 8, "eidnara_note", write.clone()).await;
-        assert!(!tool_is_error(through));
+        assert_eq!(error_frame(through), refused, "while the root is replaced");
         std::fs::remove_file(&project).unwrap();
         std::fs::rename(&aside, &project).unwrap();
-        assert_eq!(
-            error_frame(call_facade_on_channel(&handler, 8, "eidnara_note", write).await),
-            (
-                "session_unresolved".to_string(),
-                CROSS_ROOT_LINEAGE_MESSAGE.to_string()
-            )
-        );
+        let back = call_facade_on_channel(&handler, 8, "eidnara_note", write).await;
+        assert_eq!(error_frame(back), refused, "once the root is back");
     }
 
     /// Behind its open, a route's capture and classifier bodies, its pass, its memory tool call and its close read no link of the route's root on the thread that serves them: a read that does not return there stops every workspace. `strace` records each link read of the opened spelling and of the resolved root with its thread, and the bind's reads of both, on the same thread, show that the record sees one. A second route through the link stays open over the first close, which asks under the bindings' mutex whether another route holds the project, and closes last. A read on another thread is the store's, on the blocking pool, and is left. The record holds link reads alone, so a pass leaves another call on the root, a stat among them, unjudged.
