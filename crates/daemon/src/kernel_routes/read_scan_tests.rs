@@ -270,7 +270,7 @@ impl Fixture {
         // it hides, as it hides every successor of such a row.
         spec.sensitivity = match weight {
             3 => Sensitivity::Sensitive,
-            2 if salt % 4 == 0 => Sensitivity::Secret,
+            2 if salt.is_multiple_of(4) => Sensitivity::Secret,
             _ => Sensitivity::Normal,
         };
         spec.payload.rationale = rationale.clone();
