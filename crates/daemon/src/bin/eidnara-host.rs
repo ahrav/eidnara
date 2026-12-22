@@ -326,6 +326,10 @@ enum Command {
     Gateway(GatewayMode),
 }
 
+/// The `gateway` subcommand's idle time in milliseconds, which makes its gateway the pooled one of the outside
+/// seat h72's prototype; unset, or set to anything but a count, the gateway keeps its connection as release 1's.
+const GATEWAY_IDLE_MS_ENV: &str = "EIDNARA_GATEWAY_IDLE_MS";
+
 /// The two modes of `gateway`.
 enum GatewayMode {
     /// Serves requests until the input ends, with a Find's scan bound in rows.
@@ -498,6 +502,10 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 /// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
+///
+/// A prototype of the outside seat h72, off unless [`GATEWAY_IDLE_MS_ENV`] holds a count of milliseconds: the
+/// gateway then gives its daemon connection back where no line arrived for that long and takes one again at the
+/// next request, as `portable_gateway::serve_pooled` states.
 fn gateway_serve(scan_bound: usize) -> i32 {
     let up = Runtime::for_gateway().and_then(|runtime| Ok((runtime.inner, QueuedLog::start()?)));
     let (runtime, mut log) = match up {
@@ -514,7 +522,10 @@ fn gateway_serve(scan_bound: usize) -> i32 {
         PathBuf::new()
     });
     let config = portable_gateway::GatewayConfig::new(connection_file);
-    let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let idle = std::env::var(GATEWAY_IDLE_MS_ENV)
+        .ok()
+        .and_then(|ms| ms.parse::<u64>().ok())
+        .map(Duration::from_millis);
     let input = std::io::BufReader::new(std::io::stdin());
     let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
         runtime.shutdown_background();
@@ -525,10 +536,26 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     };
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let served =
-            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
-        gateway.close().await;
-        served
+        match idle {
+            None => {
+                let mut gateway =
+                    portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+                let served =
+                    portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+                        .await;
+                gateway.close().await;
+                served
+            }
+            Some(idle) => {
+                let mut gateway =
+                    portable_gateway::Gateway::pooled(config).with_scan_bound(scan_bound);
+                let served =
+                    portable_gateway::serve_pooled(&mut gateway, arrivals, idle, output, &mut log)
+                        .await;
+                gateway.close().await;
+                served
+            }
+        }
     });
     runtime.shutdown_background();
     let status = match served {

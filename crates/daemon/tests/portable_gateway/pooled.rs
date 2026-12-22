@@ -8,6 +8,7 @@ use portable_gateway::{Gateway, Pooled, Received, Wire, Written};
 use serde_json::{Value, json};
 
 use super::support::direct_host::{Launch, wait_for_store};
+use super::support::gateway_process::{self, GatewayProcess, gateway_command};
 use super::{Daemon, TargetKind, bind_request, handle_of, put, refusal_of, seeded};
 
 /// A Find of `query` through `gateway`, with a deadline of `deadline_ms` from now, as the answer's JSON.
@@ -226,4 +227,63 @@ async fn a_pooled_gateway_with_no_connection_is_served_by_its_daemon_started_aga
     held.close().await;
     client.close().await.expect("client closes");
     drop(fixture);
+}
+
+/// The `gateway` subcommand with its idle setting, as processes: six of them, each with `EIDNARA_GATEWAY_IDLE_MS`
+/// at 0, are bound at one time on a daemon of five connections whose fixture holds one, and behind their Binds the
+/// daemon holds the fixture's connection alone. Each then finds and reads its own workspace's memory over its
+/// pipes, and exits 0 at the end of its input. A seventh process with the variable unset keeps its connection, as
+/// release 1's gateway does.
+///
+/// Planted, each failing this test: a binary that does not read the variable (the fifth Bind answers
+/// `daemon_busy`); a binary that gives its connection back with the variable unset (the daemon holds one
+/// connection where the seventh process keeps a second).
+#[tokio::test]
+async fn six_gateway_processes_with_the_idle_setting_are_served_on_a_daemon_of_five_connections() {
+    let daemon = Daemon::start().await;
+    // The seeding helper counts the connections that end around its own, so every seed comes before a gateway.
+    let mut seeds = Vec::new();
+    for index in 0..6 {
+        let workspace = format!("ws-process-{index}");
+        let text = format!("pooled process memory number{index}");
+        let memory = seeded(&daemon, &workspace, &put("m", &text)).await;
+        seeds.push((workspace, text, memory));
+    }
+    let mut processes = Vec::new();
+    for (workspace, text, memory) in seeds {
+        let mut command = gateway_command(daemon.fixture.root(), &[]);
+        command.env("EIDNARA_GATEWAY_IDLE_MS", "0");
+        let mut process = GatewayProcess::spawn(command);
+        let bound = process.exchange(&gateway_process::bind("b-1", &workspace));
+        let handle = gateway_process::handle_of(&bound, "b-1");
+        processes.push((process, handle, memory, text));
+    }
+    daemon.await_live_connections(1).await;
+
+    let mut keeper = GatewayProcess::start(daemon.fixture.root(), &[]);
+    let bound = keeper.exchange(&gateway_process::bind("b-1", "ws-keeper"));
+    gateway_process::handle_of(&bound, "b-1");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        daemon.live_connections().await,
+        2,
+        "the fixture's and the keeper's"
+    );
+
+    for (process, handle, memory, text) in &mut processes {
+        let found = process.exchange(&gateway_process::find("f-1", handle, "pooled"));
+        assert_eq!(found["results"], result_of(memory), "{found}");
+        let complete = json!({"outcome": "complete", "freshness": "current"});
+        assert_eq!(found["sources"], report(complete), "{found}");
+        let read = gateway_process::read("r-1", handle, &memory.object_id, memory.revision);
+        let read = process.exchange(&read);
+        assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(read["content"]["summary"], text.as_str(), "{read}");
+    }
+    for (process, ..) in processes {
+        let (status, left, _) = process.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()));
+    }
+    let (status, left, _) = keeper.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
 }
