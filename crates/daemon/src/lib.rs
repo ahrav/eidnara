@@ -156,8 +156,6 @@ use host_runtime::{
 use lease::LeaseError;
 #[cfg(test)]
 use memory_store::TagNumberRow;
-#[cfg(test)]
-use memory_store::canonical_root;
 use memory_store::memory_classifier_ledger::{
     MemoryClassifierAttemptSpec, MemoryClassifierBeginOutcome, MemoryClassifierReceiptBinding,
     MemoryClassifierReceiptKey, MemoryClassifierReceiptState, MemoryClassifierTerminalKind,
@@ -173,7 +171,7 @@ use memory_store::{
     NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
     PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
     RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord,
+    UserHintSeedRow, WrapupCommandRecord, canonical_root,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -5106,7 +5104,7 @@ impl HandlerCore {
     /// durable root plus cache state, or a live transform route on that root. Root-scoped
     /// counterpart of `session_has_transform_lineage`; both walk the same three sources and
     /// must change together when a lineage source is added or removed.
-    /// `resolved_root`, like every root this process records, is in the form its bind resolved.
+    /// `resolved_root` is in the form its bind resolved, as the root of every pass is recorded.
     fn module_knows_transform_session(&self, session_id: &str, resolved_root: &Path) -> bool {
         let root_observed = self
             .transform_session_roots
@@ -5118,7 +5116,9 @@ impl HandlerCore {
             let Some(store) = self.store() else {
                 return false;
             };
-            let durable_root_observed = resolved_root.to_str().is_some_and(|root| {
+            // The store resolves the root anew, so its answer is kept under what the root names now.
+            let canonical_project_root = canonical_root(resolved_root);
+            let durable_root_observed = canonical_project_root.to_str().is_some_and(|root| {
                 store
                     .knows_transform_session_root(session_id, root)
                     .unwrap_or(false)
@@ -5133,7 +5133,7 @@ impl HandlerCore {
                 .expect("transform session roots mutex")
                 .entry(session_id.to_string())
                 .or_default()
-                .insert(resolved_root.to_path_buf());
+                .insert(canonical_project_root.clone());
             return true;
         }
         if self
@@ -34113,6 +34113,51 @@ mod tests {
         std::fs::remove_file(&link).unwrap();
         handler.bind_route(test_route(8), replacing);
         assert_eq!(capabilities(), 0, "the replaced binding was the last");
+    }
+
+    /// The store's proof of a session holds for what the bound root names when it is asked: once the root is a directory of its own again, lineage on the other project proves nothing.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn durable_lineage_seen_through_a_replaced_root_proves_nothing_once_it_is_back() {
+        let (handler, store, dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let other = canonical_root(dir.path()).join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        let bind = |channel, root: &Path| {
+            let binding = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+            handler.bind_route(test_route(channel), binding);
+        };
+        bind(7, &other);
+        let passed =
+            call_transform_request_on_channel(&handler, 7, request(vec![ck("m0", 0, "a")])).await;
+        assert_eq!(passed["committed"], json!(true), "{passed}");
+        // The last route's close leaves the proof to the store alone.
+        handler.unbind_route(test_route(7));
+        assert!(
+            store
+                .knows_transform_session_root("ses", other.to_str().unwrap())
+                .unwrap()
+        );
+
+        bind(8, &project);
+        let aside = dir.path().join("aside");
+        std::fs::rename(&project, &aside).unwrap();
+        std::os::unix::fs::symlink(&other, &project).unwrap();
+        let write = json!({"action": "write", "content": "a note"});
+        let through = call_facade_on_channel(&handler, 8, "eidnara_note", write.clone()).await;
+        assert!(!tool_is_error(through));
+        std::fs::remove_file(&project).unwrap();
+        std::fs::rename(&aside, &project).unwrap();
+        assert_eq!(
+            error_frame(call_facade_on_channel(&handler, 8, "eidnara_note", write).await),
+            (
+                "session_unresolved".to_string(),
+                CROSS_ROOT_LINEAGE_MESSAGE.to_string()
+            )
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]
