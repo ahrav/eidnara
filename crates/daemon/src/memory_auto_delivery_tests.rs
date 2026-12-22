@@ -2174,16 +2174,18 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
     );
 
     let kernel = handler.kernel.kernel_store().unwrap();
-    let written = || -> (Vec<(String, String, String)>, i64, i64) {
+    let written = || -> (Vec<Vec<rusqlite::types::Value>>, i64, i64) {
         let connection = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
-        let rows = connection
+        let mut select = connection
             .prepare(
-                "SELECT subject_object_id, event_kind, disposition FROM admission_decisions
+                "SELECT * FROM admission_decisions
                   WHERE subject_object_id IN (?1, ?2) ORDER BY commit_seq, admission_decision_id",
             )
-            .unwrap()
+            .unwrap();
+        let columns = select.column_count();
+        let rows = select
             .query_map([&statement, &approval], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                (0..columns).map(|column| row.get(column)).collect()
             })
             .unwrap()
             .collect::<Result<_, _>>()
@@ -2263,10 +2265,16 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
     for (event, disposition) in DISPOSITIONS {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
         let statement = state_pnpm(&handler, &project).await;
-        write_agent_note(&handler, &project, "The repository installs with npm.").await;
+        let notes = ["mem-agent", "mem-classifier", "mem-personal"]
+            .map(|id| (id, "The repository installs with npm."));
+        write_agent_notes(&handler, &project, notes).await;
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
         for (reporter, subject) in [
             (("user", None), statement.as_str()),
             (ASSISTANT, "mem-agent"),
+            (("memory_classifier", None), "mem-classifier"),
+            (("user", Some("personal")), "mem-personal"),
         ] {
             for (preview, results) in [(true, "previews"), (false, "dispositions")] {
                 let operation = disposition_of(subject, event);
@@ -2277,6 +2285,27 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
                 assert_eq!(result["disposition"], disposition, "{applied}");
                 assert_eq!(result["denied"], false, "{applied}");
             }
+            let stored: (String, String) = database
+                .query_row(
+                    "SELECT event_kind, disposition FROM admission_decisions
+                      WHERE subject_object_id = ?1
+                      ORDER BY commit_seq DESC, admission_decision_id DESC LIMIT 1",
+                    [subject],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(stored, (event.to_string(), disposition.to_string()));
+        }
+        for preview in [true, false] {
+            let operation = disposition_of(&statement, event);
+            let replayed = commit_as(
+                &handler, &project, ASSISTANT, &statement, operation, preview,
+            )
+            .await;
+            assert_eq!(
+                replayed["receipt"]["replayed"], true,
+                "a recorded identity is answered ahead of the refusal: {replayed}"
+            );
         }
         for (key, operation) in [
             ("dispute", disposition_of(&statement, "mark_disputed")),
