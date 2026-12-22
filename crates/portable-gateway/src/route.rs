@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use host_runtime::{
-    Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
+    Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity, RouteTarget, SendOutcome,
+    TargetKind,
 };
 use portable_contract::Refusal;
 use serde_json::{Value, json};
@@ -54,6 +55,19 @@ pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
 /// The pause between two connects of one route's open.
 const PAUSE: Duration = Duration::from_millis(5);
+
+/// The file name of the setup socket a daemon binds in its runtime directory.
+const SETUP_SOCKET: &str = "setup.sock";
+
+/// Whether `publication`, read at `connection_file`, belongs to that file's own data root: it names the setup socket
+/// of the file's own directory, compared as paths. Both modes of the gateway dial a publication only where this
+/// holds, since a copy of a data root made while its daemon runs holds a publication that leads to that daemon. A
+/// publication names its socket by an absolute path, so `connection_file` is made absolute first; an empty path,
+/// which a gateway with no data root holds, takes no publication.
+pub(crate) fn own_publication(connection_file: &Path, publication: &ConnectionInfo) -> bool {
+    std::path::absolute(connection_file)
+        .is_ok_and(|file| Path::new(&publication.setup_socket) == file.with_file_name(SETUP_SOCKET))
+}
 
 /// The failure of a connect whose internal client answered `code`.
 fn connect_failed(code: &str) -> Unreachable {
@@ -208,9 +222,11 @@ impl Daemon for Wire {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect(&self.connection_file)
-            .await
-            .map_err(|error| connect_failed(error.code()))?;
+        let client = Client::connect_accepting(&self.connection_file, |publication| {
+            own_publication(&self.connection_file, publication)
+        })
+        .await
+        .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
     }
 
@@ -433,8 +449,8 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{
-        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
-        connect_failed, failure_of, open,
+        BUSY_WINDOW, CallFailed, ConnectionInfo, Daemon, Failure, PAUSE, Rows, SendOutcome,
+        Unreachable, connect_failed, failure_of, open, own_publication,
     };
     use crate::GatewayConfig;
     use crate::identity::Identity;
@@ -449,6 +465,7 @@ mod tests {
             ("discovery_failed", Unreachable::Down),
             ("discovery_replaced", Unreachable::Down),
             ("discovery_insecure", Unreachable::Down),
+            ("discovery_rejected", Unreachable::Down),
             ("dial_failed", Unreachable::Down),
             ("authentication_failed", Unreachable::Down),
             ("connection_retired", Unreachable::Down),
@@ -456,6 +473,34 @@ mod tests {
         ];
         for (code, failure) in cases {
             assert_eq!(connect_failed(code), failure, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_publication_is_taken_only_where_it_names_the_socket_beside_its_connection_file() {
+        let working = std::env::current_dir().unwrap().join("setup.sock");
+        let working = working.to_str().unwrap();
+        let cases = [
+            ("/a/run/connection.json", "/a/run/setup.sock", true),
+            ("/a/run/connection.json", "/a//run/./setup.sock", true),
+            ("/a/run/connection.json", "/b/run/setup.sock", false),
+            ("/a/run/connection.json", "/a/run/other.sock", false),
+            ("connection.json", working, true),
+            ("", working, false),
+        ];
+        for (connection_file, setup_socket, taken) in cases {
+            let publication = ConnectionInfo {
+                setup_socket: setup_socket.to_owned(),
+                key: Vec::new(),
+                daemon_id: Default::default(),
+                pid: 0,
+                daemon_ver: String::new(),
+            };
+            assert_eq!(
+                own_publication(Path::new(connection_file), &publication),
+                taken,
+                "{connection_file:?} {setup_socket}"
+            );
         }
     }
 

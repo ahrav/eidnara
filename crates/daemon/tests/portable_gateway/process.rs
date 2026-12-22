@@ -983,6 +983,39 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
+/// FP1, FP2: a gateway binds through the publication of its own data root alone. Under the first root's own
+/// publication a Bind binds. The second daemon's publication then stands in its place, as a copy of a data root
+/// holds the copied root's: it names another directory's setup socket, and a Bind under the first root answers
+/// `daemon_unreachable`, though the second daemon runs and the publication would authenticate it.
+#[tokio::test]
+async fn a_publication_of_another_data_root_binds_no_gateway() {
+    let (own, other) = (Daemon::start().await, Daemon::start().await);
+    let answered = || -> Value {
+        let line = format!("{}\n", bind("b-1", "ws-foreign"));
+        let output = run(own.fixture.root(), &[], line.as_bytes());
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        serde_json::from_slice(&output.stdout).expect("one answer line")
+    };
+    handle_of(&answered(), "b-1");
+
+    std::fs::copy(
+        other.fixture.connection_file(),
+        own.fixture.connection_file(),
+    )
+    .expect("the other daemon's publication replaces the root's own");
+    let activated = other.activated_connections().await;
+    assert_eq!(
+        answered(),
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        "a gateway under one data root answered through another root's daemon"
+    );
+    assert_eq!(
+        other.activated_connections().await,
+        activated,
+        "the refused Bind connected to the other root's daemon"
+    );
+}
+
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through
 /// normal dependencies; the contract and the conformance crates do not.
 #[test]

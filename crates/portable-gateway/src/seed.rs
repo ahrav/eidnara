@@ -731,8 +731,6 @@ const NO_MARKER: &str = "seeding_marker_absent";
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
 const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
-const SETUP_SOCKET: &str = "setup.sock";
-
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
 /// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
 /// A link of that name does not count; a link among the directories above it reaches no daemon either, since the
@@ -848,14 +846,6 @@ impl SeedLine {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
         }
         config.behind_the_latch();
-        // A publication names its setup socket by an absolute path, so the expected one is anchored once, from
-        // the managed directory made absolute.
-        let Ok(managed_dir) = std::path::absolute(managed_dir) else {
-            return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
-        };
-        let own_socket = managed_dir
-            .join(host_runtime::RUNTIME_DIR_NAME)
-            .join(SETUP_SOCKET);
         let accepted = AtomicBool::new(false);
         let bind = BindRequest {
             request_id: SEED_SESSION.to_owned(),
@@ -888,7 +878,7 @@ impl SeedLine {
             },
         };
         let accept = |info: &ConnectionInfo| {
-            let own = Path::new(&info.setup_socket) == own_socket;
+            let own = route::own_publication(config.connection_file(), info);
             accepted.store(own, Ordering::Relaxed);
             config.behind_the_latch();
             own

@@ -911,6 +911,11 @@ Release 1 pins one build of this product. That build's gateway serves:
   or nothing at `/proc/eidnara-workspace`, as the section on Bind states; mapping no directory does not ensure that.
 - A pinned build runs under a data root of its own, never one whose integrations run the installed product.
   Memory under the installed product's data root is reached through the installed product's own gateway.
+  A gateway binds only through the publication of its own data root: that publication must name the setup socket
+  of the gateway's own runtime directory, by the path under which the gateway resolves it. A publication that
+  names another directory's socket, as a copy of a data root holds one while the copied root's daemon runs, is
+  dialed by no Bind, and the Bind answers `daemon_unreachable`. A data root that a gateway and its daemon reach
+  under two different paths is not supported.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
   user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
   link: the product opens each without following a link and refuses one it finds there. A data root under a
