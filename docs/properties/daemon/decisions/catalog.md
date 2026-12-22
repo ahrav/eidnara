@@ -733,14 +733,17 @@ Open questions:
 Type: safety
 Reachability: explicit-config-only
 Status: invalidated
-Exercised: yes - `config.rs:2133-2182` constructs malformed and unreadable
-tiers and asserts path-specific warnings, repeated warnings, same-mtime repair,
-and silent missing tiers. Test adequacy remains `unaudited`.
+Exercised: yes - `config.rs:4245-4319` constructs a malformed user tier and an
+unreadable project tier and asserts warnings that name the user tier's file by
+its path and the project tier's file as `.eidnara/eidnara.jsonc of the bound
+project`, repeated warnings, same-mtime repair, and silent missing tiers. Test
+adequacy remains `unaudited`.
 Guarantee: A configuration file that exists but cannot be parsed produces a
 distinguishable signal rather than the same result as an absent file.
-Check: `always` - an unusable tier produces a warning naming its path and
-failure kind on each resolution; a missing tier does not. These semantics apply
-to every file resolution, including repeated failures.
+Check: `always` - an unusable tier produces a warning naming its file (the user
+tier's by its path, the project tier's as `.eidnara/<file name> of the bound
+project`) and failure kind on each resolution; a missing tier does not. These
+semantics apply to every file resolution, including repeated failures.
 Fault/timing angle: failed reads bypass the mtime fast path
 (`config.rs:363-366`). Successful cached values can still conceal a same-mtime
 edit, which is a separate condition and not evidence of silent parse failure.
