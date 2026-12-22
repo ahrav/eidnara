@@ -115,6 +115,8 @@ request at a time, so a line can wait behind another before the provider takes i
 client's clock and not the provider's budget, and a client that needs its whole deadline sends one request at a
 time. A provider that can tell how long a line waited may answer it `unavailable` with no work where it waited
 longer than its deadline and the client's grace: a client that keeps the client rules has given that line up. The
+provider counts that wait from its own read of the line or later, on a clock that leaves out the time the machine is
+suspended, so the wait it counts is never longer than the client's; a provider with no such clock sheds no line. The
 provider's budget and the client's wait are counted on an elapsed clock that setting the date does not
 move; the expiry rule alone reads the system clock, once, at the instant the provider's budget starts.
 
@@ -484,7 +486,9 @@ source.
   decided once the provider has its result: it reports `complete` where that is before the deadline, unless the
   provider sees its store lost, as the coverage rule gives, and `unavailable` where the budget is spent first. A
   source still searched at the deadline reports `partial` with the
-  `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page.
+  `deadline` gap where it read a page and no earlier cause set its gap, and `unavailable` where it read no page. A
+  Find whose line the provider sheds, as the deadline paragraph gives, answers no results, and each source it would
+  search, one that needs no page included, reports `unavailable`.
 
 ## Read
 
@@ -527,7 +531,7 @@ provider compares, and answers `content` or `changed`:
 | `changed` | `key`, `revision` | the head is current under another key or another revision |
 | `missing` | none | the key was never written, lies outside the memory the binding reaches, was retired, is not served, or leads to a head that answers `missing` above; also when the read of its record returns no row and the look-up once more finds the same record |
 | `denied` | none | the source or Read is outside the binding, the handle is unknown, or no Bind came first |
-| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
+| `unavailable` | none | the provider could not answer: the daemon is lost or no longer accepts the binding's project, the deadline ended, the line waited past its deadline and the client's grace and the provider shed it, a record the binding may see could not be resolved, or a key of the binding's memory leads past the bound on corrections under keys and revisions, whatever the state of its head, or a record that moved at each of the Read's lookups, whatever its visibility |
 
 `denied` is decided before any record is read. `unavailable` carries no cause.
 
@@ -760,7 +764,8 @@ hidden from it in both states changes no word. A record or a key that the bindin
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are five exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
+are five exceptions. One is time: how long the work takes, and so whether the deadline ends it, or a later line is
+shed for its wait, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
 record in its place, and its source reports `partial` with

@@ -2465,6 +2465,10 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         sources: vec!["other".to_owned(), "memory".to_owned()],
         ..find("f-two")
     };
+    let blank = FindRequest {
+        query: String::new(),
+        ..find("f-blank")
+    };
     let other = ReadRequest {
         request_id: "r-other".to_owned(),
         source: "other".to_owned(),
@@ -2479,6 +2483,7 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
         }),
         arrival(Request::Find(candidates), at),
         arrival(Request::Find(two), at),
+        arrival(Request::Find(blank), at),
         arrival(Request::Read(other), at),
     ];
     let (mut output, mut log) = (Vec::new(), Vec::new());
@@ -2498,6 +2503,7 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
                 {"source": "other", "outcome": "denied"},
                 {"source": "memory", "outcome": "unavailable"},
             ]}),
+            json!({"request_id": "f-blank", "results": [], "sources": [outcome("unavailable")]}),
             json!({"request_id": "r-other", "outcome": "denied"}),
         ]
     );
@@ -2515,6 +2521,7 @@ async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
             answered("f-named", "malformed_request", 1_251_000),
             answered("f-candidates", "malformed_request", 1_251_000),
             answered("f-two", "unavailable", 1_251_000),
+            answered("f-blank", "unavailable", 1_251_000),
             answered("r-other", "denied", 1_251_000),
             json!({"event": "input_ended"}),
         ]
