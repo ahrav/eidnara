@@ -179,9 +179,10 @@ const INGRESS_BYTES: usize = 1 << 20;
 /// process's clock, which is the gateway's unless a test replaced it. On Linux that clock leaves out time the host
 /// spent suspended, so a suspension counts toward no line's wait and errs toward working the line.
 ///
-/// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line alone, and one line
-/// more that it has read and waits to hand over, which it copies only once the byte bound has room for it; while
-/// they are held it reads no further, so the input's writer waits. A line still in the input while the thread waits
+/// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line with no other line that
+/// counts bytes, and one line more that it has read and waits to hand over, which it copies only once the byte bound
+/// has room for it; while they are held it reads no further, so the input's writer waits. A line still in the input
+/// while the thread waits
 /// is stamped when the thread reads it, so the time it waited there counts toward no wait. A line over the
 /// contract's bound is discarded as [`serve`] discards it.
 ///
@@ -240,9 +241,9 @@ impl Ingress {
 impl Iterator for Ingress {
     type Item = io::Result<Arrival>;
 
-    /// The next line, waiting for it as a read of the input waits. `None` once the thread has ended: at the end of
-    /// the input, or behind an error, which is the failed read's own or, once, an error in place of the input's end
-    /// where the input's reader panicked.
+    /// The next line, waiting for it as a read of the input waits. `None` once the thread has ended and every line it
+    /// read has been handed over: at the end of the input, or behind an error, which is the failed read's own or,
+    /// once, an error in place of the input's end where the input's reader panicked.
     fn next(&mut self) -> Option<Self::Item> {
         let Ok(arrival) = self.arrivals.recv() else {
             let panicked = self
@@ -576,28 +577,29 @@ mod tests {
         }
     }
 
-    /// G3: while the gateway takes no line, an ingress reads no further than its bound: of 1,024 lines of 4,096 bytes
-    /// and a line feed it holds 256, which are exactly 1 MiB of lines, and reads one more, which waits for room.
-    /// Through a reader that fills 4,096 bytes at a time it has then read 258 fills. An ingress with no byte bound
-    /// would read all 4 MiB, one that checked the bound before it added a line would read a line more, and one that
-    /// counted the line feeds would stop a line sooner. Every line still arrives once the gateway takes them.
+    /// G3: while the gateway takes no line, an ingress reads no further than its bound: of 1,024 lines of 4,112 bytes
+    /// and a line feed it holds 255, 16 bytes short of 1 MiB, and reads one more, which waits for room. Through a
+    /// reader that fills 4,096 bytes at a time it has then read 258 fills. An ingress with no byte bound would read
+    /// the whole input, one that let a line in while no more than the bound was held, or while less than it was,
+    /// would read a line more, and one that counted the line feeds would stop a line sooner. Every line still arrives
+    /// once the gateway takes them.
     #[test]
     fn an_ingress_reads_no_further_than_its_bound_ahead_of_the_gateway() {
-        let mut line = vec![b'a'; 4096];
+        let mut line = vec![b'a'; 4112];
         line.push(b'\n');
         let input = std::io::Cursor::new(line.repeat(1024));
         let read = Arc::new(AtomicUsize::new(0));
         let counted = Counted(input, Arc::clone(&read));
         let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
         assert_eq!(settled(&read, 258 * 4096), 258 * 4096);
-        // Each line is stamped as the thread reads it, the 257th too, which then waits for room: the lines read
+        // Each line is stamped as the thread reads it, the 256th too, which then waits for room: the lines read
         // before the thread stopped arrived before now. A stamp taken where the gateway takes a line, or behind the
         // wait for room, would fall behind it.
         let taken = Instant::now();
         let arrivals = drained(ingress);
         assert_eq!(arrivals.len(), 1024);
-        assert!(arrivals[..257].iter().all(|arrival| arrival.at < taken));
-        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4097);
+        assert!(arrivals[..256].iter().all(|arrival| arrival.at < taken));
+        assert_eq!(read.load(Ordering::SeqCst), 1024 * 4113);
     }
 
     /// G3: empty lines, which count no bytes, are held to 1,024: of 4,096 of them, read a byte at a time, the ingress
@@ -617,10 +619,11 @@ mod tests {
     /// input waits until the short one is taken, so the thread has read exactly 2 MiB, through a reader of 4,096
     /// bytes; once it is let in, the line of 4,095 bytes behind it is read and waits beside it, and the line behind
     /// that is not read. A thread that counted the long line as no bytes, or let it in while less than the bound was
-    /// held, would read on at either point; one that held it to the bound like any line would wait for room that never
-    /// comes. Then all four arrive whole.
+    /// held, would read on at the first point, and one that let it in and then counted it as less than the bound would
+    /// read on at the second; one that held it to the bound like any line would wait for room that never comes. Then
+    /// all four arrive whole.
     #[test]
-    fn an_ingress_holds_a_line_longer_than_its_bound_alone() {
+    fn an_ingress_counts_a_line_longer_than_its_bound_as_the_whole_bound() {
         let mut input = b"a\n".to_vec();
         input.extend(vec![b'x'; (2 << 20) - 3]);
         input.push(b'\n');
