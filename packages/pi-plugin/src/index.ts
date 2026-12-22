@@ -663,8 +663,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * marked go at a pairing once it reaches their number. A settle or the bound that drops a
          * marked event counts one entry fewer, never below none, so a drop by age or by the bound
          * lets no other marked event go. A pairing that takes a marked event by its text keeps the
-         * count. An entry offered nothing counts where it has a candidate, whether or not its own
-         * event is among them; one with no candidate counts nothing.
+         * count. An entry offered nothing because no rule tells its event counts where it has a
+         * candidate, whether or not its own event is among them; one with no candidate counts
+         * nothing, and so does one that takes an event of no typing source.
          */
         silenced: number;
     }
