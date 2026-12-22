@@ -14360,9 +14360,10 @@ async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
 /// session, where one is given. `reply` is a model's reply to that same work, recorded word
 /// for word from a run of Pi 1.10.0 in print mode on 2026-12-21 that sent the capture
 /// instructions as written and the work's prompt as its one user message, with thinking off.
-/// The work is held to the one the reply was recorded for: the capture instructions, the
-/// message as the one source under the id the reply names, and the typed rule as the one
-/// reference memory under its id.
+/// The work is held to the one the reply was recorded for in the message, served as the one
+/// source under the id the reply names, and in the typed rule, served as the one reference
+/// memory under its id. The system text is checked to be this build's capture instructions
+/// alone, so an edit of those instructions after the recording leaves the test as it is.
 async fn later_block_after_a_recorded_reply(
     typed: Option<&str>,
     message: &str,
@@ -14524,7 +14525,13 @@ async fn a_statement_that_replaces_a_relayed_sentence_records_no_replaced_observ
 #[tokio::test]
 async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_row() {
     const SENTENCE: &str = "Rename the retry helper to backoff_delay in this module.";
-    for lifetime in ["request", "status"] {
+    const OTHER: &str = "Rename the retry helper to retry_delay in this module.";
+    for (lifetime, typed) in [
+        ("request", SENTENCE),
+        ("status", SENTENCE),
+        ("request", OTHER),
+        ("status", OTHER),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         let relaying = format!("This is from the contractor's notes. {SENTENCE}");
         capture(
@@ -14541,19 +14548,20 @@ async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_ro
             &handler,
             SECOND,
             "s2",
-            &[("m2", "user", SENTENCE)],
+            &[("m2", "user", typed)],
             |_, existing| {
                 let held = ids_containing(existing, "backoff_delay");
                 assert_eq!(held.len(), 1, "{lifetime}: {existing:?}");
                 vec![Extracted {
                     duplicate_of: held.into_iter().next(),
-                    ..classed(SENTENCE, lifetime)
+                    ..classed(typed, lifetime)
                 }]
             },
         )
         .await;
         // A refused extraction of the repeat would leave one row as well, so both sources
-        // complete, and the relayed row is served as it was stored.
+        // complete, and the relayed row is served as it was stored. Another sentence that names
+        // the relayed row is no repeat of it and is written as the user's own labeled row.
         let status = store
             .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
             .unwrap();
@@ -14562,10 +14570,76 @@ async fn a_request_or_status_that_repeats_a_relayed_sentence_writes_no_second_ro
             (2, 0, 0),
             "{lifetime}"
         );
+        let mut expected = relayed_rows;
+        if typed == OTHER {
+            expected.push((stated(OTHER), "labeled".to_string()));
+        }
+        let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        rows.sort();
+        expected.sort();
+        assert_eq!(rows, expected, "{lifetime}, {typed}");
+    }
+}
+
+/// An assistant message's quotation is stored under `Assistant reported` whatever speaker its
+/// proposal names: the speaker chooses between the two labels of a user message's quotation
+/// alone. A writer that labels every quotation not spoken by the user `Relayed text` fails.
+#[tokio::test]
+async fn an_assistant_quotation_is_reported_whatever_speaker_its_proposal_names() {
+    for speaker in [Voice::User, Voice::Other, Voice::Absent] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "assistant", ASSISTANT_NOTE)],
+            |_, _| {
+                vec![Extracted {
+                    speaker,
+                    ..fact(ASSISTANT_NOTE)
+                }]
+            },
+        )
+        .await;
         assert_eq!(
-            explicit_search(&handler, (THIRD, "s3"), &project).await,
-            relayed_rows,
-            "{lifetime}"
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(
+                format!("Assistant reported: {ASSISTANT_NOTE}"),
+                "labeled".to_string()
+            )]
         );
     }
+}
+
+/// A correction the user opens with the words `Relayed text: ` keeps them when capture compares
+/// its quotation with the rule it replaces: capture never labeled the quotation, so the words
+/// are the user's. Here they are the only words the two share, and the correction replaces the
+/// rule. A comparison that strips them from the raw quotation releases the replacement and
+/// leaves the rule delivered.
+#[tokio::test]
+async fn a_correction_that_opens_with_the_relayed_labels_words_keeps_its_replacement() {
+    const RULE: &str = "Keep relayed text verbatim in the changelog.";
+    const CORRECTION: &str = "Relayed text: redact identifiers before it is stored.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(&handler, FIRST, "s1", &[("m1", "user", RULE)], |_, _| {
+        vec![fact(RULE)]
+    })
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", CORRECTION)],
+        |_, existing| {
+            vec![Extracted {
+                replaces: ids_containing(existing, "verbatim"),
+                ..fact(CORRECTION)
+            }]
+        },
+    )
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(CORRECTION), "visible".to_string())]
+    );
 }

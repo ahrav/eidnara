@@ -1339,7 +1339,7 @@ fn release_unsupported_targets(
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
     let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        content_words(quote)
+        quoted_words(quote)
             .intersection(&content_words(&previous.content))
             .next()
             .is_some()
@@ -1518,7 +1518,7 @@ fn validate_capture_memories(
                 .duplicate_of
                 .as_ref()
                 .and_then(|target| existing.iter().find(|previous| previous.id == *target))
-            && content_words(&memory.quote)
+            && quoted_words(&memory.quote)
                 .intersection(&content_words(&held.content))
                 .next()
                 .is_none()
@@ -1532,7 +1532,7 @@ fn validate_capture_memories(
             if memory.replaces.as_ref() == Some(target)
                 || memory.duplicate_of.as_ref() == Some(target)
                 || memory.also_replaces.contains(target)
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&previous.content))
                     .next()
                     .is_none()
@@ -1559,7 +1559,7 @@ fn validate_capture_memories(
             .and_then(|target| existing.iter().find(|previous| previous.id == *target))
         {
             if memory.category != primary.category
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&primary.content))
                     .next()
                     .is_none()
@@ -1599,8 +1599,22 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// of `1.22` and a port such as `80` count. A single character, such as the
 /// `1` many versions share, and a short word such as `is` or `Go` do not.
 fn content_words(content: &str) -> BTreeSet<String> {
-    unattributed(content)
-        .split(|ch: char| !ch.is_alphanumeric())
+    words(unattributed(content))
+}
+
+/// The words of text capture did not label, a quotation or a whole message,
+/// after the two labels capture wrote before `Relayed text`.
+fn quoted_words(text: &str) -> BTreeSet<String> {
+    let [user, assistant] = STATEMENT_WRITERS;
+    words(
+        after_label(text, user)
+            .or_else(|| after_label(text, assistant))
+            .unwrap_or(text),
+    )
+}
+
+fn words(text: &str) -> BTreeSet<String> {
+    text.split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -4311,7 +4325,7 @@ fn select_existing_memories(
     // messages, one bit each.
     let mut asked_by: Vec<u32> = Vec::new();
     for (message, source) in messages.iter().enumerate() {
-        for word in content_words(&source.text) {
+        for word in quoted_words(&source.text) {
             let next = asked_by.len();
             let term = *batch.entry(word).or_default().term.get_or_insert(next);
             if term == asked_by.len() {
@@ -12449,6 +12463,15 @@ mod tests {
         );
         assert_eq!(words("It is up to us."), Vec::<String>::new());
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
+        // A stored relayed row is compared without its label; a quotation the
+        // user opens with the label's words keeps them.
+        assert_eq!(words("Relayed text: Use port 80."), ["80", "port"]);
+        assert_eq!(
+            quoted_words("Relayed text: Use port 80.")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["80", "port", "relayed", "text"]
+        );
     }
 
     #[test]
