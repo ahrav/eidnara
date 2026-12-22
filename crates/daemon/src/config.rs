@@ -499,11 +499,13 @@ struct Admitted {
 }
 
 impl Admitted {
-    /// Whether a document that `load` read from a file of change time `changed` replaces this one. A load that began behind this admission read later and replaces it. A load in flight beside it replaces it where its file changed later, since an edit moves the change time forward, and by its number where the two times are equal or one file is missing.
+    /// Whether a document that `load` read from a file of change time `changed` replaces this one. A load that began behind this admission read later and replaces it. A load in flight beside it replaces it where its file changed later, since an edit moves the change time forward, and where it read a file and this one read none, a file's first writing; it gives way where it read no file and this one read one, so a file removed beside two loads in flight stays admitted until the next load. Its number decides where the two change times are equal or neither load read a file.
     fn gives_way_to(self, load: u64, changed: Option<(i64, i64)>) -> bool {
         match (changed, self.changed) {
             _ if load > self.at => true,
             (Some(own), Some(held)) if own != held => own > held,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
             _ => load >= self.load,
         }
     }
