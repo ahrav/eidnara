@@ -6425,7 +6425,7 @@ mod tests {
         ];
         let with = |mut rows: Vec<serde_json::Value>| {
             rows.insert(0, unknown[0].clone());
-            rows.extend(unknown[1..].iter().cloned());
+            rows.extend(unknown.iter().cloned());
             parse_batch(
                 &json!({"version":1,"decisions":rows}).to_string(),
                 &sources(),
