@@ -2048,8 +2048,8 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records() {
     assert!(stored_records(&full, &project).is_empty());
 }
 
-/// The parent closes the read end of the child's stderr pipe, so the report of the commit
-/// failure is refused. `write` still answers, and `capture_commit_gate` stays unpoisoned.
+/// The child's stderr is a pipe whose read end is closed before it starts, so the report of the
+/// commit failure is refused. `write` still answers, and `capture_commit_gate` stays unpoisoned.
 #[tokio::test]
 async fn a_failed_write_answers_where_its_report_is_refused() {
     const CHILD: &str = "EIDNARA_NAMED_FILE_REPORT_TEST_CHILD";
@@ -2058,7 +2058,9 @@ async fn a_failed_write_answers_where_its_report_is_refused() {
         let module = module_path!()
             .split_once("::")
             .map_or(module_path!(), |(_, rest)| rest);
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        let (reader, refusing) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
             .arg(format!(
                 "{module}::{}",
@@ -2066,12 +2068,9 @@ async fn a_failed_write_answers_where_its_report_is_refused() {
             ))
             .arg("--nocapture")
             .env(CHILD, "1")
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
+            .stderr(refusing)
+            .output()
             .unwrap();
-        drop(child.stderr.take());
-        let output = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success(), "{stdout}");
         assert!(

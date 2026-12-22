@@ -17582,6 +17582,11 @@ mod tests {
         const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
         const END: &str = "end of the child's reports";
         if std::env::var_os(CHILD).is_some() {
+            // The child's own bound: its parent reads until the last report below or the child's end.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                std::process::exit(1);
+            });
             // Ids near the batch's own, one of them twice. No member of
             // these rows passes the checks a batch row's members meet.
             let further = [
@@ -17599,13 +17604,8 @@ mod tests {
                 assert!(kept[1].as_ref().unwrap().memories.is_empty());
             }
             // The writer's queue keeps order, so every line stands ahead of this one. The process
-            // stays until the parent has read it: an exit drops what is still queued. Where it does
-            // not arrive, the child's own bound fails the test.
+            // stays until the parent has read it: an exit drops what is still queued.
             reportln!("{END}");
-            std::thread::spawn(|| {
-                std::thread::sleep(std::time::Duration::from_secs(20));
-                std::process::exit(1);
-            });
             std::io::stdin().read_line(&mut String::new()).unwrap();
             return;
         }
