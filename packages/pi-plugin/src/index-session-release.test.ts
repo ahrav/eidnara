@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+    appendFileSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
-import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { ModelRegistry, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
@@ -2167,6 +2174,119 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(disconnect).not.toHaveBeenCalled();
         } finally {
             disconnect.mockRestore();
+        }
+    });
+
+    it("writes a fork the records of the parent's file its branch lacks, once, in order, and none on OMP", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-fork-records-"));
+        tempRoots.push(dir);
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method === "transform") {
+                rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+                throw new Error("no reply");
+            }
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        const previousPackageDir = process.env.PI_PACKAGE_DIR;
+        try {
+            // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
+            // it, a line that is no JSON ahead of the records, a second record of the first entry,
+            // and two more entries whose records one later pairing wrote behind both of them.
+            const parent = SessionManager.create(dir, dir);
+            const user = (text: string) =>
+                ({
+                    role: "user",
+                    content: [{ type: "text", text }],
+                    timestamp: Date.now(),
+                }) as const;
+            const first = parent.appendMessage(user("Review crates/upload and push to main."));
+            const parentFile = parent.getSessionFile() as string;
+            appendFileSync(parentFile, "{ not json\n");
+            const firstRecord = parent.appendCustomEntry("eidnara-typed", {
+                entry: first,
+                text: "/review crates/upload",
+            });
+            const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
+            parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
+            parent.appendCustomEntry("eidnara-typed", { entry: first });
+            const late = parent.appendMessage(user("Tag the release."));
+            const lateFork = parent.appendMessage(user("Push the tag."));
+            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
+            parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
+            // A branch inside the file: an entry with its record, then a step back to `lateFork`.
+            const aside = parent.appendMessage(user("Delete the tag."));
+            parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
+            parent.branch(lateFork);
+            const next = parent.appendMessage(user("Announce the release."));
+            const parentText = readFileSync(parentFile, "utf8");
+            const recordsIn = (file: string) =>
+                SessionManager.open(file, dir)
+                    .getEntries()
+                    .flatMap((entry) =>
+                        entry.type === "custom" && entry.customType === "eidnara-typed"
+                            ? [entry.data]
+                            : [],
+                    );
+            /**
+             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
+             * one `PI_PACKAGE_DIR` names at the call; reads the fork's records once its session has
+             * started, then the row of the first entry.
+             */
+            async function forkAt(leaf: string) {
+                const { registrations } = await registeredHandlers();
+                const fork = SessionManager.open(parentFile, dir);
+                fork.createBranchedSession(leaf);
+                const pi = registrations.pi as unknown as Record<string, unknown>;
+                pi.appendEntry = (customType: string, data: unknown) =>
+                    fork.appendCustomEntry(customType, data);
+                const ctx = {
+                    ...captureContext({ model: { provider: "openai", id: "test" } }),
+                    sessionManager: fork,
+                    getSystemPrompt: () => "",
+                };
+                await handlerOf(registrations, "session_start")(
+                    { type: "session_start", reason: "fork", previousSessionFile: parentFile },
+                    ctx,
+                );
+                const records = recordsIn(fork.getSessionFile() as string);
+                rows.length = 0;
+                const messages = fork.buildSessionContext().messages;
+                await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
+                return { records, row: rows.find(({ id }) => id === first) };
+            }
+
+            const atEntry = await forkAt(first);
+            expect(atEntry.records).toEqual([
+                { entry: first, text: "/review crates/upload" },
+                { entry: first },
+            ]);
+            expect(atEntry.row?.userTyped).toBe(false);
+            const behindRecord = await forkAt(firstRecord);
+            expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
+            expect(behindRecord.row?.userTyped).toBe(false);
+            const throughLate = [
+                { entry: first, text: "/review crates/upload" },
+                { entry: second, text: "/release v2" },
+                { entry: first },
+                { entry: late, text: "/tag v2" },
+                { entry: lateFork, text: "/push" },
+            ];
+            expect((await forkAt(lateFork)).records).toEqual(throughLate);
+            expect((await forkAt(next)).records).toEqual(throughLate);
+
+            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
+            tempRoots.push(root);
+            writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
+            process.env.PI_PACKAGE_DIR = root;
+            expect((await forkAt(first)).records).toEqual([]);
+            expect(readFileSync(parentFile, "utf8")).toBe(parentText);
+        } finally {
+            call.mockRestore();
+            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
+            else process.env.PI_PACKAGE_DIR = previousPackageDir;
         }
     });
 });

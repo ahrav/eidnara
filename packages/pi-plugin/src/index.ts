@@ -55,6 +55,7 @@ import {
     type PiTypedRecordData,
     piCaptureMessages,
     piMessageText,
+    piTypedRecord,
     piTypedRecordData,
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -66,6 +67,7 @@ import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -906,9 +908,44 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         answerReviewClassifierFor(ctx);
         if (event.reason !== "fork") return;
         const sessionId = ctx.sessionManager.getSessionId();
+        if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
         const leaf = ctx.sessionManager.getLeafId();
         if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
     });
+    /**
+     * A fork whose point stands between an expanded entry and its record keeps the entry and loses
+     * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
+     * entry a line, is read and never written: each record in it that names an entry of the fork's
+     * branch is written again, in the file's order, where the branch held no record for that entry
+     * when the read began; a line that does not parse is skipped. OMP pairs no typed input, so its
+     * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
+     */
+    function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
+        if (ompHost || typeof parentFile !== "string") return;
+        try {
+            const branch = branchOf(sessionId);
+            branch.sync(reader);
+            const lost: { entry: string; text: string | null }[] = [];
+            for (const line of readRegularFileSync(parentFile).split("\n")) {
+                let record: ReturnType<typeof piTypedRecord>;
+                try {
+                    record = piTypedRecord(JSON.parse(line));
+                } catch {
+                    continue;
+                }
+                if (
+                    record &&
+                    branch.indexOf(record.entry) !== undefined &&
+                    branch.recordedTexts(record.entry).length === 0
+                )
+                    lost.push(record);
+            }
+            for (const { entry, text } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text));
+        } catch (error) {
+            warn("typed records not carried to the fork:", error);
+        }
+    }
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
