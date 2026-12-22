@@ -2965,8 +2965,8 @@ pub struct HandlerCore {
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
     /// The host state-sync payload carries the legacy per-project evaluator flag for wire compatibility; conditioned-write gating reads live protocol-v2 registrations because state sync is not a liveness signal.
-    /// Keyed by the resolved root the binding holds.
-    note_evaluation_capabilities: Mutex<HashMap<PathBuf, bool>>,
+    /// Keyed by the bytes of the resolved root the binding holds.
+    note_evaluation_capabilities: Mutex<HashMap<std::ffi::OsString, bool>>,
     /// Evaluator registrations exist only in memory and are keyed by notes-authority project.
     /// Because evaluator registrations exist only in memory, restart exposes zero evaluator capacity until a fresh route registers.
     note_evaluator_registrations: Mutex<HashMap<String, Vec<NoteEvaluatorRegistration>>>,
@@ -4747,7 +4747,7 @@ impl HandlerCore {
         self.note_evaluation_capabilities
             .lock()
             .expect("note evaluation capability mutex")
-            .insert(resolved_root.to_path_buf(), available);
+            .insert(resolved_root.into(), available);
     }
 
     fn clear_note_evaluation_capability_if_unbound(&self, resolved_root: &Path) {
@@ -4756,12 +4756,12 @@ impl HandlerCore {
             .lock()
             .expect("bindings mutex")
             .values()
-            .any(|binding| binding.kernel_project.root() == resolved_root);
+            .any(|binding| binding.kernel_project.root().as_os_str() == resolved_root.as_os_str());
         if !still_bound {
             self.note_evaluation_capabilities
                 .lock()
                 .expect("note evaluation capability mutex")
-                .remove(resolved_root);
+                .remove(resolved_root.as_os_str());
         }
     }
 
@@ -34113,6 +34113,17 @@ mod tests {
         std::fs::remove_file(&link).unwrap();
         handler.bind_route(test_route(8), replacing);
         assert_eq!(capabilities(), 0, "the replaced binding was the last");
+
+        // A root that does not resolve is held as it was spelled, and its digest hashes those bytes.
+        for (channel, spelling) in [(11, "absent"), (12, "absent/")] {
+            let root = format!("{}/{spelling}", dir.path().display());
+            let bound = binding_with_harness(&root, OPENCODE_HARNESS, spelling);
+            handler.set_note_evaluation_capability(bound.kernel_project.root(), true);
+            handler.bind_route(test_route(channel), bound);
+        }
+        assert_eq!(capabilities(), 2);
+        handler.unbind_route(test_route(11));
+        assert_eq!(capabilities(), 1);
     }
 
     /// The store's proof of a session holds for what the bound root names when it is asked: once the root is a directory of its own again, lineage on the other project proves nothing.
