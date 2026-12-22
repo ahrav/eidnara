@@ -19,11 +19,18 @@
 //! of an unrelated workspace that waits behind that mutex, and on the daemon that ends itself for every workspace
 //! when the callback passes its bound of 30 s.
 //!
+//! The third test delays the `readlink` of the project's root again, and sends nothing on the mapped workspace:
+//! its gateway stays bound and idle. The gateway of a third workspace ends, as a host ends one it no longer needs.
+//! The daemon's route-gone callback asks, under the mutex of its bindings, whether any bound route still names the
+//! closed route's project, and resolves the root of every bound route for that. The test fails on the Find of the
+//! other, unmapped workspace, whose request waits for that mutex, and on a Bind sent behind the close.
+//!
 //! The tests need `strace` on the `PATH` and leave to attach to a process of the same user that is no child of
 //! the tracer (`kernel.yama.ptrace_scope` 0, or the capability); where either is missing they fail and say so.
 //! The second test takes about 70 s, since each of its two runs watches past the 30 s bound. Found by the outside
 //! seat `outside-attack-faults` (h63) of the portable memory interface campaign; its commands and figures stand in
-//! its findings `OUTSIDE-attack-hung-project-freezes-daemon` and `OUTSIDE-attack-hung-route-open-ends-daemon`.
+//! its findings `OUTSIDE-attack-hung-project-freezes-daemon`, `OUTSIDE-attack-hung-route-open-ends-daemon` and
+//! `OUTSIDE-attack-route-close-holds-bindings`.
 //!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
@@ -260,6 +267,22 @@ impl Gateway {
         }
     }
 
+    /// Ends the gateway as a host does, by the end of its input, and returns its exit code where it exits within
+    /// ten seconds.
+    fn end(mut self) -> Option<i32> {
+        self.input = None;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                return status.code();
+            }
+            if Instant::now() >= deadline {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// A gateway bound to `workspace` before any fault. A daemon that has not yet taken back the connections of
     /// gateways that just ended answers `daemon_busy`, and the Bind is sent again.
     fn bound(scene: &Scene, workspace: &str, directory: Option<&Path>) -> Self {
@@ -491,6 +514,63 @@ fn an_unrelated_bind_is_answered_and_the_daemon_serves_on_while_one_routes_open_
                 status["state"].as_str().unwrap_or("no state"),
                 status["reason"].as_str().unwrap_or("no reason"),
                 if runs_the_binary(pid) { "runs" } else { "has ended" }
+            ));
+        }
+        drop(held);
+        assert!(broken.is_empty(), "{run}: {broken:#?}");
+    }
+}
+
+/// A Find of an unmapped workspace is `complete`, and a Bind is answered inside [`BIND_BOUND`], behind the end of
+/// another workspace's gateway, while a gateway that sends nothing stays bound to a mapped workspace whose project
+/// root's lookups do not return. No request names that project in this test.
+///
+/// A daemon whose route-gone callback resolves the root of every bound route while it holds the mutex of its
+/// bindings stays in the idle route's lookup with that mutex held: each request of each route then waits for the
+/// mutex on a runtime thread, so the Find answers `unavailable` at its deadline and the Bind gets no answer, until
+/// the lookup returns.
+#[test]
+fn another_workspace_is_served_behind_a_routes_close_while_an_idle_routes_project_does_not_answer()
+{
+    let scene = Scene::started();
+    let pid = scene.daemon_pid().expect("the daemon's process id");
+    let project = scene.project();
+    for delay in [None, Some(Duration::from_secs(60))] {
+        let run = named(delay, "readlink of the idle, mapped project's root");
+        let _idle = Gateway::bound(&scene, MAPPED, Some(&project));
+        let mut other = Gateway::bound(&scene, OTHER, None);
+        let leaving = Gateway::bound(&scene, THIRD, None);
+        // The closes of the gateways that the run before left are behind the daemon before a call is held.
+        std::thread::sleep(Duration::from_millis(500));
+        let held = Held::attach(pid, "readlink", &project, delay);
+        let mut broken = Vec::new();
+        let (outcome, results, took) = other.find(1000);
+        if (outcome.as_str(), results) != ("complete", 2) {
+            broken.push(format!(
+                "before any gateway ended, the Find of the other workspace answered {outcome} with {results} \
+                 results after {took:?}"
+            ));
+        }
+        let code = leaving.end();
+        if code != Some(0) {
+            broken.push(format!(
+                "the third workspace's gateway ended with {code:?} at the end of its input"
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        let (outcome, results, took) = other.find(1000);
+        if (outcome.as_str(), results) != ("complete", 2) || took > Duration::from_millis(1000) {
+            broken.push(format!(
+                "behind the end of the third workspace's gateway, the Find of the other workspace answered \
+                 {outcome} with {results} results after {took:?}; its two memories and a deadline of 1 s give \
+                 `complete` with 2 results"
+            ));
+        }
+        let mut again = Gateway::start(&scene);
+        again.send_bind(THIRD, None);
+        if let Err(said) = again.bound_within(BIND_BOUND) {
+            broken.push(format!(
+                "the Bind of the third workspace on a new gateway, behind that end: {said}"
             ));
         }
         drop(held);
