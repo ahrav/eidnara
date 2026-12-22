@@ -186,6 +186,13 @@ impl Repo {
     }
 }
 
+/// A repository id that no other call in this process returns: `repo-` and a count. A fixture that names its repository by its temporary directory's random characters can spell a key word (`Key`, `API`) ahead of the colon and the digest of an evidence source id, and the kernel refuses that id as a keyed secret.
+pub fn fresh_repository_id() -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static ISSUED: AtomicUsize = AtomicUsize::new(0);
+    format!("repo-{}", ISSUED.fetch_add(1, Ordering::Relaxed))
+}
+
 /// The delta instructions that reproduce `result` from a base of `base_len` bytes by inserting every result byte; the base contributes only its declared size.
 fn insert_delta(base_len: u64, result: &[u8]) -> Vec<u8> {
     let mut delta = Vec::new();

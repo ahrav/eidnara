@@ -48,7 +48,12 @@ const COMMAND_TYPED = "/release v2";
 
 interface StoredMessage {
     info?: { id?: string; role?: string };
-    parts?: Array<{ text?: string; metadata?: Record<string, unknown> }>;
+    parts?: Array<{
+        text?: string;
+        synthetic?: boolean;
+        ignored?: boolean;
+        metadata?: Record<string, unknown>;
+    }>;
 }
 
 interface OpencodeClient {
@@ -315,6 +320,98 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         expect(augmented).toContain(RESEARCHER_ANSWER);
         expect(served(peers.live, "context_researcher")).toBeGreaterThanOrEqual(1);
     }, 180_000);
+
+    it("stores the /eidnara-aug block as a synthetic part, sends it to the model, and captures the prompt alone", async () => {
+        const PROMPT = "Which branch do releases start from?";
+        const TAG = "<context_researcher-augmentation>";
+        await command("eidnara-aug", PROMPT);
+        const stored = await waitFor(
+            "the stored /eidnara-aug message",
+            async () =>
+                ((await client.session.messages({ path: { id: sessionId } })).data ?? []).find(
+                    (message) =>
+                        message.info?.role === "user" &&
+                        (message.parts ?? []).some((part) => part.text === PROMPT),
+                ),
+            120_000,
+            diagnostics,
+        );
+        // OpenCode kept the flag on the stored block and left the prompt unflagged.
+        expect(
+            (stored.parts ?? [])
+                .filter((part) => typeof part.text === "string")
+                .map((part) => [
+                    part.text === PROMPT,
+                    part.text?.startsWith(TAG) ?? false,
+                    part.synthetic === true,
+                    part.ignored === true,
+                ]),
+        ).toEqual([
+            [true, false, false, false],
+            [false, true, true, false],
+        ]);
+        await waitFor(
+            "a conversation request whose last user message holds the prompt and the block",
+            async () =>
+                peers.live.requests.find(
+                    (request) =>
+                        request.caller === "conversation" &&
+                        request.lastUser.includes(PROMPT) &&
+                        request.lastUser.includes(TAG) &&
+                        request.lastUser.includes(RESEARCHER_ANSWER),
+                ),
+            120_000,
+            diagnostics,
+        );
+        const offeredSources = () =>
+            peers.live.requests
+                .filter((request) => request.caller === "memory_capture")
+                .flatMap((request) => {
+                    const body = request.lastUser.slice(request.lastUser.indexOf("{"));
+                    return (JSON.parse(body) as { messages: Array<Record<string, unknown>> })
+                        .messages;
+                });
+        await waitFor(
+            "the prompt offered for capture under the role user",
+            async () =>
+                offeredSources().find((source) => source.role === "user" && source.text === PROMPT),
+            180_000,
+            () => `offered: ${JSON.stringify(offeredSources())}\n${diagnostics()}`,
+        );
+        await waitFor(
+            "a drained capture queue",
+            async () => {
+                const status = await host.contextRequest(identity(), {
+                    method: "memory.capture.status",
+                    session_id: sessionId,
+                });
+                return status.pending === 0 ? status : undefined;
+            },
+            120_000,
+            diagnostics,
+        );
+        expect(offeredSources().filter((source) => String(source.text).includes(TAG))).toEqual([]);
+        const storedId = stored.info?.id;
+        if (!storedId) throw new Error(`the stored message has no id\n${diagnostics()}`);
+        // Source capture retains one unit of the message, the prompt, as the user's.
+        const classes = await waitFor(
+            "the retained units of the /eidnara-aug message",
+            async () => {
+                await host.settledSourceCapture(10_000).catch(() => undefined);
+                const found = (await host.liveSourceDescriptors())
+                    .filter(
+                        (descriptor) =>
+                            descriptor.class === "messages" &&
+                            descriptor.identity.message_id === storedId,
+                    )
+                    .map((descriptor) => descriptor.sourceClass);
+                return found.length > 0 ? found : undefined;
+            },
+            120_000,
+            diagnostics,
+        );
+        expect(classes).toEqual(["explicit_user"]);
+    }, 480_000);
 
     it("classifies the captured memory through the OpenCode ModelExecution closure", async () => {
         const { objectIds, response } = await classifyMemories(host, identity(), MODEL_REF);

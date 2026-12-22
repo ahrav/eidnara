@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import {
     __resetNotificationStateForTests,
     type RpcNotification,
@@ -855,12 +856,12 @@ describe("createEidnaraCommandHandler", () => {
     });
 
     describe("eidnara-aug", () => {
-        it("runs context_researcher in a child session and sends the augmented prompt", async () => {
+        it("sends the prompt as the message's own text and the researcher's block as a synthetic part", async () => {
             const context_researcherClient = {
                 session: {
                     create: mock(async () => ({ data: { id: "context_researcher-child" } })),
                     prompt: mock(async () => undefined),
-                    promptAsync: mock(async () => undefined),
+                    promptAsync: mock(async (_input: { body: { parts: unknown[] } }) => undefined),
                     messages: mock(async () => ({
                         data: [
                             {
@@ -898,6 +899,10 @@ describe("createEidnaraCommandHandler", () => {
                 {},
             );
             expect(context_researcherClient.session.create).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+                expect.objectContaining({ path: { id: "ses-aug" } }),
+            );
             expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
                 path: { id: "ses-aug" },
                 signal: expect.any(AbortSignal),
@@ -906,12 +911,56 @@ describe("createEidnaraCommandHandler", () => {
                     model: { providerID: "anthropic", modelID: "claude-opus-4-8" },
                     variant: "thinking",
                     parts: [
+                        { type: "text", text: "Implement context_researcher migration" },
                         {
                             type: "text",
-                            text: "Implement context_researcher migration\n\n<context_researcher-augmentation>\nUse Bun for commands\n</context_researcher-augmentation>",
+                            text: "<context_researcher-augmentation>\nUse Bun for commands\n</context_researcher-augmentation>",
+                            synthetic: true,
                         },
                     ],
                 },
+            });
+
+            // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone.
+            const [sent] = context_researcherClient.session.promptAsync.mock.calls[0] ?? [];
+            const stored = { info: { id: "msg-aug", role: "user" }, parts: sent?.body.parts };
+            expect([...openCodeCaptureMessages([stored])]).toEqual([
+                { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
+            ]);
+        });
+
+        it("sends the prompt alone when context_researcher returns nothing", async () => {
+            const context_researcherClient = {
+                session: {
+                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                    prompt: mock(async () => undefined),
+                    promptAsync: mock(async () => undefined),
+                    messages: mock(async () => ({ data: [] })),
+                    delete: mock(async () => ({ data: undefined })),
+                },
+            };
+            const { run } = setup(undefined, {
+                context_researcher: {
+                    config: { timeout_ms: 5_000 },
+                    projectPath: "/repo/project",
+                    resolveSessionDirectory: () => "/repo/project",
+                    client: context_researcherClient as never,
+                },
+            });
+
+            await expectSentinel(
+                run("eidnara-aug", "ses-aug-empty", "Plain prompt"),
+                "eidnara-aug",
+            );
+
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(context_researcherClient.session.prompt).not.toHaveBeenCalledWith(
+                expect.objectContaining({ path: { id: "ses-aug-empty" } }),
+            );
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledWith({
+                path: { id: "ses-aug-empty" },
+                signal: expect.any(AbortSignal),
+                body: { parts: [{ type: "text", text: "Plain prompt" }] },
             });
         });
 
@@ -962,6 +1011,36 @@ describe("createEidnaraCommandHandler", () => {
             expect(failure).toContain("session is busy");
             expect(failure).toContain("Ship the migration");
             expect(sendNotification.mock.calls.at(-1)?.[2]).toEqual({ forcePersist: true });
+        });
+
+        it("tells the user when OpenCode answers the augmented prompt with an HTTP error", async () => {
+            const context_researcherClient = {
+                session: {
+                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                    prompt: mock(async () => undefined),
+                    promptAsync: mock(async () => ({ error: { name: "NotFoundError" } })),
+                    messages: mock(async () => ({ data: [] })),
+                    delete: mock(async () => ({ data: undefined })),
+                },
+            };
+            const { run, texts } = setup(undefined, {
+                context_researcher: {
+                    config: { timeout_ms: 5_000 },
+                    projectPath: "/repo/project",
+                    resolveSessionDirectory: () => "/repo/project",
+                    client: context_researcherClient as never,
+                },
+            });
+
+            await expectSentinel(
+                run("eidnara-aug", "ses-aug-404", "Ship the migration"),
+                "eidnara-aug",
+            );
+
+            const failure = texts().find((text) => text.startsWith("## /eidnara-aug — Failed"));
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(failure).toContain('session prompt rejected: {"name":"NotFoundError"}');
+            expect(failure).toContain("Ship the migration");
         });
 
         it("reports an unconfirmed delivery instead of a lost prompt when the send times out", async () => {

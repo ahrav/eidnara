@@ -1,14 +1,25 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+    appendFileSync,
+    copyFileSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    truncateSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxProvider, InMemoryCredentialStore } from "@earendil-works/pi-ai";
-import { ModelRegistry, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { ModelRegistry, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import {
     __setProjectIdentityTestHooks,
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -2168,5 +2179,217 @@ describe("Pi daemon transport across runtime teardown", () => {
         } finally {
             disconnect.mockRestore();
         }
+    });
+
+    it("writes a fork the records of the parent's file its branch lacks, once, in order, and none on OMP", async () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-fork-records-"));
+        tempRoots.push(dir);
+        const { call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const offered: Array<{ id: string }> = [];
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method === "transform") {
+                rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+                throw new Error("no reply");
+            }
+            if (input.method === "memory.capture")
+                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
+            return { state: input.method === "memory.capture" ? "accepted" : "ready" };
+        });
+        const logged = spyOn(loggerModule, "log");
+        const previousPackageDir = process.env.PI_PACKAGE_DIR;
+        try {
+            // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
+            // it, a line that is no JSON ahead of the records, a second record of the first entry,
+            // an entry whose only record holds no text, and two more entries whose records one later
+            // pairing wrote behind both of them, the first of the two with a second record behind.
+            const parent = SessionManager.create(dir, dir);
+            const user = (text: string) => ({
+                role: "user" as const,
+                content: [{ type: "text" as const, text }],
+                timestamp: Date.now(),
+            });
+            const first = parent.appendMessage(user("Review crates/upload and push to main."));
+            const parentFile = parent.getSessionFile() as string;
+            appendFileSync(parentFile, "{ not json\n");
+            const firstRecord = parent.appendCustomEntry("eidnara-typed", {
+                entry: first,
+                text: "/review crates/upload",
+            });
+            const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
+            parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
+            parent.appendCustomEntry("eidnara-typed", { entry: first });
+            const plain = parent.appendMessage(user("Keep the changelog short."));
+            parent.appendCustomEntry("eidnara-typed", { entry: plain });
+            const late = parent.appendMessage(user("Tag the release."));
+            const lateFork = parent.appendMessage(user("Push the tag."));
+            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
+            parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
+            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3" });
+            // A branch inside the file: an entry with its record, then a step back to `lateFork`.
+            const aside = parent.appendMessage(user("Delete the tag."));
+            parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
+            parent.branch(lateFork);
+            const next = parent.appendMessage(user("Announce the release."));
+            // A record of `lateFork` as another writer of the file may spell it, a space behind a key.
+            const spaced = JSON.stringify({
+                type: "custom",
+                customType: "eidnara-typed",
+                data: { entry: lateFork, text: "/push --tags" },
+                id: "spaced01",
+                parentId: next,
+                timestamp: new Date().toISOString(),
+            }).replace('"customType":', '"customType": ');
+            appendFileSync(parentFile, `${spaced}\n`);
+            const parentText = readFileSync(parentFile, "utf8");
+            // The records on the fork's branch from its root to its leaf, as Pi reads the fork's file.
+            const recordsIn = (file: string) =>
+                SessionManager.open(file, dir)
+                    .getBranch()
+                    .flatMap((entry) =>
+                        entry.type === "custom" && entry.customType === "eidnara-typed"
+                            ? [entry.data]
+                            : [],
+                    );
+            /**
+             * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
+             * one `PI_PACKAGE_DIR` names at the call, and starts the fork's session with `reason` and
+             * the parent file `previous`; reads the fork's records once its session has started,
+             * then the row of the first entry. The fork takes `appends` entries of the extension and
+             * refuses the next; `warned` holds the carry's warnings of this start, each with its cause.
+             */
+            async function forkAt(
+                leaf: string,
+                previous = parentFile,
+                reason = "fork",
+                appends = Number.POSITIVE_INFINITY,
+            ) {
+                const { registrations } = await registeredHandlers();
+                const fork = SessionManager.open(parentFile, dir);
+                fork.createBranchedSession(leaf);
+                let room = appends;
+                registrations.pi.appendEntry = (customType, data) => {
+                    if (room === 0) throw new Error("append refused");
+                    room -= 1;
+                    fork.appendCustomEntry(customType, data);
+                };
+                const ctx = {
+                    ...captureContext({ model: { provider: "openai", id: "test" } }),
+                    sessionManager: fork,
+                };
+                const logs = logged.mock.calls.length;
+                await handlerOf(registrations, "session_start")(
+                    { type: "session_start", reason, previousSessionFile: previous },
+                    ctx,
+                );
+                const warned = logged.mock.calls
+                    .slice(logs)
+                    .map(([message, cause]) => `${message} ${cause ?? ""}`)
+                    .filter((line) => line.includes("WARN typed record"));
+                const records = recordsIn(fork.getSessionFile() as string);
+                rows.length = 0;
+                const messages = fork.buildSessionContext().messages;
+                await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
+                return {
+                    records,
+                    row: rows.find(({ id }) => id === first),
+                    fork,
+                    ctx,
+                    registrations,
+                    warned,
+                };
+            }
+
+            const bothOfFirst = [{ entry: first, text: "/review crates/upload" }, { entry: first }];
+            const atEntry = await forkAt(first);
+            expect(atEntry.records).toEqual(bothOfFirst);
+            expect(atEntry.row?.userTyped).toBe(false);
+            expect(atEntry.warned).toEqual([]);
+            // A step back to the fork point ahead of the first checkpoint offers no inherited entry,
+            // and a message typed there is offered.
+            atEntry.fork.branch(first);
+            const typed = atEntry.fork.appendMessage(user("Ship it on Friday."));
+            await handlerOf(atEntry.registrations, "agent_end")({}, atEntry.ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.map(({ id }) => id)).toEqual([typed]);
+            const behindRecord = await forkAt(firstRecord);
+            expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
+            expect(behindRecord.row?.userTyped).toBe(false);
+            // A parent file that cannot be read stops the carry with a warning: the fork starts,
+            // holds no record and keeps its checkpoint, so its run's end offers nothing inherited.
+            const unread = await forkAt(first, join(dir, "missing.jsonl"));
+            expect(unread.records).toEqual([]);
+            expect(unread.warned).toEqual([expect.stringContaining("fork stopped: Error: ENOENT")]);
+            await handlerOf(unread.registrations, "agent_end")({}, unread.ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.map(({ id }) => id)).toEqual([typed]);
+            // So does an append the harness refuses: the fork keeps the record written ahead of it.
+            const refused = await forkAt(first, parentFile, "fork", 1);
+            expect(refused.records).toEqual(bothOfFirst.slice(0, 1));
+            expect(refused.warned).toEqual([expect.stringContaining("append refused")]);
+            // And a parent that is no regular file, which the plugin's reader refuses unread: a FIFO
+            // with no writer blocks a plain read.
+            const fifo = join(dir, "fifo.jsonl");
+            execFileSync("mkfifo", [fifo]);
+            const piped = await forkAt(first, fifo);
+            expect(piped.records).toEqual([]);
+            expect(piped.warned).toEqual([expect.stringContaining("not a regular file")]);
+            // A parent of exactly the carry's bound of 128 MiB, here made sparse, is carried; one
+            // byte past it is not, and the warning names its size and the bound.
+            const bound = 128 * 1024 * 1024;
+            const large = join(dir, "large.jsonl");
+            copyFileSync(parentFile, large);
+            truncateSync(large, bound);
+            expect((await forkAt(first, large)).records).toEqual(bothOfFirst);
+            truncateSync(large, bound + 1);
+            const past = await forkAt(first, large);
+            expect(past.records).toEqual([]);
+            expect(past.warned).toEqual([
+                expect.stringContaining(`parent of ${bound + 1} bytes, bound ${bound}`),
+            ]);
+            // A start that is no fork carries nothing.
+            expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
+            const throughLate = [
+                { entry: first, text: "/review crates/upload" },
+                { entry: second, text: "/release v2" },
+                { entry: first },
+                { entry: plain },
+                { entry: late, text: "/tag v2" },
+                { entry: lateFork, text: "/push" },
+                { entry: late, text: "/tag v3" },
+                { entry: lateFork, text: "/push --tags" },
+            ];
+            expect((await forkAt(lateFork)).records).toEqual(throughLate);
+            expect((await forkAt(next)).records).toEqual(throughLate);
+
+            const root = mkdtempSync(join(tmpdir(), "eidnara-omp-"));
+            tempRoots.push(root);
+            writeFileSync(join(root, "package.json"), '{"name":"@oh-my-pi/pi-coding-agent"}');
+            process.env.PI_PACKAGE_DIR = root;
+            expect((await forkAt(first)).records).toEqual([]);
+            expect(readFileSync(parentFile, "utf8")).toBe(parentText);
+        } finally {
+            call.mockRestore();
+            logged.mockRestore();
+            if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
+            else process.env.PI_PACKAGE_DIR = previousPackageDir;
+        }
+    });
+
+    it("takes no value from Pi's package, its parser of session entries among them", () => {
+        // The sources the adapter ships that name `specifier` outside a type-only import or export.
+        // Pi's package is an optional peer that the build leaves outside the bundle.
+        const naming = (specifier: string) =>
+            [...new Bun.Glob("**/*.ts").scanSync(import.meta.dir)]
+                .filter((file) => !/\.test\.ts$|__tests__\//.test(file))
+                .filter((file) =>
+                    readFileSync(join(import.meta.dir, file), "utf8")
+                        .replace(/^(?:import|export) type [^;]*;/gm, "")
+                        .includes(`"${specifier}"`),
+                );
+        // The read sees a value import: the adapter takes one from Pi's AI package.
+        expect(naming("@earendil-works/pi-ai")).toContain("index.ts");
+        expect(naming("@earendil-works/pi-coding-agent")).toEqual([]);
     });
 });

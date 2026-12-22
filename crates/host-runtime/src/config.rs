@@ -36,7 +36,8 @@ pub(crate) const TERMINAL_FRAME_BYTES: u64 = 25_426;
 /// `host.status` answers that fit one slice: one slice
 /// per credit plus one for the pre-admission rejection path. These bytes are charged from their
 /// own budget, never from the ordinary egress floor, so a saturated egress pool cannot starve an
-/// error terminal.
+/// error terminal. The `host.shutdown` success response (42 bytes) is charged to the same budget
+/// and has no slice of its own in this sizing.
 pub(crate) const TERMINAL_RESERVED_BYTES_PER_CONNECTION: u64 =
     (TERMINAL_CREDITS_PER_CONNECTION as u64 + 1) * TERMINAL_FRAME_BYTES;
 
@@ -242,6 +243,13 @@ pub struct HostTiming {
     /// The host retires a peer that stops reading instead of allowing it to pin shared egress budget indefinitely.
     /// budget indefinitely.
     pub frame_deadline: Duration,
+    /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
+    /// full, of any charge) has stood this long while a charge of another connection waits on the
+    /// shared egress budget is retired as its holder (protocol §7.6). Under such a wait this, and
+    /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
+    /// a supported client needs for one largest frame. A value above `frame_deadline` has no
+    /// effect: the frame deadline retires the writer first.
+    pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.
     /// A wait step that a suspension wakes more than 1 s late charges the callback's poll CPU time,
@@ -261,6 +269,7 @@ impl Default for HostTiming {
         Self {
             auth_deadline: Duration::from_secs(2),
             frame_deadline: Duration::from_secs(30),
+            stall_bound: Duration::from_secs(2),
             lifecycle_callback_deadline: Duration::from_secs(30),
             route_close_budget: Duration::from_secs(5),
             transport_setup_deadline: Duration::from_secs(2),
@@ -372,6 +381,7 @@ impl HostConfig {
         let durations = [
             ("auth_deadline", self.timing.auth_deadline),
             ("frame_deadline", self.timing.frame_deadline),
+            ("stall_bound", self.timing.stall_bound),
             (
                 "lifecycle_callback_deadline",
                 self.timing.lifecycle_callback_deadline,
@@ -754,6 +764,30 @@ mod tests {
             config.validate(),
             Err(ConfigError::ZeroDuration { .. })
         ));
+
+        // A zero stall bound would retire a writer for any unwritten egress frame the moment
+        // another connection's charge waits; a validation that left the bound out admits it.
+        let mut config = HostConfig::default();
+        config.timing.stall_bound = Duration::ZERO;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::ZeroDuration {
+                name: "stall_bound"
+            })
+        ));
+    }
+
+    /// The wire document states the stall bound's default (Section 7.6), and the daemon's
+    /// stopped-reader test allows a round that bound and a margin of 1.5 s, so a default of 3 s
+    /// passes there. A default that leaves the stated 2 s fails here, and so does a document that
+    /// no longer states it.
+    #[test]
+    fn the_stall_bound_defaults_to_the_two_seconds_the_wire_document_states() {
+        assert!(
+            include_str!("../../../docs/host-wire-protocol.md")
+                .contains("(`stall_bound`, default 2 s)")
+        );
+        assert_eq!(HostTiming::default().stall_bound, Duration::from_secs(2));
     }
 
     #[test]

@@ -7,13 +7,16 @@ sessions, and a long session keeps working inside its context window.
 
 ## What it does
 
-- **Project memory.** After each turn the plugin has the session's model extract what the user stated: standing
-  rules, open work, and the documents the user named. A later session of the same project starts with those
-  statements, word for word, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is
-  over its budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing
-  rule or open work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries
-  left out. Dropped file and document lines raise no notice, and a budget too small for the notice beside one
-  entry gives none, so a block without the notice can still leave entries out.
+- **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
+  rules and open work. In a Pi session working in the project's root, the daemon also records the project files
+  that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
+  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. A later
+  session of the same project starts with those statements, word for word, and a list of those files in a
+  `<project-memory>` block of at most 4,000 tokens by default. When the block is over its budget it admits standing
+  rules ahead of remarks about one piece of work. When it leaves out a standing rule or open work and room remains
+  for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped file and document
+  lines raise no notice, and a budget too small for the notice beside one entry gives none, so a block without the
+  notice can still leave entries out.
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -22,8 +25,13 @@ sessions, and a long session keeps working inside its context window.
   eligible for the block after the limit passes. When a rule no longer applies, run
   `/eidnara-memory-mark mark_stale <object_id>` in the harness with the rule's `mem_` id, which starts its line in
   the block and appears in `eidnara_search` results. A stale rule leaves the block.
-- **Search.** The agent reaches every stored memory through the `eidnara_search` tool, and edits memory through
-  `eidnara_memory`.
+- **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and
+  open work a block leaves out. A rule marked stale leaves both the block and the tool's results. The list of named
+  files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
+  OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that
+  directory outside a repository, while the block and capture use the directory itself, so a session started below
+  a checkout's root searches another project than its block and capture use.
+  The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
@@ -195,7 +203,7 @@ user is most likely to change:
 | `memory.enabled` | `true` | cross-session memory as a whole |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
-| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
+| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
