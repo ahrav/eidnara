@@ -3798,18 +3798,23 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
 
     it("takes no value from Pi's package, its parser of session entries among them", () => {
-        // The sources the adapter ships that name `specifier` outside a type-only import or export.
+        // The sources the adapter ships, the OpenCode plugin's among them, that name `specifier` or
+        // a subpath other than its manifest's outside a type-only import or export.
         // Pi's package is an optional peer that the build leaves outside the bundle.
+        const packages = join(import.meta.dir, "../..");
         const naming = (specifier: string) =>
-            [...new Bun.Glob("**/*.ts").scanSync(import.meta.dir)]
-                .filter((file) => !/\.test\.ts$|__tests__\//.test(file))
+            [...new Bun.Glob("{pi,opencode}-plugin/src/**/*.{ts,tsx}").scanSync(packages)]
+                .filter((file) => !/\.test\.tsx?$|\/(?:__tests__|testing)\//.test(file))
                 .filter((file) =>
-                    readFileSync(join(import.meta.dir, file), "utf8")
+                    readFileSync(join(packages, file), "utf8")
                         .replace(/^(?:import|export) type [^;]*;/gm, "")
-                        .includes(`"${specifier}"`),
+                        .match(new RegExp(`"${specifier}(?:"|/(?!package\\.json"))`)),
                 );
-        // The read sees a value import: the adapter takes one from Pi's AI package.
-        expect(naming("@earendil-works/pi-ai")).toContain("index.ts");
+        // The read sees a value import, one of a subpath and one in the OpenCode plugin's sources.
+        expect(naming("@earendil-works/pi-ai")).toContain("pi-plugin/src/memory-capture-native.ts");
+        expect(naming("@eidnara/shm-native")).toContain(
+            "opencode-plugin/src/shared/token-estimator.ts",
+        );
         expect(naming("@earendil-works/pi-coding-agent")).toEqual([]);
     });
 });
