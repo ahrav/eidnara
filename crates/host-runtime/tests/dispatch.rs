@@ -2327,10 +2327,12 @@ const STANDING_WRITER_CHILD_ENV: &str = "EIDNARA_HOST_PANIC_BEHIND_A_REPORT_CHIL
 #[cfg(target_os = "linux")]
 const SETTLED_WITH: &str = "the panicking request settled with ";
 
-/// Standard error is a pipe that nobody reads, and the log's writer stands in the write of a report that the pipe
-/// cannot hold. A handler callback then panics, and its request still answers `internal_error`: the hook hands its
-/// diagnostic to the writer's queue. Where the hook writes to standard error itself, it waits for the writer's write
-/// on the thread that polls the handler, and the request has no answer at the child's bound.
+/// Standard error is a pipe that nobody reads, the log's writer stands in the write of a report that the pipe
+/// cannot hold, and 64 reports fill the writer's queue behind it. A handler callback then panics, and its request
+/// still answers `internal_error`: the hook offers its diagnostic to the queue and goes on without a place there.
+/// Where the hook writes to standard error itself, it waits for the writer's write on the thread that polls the
+/// handler, where it waits for a place in the queue it waits for the reader, and the request has no answer at the
+/// child's bound.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_handler_panic_settles_its_request_while_the_log_writer_stands_in_a_write() {
@@ -2400,6 +2402,11 @@ async fn handler_panic_behind_a_standing_writer_child() {
     std::io::stdin()
         .read_exact(&mut [0])
         .expect("the parent's byte");
+    // The writer holds the long report, so these 64 fill its queue: the hook's line finds no place, and a hook
+    // that waits for one holds the thread that polls the handler.
+    for _ in 0..64 {
+        host_runtime::reportln!("a report that waits");
+    }
     let corr = client.next_corr();
     let sent = client
         .send_frame(
