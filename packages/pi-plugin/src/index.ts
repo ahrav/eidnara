@@ -654,7 +654,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * prepared at a settle is offered nothing.
          */
         lostAt?: number;
-        /** The entries offered nothing among the marked events; the marked go once they match. */
+        /**
+         * How many entries were offered nothing among the marked events since they last went. A
+         * settle or the bound that drops a marked event counts one entry fewer, so the count lets
+         * no event go that a message still prepared can own.
+         */
         silenced: number;
     }
     const MAX_WAITING_INPUTS = 64;
@@ -683,12 +687,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return typing;
     }
-    /** Drops the marked events once as many entries were offered nothing among them. */
-    function releaseMarked(typing: SessionTyping): void {
-        const marked = typing.waiting.filter((input) => input.marked).length;
-        if (typing.silenced < marked) return;
-        typing.waiting = typing.waiting.filter((input) => !input.marked);
-        typing.silenced = 0;
+    /** Drops the waiting events `drops` names; each marked one counts one entry fewer. */
+    function dropWaiting(typing: SessionTyping, drops: (input: TypingEvent) => boolean): void {
+        const kept = typing.waiting.filter((input) => !drops(input));
+        const marked = (events: TypingEvent[]) => events.filter((input) => input.marked).length;
+        typing.silenced = Math.max(0, typing.silenced - marked(typing.waiting) + marked(kept));
+        typing.waiting = kept;
     }
     registerCtxAugCommand(
         pi,
@@ -889,9 +893,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         typing.runStartedAt = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         if (started === undefined || ctx.hasPendingMessages()) return;
-        typing.waiting = typing.waiting.filter((input) => input.at >= started);
+        dropWaiting(typing, (input) => input.at < started);
         if (typing.lostAt !== undefined && typing.lostAt < started) typing.lostAt = undefined;
-        releaseMarked(typing);
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -968,13 +971,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 at: Date.now(),
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
-                const dropped = typing.waiting.shift() as TypingEvent;
+                const dropped = typing.waiting[0] as TypingEvent;
+                dropWaiting(typing, (input) => input === dropped);
                 if (typing.lostAt === undefined)
                     warn(
                         `typed input: more than ${MAX_WAITING_INPUTS} events wait; the oldest goes`,
                     );
                 typing.lostAt = Math.max(typing.lostAt ?? dropped.at, dropped.at);
-                releaseMarked(typing);
             }
         } catch (error) {
             warn("typed input not remembered:", error);
@@ -999,8 +1002,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     /**
      * Pairs each user entry appended since the last read once. An entry's candidates are the
      * waiting events not later than the earlier of its message's stamp, which Pi sets when it
-     * creates or queues the message, and the entry's own time; an entry whose time does not parse
-     * has none and is offered as stored. Each entry first takes its newest candidate whose text
+     * creates or queues the message, and the entry's own time, which bounds a message with no
+     * stamp alone; an entry whose time does not parse has none and is offered as stored. Each entry first takes its newest candidate whose text
      * it stores. An entry left over takes its candidate by age only where it has exactly one, that
      * event was never a candidate of an entry offered nothing, and no loss mark stands; an entry
      * with no candidate and no loss mark is offered as stored. Any other entry is offered nothing:
@@ -1032,14 +1035,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const candidates = (entry: SessionMessageEntry): TypingEvent[] => {
+        const candidates = (entry: SessionMessageEntry): TypingEvent[] | undefined => {
             const appended = Date.parse(entry.timestamp);
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const bound =
                 typeof stamp === "number" && Number.isFinite(stamp)
                     ? Math.min(stamp, appended)
                     : appended;
-            return Number.isNaN(bound) ? [] : typing.waiting.filter((input) => input.at <= bound);
+            return Number.isNaN(bound)
+                ? undefined
+                : typing.waiting.filter((input) => input.at <= bound);
         };
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
@@ -1051,26 +1056,27 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const entry of users) {
             const text = storedText(entry);
             const same = candidates(entry)
-                .filter((input) => input.text === text)
+                ?.filter((input) => input.text === text)
                 .at(-1);
             if (same) take(entry, same);
         }
         for (const entry of users) {
-            if (offers.has(entry) || Number.isNaN(Date.parse(entry.timestamp))) continue;
-            const found = candidates(entry);
-            if (lost === undefined) {
-                if (found.length === 0) continue;
-                const only = found.length === 1 ? found[0] : undefined;
-                if (only && !only.marked) {
-                    take(entry, only);
-                    continue;
-                }
+            const found = offers.has(entry) ? undefined : candidates(entry);
+            if (!found || (found.length === 0 && lost === undefined)) continue;
+            const only = lost === undefined && found.length === 1 ? found[0] : undefined;
+            if (only && !only.marked) {
+                take(entry, only);
+                continue;
             }
             offers.set(entry, null);
             for (const input of found) input.marked = true;
             if (found.length > 0) typing.silenced += 1;
         }
-        releaseMarked(typing);
+        // The marked events go once as many entries were offered nothing among them.
+        if (typing.silenced >= typing.waiting.filter((input) => input.marked).length) {
+            typing.waiting = typing.waiting.filter((input) => !input.marked);
+            typing.silenced = 0;
+        }
         for (const entry of users) {
             const offer = offers.get(entry);
             if (offer === undefined) continue;

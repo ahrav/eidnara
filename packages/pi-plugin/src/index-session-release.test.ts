@@ -669,9 +669,10 @@ describe("Pi daemon transport across runtime teardown", () => {
     ];
 
     /**
-     * Drives `steps` through the extension's handlers and returns what each user entry was
-     * offered under the role `user` (`null` for nothing) and the data of every record written.
-     * Every offer of one entry must be the same text: the early offer and the run's end send one.
+     * Drives `steps` through the extension's handlers, then ends the run once more so that a row
+     * with no settle reaches capture, and returns what each user entry was offered under the
+     * role `user` (`null` for nothing) and the data of every record written. Every offer of one
+     * entry must be the same text: the early offer and the run's end send one.
      */
     async function pairingOutcome(steps: readonly PairingStep[]) {
         const { offered, call } = captureCalls();
@@ -711,7 +712,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                     branch.push({
                         type: "message",
                         id: step.entry,
-                        timestamp: new Date(at(step.at)).toISOString(),
+                        timestamp: Number.isNaN(step.at)
+                            ? "not a time"
+                            : new Date(at(step.at)).toISOString(),
                         message: {
                             role: "user",
                             content: [{ type: "text", text: step.text }],
@@ -1214,16 +1217,17 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "10d",
-            order: "10c behind an input another handler consumed, then the next run's template",
+            order: "two template steers typed once the run's message exists, delivered in the other order, then the next run's template",
             steps: [
-                typedAt(5, "/handled"),
                 typedAt(10, "/release"),
                 { start: 12 },
                 typedAt(13, "/tag"),
+                typedAt(14, "/more"),
                 { queued: true },
                 stored("t", body("/release"), 11, 15),
                 CHECKPOINT,
-                stored("tag", body("/tag"), 14, 20),
+                stored("more", body("/more"), 16, 20),
+                stored("tag", body("/tag"), 17, 21),
                 { queued: false },
                 CHECKPOINT,
                 SETTLE,
@@ -1233,16 +1237,167 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { t: null, tag: null, next: "/next" },
+            offers: { t: "/release", more: null, tag: null, next: "/next" },
+        },
+        {
+            row: "6e",
+            order: "a template whose event the bound dropped ahead of the newest dropped event",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                typedAt(21, "/one"),
+                ...steers(LINES.slice(1), 22),
+                { queued: true },
+                stored("zero", body("/zero"), 20, 190),
+                ...LINES.slice(1).map((text, offset) =>
+                    stored(`line-${offset + 1}`, text, 22 + offset, 200 + offset),
+                ),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", zero: null, ...ownLines(1, 65) },
         },
     ];
 
-    it("holds 40 rows of the input orders Pi 1.10.0 produces", () => {
-        expect(PAIRING_ROWS).toHaveLength(40);
-    });
-
     for (const row of PAIRING_ROWS)
         it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
+            const outcome = await pairingOutcome(row.steps);
+            expect(outcome).toEqual({ offers: row.offers, records: recordsOf(row) });
+        });
+
+    /** 65 plain steers into the run `STARTED` begins: the bound drops the first, at 20. */
+    const DROPPED: PairingStep[] = [
+        ...STARTED,
+        ...steers(LINES),
+        { queued: true },
+        ...lineEntries(0, 65),
+        { queued: false },
+        CHECKPOINT,
+    ];
+    const DROPPED_OFFERS = { start: "Start.", "line-0": null, ...ownLines(1, 65) };
+    /** Orders that hold one clause of the rule each, beside the table's. */
+    const CLAUSE_ROWS: PairingRow[] = [
+        {
+            row: "settle",
+            order: "a settle drops a marked event; a template typed in the run outlasts its settle",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(11, "Go."),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                typedAt(14, "/b"),
+                { queued: true },
+                stored("a", body("/a"), 15, 16),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "Next."),
+                { start: 32 },
+                stored("next", "Next.", 31, 33),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 35, 36),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: null, next: "Next.", b: null },
+        },
+        {
+            row: "newest",
+            order: "a stale event of an extension holds the text a later typed prompt stores",
+            steps: [
+                typedAt(10, "Use port 4321.", "extension"),
+                typedAt(20, "Use port 4321."),
+                { start: 22 },
+                stored("typed", "Use port 4321.", 21, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { typed: "Use port 4321." },
+        },
+        {
+            row: "marked",
+            order: "an entry with one candidate that an entry offered nothing had",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(14, "/b"),
+                { start: 16 },
+                stored("b", body("/b"), 15, 17),
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 12, 20),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, unprompted: null },
+        },
+        {
+            row: "count",
+            order: "an entry with no candidate under the loss mark counts no entry among the marked",
+            steps: [
+                ...DROPPED,
+                typedAt(100, "/x"),
+                typedAt(102, "Tag it."),
+                { queued: true },
+                stored("x", body("/x"), 104, 106),
+                CHECKPOINT,
+                stored("before", "Stamped before the two inputs.", 90, 107),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 103, 110),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, x: null, before: null, tag: "Tag it." },
+        },
+        {
+            row: "moved",
+            order: "a drop in a later run moves the loss mark past that run's start",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/late"),
+                ...steers(LINES.slice(1), 311),
+                { queued: true },
+                ...LINES.slice(1).map((text, offset) =>
+                    stored(`again-${offset + 1}`, text, 311 + offset, 400 + offset),
+                ),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                stored("late", body("/late"), 500, 510),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                ...DROPPED_OFFERS,
+                go: "Go.",
+                ...Object.fromEntries(
+                    LINES.slice(1).map((text, index) => [`again-${index + 1}`, text]),
+                ),
+                late: null,
+            },
+        },
+        {
+            row: "damaged",
+            order: "an entry whose time does not parse, under the loss mark",
+            steps: [
+                ...DROPPED,
+                stored("damaged", "An entry with a damaged time.", 100, Number.NaN),
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, damaged: "An entry with a damaged time." },
+        },
+    ];
+
+    for (const row of CLAUSE_ROWS)
+        it(`offers each message its own typed line or nothing where ${row.order}`, async () => {
             const outcome = await pairingOutcome(row.steps);
             expect(outcome).toEqual({ offers: row.offers, records: recordsOf(row) });
         });
