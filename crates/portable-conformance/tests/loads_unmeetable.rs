@@ -13,7 +13,9 @@
 
 use std::path::Path;
 
-use portable_conformance::{Case, CaseResult, ScriptedProvider, run};
+use portable_conformance::{
+    Case, CaseResult, ScriptedProvider, fixtures_dir, load_cases, load_cases_that_pass, run,
+};
 
 /// The scripted provider's result of one case, as the failure prints it.
 fn on_the_scripted_provider(case: &Case) -> String {
@@ -53,4 +55,20 @@ fn the_check_refuses_each_read_that_states_missing_for_a_live_served_memory_in_r
         }
     }
     assert!(loaded.is_empty(), "{}", loaded.join("\n"));
+}
+
+/// The prototype of a load that also runs its cases on the scripted provider refuses the directory of the four
+/// cases at its first file, with the step and the reason of the run, and loads every release case file. A load
+/// that only checks, as `load_cases`, admits the four and fails this test.
+#[test]
+fn a_load_that_runs_its_cases_on_the_scripted_provider_refuses_the_four_and_loads_the_release_files()
+ {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/loads-unmeetable");
+    let refused =
+        load_cases_that_pass(&dir).expect_err("the first case fails on the scripted provider");
+    let expected =
+        "fails on the scripted provider at step 3: the Read answers changed, not Missing";
+    assert!(refused.reason.ends_with(expected), "{refused}");
+    let release = load_cases(&fixtures_dir()).expect("the release case files load");
+    assert_eq!(load_cases_that_pass(&fixtures_dir()), Ok(release));
 }

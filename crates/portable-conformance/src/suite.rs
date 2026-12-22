@@ -25,6 +25,7 @@ use crate::case::{
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, Provider, ProviderError, Sent, Statement, Stored,
 };
+use crate::scripted::ScriptedProvider;
 
 /// The handle the suite sends on a gateway that no Bind has bound. No provider issues it. A closed gateway's calls
 /// send the handle the close ended.
@@ -94,6 +95,34 @@ pub fn run_dir(
 ) -> Result<Report, CaseError> {
     let cases = load_cases(dir)?;
     Ok(run(provider, &cases, host_revision))
+}
+
+/// Reads and checks every case file of `dir` as [`load_cases`] does, then runs the cases on a
+/// [`ScriptedProvider`] and refuses the set at the first case that fails there, with the step and the reason of
+/// its failure. A case that provider does not serve loads by its check alone.
+///
+/// A prototype: the check refuses an expectation that no answer can meet, rule by rule, and this load refuses also
+/// what its rules do not name, since the scripted provider answers by the contract's rules. It is stricter than
+/// the check where the contract leaves a provider room: a case that states `unavailable` on a healthy store,
+/// which a late provider passes behind a client, a version or `candidates` the scripted provider does not serve,
+/// and a count that only other texts meet all fail here. `CaseError.file` names `dir` for a case the run fails.
+pub fn load_cases_that_pass(dir: &Path) -> Result<Vec<Case>, CaseError> {
+    let cases = load_cases(dir)?;
+    let report = run(&mut ScriptedProvider::new(), &cases, "");
+    for (case, reported) in cases.iter().zip(&report.cases) {
+        if let CaseResult::Fail { step, reason } = &reported.result {
+            let at = step.map_or_else(String::new, |step| format!(" at step {step}"));
+            let reason = format!(
+                "{:?} fails on the scripted provider{at}: {reason}",
+                case.name
+            );
+            return Err(CaseError {
+                file: dir.to_path_buf(),
+                reason,
+            });
+        }
+    }
+    Ok(cases)
 }
 
 /// Runs cases in their order, each on a store of its own. A case that `Case::check` refuses fails before any call
