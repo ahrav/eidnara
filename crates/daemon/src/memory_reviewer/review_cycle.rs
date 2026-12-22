@@ -929,7 +929,8 @@ pub fn select_and_enqueue(
                 && crate::memory_capture::cited_by_rule_first(statement)
                 && memory
                     .source(kernel, &first, tip, &budget)?
-                    .is_some_and(|source| source.writer == Writer::RepositoryFile);
+                    .is_some_and(|source| source.writer == Writer::RepositoryFile)
+                && approved_statement(kernel, &statement.object_id)?;
             let evidence_id = if by_claim {
                 // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was.
                 let facts = SourceFacts {
@@ -1472,6 +1473,16 @@ fn actionable<'a>(
         .iter()
         .filter(|contradiction| later.contains(&contradiction.evidence_id))
         .collect()
+}
+
+/// Whether capture admitted the memory `object_id` on the user's statement record, which callers of the memory route cannot write: a row that carries the user's label and a capture rationale under any other writer is no statement of the user's.
+fn approved_statement(kernel: &KernelStore, object_id: &str) -> Result<bool, CycleError> {
+    let (_, admission) = kernel
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.subject_admission(object_id)
+        })
+        .map_err(CycleError::Kernel)?;
+    Ok(admission.is_some_and(|(_, approval)| approval.is_some()))
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
