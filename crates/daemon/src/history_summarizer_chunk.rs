@@ -1243,7 +1243,8 @@ fn text_parts(message: &FlatMessage<'_>) -> Vec<(String, bool)> {
                     text.trim().to_string()
                 };
                 let normalized = normalize_text(&cleaned);
-                (!normalized.is_empty()).then_some((normalized, is_typed_text(&block.wire, text)))
+                let typed = !block.wire.not_typed && is_typed_text(&block.wire, text);
+                (!normalized.is_empty()).then_some((normalized, typed))
             }
             BlockKind::Media(media) => Some((media_placeholder(media), false)),
             _ => None,

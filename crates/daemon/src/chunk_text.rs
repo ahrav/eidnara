@@ -245,7 +245,8 @@ pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool 
 /// Whether the `opencode` namespace of `block` holds `metadata.marker.kind` with a value other
 /// than null, the marker half of the OpenCode plugin's `isMachineAuthoredPart`. The codec
 /// copies a part's `metadata` into that namespace and leaves the part's `synthetic` flag out,
-/// so a part that is marked `synthetic` alone reads as typed here.
+/// so a part that is marked `synthetic` alone reads as typed here; the codec's mark
+/// ([`crate::wire::WireBlock::not_typed`]) keeps such a part out of the lift evidence.
 fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
     block
         .provider_extras

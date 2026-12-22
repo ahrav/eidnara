@@ -161,12 +161,26 @@ impl WireMessage {
 }
 
 /// One content block. Equality covers the typed payload and provider extras.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 pub struct WireBlock {
     /// Private so every block is built through [`WireBlock::bare`], [`WireBlock::with_provider_extras`], or decoded.
     kind: BlockKind,
     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
     pub provider_extras: ProviderExtras,
+    /// The adapter's native row says the user did not type this block's text. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON reads as unmarked.
+    #[serde(skip)]
+    pub not_typed: bool,
+}
+
+impl PartialEq for WireBlock {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            kind,
+            provider_extras,
+            not_typed: _,
+        } = self;
+        *kind == other.kind && *provider_extras == other.provider_extras
+    }
 }
 
 impl WireBlock {
@@ -175,6 +189,7 @@ impl WireBlock {
         Self {
             kind,
             provider_extras: ProviderExtras::new(),
+            not_typed: false,
         }
     }
 
@@ -183,6 +198,7 @@ impl WireBlock {
         Self {
             kind,
             provider_extras,
+            not_typed: false,
         }
     }
 
