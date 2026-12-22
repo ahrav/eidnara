@@ -57,7 +57,7 @@ limit and no budget parameter exist on this API. The bounded daemon consumer is
 prefilter with `project.scope_term()` (`:725`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
-`MAX_READ_ROWS = 8192` (`read.rs:27`, `:213-246`, `:699-708`), then payload
+`MAX_READ_ROWS = 8192` (`read.rs:27-28`, `:213-247`, `:756-765`), then payload
 sizes before payloads (`read.rs:766-781`), then `decisions_for_objects_as_of` for the
 retained ids (`read.rs:814-835`). `domain_decisions_in_serving_order`
 (`read.rs:654-682`) is the second consumer: it applies the same prefilter and
@@ -214,9 +214,9 @@ C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
 C4 `admission.rs:3448-3450`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
-C5 `admission.rs:3259-3264`: the scope restriction is a superset of the
+C5 `admission.rs:3266-3271`: the scope restriction is a superset of the
 algebra's verdict.
-C6 `read.rs:27`, `:373`, `:698-699`: the row bound applies after the filter
+C6 `read.rs:27`, `:373`, `:755`: the row bound applies after the filter
 on both read paths; `:766`: `read_visible_page` reads payload sizes before
 any payload.
 C7 `slice/read.rs:121`: a single decision larger than the bound is returned

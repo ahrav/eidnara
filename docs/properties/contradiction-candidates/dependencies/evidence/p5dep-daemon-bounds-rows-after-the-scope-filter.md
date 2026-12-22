@@ -7,24 +7,24 @@ matching page. Surface S2.
 
 ## Discovery trigger
 
-Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs:752`
+Plan U1 "Patterns to follow: `crates/daemon/src/kernel_routes/read.rs:752-753`
 for the scope-filtered decision read." (the plan cited line 185; the call is
-at line 752 now). In the daemon read, `read_visible_page` is the only consumer
+at lines 752 and 753 now). In the daemon read, `read_visible_page` is the only consumer
 of the unbounded Kernel API that bounds its rows; `newest_page` reads
 `visible_chunk_as_of_in_scope`, which ends a chunk by its row and payload
 arguments. Lens: resource boundaries; C6.
 
 ## Evidence trail
 
-- `read.rs:26-27` `MAX_READ_ROWS: usize = 8192`, doc: rows encode to ~500 bytes
+- `read.rs:27-28` `MAX_READ_ROWS: usize = 8192`, doc: rows encode to ~500 bytes
   before payload; memory surfaces render at most ~100 rows per query.
-- `read.rs:29-30` `MAX_READ_ROW_BYTES = MAX_WIRE_BODY_BYTES / 8`; doc: a page keeps its
+- `read.rs:30-31` `MAX_READ_ROW_BYTES = MAX_WIRE_BODY_BYTES / 8`; doc: a page keeps its
   first row whatever it weighs and cuts at the first later row past the budget;
   a row encodes to under 31 MiB for texts without redaction placeholders.
-- `read.rs:184-210` `ServingOrderLast` ordering: older `created_commit_seq`
+- `read.rs:185-211` `ServingOrderLast` ordering: older `created_commit_seq`
   ranks greater; among equal commits, greater `object_id` ranks greater; the
   heap's max is the row a sort-then-truncate drops first.
-- `read.rs:212-246` `NewestRows`: `push` pops when `len > cap` and sets
+- `read.rs:213-247` `NewestRows`: `push` pops when `len > cap` and sets
   `dropped`; `finish` returns `into_sorted_vec` and `dropped`.
 - `read.rs:633-648` `read_visible`, which delegates through
   `read_visible_within` (`:685-696`) to `read_visible_page` (`:704-843`), the
@@ -42,7 +42,7 @@ arguments. Lens: resource boundaries; C6.
     `NewestRows::new(max_rows)`, then push each row that passes
     `selection.keeps`, the `before` cursor (`ServingPosition::precedes`,
     `admission.rs:234-238`, reached through `ReadCursor::position`,
-    `read.rs:134-139`; set by `kernel.read` alone), and
+    `read.rs:134-140`; set by `kernel.read` alone), and
     `ScopeFilter::matches`, in that order; the comment explains the bound
     cannot be a SQL `LIMIT`.
   - `:766-781` payload sizes read via `decision_payload_sizes_as_of` for the
@@ -122,13 +122,13 @@ holds every payload it reads instead of the payloads within its budget.
 ## Timing windows and dependencies
 
 `read_visible_page` follows its row read with two Kernel reads at the same
-`known_as_of` (`visible.known_as_of`, `read.rs:777`, `:824`), so the size map
+`known_as_of` (`visible.known_as_of`, `read.rs:775`, `:822`), so the size map
 and the decision rows describe the same snapshot. The decision rows are read
 after the cut, so a decision retired between the two reads at a later commit
 is still read at the earlier snapshot. `newest_page` reads one chunk or more
-at one `requested` snapshot (`read.rs:366-369`, `:389`), each chunk in its
+at one `requested` snapshot (`read.rs:365-368`, `:388`), each chunk in its
 own read transaction, and then reads by id at the same `requested`
-(`read.rs:475`) the decisions whose stored payload it cannot serve as stored.
+(`read.rs:474`) the decisions whose stored payload it cannot serve as stored.
 A decision retired at a later commit between two of those reads is still
 read at `requested`.
 
@@ -152,7 +152,7 @@ read at `requested`.
 
 ### Q: Is `MAX_READ_ROWS` the right bound for a P5 pass?
 
-- Sources examined: `read.rs:26` doc; plan OQ5-1.
+- Sources examined: `read.rs:27` doc; plan OQ5-1.
 - Findings: the bound was sized for wire responses and client rendering, not
   for a background scorer. The plan's cap is an open question.
 - Missing evidence: the P5 author's choice.
