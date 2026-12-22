@@ -1449,31 +1449,64 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
+    use std::os::unix::ffi::OsStrExt as _;
+
     let root = tempfile::tempdir().expect("root");
     let (home, janitor) = daemon_under_home(root.path());
     let incumbent = daemon_id(&janitor.root);
     let cwd = root.path().join("cwd");
     std::fs::create_dir(&cwd).expect("working directory");
 
-    for (value, quoted) in [("pinned-data", r#""pinned-data""#), ("", r#""""#)] {
-        for command in ["status", "start", "restart", "stop"] {
-            let out = Command::new(BIN)
-                .arg(command)
+    for (value, quoted) in [
+        (&b"pinned-data"[..], r#""pinned-data""#),
+        (b"", r#""""#),
+        // Not UTF-8, so a read as UTF-8 would take it for absent; its line break stays escaped.
+        (b"pinned\n\xff", r#""pinned\n\xFF""#),
+    ] {
+        let launch = |args: &[&str]| {
+            Command::new(BIN)
+                .args(args)
                 .env_clear()
-                .env("XDG_DATA_HOME", value)
+                .env("XDG_DATA_HOME", std::ffi::OsStr::from_bytes(value))
                 .env("HOME", &home)
                 .current_dir(&cwd)
                 .output()
-                .expect("eidnara-host runs");
+                .expect("eidnara-host runs")
+        };
+        for command in ["status", "probe", "start", "restart", "stop"] {
+            let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            assert_result(&answer, command, false, "unavailable", "no_data_dir");
+            let answered = if command == "probe" {
+                "status"
+            } else {
+                command
+            };
+            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
             assert_eq!(answer["remediation"], "set_data_directory");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
             assert_eq!(
                 String::from_utf8_lossy(&out.stderr),
                 format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
                 "{command}"
             );
+        }
+        for (args, refusal) in [
+            (
+                &["search", "status"][..],
+                "eidnara-host: search search.lifecycle.status: no data directory\n",
+            ),
+            (
+                &["install-search-admission", "manifest", "campaign"],
+                "eidnara-host: search admission not installed: no data directory\n",
+            ),
+        ] {
+            let out = launch(args);
+            assert_eq!(out.status.code(), Some(1), "{args:?} {quoted}: {out:?}");
+            assert!(out.stdout.is_empty(), "{args:?} {quoted}: {out:?}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr), refusal, "{quoted}");
         }
     }
 
