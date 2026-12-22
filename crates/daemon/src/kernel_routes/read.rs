@@ -504,29 +504,21 @@ pub(crate) struct Matching {
     max_rows: usize,
 }
 
-/// The two text fields of a stored decision payload, decoded as the kernel decodes a [`kernel::DecisionPayload`]
-/// and borrowed where the stored text holds no escape.
-#[derive(Deserialize)]
-struct StoredText<'a> {
-    #[serde(borrow)]
-    summary: std::borrow::Cow<'a, str>,
-    #[serde(borrow)]
-    rationale: std::borrow::Cow<'a, str>,
-}
-
 impl Matching {
     /// Whether a stored decision payload's summary, a line feed and its rationale hold a term of the query: the
-    /// text a page serves for the decision. A payload that does not decode as the kernel decodes it is held, so
-    /// the read by id meets it and fails the page, as a plain page's read does.
-    fn holds(&self, joined: &mut String, payload: &[u8]) -> bool {
-        let Ok(text) = serde_json::from_slice::<StoredText<'_>>(payload) else {
+    /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
+    /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
+    fn holds(&self, payload: &[u8]) -> bool {
+        let Ok(kernel::DecisionPayload {
+            mut summary,
+            rationale,
+        }) = serde_json::from_slice(payload)
+        else {
             return true;
         };
-        joined.clear();
-        joined.push_str(&text.summary);
-        joined.push('\n');
-        joined.push_str(&text.rationale);
-        self.terms.matched(joined) > 0
+        summary.push('\n');
+        summary.push_str(&rationale);
+        self.terms.matched(&summary) > 0
     }
 }
 
@@ -557,7 +549,6 @@ fn matching_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
-    let mut joined = String::new();
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
@@ -565,7 +556,7 @@ fn matching_page(
         project.scope(),
         Some(&project.scope_id()),
         MAX_READ_ROWS,
-        &mut |payload| matching.holds(&mut joined, payload),
+        &mut |payload| matching.holds(payload),
         budget,
     )?;
     let sizes: HashMap<&str, u64> = walk
@@ -926,21 +917,12 @@ fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, serde_json::Error> {
     encode(page, Pager::Plain { gated })
 }
 
-/// [`encode_page`] for a matching page, whose `next` is the position its pager sends as `before` where the page
-/// leaves rows unread. Where the byte budget cuts the page's rows, `next` is the last row the body holds.
-fn encode_matching_page(
-    page: &Page,
-    next: Option<&ReadCursor>,
-) -> Result<Vec<u8>, serde_json::Error> {
-    let next = next.map(ReadCursor::position);
-    encode(page, Pager::Matching { next })
-}
-
 /// What a page's body carries beside its rows.
 enum Pager<'a> {
     /// A plain page, judged by the serving policy or not.
     Plain { gated: bool },
-    /// A matching page, with the position its pager sends as `before` where the page leaves rows unread.
+    /// A matching page, with the position its pager sends as `before` where the page leaves rows unread; where the
+    /// byte budget cuts the page's rows, `next` is the last row the body holds.
     Matching { next: Option<ServingPosition<'a>> },
 }
 
@@ -948,7 +930,8 @@ enum Pager<'a> {
 fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
-    let mut body = Vec::with_capacity(capacity + 256);
+    let matching = matches!(pager, Pager::Matching { .. });
+    let mut body = Vec::with_capacity(if matching { 256 } else { capacity + 256 });
     body.extend_from_slice(b"{\"gated\":");
     serde_json::to_writer(&mut body, &matches!(pager, Pager::Plain { gated: true }))?;
     body.extend_from_slice(b",\"known_as_of\":");
@@ -980,6 +963,7 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
                 push_json_string(&mut body, next.object_id);
                 body.push(b'}');
             }
+            body.reserve(rows.len() + 2);
             body.extend_from_slice(b",\"rows\":[");
             body.extend_from_slice(&rows);
             next.is_some()
@@ -1099,10 +1083,13 @@ impl HandlerCore {
                     )
                     .map(|response| encode_page(&Page::from(response), gated))
                 }
-                (None, Some(matching)) => {
-                    matching_page(&store, &project, surface, as_of, before, matching, budget)
-                        .map(|(page, next)| encode_matching_page(&page, next.as_ref()))
-                }
+                (None, Some(matching)) => matching_page(
+                    &store, &project, surface, as_of, before, matching, budget,
+                )
+                .map(|(page, next)| {
+                    let next = next.as_ref().map(ReadCursor::position);
+                    encode(&page, Pager::Matching { next })
+                }),
                 (None, None) => newest_page(&store, &project, surface, as_of, before, budget)
                     .map(|page| encode_page(&page, gated)),
             };

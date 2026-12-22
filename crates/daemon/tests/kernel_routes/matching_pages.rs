@@ -705,18 +705,26 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     let (plain, tip) = plain_rows(&daemon, as_of).await;
     let expected = holding_a_term(&plain, "needle");
     assert_eq!(expected.len(), 100);
-    let pages = matching_pages(&daemon, "needle", as_of, tip, ASKINGS[1]).await;
-    assert_eq!(rows_of(&pages), expected);
-    let nexts: Vec<&Value> = pages.iter().map(|page| &page["next"]).collect();
-    assert_eq!(
-        nexts,
-        [
-            &json!({"created_commit_seq": newer, "object_id": ""}),
-            &json!({"created_commit_seq": older, "object_id": ""}),
-            &Value::Null,
-        ]
-    );
-    assert_eq!(pages[0]["rows"], json!([]));
+    // Asked 50 rows a page, the second page holds its cap and its walk's cut ends it.
+    let fifty = Asking {
+        first: Some(50),
+        doubling: false,
+    };
+    for asking in [ASKINGS[1], fifty] {
+        let pages = matching_pages(&daemon, "needle", as_of, tip, asking).await;
+        assert_eq!(rows_of(&pages), expected, "{asking:?}");
+        let nexts: Vec<&Value> = pages.iter().map(|page| &page["next"]).collect();
+        assert_eq!(
+            nexts,
+            [
+                &json!({"created_commit_seq": newer, "object_id": ""}),
+                &json!({"created_commit_seq": older, "object_id": ""}),
+                &Value::Null,
+            ],
+            "{asking:?}"
+        );
+        assert_eq!(pages[0]["rows"], json!([]));
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -797,6 +805,46 @@ async fn a_page_at_its_cap_says_rows_follow_only_where_a_served_row_does() {
     let pages = matching_pages(&daemon, "needle", tip, tip, asking).await;
     assert_eq!(pages.len(), 2, "a served row follows the cap");
     assert_eq!(rows_of(&pages), holding_a_term(&plain, "needle"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A page at its cap reads the candidates behind it by id, in as many reads as it takes, until one is served: 300
+/// served rows ahead of 300 rows the surface hides, which take two reads, ahead of one more served row, read 300
+/// to a page. A read with no `as_of` serves the page of the tip.
+#[tokio::test]
+async fn a_page_at_its_cap_reads_past_hidden_candidates_to_a_served_row() {
+    let (daemon, value, scope_id) = project_store().await;
+    commit_range_scope(&daemon.store(), &value);
+    let older = decision("older-served", DOMAIN, &scope_id, "a needle", "");
+    commit_admitted(&daemon.store(), "older", vec![older]);
+    commit_hidden(&daemon, &scope_id, "hidden", 300);
+    let served = (0..300)
+        .map(|index| {
+            decision(
+                &format!("served-{index:03}"),
+                DOMAIN,
+                &scope_id,
+                "a needle",
+                "",
+            )
+        })
+        .collect();
+    commit_admitted(&daemon.store(), "served", served);
+    let tip = daemon.tip();
+    let (plain, _) = plain_rows(&daemon, tip).await;
+    let expected = holding_a_term(&plain, "needle");
+    assert_eq!(expected.len(), 301);
+    let asking = Asking {
+        first: Some(300),
+        doubling: false,
+    };
+    let pages = matching_pages(&daemon, "needle", tip, tip, asking).await;
+    assert_eq!(pages.len(), 2);
+    assert_eq!(rows_of(&pages), expected);
+    let mut at_the_tip = matching_request(&daemon.project, "needle", tip, None, Some(300));
+    at_the_tip["as_of"] = Value::Null;
+    let page = daemon.call(daemon.route, at_the_tip).await;
+    assert_eq!(page, pages[0]);
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -966,6 +1014,7 @@ async fn a_matching_page_is_cut_at_the_payload_sizes_with_its_first_row_kept_and
     assert_eq!(pages.len(), 3);
     let encoded = pages[1]["rows"].as_array().unwrap();
     assert!(encoded.len() < 7_000, "{}", encoded.len());
+    assert!(encoded.len() > 4_096, "an absent max_rows asks 8,192 rows");
     assert_eq!(
         pages[1]["next"]["object_id"],
         encoded.last().unwrap()["object"]["object_id"]
