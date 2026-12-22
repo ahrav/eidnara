@@ -488,6 +488,14 @@ pub fn ignore_sigpipe() {
     }
 }
 
+/// Every subcommand ignores `SIGXFSZ` so a write or a truncation that a file-size limit refuses returns `EFBIG` instead of ending the process, as the standard library arranges for `SIGPIPE`. The daemon's launcher resets every disposition in the child it starts, so the daemon ignores the signal by this call in its own start.
+pub fn ignore_sigxfsz() {
+    // SAFETY: `SIG_IGN` is valid for `SIGXFSZ` and does not access Rust memory.
+    unsafe {
+        libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+    }
+}
+
 /// Returns glibc's runtime version string, such as `2.34`, when it is valid UTF-8.
 #[cfg(target_env = "gnu")]
 pub fn glibc_version() -> Option<String> {
