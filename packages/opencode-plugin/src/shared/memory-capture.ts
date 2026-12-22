@@ -175,10 +175,10 @@ export function piMessageText(message: { content?: unknown }): string {
 
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
- * entry offers what the user typed, as Pi's `input` event gave it or, for a message
- * `/eidnara-aug` sent, the command: the pairing `typed` kept in this process, else the latest
- * record among `entries` that names the entry with another text than the stored one
- * ({@link piUserOffer}), else the stored text.
+ * entry offers what counts as typed, as Pi's `input` event gave it or, for a message
+ * `/eidnara-aug` sent, the prompt given to the command: the pairing `typed` kept in this
+ * process, else the latest record among `entries` that names the entry with another text than the
+ * stored one ({@link piUserOffer}), else the stored text.
  */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,

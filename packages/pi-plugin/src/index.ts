@@ -623,8 +623,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     );
 
     /**
-     * What the user typed, read from Pi's `input` event or, for the text the product's own
-     * `/eidnara-aug` sends, from the prompt the command hands over: Pi fires the event with the
+     * What counts as typed, read from Pi's `input` event or, for the text the product's own
+     * `/eidnara-aug` sends, from the prompt the command was given: Pi fires the event with the
      * submitted text and its source before it expands a skill or a prompt template into the message
      * it stores. The sources `interactive` and `rpc` type where the session has an interface
      * (`hasUI`), as does a text `/eidnara-aug` sends; no other `extension` text does. An event older
@@ -634,7 +634,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     interface TypingEvent {
         text: string;
-        /** The prompt the user gave `/eidnara-aug`, which sent `text`: what the entry offers. */
+        /** The prompt given to `/eidnara-aug`, which sent `text`: offered in its place where `typed`. */
         prompt?: string;
         typed: boolean;
         at: number;
@@ -658,7 +658,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         paired: BoundedSessionMap<string | null>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
-        /** What `/eidnara-aug` is sending: such a text's `extension` event counts as typing `prompt`. */
+        /** What `/eidnara-aug` is sending: its `extension` event has a typing source and carries `prompt`. */
         own: { text: string; prompt: string }[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time

@@ -50,9 +50,10 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
- * `sent` learns each text the command sends, and the prompt the user gave for it, before Pi's
- * `input` event carries the text with the source `extension`: the prompt alone is the user's, where
- * its session has an interface.
+ * `sent` learns each text the command sends, and the prompt the command was given for it, before
+ * Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
+ * typed, where its session has an interface. Pi names no source to a command's handler, so this
+ * includes a prompt another extension dispatched with `expandPromptTemplates: true`.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
