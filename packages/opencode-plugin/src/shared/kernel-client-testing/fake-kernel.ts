@@ -578,9 +578,11 @@ export class FakeKernel {
     }
 
     private readReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        // The daemon serves a matching page, which no TypeScript caller asks for; the fake refuses each of its members, as the daemon refuses a member it does not know.
+        // The fake serves no matching page (`docs/host-wire-protocol.md`, Section 7.13) and refuses each of its members, which no TypeScript caller sends; a null member reads as absent, as the daemon reads it.
         for (const key of MATCHING_READ_FIELDS) {
-            if (key in body) throw invalidParams(`invalid kernel.read: \`${key}\` is not served`);
+            if (body[key] !== undefined && body[key] !== null) {
+                throw invalidParams(`invalid kernel.read: \`${key}\` is not served`);
+            }
         }
         const surface = body.surface;
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");

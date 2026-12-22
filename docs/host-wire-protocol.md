@@ -3620,16 +3620,18 @@ The request members stand together:
 
 | Member | Value |
 | --- | --- |
-| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those `query_terms` of `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
+| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
 | `decisions_of` | A string: the domain whose decisions the page serves. |
 | `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
 
-A body is refused with `invalid_params`, before any row is read, where it holds
-`matching` without `decisions_of`; `decisions_of` or `max_rows` without
-`matching`; any of the three beside `object_ids` or `gated: true`; a member out
-of its bound or of another type; or a query with no term. A member that is
-`null` reads as absent, as the route's other optional members do. A body
-without the members is served byte for byte as it was before them.
+Behind the route's state, which is answered first as for every kernel route
+(Section 7.12), a body is refused with `invalid_params`, before any row is
+read, where it holds `matching` without `decisions_of`; `decisions_of` or
+`max_rows` without `matching`; any of the three beside `object_ids` or
+`gated: true`; a member out of its bound or of another type; or a query with
+no term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
+`before` do. A body without the members is served byte for byte as it was
+before them.
 
 Read at one snapshot (`as_of`) from the first page to the one that says
 `truncated: false`, each page sending the `next` of the page before it as
@@ -3639,17 +3641,26 @@ whose summary, a line feed and rationale, as the page serves them, hold a term
 of the query: the same JSON values in the same order, with equal `known_as_of`
 and `tip`. A matching page answers `gated: false`.
 
-A page reads its candidates by id through the route's served read, so each row
-it serves passes every check a plain page's row passes. The page ends at
-`max_rows` rows; where that read cuts it on the decisions' payload sizes, with
-the page's first row kept whatever it weighs; where the encoder cuts it at the
-page's serialized bytes, the plain page's budget, also with the first row
-kept; behind the last commit its walk tested, where the walk's bound ended it;
-or at the end of the rows. One page tests at most 8,192 decisions, whole
-commits newest first, and its walk ends between two commits; a first commit
-that alone holds more is tested whole. The walk tests a decision only where
-its scope's project term can match the route's project, and passes over every
-other decision before its text is read. A page can hold no row.
+A page's walk tests at most 8,192 decisions, whole commits newest first, and
+ends between two commits; a first commit that alone holds more is tested
+whole. It tests a decision only under a scope that names the route's project
+as the route's scope filter judges it: of the scopes whose project term the
+Kernel's scope-term statement keeps for the project (an exact or set value
+that names it, a redacted value, or any other operator), it loads each one's
+terms and judges them, and it passes over every other decision before its text
+is read. A decision it passes over counts toward no bound.
+
+A page reads the decisions its walk kept by id through the route's served
+read, so each row it serves passes every check a plain page's row passes, and
+it counts their stored payload sizes as one read of them all would. The page
+ends past `max_rows` served rows; where those payload sizes pass the plain
+page's byte budget, with the page's first row kept whatever it weighs; where
+the encoder cuts it at its serialized bytes, the same budget, also with the
+first row kept; behind the last commit its walk tested, where the walk's bound
+ended it; or at the end of the rows. Rows the page serves decide each end but
+the walk's bound, so a page that holds `max_rows` rows says rows follow only
+where a row it would serve follows among the decisions its walk kept, or where
+the walk's bound ended it. A page can hold no row.
 
 Every matching page with `truncated: true` answers `next`, an object of the
 form of `before`, and a page with `truncated: false` carries none, as no plain
@@ -3658,8 +3669,8 @@ the bytes), `next` is the position of its last row. Where its walk's bound
 ended it, `next` names the newest commit the walk did not test, with an empty
 `object_id`. So `next` stands behind every row of its page and behind the
 request's `before` in serving order, and never names an object the route's
-project may not see. A page whose walk passed only over another writer's
-decisions answers:
+project may not see. A page whose walk tested only decisions that the project's
+surface does not serve answers:
 
 ```json
 {"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}
@@ -3669,13 +3680,17 @@ A matching page fails, as a plain page does, where the terms of the project's
 own scope, or of the scope of a decision its walk tests, do not load, whatever
 that decision's text holds. It checks no decision for its registry row: a
 decision object without its decision row fails a plain page, is on no matching
-page and fails none. A failure is answered as that failure's state alone, with
-no `rows` member.
+page and fails none. The walk loads a kept scope's terms where it meets the
+scope's first decision, before that decision's text is read. A decision the
+walk tests whose stored payload does not decode is kept, so the page's read by
+id fails on it where the surface serves its object, whatever the query. A
+failure is answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change unless it sends one: with `matching`, it reads truncated pages that can
-hold no row. The TypeScript client sends none of the members, and the
-TypeScript fake kernel refuses each of them with `invalid_params`.
+hold no row. The TypeScript client sends none of the members. The TypeScript
+fake kernel serves no matching page and refuses with `invalid_params` each of
+the members that a body holds and that is not `null`.
 
 ## 8. Host and handler lifecycle
 
