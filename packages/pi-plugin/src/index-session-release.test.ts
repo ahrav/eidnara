@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { execFileSync } from "node:child_process";
 import {
     appendFileSync,
     copyFileSync,
@@ -18,6 +19,7 @@ import {
     resolveProjectRootDirectory,
 } from "@eidnara/opencode/features/context/project-identity";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "@eidnara/opencode/shared/memory-capture";
 import { createCountingPi } from "./__tests__/test-utils";
 import eidnaraPiExtension, { __test } from "./index";
@@ -2195,6 +2197,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
+        const logged = spyOn(loggerModule, "log");
         const previousPackageDir = process.env.PI_PACKAGE_DIR;
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
@@ -2229,6 +2232,16 @@ describe("Pi daemon transport across runtime teardown", () => {
             parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
             parent.branch(lateFork);
             const next = parent.appendMessage(user("Announce the release."));
+            // A record of `lateFork` as another writer of the file may spell it, a space behind a key.
+            const spaced = JSON.stringify({
+                type: "custom",
+                customType: "eidnara-typed",
+                data: { entry: lateFork, text: "/push --tags" },
+                id: "spaced01",
+                parentId: next,
+                timestamp: new Date().toISOString(),
+            }).replace('"customType":', '"customType": ');
+            appendFileSync(parentFile, `${spaced}\n`);
             const parentText = readFileSync(parentFile, "utf8");
             // The records on the fork's branch from its root to its leaf, as Pi reads the fork's file.
             const recordsIn = (file: string) =>
@@ -2243,23 +2256,37 @@ describe("Pi daemon transport across runtime teardown", () => {
              * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
              * one `PI_PACKAGE_DIR` names at the call, and starts the fork's session with `reason` and
              * the parent file `previous`; reads the fork's records once its session has started,
-             * then the row of the first entry.
+             * then the row of the first entry. The fork takes `appends` entries of the extension and
+             * refuses the next; `warned` holds the carry's warnings of this start, each with its cause.
              */
-            async function forkAt(leaf: string, previous = parentFile, reason = "fork") {
+            async function forkAt(
+                leaf: string,
+                previous = parentFile,
+                reason = "fork",
+                appends = Number.POSITIVE_INFINITY,
+            ) {
                 const { registrations } = await registeredHandlers();
                 const fork = SessionManager.open(parentFile, dir);
                 fork.createBranchedSession(leaf);
+                let room = appends;
                 registrations.pi.appendEntry = (customType, data) => {
+                    if (room === 0) throw new Error("append refused");
+                    room -= 1;
                     fork.appendCustomEntry(customType, data);
                 };
                 const ctx = {
                     ...captureContext({ model: { provider: "openai", id: "test" } }),
                     sessionManager: fork,
                 };
+                const logs = logged.mock.calls.length;
                 await handlerOf(registrations, "session_start")(
                     { type: "session_start", reason, previousSessionFile: previous },
                     ctx,
                 );
+                const warned = logged.mock.calls
+                    .slice(logs)
+                    .map(([message, cause]) => `${message} ${cause ?? ""}`)
+                    .filter((line) => line.includes("WARN typed record"));
                 const records = recordsIn(fork.getSessionFile() as string);
                 rows.length = 0;
                 const messages = fork.buildSessionContext().messages;
@@ -2270,15 +2297,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                     fork,
                     ctx,
                     registrations,
+                    warned,
                 };
             }
 
+            const bothOfFirst = [{ entry: first, text: "/review crates/upload" }, { entry: first }];
             const atEntry = await forkAt(first);
-            expect(atEntry.records).toEqual([
-                { entry: first, text: "/review crates/upload" },
-                { entry: first },
-            ]);
+            expect(atEntry.records).toEqual(bothOfFirst);
             expect(atEntry.row?.userTyped).toBe(false);
+            expect(atEntry.warned).toEqual([]);
             // A step back to the fork point ahead of the first checkpoint offers no inherited entry,
             // and a message typed there is offered.
             atEntry.fork.branch(first);
@@ -2289,13 +2316,39 @@ describe("Pi daemon transport across runtime teardown", () => {
             const behindRecord = await forkAt(firstRecord);
             expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
             expect(behindRecord.row?.userTyped).toBe(false);
-            // A parent file that cannot be read, and a start that is no fork, carry nothing.
-            expect((await forkAt(first, join(dir, "missing.jsonl"))).records).toEqual([]);
-            // A parent past the carry's bound of 128 MiB, here made sparse, carries nothing.
+            // A parent file that cannot be read stops the carry with a warning: the fork starts,
+            // holds no record and keeps its checkpoint, so its run's end offers nothing inherited.
+            const unread = await forkAt(first, join(dir, "missing.jsonl"));
+            expect(unread.records).toEqual([]);
+            expect(unread.warned).toEqual([expect.stringContaining("fork stopped: Error: ENOENT")]);
+            await handlerOf(unread.registrations, "agent_end")({}, unread.ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.map(({ id }) => id)).toEqual([typed]);
+            // So does an append the harness refuses: the fork keeps the record written ahead of it.
+            const refused = await forkAt(first, parentFile, "fork", 1);
+            expect(refused.records).toEqual(bothOfFirst.slice(0, 1));
+            expect(refused.warned).toEqual([expect.stringContaining("append refused")]);
+            // And a parent that is no regular file, which the plugin's reader refuses unread: a FIFO
+            // with no writer blocks a plain read.
+            const fifo = join(dir, "fifo.jsonl");
+            execFileSync("mkfifo", [fifo]);
+            const piped = await forkAt(first, fifo);
+            expect(piped.records).toEqual([]);
+            expect(piped.warned).toEqual([expect.stringContaining("not a regular file")]);
+            // A parent of exactly the carry's bound of 128 MiB, here made sparse, is carried; one
+            // byte past it is not, and the warning names its size and the bound.
+            const bound = 128 * 1024 * 1024;
             const large = join(dir, "large.jsonl");
             copyFileSync(parentFile, large);
-            truncateSync(large, 128 * 1024 * 1024 + 1);
-            expect((await forkAt(first, large)).records).toEqual([]);
+            truncateSync(large, bound);
+            expect((await forkAt(first, large)).records).toEqual(bothOfFirst);
+            truncateSync(large, bound + 1);
+            const past = await forkAt(first, large);
+            expect(past.records).toEqual([]);
+            expect(past.warned).toEqual([
+                expect.stringContaining(`parent of ${bound + 1} bytes, bound ${bound}`),
+            ]);
+            // A start that is no fork carries nothing.
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [
                 { entry: first, text: "/review crates/upload" },
@@ -2305,6 +2358,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },
                 { entry: late, text: "/tag v3" },
+                { entry: lateFork, text: "/push --tags" },
             ];
             expect((await forkAt(lateFork)).records).toEqual(throughLate);
             expect((await forkAt(next)).records).toEqual(throughLate);
@@ -2317,8 +2371,25 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(readFileSync(parentFile, "utf8")).toBe(parentText);
         } finally {
             call.mockRestore();
+            logged.mockRestore();
             if (previousPackageDir === undefined) delete process.env.PI_PACKAGE_DIR;
             else process.env.PI_PACKAGE_DIR = previousPackageDir;
         }
+    });
+
+    it("takes no value from Pi's package, its parser of session entries among them", () => {
+        // The sources the adapter ships that name `specifier` outside a type-only import or export.
+        // Pi's package is an optional peer that the build leaves outside the bundle.
+        const naming = (specifier: string) =>
+            [...new Bun.Glob("**/*.ts").scanSync(import.meta.dir)]
+                .filter((file) => !/\.test\.ts$|__tests__\//.test(file))
+                .filter((file) =>
+                    readFileSync(join(import.meta.dir, file), "utf8")
+                        .replace(/^(?:import|export) type [^;]*;/gm, "")
+                        .includes(`"${specifier}"`),
+                );
+        // The read sees a value import: the adapter takes one from Pi's AI package.
+        expect(naming("@earendil-works/pi-ai")).toContain("index.ts");
+        expect(naming("@earendil-works/pi-coding-agent")).toEqual([]);
     });
 });
