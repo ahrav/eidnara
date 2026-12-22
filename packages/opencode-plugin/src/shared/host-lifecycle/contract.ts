@@ -78,6 +78,8 @@ const FIXED_REASON_STATES: Partial<Record<DaemonReason, readonly [DaemonState, .
         already_stopped: ["stopped"],
         not_running: ["stopped"],
         no_data_dir: ["unavailable"],
+        data_dir_too_long: ["unavailable"],
+        data_dir_insecure: ["unavailable"],
         starting: ["starting"],
         stopping: ["stopping"],
         wedged: ["wedged"],
@@ -115,10 +117,12 @@ function remediationFitsReason(reason: DaemonReason, remediation: string | null)
 }
 
 /**
- * `no_data_dir` denotes an unresolved data root. The binary's `envelope_failure_result` pairs the other two with the probed state, which is `unavailable` when the probe finds no data root.
+ * `no_data_dir`, `data_dir_too_long` and `data_dir_insecure` denote a data root that does not resolve or is refused. The binary's `envelope_failure_result` pairs the other two with the probed state, which is `unavailable` when the probe finds no usable data root.
  */
 const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set([
     "no_data_dir",
+    "data_dir_too_long",
+    "data_dir_insecure",
     "harness_unavailable",
     "internal_error",
 ]);

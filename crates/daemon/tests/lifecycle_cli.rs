@@ -16,8 +16,7 @@ use std::process::{Command, Stdio};
 // Each isolated data root lives under the per-user temporary directory.
 // On macOS, the per-user temporary directory resolves through `/var`.
 // Because `/var` is a symlink to `private/var`, `O_NOFOLLOW` rejects the root itself.
-// The read-only probe reports the root-symlink refusal as `wedged`/`wedged`.
-// Coordination-lock openers report the root-symlink refusal as `wedged`/`internal_error`.
+// Every lifecycle command reports the root-symlink refusal as `unavailable`/`data_dir_insecure`.
 // The root-symlink refusal overrides the state described by the root contents.
 //
 // Linux-gated tests require a published daemon or an observed lifecycle state; argument-parsing and version-metadata tests resolve no data root and remain portable.
@@ -44,9 +43,9 @@ const BUDGET: Duration = Duration::from_secs(30);
 /// Pinned digests of the committed release files, restated from `release_contract_tests` so the
 /// binary's metadata output is checked against an independent literal instead of the same embedded string.
 const RELEASE_CONTRACT_SHA256: &str =
-    "4b7e3ca844164f6fd9a933a2b533eecd6d4b6d0e33a9f899c77f2dae45a3aab1";
+    "f5ac7a0600783fedd0196bd6495e4f4723c6b38348af9ba5600ec7a0efb56744";
 const PRODUCTION_INPUTS_LOCK_SHA256: &str =
-    "6be38b8250c5e149d37addd9181085e155863b68d0192b4b57e46bf6ddc910c7";
+    "4c28c8a8e133ef9b3c45b31e9f39720d5768cc1f71b254323f350b760b30ce2b";
 
 fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::Digest as _;
@@ -1505,7 +1504,13 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
 
     let out = run(&link, &["status"]);
     assert_eq!(out.code, 1);
-    assert_result(&out.json(), "status", false, "wedged", "wedged");
+    assert_result(
+        &out.json(),
+        "status",
+        false,
+        "unavailable",
+        "data_dir_insecure",
+    );
     assert!(
         out.stderr.starts_with("eidnara-host: ")
             && out.stderr.contains(link.to_str().expect("link path")),
@@ -1527,6 +1532,240 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stdout,
         "a closed standard error cost the command its result"
     );
+}
+
+/// A path of `bytes` bytes below `root`, which is not created.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn data_root_of(root: &Path, bytes: usize) -> PathBuf {
+    let base = root.join("d");
+    let base = base.to_str().expect("a UTF-8 temporary path");
+    assert!(
+        base.len() <= bytes,
+        "the temporary directory leaves no room for a data root of {bytes} bytes: {base}"
+    );
+    PathBuf::from(format!("{base}{}", "x".repeat(bytes - base.len())))
+}
+
+/// `serve` under `root` with the startup envelope of a launcher that selected the generation `digest`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn serve(root: &Path, digest: &str) -> CliOutput {
+    let envelope =
+        serde_json::json!({"schema": 3, "data_dir": root, "payload_manifest_digest": digest});
+    run_with_envelope(root, &["serve"], Some(&envelope))
+}
+
+/// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
+/// socket address holds a path of at most 107 bytes: 84 bytes are the most a data root may take. Under one of 85 every
+/// command that resolves the root says so at once and leaves nothing behind. The daemon of the next test runs at 84.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let too_long = data_root_of(root.path(), 85);
+    let cause = format!(
+        "data directory {too_long:?} is 85 bytes long; the daemon's setup socket allows at most 84 bytes\n"
+    );
+
+    for args in [
+        &["start", "--payload-dir", payload_arg][..],
+        &["restart", "--payload-dir", payload_arg],
+        &["status"],
+        &["stop"],
+    ] {
+        let asked = Instant::now();
+        let refused = run(&too_long, args);
+        assert!(asked.elapsed() < Duration::from_secs(1), "{args:?} waited");
+        assert_eq!(refused.code, 1, "{args:?}");
+        let answer = refused.json();
+        assert_result(&answer, args[0], false, "unavailable", "data_dir_too_long");
+        assert_eq!(answer["remediation"], "set_data_directory");
+        assert_eq!(refused.stderr, format!("eidnara-host: {cause}"), "{args:?}");
+    }
+
+    let served = serve(&too_long, &"a".repeat(64));
+    assert_eq!(served.code, 1);
+    assert_eq!(
+        served.stderr,
+        format!("eidnara-host serve: {cause}eidnara-host serve: generation store probe failed\n")
+    );
+    let statement = support::gateway_process::put("ws-long", "name", "summary");
+    for (args, told) in [
+        (
+            &["gateway", "--seed", &statement][..],
+            "eidnara-host gateway",
+        ),
+        (
+            &["search", "status"],
+            "eidnara-host: search search.lifecycle.status",
+        ),
+        (
+            &["install-search-admission", "m", "c"],
+            "eidnara-host: search admission not installed",
+        ),
+    ] {
+        let refused = run(&too_long, args);
+        assert_eq!(refused.code, 1, "{args:?}");
+        assert_eq!(refused.stderr, format!("{told}: {cause}"));
+    }
+
+    // The default root is 13 bytes past the home directory, so a home directory of 71 bytes is the longest that serves.
+    let home = data_root_of(root.path(), 72);
+    let refused = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", &home)
+        .output()
+        .expect("eidnara-host runs");
+    let answer: Value = serde_json::from_slice(&refused.stdout).expect("one result line");
+    assert_result(&answer, "status", false, "unavailable", "data_dir_too_long");
+    assert!(
+        !too_long.exists() && !home.exists(),
+        "a refused data root was created"
+    );
+}
+
+/// The answer a data root gets that the rule of owner, mode and link refuses at `directory`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
+    assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
+    let answer = refused.json();
+    assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+    assert_eq!(answer["remediation"], "secure_data_directory");
+    let named = format!(" at {}: ", directory.display());
+    assert!(
+        refused.stderr.contains(&named),
+        "{command} names no refused directory: {:?}",
+        refused.stderr
+    );
+}
+
+/// A daemon under the longest data root there is. A second `serve` loses the instance lock to it and leaves the
+/// runtime's own error in the log. While the root's parent is writable by its group, every command answers the refused
+/// root, not the daemon; with the mode put back, the daemon is reached again, also by a gateway that started meanwhile.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root() {
+    use host_runtime::generation::{CurrentProfile, GenerationStore};
+    use support::gateway_process::{GatewayProcess, bind, handle_of};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let data = data_root_of(root.path(), 84);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: true,
+    };
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let incumbent = daemon_id(&data);
+    let separated = run(&data.join(""), &["status"]);
+    assert_result(&separated.json(), "status", true, "running", "healthy");
+
+    let store = GenerationStore::open_probe(Some(&data)).expect("store");
+    let Ok(CurrentProfile::Current(digest)) = store.expect("a staged generation").read_current()
+    else {
+        panic!("the start selected no generation");
+    };
+    let second = serve(&data, &digest);
+    assert_eq!(second.code, 1);
+    assert_eq!(
+        second.stderr,
+        "eidnara-host serve: instance startup failed: another eidnara-host instance holds the lock\n\
+         eidnara-host serve: host runtime exited with an error\n"
+    );
+
+    let set_parent = |mode| {
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(mode))
+            .expect("the parent's mode");
+    };
+    // The mode is put back ahead of every check, since the janitor of a failed one could not stop the daemon.
+    set_parent(0o775);
+    let refused =
+        ["status", "stop", "start", "restart"].map(|command| (command, run(&data, &[command])));
+    let mut gateway = GatewayProcess::start(&data, &[]);
+    let unreachable = gateway.exchange(&bind("b-1", "ws-refused"));
+    set_parent(0o700);
+    for (command, refused) in &refused {
+        assert_insecure_root(refused, command, root.path());
+    }
+    assert_eq!(
+        unreachable,
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+    );
+    handle_of(&gateway.exchange(&bind("b-2", "ws-refused")), "b-2");
+    let (status, _, log) = gateway.finish();
+    assert_eq!(status, 0, "{log}");
+    assert_eq!(daemon_id(&data), incumbent, "the daemon was replaced");
+    let stopped = run(&data, &["stop"]);
+    assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
+    janitor.active = false;
+}
+
+/// A data root its group may write is refused with words of its own, and nothing is written there. Insecure evidence
+/// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
+/// cause of each.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let start = ["start", "--payload-dir", payload.to_str().expect("payload")];
+    let make = |path: &Path, mode| {
+        std::fs::create_dir(path).expect("directory");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+    };
+
+    let shared = root.path().join("shared");
+    make(&shared, 0o775);
+    assert_insecure_root(&run(&shared, &start), "start", &shared);
+    assert_insecure_root(&run(&shared, &["status"]), "status", &shared);
+    let left = std::fs::read_dir(&shared).expect("data root").count();
+    assert_eq!(left, 0, "a refused data root was written to");
+
+    let beneath = root.path().join("beneath");
+    let lifecycle = beneath.join("eidnara").join("lifecycle");
+    make(&beneath, 0o700);
+    make(&beneath.join("eidnara"), 0o700);
+    make(&lifecycle, 0o755);
+    let dotted = beneath.join("..").join("dotted");
+    let bytes = [root.path().as_os_str().as_bytes(), b"/d\xff"].concat();
+    let not_utf8 = PathBuf::from(std::ffi::OsStr::from_bytes(&bytes));
+    for (data, state, reason, cause) in [
+        (
+            &beneath,
+            "wedged",
+            "wedged",
+            format!(" at {}: ", lifecycle.display()),
+        ),
+        (
+            &dotted,
+            "wedged",
+            "wedged",
+            format!(" at {}", dotted.display()),
+        ),
+        (
+            &not_utf8,
+            "stopped",
+            "internal_error",
+            format!("{not_utf8:?}: path contains invalid UTF-8 characters"),
+        ),
+    ] {
+        let failed = run(data, &start);
+        assert_eq!(failed.code, 1);
+        assert_result(&failed.json(), "start", false, state, reason);
+        assert!(failed.stderr.contains(&cause), "{:?}", failed.stderr);
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

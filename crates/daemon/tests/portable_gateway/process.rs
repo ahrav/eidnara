@@ -683,9 +683,10 @@ fn an_unknown_gateway_argument_is_a_usage_error() {
     }
 }
 
-/// K9: with no data root, and with a data root that no daemon runs under, the process starts no daemon: Bind
-/// answers `daemon_unreachable`, the process exits 0 at the end of its input, and the data root stays empty. With
-/// no data root, the first line of its log is the notice that says so.
+/// K9: with no data root, with a data root that no daemon runs under, and with one that is refused as too long or as
+/// insecure, the process starts no daemon: Bind answers `daemon_unreachable`, the process exits 0 at the end of its
+/// input, and the data root stays as it was. With no data root and with a refused one, the first line of its log is
+/// the notice that says so.
 #[test]
 fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let root = tempfile::tempdir().expect("a data root");
@@ -693,7 +694,42 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     let unreachable = json!({"request_id": "b-1", "refusal": "daemon_unreachable"});
     let mut no_root = Command::new(BIN);
     no_root.arg("gateway").env_clear();
-    for (mut command, rootless) in [(gateway_command(root.path(), &[]), false), (no_root, true)] {
+    let elsewhere = tempfile::tempdir().expect("a parent of data roots");
+    let long = elsewhere.path().join("x".repeat(85));
+    let shared = elsewhere.path().join("shared");
+    // The root itself is accepted here, and its runtime directory is not: the log tells no refused root.
+    let beneath = elsewhere.path().join("beneath");
+    for (directory, mode) in [
+        (shared.clone(), 0o775),
+        (beneath.clone(), 0o700),
+        (beneath.join("eidnara"), 0o700),
+        (beneath.join("eidnara").join("run"), 0o755),
+    ] {
+        std::fs::create_dir(&directory).expect("a directory");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(mode);
+        std::fs::set_permissions(&directory, mode).expect("its mode");
+    }
+    let refused = |error: String| {
+        format!(
+            "eidnara-host gateway: refused data directory ({error}), so Bind answers daemon_unreachable"
+        )
+    };
+    let too_long = refused(format!(
+        "data directory {long:?} is {} bytes long; the daemon's setup socket allows at most 84 bytes",
+        long.as_os_str().len()
+    ));
+    let insecure = refused(format!(
+        "refusing insecure managed directory ancestor at {}: wrong type, owner, mode, or link count",
+        shared.display()
+    ));
+    let no_data = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
+    for (mut command, notice) in [
+        (gateway_command(root.path(), &[]), None),
+        (gateway_command(&beneath, &[]), None),
+        (no_root, Some(no_data)),
+        (gateway_command(&long, &[]), Some(&*too_long)),
+        (gateway_command(&shared, &[]), Some(&*insecure)),
+    ] {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -708,14 +744,17 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
         let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
         assert_eq!(answer, unreachable);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let notice = "eidnara-host gateway: no data directory, so Bind answers daemon_unreachable";
-        assert_eq!(stderr.contains("no data directory"), rootless, "{stderr}");
-        assert_eq!(stderr.lines().next() == Some(notice), rootless, "{stderr}");
+        match notice {
+            Some(notice) => assert_eq!(stderr.lines().next(), Some(notice), "{stderr}"),
+            None => assert!(!stderr.contains("data directory"), "{stderr}"),
+        }
     }
-    let entries = std::fs::read_dir(root.path())
-        .expect("the data root")
-        .count();
-    assert_eq!(entries, 0, "the process wrote under its data root");
+    let entries = |path: &Path| std::fs::read_dir(path).expect("a data root").count();
+    assert_eq!(
+        (entries(root.path()), entries(&shared), long.exists()),
+        (0, 0, false),
+        "the process wrote under its data root"
+    );
 }
 
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's

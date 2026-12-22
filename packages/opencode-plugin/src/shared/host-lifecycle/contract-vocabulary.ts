@@ -65,6 +65,7 @@ export const REMEDIATIONS = [
     "restart_with_supported_harness",
     "run_daemon_restart",
     "run_daemon_start",
+    "secure_data_directory",
     "set_data_directory",
     "use_supported_install_layout",
     "use_supported_platform",
@@ -75,6 +76,8 @@ export const REMEDIATIONS = [
 export const FAILING_REASONS = [
     "internal_error",
     "no_data_dir",
+    "data_dir_too_long",
+    "data_dir_insecure",
     "unsupported_filesystem",
     "unsupported_platform",
     "unsupported_install_layout",

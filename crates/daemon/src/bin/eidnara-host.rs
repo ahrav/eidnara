@@ -153,7 +153,10 @@ const AUTHENTICATION_FAILED: &str = "authentication_failed";
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
         "internal_error" => Some("report_bug"),
-        "no_data_dir" | "unsupported_filesystem" => Some("set_data_directory"),
+        "no_data_dir" | "data_dir_too_long" | "unsupported_filesystem" => {
+            Some("set_data_directory")
+        }
+        "data_dir_insecure" => Some("secure_data_directory"),
         "unsupported_platform" => Some("use_supported_platform"),
         "unsupported_install_layout" => Some("use_supported_install_layout"),
         "unsupported_state_schema" => Some("align_versions"),
@@ -434,7 +437,7 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
     let answer = (|| -> Result<serde_json::Value, String> {
         let runtime = Runtime::new()?;
         let publication = host_runtime::runtime_dir_path(None)
-            .map_err(|_| "no data directory".to_owned())?
+            .map_err(|error| error.to_string())?
             .join(host_runtime::CONNECTION_FILE_NAME);
         let project_root = std::env::current_dir().map_err(|error| error.to_string())?;
         let body = serde_json::to_vec(&operation.body(&project_root))
@@ -505,17 +508,29 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    let connection_file = publication_path().unwrap_or_else(|error| {
+    let (connection_file, error) = match publication_path() {
+        // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
+        // A stalled file system holds the look at the directories no longer than it holds a client's discovery.
+        Ok(path) => {
+            let look = || NamespaceAnchor::capture(None).err();
+            let looked = runtime.block_on(async {
+                let look = tokio::task::spawn_blocking(look);
+                tokio::time::timeout(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look).await
+            });
+            let refused = looked.ok().and_then(Result::ok).flatten();
+            (path, refused.filter(refuses_data_root))
+        }
+        Err(error) => (PathBuf::new(), Some(error)),
+    };
+    if let Some(error) = error {
         let why = match error {
-            InstanceError::NoDataDir => String::new(),
-            error => format!(" ({error})"),
+            InstanceError::NoDataDir => "no data directory".to_owned(),
+            InstanceError::DataHomeNotAbsolute(_) => format!("no data directory ({error})"),
+            _ => format!("refused data directory ({error})"),
         };
-        let notice = format!(
-            "eidnara-host gateway: no data directory{why}, so Bind answers daemon_unreachable\n"
-        );
+        let notice = format!("eidnara-host gateway: {why}, so Bind answers daemon_unreachable\n");
         let _ = log.write_all(notice.as_bytes());
-        PathBuf::new()
-    });
+    }
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
     let served = runtime.block_on(async {
@@ -609,7 +624,10 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
     let (Ok(managed), Ok(connection_file)) =
         (host_runtime::managed_dir_path(None), publication_path())
     else {
-        gateway_error("no data directory");
+        match host_runtime::data_dir_path(None) {
+            Err(error @ InstanceError::DataDirTooLong(_)) => gateway_error(&error.to_string()),
+            _ => gateway_error("no data directory"),
+        }
         return 1;
     };
     let runtime = match Runtime::for_gateway() {
@@ -764,12 +782,21 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 // This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
 // -------------------------------------------------------------------------
 
+/// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
+/// what lies beneath the root.
+fn refuses_data_root(error: &InstanceError) -> bool {
+    matches!(error, InstanceError::Insecure { path, .. }
+        if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
+}
+
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // `eprintln!` would panic on a closed reader and lose the result.
     let _ = writeln!(std::io::stderr(), "eidnara-host: {error}");
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
+        InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
+        error if refuses_data_root(error) => ("unavailable", "data_dir_insecure"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {
@@ -1180,7 +1207,11 @@ fn start_phase(
     let envelope_bytes = match serde_json::to_vec(&envelope) {
         Ok(bytes) => bytes,
         // Unix data-root paths can contain non-UTF-8 bytes that JSON cannot represent.
-        Err(_) => return resolved_but_failed("stopped", "internal_error"),
+        Err(error) => {
+            let root = &envelope.data_dir;
+            let _ = writeln!(std::io::stderr(), "eidnara-host: {root:?}: {error}");
+            return resolved_but_failed("stopped", "internal_error");
+        }
     };
     let log_path = match daemon_log_path() {
         Ok(path) => path,
@@ -1442,7 +1473,7 @@ fn read_admission_input(path: &Path) -> Result<Vec<u8>, String> {
 /// Installs both records under the data home after bounded reads; prints `installed` or the refusal.
 fn install_search_admission(manifest: &Path, campaign: &Path) -> i32 {
     let outcome = host_runtime::data_dir_path(None)
-        .map_err(|_| "no data directory".to_owned())
+        .map_err(|error| error.to_string())
         .and_then(|home| {
             let manifest = read_admission_input(manifest)?;
             let campaign = read_admission_input(campaign)?;
@@ -2796,6 +2827,8 @@ mod tests {
         let arms = [
             "internal_error",
             "no_data_dir",
+            "data_dir_too_long",
+            "data_dir_insecure",
             "unsupported_filesystem",
             "unsupported_platform",
             "unsupported_install_layout",

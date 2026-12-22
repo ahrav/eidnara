@@ -45,12 +45,14 @@ pub enum InstanceError {
     NoDataDir,
     /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
     DataHomeNotAbsolute(std::ffi::OsString),
+    /// The setup socket's path under this data root does not fit a Unix socket address.
+    DataDirTooLong(PathBuf),
     Io {
         op: &'static str,
         path: PathBuf,
         source: io::Error,
     },
-    /// The runtime directory, lock, or publication failed a security check.
+    /// A directory, lock, or publication failed a security check; `path` is the refused entry itself.
     Insecure {
         what: &'static str,
         path: PathBuf,
@@ -80,6 +82,11 @@ impl fmt::Display for InstanceError {
             Self::DataHomeNotAbsolute(value) => {
                 write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
             }
+            Self::DataDirTooLong(path) => write!(
+                f,
+                "data directory {path:?} is {} bytes long; the daemon's setup socket allows at most {MAX_DATA_DIR_LEN} bytes",
+                path.as_os_str().len()
+            ),
             Self::Io { op, path, source } => {
                 write!(f, "instance {op} failed for {}: {source}", path.display())
             }
@@ -122,9 +129,10 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
 }
 
 /// Resolves the data root: an absolute override, else the default root the environment
-/// implies. A relative override is refused because the setup socket path derives from it.
+/// implies. A relative override is refused because the setup socket path derives from it,
+/// and so is a root under which that path does not fit a socket address.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
-    match data_dir_override {
+    let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
         Some(dir) if !dir.is_absolute() => Err(InstanceError::Insecure {
             what: "data directory override is not absolute",
@@ -135,7 +143,12 @@ pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, Instan
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
             home: std::env::var_os("HOME"),
         }),
+    }?;
+    // Joining the empty path ends the root in one separator, as the setup socket's path does.
+    if root.join("").as_os_str().len() > MAX_DATA_DIR_LEN + 1 {
+        return Err(InstanceError::DataDirTooLong(root));
     }
+    Ok(root)
 }
 
 /// The two environment values the default data root is derived from, named so a caller
@@ -163,6 +176,15 @@ pub const MANAGED_DIR_NAME: &str = "eidnara";
 /// The runtime-directory segment under the managed subtree, holding the
 /// publication and lock files.
 pub const RUNTIME_DIR_NAME: &str = "run";
+
+/// The daemon's setup socket inside the runtime directory.
+pub(crate) const SETUP_SOCKET_NAME: &str = "setup.sock";
+
+/// The longest data root, in bytes and without a trailing separator, whose setup socket path fits a Unix socket
+/// address with its closing NUL: 84 bytes on Linux.
+const MAX_DATA_DIR_LEN: usize = size_of::<libc::sockaddr_un>()
+    - std::mem::offset_of!(libc::sockaddr_un, sun_path)
+    - (MANAGED_DIR_NAME.len() + RUNTIME_DIR_NAME.len() + SETUP_SOCKET_NAME.len() + "///\0".len());
 
 /// Resolves `${dataDir}/eidnara`: the replaceable managed subtree that
 /// holds the runtime directory, the lifecycle root, and module storage.
@@ -474,7 +496,8 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
         .map_err(|e| io_err("open_anchor", dir_path, e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "managed directory ancestor",
-            path: dir_path.to_path_buf(),
+            // The refused anchor itself: the file system's root.
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")
@@ -535,7 +558,7 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
         .map_err(|e| io_err("open_anchor", dir_path, e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "runtime directory ancestor",
-            path: dir_path.to_path_buf(),
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")

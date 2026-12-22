@@ -101,6 +101,14 @@
           "remediation": "set_data_directory"
         },
         {
+          "id": "data_dir_too_long",
+          "remediation": "set_data_directory"
+        },
+        {
+          "id": "data_dir_insecure",
+          "remediation": "secure_data_directory"
+        },
+        {
           "id": "unsupported_filesystem",
           "remediation": "set_data_directory"
         },
@@ -261,6 +269,7 @@
       "restart_with_supported_harness",
       "run_daemon_restart",
       "run_daemon_start",
+      "secure_data_directory",
       "set_data_directory",
       "use_supported_install_layout",
       "use_supported_platform",

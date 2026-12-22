@@ -31,3 +31,9 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 [[profile.default.overrides]]
 filter = 'binary_id(daemon::portable_gateway) & test(/^at_the_daemons_bound_/)'
 threads-required = 'num-test-threads'
+
+# The commands of this test are each held to one second, the bound the ticket of the refused root states, and a spawned
+# run takes longer than that under the full run's load.
+[[profile.default.overrides]]
+filter = 'binary(lifecycle_cli) & test(=a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written)'
+threads-required = 'num-test-threads'
