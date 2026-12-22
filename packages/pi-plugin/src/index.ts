@@ -1043,8 +1043,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
-            // With no event waiting, the entries already on the branch predate this event.
-            if (typing.waiting.length === 0 && typing.lost === undefined)
+            // With no event waiting, and none kept that may be the event of an entry still to
+            // come, the entries already on the branch predate this event.
+            if (typing.waiting.length + typing.spent.length === 0 && typing.lost === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
@@ -1118,9 +1119,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const typing = typingBySession.get(sessionId);
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
-        const oldest = typing.waiting[0];
+        // A kept event may be that of an entry still to come, so the read goes on while one is held.
+        const held = [...typing.waiting, ...typing.spent];
         const lost = typing.lost;
-        if (!oldest && lost === undefined) {
+        if (held.length === 0 && lost === undefined) {
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
             return [];
         }
@@ -1130,10 +1132,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const notBefore =
             typing.readLeaf === undefined
                 ? Number.NEGATIVE_INFINITY
-                : Math.min(
-                      lost?.at ?? Number.POSITIVE_INFINITY,
-                      ...typing.waiting.map((input) => input.at),
-                  );
+                : Math.min(lost?.at ?? Number.POSITIVE_INFINITY, ...held.map((input) => input.at));
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
