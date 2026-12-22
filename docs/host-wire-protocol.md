@@ -3639,8 +3639,9 @@ Read at one snapshot (`as_of`) from the first page to the one that says
 snapshot hold, that are decision objects of the domain `decisions_of`, and
 whose summary, a line feed and rationale, as the page serves them, hold a term
 of the query: the same JSON values in the same order, with equal `known_as_of`,
-and with equal `tip` where no commit lands between the reads. A matching page
-answers `gated: false`.
+and with equal `tip` where no commit lands between the reads. The equality is
+stated for a store whose decision rows its one writer wrote, which stand in
+commit order. A matching page answers `gated: false`.
 
 A page's walk tests at most 8,192 of the decisions that the snapshot holds
 behind `before` under the project's scopes, of every domain and every

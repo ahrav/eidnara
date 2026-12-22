@@ -772,9 +772,10 @@ record moves at each of its lookups: it may answer `unavailable` whatever the re
 provider reads visibility at a head, and the head moved. The fifth is freshness: a record whose visibility to the
 binding differs between the two states that the freshness word compares for derived state, the state searched and
 the records at the instant the answer is made, may change that word and nothing else; it is never returned, counted
-or hinted at in the results. The sixth is a damaged store: a scope whose terms do not load fails a Find whose scan
-reaches a record of it, a record the binding may not see among them, with `unavailable`, or with `partial` and
-`read_interrupted`, whatever the query holds.
+or hinted at in the results. The sixth is a damaged store: a scope or record whose stored form does not load, a scope
+or record the binding may not see among them, may fail a Find that scans with `unavailable`, or with `partial` and
+`read_interrupted`, and records the binding may not see may decide whether or on which page the scan reaches that
+damage.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -818,23 +819,25 @@ Release 1 pins one build of this product. That build's gateway serves:
 - a ranking by the reference function of release 1, under which a record that matches no term of the query is no
   result at all. A query that is a record's key finds the record only where the record's text holds it; the way
   from a key to its record is Read;
-- a scan that tests the visible records newest first for the query's terms and reads, page by page, the records
-  that hold one. It stops once it has read as many of them as its scan bound; a record it tested and did not read
-  is not counted. It reads no further page once it holds `limit` records that each match every term of the query
-  and the last record its last page tested is of an older commit than each of them; where its scan bound stops it
-  inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
-  can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past
-  its scan bound, and it reads on where a record of the same commit as one of them could follow. A page that the
-  store cuts short answers the position to read on from; one that holds no row and answers no position that moves
-  the scan on leaves it nothing to read on from: the scan ends there, on its first page too, and the report is
-  `partial` with `read_interrupted`, beside the results the scan held. This is this build's way to vouch
-  and no rule for another provider. The report follows the coverage rule and the rule of the first cause under what
-  Find promises, which the build applies after it has resolved the results' keys and checked their visibility for
-  the answer;
-- a record whose text holds no term of the query is tested and not read, and a memory whose text the store no
-  longer holds is tested by no Find: neither is a result, and neither fails a Find. A scope whose terms do not
-  load fails each Find whose scan tests a record of it, a record the binding may not see among them, whatever the
-  query holds, and a project whose own scope is damaged still answers `unavailable`;
+- a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
+  hold one. It stops once it has read as many of them as its scan bound; a record it tested and did not read is not
+  counted. It reads no further page once it holds `limit` records that each match every term of the query and the
+  position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
+  it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
+  can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its
+  scan bound, and it reads on where a record of the same commit as one of them could follow. A page that the store
+  cuts short answers the position to read on from; one that answers no position that moves the scan on leaves it
+  nothing to read on from: the scan ends there, on its first page too, and the report is `partial` with
+  `read_interrupted`, beside the results the scan held. This is this build's way to vouch and no rule for another
+  provider. It vouches so for a store whose records its own writer wrote. The report follows the coverage rule and
+  the rule of the first cause under what Find promises, which the build applies after it has resolved the results'
+  keys and checked their visibility for the answer;
+- a record whose text holds no term of the query is tested and not read, and a memory whose text the store no longer
+  holds is tested by no Find: neither is a result, and neither fails a Find. On a damaged store, a scope whose terms
+  or project set do not load, or a record of the binding's project whose stored form does not load, a scope or record
+  the binding may not see among them, may fail a Find that scans (`unavailable` on the first page, `partial` with
+  `read_interrupted` on a later one; for a project whose own scope is damaged, `unavailable`), and hidden records of
+  the binding's project may decide whether or on which page the scan reaches that damage;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind
