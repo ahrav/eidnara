@@ -596,15 +596,9 @@ fn assert_running_and_failed(
 }
 
 /// Resumes a stopped host and reads that it still stands and serves: `status`, which asks its `host.status`, reads
-/// it healthy with no further check.
+/// it healthy with no further check, and the process is still running.
 fn assert_resumed_and_running(host: &mut TestHost) {
     host.signal(rustix::process::Signal::CONT);
-    assert_serving(host);
-}
-
-/// Reads that the host still stands and serves: `status`, which asks its `host.status`, reads it healthy with no
-/// further check, and the process is still running.
-fn assert_serving(host: &mut TestHost) {
     let (code, status, _) = host.run("status");
     assert_eq!(
         (code, &status["reason"]),
