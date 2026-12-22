@@ -2740,7 +2740,8 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
     decision.decision_kind == PASTED_TEXT_CATEGORY
 }
 
-/// The attribution native capture prefixes to a user message's quotation.
+/// The attribution native capture prefixes to a user message's quotation
+/// whose settled speaker is the user.
 pub(crate) const USER_STATED: &str = "User stated";
 /// The attribution native capture prefixes to a quotation of a user
 /// message that holds words the user passes on from another source, or
@@ -2751,8 +2752,9 @@ const RELAYED_TEXT: &str = "Relayed text";
 const ASSISTANT_REPORTED: &str = "Assistant reported";
 /// The attributions a stored statement opens with, the user's first. A
 /// user message's quotation whose speaker is another source or unsettled
-/// opens with [`RELAYED_TEXT`] instead, which the readers take as the
-/// user's label ([`USER_MESSAGE_LABELS`]).
+/// opens with [`RELAYED_TEXT`] instead, which the readers that judge a row by
+/// its writer take as the user's label ([`USER_MESSAGE_LABELS`]); approval and
+/// [`with_lead`] read [`USER_STATED`] alone.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
 /// The attributions of a quotation of a user message, the user's own words
 /// first. The readers that judge a stored row by its writer read the two
