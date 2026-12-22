@@ -1,6 +1,6 @@
 //! `Handler` owns the primary host lifecycle, transforms already-decoded wire items, and persists per-session state in the single-writer `memory-store`.
 
-// `deny(unsafe_code)` permits the scoped `allow`s in `vector_mapped`, which maps a pinned layer's int8 codes for the candidate scan, and in `process_memory`, which calls glibc `mallinfo2`, `mallopt`, and `malloc_trim`.
+// `deny(unsafe_code)` permits the scoped `allow`s in `vector_mapped`, which maps a pinned layer's int8 codes for the candidate scan, and in `process_memory`, which calls glibc `mallinfo2`, `mallopt`, and `malloc_trim`. The print lints take no `allow` outside tests: a report goes through `reportln!`, since a print that the log refuses panics its task.
 #![deny(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod attestation_verifier;

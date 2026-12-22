@@ -1,7 +1,7 @@
 //! Host runtime for the wire contract in `docs/host-wire-protocol.md`.
 
 // `deny(unsafe_code)` permits ModelExecution's scoped `allow` for its `pre_exec` hook.
-// `PR_SET_PDEATHSIG` terminates harness children when the host dies.
+// `PR_SET_PDEATHSIG` terminates harness children when the host dies. The print lints take no `allow` outside tests: a report goes through `reportln!`.
 #![deny(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod auth;
@@ -87,7 +87,7 @@ pub use runtime::{HostError, run, run_with_publish_hook};
 
 /// Writes one diagnostic line to the host's standard error through its bounded queue. A handler
 /// task that must end whether or not standard error makes progress reports through it: the call
-/// returns at once, and a line that finds the queue full is dropped.
+/// returns at once, and [`reportln`] names where a line is dropped or cut.
 pub use dispatch::stderr_line;
 
 /// Runs `callback` with panic diagnostics redacted on the current thread, as every handler
@@ -104,8 +104,28 @@ pub use wire::{EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV};
 
 pub use tokio_util::sync::CancellationToken;
 
-/// Reports one line on standard error through [`stderr_line`], from the arguments `eprintln!` takes. `eprintln!`
-/// panics where the write fails, which ends the task that reports; here the line is dropped.
+/// The most bytes of one report ahead of its mark. The writer's queue bounds the count of its lines alone, and a report
+/// can quote a request, whose text would else stay in memory behind a log that stalls.
+const MAX_REPORT_BYTES: usize = 64 * 1024;
+
+/// `line`, or its head and a mark where it is longer than [`MAX_REPORT_BYTES`], with no room held behind the mark.
+pub(crate) fn cut_report(mut line: String) -> String {
+    if line.len() > MAX_REPORT_BYTES {
+        line.truncate(line.floor_char_boundary(MAX_REPORT_BYTES));
+        line.push_str(" [cut at 64 KiB]");
+        line.shrink_to_fit();
+    }
+    line
+}
+
+/// Reports one line on standard error through [`stderr_line`], from a format string and its arguments, as
+/// `eprintln!` takes them. `eprintln!` panics where the write fails, which ends the task that reports; here a line
+/// is dropped.
+///
+/// A thread of its own writes the lines in their order, so the call returns ahead of the write. A line is dropped
+/// where its write fails, where 64 lines wait, where the process ends with it queued, and, for the life of the
+/// process, where that thread could not be started. A line longer than 64 KiB is cut there and says so. A line that
+/// another writer puts on standard error can stand ahead of a queued one.
 #[macro_export]
 macro_rules! reportln {
     ($($arg:tt)*) => {
