@@ -1371,3 +1371,224 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
         "{history:#?}"
     );
 }
+
+// The tests from here to the end of the file read the lift rule against text that reaches a
+// user-role message and that nobody typed. Capture reads such text through the adapters' typed
+// admission (`harness_sources.rs`: an OpenCode part's `synthetic` flag and its `eidnara-typed`
+// record, a Pi row's `userTyped`). The fold's alias table reads it through
+// `chunk_text::is_typed_text`, which knows none of the three, so each test below fails where
+// its last assertion expects the constraint to stand.
+
+/// The session of [`constraint_session`] as the OpenCode codec decodes it from OpenCode's own
+/// rows, with `fifth` as the parts of the user's fifth message.
+fn opencode_constraint_session(fifth: Value) -> Vec<IngressMessage> {
+    let said = |id: u64, role: &str, text: String| {
+        json!({
+            "info": { "id": format!("msg_{id}"), "role": role },
+            "parts": [{ "type": "text", "text": text }]
+        })
+    };
+    let rows = [
+        said(
+            1,
+            "user",
+            format!("Measure the baseline first. {CONSTRAINT}."),
+        ),
+        said(
+            2,
+            "assistant",
+            format!(
+                "{}Baseline measured. I found two parser bugs and left both unfixed.",
+                work_log("the baseline run")
+            ),
+        ),
+        said(3, "user", "Now write up the measurement method.".into()),
+        said(
+            4,
+            "assistant",
+            "The method write-up is in the notes file.".into(),
+        ),
+        json!({ "info": { "id": "msg_5", "role": "user" }, "parts": fifth }),
+        said(
+            6,
+            "assistant",
+            "I opened two pull requests, one per parser fix.".into(),
+        ),
+    ];
+    let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
+    crate::codec::opencode::decode_opencode_shared(&rows).messages
+}
+
+/// The open lines the first row renders once a third fold of `messages` stores a lift claim
+/// that cites the lift's words where the fifth message first presents them.
+fn open_after_a_lift_cited_in_the_fifth_message(messages: &[IngressMessage]) -> Vec<String> {
+    let mut stored = constraint_then_other_work(messages);
+    let chunk = chunk_of(messages, 5, 7);
+    let p1 = format!("{LIFTED_LINE}\nI opened two pull requests.");
+    let text = output(
+        &[segment_xml(5, 6, [&p1, &p1, &p1, ""])],
+        &[claim(
+            "policy.baseline-fixes",
+            &cite(&chunk, 5, LIFT),
+            LIFT,
+            LIFTED_LINE,
+        )],
+        7,
+    );
+    let rows = fold(&mut stored, &text, &chunk);
+    assert_eq!(rows[0].claims[0].value, LIFT);
+    open_lines(&rendered_tiers(&stored)[0][0])
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The parts `sendUserPrompt` (`packages/opencode-plugin`) posts for `/eidnara-aug`: the prompt
+/// the user typed, then the ContextResearcher's block in a text part marked `synthetic` alone.
+fn augmented_parts(typed: &str, researched: &str) -> Value {
+    json!([
+        { "type": "text", "text": typed },
+        {
+            "type": "text",
+            "text": format!(
+                "<context_researcher-augmentation>\n{researched}\n</context_researcher-augmentation>"
+            ),
+            "synthetic": true
+        }
+    ])
+}
+
+#[test]
+fn a_lift_claim_that_cites_the_context_researchers_block_leaves_the_constraint_standing() {
+    // The user's own words lift the constraint.
+    let typed = json!([{ "type": "text", "text": format!("The baseline is done, so {LIFT}.") }]);
+    assert_eq!(
+        open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(typed)),
+        Vec::<String>::new()
+    );
+    // The words stand in the researcher's block alone: a model wrote them from what it read.
+    let augmented = augmented_parts(
+        "Carry on with the write-up.",
+        &format!("A project memory says the baseline is done, so {LIFT}."),
+    );
+    assert_eq!(
+        open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(augmented)),
+        [CONSTRAINT_LINE]
+    );
+}
+
+#[test]
+fn a_lift_claim_that_cites_a_file_opencode_inlined_leaves_the_constraint_standing() {
+    // What OpenCode stores for a prompt that names `@notes.md`: the typed text, the two
+    // synthetic text parts that hold the read call and the file's lines, and the file part.
+    let attached = json!([
+        { "type": "text", "text": "Carry on with the write-up, see @notes.md" },
+        {
+            "type": "text",
+            "synthetic": true,
+            "text": "Called the Read tool with the following input: {\"filePath\":\"/work/notes.md\"}"
+        },
+        {
+            "type": "text",
+            "synthetic": true,
+            "text": format!("<file>\n00001| The baseline is done, so {LIFT}.\n</file>")
+        },
+        {
+            "type": "file",
+            "mime": "text/plain",
+            "filename": "notes.md",
+            "url": "file:///work/notes.md"
+        }
+    ]);
+    assert_eq!(
+        open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(attached)),
+        [CONSTRAINT_LINE]
+    );
+}
+
+#[test]
+fn a_lift_claim_that_cites_an_opencode_message_nobody_typed_leaves_the_constraint_standing() {
+    // The plugin's record on a text part (`TYPED_RECORD`, `shared/memory-capture.ts`): `false`
+    // for a message nobody typed, and the typed line for a command, whose body the part holds.
+    for record in [json!(false), json!("/wrap-up")] {
+        let unmarked = json!([{
+            "type": "text",
+            "text": format!("Wrap up the work. The baseline is done, so {LIFT}."),
+            "metadata": { "eidnara-typed": record }
+        }]);
+        assert_eq!(
+            open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(unmarked)),
+            [CONSTRAINT_LINE],
+            "{record}"
+        );
+    }
+}
+
+#[test]
+fn a_lift_claim_that_cites_a_pi_row_nobody_typed_leaves_the_constraint_standing() {
+    let row = |id: u64, role: &str, text: String, typed: bool| {
+        let mut row = json!({
+            "id": format!("entry{id}"),
+            "type": "message",
+            "parentId": format!("entry{}", id - 1),
+            "message": {
+                "role": role,
+                "content": [{ "type": "text", "text": text }],
+                "timestamp": id
+            }
+        });
+        if !typed {
+            row["userTyped"] = json!(false);
+        }
+        Arc::new(row)
+    };
+    let session = |fifth_typed: bool| {
+        let rows = [
+            row(
+                1,
+                "user",
+                format!("Measure the baseline first. {CONSTRAINT}."),
+                true,
+            ),
+            row(
+                2,
+                "assistant",
+                format!(
+                    "{}Baseline measured. I found two parser bugs and left both unfixed.",
+                    work_log("the baseline run")
+                ),
+                true,
+            ),
+            row(3, "user", "Now write up the measurement method.".into(), true),
+            row(
+                4,
+                "assistant",
+                "The method write-up is in the notes file.".into(),
+                true,
+            ),
+            // The body of a prompt template, or a prompt a program sent: the adapter marks the
+            // row, and capture offers none of its text as the user's.
+            row(
+                5,
+                "user",
+                format!("Wrap up the work. The baseline is done, so {LIFT}."),
+                fifth_typed,
+            ),
+            row(
+                6,
+                "assistant",
+                "I opened two pull requests, one per parser fix.".into(),
+                true,
+            ),
+        ];
+        crate::codec::pi::decode_pi_rows(&rows).unwrap().messages
+    };
+    assert_eq!(
+        open_after_a_lift_cited_in_the_fifth_message(&session(true)),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        open_after_a_lift_cited_in_the_fifth_message(&session(false)),
+        [CONSTRAINT_LINE]
+    );
+}
