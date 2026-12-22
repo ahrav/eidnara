@@ -14933,37 +14933,86 @@ async fn a_correction_beside_another_block_changes_nothing_and_is_kept_for_searc
 /// A relayed sentence whose proposal names, beside the rule it contests, a stored row of another
 /// fact as the one that already holds it is stored for search all the same, and the rule stays
 /// uncontested. A build that drops the contest and keeps that duplicate target writes no row.
+/// The same holds for a sentence of a message of two blocks and for one of a fragment of a long
+/// message, which the extractor names the user's. As the control, the same proposal that names a
+/// row sharing the sentence's words as its duplicate adds no row, and the rule stays uncontested.
 #[tokio::test]
 async fn a_relayed_sentence_beside_an_unrelated_duplicate_target_stays_on_search() {
-    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
-    let first = [
-        ("m1", "user", THURSDAY),
-        ("a1", "assistant", ASSISTANT_NOTE),
-    ];
-    capture(&handler, FIRST, "s1", &first, |text, _| vec![fact(text)]).await;
+    const MOVED_NOTE: &str = "The release cut moved, as the contractor's notes say.";
     let relaying = format!("This is from the contractor's notes. {TUESDAY}");
-    let later = [("m2", "user", relaying.as_str())];
-    capture(&handler, SECOND, "s2", &later, |_, existing| {
-        let mut unrelated = ids_containing(existing, "integration suite");
-        assert_eq!(unrelated.len(), 1, "{existing:?}");
-        vec![Extracted {
-            contests: ids_containing(existing, "Thursday"),
-            duplicate_of: unrelated.pop(),
-            ..relayed(TUESDAY)
-        }]
-    })
-    .await;
-    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
-    assert!(
-        rows.contains(&(relayed_text(TUESDAY), "labeled".to_string())),
-        "{rows:?}"
-    );
-    assert_eq!(rows.len(), 3, "{rows:?}");
-    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
-    assert!(
-        block.lines().any(|line| line.ends_with(&stated(THURSDAY))) && !block.contains("Tuesday"),
-        "{block}"
-    );
+    let several = format!("This is from the contractor's notes.\n\n{TUESDAY}");
+    let fragment = format!("{}:0", "b".repeat(64));
+    for (case, id, text, speaker, kept) in [
+        (
+            "a relayed sentence of one block",
+            "m2",
+            relaying.as_str(),
+            Voice::Other,
+            relayed_text(TUESDAY),
+        ),
+        (
+            "a sentence of a message of two blocks",
+            "m2",
+            several.as_str(),
+            Voice::User,
+            relayed_text(TUESDAY),
+        ),
+        (
+            "a sentence of a fragment of a long message",
+            fragment.as_str(),
+            TUESDAY,
+            Voice::User,
+            stated(TUESDAY),
+        ),
+    ] {
+        for (target, added) in [
+            ("integration suite", true),
+            ("contractor's notes say", false),
+        ] {
+            let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+            let first = [
+                ("m1", "user", THURSDAY),
+                ("a1", "assistant", ASSISTANT_NOTE),
+                ("a2", "assistant", MOVED_NOTE),
+            ];
+            capture(&handler, FIRST, "s1", &first, |text, _| vec![fact(text)]).await;
+            let before = explicit_search(&handler, (THIRD, "s3"), &project).await;
+            assert_eq!(before.len(), 3, "{case}: {before:?}");
+            let later = [(id, "user", text)];
+            capture(&handler, SECOND, "s2", &later, |_, existing| {
+                let mut named = ids_containing(existing, target);
+                assert_eq!(named.len(), 1, "{case}: {existing:?}");
+                vec![Extracted {
+                    contests: ids_containing(existing, "Thursday"),
+                    duplicate_of: named.pop(),
+                    speaker,
+                    ..fact(TUESDAY)
+                }]
+            })
+            .await;
+            let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+            assert_eq!(
+                rows.contains(&(kept.clone(), "labeled".to_string())),
+                added,
+                "{case}, {target}: {rows:?}"
+            );
+            assert_eq!(
+                rows.len(),
+                3 + usize::from(added),
+                "{case}, {target}: {rows:?}"
+            );
+            assert!(
+                rows.iter().all(|row| added || !row.0.contains(TUESDAY)),
+                "{case}, {target}: {rows:?}"
+            );
+            let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+            assert!(
+                block.lines().any(|line| line.ends_with(&stated(THURSDAY)))
+                    && !block.contains("Tuesday"),
+                "{case}, {target}: {block}"
+            );
+        }
+    }
 }
 
 /// Behind the user's own `mark_stale` capture shows a statement as none of the user's, which a

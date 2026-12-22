@@ -4473,6 +4473,95 @@ async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
     }
 }
 
+/// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the blocks of the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the shown text ends in a line that reads as a block of its own and the whole message is one block: the rule is retired and the work is ended. Where a second block stands past the cut, the shown text is one block and the whole message is not: the rule and the work stay delivered, contested by the sentence. A build that counts the blocks of the shown text does the opposite in each of the four.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cut_message_retires_and_ends_by_the_blocks_of_its_uncut_text() {
+    let plan = "Next session we add the export command.";
+    let lines = "One line of the release log.\n".repeat(1_000);
+    let tag = "<note>x</note>";
+    for (effect, sentence) in [
+        ("moot", "Branches are cut on Tuesdays from now on."),
+        (
+            "ended",
+            "The export command shipped, so the importer is next.",
+        ),
+    ] {
+        let joined = format!(
+            "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+            &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+        );
+        let apart = format!("{sentence}\n{lines}\nok go");
+        for (case, later, acts) in [
+            (
+                "a cut right behind a tag element that opens a longer line",
+                &joined,
+                true,
+            ),
+            ("a second block past the cut", &apart, false),
+        ] {
+            let case = format!("{effect}, {case}");
+            let shown = &later[..6 * 1024];
+            assert!(
+                shown.ends_with(tag) == acts
+                    && later.contains("\n\n") != acts
+                    && !shown.contains("\n\n"),
+                "{case}"
+            );
+            let (rig, held) = if effect == "ended" {
+                let rig = Rig::open_with(detection_config()).await;
+                rig.publish("s1", "m0", "user", STATED_AT_MS, plan).await;
+                rig.settle_capture().await;
+                memory_auto_delivery_tests::capture(
+                    &rig.handler,
+                    FIRST,
+                    "s1",
+                    &[("m0", "user", plan)],
+                    |text, _| vec![memory_auto_delivery_tests::classed(text, "current_work")],
+                )
+                .await;
+                rig.answers(&[NO_CHANGES]);
+                rig.drain().await;
+                (rig, plan)
+            } else {
+                (thursday_stated().await, THURSDAY)
+            };
+            assert!(rig.block().await.contains(held), "{case}");
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            rig.answers(&[&change("s1", effect, "m1", sentence, "user", "high")]);
+            rig.drain().await;
+            let attempts = detection_attempts(&rig);
+            assert_eq!(attempts.len(), 2, "{case}");
+            let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+            assert_eq!(
+                request["messages"][0]["text"], *shown,
+                "{case}: the cut's bytes"
+            );
+            let block = rig.block().await;
+            assert_eq!(block.contains(held), !acts, "{case}: {block}");
+            let rows = searched(&rig, held).await;
+            assert_eq!(rows.len(), 1, "{case}: {rows:?}");
+            let (_, visibility, rationale) = &rows[0];
+            assert_eq!(
+                visibility,
+                if acts { "labeled" } else { "visible" },
+                "{case}"
+            );
+            let cause = if effect == "ended" {
+                &rationale["ended_by"]
+            } else {
+                &rationale["changed_by"]
+            };
+            assert_eq!(cause["session"] == "s2", acts, "{case}: {rationale}");
+            assert_eq!(
+                rationale["contested_by"]["memory"].is_string(),
+                !acts,
+                "{case}: {rationale}"
+            );
+        }
+    }
+}
+
 /// A command's body is not the user's message: at a session's end the change reading lists the message the user typed and not the body OpenCode stored for the command the user ran, whose record names the typed line. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {

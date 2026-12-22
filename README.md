@@ -139,7 +139,7 @@ stopped; this is how the current release behaves.
 
 What a fresh install does:
 
-- Memory is on. A statement made in one session is delivered at the start of the next. A statement typed beside another block of text (a second paragraph, a code fence, or what Pi puts into the prompt: a file named on its command line, the result of `/eidnara-aug`) is kept for search unless it repeats a stored fact; it is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them.
+- Memory is on. A statement made in one session is delivered at the start of the next. A statement typed beside another block of text (a second paragraph, a code fence, or what Pi puts into the prompt: a file named on its command line, the result of `/eidnara-aug`) is kept for search unless the extractor says that it repeats a stored fact; it is not delivered as a statement of its own and replaces no earlier one, so type a rule alone or on lines with no blank line between them.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
