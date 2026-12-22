@@ -903,6 +903,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const started = typing.runStartSeq;
         typing.runStartSeq = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
+        // A template whose handlers outlast a whole run of a later prompt loses its event here
+        // and is offered its body: the stated limit of #1477, since a mark at every drop would
+        // silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;

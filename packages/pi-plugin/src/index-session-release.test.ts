@@ -742,11 +742,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                     throw new Error(`${id} was offered ${earlier} and ${text}`);
                 offers.set(id, text);
             }
-            const records = branch.flatMap((entry) =>
-                (entry as { type: string }).type === "custom"
-                    ? [(entry as { data: unknown }).data]
-                    : [],
-            );
+            const records = branch.flatMap((entry) => {
+                const { type, customType, data } = entry as {
+                    type: string;
+                    customType?: unknown;
+                    data?: unknown;
+                };
+                return type === "custom" ? [{ customType, data }] : [];
+            });
             return { offers: Object.fromEntries(offers), records };
         } finally {
             call.mockRestore();
@@ -766,7 +769,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             if (!("entry" in step)) return [];
             const offer = offers[step.entry] ?? null;
             if (offer === step.text) return [];
-            return [offer === null ? { entry: step.entry } : { entry: step.entry, text: offer }];
+            const data =
+                offer === null ? { entry: step.entry } : { entry: step.entry, text: offer };
+            return [{ customType: "eidnara-typed", data }];
         });
     }
 
@@ -1105,7 +1110,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ...lineEntries(1, 64),
                 CHECKPOINT,
                 SETTLE,
-                { start: 290 },
+                { start: 250 },
                 ...lineEntries(64, 65),
                 { queued: false },
                 CHECKPOINT,
@@ -1261,12 +1266,6 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
     ];
 
-    for (const row of PAIRING_ROWS)
-        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
-            const outcome = await pairingOutcome(row.steps);
-            expect(outcome).toEqual({ offers: row.offers, records: recordsOf(row) });
-        });
-
     /** 65 plain steers into the run `STARTED` begins: the bound drops the first, at 20. */
     const DROPPED: PairingStep[] = [
         ...STARTED,
@@ -1326,14 +1325,14 @@ describe("Pi daemon transport across runtime teardown", () => {
             order: "an entry with no candidate under the loss mark counts no entry among the marked",
             steps: [
                 ...DROPPED,
-                typedAt(100, "/x"),
-                typedAt(102, "Tag it."),
+                typedAt(400, "/x"),
+                typedAt(402, "Tag it."),
                 { queued: true },
-                stored("x", body("/x"), 104, 106),
+                stored("x", body("/x"), 404, 406),
                 CHECKPOINT,
-                stored("before", "Stamped before the two inputs.", 90, 107),
+                stored("before", "Stamped before the two inputs.", 390, 407),
                 CHECKPOINT,
-                stored("tag", "Tag it.", 103, 110),
+                stored("tag", "Tag it.", 403, 410),
                 { queued: false },
                 CHECKPOINT,
                 SETTLE,
@@ -1381,6 +1380,60 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { ...DROPPED_OFFERS, damaged: null },
+        },
+        {
+            row: "queued",
+            order: "a run that started after the drop settles while Pi's queue holds a message",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                { start: 300 },
+                { queued: true },
+                SETTLE,
+                { queued: false },
+                stored("late", body("/late"), 310, 311),
+                CHECKPOINT,
+            ],
+            offers: { ...DROPPED_OFFERS, late: null },
+        },
+        {
+            row: "unstarted",
+            order: "a settle whose run start was not recorded, behind the drop",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                SETTLE,
+                stored("late", body("/late"), 310, 311),
+                CHECKPOINT,
+            ],
+            offers: { ...DROPPED_OFFERS, late: null },
+        },
+        {
+            row: "groups",
+            order: "two groups of templates prepared at once, one run after the other",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                typedAt(32, "/d"),
+                { start: 35 },
+                stored("c", body("/c"), 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("d", body("/d"), 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, b: null, c: null, d: null },
         },
         {
             row: "floor",
@@ -1459,10 +1512,12 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
     ];
 
-    for (const row of CLAUSE_ROWS)
-        it(`offers each message its own typed line or nothing where ${row.order}`, async () => {
-            const outcome = await pairingOutcome(row.steps);
-            expect(outcome).toEqual({ offers: row.offers, records: recordsOf(row) });
+    for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
+        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
+            expect(await pairingOutcome(row.steps)).toEqual({
+                offers: row.offers,
+                records: recordsOf(row),
+            });
         });
 
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
@@ -2113,27 +2168,34 @@ describe("Pi daemon transport across runtime teardown", () => {
             for (let index = 0; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             await Bun.sleep(2);
-            for (let index = 0; index <= 64; index += 1)
+            for (let index = 1; index <= 64; index += 1)
                 branch.push(userEntry(`queued-${index}`, `The body of template ${index}.`));
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             const users = () => offered.filter(({ role }) => role === "user");
             const silenced = () =>
                 branch.flatMap((entry) => {
-                    const data = (entry as { data?: { entry: string; text?: string } }).data;
-                    return data && data.text === undefined ? [data.entry] : [];
+                    const { customType, data } = entry as {
+                        customType?: string;
+                        data?: { entry: string; text?: string };
+                    };
+                    return customType === "eidnara-typed" && data && data.text === undefined
+                        ? [data.entry]
+                        : [];
                 });
-            // None of the 65 templates is offered: no rule can tell which event each one's is.
+            // None of the templates is offered: no rule can tell which event each one's is.
             expect(users()).toEqual([]);
-            expect(silenced()).toEqual(Array.from({ length: 65 }, (_, index) => `queued-${index}`));
+            expect(silenced()).toEqual(
+                Array.from({ length: 64 }, (_, index) => `queued-${index + 1}`),
+            );
             // The run the dropped event came in settles with Pi's queue empty: the template whose
             // event it was can still be in its handlers, and its entry follows the settle.
             await settled({}, ctx);
-            branch.push(userEntry("behind", "The body of the template the dropped event typed."));
+            branch.push(userEntry("queued-0", "The body of template 0."));
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             expect(users()).toEqual([]);
-            expect(silenced().slice(65)).toEqual(["behind"]);
+            expect(silenced().slice(64)).toEqual(["queued-0"]);
             // A run that starts after the dropped event settles and ends the loss.
             await Bun.sleep(2);
             await handlerOf(registrations, "agent_start")({}, ctx);
@@ -2148,7 +2210,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     text: "Appended with no input once the loss ended.",
                 },
             ]);
-            expect(silenced()).toHaveLength(66);
+            expect(silenced()).toHaveLength(65);
         } finally {
             call.mockRestore();
         }

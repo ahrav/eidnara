@@ -176,7 +176,12 @@ describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
 
     it("offers no `user` source for a file piped on standard input beside a prompt", async () => {
         const before = captureJobs(dataDir).length;
+        const requests = mock.requests().length;
         await printMode(QUESTION, PIPED);
+        // The model was sent the piped file: the run read it.
+        expect(JSON.stringify(mock.requests().slice(requests))).toContain(
+            "The failing rows are listed in export.log.",
+        );
         const jobs = captureJobs(dataDir).slice(before);
         expect(jobs.filter((job) => job.role === "assistant")).toHaveLength(1);
         const users = jobs.filter((job) => job.role === "user");
