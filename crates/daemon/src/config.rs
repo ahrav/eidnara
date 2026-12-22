@@ -471,7 +471,7 @@ pub struct TierConfig {
 /// One tier as a load read it, with the file's identity from before the read.
 pub type TierRead = (SourceIdentity, Arc<TierConfig>);
 
-/// Reads the project tier below the root, or the user tier for `None`, given the tier the cache held when the load began. A user without a config home has no tier.
+/// Reads the project tier below the given root, or the user tier for `None`, given the tier the cache held when the load began. A reader must return a tier for every project root, and returns `None` only for a user without a config home. For a missing file, return a tier with neither value nor warning. For a file that fails to read or parse, return a tier whose `warning` is set.
 pub type TierReader = dyn Fn(Option<&Path>, &Arc<TierConfig>) -> Option<TierRead> + Send + Sync;
 
 #[derive(Debug, Clone, Default)]

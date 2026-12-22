@@ -3748,7 +3748,7 @@ impl Handler {
         Arc::clone(&self.core)
     }
 
-    /// Calls `before_read` ahead of each tier read of a config load: with the root for a project's tier, with `None` for the user's. Call it before the handler is shared.
+    /// During `effective_config` loads, `before_read` receives `Some(project_root)` for a project tier and `None` for the user tier. Call `with_tier_read_hook_for_test` before sharing the handler.
     #[cfg(feature = "test-support")]
     pub fn with_tier_read_hook_for_test(
         mut self,
