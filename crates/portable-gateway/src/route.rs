@@ -128,13 +128,20 @@ impl From<Failure> for CallFailed {
     }
 }
 
-/// Where a later page of a scan continues: the first page's snapshot, and the last row read so far in serving
-/// order, by its `created_commit_seq` and `object_id`.
+/// Where a later page of a scan continues: the first page's snapshot, and the position the page before it answered
+/// to read on from. That is a served row's `created_commit_seq` and `object_id`, or a commit with an empty
+/// `object_id`, ahead of that commit's first row, where the daemon stopped testing records between two commits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextPage {
     pub as_of: u64,
     pub created_commit_seq: u64,
     pub object_id: String,
+}
+
+impl NextPage {
+    pub(crate) fn position(&self) -> (u64, &str) {
+        (self.created_commit_seq, &self.object_id)
+    }
 }
 
 /// The rows a call of `kernel.read` on the explicit-search surface asks for.
@@ -151,6 +158,15 @@ pub enum Rows<'a> {
     },
 }
 
+/// What a page of a scan asks of the daemon beside its position: of the decisions of the domain `decisions_of`, those
+/// whose text holds a term of the query `matching`, at most `max_rows` of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Matching<'a> {
+    pub decisions_of: &'a str,
+    pub matching: &'a str,
+    pub max_rows: usize,
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {
@@ -164,11 +180,13 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
-    /// The ungated `kernel.read` of the explicit-search surface for `rows`.
+    /// The ungated `kernel.read` of the explicit-search surface for `rows`: the rows `matching` asks for, or every
+    /// row where it is `None`, as in each read by id, which the daemon refuses beside `matching`.
     fn read(
         &self,
         route: &Self::Route,
         rows: Rows<'_>,
+        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
@@ -218,6 +236,7 @@ impl Daemon for Wire {
         &self,
         route: &Route,
         rows: Rows<'_>,
+        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.read");
@@ -238,6 +257,11 @@ impl Daemon for Wire {
                     body["as_of"] = json!(as_of);
                 }
             }
+        }
+        if let Some(matching) = matching {
+            body["decisions_of"] = json!(matching.decisions_of);
+            body["matching"] = json!(matching.matching);
+            body["max_rows"] = json!(matching.max_rows);
         }
         route.send(&body, limit).await.map_err(CallFailed::from)
     }
@@ -433,7 +457,7 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{
-        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
+        BUSY_WINDOW, CallFailed, Daemon, Failure, Matching, PAUSE, Rows, SendOutcome, Unreachable,
         connect_failed, failure_of, open,
     };
     use crate::GatewayConfig;
@@ -594,7 +618,13 @@ mod tests {
             answer
         }
 
-        async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
+        async fn read(
+            &self,
+            _: &(),
+            _: Rows<'_>,
+            _: Option<Matching<'_>>,
+            _: Duration,
+        ) -> Result<Vec<u8>, CallFailed> {
             unreachable!("the open alone is tried")
         }
 

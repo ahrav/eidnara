@@ -16,6 +16,8 @@ mod conformance;
 mod find;
 #[path = "portable_gateway/label.rs"]
 mod label;
+#[path = "portable_gateway/matching.rs"]
+mod matching;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
 #[path = "portable_gateway/process.rs"]
@@ -64,6 +66,16 @@ const BETA_ROOT: &str =
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+
+/// The position of the last of `rows`, which a double's truncated page answers as `next`; `null` where it holds none.
+fn after_last(rows: &[Value]) -> Value {
+    rows.last().map_or(Value::Null, |row| {
+        json!({
+            "created_commit_seq": row["object"]["created_commit_seq"],
+            "object_id": row["object"]["object_id"],
+        })
+    })
+}
 
 /// The instant the fixture-daemon tests receive their Finds and Reads at, and where their gateways' clock stands, so
 /// the fixture's own work spends none of a request's budget.

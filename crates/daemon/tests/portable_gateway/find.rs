@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, Matching, Received, Route, Rows, SeedMemory,
+    SeedStatement, Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
@@ -325,6 +325,7 @@ impl Seam for Between<'_> {
         &self,
         route: &Route,
         rows: Rows<'_>,
+        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         match rows {
@@ -338,7 +339,7 @@ impl Seam for Between<'_> {
             }
             Rows::Objects { .. } => {}
         }
-        self.wire.read(route, rows, limit).await
+        self.wire.read(route, rows, matching, limit).await
     }
 
     async fn chain(
@@ -373,7 +374,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
         &put("oldest", "alpha beta, the oldest"),
     )
     .await;
-    large_rows(&daemon, "ws-alpha", "", LARGE_ROWS).await;
+    large_rows(&daemon, "ws-alpha", "alpha ", LARGE_ROWS).await;
     let newest = seeded(
         &daemon,
         "ws-alpha",
@@ -533,11 +534,12 @@ impl Seam for Shaped {
         &self,
         route: &Route,
         rows: Rows<'_>,
+        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let heads = matches!(rows, Rows::Objects { .. });
         let first = matches!(rows, Rows::Tip);
-        let body = self.wire.read(route, rows, limit).await?;
+        let body = self.wire.read(route, rows, matching, limit).await?;
         Ok(match self.shape {
             Shape::BudgetEndsAtTheHeads if heads => {
                 self.elapsed_ms
@@ -678,6 +680,7 @@ impl Seam for Staged {
         &self,
         route: &Route,
         rows: Rows<'_>,
+        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let starved = match rows {
@@ -686,7 +689,7 @@ impl Seam for Staged {
             _ => false,
         };
         let limit = if starved { Duration::ZERO } else { limit };
-        self.wire.read(route, rows, limit).await
+        self.wire.read(route, rows, matching, limit).await
     }
 
     async fn chain(

@@ -147,7 +147,9 @@ pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
-pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
+pub use route::{
+    BUSY_WINDOW, CallFailed, Daemon, Matching, NextPage, Route, Rows, Unreachable, Wire,
+};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
 pub use serve::{Served, serve};
 
@@ -410,10 +412,10 @@ impl<D: Daemon> Gateway<D> {
         }
     }
 
-    /// The same gateway with a scan bound of `rows` rows of the binding's memory: a scan ranks at most `rows` of them,
-    /// in serving order, and stops at the next one, with the gap `scan_bound` unless it holds `limit` rows that each
-    /// hold every term of the query and that next row is of an older commit than each of them; rows of other kinds and
-    /// rows past the contract's bounds do not count. The bound is no promise about time.
+    /// The same gateway with a scan bound of `rows` rows of the binding's memory that hold a term of a Find's query: a
+    /// scan ranks at most `rows` of them, in serving order, and stops at the next one, with the gap `scan_bound` unless
+    /// it holds `limit` rows that each hold every term of the query and that next row is of an older commit than each
+    /// of them; rows that hold no term, rows of other kinds and rows past the contract's bounds do not count. The bound is no promise about time.
     pub fn with_scan_bound(self, rows: usize) -> Self {
         Self {
             scan_bound: rows,
@@ -513,12 +515,11 @@ impl<D: Daemon> Gateway<D> {
     /// source; then each source the binding does not serve Find on answers `denied`, and the memory source is
     /// searched. Nothing is sent to the daemon before the search.
     ///
-    /// The search reads the explicit-search surface of the binding's project page by page at the first page's
-    /// snapshot, keeps the memory decisions within the contract's bounds and that have not expired at
-    /// `received`, ranks them with the contract crate's reference function, cuts at the limit, reads no further page
-    /// once it holds `limit` rows that each hold every term of the query and the last row of the page it read is of an
-    /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
+    /// The search reads, of the explicit-search surface of the binding's project, the memory decisions that hold a term
+    /// of the query, page by page at the first page's snapshot, keeps those within the contract's bounds and that have
+    /// not expired at `received`, ranks them with the contract crate's reference function, cuts at the limit, reads no
+    /// further page once it holds `limit` rows that each hold every term of the query and the position the page answers
+    /// to read on from is of an older commit than each of them, takes each result's key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
     /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
     /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has

@@ -1,9 +1,9 @@
-//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which stops once the
-//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
-//! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
-//! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
-//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
-//! budgeted calls.
+//! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
+//! memory rows that hold a term of the query and stops once the rows it holds are settled, the expiry rule, the
+//! reference ranking, the cut at the limit, a chain lookup that maps each result to its key and its label, with
+//! further lookups for the ids one left `unresolved` behind its first id, at most one lookup for each result in all,
+//! and a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the
+//! decoded answers, the rule of the rows the contract serves and the budgeted calls.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,15 +17,20 @@ use portable_contract::{
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::route::{CallFailed, Daemon, NextPage, Rows};
+use crate::route::{CallFailed, Daemon, Matching, NextPage, Rows};
 use crate::{AVAILABLE, MEMORY_DOMAIN, MEMORY_SOURCE};
 
-/// The scan bound a gateway has unless it is given another: a scan ranks this many rows of the binding's memory at
-/// most, and stops at the next one, with `scan_bound` unless the rows it holds are settled against that row.
+/// The scan bound a gateway has unless it is given another: a scan ranks at most this many rows of the binding's
+/// memory that hold a term of its query, and stops at the next one, with `scan_bound` unless the rows it holds are
+/// settled against that row.
 pub const DEFAULT_SCAN_BOUND: usize = 131_072;
 
 /// The most rows one page of the daemon's read holds.
 const PAGE_ROWS: usize = 8_192;
+
+/// The most rows the first page of a scan asks for. Each page behind it asks for twice as many as the page before
+/// it, up to [`PAGE_ROWS`], so a scan that settles early has read short pages and a long one reads few.
+const FIRST_PAGE_ROWS: usize = 512;
 
 const DECISION: &str = "decision";
 
@@ -64,6 +69,22 @@ pub(crate) struct Page {
     known_as_of: u64,
     pub(crate) rows: Vec<Row>,
     pub(crate) truncated: bool,
+    /// The position a truncated page of a scan answers to read on from.
+    #[serde(default)]
+    next: Option<Position>,
+}
+
+/// A place in serving order, as `kernel.read` answers one in `next`.
+#[derive(Deserialize)]
+struct Position {
+    created_commit_seq: u64,
+    object_id: String,
+}
+
+/// Whether the place of the commit `seq` and the object `id` stands behind the position `after` in serving order,
+/// `created_commit_seq` descending and then `object_id` ascending; every place does where `after` is `None`.
+fn behind(seq: u64, id: &str, after: Option<(u64, &str)>) -> bool {
+    after.is_none_or(|(after_seq, after_id)| seq < after_seq || (seq == after_seq && id > after_id))
 }
 
 #[derive(Deserialize)]
@@ -132,20 +153,35 @@ impl Page {
             })
     }
 
-    /// Whether the page continues a scan after the row `after` names: its `known_as_of` equals `after.as_of`, and
-    /// its rows follow `after`'s row and each other in serving order (`created_commit_seq` descending, then
-    /// `object_id` ascending). A first page, with `after` as `None`, needs its rows in serving order alone.
+    /// Whether the page continues a scan after the position `after` names: its `known_as_of` equals `after.as_of`,
+    /// and its rows follow that position and each other in serving order ([`behind`]). A first page, with `after` as
+    /// `None`, needs its rows in serving order alone.
     fn follows(&self, after: Option<&NextPage>) -> bool {
         if after.is_some_and(|next| next.as_of != self.known_as_of) {
             return false;
         }
-        let mut previous = after.map(|next| (next.created_commit_seq, next.object_id.as_str()));
+        let mut previous = after.map(NextPage::position);
         self.rows.iter().all(|row| {
-            let position = (row.object.created_commit_seq, row.object.object_id.as_str());
-            let ordered = previous
-                .is_none_or(|(seq, id)| position.0 < seq || (position.0 == seq && position.1 > id));
-            previous = Some(position);
+            let (seq, id) = (row.object.created_commit_seq, row.object.object_id.as_str());
+            let ordered = behind(seq, id, previous);
+            previous = Some((seq, id));
             ordered
+        })
+    }
+
+    /// Where a scan that asked for the page behind `after` reads on: the position a truncated page answers, where it
+    /// stands behind `after`, so each page moves the scan on.
+    fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
+        let next = self.next.as_ref().filter(|_| self.truncated)?;
+        let moves = behind(
+            next.created_commit_seq,
+            &next.object_id,
+            after.map(NextPage::position),
+        );
+        moves.then(|| NextPage {
+            as_of: self.known_as_of,
+            created_commit_seq: next.created_commit_seq,
+            object_id: next.object_id.clone(),
         })
     }
 }
@@ -299,11 +335,11 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 /// of the rows ranked so far for a query of `terms` terms: `kept` holds `limit` memories, each holds every term, and
 /// each is of a newer commit than `unranked_from`.
 ///
-/// The read serves a surface newest commit first, so every row a scan has not ranked is of the commit of the first
-/// such row or of an older one. Such a row holds at most every term and is older than each kept memory, so the
-/// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
-/// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
-/// the oldest commit among them.
+/// The read serves a surface newest commit first, so every row of a term that a scan has not ranked is of the commit
+/// of the first such row on its page, or of the position it would read on from, or of an older one. Such a row holds
+/// at most every term and is older than each kept memory, so the ranking puts it behind each of them on its first key
+/// or on its second, and the order inside one commit never decides. `kept` is in rank order, so where its last memory
+/// holds every term each does, and the last is then of the oldest commit among them.
 fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> bool {
     kept.len() == limit
         && kept
@@ -357,10 +393,13 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan stops at the first page that is not truncated, at the first row of the binding's memory past
-/// `scan_bound` such rows, or behind the first page whose last row leaves the rows it holds [`settled`]: it then
-/// reads no further page. Where the bound stops the scan inside a page, the row that is compared is the first one
-/// the bound leaves unranked, and rows that are settled against it set no `scan_bound` gap.
+/// coverage. The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
+/// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
+/// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
+/// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
+/// position that moves the scan on ends it with `read_interrupted`. Where the bound stops the scan inside a page, the
+/// row that is compared is the first one the bound leaves unranked, and rows that are settled against it set no
+/// `scan_bound` gap.
 ///
 /// Coverage is `complete` only when the last page read was not truncated or the held rows are settled, and `partial`
 /// with the first cause met otherwise; a first page that is not read, and a daemon lost at a call whatever time is
@@ -404,9 +443,16 @@ pub(crate) async fn search<D: Daemon>(
     let mut cursor: Option<NextPage> = None;
     let mut read_ids: HashSet<String> = HashSet::new();
     let mut snapshot = None;
+    let mut max_rows = FIRST_PAGE_ROWS;
     let gap = loop {
         let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let Ok(page) = page(daemon, route, &budget, rows).await else {
+        let matching = Matching {
+            decisions_of: MEMORY_DOMAIN,
+            matching: &request.query,
+            max_rows,
+        };
+        max_rows = PAGE_ROWS.min(2 * max_rows);
+        let Ok(page) = page(daemon, route, &budget, rows, Some(matching)).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
@@ -426,11 +472,7 @@ pub(crate) async fn search<D: Daemon>(
             break Some(budget.gap());
         };
         snapshot.get_or_insert(page.known_as_of);
-        let last = page.rows.last().map(|row| NextPage {
-            as_of: page.known_as_of,
-            created_commit_seq: row.object.created_commit_seq,
-            object_id: row.object.object_id.clone(),
-        });
+        let next = page.read_on_from(cursor.as_ref());
         // The commit of the first row of the binding's memory past the scan bound, where the page holds one.
         let mut past_bound = None;
         for row in page.rows {
@@ -447,8 +489,8 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         kept = best(limit, kept);
-        // Every row the scan has not ranked, on this page or behind it, is of this commit or an older one.
-        let unranked_from = past_bound.or(last.as_ref().map(|next| next.created_commit_seq));
+        // Every row of a term the scan has not ranked, on this page or behind it, is of this commit or an older one.
+        let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
         if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
             break None;
         }
@@ -458,10 +500,10 @@ pub(crate) async fn search<D: Daemon>(
         if !page.truncated {
             break None;
         }
-        if last.is_none() {
+        if next.is_none() {
             break Some(Gap::ReadInterrupted);
         }
-        cursor = last;
+        cursor = next;
     };
     let Some(snapshot) = snapshot else {
         return (Vec::new(), Coverage::Unavailable);
@@ -485,19 +527,20 @@ pub(crate) async fn search<D: Daemon>(
 /// connection also marks the gateway lost through [`Budget::lose`]; a refused root leaves the gateway serving.
 pub(crate) struct Lost(());
 
-/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page.
+/// The answer of a `kernel.read` for `rows`, those `matching` asks for where it is given, while the budget lasts:
+/// `None` when no time is left, the call outlasts it, the daemon answers it with an error, or the answer holds no page.
 pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     rows: Rows<'_>,
+    matching: Option<Matching<'_>>,
 ) -> Result<Option<Page>, Lost> {
     let left = budget.left();
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, left).await;
+    let answer = daemon.read(route, rows, matching, left).await;
     decoded(budget, answer, Page::well_formed)
 }
 
@@ -689,15 +732,18 @@ async fn served<D: Daemon>(
             as_of,
         };
         let asked: HashSet<&str> = unread.iter().copied().collect();
-        let Some(heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
-            let mut ids = HashSet::new();
-            as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
-                as_of == heads.known_as_of
-            }) && heads.rows.iter().all(|row| {
-                let id = row.object.object_id.as_str();
-                asked.contains(id) && ids.insert(id)
+        let Some(heads) = page(daemon, route, budget, rows, None)
+            .await?
+            .filter(|heads| {
+                let mut ids = HashSet::new();
+                as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
+                    as_of == heads.known_as_of
+                }) && heads.rows.iter().all(|row| {
+                    let id = row.object.object_id.as_str();
+                    asked.contains(id) && ids.insert(id)
+                })
             })
-        }) else {
+        else {
             return Ok(false);
         };
         as_of = Some(heads.known_as_of);

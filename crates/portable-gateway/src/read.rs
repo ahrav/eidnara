@@ -88,6 +88,7 @@ async fn head_row<D: Daemon>(
             ids: &heads,
             as_of: None,
         },
+        None,
     )
     .await
     .ok()??;

@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, REJECTED_APPROACH, RankEntry, expired, rank};
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, GatewayConfig, NextPage, Received, Rows, Unreachable,
+    CallFailed, Daemon, Gateway, GatewayConfig, Matching, NextPage, Received, Rows, Unreachable,
 };
 use serde_json::{Value, json};
 
-use super::{bind_request, handle_of};
+use super::{after_last, bind_request, handle_of};
 
 /// The wall time every Find here is received at.
 const NOW_MS: u64 = 1_800_000_000_000;
@@ -82,14 +82,18 @@ struct Surface<'a> {
 }
 
 impl Surface<'_> {
+    /// A page of `rows`; a truncated one answers its last row's position as `next`.
     fn page<'e>(rows: impl Iterator<Item = &'e Entry>, truncated: bool) -> Vec<u8> {
         let rows: Vec<Value> = rows.map(Entry::row).collect();
-        let page = json!({
+        let mut page = json!({
             "known_as_of": SNAPSHOT,
             "rows": rows,
             "state": {"kind": "available"},
             "truncated": truncated,
         });
+        if truncated {
+            page["next"] = after_last(&rows);
+        }
         serde_json::to_vec(&page).unwrap()
     }
 
@@ -139,6 +143,7 @@ impl Daemon for Surface<'_> {
         &self,
         _route: &(),
         rows: Rows<'_>,
+        _matching: Option<Matching<'_>>,
         _limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         Ok(match rows {
