@@ -15172,3 +15172,68 @@ async fn behind_a_labeling_event_a_sentence_the_user_relayed_retires_the_stateme
         assert_eq!(read["provenance"]["label"], "inferred", "{read}");
     }
 }
+
+/// A witness of a fault, which passes while the fault stands. The record
+/// that approves a user's statement is refused a retirement under the
+/// memory tool's source kind, and a disposition on it is applied. Its id is
+/// the memory's with another prefix. Each of the route's five events on the
+/// record takes the statement out of the block and leaves it on explicit
+/// search as a labeled row, which Find and Read answer `inferred`: the
+/// user's statement then reads as a model's inference. `contradict`,
+/// `explicit_reject` and `quarantine` also take the record itself off
+/// explicit search, and the two labeling events leave it there.
+///
+/// A guard that asks only whether the subject rests on an approval passes
+/// these: the record rests on none, and its own admission is explicit user
+/// text.
+#[tokio::test]
+async fn a_disposition_on_the_record_that_approves_a_user_statement_demotes_the_statement() {
+    for (event, record_served) in [
+        ("contradict", false),
+        ("explicit_reject", false),
+        ("quarantine", false),
+        ("mark_disputed", true),
+        ("mark_stale", true),
+    ] {
+        let (handler, _store, scratch, project) = delivery_handler(capture_config()).await;
+        let key = state_pnpm(&handler, &project).await;
+        let approval = key.replacen("mem_", "stm_", 1);
+        assert_eq!(live_statement_records(&handler, &project), [stated(PNPM)]);
+
+        // The neighbour: the same caller may not retire the record.
+        let retire = json!({"op": "retire_decision", "object_id": approval});
+        let refused = as_the_memory_tool(&handler, &project, "retire", retire, false).await;
+        assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+        assert!(next_block(&handler).await.is_some(), "{event}");
+
+        let operation = match event {
+            "contradict" | "mark_disputed" => dispute_of(&approval, event),
+            _ => json!({"op": "disposition", "object_id": approval, "event": event}),
+        };
+        let applied = as_the_memory_tool(&handler, &project, event, operation, false).await;
+        assert_eq!(applied["state"]["kind"], "available", "{applied}");
+        assert_eq!(applied["dispositions"][0]["denied"], false, "{applied}");
+
+        assert_eq!(next_block(&handler).await, None, "{event}");
+        assert_eq!(
+            explicit_search(&handler, (THIRD, "s3"), &project).await,
+            [(stated(PNPM), "labeled".to_string())],
+            "{event}"
+        );
+        assert_eq!(
+            !live_statement_records(&handler, &project).is_empty(),
+            record_served,
+            "{event}"
+        );
+        let (gateway, handle) = bound_gateway(&handler, scratch.path(), &project).await;
+        let inferred = json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
+        assert_eq!(
+            found(&gateway, &handle).await,
+            find_answer(json!([inferred])),
+            "{event}"
+        );
+        let read = read_answer(&gateway, &handle, &key).await;
+        assert_eq!(read["outcome"], "content", "{read}");
+        assert_eq!(read["provenance"]["label"], "inferred", "{read}");
+    }
+}
