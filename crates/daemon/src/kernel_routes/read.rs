@@ -493,6 +493,10 @@ fn newest_page(
 /// The most bytes of a `matching` query: the portable contract's bound on a Find's query.
 const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 
+/// The stored payload bytes behind which the walk of a matching page goes on to no further commit: at two texts of
+/// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
+const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
+
 /// The fewest candidates a matching page reads by id at once, so a page with few rows left to fill reads past
 /// candidates its surface does not serve in reads of at least this many.
 const MIN_CANDIDATE_BATCH: usize = 256;
@@ -529,14 +533,15 @@ impl Matching {
 ///
 /// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
 /// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
-/// holds, and ends between two commits. The candidates it keeps are read by id through [`read_visible_page`], so
-/// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
-/// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
-/// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
-/// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
-/// the rows. Each end is decided by served rows alone, so a candidate the surface does not serve shapes no page.
-/// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
-/// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
+/// holds, goes on to no further commit once their payloads pass [`MAX_WALK_BYTES`], and ends between two commits. The
+/// candidates it keeps are read by id through [`read_visible_page`], so each row served passes every check a plain
+/// page's row passes, at the page's snapshot; a candidate of another domain is left out there. The reads by id count
+/// the candidates' stored payload sizes as one read of them all would, so the page ends where one such read would: at
+/// `max_rows` served rows, where the payload sizes pass the budget with the page's first row kept, behind the walk's
+/// last commit where its bound ended it, or at the end of the rows. Each end is decided by served rows alone, so a
+/// candidate the surface does not serve shapes no page. The next position is the page's last row where a served row
+/// stands behind it, and the newest commit that holds a decision the walk would test and did not, with an empty object
+/// id, where the walk's bound ended the page.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -556,7 +561,7 @@ fn matching_page(
         project.scope_term(),
         project.scope(),
         Some(&project.scope_id()),
-        MAX_READ_ROWS,
+        (MAX_READ_ROWS, MAX_WALK_BYTES),
         &mut |payload| matching.holds(payload),
         budget,
     )?;

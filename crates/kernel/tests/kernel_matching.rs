@@ -215,6 +215,17 @@ fn walk(
     own_scope: Option<&str>,
     most: usize,
 ) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
+    walk_within(store, as_of, after, own_scope, (most, u64::MAX))
+}
+
+/// [`walk`] under both bounds: the most decisions, and the payload bytes behind which no further commit is tested.
+fn walk_within(
+    store: &KernelStore,
+    as_of: i64,
+    after: Option<(i64, &str)>,
+    own_scope: Option<&str>,
+    bounds: (usize, u64),
+) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
     let handed = RefCell::new(Vec::new());
     let mut keeps = |payload: &[u8]| {
         let text = String::from_utf8(payload.to_vec()).unwrap();
@@ -231,7 +242,7 @@ fn walk(
         ALPHA,
         &ProjectScope::new(ALPHA_DIGEST).unwrap(),
         own_scope,
-        most,
+        bounds,
         &mut keeps,
         &EvalBudget::unbounded(),
     )?;
@@ -372,6 +383,65 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
             if most < 10 {
                 assert!(walks > 1, "a bound of {most} cuts the walk");
             }
+        }
+    }
+}
+
+/// A walk whose tested payloads have passed its bound in bytes ends before the next commit it would test, which it
+/// names, ahead of its bound of decisions; a first commit that alone passes the bound is tested whole, and payloads
+/// that meet the bound exactly do not end it. Walks that go on behind each cut list every candidate once. The commits
+/// each walk tests are worked from the texts the test wrote.
+#[test]
+fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        // The payload bytes of alpha's decisions in each commit that holds one, newest first.
+        let mut commits: Vec<(i64, u64)> = Vec::new();
+        for row in written.iter().rev().filter(|row| of_alpha(row.scope)) {
+            let summary = if row.needle {
+                "a line with the needle in it"
+            } else {
+                "a line without it"
+            };
+            let payload = DecisionPayload {
+                summary: summary.to_string(),
+                rationale: format!("under {}", row.scope.unwrap()),
+            };
+            let bytes = serde_json::to_vec(&payload).unwrap().len() as u64;
+            match commits.last_mut() {
+                Some((created, sum)) if *created == row.created => *sum += bytes,
+                _ => commits.push((row.created, bytes)),
+            }
+        }
+        let first_two = commits[0].1 + commits[1].1;
+        for most_bytes in [0, commits[0].1, first_two - 1, first_two, u64::MAX] {
+            let mut listed: Vec<(i64, String)> = Vec::new();
+            let mut left = &commits[..];
+            let mut after: Option<i64> = None;
+            while !left.is_empty() {
+                let mut tested = 0;
+                let mut bytes = 0;
+                while tested < left.len() && (tested == 0 || bytes <= most_bytes) {
+                    bytes += left[tested].1;
+                    tested += 1;
+                }
+                let position = after.map(|cut| (cut, ""));
+                let bounds = (usize::MAX, most_bytes);
+                let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
+                let cut = left.get(tested).map(|(created, _)| *created);
+                assert_eq!(found.cut, cut, "{most_bytes} bytes behind {after:?}");
+                let handed_bytes: usize = handed.iter().map(String::len).sum();
+                assert_eq!(
+                    handed_bytes as u64, bytes,
+                    "{most_bytes} bytes behind {after:?}"
+                );
+                listed.extend(ids(&found));
+                after = cut;
+                left = &left[tested..];
+            }
+            assert_eq!(listed, expected(&written, tip), "{most_bytes} bytes");
         }
     }
 }

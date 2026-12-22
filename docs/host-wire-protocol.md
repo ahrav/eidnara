@@ -3645,7 +3645,9 @@ answers `gated: false`.
 A page's walk tests at most 8,192 of the decisions that the snapshot holds
 behind `before` under the project's scopes, of every domain and every
 visibility, whole commits newest first, and ends between two commits; a first
-commit that alone holds more is tested whole. It tests a decision only under a
+commit that alone holds more is tested whole. Once the stored payloads it has
+tested pass 64 MiB (67,108,864 bytes) it likewise ends before the next commit
+that holds a decision it would test. It tests a decision only under a
 scope that names the route's project as the route's scope filter judges it: of
 the scopes whose project term the Kernel's scope-term statement keeps for the
 project (an exact or set value that names it, a redacted value, or any other

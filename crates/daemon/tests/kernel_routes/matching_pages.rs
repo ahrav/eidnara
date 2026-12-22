@@ -728,6 +728,47 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A walk whose tested payloads pass 64 MiB ends before the next commit, and its page answers that commit: of 70
+/// decisions that store 1,000,029 bytes each, in commits of their own, the 67 newest stay within 67,108,864 bytes and
+/// the 68th passes them, so the first page tests 68, holds no row and answers the 69th, and the page behind it serves
+/// the one older row that holds the needle.
+#[tokio::test]
+async fn a_walk_cut_at_its_payload_bytes_answers_the_commit_it_did_not_test() {
+    let (daemon, _, scope_id) = project_store().await;
+    let store = daemon.store();
+    let needle = decision("the-oldest", DOMAIN, &scope_id, "a needle", "");
+    commit_admitted(&store, "the-oldest", vec![needle]);
+    let half = "z".repeat(500_000);
+    let mut commits = Vec::new();
+    for index in 0..70 {
+        let id = format!("large-{index:02}");
+        let large = decision(&id, DOMAIN, &scope_id, &half, &half);
+        assert_eq!(serde_json::to_vec(&large.payload).unwrap().len(), 1_000_029);
+        commit_admitted(&store, &id, vec![large]);
+        commits.push(daemon.tip());
+    }
+    let as_of = daemon.tip();
+    let first = matching_request(&daemon.project, "needle", as_of, None, None);
+    let first = daemon.call(daemon.route, first).await;
+    let cut = json!({"created_commit_seq": commits[70 - 69], "object_id": ""});
+    assert_eq!(
+        (&first["rows"], &first["truncated"], &first["next"]),
+        (&json!([]), &json!(true), &cut)
+    );
+    let second = matching_request(&daemon.project, "needle", as_of, Some(&cut), None);
+    let second = daemon.call(daemon.route, second).await;
+    let served: Vec<(i64, String)> = second["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(position)
+        .collect();
+    assert_eq!(second["truncated"], false);
+    assert_eq!(served.len(), 1);
+    assert_eq!(served[0].1, "the-oldest");
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// A page at its cap says rows follow where a served row does, and where only rows the surface hides hold the term
 /// it says none does: 300 served rows that hold the needle, read 300 to a page, behind an older row with no
 /// admission and an older rejected row, both holding it; and with one more served row, read 301 and 300 to a page.
