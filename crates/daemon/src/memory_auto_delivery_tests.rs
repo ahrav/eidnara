@@ -14799,7 +14799,10 @@ async fn the_earliest_source_that_waits_on_none_freezes_first() {
 /// two gave way to the last, which follows the second for its repeat; the
 /// walk from the first enters the cycle at the last, but the second freezes
 /// first, and the later repeat meets its replacement and waits to be
-/// extracted again, as in message order.
+/// extracted again, as in message order. The first then freezes behind the
+/// refused correction and keeps its contest of the package manager: the
+/// second commits ahead of it, and the delivered statement shows the first
+/// question as what contests it.
 #[tokio::test]
 async fn a_cycle_is_broken_at_its_earliest_member() {
     let (asked, other, yarn) = (
@@ -14843,6 +14846,16 @@ async fn a_cycle_is_broken_at_its_earliest_member() {
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     let committed = (true, 1, 0, None);
     assert_eq!(outcomes, [committed.clone(), committed, waits_again()]);
+    assert!(
+        committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[0]),
+        "the cycle's earliest member commits ahead of the source outside the cycle"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(PNPM));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(asked))),
+        "the first question contests the package manager: {block}"
+    );
 }
 
 /// A repeat of an approved statement follows an earlier source that contests
