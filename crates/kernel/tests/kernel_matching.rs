@@ -495,6 +495,59 @@ fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
     }
 }
 
+/// A candidate carries the bytes of the texts a page serves for its row (its kind, its scope, and its registry row's
+/// id, kind, domain, source kind and lineage) apart from those of the ids no row serves (its decision's,
+/// proposition's, anchor's and evidence's, and the decision's copies of the object's and scope's), each counted in
+/// bytes, where some hold more bytes than characters. Worked by hand: `ééé` 6, `scope-a` 7, `öbject` 7, `decision` 8, `domain` 6,
+/// `fixture` 7 and `línea` 6; `décision` 9, `pé` 3, `á` 2, `e` 1, and `öbject` 7 and `scope-a` 7 again.
+#[test]
+fn a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _) = store(root.path(), false);
+    let spec = DecisionSpec {
+        decision_id: "décision".to_string(),
+        object_id: "öbject".to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some("scope-a".to_string()),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "ééé".to_string(),
+        payload: DecisionPayload {
+            summary: "a needle".to_string(),
+            rationale: String::new(),
+        },
+        source_kind: "fixture".to_string(),
+        source_id: "línea".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
+    store
+        .commit(intent("texts"), |envelope| {
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let connection = connection(root.path());
+    connection
+        .pragma_update(None, "foreign_keys", false)
+        .unwrap();
+    let ids = "UPDATE decisions SET proposition_id='pé',anchor_id='á',evidence_id='e'
+               WHERE object_id='öbject'";
+    assert_eq!(connection.execute(ids, []).unwrap(), 1);
+    let (found, _) = walk(&store, store.tip().unwrap(), None, None, 1).unwrap();
+    let texts: Vec<(&str, u64, u64)> = (found.candidates.iter())
+        .map(|found| {
+            (
+                found.object_id.as_str(),
+                found.text_bytes,
+                found.unserved_bytes,
+            )
+        })
+        .collect();
+    assert_eq!(texts, [("öbject", 47, 29)]);
+}
+
 /// A walk that starts inside a commit lists the candidates of that commit behind the position alone, and never the
 /// position's own row.
 #[test]

@@ -263,6 +263,9 @@ pub struct MatchingCandidate {
     /// The bytes of the other stored texts a page holds for its row: its kind, its scope, and its registry row's id,
     /// kind, domain, source kind and lineage.
     pub text_bytes: u64,
+    /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
+    /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
+    pub unserved_bytes: u64,
 }
 
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
@@ -3606,7 +3609,10 @@ impl KernelStore {
             "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
                 +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
                     +octet_length(obj.domain_id)+octet_length(obj.source_kind)
-                    +octet_length(obj.source_id),0)
+                    +octet_length(obj.source_id),0),
+                octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
+                +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
+                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0)
              FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
              WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
@@ -3664,11 +3670,11 @@ impl KernelStore {
                         })
                         .map_err(map_sqlite)?;
                 if kept {
-                    let text_bytes: i64 = tx
+                    let (text_bytes, unserved_bytes): (i64, i64) = tx
                         .query_row_cached(
                             TEXT_SQL,
                             rusqlite::named_params! {":rowid": row.rowid},
-                            |stored| stored.get(0),
+                            |stored| Ok((stored.get(0)?, stored.get(1)?)),
                         )
                         .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
@@ -3676,6 +3682,7 @@ impl KernelStore {
                         object_id: row.object_id.clone(),
                         payload_bytes: row.payload_bytes,
                         text_bytes: text_bytes.max(0) as u64,
+                        unserved_bytes: unserved_bytes.max(0) as u64,
                     });
                 }
             }

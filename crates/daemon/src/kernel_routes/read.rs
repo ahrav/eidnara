@@ -501,6 +501,16 @@ const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 /// candidates its surface does not serve in few reads; their text can make a read smaller.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
+/// How many of `candidates` one read by id takes: at most `most`, and of as much text as `budget` holds, one at least.
+fn batch_len(candidates: &[kernel::MatchingCandidate], most: usize, budget: u64) -> usize {
+    let mut bytes: u64 = 0;
+    let fits = candidates.iter().take(most).take_while(|candidate| {
+        bytes += candidate.payload_bytes + candidate.text_bytes + candidate.unserved_bytes;
+        bytes <= budget
+    });
+    fits.count().max(1)
+}
+
 /// A read's `matching` query, with its domain and its most rows.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
@@ -544,10 +554,11 @@ impl Matching {
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
 /// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
 ///
-/// A read by id holds the kinds and the registry texts of its rows beside their payloads, so each takes candidates of
-/// as much text as the budget leaves, or of [`MIN_CHUNK_TEXT_BYTES`], one at least, and none is read once the text of
-/// a page of two rows or more passes the budget: the encoder cuts such a page. So a page holds the budget, one such
-/// batch and one row at most.
+/// A read by id holds the kinds, the registry texts and the ids of its rows beside their payloads, so each takes
+/// candidates of as much text as the budget leaves, or of [`MIN_CHUNK_TEXT_BYTES`], one at least, and none is read
+/// once the text of a page of two rows or more passes the budget: the encoder cuts such a page. So a page holds of
+/// these texts the budget, one such batch and one row at most, and beside them the object ids of the walk's candidates and the ids
+/// of its rows' approvals.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -605,16 +616,8 @@ fn matching_page(
             matching.max_rows - rows.len()
         };
         let batch_budget = (page_budget.saturating_sub(text_bytes)).max(MIN_CHUNK_TEXT_BYTES);
-        let mut batch_bytes: u64 = 0;
-        let fits = rest
-            .iter()
-            .take(room.max(MIN_CANDIDATE_BATCH))
-            .take_while(|candidate| {
-                batch_bytes += candidate.payload_bytes + candidate.text_bytes;
-                batch_bytes <= batch_budget
-            })
-            .count();
-        let (batch, later) = rest.split_at(fits.max(1));
+        let taken = batch_len(rest, room.max(MIN_CANDIDATE_BATCH), batch_budget);
+        let (batch, later) = rest.split_at(taken);
         rest = later;
         let batch: Vec<String> = (batch.iter())
             .map(|candidate| candidate.object_id.clone())
@@ -1625,6 +1628,27 @@ mod tests {
             ),
             "the project's first page, then the read of the heavy memory by its id"
         );
+    }
+
+    /// One read by id takes the candidates whose payloads, served texts and unserved ids together fit the budget, at
+    /// most as many as it is asked for and one at least, whatever the first weighs.
+    #[test]
+    fn a_read_by_id_takes_the_candidates_whose_texts_fit_its_budget() {
+        let candidate = |payload_bytes, text_bytes, unserved_bytes| kernel::MatchingCandidate {
+            created_commit_seq: 1,
+            object_id: String::new(),
+            payload_bytes,
+            text_bytes,
+            unserved_bytes,
+        };
+        let thirty = [
+            candidate(10, 0, 0),
+            candidate(0, 10, 0),
+            candidate(0, 0, 10),
+        ];
+        for (most, budget, taken) in [(9, 30, 3), (9, 29, 2), (9, 19, 1), (9, 0, 1), (2, 30, 2)] {
+            assert_eq!(batch_len(&thirty, most, budget), taken, "{most}, {budget}");
+        }
     }
 
     /// The rows a matching page holds ahead of its encoding stay within the byte budget, one batch and one row,
