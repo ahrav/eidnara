@@ -112,7 +112,8 @@ daemon under a home directory's default root:
   asserts, for a relative value, the empty one and one that is not UTF-8, that
   `status`, `probe`, `start`, `restart` and `stop` answer `unavailable` and
   `no_data_dir` with the value on standard error, that `search` and
-  `install-search-admission` refuse with no data directory, that nothing is
+  `install-search-admission` refuse with the same line behind their own prefix,
+  that nothing is
   made in the working directory, and that a `status` launched with
   `XDG_DATA_HOME` absent and `HOME` set still finds the daemon under the home
   root, with its identity.
