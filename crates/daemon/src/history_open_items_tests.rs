@@ -1559,7 +1559,12 @@ fn a_lift_claim_that_cites_a_pi_row_nobody_typed_leaves_the_constraint_standing(
                 ),
                 true,
             ),
-            row(3, "user", "Now write up the measurement method.".into(), true),
+            row(
+                3,
+                "user",
+                "Now write up the measurement method.".into(),
+                true,
+            ),
             row(
                 4,
                 "assistant",
@@ -1632,10 +1637,23 @@ async fn a_fold_that_cites_the_context_researchers_block_keeps_the_constraint_in
         ),
         said(6, "assistant", "The changelog entry is in place.".into()),
     ];
-    let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
-    let session = crate::codec::opencode::decode_opencode_shared(&rows).messages;
-    let first_messages = with_tail(session[..2].to_vec());
-    let second_messages = with_tail(session);
+    // The window as the OpenCode adapter sends it: the harness's own rows, from which the daemon
+    // derives the CK. A padded tail keeps the session's rows outside the live window.
+    let window = |session: &[Value]| -> Vec<Value> {
+        let next = session.len() as u64 + 1;
+        let tail = [
+            said(
+                next,
+                "user",
+                format!("unrelated tail {}", "pad ".repeat(3000)),
+            ),
+            said(next + 1, "user", "What is left to do?".into()),
+        ];
+        session.iter().cloned().chain(tail).collect()
+    };
+    let (first_window, second_window) = (window(&rows[..2]), window(&rows));
+    let shared: Vec<Arc<Value>> = second_window.iter().cloned().map(Arc::new).collect();
+    let second_messages = crate::codec::opencode::decode_opencode_shared(&shared).messages;
 
     let first_p1 = format!("{CONSTRAINT_LINE}\nI finished the first migration step.");
     let first_output = output(
@@ -1683,13 +1701,26 @@ async fn a_fold_that_cites_the_context_researchers_block_keeps_the_constraint_in
         }));
     let (handler, store, _dir, _project) =
         handler_with_store(Arc::clone(&producer), default_test_config());
-    let pass = |messages: Vec<IngressMessage>| {
+    let pass = |window: Vec<Value>| {
         call_transform_request(
             &handler,
-            request_with_usage(messages, HIGH_PRESSURE_USAGE, CONTEXT_LIMIT),
+            json!({
+                "kind": "transform",
+                "boundary": null,
+                "base_revision": "test-base",
+                "serializer_profile": "opencode-aisdk",
+                "session_id": "ses",
+                "render_config": "cfg0",
+                "usage": ModuleUsage {
+                    current_total_input_tokens: HIGH_PRESSURE_USAGE,
+                    context_limit_tokens: CONTEXT_LIMIT,
+                    ..ModuleUsage::default()
+                },
+                "native_messages": window,
+            }),
         )
     };
-    let fired = pass(first_messages).await;
+    let fired = pass(first_window).await;
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 1).await;
     wait_for_idle(&store).await;
@@ -1697,7 +1728,7 @@ async fn a_fold_that_cites_the_context_researchers_block_keeps_the_constraint_in
     let baseline = composed_baseline(&store);
     assert_eq!(open_lines(&baseline), [CONSTRAINT_LINE], "{baseline}");
 
-    let fired = pass(second_messages).await;
+    let fired = pass(second_window).await;
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 2).await;
     wait_for_idle(&store).await;
