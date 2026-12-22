@@ -389,45 +389,71 @@ fn kernel_with_uncheckpointed_wal_opens_and_preserves_rows() {
     );
 }
 
+/// Copies `from` to `to`, a directory tree with its directories' modes, leaving out the wal-index, which holds
+/// nothing durable and which no later process trusts.
+fn copy_family(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    fs::set_permissions(to, fs::metadata(from).unwrap().permissions()).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_family(&entry.path(), &target);
+        } else if !entry.file_name().to_string_lossy().ends_with("-shm") {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
 /// A commit whose pages stand in the write-ahead log alone is the store's commit, and SQLite reads a WAL-mode
 /// main file whose log is gone, holds no header or ends inside a frame as the older checkpointed state, with no
-/// error. So an open behind such a log refuses the family or still holds the row; it never hands out the store
-/// without the row. The restore path refuses the same state of a source (`assert_self_contained`), and the open
+/// error. So an open behind such a log refuses the family or still holds the commit; it never hands out the store
+/// without it. The restore path refuses the same state of a source (`assert_self_contained`), and the open
 /// refuses an empty main file beside a log (`classify_empty_family`).
 ///
-/// The writer below sets SQLite's no-checkpoint-on-close, so its close leaves the log as a writer that ended
-/// with no close leaves it, with no connection of this process left on the family.
+/// The commit goes through the store's own `commit`, and the root is copied while the store is open, which is
+/// the family a writer that ends with no close leaves. The copy with its log whole is the control: it opens and
+/// holds the commit.
 #[test]
 fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_state() {
     let mut lost = Vec::new();
-    for damage in ["absent", "empty", "cut in half"] {
+    for damage in ["none", "absent", "empty", "cut in half"] {
         let dir = tempfile::tempdir().unwrap();
-        drop(KernelStore::open(dir.path()).unwrap());
+        let store = KernelStore::open(dir.path().join("written")).unwrap();
+        let committed = store
+            .commit(
+                kernel::CommitIntent {
+                    producer: "kernel-open-test".to_string(),
+                    operation_key: "one-domain".to_string(),
+                    request_digest: "a".repeat(64),
+                    actor: "test".to_string(),
+                    cause: "proof".to_string(),
+                },
+                |envelope| {
+                    envelope.insert_domain(kernel::DomainSpec {
+                        domain_id: "domain".to_string(),
+                        object_id: "object".to_string(),
+                        name: "name".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "source".to_string(),
+                        source_revision: 1,
+                        sensitivity: kernel::Sensitivity::Normal,
+                    })?;
+                    Ok("domain".to_string())
+                },
+            )
+            .unwrap()
+            .commit_seq;
+        let root = dir.path().join("left");
+        copy_family(&dir.path().join("written"), &root);
+        drop(store);
 
-        let conn = Connection::open(core_path(dir.path())).unwrap();
-        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
-        conn.pragma_update(None, "synchronous", "FULL").unwrap();
-        conn.set_db_config(
-            rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
-            true,
-        )
-        .unwrap();
-        conn.execute(
-            "INSERT INTO commit_log(
-                 transaction_id,writer_epoch,producer,operation_key,request_digest,
-                 recorded_at,actor,cause
-             ) VALUES('t1',1,'fixture','t1','',1,'actor','cause')",
-            [],
-        )
-        .unwrap();
-        drop(conn);
-        let wal = wal_path(dir.path());
+        let wal = wal_path(&root);
         let length = fs::metadata(&wal)
-            .expect("the committed row stands in the WAL")
+            .expect("the commit stands in the WAL")
             .len();
-        assert!(length > 0, "the committed row stands in the WAL");
-
         match damage {
+            "none" => {}
             "absent" => fs::remove_file(&wal).unwrap(),
             "empty" => fs::File::create(&wal).unwrap().set_len(0).unwrap(),
             _ => fs::OpenOptions::new()
@@ -437,16 +463,22 @@ fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_sta
                 .set_len(length / 2)
                 .unwrap(),
         }
-        // The wal-index holds nothing durable, and a crash leaves none that a later process trusts.
-        let _ = fs::remove_file(format!("{}-shm", core_path(dir.path()).display()));
 
-        let Ok(_store) = KernelStore::open(dir.path()) else {
+        let opened = KernelStore::open(&root);
+        assert!(
+            damage != "none" || opened.is_ok(),
+            "the copy of an open store's root is a family the open takes: {:?}",
+            opened.as_ref().err()
+        );
+        let Ok(_store) = opened else {
             continue;
         };
-        let rows = inspect(dir.path(), |conn| {
-            conn.query_row("SELECT COUNT(*) FROM commit_log", [], |row| {
-                row.get::<_, i64>(0)
-            })
+        let rows = inspect(&root, |conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM commit_log WHERE commit_seq=?1",
+                [committed],
+                |row| row.get::<_, i64>(0),
+            )
         })
         .unwrap();
         if rows != 1 {
@@ -456,7 +488,7 @@ fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_sta
     assert_eq!(
         lost,
         Vec::<&str>::new(),
-        "the open handed out a store without the committed row behind each of these states of its WAL"
+        "the open handed out a store without the commit behind each of these states of its WAL"
     );
 }
 
