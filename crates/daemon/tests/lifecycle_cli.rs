@@ -2426,3 +2426,104 @@ async fn a_daemon_started_behind_a_lost_or_cut_kernel_log_answers_as_before_or_u
         "a daemon started behind a damaged kernel log answered a definite word over another store"
     );
 }
+
+/// A Read on a daemon started behind one inverted bit in a stored memory's text answers the text that was written,
+/// or `unavailable`: the contract's `content` is "current at the revision asked for", and a revision covers the
+/// record's content. Today the Read answers `content` at the same revision with the altered text, and a Find for a
+/// word that only the altered text holds names the record `complete`. The store keeps no digest of a decision's
+/// payload, and SQLite checks no page of its main file.
+///
+/// The memory is moved from the kernel's log into `kernel.sqlite` by SQLite's own checkpoint, as the daemon's
+/// connection moves it at every 1,000 pages of log, so that the altered page is the one a read meets. Found by the
+/// outside seat `outside-attack-hardening` (h81) of the portable memory interface campaign.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_behind_one_inverted_bit_of_a_stored_text_answers_the_written_text_or_unavailable() {
+    use support::gateway_process::{GatewayProcess, bind, find, handle_of, put, read};
+
+    require_debug_build();
+    let (workspace, written, altered) = (
+        "ws-altered-bit",
+        "the ledger sits under the north window",
+        "the ledger sits under the oorth window",
+    );
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &["start", "--payload-dir", payload.to_str().expect("path")],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    wait_for_storage(&data, root.path()).await;
+    std::fs::write(data.join("eidnara").join("portable-seeding.marker"), b"")
+        .expect("the seeding marker is written");
+    let seeded = run(
+        &data,
+        &["gateway", "--seed", &put(workspace, "ledger", written)],
+    );
+    assert_eq!(seeded.code, 0, "seeding failed: {}", seeded.stderr);
+    let key = seeded.json()["object_id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+    stop_and_wait(&data);
+
+    let store = data.join("eidnara/context/kernel/kernel.sqlite");
+    let checkpoint = rusqlite::Connection::open(&store).expect("the kernel's database opens");
+    let left_in_log: i64 = checkpoint
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(1))
+        .expect("the checkpoint runs");
+    drop(checkpoint);
+    assert_eq!(left_in_log, 0, "the checkpoint moved the whole log");
+    let mut bytes = std::fs::read(&store).expect("the kernel's database");
+    let places: Vec<usize> = bytes
+        .windows(written.len())
+        .enumerate()
+        .filter_map(|(at, window)| (window == written.as_bytes()).then_some(at))
+        .collect();
+    assert!(!places.is_empty(), "the database file holds the text");
+    // 'n' is 0x6e and 'o' is 0x6f: one bit of the word `north`, at each place the file holds the text.
+    let bit = written.find("north").expect("the word");
+    for place in places {
+        bytes[place + bit] ^= 1;
+    }
+    std::fs::write(&store, &bytes).expect("the altered database");
+
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    wait_for_storage(&data, root.path()).await;
+    let mut session = GatewayProcess::start(&data, &[]);
+    let handle = handle_of(&session.exchange(&bind("b-1", workspace)), "b-1");
+    let content = session.exchange(&read("r-1", &handle, &key, 1));
+    let found = session.exchange(&find("f-1", &handle, "oorth"));
+    let (status, left, stderr) = session.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{stderr}");
+    stop_and_wait(&data);
+    janitor.active = false;
+
+    let mut wrong = Vec::new();
+    if content["outcome"] != "unavailable" && content["content"]["summary"] != written {
+        wrong.push(format!("the Read answered {content}"));
+    }
+    if found["sources"][0]["outcome"] == "complete"
+        && found["results"]
+            .as_array()
+            .is_some_and(|results| !results.is_empty())
+    {
+        wrong.push(format!(
+            "a Find for a word that {altered:?} alone holds answered {found}"
+        ));
+    }
+    assert_eq!(
+        wrong,
+        Vec::<String>::new(),
+        "a daemon started behind one inverted bit of a stored text answered a definite word over another text"
+    );
+}
