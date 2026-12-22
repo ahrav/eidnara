@@ -571,15 +571,17 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     /**
      * Loads the extension for the capture tests of typed input: `appendEntry` appends a custom
-     * entry to `branch` as Pi 1.10.0 does, and each registered command is kept by its name.
+     * entry to `branch` as Pi 1.10.0 does, under an id no earlier one had, and each registered
+     * command is kept by its name.
      */
     async function typingExtension(branch: unknown[], userConfig?: unknown) {
         const { registrations } = await registeredHandlers(userConfig);
         const pi = registrations.pi as unknown as Record<string, unknown>;
+        let written = 0;
         pi.appendEntry = (customType: string, data: unknown) =>
             branch.push({
                 type: "custom",
-                id: `custom-${branch.length}`,
+                id: `custom-${written++}`,
                 timestamp: new Date().toISOString(),
                 customType,
                 data,
@@ -647,8 +649,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
      * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
-     * that does not parse), a checkpoint (a model call's `context`) or a run's settle (its
-     * `agent_end`, then `agent_settled`).
+     * that does not parse), a checkpoint (a model call's `context`), a run's settle (its
+     * `agent_end`, then `agent_settled`) or the user's move to the session's root, which leaves
+     * the branch with no entry.
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -656,7 +659,8 @@ describe("Pi daemon transport across runtime teardown", () => {
         | { queued: boolean }
         | { entry: string; text: string; stamp: number; at: number }
         | { checkpoint: true }
-        | { settle: true };
+        | { settle: true }
+        | { root: true };
     const typedAt = (at: number, input: string, source?: string): PairingStep => ({
         input,
         at,
@@ -670,6 +674,7 @@ describe("Pi daemon transport across runtime teardown", () => {
     });
     const CHECKPOINT: PairingStep = { checkpoint: true };
     const SETTLE: PairingStep = { settle: true };
+    const ROOT: PairingStep = { root: true };
     /** A template's stored body: no typed line is a part of it. */
     const body = (template: string) => `The body the template ${template} expands to.`;
     /** The run a plain prompt `Start.` begins at 10 and checkpoints, its entry stamped at 11. */
@@ -679,11 +684,24 @@ describe("Pi daemon transport across runtime teardown", () => {
         stored("start", "Start.", 11, 13),
         CHECKPOINT,
     ];
+    /**
+     * A plain prompt's run, read and settled, then the user's move to the session's root: the
+     * pairing's cursor names an entry the branch no longer holds.
+     */
+    const SWITCHED: PairingStep[] = [
+        typedAt(1, "Begin."),
+        { start: 2 },
+        stored("begin", "Begin.", 1, 3),
+        CHECKPOINT,
+        SETTLE,
+        ROOT,
+    ];
 
     /**
      * Drives `steps` through the extension's handlers, then ends the run once more so that a row
      * with no settle reaches capture, and returns what each user entry was offered under the
-     * role `user` (`null` for nothing) and the data of every record written. Every offer of one
+     * role `user` (`null` for nothing) and the data of every record written, those of a branch
+     * the user left among them. Every offer of one
      * entry must be the same text: the early offer and the run's end send one. `checkpoints`
      * holds, for each checkpoint in turn, the records on the branch as its handler returned, and
      * what it then offered under the role `user`: a run that stops there sends and writes no more.
@@ -706,8 +724,9 @@ describe("Pi daemon transport across runtime teardown", () => {
                     clock.mockRestore();
                 }
             };
+            const left: unknown[] = [];
             const records = () =>
-                branch.flatMap((entry) => {
+                [...left, ...branch].flatMap((entry) => {
                     const { type, customType, data } = entry as {
                         type: string;
                         customType?: unknown;
@@ -760,6 +779,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                         offered: Object.fromEntries(early.map(({ id, text }) => [id, text])),
                         records: written,
                     });
+                } else if ("root" in step) {
+                    left.push(...branch.splice(0));
                 } else {
                     await handlerOf(registrations, "agent_end")({}, ctx);
                     await handlerOf(registrations, "agent_settled")({}, ctx);
@@ -1529,8 +1550,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "stepped",
-            order: "the clock steps back between two drops, behind an entry read for the first time",
+            order: "the clock steps back between two drops, behind an entry read past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(20, "/zero"),
                 typedAt(10, "/one"),
                 stored("one", body("/one"), 11, 12),
@@ -1541,12 +1563,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { one: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", one: null, ...ownLines(1, 65) },
         },
         {
             row: "floor",
-            order: "an entry appended before the bound's drops, read for the first time behind them",
+            order: "an entry appended before the bound's drops, read behind them past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 stored("zero", body("/zero"), 11, 12),
@@ -1557,7 +1580,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { zero: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
         },
         {
             row: "clock",
@@ -1620,8 +1643,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         },
         {
             row: "hidden",
-            order: "the clock steps back behind a template's entry and ahead of a line's, read for the first time behind the bound's drops",
+            order: "the clock steps back behind a template's entry and ahead of a line's, read behind the bound's drops past a cursor a switch left off the branch",
             steps: [
+                ...SWITCHED,
                 typedAt(10, "/zero"),
                 typedAt(20, "/one"),
                 stored("zero", body("/zero"), 11, 12),
@@ -1633,7 +1657,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 CHECKPOINT,
                 SETTLE,
             ],
-            offers: { zero: null, ...ownLines(1, 65) },
+            offers: { begin: "Begin.", zero: null, ...ownLines(1, 65) },
             unpaired: ["line-1"],
         },
         {
@@ -1986,6 +2010,31 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { start: "Start.", ...ownLines(1, 65), zero: null, tag: "Tag it." },
+        },
+        {
+            row: "fresh",
+            order: "the clock steps back ahead of the entry of a template the bound dropped, the first entry of a session that began with none",
+            steps: [
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                ...steers(LINES.slice(1), 21),
+                stored("one", body("/one"), 20, 5),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: null },
+        },
+        {
+            row: "first",
+            order: "the clock steps back between two templates' inputs, ahead of the second's entry, the first of a session that began with none",
+            steps: [
+                typedAt(20, "/zero"),
+                typedAt(10, "/one"),
+                stored("one", body("/one"), 11, 12),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { one: "/one" },
         },
     ];
 

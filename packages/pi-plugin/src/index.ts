@@ -645,7 +645,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     }
     interface SessionTyping {
         waiting: TypingEvent[];
-        /** The last entry the pairing read. */
+        /** The last entry the pairing read; none until the first read of a session begun empty. */
         readLeaf?: string;
         /** The `seq` the next event takes. */
         nextSeq: number;
@@ -659,7 +659,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         own: string[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
-         * among them, which floors a read of the branch that finds no earlier pairing, and the
+         * among them, which floors a read of the branch whose cursor it no longer holds, and the
          * `seq` of the newest, never moved back. While it stands an entry that takes no event by
          * its text is offered nothing, neither paired by age nor left unpaired: it may be one whose
          * event the bound dropped, and its stored text a template's body. A settle clears it where
@@ -1124,10 +1124,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
             return [];
         }
-        const notBefore = Math.min(
-            lost?.at ?? Number.POSITIVE_INFINITY,
-            oldest?.at ?? Number.POSITIVE_INFINITY,
-        );
+        // A session begun with no entry holds only entries appended behind its first event, so its
+        // first read has no floor: one would hide an entry a stepped-back clock timed below it.
+        const notBefore =
+            typing.readLeaf === undefined
+                ? Number.NEGATIVE_INFINITY
+                : Math.min(
+                      lost?.at ?? Number.POSITIVE_INFINITY,
+                      oldest?.at ?? Number.POSITIVE_INFINITY,
+                  );
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore, true);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
