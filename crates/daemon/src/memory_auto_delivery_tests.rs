@@ -2005,21 +2005,20 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
         refused["state"]["reason"], "admission_policy",
         "the statement record is explicit user text: {refused}"
     );
+    let supersede = json!({"op": "supersede_decision", "replaced_object_id": user, "spec": {
+        "decision_id": "dec-revised",
+        "object_id": "mem-revised",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "payload": {"summary": "Use npm for installs.", "rationale": ""},
+        "source_id": "memory_capture",
+        "source_revision": 2,
+    }});
     let revise = kernel_route_fixtures::commit_request(
         &project,
         "s1",
         "revise-user",
-        vec![
-            json!({"op": "supersede_decision", "replaced_object_id": user, "spec": {
-                "decision_id": "dec-revised",
-                "object_id": "mem-revised",
-                "domain_id": "memory",
-                "decision_kind": "PROJECT_RULES",
-                "payload": {"summary": "Use npm for installs.", "rationale": ""},
-                "source_id": "memory_capture",
-                "source_revision": 2,
-            }}),
-        ],
+        vec![supersede.clone()],
         Vec::new(),
     );
     let refused = body(
@@ -2028,6 +2027,21 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
             .await,
     );
     assert_eq!(refused["state"]["reason"], "admission_policy", "{refused}");
+    // The route answers the same under `user`, the source kind of the user's command.
+    for (key, operation) in [
+        (
+            "retire-as-user",
+            json!({"op": "retire_decision", "object_id": user}),
+        ),
+        ("revise-as-user", supersede),
+    ] {
+        let refused = commit_as(&handler, &project, ("user", None), key, operation, false).await;
+        assert_eq!(
+            refused["state"],
+            json!({"kind": "invalid", "reason": "admission_policy"}),
+            "{key}: {refused}"
+        );
+    }
     let allowed = body(
         handler
             .dispatch_value_for_test(test_route(FIRST), retire("retire-assistant", &assistant))
