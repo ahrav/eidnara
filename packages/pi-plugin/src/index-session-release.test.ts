@@ -1307,6 +1307,21 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { go: "Go.", a: null, next: "Next.", b: null },
         },
         {
+            row: "marked",
+            order: "an entry with one candidate that an entry offered nothing had",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(14, "/b"),
+                { start: 16 },
+                stored("b", body("/b"), 15, 17),
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 12, 20),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { b: null, unprompted: null },
+        },
+        {
             row: "count",
             order: "an entry with no candidate under the loss mark counts no entry among the marked",
             steps: [

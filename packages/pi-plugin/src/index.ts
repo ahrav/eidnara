@@ -657,9 +657,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /**
          * How many entries were offered nothing among the marked events since they last went; the
          * marked go at a pairing once it reaches their number. A settle or the bound that drops a
-         * marked event counts one entry fewer, at least none, so a drop by age or by the bound
+         * marked event counts one entry fewer, never below none, so a drop by age or by the bound
          * lets no other marked event go. A pairing that takes a marked event by its text keeps the
-         * count. An entry offered nothing that owns none of the marked events counts as well.
+         * count. An entry offered nothing counts where it has a candidate, whether or not its own
+         * event is among them; one with no candidate counts nothing.
          */
         silenced: number;
     }
@@ -1037,16 +1038,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const candidates = (entry: SessionMessageEntry): TypingEvent[] | undefined => {
+        const candidates = (entry: SessionMessageEntry): TypingEvent[] => {
             const appended = Date.parse(entry.timestamp);
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const bound =
                 typeof stamp === "number" && Number.isFinite(stamp)
                     ? Math.min(stamp, appended)
                     : appended;
-            return Number.isNaN(bound)
-                ? undefined
-                : typing.waiting.filter((input) => input.at <= bound);
+            return Number.isNaN(bound) ? [] : typing.waiting.filter((input) => input.at <= bound);
         };
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
@@ -1058,14 +1057,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const entry of users) {
             const text = storedText(entry);
             const same = candidates(entry)
-                ?.filter((input) => input.text === text)
+                .filter((input) => input.text === text)
                 .at(-1);
             if (same) take(entry, same);
         }
         for (const entry of users) {
             if (offers.has(entry)) continue;
-            const found = candidates(entry) ?? (lost === undefined ? undefined : []);
-            if (!found || (found.length === 0 && lost === undefined)) continue;
+            const found = candidates(entry);
+            if (found.length === 0 && lost === undefined) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked) {
                 take(entry, only);
