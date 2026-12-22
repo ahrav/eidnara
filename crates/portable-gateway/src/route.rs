@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use host_runtime::{
-    Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
+    Client, ClientRoute, ConnectionInfo, RequestOptions, RouteIdentity, RouteTarget, SendOutcome,
+    TargetKind,
 };
 use portable_contract::Refusal;
 use serde_json::{Value, json};
@@ -208,7 +209,16 @@ impl Daemon for Wire {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect(&self.connection_file)
+        // The publication the connect reads is this gateway's daemon's only where it names the setup socket of the
+        // connection file's own directory, as the seeding mode's latch asks. One that names another directory's
+        // socket, as a copy of a data root holds while the copied root's daemon runs, is dialed by no Bind: the
+        // connect fails with `discovery_rejected`, which reads as a daemon that is not reached.
+        let own_socket = (self.connection_file.parent())
+            .and_then(|runtime| std::path::absolute(runtime).ok())
+            .map(|runtime| runtime.join(crate::seed::SETUP_SOCKET));
+        let own =
+            |info: &ConnectionInfo| own_socket.as_deref() == Some(Path::new(&info.setup_socket));
+        let client = Client::connect_accepting(&self.connection_file, own)
             .await
             .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
@@ -449,6 +459,7 @@ mod tests {
             ("discovery_failed", Unreachable::Down),
             ("discovery_replaced", Unreachable::Down),
             ("discovery_insecure", Unreachable::Down),
+            ("discovery_rejected", Unreachable::Down),
             ("dial_failed", Unreachable::Down),
             ("authentication_failed", Unreachable::Down),
             ("connection_retired", Unreachable::Down),

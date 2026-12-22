@@ -720,7 +720,7 @@ const NO_MARKER: &str = "seeding_marker_absent";
 /// socket, and one that the client's discovery cannot read, since the latch refuses what it cannot check.
 const FOREIGN_PUBLICATION: &str = "seeding_publication_foreign";
 
-const SETUP_SOCKET: &str = "setup.sock";
+pub(crate) const SETUP_SOCKET: &str = "setup.sock";
 
 /// Whether a regular file named [`SEEDING_MARKER`] stands in `managed_dir`, and the connection file `config` names
 /// is the one of that managed directory's runtime directory, so the marker and the daemon belong to one data root.
