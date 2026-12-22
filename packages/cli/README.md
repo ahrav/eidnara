@@ -153,18 +153,27 @@ does not invoke lifecycle policy.
 While the daemon runs, `status` and `doctor` ask it for its own report. When none
 comes in five seconds they print `running (no report)` and the warning
 `host_status_unobserved`, and the exit code stays `0`: the daemon holds its
-locks, and nothing more is known. A busy daemon can miss it once, so run the
-command again.
+locks, and nothing more is known. With `--json` the object keeps `ok: true` and
+`reason: "healthy"`, which then rest on the locks and the lifecycle record alone.
+A script that needs the daemon's own report looks in `checks` for
+`readiness.transport` with status `warn` and reason `host_status_unobserved`.
 
-A daemon that never answers serves no session. Quit the harnesses and run
-`eidnara daemon stop`. It asks the daemon itself, so with one that hangs it can
-fail with `shutdown_timeout`, and Eidnara has no other command that ends it. To
-end the process by hand, find it by its command line, `eidnara-host serve`, and
-confirm that it holds the lock on `.eidnara-coordination/lifetime.lock` under the
-data directory. A daemon of another data directory has the same command line,
-and neither that line nor its environment names the directory. Do not go by the
-`pid` in `eidnara/run/host-lifecycle.json` alone: the daemon wrote it earlier,
-and the number can belong to another process by now.
+A daemon that works can miss the question too, when it is busy or when its
+clients hold all five of its connections. Run the command again, and check
+whether your sessions still get answers from Eidnara. If they do, close one
+harness and try once more.
+
+If no session gets an answer, quit the harnesses and run `eidnara daemon stop`.
+It asks the daemon itself, so with one that hangs it can fail with
+`shutdown_timeout`, and Eidnara has no other command that ends it. To end the
+process by hand, find the process that holds the lock on
+`.eidnara-coordination/lifetime.lock` under the data directory. On Linux,
+`lslocks --notruncate --output PID,TYPE,MODE,PATH` lists it as the `FLOCK` row
+with mode `WRITE` and that path. Confirm that its command line is
+`eidnara-host serve`. A daemon of another data directory has the same command
+line, and neither that line nor its environment names the directory. Do not go by
+the `pid` in `eidnara/run/host-lifecycle.json` alone: the daemon wrote it
+earlier, and the number can belong to another process by now.
 
 ## Review inspection
 
