@@ -112,7 +112,7 @@ fn publish_commit(
     let selection = read_selection(
         &support::projection_gate::open_gate(),
         &RepositoryBinding {
-            repository_id: format!("repo-{}", root.file_name().unwrap().to_str().unwrap()),
+            repository_id: support::git_repo::fresh_repository_id(),
             path: root.to_path_buf(),
         },
         std::slice::from_ref(&oid),
