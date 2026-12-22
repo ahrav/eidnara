@@ -431,12 +431,7 @@ impl Client {
             timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
                 .await
                 .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(|error| match error {
-                    AuthError::Timeout { .. } => {
-                        ClientError::new("handshake_timeout", "client handshake timed out")
-                    }
-                    _ => ClientError::new("authentication_failed", "daemon authentication failed"),
-                })?;
+                .map_err(authentication_error)?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {
@@ -3934,6 +3929,17 @@ fn cancel_classification(state: &AtomicU8) -> SendOutcome {
     }
 }
 
+/// The authentication's own timer runs over the handshake's budget, so its timeout answers
+/// `handshake_timeout`; every other authentication error is a failed proof.
+fn authentication_error(error: AuthError) -> ClientError {
+    match error {
+        AuthError::Timeout { .. } => {
+            ClientError::new("handshake_timeout", "client handshake timed out")
+        }
+        _ => ClientError::new("authentication_failed", "daemon authentication failed"),
+    }
+}
+
 fn retired_error(outcome: SendOutcome) -> CallError {
     CallError::local(
         outcome,
@@ -4145,6 +4151,34 @@ mod tests {
         assert_eq!(settled.code(), "connection_retired");
         assert_eq!(settled.outcome(), SendOutcome::OutcomeUnknown);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
+    /// authentication error answer `authentication_failed`.
+    #[test]
+    fn only_the_authentications_timeout_answers_handshake_timeout() {
+        use crate::auth::AuthStage;
+        let timeout = AuthError::Timeout {
+            stage: AuthStage::ServerProof,
+            deadline: CLIENT_HANDSHAKE_TIMEOUT,
+        };
+        assert_eq!(authentication_error(timeout).code(), "handshake_timeout");
+        let others = [
+            AuthError::InvalidServerProof,
+            AuthError::DaemonIdMismatch,
+            AuthError::UnexpectedEof {
+                stage: AuthStage::ServerProof,
+                expected: 32,
+                actual: 0,
+            },
+            AuthError::Io {
+                stage: AuthStage::ClientHello,
+                source: std::io::ErrorKind::BrokenPipe.into(),
+            },
+        ];
+        for error in others {
+            assert_eq!(authentication_error(error).code(), "authentication_failed");
+        }
     }
 
     /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
