@@ -385,7 +385,7 @@ The gaps:
 | --- | --- |
 | `scan_bound` | the provider reached its scan bound and cannot vouch that its results equal a full read's, and no earlier cause set the source's gap |
 | `deadline` | the deadline ended the work after at least one page was read |
-| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was left out under the rule of one state; a page after the first failed, while the store still answered, for another reason than the deadline; or a page that the store cut short held no row to read on from |
+| `read_interrupted` | a record that was visible to the binding in the state searched and that the scan reached could not be resolved, the bound on corrections among the reasons; a result of the state searched was left out under the rule of one state; a page after the first failed, while the store still answered, for another reason than the deadline; or a page that the store cut short left nothing to read on from |
 
 Where two causes apply, the gap names the first cause the provider met.
 
@@ -602,7 +602,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `partial` | Find source report | Use the results, knowing that the provider does not vouch that they are a full read's and more may match; see the gap. |
 | `scan_bound` | gap | Accept the partial results; resending the same Find over the same records meets the same bound, and a narrower query helps only where a provider's scan depends on it. A deadline, or a read interrupted behind the bound, may also have ended the work: a `partial` report with no results does not say that nothing matched, and a longer deadline, or resending a bounded number of times, can return what the scan found. |
 | `deadline` | gap | Resend with a longer deadline, or accept the partial results; a `partial` report with no results does not say that nothing matched. |
-| `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, a page that the store keeps cutting short with no row to read on from, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
+| `read_interrupted` | gap | Resend a bounded number of times, or accept the partial results; an outcome that stays may be a later page the store keeps failing while it answers, a page that the store keeps cutting short with nothing to read on from, or the bound on corrections under keys and revisions. A deadline or the scan bound may also have ended the scan. |
 | an unknown gap | gap | Read the coverage as partial. |
 | `current` | freshness | Rely on the results as of the state the provider searched: a search of the records themselves or of the candidates holds of that state, and derived state was not behind the source's records that the binding may see when the answer was made. |
 | `stale` | freshness | The source is behind its records that the binding may see: confirm with Read before relying on a result. |
@@ -743,8 +743,10 @@ A client relies on none of these:
 
 The contract promises no bound on a Find's time below its deadline. A provider's scan may read past the rows
 that other workspaces keep in the same store, so the time can grow with the size of the whole store, and a small
-workspace beside a very large store can answer `unavailable` at a short deadline. A host that needs a bound sets
-its deadline and sizes its stores for it. Naming or reading a record costs time that grows with the record's own
+workspace beside a very large store can answer `unavailable` at a short deadline. A scan may also test records the
+store hides from the binding before dropping them, so a Find's time can depend on whether a hidden record of the
+binding's workspace holds a term of the query. A host that needs a bound sets its deadline and sizes its stores for
+it. Naming or reading a record costs time that grows with the record's own
 corrections, and the cause is the caller's own records.
 
 ## What no answer reveals
@@ -758,7 +760,7 @@ hidden from it in both states changes no word. A record or a key that the bindin
 `read_interrupted` or `unavailable` by its own state, and it answers as an unwritten one: a key of memory the
 binding does not reach, a key whose record is hidden from the binding, and a key never written all answer
 `missing`, equal in every field but the request id, and no outcome tells a caller that a hidden key exists. There
-are five exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
+are six exceptions. One is time: how long the work takes, and so whether the deadline ends it, can depend on such
 records, as the section on timing states. Another is a result of the state a Find searched that is hidden from the
 binding when the answer is made, or corrected by then to a head the binding may not see: it is left out with no
 record in its place, and its source reports `partial` with
@@ -770,7 +772,9 @@ record moves at each of its lookups: it may answer `unavailable` whatever the re
 provider reads visibility at a head, and the head moved. The fifth is freshness: a record whose visibility to the
 binding differs between the two states that the freshness word compares for derived state, the state searched and
 the records at the instant the answer is made, may change that word and nothing else; it is never returned, counted
-or hinted at in the results.
+or hinted at in the results. The sixth is a damaged store: a scope whose terms do not load fails a Find whose scan
+reaches a record of it, a record the binding may not see among them, with `unavailable`, or with `partial` and
+`read_interrupted`, whatever the query holds.
 
 No answer carries a score, a count of records the binding cannot see, a position in a store or a measure of how
 far a store lags. `unavailable` carries no cause.
@@ -829,8 +833,8 @@ Release 1 pins one build of this product. That build's gateway serves:
   the answer;
 - a record whose text holds no term of the query is tested and not read, and a memory whose text the store no
   longer holds is tested by no Find: neither is a result, and neither fails a Find. A scope whose terms do not
-  load fails each Find whose scan tests a record of it, whatever the query holds, and a project whose own scope is
-  damaged still answers `unavailable`;
+  load fails each Find whose scan tests a record of it, a record the binding may not see among them, whatever the
+  query holds, and a project whose own scope is damaged still answers `unavailable`;
 - a result that was corrected while the scan ran is left out, with `partial` and `read_interrupted` under the
   rule of one state;
 - a Find whose deadline ends after `memory` read at least one page, in the scan or in the lookup of keys behind
