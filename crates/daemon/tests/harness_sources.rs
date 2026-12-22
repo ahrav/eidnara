@@ -4314,9 +4314,15 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
     let unit = pi_text_unit("pi-u2", "the same words twice");
     // Between the preview and the commit, a batch publishes the sibling and the unit; the unit's descriptor cites the sibling's evidence row.
     let kernel = Arc::clone(&corpus.kernel);
+    let tip = corpus.tip();
     let (batch_sibling, batch_unit) = (sibling.clone(), unit.clone());
     let hook = Arc::new(move || {
         set_before_descriptor_commit_for_test(&kernel, None);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            tip + 1,
+            "the hook runs behind the outer publication's evidence commit, so behind its receipt preview"
+        );
         let other_publisher = SourcePublisher {
             kernel: &kernel,
             domain_id: "domain",

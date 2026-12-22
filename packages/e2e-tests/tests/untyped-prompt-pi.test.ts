@@ -1,7 +1,6 @@
-import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
@@ -14,6 +13,7 @@ import {
     type PiIsolatedEnv,
     writeConfigs,
 } from "../src/pi-runner/spawn";
+import { captureJobs } from "../src/rust-runner/capture-jobs";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -36,36 +36,6 @@ const PIPED = `The export job fails on rows that hold a null owner. We ${UNTYPED
 const QUESTION = "Why does the export job fail?";
 /** The mock model's answer to every request. */
 const ANSWER = "Done.";
-
-interface CaptureJob {
-    session_id: string;
-    role: string;
-    text: string;
-}
-
-/** Every capture source the daemon queued, read from its store file. */
-function captureJobs(dataDir: string): CaptureJob[] {
-    for (const name of readdirSync(dataDir, { recursive: true, encoding: "utf8" })) {
-        if (!/\.(db|sqlite|sqlite3)$/.test(name)) continue;
-        const db = new Database(join(dataDir, name), { readonly: true });
-        try {
-            const table = db
-                .query(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='memory_capture_jobs'",
-                )
-                .get();
-            if (!table) continue;
-            return db
-                .query<CaptureJob, []>(
-                    "SELECT session_id, role, text FROM memory_capture_jobs ORDER BY rowid",
-                )
-                .all();
-        } finally {
-            db.close();
-        }
-    }
-    return [];
-}
 
 describe.skipIf(!prereqs.ok)("Pi capture of a prompt nobody typed", () => {
     let env: PiIsolatedEnv;
