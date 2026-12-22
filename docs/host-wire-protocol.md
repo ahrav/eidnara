@@ -815,6 +815,8 @@ The host owns one shutdown commit latch per incarnation with phases `open -> res
 
 Commit runs inside retained host work (the connection writer task), so cancelling the requester's task after enqueue cannot lose an acknowledged shutdown. `host.shutdown` performs no PID signaling and no publication cleanup of its own: stop-side effects are exactly the Section 12 sequence, and stop verification (publication removal, instance-lock release) is observed through Section 4.3 evidence.
 
+Every connection's ordinary answers (routed responses and stream items, the `route.open` and `catalog.list` responses, and a `host.status` response larger than one terminal slice) are charged to one shared egress budget of one largest frame, served first come, and a charge is released when its frame is published to the peer; error terminal and rejection bodies are charged to the host's terminal encoding budget, apart from the egress budget, and an empty `StreamEnd` takes no byte charge. A peer that is owed more answers than its ring holds and does not read them holds the bytes of those answers, and once a charge needs more than remains, it and every later charge of every connection wait behind them. The host therefore retires a connection, as for a lost connection (Section 12), when its writer has held a frame that holds egress bytes unpublished for the stall bound (`stall_bound`, default 2 s) while a charge for another connection waits on the egress budget; the age is each frame's own, measured from when the writer took it, so the peer's taking one frame does not restart the clock of the frames behind it. A writer whose pending set (`writer_queue_frames` frames) is full counts its oldest pending frame of any charge, since the frames in its admission queue behind can hold egress bytes; such a writer can be retired though its pending frames hold none. The rule closes a holder in that sense, never a connection for its own waits, and a connection behind which nobody waits keeps the host's 30 s frame deadline (`frame_deadline`), which bounds the publication of each frame its writer takes. A writer whose every counted frame publishes within the stall bound of its taking it is never retired by this rule; one that leaves a frame holding egress bytes, or its full pending set, unpublished past that bound is retired while another connection's answer waits. The frame deadline applies beside the rule, and a `frame_deadline` configured below the stall bound retires a writer first. A writer that waits to hand a received frame to the host's own receiver publishes nothing and reads no bound but the frame deadline: a holder in that wait keeps the frame deadline, the figures below do not hold behind it, and the frames it holds age through the wait, so a frame can stand past the stall bound at the wait's end though the peer read all it was offered. Behind a peer that does not read, another connection's answer is therefore charged within the stall bound and one retirement; behind K such peers whose charges stand ahead of it in the budget's queue, within about K times the stall bound and K retirements, since each peer's frame starts its clock only when that peer's writer takes it, after that peer is granted its bytes. A retirement under this rule costs what any retirement costs: a peer that still holds its rings two seconds behind it, as a stopped process does, leaves its backing charge in the quarantined bucket (`docs/payload-pool-protocol.md`, Section 9), so a peer stopped for the stall bound and those two seconds meets a cost that took the frame deadline before. The `host.shutdown` success response is charged to the terminal encoding budget, not to the egress budget, so its charge does not wait while the egress budget is spent; it publishes as an ordinary `Response` on its requester's ring, behind that connection's earlier frames. One request owns the attempt while the others wait without a charge, and after the commit each request charges its own 42-byte response, bounded by the pending-request permits, as the rejection of an admitted control request is.
+
 ### 7.7 Mandatory payload-pool setup
 
 Transport setup is complete before the application wire becomes active. The owner-only Unix setup socket authenticates the peer and transfers exactly two memfds plus four connected `AF_UNIX` stream socketpair ends, profile `host-payload-pool`, one 124-byte grant per direction, and a one-use activation token. The client validates both grants against the sole profile's geometry, attaches both directions while they are fresh, then commits activation. Memfds carry pool metadata, descriptor slots, completion cells, and the fixed block arena. The socketpair ends are doorbells and carry coalesced data-ready and capacity-ready tokens only; an eventfd, datagram, seqpacket, or unconnected socket is rejected before traffic. The pool is the only application frame channel. `docs/payload-pool-protocol.md` is the normative low-level authority for the layout, descriptor, completion, wake, and access rules; this section links to it and does not restate them.
@@ -924,15 +926,15 @@ Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
-`accepted` with `jobs` acknowledges redacted, durably queued source text, not
+`accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal. A conversation previously captured under a
 different project cannot be copied into this project while any of its capture
-identities is retained: pending sources until they finish, completed or
-abandoned ones for 30 days after their first enqueue. Unacknowledged input
+identities is retained: pending sources until they finish or expire, completed ones for 30 days after their
+first enqueue, abandoned ones for 30 days after their abandonment. Unacknowledged input
 must remain available for retry. Limits are 1,024 pending sources per project
-and 8,192 overall.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue: its text is released, and it stays as an abandoned source with the error `source_expired`. An enqueue does this at most once an hour, before it counts the queue, for up to 256 sources, oldest first. It reads the clock of the host. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next one, an hour later, can. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. The first such enqueue after the 30 days deletes the identity, and the message is queued anew when it is offered after that.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
@@ -1371,7 +1373,7 @@ any other.
 A malformed extraction document records a failure for every source of its
 batch, and a source-local invalid proposal for its own source; a source
 with a recorded failure is extracted again after its backoff, paused after
-its third recorded failure, or abandoned at its dispatch bound; a proposal whose only defect is a link to a
+its third recorded failure, or abandoned at its dispatch bound or when it expires; a proposal whose only defect is a link to a
 reference memory keeps its fact and loses that link. Valid decisions from other sources may still
 commit. A document whose decisions are exactly one for each source of its batch and, beside them, only
 decisions whose `message_id` is a string that names no source of the batch, is judged on the batch's
@@ -1723,14 +1725,14 @@ retry delay doubles with the count, and the refusal that reaches the ninth
 dispatch abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
 plan or the Kernel holds another receipt for the source, releases the plan
-with the error `reconciliation_conflict`; the source is extracted again after
+with the error `reconciliation_conflict`; unless it expires first (`memory.capture`, above), the source is extracted again after
 the delay of its count, and the conflict met on the ninth dispatch abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
 and retries after the delay of the current count. Each of the three
 recoveries applies to the freeze of the plan the commit read, which the plan
 bytes and the dispatch count read beside them name, so a late answer about an
 earlier plan, or about an earlier freeze of the same bytes, leaves the newer
-one as it is. A publication waits for the capture gate and the Kernel writer
+one as it is. A lease names the queued rows it read: its answer settles those that still wait, and stores nothing for a message whose session was deleted since, also when that message was queued again. A publication waits for the capture gate and the Kernel writer
 inside the allowance of its call, 10 seconds for the frozen plans of one
 `memory.capture.next` and 10 seconds for the plans one submission froze; a
 plan the allowance does not reach stays frozen for the next call. An
@@ -1739,7 +1741,7 @@ its replay identity and its last error, releases its text and frozen plan, no lo
 toward the pending quota or the `pending` status count, is never returned as
 work, and is not revived by a new store owner. The native drain processes at
 most 160 work items per invocation, readings and extraction batches alike. No reading or extraction runs in the daemon after a
-harness exits; unfinished sources await a later connected harness, and an
+harness exits; unfinished sources await a later connected harness or expire (`memory.capture`, above), and an
 abandoned lease may first need to expire. A judging run that a drained
 `next` started (above) is the daemon's own and can outlive the harness that
 called.

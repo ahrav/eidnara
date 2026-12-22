@@ -61,7 +61,7 @@ beforeAll(() => {
 afterAll(() => {
     __resetProjectIdentityForTests();
     __setProjectIdentityTestHooks({});
-    rmSync(base, { recursive: true, force: true });
+    if (base) rmSync(base, { recursive: true, force: true });
 });
 
 describe("the gateway's root vectors", () => {
