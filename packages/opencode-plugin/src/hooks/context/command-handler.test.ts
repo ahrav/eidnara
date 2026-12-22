@@ -861,7 +861,7 @@ describe("createEidnaraCommandHandler", () => {
                 session: {
                     create: mock(async () => ({ data: { id: "context_researcher-child" } })),
                     prompt: mock(async () => undefined),
-                    promptAsync: mock(async () => undefined),
+                    promptAsync: mock(async (_input: { body: { parts: unknown[] } }) => undefined),
                     messages: mock(async () => ({
                         data: [
                             {
@@ -919,10 +919,8 @@ describe("createEidnaraCommandHandler", () => {
             });
 
             // The plugin's capture reader, given the stored user message of the sent parts, offers the prompt alone.
-            const [sent] = context_researcherClient.session.promptAsync.mock.calls.at(
-                -1,
-            ) as unknown as [{ body: { parts: unknown[] } }];
-            const stored = { info: { id: "msg-aug", role: "user" }, parts: sent.body.parts };
+            const [sent] = context_researcherClient.session.promptAsync.mock.calls[0] ?? [];
+            const stored = { info: { id: "msg-aug", role: "user" }, parts: sent?.body.parts };
             expect([...openCodeCaptureMessages([stored])]).toEqual([
                 { id: "msg-aug", role: "user", text: "Implement context_researcher migration" },
             ]);
