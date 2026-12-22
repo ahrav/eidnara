@@ -37,11 +37,14 @@ const MARGIN: Duration = Duration::from_millis(1_500);
 /// How long the test asks beside the stopped peer: a few seconds past the bound.
 const WATCH: Duration = Duration::from_secs(8);
 
-/// Every request's deadline: above the bound and its margin, within the contract's 5,000 ms. Beside two
+/// The deadline of each request of the watch: above the bound and its margin, within the contract's 5,000 ms. Beside two
 /// stopped peers the time allowed passes it, so there the contract's cap is the bound a round meets.
 const DEADLINE_MS: u32 = 5_000;
 
-/// The child process of the test below; see [`ask_and_stop`].
+/// A deadline that ends inside the stall, well under the bound.
+const SHORT_DEADLINE_MS: u32 = 500;
+
+/// The child process of the tests below; see [`ask_and_stop`].
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "the child process of a_stopped_client_with_unread_answers_leaves_other_bindings_served"]
 async fn a_peer_asks_for_pages_and_stops() {
@@ -69,16 +72,16 @@ fn gateway(fixture: &FixtureProcess, home: &std::path::Path) -> Gateway {
     Gateway::new(config)
 }
 
-/// A Find of the small workspace's one record and a Read of it, each with [`DEADLINE_MS`]: the Find's answer and
+/// A Find of the small workspace's one record and a Read of it, each with the deadline: the Find's answer and
 /// the Read's outcome word.
-async fn asked(gateway: &Gateway, handle: &str) -> (Value, String) {
+async fn asked(gateway: &Gateway, handle: &str, deadline_ms: u32) -> (Value, String) {
     let find = FindRequest {
         request_id: "f-1".to_owned(),
         handle: handle.to_owned(),
         query: "deploy".to_owned(),
         sources: vec!["memory".to_owned()],
         limit: 4,
-        deadline_ms: DEADLINE_MS,
+        deadline_ms,
         candidates: None,
     };
     let found = gateway.find(&find, Received::now()).await;
@@ -88,7 +91,7 @@ async fn asked(gateway: &Gateway, handle: &str) -> (Value, String) {
         source: "memory".to_owned(),
         key: "mem-small".to_owned(),
         revision: 1,
-        deadline_ms: DEADLINE_MS,
+        deadline_ms,
     };
     let read = serde_json::to_value(gateway.read(&read, Instant::now()).await).unwrap();
     (
@@ -125,27 +128,17 @@ fn process_exists(id: u32) -> bool {
         .success()
 }
 
-/// A gateway bound to a workspace of one small record is asked every quarter second while a peer client of the
-/// daemon stays stopped with sixteen page answers of another workspace that it never reads, and a second gateway
-/// binds into the stall. Every Find and Read is served, none takes longer than the stall bound and its margin, and
-/// the Bind is bound within the same time. The daemon closes the stopped peer's connection and that one alone.
-///
-/// A daemon that lets a stopped reader keep the shared budget until its 30 s frame deadline fails here: the
-/// requests of those seconds answer `unavailable` at their deadline, and the Bind waits out the 30 s.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
-    beside_stopped_peers(1).await;
+/// A fixture daemon with both workspaces filled, and a gateway bound to the small one and served.
+struct BoundGateway {
+    fixture: FixtureProcess,
+    writer: host_runtime::Client,
+    /// Holds the gateways' home directories, `home` and `home-2`.
+    scratch: tempfile::TempDir,
+    watched: Gateway,
+    handle: String,
 }
 
-/// The same beside two stopped peers: each holder is retired at the bound of its own frames, so a request waits
-/// at most about twice the bound, and the daemon closes both peers' connections and no gateway's.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn two_stopped_clients_leave_other_bindings_served_within_twice_the_bound() {
-    beside_stopped_peers(2).await;
-}
-
-/// The watch beside `peers` stopped peers; each request is served within `peers` stall bounds and the margin.
-async fn beside_stopped_peers(peers: u32) {
+async fn bound_gateway() -> BoundGateway {
     let fixture = FixtureProcess::start();
     let writer = fixture.client().await;
     let readiness = fixture
@@ -168,19 +161,83 @@ async fn beside_stopped_peers(peers: u32) {
         BindBody::Bound { handle, .. } => handle,
         BindBody::Refused { refusal, .. } => panic!("Bind refused with {refusal:?}"),
     };
-    assert_eq!(asked(&watched, &handle).await, served(), "before the peer");
-    let ended_before = ended_connections(&writer).await;
-
-    let mut stopped = Vec::new();
-    for _ in 0..peers {
-        stopped.push(
-            StoppedPeer::start(
-                "a_peer_asks_for_pages_and_stops",
-                &fixture.connection_file(),
-            )
-            .await,
-        );
+    let mut before = asked(&watched, &handle, DEADLINE_MS).await;
+    if before != served() {
+        // A pause of the machine can outlast one round's deadline.
+        before = asked(&watched, &handle, DEADLINE_MS).await;
     }
+    assert_eq!(before, served(), "before the peer");
+    BoundGateway {
+        fixture,
+        writer,
+        scratch,
+        watched,
+        handle,
+    }
+}
+
+/// Starts `peers` stopped peers, and returns them with the count of ended connections before them. The count is the
+/// same once they stand stopped, so the daemon has retired none of them as the watch begins. A pause of the machine
+/// past the stall bound can lose one of two peers, or any peer that has yet to be answered; that start is made again.
+async fn stopped_peers(
+    fixture: &FixtureProcess,
+    writer: &host_runtime::Client,
+    peers: u32,
+) -> (Vec<StoppedPeer>, u64) {
+    for _ in 0..3 {
+        let before = ended_connections(writer).await;
+        let started = StoppedPeer::start_together(
+            "a_peer_asks_for_pages_and_stops",
+            &fixture.connection_file(),
+            peers,
+        )
+        .await;
+        if let Some(stopped) = started
+            && ended_connections(writer).await == before
+        {
+            return (stopped, before);
+        }
+        // The next start's count begins behind the dropped peers' ends; a peer that never connected adds none.
+        let _ = tokio::time::timeout(Duration::from_secs(10), async {
+            while ended_connections(writer).await < before + u64::from(peers) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+    }
+    panic!("in each of three starts a peer was lost before the watch began");
+}
+
+/// A gateway bound to a workspace of one small record is asked every quarter second while a peer client of the
+/// daemon stays stopped with sixteen page answers of another workspace that it never reads, and a second gateway
+/// binds into the stall. Every Find and Read is served, none takes longer than the stall bound and its margin, and
+/// the Bind is bound within the same time: it meets the stall too. The daemon closes the stopped peer's connection and
+/// that one alone.
+///
+/// A daemon that lets a stopped reader keep the shared budget until its 30 s frame deadline fails here: the
+/// requests of those seconds go unserved to their deadline, and the Bind waits out the 30 s.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stopped_client_with_unread_answers_leaves_other_bindings_served() {
+    beside_stopped_peers(1).await;
+}
+
+/// The same beside two stopped peers: each holder is retired at the bound of its own frames, so a request waits
+/// at most about twice the bound, and the daemon closes both peers' connections and no gateway's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_stopped_clients_leave_other_bindings_served_within_twice_the_bound() {
+    beside_stopped_peers(2).await;
+}
+
+/// The watch beside `peers` stopped peers; each request is served within `peers` stall bounds and the margin.
+async fn beside_stopped_peers(peers: u32) {
+    let BoundGateway {
+        fixture,
+        writer,
+        scratch,
+        watched,
+        handle,
+    } = bound_gateway().await;
+    let (mut stopped, ended_before) = stopped_peers(&fixture, &writer, peers).await;
     let within = STALL_BOUND * peers + MARGIN;
     let begun = Instant::now();
     let mut late = Some(gateway(&fixture, &scratch.path().join("home-2")));
@@ -188,7 +245,7 @@ async fn beside_stopped_peers(peers: u32) {
     let (mut rounds, mut unserved, mut longest) = (0u32, Vec::new(), Duration::ZERO);
     while begun.elapsed() < WATCH {
         let at = Instant::now();
-        let round = asked(&watched, &handle);
+        let round = asked(&watched, &handle, DEADLINE_MS);
         tokio::pin!(round);
         let answers = loop {
             tokio::select! {
@@ -216,11 +273,12 @@ async fn beside_stopped_peers(peers: u32) {
         .expect("a round met the stall")
         .await
         .expect("the Bind's task joins");
-    // Each stopped peer's process stands to the end of the watch, which is the control that the
-    // probe sees a process, and none does once the peers are dropped.
+    // Each stopped peer's process stands to the end of the watch, by its own status; the probe by
+    // signal finds it too, which is the control for the probe, and finds none once they are dropped.
     let peer_ids: Vec<u32> = stopped.iter().map(StoppedPeer::id).collect();
     assert!(
-        peer_ids.iter().all(|id| process_exists(*id)),
+        stopped.iter_mut().all(StoppedPeer::stands)
+            && peer_ids.iter().all(|id| process_exists(*id)),
         "each stopped peer's process stands to the end of the watch"
     );
     drop(stopped);
@@ -257,4 +315,47 @@ async fn beside_stopped_peers(peers: u32) {
         "the daemon closes each stopped peer's connection, and no gateway's"
     );
     eprintln!("{rounds} rounds, the longest {longest:?}; the Bind took {bind_took:?}");
+}
+
+/// Requests whose deadline ends inside the stall: beside a stopped peer rounds of them go unserved, and rounds behind
+/// them on the same binding are served once the stall is over. A daemon that closes the connection of a request given
+/// up while its answer waits on the budget serves this binding no more; four rounds at a time give up many. Rounds
+/// served ahead of that come before the stall has formed and are asked again, unless the daemon has retired the peer
+/// at once, its answers aged past the bound by a pause of the machine: then another is started.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_binding_whose_requests_expire_inside_the_stall_is_served_behind_it() {
+    let BoundGateway {
+        fixture,
+        writer,
+        scratch: _scratch,
+        watched,
+        handle,
+    } = bound_gateway().await;
+    let round = || asked(&watched, &handle, SHORT_DEADLINE_MS);
+    'start: for _ in 0..3 {
+        let (_stopped, before) = stopped_peers(&fixture, &writer, 1).await;
+        let begun = Instant::now();
+        let mut unserved = 0;
+        loop {
+            let (a, b, c, d) = tokio::join!(round(), round(), round(), round());
+            let missed = [a, b, c, d]
+                .iter()
+                .filter(|round| **round != served())
+                .count();
+            unserved += missed;
+            if missed == 0 && unserved > 0 {
+                watched.close().await;
+                return;
+            }
+            if unserved == 0 && ended_connections(&writer).await > before {
+                continue 'start;
+            }
+            assert!(
+                begun.elapsed() < Duration::from_secs(20),
+                "no rounds are served behind the {unserved} that went unserved"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    panic!("each of three stopped peers was retired before a round met its stall");
 }
