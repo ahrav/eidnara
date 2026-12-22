@@ -2241,6 +2241,7 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
         ("model", None),
         ("memory_classifier", None),
         ("user", Some("assistant_inference")),
+        ("user", Some("memory_classifier_inference")),
         ("user", Some("personal")),
         ("user", Some("unclassifiable")),
     ] {
