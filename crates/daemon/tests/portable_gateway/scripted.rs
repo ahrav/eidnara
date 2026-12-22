@@ -2395,14 +2395,14 @@ async fn a_find_or_read_that_waited_past_its_deadline_and_the_grace_is_shed_with
 async fn serve_arrivals_judges_expiry_at_the_wall_time_of_each_take_up() {
     let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
     fixture.calls();
-    let scan = |expires_ms| {
+    let scan = |took_ms, expires_ms| {
         read(
-            0,
+            took_ms,
             page(vec![rejected(9, "x-9", "alpha", expires_ms)], false),
         )
     };
     fixture.script(vec![
-        scan(wall_ms() + 3_600_000),
+        scan(400, wall_ms() + 3_600_000),
         lookup(0, &["x-9"]),
         heads(0, &["x-9"]),
     ]);
@@ -2418,7 +2418,7 @@ async fn serve_arrivals_judges_expiry_at_the_wall_time_of_each_take_up() {
             .lock()
             .unwrap()
             .steps
-            .push_back(scan(expires_ms));
+            .push_back(scan(0, expires_ms));
         arrival(second, at)
     };
     let arrivals = std::iter::once(arrival(find(), at)).chain(std::iter::once_with(expiring));
@@ -2435,6 +2435,135 @@ async fn serve_arrivals_judges_expiry_at_the_wall_time_of_each_take_up() {
         ]
     );
     assert_eq!(fixture.calls().len(), 4);
+    let waits: Vec<Value> = json_lines(log)
+        .iter()
+        .map(|note| note["wait_us"].clone())
+        .collect();
+    assert_eq!(waits, [json!(0), json!(400_000), Value::Null]);
+}
+
+/// The gateway preserves validation and source-access outcomes for shed requests; only the held request reaches the
+/// daemon.
+#[tokio::test]
+async fn a_shed_line_that_fails_a_check_answers_as_the_check_gives() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![read(1251, page(vec![], false))]);
+    let find = |request_id: &str| FindRequest {
+        request_id: request_id.to_owned(),
+        ..find_request(&handle, "alpha", 2, 1000)
+    };
+    let mut holding = find("f-hold");
+    holding.deadline_ms = 2000;
+    let mut named = serde_json::to_value(Request::Find(find("f-named"))).unwrap();
+    named["find"]["project"] = json!("opencode");
+    let candidates = FindRequest {
+        candidates: Some(vec![]),
+        ..find("f-candidates")
+    };
+    let two = FindRequest {
+        sources: vec!["other".to_owned(), "memory".to_owned()],
+        ..find("f-two")
+    };
+    let other = ReadRequest {
+        request_id: "r-other".to_owned(),
+        source: "other".to_owned(),
+        ..read_request(&handle, "m-1", 1, 1000)
+    };
+    let at = fixture.double.clock.now();
+    let arrivals = [
+        arrival(Request::Find(holding), at),
+        Ok(Arrival {
+            line: Some(serde_json::to_vec(&named).unwrap()),
+            at,
+        }),
+        arrival(Request::Find(candidates), at),
+        arrival(Request::Find(two), at),
+        arrival(Request::Read(other), at),
+    ];
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(&mut fixture.gateway, arrivals, &mut output, &mut log)
+        .await
+        .unwrap();
+    assert_eq!(served, Served::Ended);
+    let refused =
+        |request_id: &str| json!({"request_id": request_id, "refusal": "malformed_request"});
+    assert_eq!(
+        json_lines(output),
+        [
+            json!({"request_id": "f-hold", "results": [], "sources": [complete()]}),
+            refused("f-named"),
+            refused("f-candidates"),
+            json!({"request_id": "f-two", "results": [], "sources": [
+                {"source": "other", "outcome": "denied"},
+                {"source": "memory", "outcome": "unavailable"},
+            ]}),
+            json!({"request_id": "r-other", "outcome": "denied"}),
+        ]
+    );
+    assert_eq!(limits(&fixture.calls()), [limit_ms(2000)]);
+    let answered = |request_id: &str, outcome: &str, wait_us: u64| {
+        json!({"event": "answered", "request_id": request_id, "outcome": outcome,
+            "duration_us": 0, "wait_us": wait_us})
+    };
+    let mut held = answered("f-hold", "complete", 0);
+    held["duration_us"] = json!(1_251_000);
+    assert_eq!(
+        json_lines(log),
+        [
+            held,
+            answered("f-named", "malformed_request", 1_251_000),
+            answered("f-candidates", "malformed_request", 1_251_000),
+            answered("f-two", "unavailable", 1_251_000),
+            answered("r-other", "denied", 1_251_000),
+            json!({"event": "input_ended"}),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn serve_arrivals_takes_no_arrival_once_the_daemon_is_lost() {
+    let (mut fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    fixture.script(vec![lost(Kind::Read)]);
+    let mut behind = find_request(&handle, "alpha", 2, 1000);
+    behind.request_id = "f-2".to_owned();
+    let at = fixture.double.clock.now();
+    let mut arrivals = [
+        arrival(Request::Find(find_request(&handle, "alpha", 2, 1000)), at),
+        arrival(Request::Find(behind), at),
+    ]
+    .into_iter();
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(
+        &mut fixture.gateway,
+        arrivals.by_ref(),
+        &mut output,
+        &mut log,
+    )
+    .await
+    .unwrap();
+    assert_eq!(served, Served::Lost);
+    assert_eq!(json_lines(output), [answer(vec![], outcome("unavailable"))]);
+    assert_eq!(fixture.calls().len(), 1);
+    let events: Vec<Value> = json_lines(log)
+        .iter()
+        .map(|note| note["event"].clone())
+        .collect();
+    assert_eq!(events, [json!("answered"), json!("daemon_lost")]);
+    let (mut output, mut log) = (Vec::new(), Vec::new());
+    let served = serve_arrivals(
+        &mut fixture.gateway,
+        arrivals.by_ref(),
+        &mut output,
+        &mut log,
+    )
+    .await
+    .unwrap();
+    assert_eq!(served, Served::Lost);
+    assert!(output.is_empty());
+    assert_eq!(json_lines(log), [json!({"event": "daemon_lost"})]);
+    assert_eq!(arrivals.count(), 1, "a lost gateway took an arrival");
 }
 
 /// One `kernel.chain` entry for a key that leads to the head `head_id` at the stored `revision`, whose own chain's

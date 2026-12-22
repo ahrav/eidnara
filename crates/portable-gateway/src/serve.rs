@@ -485,7 +485,7 @@ mod tests {
     use std::task::{Context, Poll, Waker};
     use std::time::{Duration, Instant};
 
-    use portable_contract::MAX_LINE_BYTES;
+    use portable_contract::{CLIENT_GRACE_MS, MAX_LINE_BYTES};
     use serde_json::{Value, json};
 
     use super::{Arrival, Ingress, Line, Served, next_line, serve, serve_arrivals};
@@ -838,7 +838,6 @@ mod tests {
                 .iter()
                 .all(|note| note["duration_us"].is_u64())
         );
-        // ID4: an `answered` line holds the four members the documentation names, and no other.
         assert_eq!(
             notes(&log),
             [
@@ -939,6 +938,41 @@ mod tests {
         let error = served.expect_err("the output's failure ended serve");
         assert_eq!(error.to_string(), "the writer is gone");
         assert_eq!(String::from_utf8(log).unwrap(), "");
+    }
+
+    #[test]
+    fn an_output_whose_flush_fails_ends_serve_with_its_error_and_no_answer_logged() {
+        let input = unbound_read("r-1");
+        let (mut gateway, mut log) = (unbound(), Vec::new());
+        let output = io::BufWriter::new(Failing);
+        let served = ready(serve(&mut gateway, input.as_bytes(), output, &mut log));
+        let error = served.expect_err("the output's flush ended serve");
+        assert_eq!(error.to_string(), "the writer is gone");
+        assert_eq!(String::from_utf8(log).unwrap(), "");
+    }
+
+    #[test]
+    fn an_arrivals_debug_form_leaves_out_its_line() {
+        let at = Instant::now();
+        let one = Arrival {
+            line: Some(b"h-one".to_vec()),
+            at,
+        };
+        let other = Arrival {
+            line: Some(b"h-two".to_vec()),
+            at,
+        };
+        assert_eq!(format!("{one:?}"), format!("{other:?}"));
+        assert_eq!(format!("{one:#?}"), format!("{other:#?}"));
+    }
+
+    #[test]
+    fn the_contract_document_states_the_grace_a_shed_line_waited_past() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let joined = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let stated =
+            format!("waited since that read longer than its deadline and {CLIENT_GRACE_MS} ms");
+        assert!(joined.contains(&stated), "the document states {stated:?}");
     }
 
     /// An input that fails behind an answered line ends `serve` with that error, the answer written and logged and
