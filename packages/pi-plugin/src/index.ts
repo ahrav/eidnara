@@ -1040,9 +1040,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
      * candidate whose text it stores. An entry left over takes its candidate by age only where it
      * has exactly one, that event was never a candidate of an entry offered nothing, and no loss
-     * mark stands; an entry with no candidate and no loss mark is offered as stored, unless it
-     * stores the text of an event, not later than it, that another entry took beside a second
-     * candidate: that event may have been its own. Any other
+     * mark stands; an entry with no candidate and no loss mark is offered as stored. Neither
+     * holds for an entry that stores the text of an event, not later than it, that another entry
+     * took beside a second candidate: that event may have been its own. Any other
      * entry is offered nothing: Pi makes no entry for some events and appends entries out of their
      * events' order, so no rule can tell which of its candidates is its own. Its candidates are
      * marked and pair by equal text alone, until as many entries were offered nothing among them
@@ -1109,11 +1109,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (offers.has(entry)) continue;
             const found = candidates(entry);
             // A spent event of the text the entry stores, not later than the entry, may have
-            // been the entry's own: the adapter cannot tell, so the entry is not offered as stored.
+            // been the entry's own: the adapter cannot tell, so the entry is offered nothing.
             const text = storedText(entry);
             const shadowed = candidates(entry, typing.spent).some((input) => input.text === text);
             if (found.length === 0 && lost === undefined && !shadowed) continue;
-            const only = lost === undefined && found.length === 1 ? found[0] : undefined;
+            const only =
+                lost === undefined && !shadowed && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked) {
                 take(entry, only);
                 continue;
