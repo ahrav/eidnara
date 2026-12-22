@@ -282,7 +282,7 @@ pub struct WalkBounds {
 /// The test a [`KernelStore::matching_decisions_within_budget`] walk puts each decision it lists to. A closure
 /// over a stored payload is such a test, and passes over nothing.
 pub trait DecisionTest {
-    /// Whether the walk leaves the decision out with its payload unread. `row` names the decision's row of the
+    /// Whether the walk leaves the decision out with its payload untested. `row` names the decision's row of the
     /// table `decisions`, and `payload_bytes` the bytes of its stored payload; the kernel writes a row's payload
     /// once, so what a test learned of a row from an earlier payload of that length holds for this one. A test
     /// that passes over a decision answers as its [`DecisionTest::keeps`] would answer `false` for the payload.
@@ -3614,8 +3614,17 @@ impl KernelStore {
     ///
     /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and
     /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`.
-    /// A decision that `keeps` passes over ([`DecisionTest::passes_over`]) costs its step alone: its payload is
-    /// not read, and it counts toward both bounds as a tested one does.
+    /// A decision that `keeps` passes over ([`DecisionTest::passes_over`]) is handed to no test and counts toward
+    /// both bounds as a tested one does; its payload is not read where the walk would have read it by its row.
+    ///
+    /// A walk tests the decisions of a commit when it has listed the commit whole and its bounds keep it, in
+    /// serving order, so the test is handed the payloads in the order the candidates stand in and none of a
+    /// commit the walk ends before. A walk of one scope's rows reads each payload of at most 4 KiB with its row,
+    /// in the listing, since it stands on the row there and a second statement by the row costs as much as the
+    /// listing; it holds the payloads of one commit at a time, at most 32 MiB of them. It reads a longer payload,
+    /// one past those bytes, and every payload of a walk by commits, where it meets rows of other scopes, by its
+    /// row when it tests it. A walk of one scope's rows that meets a row out of order gives way to a walk by
+    /// commits, which asks its test about no decision the first walk tested.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
@@ -3656,21 +3665,35 @@ impl KernelStore {
                 verdicts: HashMap::new(),
             };
             let new_walk = || MatchingWalk::new(after, requested, bounds);
+            let mut tests = CommitTests {
+                test: &mut *keeps,
+                by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
+                largest_payload: bounds.largest_payload,
+            };
+            let mut judged = HashMap::new();
             let only = matching_scope_ids
                 .as_ref()
                 .filter(|ids| ids.len() == 1)
                 .and_then(|ids| ids.first());
             let by_scope = match only {
-                Some(scope_id) => walk_one_scope(tx, new_walk(), scope_id, &mut judge)?,
+                Some(scope_id) => walk_one_scope(
+                    tx,
+                    new_walk(),
+                    scope_id,
+                    &mut judge,
+                    &mut tests,
+                    &mut judged,
+                )?,
                 None => None,
             };
             let (walk, by_scope) = match by_scope {
                 Some(walk) => (walk, true),
                 None => {
                     let mut walk = new_walk();
+                    walk.judged = judged;
                     // With no scope that can match, no decision is tested.
                     if !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
-                        walk_commits(tx, &mut walk, &mut judge)?;
+                        walk_commits(tx, &mut walk, &mut judge, &mut tests)?;
                     }
                     (walk, false)
                 }
@@ -3684,18 +3707,9 @@ impl KernelStore {
                     .cmp(&left.created)
                     .then_with(|| left.object_id.cmp(&right.object_id))
             });
-            let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
             let mut candidates = Vec::new();
             for row in listed {
-                let kept = row.payload_bytes > bounds.largest_payload
-                    || (!keeps.passes_over(row.rowid, row.payload_bytes)
-                        && statement
-                            .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
-                                let payload = bytes_column(stored, 0)?.unwrap_or_default();
-                                Ok(keeps.keeps(row.rowid, payload))
-                            })
-                            .map_err(map_sqlite)?);
-                if kept {
+                if row.kept {
                     let (text_bytes, unserved_bytes): (i64, i64) = tx
                         .query_row_cached(
                             TEXT_SQL,
@@ -3801,6 +3815,48 @@ struct ListedDecision {
     object_id: String,
     rowid: i64,
     payload_bytes: u64,
+    /// Where the walk's `payloads` hold the stored payload, where the walk read it with the row, until the
+    /// decision's commit is closed.
+    payload: Option<std::ops::Range<usize>>,
+    /// Whether the decision is a candidate, once its commit is closed.
+    kept: bool,
+}
+
+/// The test of a matching walk, with the statement that reads a payload by its row.
+struct CommitTests<'a, 't> {
+    test: &'a mut dyn DecisionTest,
+    by_row: rusqlite::CachedStatement<'t>,
+    largest_payload: u64,
+}
+
+impl CommitTests<'_, '_> {
+    /// Whether the decision at `row` is a candidate: one whose payload is longer than the walk reads, or one the
+    /// test neither passes over nor refuses. `read` is its payload where the listing read it with the row; any
+    /// other is read here by its row.
+    fn keeps(
+        &mut self,
+        row: i64,
+        payload_bytes: u64,
+        read: Option<&[u8]>,
+    ) -> Result<bool, KernelError> {
+        if payload_bytes > self.largest_payload {
+            return Ok(true);
+        }
+        if self.test.passes_over(row, payload_bytes) {
+            return Ok(false);
+        }
+        match read {
+            Some(payload) => Ok(self.test.keeps(row, payload)),
+            None => {
+                let test = &mut *self.test;
+                self.by_row
+                    .query_row(rusqlite::named_params! {":rowid": row}, |stored| {
+                        Ok(test.keeps(row, bytes_column(stored, 0)?.unwrap_or_default()))
+                    })
+                    .map_err(map_sqlite)
+            }
+        }
+    }
 }
 
 /// The decisions a matching walk lists to test, in commits whole, and the commit it ends before.
@@ -3814,6 +3870,12 @@ struct MatchingWalk<'a> {
     listed: Vec<ListedDecision>,
     /// The payload bytes of the decisions in `listed`.
     listed_bytes: u64,
+    /// The payloads the walk read with their rows, one behind the other, of the commit it is in: the buffer is
+    /// emptied when the commit is closed, so it holds one commit's payloads at a time.
+    payloads: Vec<u8>,
+    /// What a walk of one scope's rows that was given up had found of the decisions it tested, by row, so that
+    /// the walk by commits that follows it asks about none of them again.
+    judged: HashMap<i64, bool>,
     /// The decisions listed of the commit the walk is in.
     commit: Vec<ListedDecision>,
     current: Option<i64>,
@@ -3829,6 +3891,8 @@ impl<'a> MatchingWalk<'a> {
             bounds,
             listed: Vec::new(),
             listed_bytes: 0,
+            payloads: Vec::new(),
+            judged: HashMap::new(),
             commit: Vec::new(),
             current: None,
             cut: None,
@@ -3837,31 +3901,47 @@ impl<'a> MatchingWalk<'a> {
 
     /// Whether the walk goes on to a decision of commit `created`. A decision of another commit than the one the
     /// walk is in ends that one, as [`Self::close`] does.
-    fn enters(&mut self, created: i64) -> bool {
+    fn enters(
+        &mut self,
+        created: i64,
+        tests: &mut CommitTests<'_, '_>,
+    ) -> Result<bool, KernelError> {
         if self.current != Some(created) {
-            if !self.close() {
-                return false;
+            if !self.close(tests)? {
+                return Ok(false);
             }
             self.current = Some(created);
         }
-        true
+        Ok(true)
     }
 
     /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless they
     /// would bring the decisions listed before them past the bound, or the payloads of those before them have passed
-    /// theirs, where the walk ends before that commit; a commit with no decision to list ends no walk.
-    fn close(&mut self) -> bool {
+    /// theirs, where the walk ends before that commit; a commit with no decision to list ends no walk. The
+    /// decisions of a commit that is listed are tested here, in serving order, so the walk's test is handed the
+    /// payloads in the order the candidates stand in, and a commit the bound cuts is not tested.
+    fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
         if !self.commit.is_empty()
             && !self.listed.is_empty()
             && (self.listed.len() + self.commit.len() > self.bounds.decisions
                 || self.listed_bytes > self.bounds.payload_bytes)
         {
             self.cut = self.current;
-            return false;
+            return Ok(false);
         }
+        self.commit
+            .sort_unstable_by(|left, right| left.object_id.cmp(&right.object_id));
+        for row in &mut self.commit {
+            let read = row.payload.take().map(|payload| &self.payloads[payload]);
+            row.kept = match self.judged.get(&row.rowid) {
+                Some(kept) => *kept,
+                None => tests.keeps(row.rowid, row.payload_bytes, read)?,
+            };
+        }
+        self.payloads.clear();
         self.listed_bytes += self.commit.iter().map(|row| row.payload_bytes).sum::<u64>();
         self.listed.append(&mut self.commit);
-        true
+        Ok(true)
     }
 
     /// Whether a decision stands at or before the walk's position, which the walk passes over before it judges the
@@ -3874,19 +3954,44 @@ impl<'a> MatchingWalk<'a> {
         })
     }
 
-    /// Lists the decision of a row of either form's statement, of the commit the walk is in.
-    fn list(&mut self, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
+    /// Lists the decision of a row of either form's statement, of the commit the walk is in. `payload` names the
+    /// column that holds the row's stored payload, where the statement read one: the walk keeps it until the
+    /// commit is closed while the commit's payloads stay within [`WALK_COPIED_BYTES`], and reads any other by
+    /// its row.
+    fn list(&mut self, row: &rusqlite::Row<'_>, payload: Option<usize>) -> rusqlite::Result<()> {
         if let Some(object_id) = text_column(row, 1)? {
+            let payload = match payload {
+                Some(column) => bytes_column(row, column)?.filter(|payload| {
+                    (self.payloads.len() + payload.len()) as u64 <= WALK_COPIED_BYTES
+                }),
+                None => None,
+            };
+            let payload = payload.map(|payload| {
+                let start = self.payloads.len();
+                self.payloads.extend_from_slice(payload);
+                start..self.payloads.len()
+            });
             self.commit.push(ListedDecision {
                 created: row.get(0)?,
                 object_id: object_id.to_owned(),
                 rowid: row.get(2)?,
                 payload_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                payload,
+                kept: false,
             });
         }
         Ok(())
     }
 }
+
+/// The longest stored payload a walk of one scope's rows reads with the row, in its listing: the walk stands on
+/// the row there, and a second statement that reads the payload by the row costs as much as the listing. A longer
+/// payload is read by its row when the walk tests it.
+const WALK_INLINE_PAYLOAD_BYTES: u64 = 4 * 1024;
+
+/// The bytes of the payloads read with their rows that a walk holds of the commit it is in: what
+/// [`WALK_INLINE_PAYLOAD_BYTES`] lets 8,192 decisions take. A payload past them is read by its row.
+const WALK_COPIED_BYTES: u64 = 8_192 * WALK_INLINE_PAYLOAD_BYTES;
 
 /// Which scopes a matching walk tests the decisions of: those the scope terms' statement keeps for the term and
 /// whose terms, loaded in the walk's transaction, name the project, each scope judged once.
@@ -3944,6 +4049,8 @@ fn walk_one_scope<'a>(
     mut walk: MatchingWalk<'a>,
     scope_id: &str,
     judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
+    judged: &mut HashMap<i64, bool>,
 ) -> Result<Option<MatchingWalk<'a>>, KernelError> {
     const NEWEST_COMMIT_SQL: &str = "SELECT created_commit_seq
          FROM decisions INDEXED BY idx_decisions_known_as_of
@@ -3953,7 +4060,8 @@ fn walk_one_scope<'a>(
     const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
-    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload)
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
          FROM decisions INDEXED BY idx_decisions_scope_fk
          WHERE scope_id=:scope AND rowid<=:last_row
            AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
@@ -3993,11 +4101,15 @@ fn walk_one_scope<'a>(
             ":scope": scope_id,
             ":last_row": last_row,
             ":requested": walk.requested,
+            // A payload past the longest one the walk reads is never read, here as by its row.
+            ":inline": walk.bounds.largest_payload.min(WALK_INLINE_PAYLOAD_BYTES) as i64,
         })
         .map_err(map_sqlite)?;
     while let Some(row) = rows.next().map_err(map_sqlite)? {
         let created: i64 = row.get(0).map_err(map_sqlite)?;
         if created > walk.from || walk.current.is_some_and(|current| created > current) {
+            // The walk by commits that follows asks about no decision this walk tested.
+            judged.extend(walk.listed.iter().map(|row| (row.rowid, row.kept)));
             return Ok(None);
         }
         if walk.passed(
@@ -4013,12 +4125,12 @@ fn walk_one_scope<'a>(
         if !judge.admits(scope_id)? {
             return Ok(Some(walk));
         }
-        if !walk.enters(created) {
+        if !walk.enters(created, tests)? {
             return Ok(Some(walk));
         }
-        walk.list(row).map_err(map_sqlite)?;
+        walk.list(row, Some(4)).map_err(map_sqlite)?;
     }
-    walk.close();
+    walk.close(tests)?;
     Ok(Some(walk))
 }
 
@@ -4027,6 +4139,7 @@ fn walk_commits(
     tx: &Transaction<'_>,
     walk: &mut MatchingWalk<'_>,
     judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
 ) -> Result<(), KernelError> {
     const ROWS_SQL: &str =
         "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
@@ -4040,7 +4153,7 @@ fn walk_commits(
         .map_err(map_sqlite)?;
     while let Some(row) = rows.next().map_err(map_sqlite)? {
         let created: i64 = row.get(0).map_err(map_sqlite)?;
-        if !walk.enters(created) {
+        if !walk.enters(created, tests)? {
             return Ok(());
         }
         // A scope id that is null or not UTF-8 names no scope the walk can judge, so its decision is passed over.
@@ -4058,10 +4171,10 @@ fn walk_commits(
             continue;
         }
         if judge.admits(scope_id)? {
-            walk.list(row).map_err(map_sqlite)?;
+            walk.list(row, None).map_err(map_sqlite)?;
         }
     }
-    walk.close();
+    walk.close(tests)?;
     Ok(())
 }
 
