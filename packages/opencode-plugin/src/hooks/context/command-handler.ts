@@ -507,7 +507,7 @@ export function createEidnaraCommandHandler(deps: {
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
-                // the mark as the message's text.
+                // the mark as the message's text, or as nothing where the line cannot carry it.
                 markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
                 return;
             }

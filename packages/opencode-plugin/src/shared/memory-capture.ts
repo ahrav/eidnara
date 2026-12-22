@@ -270,6 +270,12 @@ function sourceTextPart(value: unknown): (Record<string, unknown> & { text: stri
 }
 
 /**
+ * The shape of a command's typed line, which both readers of the mark test: a slash and then a
+ * character that is no white space as JavaScript's `\s` reads it.
+ */
+const COMMAND_LINE = /^\/\S/;
+
+/**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
  * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
@@ -286,20 +292,24 @@ function typedMark(
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
     for (const name of commands ?? [])
         if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return /^\/\S/.test(value) ? null : undefined;
+    return COMMAND_LINE.test(value) ? null : undefined;
 }
 
 /**
  * Marks each text part of a command the user typed with the typed line, `/<name>` and, where they
- * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. OpenCode
- * stores a part's metadata with the part and hands it to no model.
+ * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. The line of a
+ * name that is empty or led by white space fails the readers' shape: the daemon would read it as
+ * no record and admit the body as the user's, and a process whose listing lacks the name would
+ * offer the body, so such a command's parts are marked not typed. OpenCode stores a part's
+ * metadata with the part and hands it to no model.
  */
 export function markOpenCodeCommandParts(
     command: string,
     args: string | undefined,
     parts: Iterable<unknown>,
 ): void {
-    markOpenCodeParts(`/${command}${args?.trim() ? ` ${args}` : ""}`, parts);
+    const line = `/${command}${args?.trim() ? ` ${args}` : ""}`;
+    markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
 }
 
 /**

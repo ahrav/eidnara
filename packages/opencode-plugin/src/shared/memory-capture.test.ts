@@ -553,6 +553,30 @@ describe("capture native source adapters", () => {
         ]);
     });
 
+    it("records a command whose line fails the reader's shape as not typed, and offers nothing for it", () => {
+        // A name OpenCode holds and runs that no typed line can carry: empty, or led by JavaScript white space.
+        for (const name of [
+            "",
+            " release",
+            "\trelease",
+            "\u00a0release",
+            "\ufeffrelease",
+            "\u2028release",
+        ]) {
+            const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, "v2", parts);
+            expect(parts[0]?.metadata, JSON.stringify(name)).toEqual({ "eidnara-typed": false });
+            const message = { info: { id: "command", role: "user" }, parts };
+            // The listing names the command, names none, or failed.
+            for (const commands of [new Set([name]), new Set<string>(), undefined])
+                expect([...openCodeCaptureMessages([message], { commands })]).toEqual([]);
+        }
+        // U+0085 is no white space to JavaScript's `\s`, so a name it leads keeps its typed line.
+        const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+        markOpenCodeCommandParts("\u0085release", "v2", parts);
+        expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
+    });
+
     it("reads back the line of a command whose name holds a slash or a space", () => {
         // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
         const read = (name: string, args: string, known: string[]) => {
