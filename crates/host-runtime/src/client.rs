@@ -4153,21 +4153,36 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
-    /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
-    /// authentication error answer `authentication_failed`.
+    /// The authentication's timeout answers `handshake_timeout` from each of its stages; a wrong proof
+    /// and every other authentication error answer `authentication_failed`.
     #[test]
     fn only_the_authentications_timeout_answers_handshake_timeout() {
         use crate::auth::AuthStage;
-        let timeout = AuthError::Timeout {
-            stage: AuthStage::ServerProof,
-            deadline: CLIENT_HANDSHAKE_TIMEOUT,
-        };
-        assert_eq!(authentication_error(timeout).code(), "handshake_timeout");
+        let stages = [
+            AuthStage::ClientHello,
+            AuthStage::ServerProof,
+            AuthStage::ClientAuth,
+        ];
+        for stage in stages {
+            let timeout = AuthError::Timeout {
+                stage,
+                deadline: CLIENT_HANDSHAKE_TIMEOUT,
+            };
+            assert_eq!(
+                authentication_error(timeout).code(),
+                "handshake_timeout",
+                "{stage:?}"
+            );
+        }
+        let stage = AuthStage::ServerProof;
+        let not_json = || serde_json::from_str::<u8>("x").expect_err("not JSON");
         let others = [
             AuthError::InvalidServerProof,
             AuthError::DaemonIdMismatch,
+            AuthError::DaemonVerMismatch,
+            AuthError::InvalidClientAuth,
             AuthError::UnexpectedEof {
-                stage: AuthStage::ServerProof,
+                stage,
                 expected: 32,
                 actual: 0,
             },
@@ -4175,9 +4190,32 @@ mod tests {
                 stage: AuthStage::ClientHello,
                 source: std::io::ErrorKind::BrokenPipe.into(),
             },
+            AuthError::MessageTooLarge {
+                stage,
+                len: 2,
+                max: 1,
+            },
+            AuthError::JsonEncode {
+                stage,
+                source: not_json(),
+            },
+            AuthError::JsonDecode {
+                stage,
+                source: not_json(),
+            },
+            AuthError::InvalidDeadline {
+                total: Duration::MAX,
+            },
+            AuthError::Random(getrandom::Error::UNSUPPORTED),
+            AuthError::KeyTooShort { len: 0, min: 32 },
         ];
         for error in others {
-            assert_eq!(authentication_error(error).code(), "authentication_failed");
+            let named = format!("{error:?}");
+            assert_eq!(
+                authentication_error(error).code(),
+                "authentication_failed",
+                "{named}"
+            );
         }
     }
 
