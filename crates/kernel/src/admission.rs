@@ -3591,7 +3591,8 @@ impl KernelStore {
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
     ///
     /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and
-    /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`.
+    /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`;
+    /// the walk asks it before each payload it reads, so a budget that ends hands `keeps` no further payload.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
@@ -3663,6 +3664,11 @@ impl KernelStore {
             let mut statement = tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?;
             let mut candidates = Vec::new();
             for row in listed {
+                // The progress handler asks the budget once in a thousand steps of a statement, and a payload's
+                // lookup takes few, so the walk asks it here, before each payload it reads.
+                if budget.is_exhausted() {
+                    return Err(KernelError::Deadline);
+                }
                 let kept = row.payload_bytes > bounds.largest_payload
                     || statement
                         .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {

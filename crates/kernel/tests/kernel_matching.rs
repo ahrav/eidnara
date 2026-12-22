@@ -811,6 +811,44 @@ fn a_walk_past_the_listed_scopes_judges_each_scope_it_meets() {
     assert!(handed.iter().all(|payload| !payload.contains("scope-b")));
 }
 
+/// A walk asks its budget before each payload it reads. Over two decisions of `alpha`, a test that cancels the
+/// budget where it is handed the first payload is handed no second one, and the walk answers the deadline's error;
+/// under a budget that nothing cancels, the same walk hands its test both payloads.
+#[test]
+fn a_walk_whose_budget_is_cancelled_reads_no_further_payload() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 2);
+    let tip = store.tip().unwrap();
+    for cancels in [false, true] {
+        let budget = EvalBudget::unbounded();
+        let mut handed = 0;
+        let mut keeps = |_: &[u8]| {
+            handed += 1;
+            if cancels {
+                budget.cancel();
+            }
+            false
+        };
+        let found = store.matching_decisions_within_budget(
+            tip,
+            None,
+            ALPHA,
+            &ProjectScope::new(ALPHA_DIGEST).unwrap(),
+            None,
+            UNBOUNDED,
+            &mut keeps,
+            &budget,
+        );
+        if cancels {
+            assert_eq!(found.err(), Some(kernel::KernelError::Deadline));
+            assert_eq!(handed, 1);
+        } else {
+            assert_eq!(found.map(|found| found.candidates), Ok(Vec::new()));
+            assert_eq!(handed, 2);
+        }
+    }
+}
+
 /// A scope the scope terms' statement keeps for the term, but whose terms do not name the project, as a range on
 /// the project does, has no decision tested. Where its terms do not load, a walk that meets one of its decisions
 /// fails, whatever that decision's text holds, and a walk that meets none is served.
