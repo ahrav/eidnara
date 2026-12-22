@@ -4712,6 +4712,8 @@ pub(crate) fn capture_rationale(decision: &kernel::DecisionRow) -> CaptureRation
 pub(crate) struct RowSource {
     pub(crate) session: Option<String>,
     pub(crate) message: Option<String>,
+    /// The index of the message block the row cites, the first of several.
+    pub(crate) block: Option<u64>,
     pub(crate) quote: Option<String>,
 }
 
@@ -4730,6 +4732,10 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
     RowSource {
         session: field("session"),
         message: field("message"),
+        block: rationale
+            .get("citation_blocks")
+            .and_then(|blocks| blocks.get(0))
+            .and_then(Value::as_u64),
         quote: field("quote"),
     }
 }

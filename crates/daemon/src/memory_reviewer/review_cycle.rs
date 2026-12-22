@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
-use kernel::source_identity::OccurrenceClass;
+use kernel::source_identity::{Occurrence, OccurrenceClass, lineage_ids_varying_last_field};
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDestination, CitingDescriptor, CommitIntent,
     DecisionRow, DisputeReporter, EligibilityCandidate, EventKind, KernelError, KernelStore,
@@ -366,10 +366,11 @@ impl SelectionMemory {
         Ok(Some(facts))
     }
 
-    /// When a memory was stated, in milliseconds: the time of the newest live source among `cited`, the sources the memory cites, or else `recorded`, the time the Kernel recorded the commit that first stored the memory. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
+    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A typed line's statement takes the time of its own command ([`typed_line_time`]). A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
     fn stated_at(
         &mut self,
         kernel: &KernelStore,
+        decision: &DecisionRow,
         cited: &[String],
         recorded: Option<i64>,
         tip: i64,
@@ -378,7 +379,8 @@ impl SelectionMemory {
         let mut newest = None;
         for evidence_id in cited {
             if let Some(source) = self.source(kernel, evidence_id, tip, budget)? {
-                newest = newest.max(source.written);
+                let own = typed_line_time(kernel, decision, evidence_id, tip, budget)?;
+                newest = newest.max(own.or(source.written));
             }
         }
         Ok(newest.or(recorded))
@@ -887,7 +889,8 @@ pub fn select_and_enqueue(
             }
             if source.written.is_some() && stated_at.is_none() {
                 let recorded = recorded.get(&stated).copied();
-                stated_at = Some(memory.stated_at(kernel, &cited, recorded, tip, &budget)?);
+                stated_at =
+                    Some(memory.stated_at(kernel, decision, &cited, recorded, tip, &budget)?);
             }
             Ok(written_later(&source, stated_at.flatten(), stated).then_some(source))
         };
@@ -940,10 +943,11 @@ pub fn select_and_enqueue(
             };
             let evidence_id = if let Some(block) = by_claim {
                 // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is.
+                let own = typed_line_time(kernel, statement, &first, tip, &budget)?;
                 let facts = SourceFacts {
                     writer: stated_by,
                     published: first_stated[later],
-                    written: block.written,
+                    written: own.or(block.written),
                     retired: None,
                 };
                 let evidence_id = claim.detail.evidence_id.clone();
@@ -1406,6 +1410,59 @@ fn source_descriptor(
         }
     }
     Ok(found)
+}
+
+/// When the command whose typed line `statement` was captured from was sent, in milliseconds. Messages of equal text published in one commit share the evidence row `evidence_id`, and the descriptor a lookup by evidence returns can be another command's, so this reads the descriptor of the message the statement's rationale names. `None` for a statement capture did not cite by the rule `first`, and where that message has no live descriptor citing `evidence_id`.
+fn typed_line_time(
+    kernel: &KernelStore,
+    statement: &DecisionRow,
+    evidence_id: &str,
+    tip: i64,
+    budget: &EvalBudget,
+) -> Result<Option<i64>, CycleError> {
+    if !crate::memory_capture::cited_by_rule_first(statement) {
+        return Ok(None);
+    }
+    let source = crate::memory_capture::capture_source(statement);
+    let (Some(message), Some(block)) = (source.message, source.block) else {
+        return Ok(None);
+    };
+    let CitingDescriptor::Live(citing) = source_descriptor(kernel, evidence_id, tip, budget)?
+    else {
+        return Ok(None);
+    };
+    // One commit publishes one window, so the messages that share an evidence row are one session's.
+    let identity: Vec<(&str, &str)> = citing
+        .detail
+        .identity
+        .iter()
+        .map(|(name, value)| match name.as_str() {
+            "message_id" => ("message_id", message.as_str()),
+            name => (name, value.as_str()),
+        })
+        .collect();
+    let lineage = lineage_ids_varying_last_field(
+        &Occurrence {
+            class: OccurrenceClass::Messages.code(),
+            identity: &identity,
+            revision: &citing.detail.revision,
+            representation: &citing.detail.representation,
+            span: None,
+        },
+        [block.to_string().as_str()],
+    )
+    .pop();
+    let Some(lineage) = lineage else {
+        return Ok(None);
+    };
+    let (_, own) = kernel
+        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+            preview.live_source_descriptor_of_lineage(OccurrenceClass::Messages, &lineage)
+        })
+        .map_err(CycleError::Kernel)?;
+    Ok(own
+        .filter(|own| own.detail.evidence_id == evidence_id)
+        .and_then(|own| source_time(&own.detail.class, &own.detail.revision)))
 }
 
 /// What the worker did with one published proposal.

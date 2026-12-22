@@ -1312,6 +1312,43 @@ async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() 
     }
 }
 
+/// Two commands of one body in one window share the body's evidence row, which a reader dates by the first of their descriptors in object id order. A statement captured from either command's typed line is as old as its own command: the later command's line brings the earlier one's statement to review, whichever descriptor stands first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equal_body() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    for earlier_ahead in [true, false] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let [ahead, behind] = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let (earlier, later) = if earlier_ahead {
+            (ahead, behind)
+        } else {
+            (behind, ahead)
+        };
+        let command = |id, at_ms, typed| opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
+        let window = vec![
+            command(earlier, SAID_AT_MS, "/release v1"),
+            command(later, SAID_AT_MS + 1_000, "/release v2"),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = [
+            capture_line(&rig, earlier, EARLIER_LINE, EARLIER_LINE, "first").await,
+            capture_line(&rig, later, TYPED_LINE, TYPED_LINE, "first").await,
+        ]
+        .map(|rationale| rationale["citation_evidence"].clone());
+        assert_eq!(cited[0], cited[1], "the two bodies share one evidence row");
+        rig.decides(&[KEEP]);
+        assert_eq!(
+            rig.drain().await,
+            1,
+            "earlier descriptor ahead: {earlier_ahead}"
+        );
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
+        assert_eq!(state["later"][0]["text"], stated(TYPED_LINE));
+    }
+}
+
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
