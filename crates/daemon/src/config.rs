@@ -701,7 +701,7 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr. `read` runs with `cache` unlocked; the merge reads the user's guidance override under the lock.
+    /// Warnings go to stderr. `read` runs with `cache` unlocked, and the user document is admitted ahead of the project read, so a project file that does not answer hides it from no other root; the merge reads the user's guidance override under the lock.
     pub fn effective_for_project(
         cache: &Mutex<Self>,
         read: &TierReader,
@@ -709,6 +709,9 @@ impl ConfigCache {
     ) -> Arc<DaemonConfig> {
         let (load, user, project) = cache.lock().expect("config mutex").begin_load();
         let user = read(None, &user);
+        let mut admitting = cache.lock().expect("config mutex");
+        admitting.admit_user(load, user.as_ref());
+        drop(admitting);
         let project = read(Some(project_root), &project).expect("a project has a tier");
         let mut cache = cache.lock().expect("config mutex");
         let (effective, warnings) = cache.merge_load(load, user, project, project_root);
@@ -832,6 +835,19 @@ impl ConfigCache {
     fn begin_load(&mut self) -> (u64, Arc<TierConfig>, Arc<TierConfig>) {
         self.loads += 1;
         (self.loads, self.user.clone(), self.project.clone())
+    }
+
+    fn admit_user(&mut self, load: u64, read: Option<&TierRead>) {
+        let document = read.and_then(|(_, tier)| tier.value.clone());
+        let unread = read.is_some_and(|(_, tier)| tier.warning.is_some());
+        let mut rejections = Vec::new();
+        if let Some(document) = &document {
+            authority_rejections(document, true, &mut rejections);
+        }
+        let newer = matches!(&self.admitted_user, Some((by, _)) if *by > load);
+        if !unread && rejections.is_empty() && !newer {
+            self.admitted_user = Some((load, document));
+        }
     }
 
     /// Tier read failures are reported on every load so a long-running daemon keeps
@@ -5491,6 +5507,27 @@ mod interleaved_loads {
         assert_eq!(with_user.model_chain, ["model-a"]);
         let (without_user, _) = cache.effective_from_sources(None, &fixture.root);
         assert!(without_user.model_chain.is_empty());
+    }
+
+    #[test]
+    fn a_user_document_is_admitted_ahead_of_the_project_read() {
+        for warm in [false, true] {
+            let fixture = Fixture::new();
+            if warm {
+                fixture.load(&fixture.root);
+            }
+            fixture.write_user("model-b");
+            fixture.load_around(
+                &fixture.root,
+                |fixture| {
+                    std::fs::write(&fixture.user, BROKEN).unwrap();
+                    let other = fixture.load(&fixture.other_root);
+                    assert_unresolved(&other);
+                    assert_eq!(other.model_chain, ["model-b"]);
+                },
+                |_| {},
+            );
+        }
     }
 
     #[test]
