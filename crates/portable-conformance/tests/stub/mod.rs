@@ -145,11 +145,15 @@ pub enum Fault {
     /// `already_bound` in place of `malformed_request` for a malformed Read.
     OtherReadRefusal,
     /// No fault: a bounded scan that vouches for its cut, `complete`, once it holds `limit` rows that each hold every
-    /// term and each of a later put than every row past the bound, as the gateway vouches by its own rule.
+    /// term and each of a later put than every row past the bound, as the gateway vouches where no row is corrected.
     VouchesAtLimit,
-    /// Each put and correction a revision one below the last, and `changed` for a Read of a hidden key at a revision
-    /// it never held.
+    /// A bounded scan that answers `complete` wherever the Find's limit passes the bound, and `partial` below it.
+    VouchesAboveBound,
+    /// Each put and correction a revision one below the last, and `changed` for a Read of a hidden or retired key at
+    /// a revision other than its put's or its latest.
     Downward,
+    /// Each result of a source that takes candidates a revision ahead of its candidate.
+    CandidateAhead,
 }
 
 pub struct Stub {
@@ -168,6 +172,8 @@ pub struct Stub {
     pub issued_revisions: Vec<u64>,
     pub received_ids: Vec<String>,
     pub received_handles: Vec<String>,
+    /// The revision of each Read the stub was sent.
+    pub received_revisions: Vec<u64>,
     scan_bound: Option<u32>,
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
@@ -214,6 +220,7 @@ impl Stub {
             issued_revisions: Vec::new(),
             received_ids: Vec::new(),
             received_handles: Vec::new(),
+            received_revisions: Vec::new(),
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
@@ -587,6 +594,7 @@ impl Provider for Stub {
                         let matches =
                             |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
                         let (key, revision) = (entry.key.clone(), entry.revision);
+                        let revision = revision + u64::from(self.is(Fault::CandidateAhead));
                         let (source, label) = (source.clone(), None);
                         let result = FindResult {
                             source,
@@ -654,6 +662,7 @@ impl Provider for Stub {
         self.called("read")?;
         let request = &sent.request;
         self.received_handles.push(request.handle.clone());
+        self.received_revisions.push(request.revision);
         let wrong = self.is(Fault::WrongReadId);
         let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
         let answer = |body| ReadAnswer {
@@ -765,7 +774,8 @@ impl Provider for Stub {
 
 impl Stub {
     /// Under `VouchesAtLimit`, whether the rows read up to the bound hold `limit` rows of every term, each put after
-    /// every row the bound leaves unread, so that no unread row can rank above the cut.
+    /// every row the bound leaves unread, so that no unread row can rank above the cut; under `VouchesAboveBound`,
+    /// whether the limit passes the bound.
     fn vouches(
         &self,
         visible: &[(usize, &Row)],
@@ -780,9 +790,10 @@ impl Stub {
             .filter(|(_, row)| whole(row))
             .map(|(n, _)| *n)
             .collect();
-        self.is(Fault::VouchesAtLimit)
-            && held.len() >= limit
-            && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
+        self.is(Fault::VouchesAboveBound) && limit > bound
+            || self.is(Fault::VouchesAtLimit)
+                && held.len() >= limit
+                && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
     }
 
     fn changed(&self, row: &Row) -> ReadOutcome {

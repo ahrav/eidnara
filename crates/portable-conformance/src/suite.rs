@@ -189,7 +189,7 @@ struct CaseState {
     memories: HashMap<String, Remembered>,
     handles: HashMap<String, String>,
     /// Every handle an accepted Bind answer of the case issued, which no later one issues again.
-    issued: HashSet<String>,
+    issued_handles: HashSet<String>,
     /// The Bind request of each gateway's binding, whose sources and operations the binding allows.
     grants: HashMap<String, (BindRequest, HashSet<Needed>)>,
     /// The source-and-operation pairs, and the sources listed with `candidates`, of the case's first accepted
@@ -259,13 +259,14 @@ fn echoed(expected: Option<&str>, answered: Option<&str>) -> Result<(), String> 
     }
 }
 
-/// Whether a field of the memory passes its bound, so that no provider serves it (the contract's rule on bounds).
-fn outsized(memory: &Memory) -> bool {
-    let content = &memory.content;
-    let texts = [&content.category, &content.summary, &content.rationale];
-    texts.iter().any(|text| text.len() > MAX_TEXT_FIELD_BYTES)
-        || memory.writer.len() > MAX_SOURCE_KIND_BYTES
-        || memory.lineage.len() > MAX_LINEAGE_BYTES
+/// Whether each text field, the source kind and the lineage lie within the contract's bounds, past which no provider
+/// serves a memory.
+fn within_bounds(content: &MemoryContent, source_kind: &str, lineage: &str) -> bool {
+    [&content.category, &content.summary, &content.rationale]
+        .iter()
+        .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
+        && source_kind.len() <= MAX_SOURCE_KIND_BYTES
+        && lineage.len() <= MAX_LINEAGE_BYTES
 }
 
 /// The contract's bound that a key and a revision a provider gave leave, by its name.
@@ -317,7 +318,7 @@ impl Run<'_> {
             workspaces: HashMap::new(),
             memories: HashMap::new(),
             handles: HashMap::new(),
-            issued: HashSet::new(),
+            issued_handles: HashSet::new(),
             grants: HashMap::new(),
             first: None,
             lost: false,
@@ -545,7 +546,7 @@ impl Run<'_> {
                             .into(),
                     );
                 }
-                if !state.issued.insert(handle.clone()) {
+                if !state.issued_handles.insert(handle.clone()) {
                     return Err(
                         "the binding's handle is one an earlier Bind of the case issued".into(),
                     );
@@ -784,7 +785,7 @@ impl Run<'_> {
         // remains visible, within its fields' bounds and of a workspace the binding reaches, and no source returns a
         // memory the case has hidden.
         if let FindBody::Found { results, .. } = &answer.body {
-            let takes =
+            let taking =
                 |source: &String| (state.first.as_ref()).is_some_and(|(_, t)| t.contains(source));
             let supplied = |result: &&FindResult| {
                 (sent.request.candidates.iter().flatten()).any(|entry| {
@@ -795,11 +796,12 @@ impl Run<'_> {
             for result in results.iter().filter(|result| !supplied(result)) {
                 let on_memory = result.source == MEMORY_SOURCE;
                 let barred = |m: &Remembered| {
-                    let unseen = m.gone || outsized(&m.memory) || !state.reaches(&find.gateway, m);
-                    m.hidden || on_memory && unseen
+                    let served =
+                        within_bounds(&m.memory.content, &m.memory.writer, &m.memory.lineage);
+                    m.hidden || on_memory && (m.gone || !served || !state.reaches(&find.gateway, m))
                 };
                 match (state.memories.values()).find(|m| m.key == result.key) {
-                    None if !takes(&result.source) => {
+                    None if !taking(&result.source) => {
                         return Err("a result names a key no put of the case returned".into());
                     }
                     Some(memory) if barred(memory) => {
@@ -1188,11 +1190,7 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
             provenance,
         } => {
             *revision <= MAX_REVISION
-                && [&content.category, &content.summary, &content.rationale]
-                    .iter()
-                    .all(|text| text.len() <= MAX_TEXT_FIELD_BYTES)
-                && provenance.source_kind.len() <= MAX_SOURCE_KIND_BYTES
-                && provenance.lineage.len() <= MAX_LINEAGE_BYTES
+                && within_bounds(content, &provenance.source_kind, &provenance.lineage)
         }
         ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
         _ => true,

@@ -2012,6 +2012,15 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
     stub.unwritten_keys = true;
     assert_eq!(alone(&mut stub, &case), CaseResult::Pass);
     assert_eq!(stub.issued_keys, [UNWRITTEN_KEY]);
+    // The same bytes at another revision than the candidate's are no candidate of the request, and the hidden rule
+    // holds them: a run that matches a candidate by its key alone, or skips a source that takes candidates, passes.
+    let mut ahead = Stub::new(notes);
+    (ahead.unwritten_keys, ahead.fault) = (true, Some(Fault::CandidateAhead));
+    let result = alone(&mut ahead, &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("a result is hidden")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -2020,8 +2029,9 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
         format!(r#"[{{"source": "memory", "outcome": {coverage}, "freshness": "{freshness}"}}]"#)
     };
     let partial = report(r#""partial", "gap": "scan_bound""#, "current");
-    let case = |prefix: &str| {
-        let all = format!(r#""name": "all", "expect": {{"count": 2, "sources": {partial}}}"#);
+    let stated = format!(r#""count": 2, "sources": {partial}"#);
+    let case_of = |longer: &str, prefix: &str| {
+        let all = format!(r#""name": "all", "expect": {{{longer}}}"#);
         format!(
             r#"{{"name": "t", "scan_bound": 2, "steps": [{{"workspace": {{"name": "a"}}}}, {}, {}, {}, {BIND}{}{}]}}"#,
             put_as("m1", "q"),
@@ -2036,6 +2046,7 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
             )
         )
     };
+    let case = |prefix: &str| case_of(&stated, prefix);
     let vouching = || faulty(Fault::VouchesAtLimit);
     // Three rows of the term under a bound of two: the stub vouches at limit 2, two rows of every term inside the
     // bound and put after the row past it, and not at limit 3, as the gateway's rule does.
@@ -2066,6 +2077,26 @@ fn a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound()
         matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("a prefix expects another answer")),
         "{result:?}"
     );
+    // Another gap than the scan bound is no vouched cut, nor is the longer Find's `complete` beside a prefix's
+    // `partial`: the loader refuses the first, and the run fails a provider that answers the second.
+    let deadline = report(r#""partial", "gap": "deadline""#, "current");
+    let other_gap = case_of(
+        &format!(r#""count": 2, "sources": {deadline}"#),
+        &format!(r#", "sources": {}"#, report(r#""complete""#, "current")),
+    );
+    let result = alone(&mut vouching(), &other_gap);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: None, reason } if reason.contains("a prefix expects another answer")),
+        "{result:?}"
+    );
+    let result = alone(
+        &mut faulty(Fault::VouchesAboveBound),
+        &case_of(r#""count": 2"#, ""),
+    );
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(6), reason } if reason.contains("and the reports of")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -2088,6 +2119,34 @@ fn a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_coun
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
+    // Each other field one byte past its bound in two-byte characters, and a correction that takes the summary past
+    // its bound: a run that leaves out a field, counts characters, or reads the put's text alone passes one of them.
+    let over = |bound: usize| "é".repeat(bound / 2 + 1);
+    let text = over(MAX_TEXT_FIELD_BYTES);
+    let rows = [
+        put_as("big", "q").replace(r#""category": "c""#, &format!(r#""category": "{text}""#)),
+        put_as("big", &format!("q {text}")),
+        put_as("big", "q").replace(r#""rationale": "r""#, &format!(r#""rationale": "{text}""#)),
+        put_as("big", "q").replace(
+            r#""lineage": "l""#,
+            &format!(r#""lineage": "{}""#, over(MAX_LINEAGE_BYTES)),
+        ),
+        put_as("big", "q").replace(
+            r#""writer": "w""#,
+            &format!(r#""writer": "{}""#, over(MAX_SOURCE_KIND_BYTES)),
+        ),
+        format!(
+            r#"{}, {{"correct": {{"memory": "big", "summary": "q {text}", "rationale": "r"}}}}"#,
+            put_as("big", "q")
+        ),
+    ];
+    for big in rows {
+        let find = find_of("g", r#"["memory"]"#, 5, r#""expect": {"includes": ["m"]}"#);
+        let case = with_memory(&format!(", {big}, {BIND}{find}"));
+        let result = alone(&mut Stub::new(memory_only), &case);
+        let caught = matches!(&result, CaseResult::Fail { reason, .. } if reason.contains("past a field's bound"));
+        assert!(caught, "{result:?}");
+    }
 }
 
 #[test]
@@ -2103,4 +2162,48 @@ fn the_ahead_read_of_a_hidden_key_sends_a_revision_the_key_never_held() {
         matches!(&result, CaseResult::Fail { step: Some(15), reason } if reason.contains("hidden, retired or of a workspace")),
         "{result:?}"
     );
+    // Worked by hand: `kept` is put at 9001, `hidden` at 9000 and corrected to 8999, so the first revision upward
+    // from 8999 that `hidden` never held is 9001, the fifth Read of the case.
+    assert_eq!(downward.received_revisions.get(4), Some(&9001));
+    // At the top of the range: a put at MAX_REVISION and a correction to MAX_REVISION - 1 leave no revision above
+    // the latest unheld, so the Read sends the first downward from MAX_REVISION that the memory never held.
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let ahead = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "m"}"#,
+        r#""expect": {"outcome": "changed", "memory": "m"}"#,
+    );
+    let mut top = faulty(Fault::RevisionAtMax);
+    let case = with_memory(&format!("{correct}, {BIND}{ahead}"));
+    assert_eq!(alone(&mut top, &case), CaseResult::Pass);
+    assert_eq!(top.issued_revisions, [MAX_REVISION, MAX_REVISION - 1]);
+    assert_eq!(top.received_revisions, [MAX_REVISION - 2]);
+}
+
+#[test]
+fn a_denied_report_the_longest_of_three_chained_finds_states_needs_no_find_of_its_source() {
+    fn derived_only(_bind: usize) -> Vec<Capability> {
+        vec![capability("derived")]
+    }
+    let denied = r#""count": 0, "sources": [{"source": "memory", "outcome": "denied"}]"#;
+    let case = with_memory(&format!(
+        ", {BIND}{}{}{}",
+        find_of(
+            "g",
+            r#"["memory"]"#,
+            5,
+            &format!(r#""name": "all", "expect": {{{denied}}}"#)
+        ),
+        find_of(
+            "g",
+            r#"["memory"]"#,
+            3,
+            r#""name": "mid", "expect": {"prefix_of": "all"}"#
+        ),
+        find_of("g", r#"["memory"]"#, 1, r#""expect": {"prefix_of": "mid"}"#)
+    ));
+    // A loader that carries `denied` one link alone adds Find on `memory` to what the shortest Find needs, so the
+    // case goes unserved on a build without that capability, which answers all three.
+    assert_eq!(alone(&mut Stub::new(derived_only), &case), CaseResult::Pass);
 }

@@ -1213,8 +1213,9 @@ struct Broken {
     bindings: HashMap<String, usize>,
     /// Each key's latest caution or hide captures the bound `(gateway, Bind number)` pairs.
     marked_for: HashMap<String, HashSet<(String, usize)>>,
-    /// The keys a retirement named, and whether a store state put the derived copy behind.
+    /// The keys a retirement named.
     retired: Vec<String>,
+    /// Set once a store state put the derived copy behind, until the case's `open`.
     behind: bool,
 }
 
@@ -1692,6 +1693,13 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
             Rule::KeepsRetired,
             6,
             "hidden, retired or of a workspace",
+        ),
+        // The rule of one key holds on `memory` as on a second source.
+        (
+            text,
+            Rule::OwnKeysOn("memory"),
+            5,
+            "a key no put of the case returned",
         ),
     ];
     for (text, rule, step, words) in held {
