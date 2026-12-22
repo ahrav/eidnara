@@ -583,7 +583,14 @@ fn reclaim(store: &KernelStore, _: &Seeded) -> Result<bool, KernelError> {
     Ok(pass.artifact_gc.failed_candidates == 0)
 }
 
-const READS: [Read; 20] = [
+/// The slice module's read of an observation's dependencies, which tests alone call: its prepare is the first
+/// statement of its reader that reads a page, behind a deferred begin.
+fn dependency_targets(store: &KernelStore, _: &Seeded) -> Result<bool, KernelError> {
+    let targets = store.observation_dependency_targets_for_test("observation", "implements")?;
+    Ok(targets == ["decided"])
+}
+
+const READS: [Read; 22] = [
     Read {
         name: "the applicability tip",
         plant: Plant::WholeLog,
@@ -708,6 +715,16 @@ const READS: [Read; 20] = [
                 Ok(preview.live_dependent_observations(&query)? == ["observed"])
             })
         },
+    },
+    Read {
+        name: "the dependency targets' rows",
+        plant: Plant::Table("observation_dependencies"),
+        run: dependency_targets,
+    },
+    Read {
+        name: "the dependency targets' prepare",
+        plant: Plant::FirstPage,
+        run: dependency_targets,
     },
 ];
 

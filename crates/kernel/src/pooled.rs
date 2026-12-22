@@ -298,7 +298,8 @@ mod tests {
     /// The class is `SQLITE_CORRUPT` with its extended codes and `SQLITE_NOTADB`, each answered `Io` and noted once;
     /// a constraint, a busy or locked database, an interrupt and an I/O error are answered as before and noted not
     /// at all. The mapping that answers `Io` alone, the repair's, which keeps an interrupt's `Deadline`, and the
-    /// artifact reads', which answers an unavailable reference, note the same codes.
+    /// artifact reads', which answers an unavailable reference, note the same codes. An error that holds no engine
+    /// code, as a query that returned no row, is noted by none of them.
     #[test]
     fn the_mapping_notes_the_corrupt_class_alone() {
         use crate::applicability::repair::scan_error;
@@ -333,5 +334,13 @@ mod tests {
             let unavailable = (ArtifactErrorKind::ReferenceUnavailable, noted);
             assert_eq!(artifact, unavailable, "code {code}, in an artifact read");
         }
+        let before = corrupt_class_errors();
+        let no_row = || rusqlite::Error::QueryReturnedNoRows;
+        assert_eq!(crate::map_sqlite(no_row()), KernelError::Io);
+        assert_eq!(crate::map_sqlite_to_io(no_row()), KernelError::Io);
+        assert_eq!(scan_error(no_row()), KernelError::Io);
+        let artifact = metadata_unavailable(no_row()).kind();
+        assert_eq!(artifact, ArtifactErrorKind::ReferenceUnavailable);
+        assert_eq!(corrupt_class_errors(), before, "no engine code");
     }
 }
