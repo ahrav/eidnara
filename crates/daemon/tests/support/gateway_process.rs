@@ -63,6 +63,11 @@ impl GatewayProcess {
         }
     }
 
+    /// Closes the input, behind which the gateway finishes the line it took and exits.
+    pub fn close_input(&mut self) {
+        drop(self.input.take());
+    }
+
     pub fn send(&mut self, line: &[u8]) {
         let input = self.input.as_mut().expect("the input is open");
         let written = input
