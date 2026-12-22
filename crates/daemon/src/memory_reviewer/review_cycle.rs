@@ -366,7 +366,7 @@ impl SelectionMemory {
         Ok(Some(facts))
     }
 
-    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement cited by the rule `first` takes the time of the message it names ([`own_message`]). A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
+    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement cited by the rule `first` takes the time of the message it names ([`own_message`]), and none from a message that is gone. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
     fn stated_at(
         &mut self,
         kernel: &KernelStore,
@@ -379,8 +379,12 @@ impl SelectionMemory {
         let mut newest = None;
         for evidence_id in cited {
             if let Some(source) = self.source(kernel, evidence_id, tip, budget)? {
-                let own = own_message(kernel, decision, evidence_id, tip, budget)?;
-                newest = newest.max(own.map_or(source.written, |own| own.written));
+                let own = match own_message(kernel, decision, evidence_id, tip, budget)? {
+                    CitedMessage::Unnamed => source.written,
+                    CitedMessage::Named { written, .. } => written,
+                    CitedMessage::Gone => continue,
+                };
+                newest = newest.max(own);
             }
         }
         Ok(newest.or(recorded))
@@ -934,12 +938,16 @@ pub fn select_and_enqueue(
                 && block.writer == Writer::RepositoryFile
                 && approved_statement(kernel, &statement.object_id, &budget)?
             {
-                // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is.
-                let own = own_message(kernel, statement, &first, tip, &budget)?;
+                // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is. A claim whose message is gone is linked no more than a block that is gone.
+                let written = match own_message(kernel, statement, &first, tip, &budget)? {
+                    CitedMessage::Unnamed => block.written,
+                    CitedMessage::Named { written, .. } => written,
+                    CitedMessage::Gone => continue,
+                };
                 let facts = SourceFacts {
                     writer: stated_by,
                     published: first_stated[later],
-                    written: own.map_or(block.written, |own| own.written),
+                    written,
                     retired: None,
                 };
                 let evidence_id = claim.detail.evidence_id.clone();
@@ -1070,8 +1078,9 @@ pub fn select_and_enqueue(
         let mut starting = Vec::new();
         for evidence in candidate.cited.iter().take(MAX_CITED_SOURCES) {
             let source = match own_message(kernel, candidate.decision, evidence, tip, &budget)? {
-                Some(own) => Some(own.object_id),
-                None => memory.readable(kernel, evidence, tip, &budget)?,
+                CitedMessage::Named { object_id, .. } => Some(object_id),
+                CitedMessage::Unnamed => memory.readable(kernel, evidence, tip, &budget)?,
+                CitedMessage::Gone => None,
             };
             if let Some(object_id) = source
                 && !starting.contains(&object_id)
@@ -1408,27 +1417,34 @@ fn source_descriptor(
     Ok(found)
 }
 
-/// The live descriptor of one message: its object id and the time the message was written, in milliseconds.
-struct OwnMessage {
-    object_id: String,
-    written: Option<i64>,
+/// The message behind a statement's cited evidence row.
+enum CitedMessage {
+    /// Capture did not cite by the rule `first`, or the rationale names no message: the row's first descriptor stands for the message.
+    Unnamed,
+    /// The live descriptor of the message the rationale names, and the time the message was written, in milliseconds.
+    Named {
+        object_id: String,
+        written: Option<i64>,
+    },
+    /// The message the rationale names has no live descriptor citing the row, as when it was edited. Another message of equal text can still hold the row live; the statement is one whose source is gone.
+    Gone,
 }
 
-/// The message a statement cited by the rule `first` names. Messages of equal text published in one commit share the evidence row `evidence_id`, as the bodies of two runs of one command do, and the descriptor a lookup by evidence returns can be the other message's, so this reads the descriptor of the message the statement's rationale names. `None` for a statement capture did not cite by the rule `first`, and where that message has no live descriptor citing `evidence_id`.
+/// The message `statement` cites through `evidence_id`. Messages of equal text published in one commit share an evidence row, as the bodies of two runs of one command do, and the descriptor a lookup by evidence returns can be the other message's, so this reads the descriptor of the message the statement's rationale names.
 fn own_message(
     kernel: &KernelStore,
     statement: &DecisionRow,
     evidence_id: &str,
     tip: i64,
     budget: &EvalBudget,
-) -> Result<Option<OwnMessage>, CycleError> {
+) -> Result<CitedMessage, CycleError> {
     let Some((message, block)) = crate::memory_capture::message_cited_by_rule_first(statement)
     else {
-        return Ok(None);
+        return Ok(CitedMessage::Unnamed);
     };
     let CitingDescriptor::Live(citing) = source_descriptor(kernel, evidence_id, tip, budget)?
     else {
-        return Ok(None);
+        return Ok(CitedMessage::Gone);
     };
     // One commit publishes one window, so the messages that share an evidence row are one session's.
     let identity: Vec<(&str, &str)> = citing
@@ -1452,7 +1468,7 @@ fn own_message(
     )
     .pop();
     let Some(lineage) = lineage else {
-        return Ok(None);
+        return Ok(CitedMessage::Gone);
     };
     let (_, own) = kernel
         .preview_within_budget(budget, |preview| {
@@ -1461,7 +1477,7 @@ fn own_message(
         .map_err(CycleError::Kernel)?;
     Ok(own
         .filter(|own| own.detail.evidence_id == evidence_id)
-        .map(|own| OwnMessage {
+        .map_or(CitedMessage::Gone, |own| CitedMessage::Named {
             written: source_time(&own.detail.class, &own.detail.revision),
             object_id: own.object_id,
         }))

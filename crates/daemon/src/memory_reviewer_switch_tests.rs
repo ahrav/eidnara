@@ -1389,6 +1389,41 @@ async fn a_message_between_two_commands_of_equal_body_reaches_the_review_of_the_
     }
 }
 
+/// A typed line's statement whose command was edited is one whose source is gone, though a second command of the same body holds the evidence row live: it takes no time from that command. Sent before the user's rule, it brings the rule to no review by the second command's later time, and sent after a message of the user's, it comes to no review on that message by the second command's earlier time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_of_an_edited_command_takes_no_time_from_one_of_equal_body() {
+    let command = |id, at_ms, body| opencode_user("s2", id, at_ms, body, Some("/release v2"));
+    for [own, second] in [["x-1", "x-2"], ["x-2", "x-1"]] {
+        for under_review in [false, true] {
+            let rig = Rig::open(ReviewApply::Contest).await;
+            let (own_at, second_at) = if under_review {
+                (SAID_AT_MS, SAID_AT_MS - 5_000)
+            } else {
+                rig.state_rules(&[THURSDAY]).await;
+                (STATED_AT_MS - 1_000, SAID_AT_MS)
+            };
+            let window = vec![
+                command(own, own_at, COMMAND_BODY),
+                command(second, second_at, COMMAND_BODY),
+            ];
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+                .await;
+            capture_line(&rig, own, TYPED_LINE, TYPED_LINE, "first").await;
+            let edited = vec![command(own, SAID_AT_MS + 9_000, "Edited.")];
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", edited)
+                .await;
+            rig.settle_capture().await;
+            if under_review {
+                rig.user_says_later("typed-1", SAID_AT_MS - 1_000, TUESDAY)
+                    .await;
+            }
+            rig.decides(&[KEEP]);
+            assert_eq!(rig.drain().await, 0, "{own}, under review: {under_review}");
+            assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        }
+    }
+}
+
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
