@@ -1554,12 +1554,16 @@ impl CaptureWork {
             };
             // A memory that only repeats a row a plan of a later message
             // committed ahead of it replaced, retired or contested repeats
-            // a value that moved, as in [`settle_links`].
+            // a value that moved, as in [`settle_links`], where the row is an
+            // approved statement: a repeat writes nothing beside one, and a
+            // contest moves no other row.
+            let approved = |row: &String| {
+                (plan.existing.iter()).any(|known| known.id == *row && known.automatic)
+            };
             quoted.retain_mut(|memory| {
                 let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
-                    moved
-                        .iter()
-                        .any(|(by, moved_row)| *by > at && moved_row == row)
+                    approved(row)
+                        && (moved.iter()).any(|(by, moved_row)| *by > at && moved_row == row)
                 });
                 memory.duplicate_of.take_if(|_| repeats);
                 !repeats || !memory.contests.is_empty()
@@ -1757,12 +1761,7 @@ impl CaptureWork {
                 let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed => {
-                        // A contest moves only an approved statement.
-                        let approved = |row: &String| {
-                            (plan.existing.iter()).any(|known| known.id == *row && known.automatic)
-                        };
                         let contests = held.iter().flat_map(|memory| memory.contests.clone());
-                        let contests = contests.filter(approved);
                         moved.extend(rows.clone().chain(contests).map(|row| (at, row)));
                         committed.extend(rows);
                     }
