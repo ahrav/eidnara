@@ -686,8 +686,9 @@ fn commit_hidden(daemon: &Daemon, scope_id: &str, prefix: &str, count: usize) {
 /// see. Two writes of rows the surface hides stand between the project's served rows, each beside as many rows of
 /// another writer's scope, which the scope terms' statement keeps and the project's scope filter refuses, so the
 /// walk does not test them: the first page tests the newer write alone and holds no row, and the second tests the
-/// project's newer rows and the older write to the bound. The pages together list each served row that holds the
-/// needle once.
+/// project's newer rows and the older write, 8,192 decisions, its bound exactly, and is cut before a commit of one
+/// decision, so a bound of one decision more or fewer moves that cut. The pages together list each served row that
+/// holds the needle once.
 #[tokio::test]
 async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -696,7 +697,9 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
     let store = daemon.store();
     commit_range_scope(&store, &value);
     commit_rows(&daemon, &scope_id, "project-older", 100);
-    let older = daemon.tip();
+    let single = decision("single-row", DOMAIN, &scope_id, "a thread", "");
+    commit_admitted(&store, "single", vec![single]);
+    let single = daemon.tip();
     commit_hidden(&daemon, &scope_id, "hidden-older", MAX_READ_ROWS - 100);
     commit_rows(&daemon, &scope_id, "project-newer", 100);
     let newer = daemon.tip();
@@ -718,7 +721,7 @@ async fn a_walk_cut_at_its_bound_answers_the_commit_it_did_not_test_and_no_id() 
             nexts,
             [
                 &json!({"created_commit_seq": newer, "object_id": ""}),
-                &json!({"created_commit_seq": older, "object_id": ""}),
+                &json!({"created_commit_seq": single, "object_id": ""}),
                 &Value::Null,
             ],
             "{asking:?}"
@@ -1183,7 +1186,11 @@ async fn a_matching_page_is_cut_at_the_payload_sizes_with_its_first_row_kept_and
 
 /// A continuation passes over the decisions at or before its position before it judges their scopes, as the plain
 /// continuation passes them: a kept scope whose terms do not load, met only at a decision of the position's commit
-/// at or before its id, fails no page behind that position. A wrong walk that judges the scope first fails it.
+/// at or before its id, fails no page behind that position, and such a page serves the commit's rows behind the
+/// position. One commit holds a hidden decision of the damaged scope ahead of two rows of the project. A page
+/// with no position, or behind a position ahead of that decision in its commit, meets the decision and fails. A
+/// wrong walk that judges the scope first fails the pages behind the decision, and one that passes over a scope
+/// that does not load wherever its decision stands in the position's commit serves the page ahead of it.
 #[tokio::test]
 async fn a_continuation_judges_no_scope_of_a_decision_at_or_before_its_position() {
     let (daemon, value, scope_id) = project_store().await;
@@ -1199,17 +1206,98 @@ async fn a_continuation_judges_no_scope_of_a_decision_at_or_before_its_position(
                 "a needle",
                 "",
             ))?;
+            for id in ["suffix-0", "suffix-1"] {
+                envelope.insert_decision(decision(id, DOMAIN, &scope_id, "a needle", ""))?;
+                let explicit = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+                envelope.record_admission(admission(id, EventKind::Other, None, explicit))?;
+            }
             Ok(String::new())
         })
         .unwrap();
     let position = daemon.tip();
     commit_rows(&daemon, &scope_id, "newer", 4);
     add_undecodable_branch_term(&daemon, "scope-elsewhere");
-    let behind = json!({"created_commit_seq": position, "object_id": "hidden-elsewhere"});
-    let request = matching_request(&daemon.project, "needle", daemon.tip(), Some(&behind), None);
+    let tip = daemon.tip();
+    for (object_id, served) in [
+        (
+            "hidden-elsewhere",
+            Some(vec!["suffix-0", "suffix-1", "older-00000", "older-00002"]),
+        ),
+        (
+            "suffix-0",
+            Some(vec!["suffix-1", "older-00000", "older-00002"]),
+        ),
+        ("", None),
+    ] {
+        let behind = json!({"created_commit_seq": position, "object_id": object_id});
+        let request = matching_request(&daemon.project, "needle", tip, Some(&behind), None);
+        let page = daemon.call(daemon.route, request).await;
+        match served {
+            Some(served) => {
+                assert_state(&page, "available", None);
+                assert_eq!(served_order(&page), served, "behind {object_id}");
+            }
+            None => assert_state(&page, "unavailable", Some("store_unsupported")),
+        }
+    }
+    let request = matching_request(&daemon.project, "needle", tip, None, None);
     let page = daemon.call(daemon.route, request).await;
-    assert_state(&page, "available", None);
-    assert_eq!(served_order(&page), ["older-00000", "older-00002"]);
+    assert_state(&page, "unavailable", Some("store_unsupported"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Where the scope a binding's term keeps is the only one, and its terms do not load, a continuation behind every
+/// decision of the scope passes over them, judges no scope and is served with no row, as the plain continuation
+/// is; a page with no position, or behind a position ahead of one of the scope's decisions, meets a decision and
+/// fails. The store holds one scope, which names the project under an id that is not the project's own, so the
+/// walk reads that scope's rows by the scope index. A wrong walk that judges the scope before it passes over a
+/// decision fails the continuation behind them all.
+#[tokio::test]
+async fn a_continuation_behind_a_lone_kept_scopes_decisions_judges_no_scope() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    let project = sha256_hex(root.to_string_lossy().as_bytes());
+    store
+        .commit(intent("alias-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec("scope-alias", &project))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_rows(&daemon, "scope-alias", "alias", 4);
+    let scopes: i64 = core_connection(&daemon)
+        .query_row("SELECT COUNT(*) FROM scopes", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(scopes, 1, "a second scope sends the walk by the commits");
+    let tip = daemon.tip();
+    let behind = |object_id: &str| json!({"created_commit_seq": tip, "object_id": object_id});
+    let page = |before: Option<Value>| {
+        let request = matching_request(&daemon.project, "needle", tip, before.as_ref(), None);
+        daemon.call(daemon.route, request)
+    };
+    assert_eq!(
+        served_order(&page(None).await),
+        ["alias-00000", "alias-00002"]
+    );
+    let suffix = page(Some(behind("alias-00000"))).await;
+    assert_eq!(served_order(&suffix), ["alias-00002"]);
+    add_undecodable_branch_term(&daemon, "scope-alias");
+    let mut plain = read_request(&daemon.project, SESSION, "explicit_search", Some(tip));
+    plain["before"] = behind("alias-00003");
+    let plain = daemon.call(daemon.route, plain).await;
+    assert_state(&plain, "available", None);
+    let past = page(Some(behind("alias-00003"))).await;
+    assert_state(&past, "available", None);
+    assert_eq!(
+        (&past["rows"], &past["truncated"]),
+        (&plain["rows"], &json!(false))
+    );
+    assert_eq!(past["rows"], json!([]));
+    for before in [None, Some(behind("alias-00002"))] {
+        let failed = page(before).await;
+        assert_state(&failed, "unavailable", Some("store_unsupported"));
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -1309,5 +1397,58 @@ async fn a_row_served_at_another_commit_than_its_decisions_fails_the_matching_pa
     let page = daemon.call(daemon.route, request).await;
     assert_state(&page, "unavailable", Some("store_unsupported"));
     assert!(page.get("rows").is_none(), "{page}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A matching page serves the rows of the surface it is asked on. Of two decisions that hold the needle, one is
+/// verified by a code observation, which every surface serves, and one is a plugin's write, which
+/// `explicit_search` alone serves: each surface's matching page holds the rows of that surface's plain page that
+/// hold the term. A wrong page that reads its rows on the widest surface serves the plugin's write on the
+/// automatic surfaces.
+#[tokio::test]
+async fn a_matching_page_serves_the_rows_of_the_surface_it_is_asked_on() {
+    let (daemon, _, scope_id) = project_store().await;
+    daemon
+        .store()
+        .commit(intent("verified"), |envelope| {
+            envelope.insert_observation(code_observation(1, "lineage-verified-row"))?;
+            let verified = decision("verified-row", DOMAIN, &scope_id, "a needle", "");
+            envelope.insert_decision(verified)?;
+            envelope.record_admission(admission(
+                "verified-row",
+                EventKind::CodeObserved,
+                Some("observation-object-1"),
+                (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let recorded = daemon
+        .commit(
+            "recorded",
+            vec![write("recorded-row", "a needle", "")],
+            vec![],
+        )
+        .await;
+    assert_state(&recorded, "available", None);
+    let tip = daemon.tip();
+    for (surface, served) in [
+        (
+            "explicit_search",
+            ["recorded-row", "verified-row"].as_slice(),
+        ),
+        ("auto_search", &["verified-row"]),
+        ("auto_inject", &["verified-row"]),
+    ] {
+        let plain = daemon.read(surface, Some(tip)).await;
+        assert_state(&plain, "available", None);
+        let mut request = matching_request(&daemon.project, "needle", tip, None, None);
+        request["surface"] = json!(surface);
+        let page = daemon.call(daemon.route, request).await;
+        assert_state(&page, "available", None);
+        let held = holding_a_term(plain["rows"].as_array().unwrap(), "needle");
+        assert_eq!(page["rows"].as_array().unwrap(), &held, "{surface}");
+        assert_eq!(served_order(&page), served, "{surface}");
+    }
     daemon.handler.shutdown().await.unwrap();
 }
