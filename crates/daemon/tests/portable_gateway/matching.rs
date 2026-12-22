@@ -383,3 +383,62 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
     let half = ranked.find("halfterm rareterm", 2).await.0;
     assert_eq!(half, answer([150, 290], scan_bound()));
 }
+
+/// Prototype (outside seat h75). The scan bound counts the rows the binding may see, also behind a ranked page: a
+/// hidden row among a page's candidates moves no stop. The newest commit holds 60 memories of `halfterm`, each third
+/// of them secret, so 40 are served; behind 8,192 memories of no term, which end the first page's walk, the oldest
+/// commit holds 30 more, and its memories 19 and 20 hold `rareterm` too. Under a bound of 60 a scan counts the 40
+/// and then the memories 0 to 19 of the oldest commit, and stops at its memory 20: it answers the memory 19, of
+/// both terms, and then the newest served memory. A scan that counted the 20 secret candidates of its first page
+/// would stand at its bound behind that page, rank no row of the oldest commit, and answer the two newest.
+#[tokio::test]
+async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let old = (0..30)
+        .map(|index| {
+            let rare = if index == 19 || index == 20 {
+                " rareterm"
+            } else {
+                ""
+            };
+            let text = format!("old {index:02} halfterm{rare}");
+            insert_decision(&format!("alpha-old-{index:02}"), &text, json!({}))
+        })
+        .collect();
+    daemon.commit(alpha, "old", old).await;
+    for commit in 0..32 {
+        let fillers = (0..COMMIT_ROWS)
+            .map(|row| {
+                let id = format!("alpha-filler-{:05}", commit * COMMIT_ROWS + row);
+                insert_decision(&id, "a filler of neither word", json!({}))
+            })
+            .collect();
+        let name = format!("fillers-{commit}");
+        daemon.commit(alpha, &name, fillers).await;
+    }
+    let new = (0..60)
+        .map(|index| {
+            let class = if index % 3 == 2 {
+                json!({"sensitivity": "secret"})
+            } else {
+                json!({})
+            };
+            let text = format!("new {index:02} halfterm");
+            insert_decision(&format!("alpha-new-{index:02}"), &text, class)
+        })
+        .collect();
+    daemon.commit(alpha, "new", new).await;
+
+    let result =
+        |key: &str| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
+    let expected = json!({
+        "request_id": "f-1",
+        "results": [result("alpha-old-19"), result("alpha-new-00")],
+        "sources": [scan_bound()],
+    });
+    let whole = Asker::bound(&daemon, false, 60).await;
+    assert_eq!(whole.find("halfterm rareterm", 2).await.0, expected);
+    let ranked = Asker::ranked(&daemon, 60).await;
+    assert_eq!(ranked.find("halfterm rareterm", 2).await.0, expected);
+}
