@@ -1391,6 +1391,54 @@ fn spawn_failures_name_their_cause_on_stderr() {
     );
 }
 
+/// The daemon binds its setup socket at `<data root>/eidnara/run/setup.sock`, 23 bytes past the data root, and a Unix
+/// socket address holds a path of at most 107 bytes: a data root of 84 bytes serves, and under one of 85 bytes the
+/// daemon ends at the bind. `start` under the longer root must say why: its result, its standard error or the
+/// daemon's log names the socket or the length. The shorter root is the control: the two differ in one byte.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_too_long_for_the_setup_socket_names_its_cause() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let data_root = |bytes: usize| {
+        let base = root.path().join("d");
+        let base = base.to_str().expect("a UTF-8 temporary path");
+        assert!(
+            base.len() <= bytes,
+            "the temporary directory leaves no room for a data root of {bytes} bytes: {base}"
+        );
+        PathBuf::from(format!("{base}{}", "x".repeat(bytes - base.len())))
+    };
+    let (fits, too_long) = (data_root(84), data_root(85));
+
+    let started = run(&fits, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    assert_eq!(run(&fits, &["stop"]).code, 0, "the control's daemon stops");
+
+    // `run` widens the phase cap to 30 s, and `start` waits the whole cap on a child that has ended; the override
+    // can only lengthen a cap, so 1 ms leaves the production cap in place.
+    let failed = run_with_envelope_and_env(
+        &too_long,
+        &["start", "--payload-dir", payload_arg],
+        None,
+        &[("EIDNARA_HOST_TEST_PHASE_CAP_MS", "1")],
+    );
+    assert_eq!(failed.code, 1, "{}", failed.stdout);
+    let result = failed.json();
+    assert_eq!(result["ok"], false);
+    let log = std::fs::read_to_string(coordination_dir(&too_long).join("eidnara.log"))
+        .unwrap_or_default();
+    let said = format!("{result}\n{}\n{log}", failed.stderr).to_lowercase();
+    assert!(
+        said.contains("socket") || said.contains("too long") || said.contains("sun_len"),
+        "nothing names the setup socket's path as the cause: result {result}, stderr {:?}, log {log:?}",
+        failed.stderr
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
