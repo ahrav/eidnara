@@ -9,14 +9,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use portable_contract::{FindRequest, REJECTED_APPROACH};
-use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Matching, Route, Rows, Unreachable, Wire,
-};
+use portable_gateway::{CallFailed, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire};
 use serde_json::{Value, json};
 
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, after_last, bind_request, decoded, find, handle_of,
-    insert_decision, start,
+    insert_decision, start, whole_pages,
 };
 
 /// The most rows of one commit.
@@ -50,18 +48,6 @@ struct Arm {
     kept: Mutex<Pages>,
 }
 
-/// `rows` without the `top` of its ask.
-fn whole(rows: Rows<'_>) -> Rows<'_> {
-    fn whole(asked: Option<Matching<'_>>) -> Option<Matching<'_>> {
-        asked.map(|asked| Matching { top: None, ..asked })
-    }
-    match rows {
-        Rows::Tip(asked) => Rows::Tip(whole(asked)),
-        Rows::Next(next, asked) => Rows::Next(next, whole(asked)),
-        objects @ Rows::Objects { .. } => objects,
-    }
-}
-
 impl Seam for Arm {
     type Route = Route;
 
@@ -84,7 +70,7 @@ impl Seam for Arm {
             Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
         };
         if !self.every_row {
-            let rows = if self.whole { whole(rows) } else { rows };
+            let rows = if self.whole { whole_pages(rows) } else { rows };
             let body = self.wire.read(route, rows, CALL_LIMIT).await?;
             let page: Value = serde_json::from_slice(&body).unwrap();
             let served = page["rows"].as_array().map_or(0, Vec::len);

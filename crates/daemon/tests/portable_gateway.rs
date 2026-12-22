@@ -49,8 +49,8 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, FindAnswer, FindRequest, MAX_REVISION, Operation, Refusal,
 };
 use portable_gateway::{
-    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, RESERVED_PATH, Received, SeedError,
-    SeedMemory, SeedStatement, Written, internal_session, seed, unmapped_root,
+    BUSY_WINDOW, Denied, Gateway, GatewayConfig, HARNESS, Matching, RESERVED_PATH, Received, Rows,
+    SeedError, SeedMemory, SeedStatement, Written, internal_session, seed, unmapped_root,
 };
 use serde_json::{Value, json};
 use support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store, workspace_root};
@@ -66,6 +66,21 @@ const BETA_ROOT: &str =
 const BETA_SCOPE: &str = "project:a8fd1279298605d569883dd1b969d1af3d84e8c7510e4e13ccfb0386e6cdc825";
 /// `internal_session("ws-alpha", "p-1", "s-1")`, the first of the session vectors below.
 const ALPHA_SESSION: &str = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
+
+/// `rows` without the `top` of its ask, so each page of a scan holds every row it gathered: the scan as it read
+/// before the ranked pages of the outside seat h75's prototype, and as a scan reads a page again where a ranked
+/// page's cut does not stand. A double that acts at a scan's second page asks this way where its store is one
+/// that a scan of ranked pages reads in one page.
+fn whole_pages(rows: Rows<'_>) -> Rows<'_> {
+    fn whole(asked: Option<Matching<'_>>) -> Option<Matching<'_>> {
+        asked.map(|asked| Matching { top: None, ..asked })
+    }
+    match rows {
+        Rows::Tip(asked) => Rows::Tip(whole(asked)),
+        Rows::Next(next, asked) => Rows::Next(next, whole(asked)),
+        objects @ Rows::Objects { .. } => objects,
+    }
+}
 
 /// The position of the last of `rows`, which a double's truncated page answers as `next`; `null` where it holds none.
 fn after_last(rows: &[Value]) -> Value {

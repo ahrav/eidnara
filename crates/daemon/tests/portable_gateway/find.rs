@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::{
     ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, decoded, find, handle_of, insert_decision, start,
+    whole_pages,
 };
 
 /// The bytes of a large row's summary: 18 of them pass a page's 8 MiB, and each fits a commit.
@@ -279,10 +280,12 @@ struct Writes {
 }
 
 /// `Between` applies the test's writes once, between the first and second scan pages. It records the limit for
-/// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`.
+/// each `Rows::Tip` and `Rows::Next` read and retains the `Written` value for `newer`. With `ranked` unset it asks
+/// for whole pages ([`whole_pages`]), which bring the store of large rows a second page.
 struct Between<'a> {
     wire: Wire,
     daemon: &'a Daemon,
+    ranked: bool,
     writes: Mutex<Option<Writes>>,
     limits: Arc<Mutex<Vec<Duration>>>,
     newer: Arc<Mutex<Option<Written>>>,
@@ -338,6 +341,7 @@ impl Seam for Between<'_> {
             }
             Rows::Objects { .. } => {}
         }
+        let rows = if self.ranked { rows } else { whole_pages(rows) };
         self.wire.read(route, rows, limit).await
     }
 
@@ -394,6 +398,7 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     let seam = Between {
         wire: Wire::at(&daemon.fixture.connection_file()),
         daemon: &daemon,
+        ranked: false,
         writes: Mutex::new(Some(Writes {
             corrected: [newest.clone(), oldest.clone()],
             retired,
@@ -444,6 +449,97 @@ async fn a_scan_reads_one_snapshot_while_the_store_moves() {
     assert_eq!(
         wire.chain(&route, &ids, Duration::ZERO).await,
         Err(CallFailed::Answered)
+    );
+}
+
+/// Prototype (outside seat h75). FD1 for a scan of ranked pages: the pages read the first page's snapshot, and the
+/// rule of one state holds of the rows a ranked page cut. The store holds 8,192 memories of no term of the query, in
+/// 32 commits, between its two oldest matching memories and its newest nine, so the walk of the first page, which
+/// tests 8,192 decisions at most in whole commits, ends ahead of the two oldest and the scan reads a second page.
+/// The first page ranks nine candidates and holds its best four: the three newest memories of both terms and the
+/// newest of one term. With the oldest of both terms from the second page, the scan keeps four memories of both
+/// terms; the other memory of both terms stands below the cut. The writes come between the pages, as in the test
+/// above, and the answers are that test's: no result with `read_interrupted`, and behind the writes the two
+/// corrections, the memory written during the scan and the one from below the cut.
+#[tokio::test]
+async fn a_scan_of_ranked_pages_reads_one_snapshot_while_the_store_moves() {
+    let daemon = Daemon::start().await;
+    let config = daemon.config();
+    let alpha = Path::new(ALPHA_ROOT);
+    let bottom = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("bottom", "alpha beta, below the cut"),
+    )
+    .await;
+    let oldest = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("oldest", "alpha beta, the oldest"),
+    )
+    .await;
+    for commit in 0..32 {
+        let fillers = (0..256)
+            .map(|row| {
+                let id = format!("alpha-filler-{:05}", commit * 256 + row);
+                insert_decision(&id, "gamma delta, of no term", json!({}))
+            })
+            .collect();
+        let name = format!("fillers-{commit}");
+        daemon.commit(alpha, &name, fillers).await;
+    }
+    let singles = (0..6)
+        .map(|row| insert_decision(&format!("alpha-single-{row}"), "alpha alone", json!({})))
+        .collect();
+    daemon.commit(alpha, "singles", singles).await;
+    let newest = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("newest", "alpha beta, the newest"),
+    )
+    .await;
+    let retired = seeded(
+        &daemon,
+        "ws-alpha",
+        &put("retired", "alpha beta, to retire"),
+    )
+    .await;
+    let doomed = insert_decision("alpha-doomed", "alpha beta, to reject", json!({}));
+    daemon.commit(alpha, "doomed", vec![doomed]).await;
+    let limits = Arc::new(Mutex::new(Vec::new()));
+    let newer = Arc::new(Mutex::new(None));
+    let seam = Between {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        daemon: &daemon,
+        ranked: true,
+        writes: Mutex::new(Some(Writes {
+            corrected: [newest.clone(), oldest.clone()],
+            retired,
+        })),
+        limits: Arc::clone(&limits),
+        newer: Arc::clone(&newer),
+    };
+    let mut gateway = Gateway::with_daemon(config, seam).with_clock(start);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    let request = find_request(&handle, "alpha beta", 4);
+    let answer = find(&gateway, &request).await;
+    assert_eq!(decoded(&answer), found(vec![], partial("read_interrupted")));
+    let budget = Duration::from_millis(BUDGET_MS.into());
+    assert_eq!(*limits.lock().unwrap(), [budget, budget]);
+
+    let newer = newer.lock().unwrap().clone().expect("the writes ran");
+    let settled = find(&gateway, &request).await;
+    assert_eq!(
+        decoded(&settled),
+        found(
+            vec![
+                result(&oldest.object_id, 2),
+                result(&newest.object_id, 2),
+                result(&newer.object_id, 1),
+                result(&bottom.object_id, 1),
+            ],
+            complete()
+        )
     );
 }
 
@@ -618,7 +714,8 @@ enum Moment {
     SecondHeads,
 }
 
-/// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names.
+/// The fixture daemon's seam with the act a test staged done once, ahead of the first call its moment names. It asks
+/// for whole pages ([`whole_pages`]), which bring the store of large rows the second page its moments name.
 struct Staged {
     wire: Wire,
     daemon: Arc<tokio::sync::Mutex<Daemon>>,
@@ -686,7 +783,7 @@ impl Seam for Staged {
             _ => false,
         };
         let limit = if starved { Duration::ZERO } else { limit };
-        self.wire.read(route, rows, limit).await
+        self.wire.read(route, whole_pages(rows), limit).await
     }
 
     async fn chain(
