@@ -2398,6 +2398,13 @@ fn real_main() -> i32 {
             return 2;
         }
     };
+    // The allocator asks for huge pages over its whole arena, which serves the daemon's heap. A gateway holds one
+    // binding in a few megabytes, and each huge page it touches is 2 MiB cleared and kept resident, so it asks the
+    // kernel for small pages; the pages its start touched before this line stay. The flag passes to a child and
+    // across an exec, and a gateway starts neither. A kernel that refuses it leaves the gateway as it was.
+    if matches!(command, Command::Gateway(_)) {
+        let _ = rustix::thread::disable_transparent_huge_pages(true);
+    }
     match command {
         Command::Version => {
             println!(

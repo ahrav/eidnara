@@ -718,6 +718,44 @@ fn a_process_with_no_daemon_answers_daemon_unreachable_and_starts_none() {
     assert_eq!(entries, 0, "the process wrote under its data root");
 }
 
+/// A gateway asks the kernel for small pages before it serves a line: behind its first answer the process's status
+/// reads `THP_enabled: 0`, where a process that asked nothing reads 1, as this test's own does. The allocator asks
+/// for huge pages over its arena, and a gateway that holds one binding would keep each 2 MiB page it touches
+/// resident. A gateway that leaves the flag as its parent gave it fails here; under a parent that set the flag
+/// itself the test shows nothing, and says so.
+#[test]
+fn a_gateway_asks_for_small_pages_before_its_first_answer() {
+    use std::io::BufRead as _;
+
+    let pages = |pid: &str| {
+        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("a status");
+        let line = status.lines().find(|line| line.starts_with("THP_enabled:"));
+        line.map(str::to_owned)
+    };
+    assert_eq!(
+        pages("self").as_deref(),
+        Some("THP_enabled:\t1"),
+        "this process's own flag is set, so the gateway's shows nothing"
+    );
+    let root = tempfile::tempdir().expect("a data root");
+    let mut child = gateway_command(root.path(), &[])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let mut stdin = child.stdin.take().expect("standard input");
+    let mut stdout = std::io::BufReader::new(child.stdout.take().expect("standard output"));
+    stdin.write_all(b"x\n").expect("a line that is no request");
+    let mut answer = String::new();
+    stdout.read_line(&mut answer).expect("its refusal");
+    assert!(answer.contains("malformed_request"), "{answer}");
+    let flag = pages(&child.id().to_string());
+    drop(stdin);
+    assert_eq!(child.wait().expect("the process exits").code(), Some(0));
+    assert_eq!(flag.as_deref(), Some("THP_enabled:\t0"));
+}
+
 /// `gateway_serve` returns 3 if an input read or an output write fails, or its runtime does not start (or its log's
 /// writer thread, which no test here makes fail). It reserves
 /// status 1 for daemon loss during a request.
