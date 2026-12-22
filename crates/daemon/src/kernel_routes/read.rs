@@ -497,8 +497,8 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 /// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
 const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 
-/// The fewest candidates a matching page reads by id at once, so a page with few rows left to fill reads past
-/// candidates its surface does not serve in reads of at least this many.
+/// The candidates a matching page reads by id at once where it has fewer rows left to fill, so it reads past
+/// candidates its surface does not serve in few reads; their text can make a read smaller.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
 /// A read's `matching` query, with its domain and its most rows.
@@ -543,6 +543,11 @@ impl Matching {
 /// such end; the walk's cut counts each decision it tested, served or not.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
 /// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
+///
+/// A read by id holds the kinds and the registry texts of its rows beside their payloads, so each takes candidates of
+/// as much text as the budget leaves, or of [`MIN_CHUNK_TEXT_BYTES`], one at least, and none is read once the text of
+/// a page of two rows or more passes the budget: the encoder cuts such a page. So a page holds the budget, one such
+/// batch and one row at most.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -570,45 +575,57 @@ fn matching_page(
         &mut |payload| matching.holds(payload),
         budget,
     )?;
-    let listed: HashMap<&str, (i64, u64)> = walk
+    let listed: HashMap<&str, &kernel::MatchingCandidate> = walk
         .candidates
         .iter()
-        .map(|candidate| {
-            let at = (candidate.created_commit_seq, candidate.payload_bytes);
-            (candidate.object_id.as_str(), at)
-        })
+        .map(|candidate| (candidate.object_id.as_str(), candidate))
         .collect();
-    let ids: Vec<String> = walk
-        .candidates
-        .iter()
-        .map(|candidate| candidate.object_id.clone())
-        .collect();
-    let mut rest = &ids[..];
+    let page_budget = MAX_READ_ROW_BYTES as u64;
+    let mut rest = &walk.candidates[..];
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
     let mut payload_bytes: u64 = 0;
+    let mut text_bytes: u64 = 0;
     let next = loop {
+        if text_bytes > page_budget
+            && let [_, .., (last, _)] = &rows[..]
+        {
+            break Some(ReadCursor::of(last));
+        }
         if rest.is_empty() {
             break walk.cut.map(|commit| ReadCursor {
                 created_commit_seq: commit,
                 object_id: String::new(),
             });
         }
-        // A page at its cap, or whose payload sizes passed the budget, reads on with no room, so it says rows
-        // follow where a served row does.
-        let room = if payload_bytes > MAX_READ_ROW_BYTES as u64 {
+        // A page at its cap, or whose lone first row's payload passed the budget, reads on with no room, so it says
+        // rows follow where a served row does.
+        let room = if payload_bytes > page_budget {
             0
         } else {
             matching.max_rows - rows.len()
         };
-        let (batch, later) = rest.split_at(rest.len().min(room.max(MIN_CANDIDATE_BATCH)));
+        let batch_budget = (page_budget.saturating_sub(text_bytes)).max(MIN_CHUNK_TEXT_BYTES);
+        let mut batch_bytes: u64 = 0;
+        let fits = rest
+            .iter()
+            .take(room.max(MIN_CANDIDATE_BATCH))
+            .take_while(|candidate| {
+                batch_bytes += candidate.payload_bytes + candidate.text_bytes;
+                batch_bytes <= batch_budget
+            })
+            .count();
+        let (batch, later) = rest.split_at(fits.max(1));
         rest = later;
-        let budget_left = (MAX_READ_ROW_BYTES as u64).saturating_sub(payload_bytes);
+        let batch: Vec<String> = (batch.iter())
+            .map(|candidate| candidate.object_id.clone())
+            .collect();
+        let budget_left = page_budget.saturating_sub(payload_bytes);
         let response = read_visible_page(
             store,
             project,
             surface,
             Some(requested),
-            RowSelection::DomainObjects(batch, &matching.domain_id),
+            RowSelection::DomainObjects(&batch, &matching.domain_id),
             before.as_ref(),
             (room, usize::try_from(budget_left).unwrap_or(usize::MAX)),
             rows.is_empty(),
@@ -617,13 +634,12 @@ fn matching_page(
         let cut = response.truncated;
         for (row, decision) in Page::from(response).rows {
             // A row served at another commit than its decision's would put the page's position out of the walk's.
-            let Some(&(created, size)) = listed.get(row.object.object_id.as_str()) else {
-                return Err(KernelError::CorruptCanonicalRow);
-            };
-            if created != row.object.created_commit_seq {
-                return Err(KernelError::CorruptCanonicalRow);
-            }
-            payload_bytes = payload_bytes.saturating_add(size);
+            let candidate = listed
+                .get(row.object.object_id.as_str())
+                .filter(|candidate| candidate.created_commit_seq == row.object.created_commit_seq)
+                .ok_or(KernelError::CorruptCanonicalRow)?;
+            payload_bytes = payload_bytes.saturating_add(candidate.payload_bytes);
+            text_bytes = text_bytes.saturating_add(candidate.payload_bytes + candidate.text_bytes);
             rows.push((row, decision));
         }
         if cut && let Some((row, _)) = rows.last() {
@@ -1609,6 +1625,108 @@ mod tests {
             ),
             "the project's first page, then the read of the heavy memory by its id"
         );
+    }
+
+    /// The rows a matching page holds ahead of its encoding stay within the byte budget, one batch and one row,
+    /// where their payloads are short and another text of theirs is long: 40 memories of a 500,000-byte kind of
+    /// two-byte characters, 40 of a 500,000-byte domain, and 1,500 of an 8,000-byte lineage. The pages, each read
+    /// behind the `next` the encoder answers, serve every memory once, newest first. A page that sizes its reads by
+    /// the payloads alone holds all the rows at once and serves the same pages; and one that reads them all and
+    /// keeps the first of them fails on the oldest memory, whose payload does not decode while the first page is
+    /// read.
+    #[test]
+    fn a_matching_page_holds_its_byte_budget_of_row_text_at_once() {
+        use crate::kernel_route_fixtures::{
+            MEMORY_DOMAIN, admission, ensure_domain, ensure_route_scope, intent,
+            memory_decision_spec,
+        };
+        use kernel::{EventKind, SourceClass, TaintClass};
+
+        let (kind, domain) = ("é".repeat(250_000), "d".repeat(500_000));
+        let lineage = "l".repeat(8_000);
+        for (count, per_commit, kind, domain, lineage) in [
+            (40, 1, kind.as_str(), MEMORY_DOMAIN, "lineage"),
+            (40, 1, "PROJECT_RULES", domain.as_str(), "lineage"),
+            (1_500, 250, "PROJECT_RULES", MEMORY_DOMAIN, lineage.as_str()),
+        ] {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let project = ProjectBinding::new(directory.path());
+            let ids: Vec<String> = (0..count)
+                .map(|index| format!("memory-{index:05}"))
+                .collect();
+            for commit in ids.chunks(per_commit) {
+                let written = store.commit(intent(&commit[0]), |envelope| {
+                    ensure_domain(envelope, domain)?;
+                    let (_, scope_id) = ensure_route_scope(envelope, directory.path())?;
+                    for object_id in commit {
+                        let mut spec = memory_decision_spec(object_id, &scope_id, kind, "needle");
+                        spec.domain_id = domain.to_owned();
+                        spec.source_id = lineage.to_owned();
+                        envelope.insert_decision(spec)?;
+                        envelope.record_admission(admission(
+                            object_id,
+                            EventKind::Other,
+                            None,
+                            (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+                        ))?;
+                    }
+                    Ok(String::new())
+                });
+                written.unwrap();
+            }
+            let matching = Matching {
+                terms: portable_contract::TermMatcher::new("needle"),
+                domain_id: domain.to_owned(),
+                max_rows: MAX_READ_ROWS,
+            };
+            let oldest =
+                rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+            let payload = "UPDATE decisions SET decision_payload=?1 WHERE object_id='memory-00000'";
+            assert_eq!(oldest.execute(payload, [b"".as_slice()]).unwrap(), 1);
+            let longest_row = kind.len() + domain.len() + lineage.len() + 1_024;
+            let most = MAX_READ_ROW_BYTES + MIN_CHUNK_TEXT_BYTES as usize + longest_row;
+            let mut served: Vec<String> = Vec::new();
+            let mut before = None;
+            loop {
+                let (page, next) = matching_page(
+                    &store,
+                    &project,
+                    Surface::ExplicitSearch,
+                    None,
+                    before.take(),
+                    &matching,
+                    &EvalBudget::unbounded(),
+                )
+                .unwrap();
+                let held: usize = (page.rows.iter())
+                    .map(|(row, decision)| row_text(row, decision.as_ref()))
+                    .sum();
+                assert!(
+                    held <= most,
+                    "{held} bytes held of {} rows",
+                    page.rows.len()
+                );
+                let written = serde_json::to_vec(&DecisionPayload {
+                    summary: "needle".to_owned(),
+                    rationale: String::new(),
+                });
+                assert_eq!(oldest.execute(payload, [written.unwrap()]).unwrap(), 1);
+                let next = next.as_ref().map(ReadCursor::position);
+                let body = encode(&page, Pager::Matching { next }).unwrap();
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                let rows = body["rows"].as_array().unwrap();
+                let id = |row: &Value| row["object"]["object_id"].as_str().unwrap().to_owned();
+                served.extend(rows.iter().map(id));
+                if body["truncated"] == false {
+                    break;
+                }
+                before = Some(serde_json::from_value(body["next"].clone()).unwrap());
+            }
+            let newest_first: Vec<String> =
+                (ids.chunks(per_commit).rev().flatten()).cloned().collect();
+            assert_eq!(served, newest_first);
+        }
     }
 
     /// Commits each `(object_id, kind, text)` as a memory of the project rooted at `root`, oldest first, each in

@@ -238,13 +238,13 @@ impl ServingPosition<'_> {
     }
 }
 
-/// The candidates a [`KernelStore::matching_decisions_within_budget`] walk's test kept, the commit its bound ended
-/// it before, and the form it took.
+/// The candidates of a [`KernelStore::matching_decisions_within_budget`] walk, the commit its bound ended it before,
+/// and the form it took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchingDecisions {
     /// The tip of the walk's read.
     pub tip: i64,
-    /// Each decision the test kept, in serving order.
+    /// Each decision the test kept or whose payload is too long to be tested, in serving order.
     pub candidates: Vec<MatchingCandidate>,
     /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
     /// oldest; the walk tested every decision it would test of each newer commit it reached.
@@ -253,13 +253,16 @@ pub struct MatchingDecisions {
     pub by_scope: bool,
 }
 
-/// A decision a matching walk's test kept.
+/// A decision a matching walk's test kept, or whose payload is too long to be tested.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchingCandidate {
     pub created_commit_seq: i64,
     pub object_id: String,
     /// The bytes of its stored payload, as a read's cut on payload sizes counts them.
     pub payload_bytes: u64,
+    /// The bytes of the other stored texts a page holds for its row: its kind, its scope, and its registry row's id,
+    /// kind, domain, source kind and lineage.
+    pub text_bytes: u64,
 }
 
 /// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
@@ -3556,15 +3559,17 @@ impl KernelStore {
     /// serving order under a scope that names `project`, tested newest commit first, and of those the ones whose
     /// stored payload `keeps` admits: the candidates of a read by ids.
     ///
-    /// The walk reads the table `decisions` alone, so a decision costs its step and the caller's test of its
-    /// payload, and no join of the served read. It tests no visibility and no snapshot bound beyond the creating
+    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts, so a
+    /// decision costs its step and the caller's test of its payload, and no join of the served read.
+    /// It tests no visibility and no snapshot bound beyond the creating
     /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
     /// serves, at the snapshot.
     /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
     /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
     /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
     /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
-    /// not read: its decision is a candidate untested, so the read by id judges it.
+    /// not copied or tested: its decision is a candidate whatever it holds, so the read by id judges it, and it counts
+    /// toward both bounds.
     ///
     /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
     /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
@@ -3597,6 +3602,13 @@ impl KernelStore {
         budget: &crate::applicability::EvalBudget,
     ) -> Result<MatchingDecisions, KernelError> {
         const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
+        const TEXT_SQL: &str =
+            "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
+                +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
+                    +octet_length(obj.domain_id)+octet_length(obj.source_kind)
+                    +octet_length(obj.source_id),0)
+             FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
+             WHERE dec.rowid=:rowid";
         let read = |tx: &Transaction<'_>, tip| {
             if let Some(own_scope) = own_scope {
                 crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
@@ -3652,10 +3664,18 @@ impl KernelStore {
                         })
                         .map_err(map_sqlite)?;
                 if kept {
+                    let text_bytes: i64 = tx
+                        .query_row_cached(
+                            TEXT_SQL,
+                            rusqlite::named_params! {":rowid": row.rowid},
+                            |stored| stored.get(0),
+                        )
+                        .map_err(map_sqlite)?;
                     candidates.push(MatchingCandidate {
                         created_commit_seq: row.created,
                         object_id: row.object_id.clone(),
                         payload_bytes: row.payload_bytes,
+                        text_bytes: text_bytes.max(0) as u64,
                     });
                 }
             }
@@ -3742,7 +3762,7 @@ impl KernelStore {
     }
 }
 
-/// The columns a matching walk lists a decision by; the length is read without the payload.
+/// The four columns a matching walk lists a decision by; the payload is not copied for its length.
 const LISTED_COLUMNS: &str = "created_commit_seq,object_id,rowid,length(decision_payload)";
 
 /// A decision a matching walk lists to test.

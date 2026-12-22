@@ -1214,7 +1214,7 @@ async fn a_continuation_judges_no_scope_of_a_decision_at_or_before_its_position(
 }
 
 /// Once a page's first row passes the payload budget alone, a later batch of candidates reads with no room, as one
-/// read of them all would cut there: the heavy newest row, 255 hidden candidates that fill the first batch, and a
+/// read of them all would cut there: the heavy newest row, which its text makes a batch alone, 255 hidden candidates and a
 /// served row behind them whose empty payload does not decode. The first page holds the heavy row and names it as
 /// `next`; the page behind it fails, as the plain page does. A wrong page that reads the later batch with the
 /// room its cap leaves keeps and decodes the empty payload and fails the first page.

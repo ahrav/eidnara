@@ -3693,7 +3693,8 @@ scope's first decision in a commit it reaches, the commit its bound ends it
 before among them, and before that decision's text is read; so a page also
 fails on such a scope whose decisions the surface hides, which a plain page
 passes over. A decision the walk tests whose stored payload does not decode, or
-passes the wire cap and so is not read, is kept, so the read by id fails the page that reaches its row, where it is a
+is longer than the body maximum of Section 6.3 and so is not read, is kept, so
+the read by id fails the page that reaches its row, where it is a
 decision object of the domain `decisions_of` that the surface serves, whatever
 the query. A decision of an admitted scope whose object id is not UTF-8 fails
 the walk that meets it, whatever the query. A served row whose registry commit

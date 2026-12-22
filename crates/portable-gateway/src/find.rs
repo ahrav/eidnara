@@ -1,9 +1,10 @@
 //! Find over the workspace's memory: a scan of the daemon's ungated read at one pinned snapshot, which asks for the
-//! memory rows that hold a term of the query and stops once the rows it holds are settled, the expiry rule, the
-//! reference ranking, the cut at the limit, a chain lookup that maps each result to its key and its label, with
-//! further lookups for the ids one left `unresolved` behind its first id, at most one lookup for each result in all,
-//! and a read of the results' heads at the tip that leaves out a record hidden since the scan read it. Read shares the
-//! decoded answers, the rule of the rows the contract serves and the budgeted calls.
+//! memory rows that hold a term of the query and stops once the
+//! rows it holds are settled, the expiry rule, the reference ranking, the cut at the limit, a chain lookup that maps
+//! each result to its key and its label, with further lookups for the ids one left `unresolved` behind its first id,
+//! at most one lookup for each result in all, and a read of the results' heads at the tip that leaves out a record
+//! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
+//! budgeted calls.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -336,10 +337,11 @@ fn best(limit: usize, memories: Vec<Memory>) -> Vec<Memory> {
 /// each is of a newer commit than `unranked_from`.
 ///
 /// The read serves a surface newest commit first, so every row of a term that a scan has not ranked is of the commit
-/// of the first such row on its page, or of the position it would read on from, or of an older one. Such a row holds
-/// at most every term and is older than each kept memory, so the ranking puts it behind each of them on its first key
-/// or on its second, and the order inside one commit never decides. `kept` is in rank order, so where its last memory
-/// holds every term each does, and the last is then of the oldest commit among them.
+/// of the first such row on its page, of the position it would read on from, or of an older one. Such a row holds at
+/// most every term and is older than each kept memory, so the
+/// ranking puts it behind each of them on its first key or on its second, and the order inside one commit never
+/// decides. `kept` is in rank order, so where its last memory holds every term each does, and the last is then of
+/// the oldest commit among them.
 fn settled(kept: &[Memory], limit: usize, terms: usize, unranked_from: u64) -> bool {
     kept.len() == limit
         && kept
