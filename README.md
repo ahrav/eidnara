@@ -195,7 +195,7 @@ user is most likely to change:
 | `memory.enabled` | `true` | cross-session memory as a whole |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
-| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default. When this key is absent or not a number, the daemon reads the deprecated `memory.budget_tokens` against the same range |
+| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | a search hint beside a user message when a stored memory matches it |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
