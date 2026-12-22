@@ -456,11 +456,12 @@ export function createPiTransform(options: PiTransformOptions) {
             const details = readOwnDataProperty(committed, "details");
             // At the same cut, a compaction with this very text leaves nothing to evict, whoever
             // wrote it, and neither does an eviction of this boundary, whose m0 can have changed
-            // since. A sequence without the mark can be another extension's number.
+            // since. A sequence without a digest beside it can be another extension's number. The host
+            // may have stored the entry without `fromHook`, as OMP does, so that is not asked here.
             const repeated =
                 readOwnDataProperty(committed, "summary") === ack.summary ||
                 (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
-                    evictedSummary(committed) !== undefined);
+                    readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined);
             // A compaction that keeps less leaves nothing to evict either.
             if (committedAt > keptAt || (committedAt === keptAt && repeated)) return undefined;
         }
