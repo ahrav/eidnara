@@ -40,15 +40,13 @@ impl Writer {
         }
     }
 
-    /// Whether `text` holds a writer's label other than this writer's own anywhere, whatever its case. A text the reviewer writes for a memory carries the memory's own attribution and no other, on any line and behind any separator a renderer could break a line at. Either label of a user message's quotation is the user's.
+    /// Whether `text` holds a writer's label other than this writer's own anywhere, whatever its case. A text the reviewer writes for a memory carries the memory's own attribution and no other, on any line and behind any separator a renderer could break a line at. Either label of a user message's quotation is the user's; the relayed one counts with its colon, since its words are ordinary prose.
     pub fn claims_another(self, text: &str) -> bool {
         let [_, assistant] = crate::memory_capture::STATEMENT_WRITERS;
+        let [user, relayed] = crate::memory_capture::USER_MESSAGE_LABELS;
         let text = text.to_ascii_lowercase();
         let holds = |label: &str| text.contains(&label.to_ascii_lowercase());
-        (self != Self::User
-            && crate::memory_capture::USER_MESSAGE_LABELS
-                .into_iter()
-                .any(&holds))
+        (self != Self::User && (holds(user) || holds(&format!("{relayed}:"))))
             || (self != Self::Assistant && holds(assistant))
     }
 
@@ -732,6 +730,11 @@ pub(super) mod tests {
         }
         assert!(!Writer::User.claims_another("User stated: use port 6390."));
         assert!(!Writer::User.claims_another("Relayed text: use port 6390."));
+        assert!(
+            !Writer::Assistant.claims_another(
+                "Assistant reported: the bridge relayed text messages to the pager."
+            )
+        );
         assert!(!Writer::Unrecorded.claims_another("The suite needs Redis on port 6390."));
     }
 
@@ -769,6 +772,8 @@ pub(super) mod tests {
             "User stated requirements are stored in config.",
             "Assistant reported builds live under dist.",
             "User stated",
+            "Relayed text messages reach the pager.",
+            "Relayed text",
         ] {
             assert_eq!(Writer::of_statement(prose), Writer::Unrecorded, "{prose}");
         }
