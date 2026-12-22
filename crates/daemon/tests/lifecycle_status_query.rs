@@ -687,6 +687,39 @@ async fn stop_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout()
     assert_resumed_and_running(&mut host);
 }
 
+/// Z1's bound: the timeout is the answer only where the probe behind the handshake still reads running. Here the
+/// stopped host's lifecycle record is removed while `stop` waits on the handshake, so that probe reads wedged, and the
+/// answer is no timeout. A no-answer arm that answers the timeout for every probe but a stopped one fails here.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_answers_no_timeout_where_the_probe_behind_the_handshake_reads_another_state() {
+    let host = TestHost::start("healthy").await;
+    host.suspend();
+    let record = host_runtime::runtime_dir_path(Some(host.root.path()))
+        .expect("runtime dir")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    assert!(record.exists(), "the host holds its lifecycle record");
+    let asked = Instant::now();
+    let stop = Command::new(BIN)
+        .arg("stop")
+        .env_clear()
+        .env("XDG_DATA_HOME", host.root.path())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("stop starts");
+    // The settle probe runs at once; the handshake then waits its 2 s bound.
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    std::fs::remove_file(&record).expect("the lifecycle record is removed");
+    let output = stop.wait_with_output().expect("stop ends");
+    let elapsed = asked.elapsed();
+    let result: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    // The wait covers the handshake, so the answer comes from the probe behind it, not from the settle probe.
+    let waited = host_runtime::CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100);
+    assert!(elapsed >= waited, "{elapsed:?}: {result}");
+    assert_eq!(output.status.code(), Some(1), "{result}");
+    // The answer such a probe had before this change, which the ticket keeps for every probe but a running one.
+    assert_eq!(result["reason"], "authentication_failed", "{result}");
+}
+
 /// Z2, the control: a connect that fails for another reason than time, here at a daemon whose setup socket is gone,
 /// keeps `authentication_failed`. A `stop` that renames every failed connect a timeout fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

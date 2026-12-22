@@ -2003,7 +2003,9 @@ fn cmd_start(
                         Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                             start_from_stopped(launcher_envelope)
                         }
-                        _ if unanswered => DaemonResult::unanswered(command, "startup_timeout"),
+                        Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
+                            DaemonResult::unanswered(command, "startup_timeout")
+                        }
                         _ => DaemonResult::new(command, false, "running", "authentication_failed"),
                     };
                 }
@@ -2123,7 +2125,10 @@ fn stop_phase(
         Err(SHUTDOWN_UNANSWERED) => {
             return match probe() {
                 Ok(observed) if observed.state == LifecycleState::Stopped => (true, Ok(())),
-                _ => (false, Err(("running", SHUTDOWN_TIMEOUT))),
+                Ok(observed) if observed.state == LifecycleState::Running => {
+                    (false, Err(("running", SHUTDOWN_TIMEOUT)))
+                }
+                _ => (false, Err(("running", "authentication_failed"))),
             };
         }
         // After an in-flight frame times out, probe determines whether the host committed it.
@@ -2312,7 +2317,7 @@ fn cmd_restart(
                     observed = fresh;
                     None
                 }
-                _ if unanswered => {
+                Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
                     return DaemonResult::unanswered(command, SHUTDOWN_TIMEOUT)
                         .with_effects(effects(false, false));
                 }
