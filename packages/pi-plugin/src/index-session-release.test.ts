@@ -1383,6 +1383,38 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { ...DROPPED_OFFERS, damaged: null },
         },
         {
+            row: "clock",
+            order: "the clock steps back during a run, ahead of a template typed in it",
+            steps: [
+                ...STARTED,
+                typedAt(5, "/b"),
+                SETTLE,
+                { start: 32 },
+                stored("b", body("/b"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "/b" },
+        },
+        {
+            row: "tie",
+            order: "an input that made no entry, typed in the millisecond its run starts",
+            steps: [
+                typedAt(10, "Go."),
+                typedAt(12, "/handled"),
+                { start: 12 },
+                stored("go", "Go.", 11, 13),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(20, "/t"),
+                { start: 22 },
+                stored("t", body("/t"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", t: "/t" },
+        },
+        {
             row: "bound",
             order: "the bound drops a marked event; a template typed in the run outlasts its settle",
             steps: [

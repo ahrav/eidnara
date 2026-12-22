@@ -632,6 +632,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         text: string;
         typed: boolean;
         at: number;
+        /** Its place among the session's events, which a step of the wall clock cannot reorder. */
+        seq: number;
         /** A candidate of an entry that was offered nothing: it pairs by equal text alone. */
         marked?: boolean;
     }
@@ -639,8 +641,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         waiting: TypingEvent[];
         /** The last entry the pairing read. */
         readLeaf?: string;
-        /** When the current run started; events from before it go when it settles. */
-        runStartedAt?: number;
+        /** The `seq` the next event takes. */
+        nextSeq: number;
+        /** The `seq` of the first event after the current run's start; earlier ones go when it settles. */
+        runStartSeq?: number;
         /** The text each user entry offers, `null` for nothing; the oldest pairings drop first. */
         paired: BoundedSessionMap<string | null>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
@@ -648,12 +652,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
         own: string[];
         /**
-         * The time of the newest event `waiting` dropped for its length, never moved back. While
-         * it stands no entry pairs by age. A settle clears it where Pi's queue is empty and the
-         * settling run started after it, so a message whose event was dropped and that is still
-         * prepared at a settle is offered nothing.
+         * The newest event `waiting` dropped for its length: its time and its `seq`, never moved
+         * back. While it stands no entry pairs by age. A settle clears it where Pi's queue is
+         * empty and the settling run started after that event.
          */
-        lostAt?: number;
+        lost?: { at: number; seq: number };
         /**
          * How many entries were offered nothing among the marked events since they last went; the
          * marked go at a pairing once it reaches their number. A settle or the bound that drops a
@@ -684,6 +687,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unwritten: [],
                 own: [],
                 silenced: 0,
+                nextSeq: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
             typingBySession.set(sessionId, typing);
@@ -881,7 +885,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // Pi starts an agent loop for each prompt and continuation of a run; the run starts at the first.
         const sessionId = sessionIdFromContext(ctx);
         try {
-            if (sessionId) typingOf(sessionId, reader).runStartedAt ??= Date.now();
+            if (sessionId) {
+                const typing = typingOf(sessionId, reader);
+                typing.runStartSeq ??= typing.nextSeq;
+            }
         } catch (error) {
             warn("typed input run start not recorded:", error);
         }
@@ -892,12 +899,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // an event that came during the run, its message not yet queued, waits for the next run.
         const typing = typingBySession.get(sessionIdFromContext(ctx) ?? "");
         if (!typing) return;
-        const started = typing.runStartedAt;
-        typing.runStartedAt = undefined;
+        const started = typing.runStartSeq;
+        typing.runStartSeq = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
         if (started === undefined || ctx.hasPendingMessages()) return;
-        dropWaiting(typing, (input) => input.at < started);
-        if (typing.lostAt !== undefined && typing.lostAt < started) typing.lostAt = undefined;
+        dropWaiting(typing, (input) => input.seq < started);
+        if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -959,7 +966,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
             // With no event waiting, the entries already on the branch predate this event.
-            if (typing.waiting.length === 0 && typing.lostAt === undefined)
+            if (typing.waiting.length === 0 && typing.lost === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
@@ -972,15 +979,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text: event.text,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
+                seq: typing.nextSeq++,
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
                 const dropped = typing.waiting[0] as TypingEvent;
                 dropWaiting(typing, (input) => input === dropped);
-                if (typing.lostAt === undefined)
+                if (typing.lost === undefined)
                     warn(
                         `typed input: more than ${MAX_WAITING_INPUTS} events wait; the oldest goes`,
                     );
-                typing.lostAt = Math.max(typing.lostAt ?? dropped.at, dropped.at);
+                typing.lost = {
+                    at: Math.max(typing.lost?.at ?? dropped.at, dropped.at),
+                    seq: dropped.seq,
+                };
             }
         } catch (error) {
             warn("typed input not remembered:", error);
@@ -1022,13 +1033,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
         const oldest = typing.waiting[0];
-        const lost = typing.lostAt;
+        const lost = typing.lost;
         if (!oldest && lost === undefined) {
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
             return [];
         }
         const notBefore = Math.min(
-            lost ?? Number.POSITIVE_INFINITY,
+            lost?.at ?? Number.POSITIVE_INFINITY,
             oldest?.at ?? Number.POSITIVE_INFINITY,
         );
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore);
