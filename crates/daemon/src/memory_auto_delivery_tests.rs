@@ -13078,7 +13078,7 @@ async fn a_question_keeps_its_contest_when_the_replacing_plan_is_frozen_and_not_
         let (messages, (correction, question), extract) =
             contest_batch(&handler, question_first).await;
         let gate = if held {
-            short_waits(&handler);
+            waits(&handler, Duration::from_secs(5), Duration::from_millis(200));
             Some(hold_capture_gate(&handler))
         } else {
             waits(&handler, Duration::ZERO, Duration::from_secs(5));
