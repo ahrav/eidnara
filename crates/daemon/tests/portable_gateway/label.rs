@@ -382,3 +382,76 @@ async fn another_workspaces_disputed_memory_changes_no_byte_of_an_answer() {
     assert_eq!(after, before);
     gateway.close().await;
 }
+
+/// The contract's section on what a build of release 1 serves names the records that build hides: "A record of the
+/// class `secret` and a record the store marks rejected are hidden." A disposition operation of `kernel.commit`
+/// leaves two more marks, `contradicted` by its event `contradict`, which the memory tool's `dispute` action files,
+/// and `quarantined` by its event `quarantine`, and the document names neither. By its list a memory under either
+/// mark is a record of the workspace as any other: a Find returns it and a Read of its pair answers its content,
+/// with the caution the store serves it with. This test holds the gateway over the daemon to that list, and it
+/// compares no label, since the document gives these two marks no word.
+///
+/// It fails where the build hides either memory, as it hides a rejected one: the Find then holds the plain memory
+/// alone and the Read of each marked pair answers `missing`.
+#[tokio::test]
+async fn a_memory_the_store_marks_contradicted_or_quarantined_is_found_and_read() {
+    let daemon = Daemon::start().await;
+    let alpha = Path::new(ALPHA_ROOT);
+    let plain = put(&daemon, "ws-alpha", "plain", "release caution, as written").await;
+    let contradicted = put(
+        &daemon,
+        "ws-alpha",
+        "contradicted",
+        "release caution, contradicted",
+    )
+    .await;
+    let quarantined = put(
+        &daemon,
+        "ws-alpha",
+        "quarantined",
+        "release caution, quarantined",
+    )
+    .await;
+    let contradict = json!({
+        "op": "disposition",
+        "object_id": contradicted.object_id,
+        "event": "contradict",
+        "evidence_ref": {"path": "src/lib.rs", "git_object_id": EVIDENCE_OID},
+    });
+    let quarantine =
+        json!({"op": "disposition", "object_id": quarantined.object_id, "event": "quarantine"});
+    for (event, operation, mark) in [
+        ("contradict", contradict, "contradicted"),
+        ("quarantine", quarantine, "quarantined"),
+    ] {
+        let answer = daemon.commit(alpha, event, vec![operation]).await;
+        assert_eq!(answer["dispositions"][0]["disposition"], mark, "{answer}");
+    }
+
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let answer = decoded(&find(&gateway, &find_request(&handle, 8)).await);
+    let found: Vec<Value> = (answer["results"].as_array().expect("results").iter())
+        .map(|result| result["key"].clone())
+        .collect();
+    let mut outcomes = Vec::new();
+    for written in [&plain, &contradicted, &quarantined] {
+        let request = read_request(&handle, &written.object_id, written.revision);
+        outcomes.push(decoded(&read(&gateway, &request).await)["outcome"].clone());
+    }
+    gateway.close().await;
+    // The newest memory first: the three match the query alike.
+    let every_key = json!([
+        quarantined.object_id,
+        contradicted.object_id,
+        plain.object_id
+    ]);
+    assert_eq!(
+        json!({"found": found, "read": outcomes, "coverage": answer["sources"]}),
+        json!({
+            "found": every_key,
+            "read": ["content", "content", "content"],
+            "coverage": [{"source": "memory", "outcome": "complete", "freshness": "current"}],
+        }),
+        "what the gateway answered, then what the document's list of hidden records gives"
+    );
+}
