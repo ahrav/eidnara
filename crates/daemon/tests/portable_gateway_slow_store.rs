@@ -27,6 +27,11 @@
 //! unset); a run prints its seed, its counts and each lifecycle command that took three seconds or more. The
 //! schedule is the operating system's, so a seed repeats a run's choices and not its interleaving.
 //!
+//! Two tests at the file's end fail, each with a control beside it that passes, and each states what it found:
+//! `a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned`, on the kernel store's log, and
+//! `another_workspace_is_served_while_one_sync_of_the_memory_store_is_held`, on the memory store's log, where a
+//! plugin's client of the daemon makes the writes.
+//!
 //! The tests need `strace` on the `PATH` and leave to attach to a process of the same user that is no child of
 //! the tracer (`kernel.yama.ptrace_scope` 0, or the capability); where either is missing they fail and say so.
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
@@ -44,6 +49,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -1289,6 +1295,167 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
         for pid in [Some(first), last].into_iter().flatten() {
             signal(pid, "-KILL");
         }
+        assert!(broken.is_empty(), "{run}: {broken:#?}");
+    }
+}
+
+/// A route that a plugin opens for `session` on the project at `root`, with harness `opencode`.
+async fn plugin_route(client: &Client, root: &Path, session: &str) -> ClientRoute {
+    let identity = RouteIdentity {
+        project_root: root.to_owned(),
+        harness: "opencode".to_owned(),
+        session: session.to_owned(),
+        consumer_module_id: None,
+        consumer_launch_nonce: None,
+        consumer_capabilities: Vec::new(),
+        admission_facts: None,
+        credential_fingerprints: Default::default(),
+    };
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    client
+        .open_route(target, identity)
+        .await
+        .expect("a plugin's route opens")
+}
+
+/// One `todo_state.set` of `session`, a write of the memory store: the answer as text, or the error's code.
+async fn set_todos(
+    client: &Client,
+    route: ClientRoute,
+    root: &Path,
+    session: &str,
+    step: &str,
+    wait: Duration,
+) -> String {
+    let todos = json!([{"content": format!("{session} {step}"), "status": "pending"}]);
+    let body = json!({"method": "todo_state.set", "session_id": session, "project_root": root,
+        "state_json": todos.to_string(), "owner_message_id": step});
+    let options = RequestOptions {
+        timeout: wait,
+        ..RequestOptions::default()
+    };
+    match client
+        .request(route, serde_json::to_vec(&body).expect("a body"), options)
+        .await
+    {
+        Ok(answer) => String::from_utf8_lossy(&answer.body).into_owned(),
+        Err(error) => format!("error {}", error.code()),
+    }
+}
+
+/// The daemon's process id, a project directory beside the data root, and a plugin's client with one route for each
+/// of `sessions`, each of which has written its first todo state, so that its row stands in the memory store.
+fn plugin_sessions(
+    build: &Build,
+    runtime: &tokio::runtime::Runtime,
+    sessions: &[&'static str],
+) -> (PathBuf, Arc<Client>, Vec<ClientRoute>) {
+    let project = build.scratch.path().join("project");
+    std::fs::create_dir_all(project.join(".git")).expect("the project");
+    let project = std::fs::canonicalize(project).expect("the project resolves");
+    let connection = build.data_root().join("eidnara/run/connection.json");
+    let client = Arc::new(
+        runtime
+            .block_on(Client::connect(&connection))
+            .expect("a plugin's client connects"),
+    );
+    let mut routes = Vec::new();
+    for session in sessions {
+        let route = runtime.block_on(plugin_route(&client, &project, session));
+        let wait = Duration::from_secs(30);
+        let said = runtime.block_on(set_todos(&client, route, &project, session, "m-0", wait));
+        assert_eq!(said, r#"{"ok":true}"#, "the first write of {session}");
+        routes.push(route);
+    }
+    (project, client, routes)
+}
+
+/// A Find of an unmapped workspace is `complete` inside its deadline of 2 s, and another gateway binds, while four
+/// sessions of a project each have one write of the memory store in flight and the store's disk holds the first
+/// write's sync.
+///
+/// The steps run twice, each on a data root of its own: first with the tracer attached to the daemon's syncs of
+/// the memory store's log (`eidnara/context/store.db-wal`) and no delay, the control, then with each such sync held
+/// for 60 s. The write is `todo_state.set`, which a plugin sends when its agent's todo list changes. The gateway's
+/// workspace shares nothing with the project or its sessions, and a Find reads the kernel store, whose files are
+/// not held.
+///
+/// A daemon that makes the memory store's call on the request's own task parks one of its four runtime threads
+/// inside the held sync and one more behind the store's lock for each further request: with four in flight no
+/// thread is left, the other workspace's Find answers `unavailable` at its deadline, and the Bind of another
+/// gateway is refused with `daemon_unreachable`, for as long as the sync is held.
+///
+/// Found by the outside seat `outside-attack-faults` (h73) of the portable memory interface campaign; its commands
+/// and figures stand in its finding `OUTSIDE-attack-memory-store-sync-parks-daemon`.
+#[test]
+fn another_workspace_is_served_while_one_sync_of_the_memory_store_is_held() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("the test's runtime");
+    let sessions = ["s-1", "s-2", "s-3", "s-4"];
+    for delay in [None, Some(Duration::from_secs(60))] {
+        let run = match delay {
+            Some(_) => "with each sync of the memory store's log held for 60 s",
+            None => "the control, with the tracer attached and no sync held",
+        };
+        let build = Build::new();
+        assert_eq!(build.start()["state"], "running", "the daemon starts");
+        build.mark();
+        let first_memory = json!({"put": {"name": "first", "memory": memory("kwfirst", 1)}});
+        build.seed(&first_memory).expect("the first memory");
+        let pid = build.daemon_pid().expect("the daemon's process id");
+        let (project, client, routes) = plugin_sessions(&build, &runtime, &sessions);
+        let mut gateway = Gateway::bound(&build, "other").expect("a gateway binds");
+        let log = build.data_root().join("eidnara/context/store.db-wal");
+        let held = Held::attach(pid, "fsync,fdatasync", Some(&log), delay);
+        let mut writes = Vec::new();
+        for (route, session) in routes.iter().zip(sessions) {
+            let (client, route, project) = (Arc::clone(&client), *route, project.clone());
+            let wait = Duration::from_secs(120);
+            writes.push(runtime.spawn(async move {
+                set_todos(&client, route, &project, session, "m-1", wait).await
+            }));
+            thread::sleep(Duration::from_millis(300));
+        }
+        let mut broken = Vec::new();
+        let began = Instant::now();
+        let (_, answer) = gateway.find(HERD, 32, 2_000);
+        let took = began.elapsed();
+        let outcome = answer
+            .as_ref()
+            .and_then(|answer| answer["sources"][0]["outcome"].as_str());
+        let results = answer
+            .as_ref()
+            .and_then(|answer| answer["results"].as_array())
+            .map_or(0, Vec::len);
+        if (outcome, results) != (Some("complete"), 1) || took > Duration::from_secs(2) {
+            broken.push(format!(
+                "the Find of the other, unmapped workspace answered {outcome:?} with {results} results after \
+                 {took:?}; its one memory and a deadline of 2 s give `complete` with 1 result"
+            ));
+        }
+        let began = Instant::now();
+        if let Err(word) = Gateway::bound(&build, "third") {
+            broken.push(format!(
+                "the Bind of another gateway was refused with {word} after {:?}",
+                began.elapsed()
+            ));
+        }
+        // The store's disk answers again, and every write is answered.
+        drop(held);
+        for (write, session) in writes.into_iter().zip(sessions) {
+            let said = runtime.block_on(write).expect("the write's task");
+            if said != r#"{"ok":true}"# {
+                broken.push(format!("the write of {session} answered {said}"));
+            }
+        }
+        let _ = build.lifecycle(&["stop"]);
+        signal(pid, "-KILL");
         assert!(broken.is_empty(), "{run}: {broken:#?}");
     }
 }
