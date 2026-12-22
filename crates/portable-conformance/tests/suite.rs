@@ -2072,6 +2072,30 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
         stub.unwritten_keys = true;
         assert_eq!(alone(&mut stub, &case), CaseResult::Pass, "{expect}");
     }
+    // Nor does that candidate meet `includes` of the seeded memory at its latest pair: a run that counts it as the
+    // seed passes an answer that holds the host's record alone.
+    let latest = entry.replace(
+        r#""revision": 0"#,
+        &format!(r#""revision": {MAX_REVISION}"#),
+    );
+    let rest = format!(r#""candidates": [{latest}], "expect": {{"includes": ["m"]}}"#);
+    let case = with_memory(&format!(
+        ", {BIND}{}",
+        find_of("g", r#"["memory"]"#, 5, &rest)
+    ));
+    let mut stub = Stub::new(memory_takes);
+    (stub.unwritten_keys, stub.fault) = (true, Some(Fault::RevisionAtMax));
+    let result = alone(&mut stub, &case);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("is not found")),
+        "{result:?}"
+    );
+    // A source that takes candidates finds nothing where a Find carries none, though the binding has records.
+    let bare = with_memory(&format!(
+        ", {bind}{}",
+        find_of("g", r#"["notes"]"#, 5, r#""expect": {"count": 0}"#)
+    ));
+    assert_eq!(alone(&mut Stub::new(notes), &bare), CaseResult::Pass);
 }
 
 #[test]
@@ -2266,6 +2290,33 @@ fn a_result_of_memory_at_a_revision_its_memory_never_held_or_held_past_a_bound_f
     let result = alone(&mut faulty(Fault::ResultsAhead), &case);
     assert!(
         matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("never held")),
+        "{result:?}"
+    );
+    // A correction within the bounds: the put's revision, which the memory held, is no longer its record while no
+    // copy of `memory` is behind; a run that asks only that the memory once held it passes the stub.
+    let correct = r#", {"correct": {"memory": "m", "summary": "q2", "rationale": "r2"}}"#;
+    let superseded = with_memory(&format!("{correct}, {BIND}{find}"));
+    assert_eq!(
+        alone(&mut Stub::new(memory_only), &superseded),
+        CaseResult::Pass
+    );
+    let result = alone(&mut faulty(Fault::ResultsAtPut), &superseded);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("no longer holds")),
+        "{result:?}"
+    );
+    // A Read of a head past a field's bound answers as an unwritten key: the stub's `changed` for its key fails.
+    let ahead = read_of(
+        "g",
+        "memory",
+        r#"{"ahead": "big"}"#,
+        r#""expect": {"outcome": "missing"}"#,
+    );
+    let over = format!("q{}", "é".repeat(MAX_TEXT_FIELD_BYTES / 2));
+    let read_big = with_memory(&format!(", {}, {BIND}{ahead}", put_as("big", &over)));
+    let result = alone(&mut Stub::new(memory_only), &read_big);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("reads as an unwritten key")),
         "{result:?}"
     );
     // A put past a summary's bound that a correction brings within it: the stub that returns the put's revision

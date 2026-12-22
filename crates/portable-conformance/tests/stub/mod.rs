@@ -625,6 +625,13 @@ impl Provider for Stub {
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
                 }
+                // A source that takes candidates answers from them alone: with none, it finds nothing.
+                (Some(binding), None)
+                    if takes(source) && binding.serves(source, Operation::Find) =>
+                {
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
                 (Some(binding), _) if binding.serves(source, Operation::Find) => {
                     self.scan(binding, source, &terms, request.limit as usize, &mut ranked)
                 }

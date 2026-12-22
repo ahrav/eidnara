@@ -142,7 +142,7 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
         let count = |word| words.lines().filter(|line| *line == word).count();
         let counted = [count("client"), count("itself"), count("unavailable")];
         // The filter logs every line it reads, so a missing log fails the run as a wrong count does; `env` logs none.
-        let logged = logs && counted != [322, 20, 0];
+        let logged = logs && (counted != [322, 20, 0] || words.lines().count() != 342);
         failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
         failed
     };

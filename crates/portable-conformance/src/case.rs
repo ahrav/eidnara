@@ -304,10 +304,12 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
-    /// Memories each found among the memory source's results under its current key and revision.
+    /// Memories each found among the memory source's results under its current key and revision, where the request
+    /// supplied no candidate of that pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
-    /// Memories none of whose stored keys is among the memory source's result keys.
+    /// Memories none of whose stored keys is among the memory source's result keys, but those of candidates the
+    /// request supplied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
     /// Memories each found as `includes` asks, with this label: the caution stated of it, or `inferred` or `none`
@@ -329,9 +331,9 @@ pub struct FindExpect {
     pub equal_to: Option<String>,
     /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds, but
     /// that this answer may report `complete` where the longer one reports `partial` with `scan_bound`, at one
-    /// freshness: a scan stopped by its bound may vouch for a short cut and not for a longer one. A link whose
-    /// longer answer names a memory the prefix cannot hold as that answer holds it, and whose stated order does not
-    /// rank that memory past the prefix's cut, is refused as left open, though the contract leaves that order to the
+    /// freshness: a scan stopped by its bound may vouch for a short cut and not for a longer one. Where a memory of the
+    /// longer answer differs between the two ends and no order the longer Find states puts the prefix's limit of
+    /// memories ahead of it, the link is refused as left open (`RANKED`), though the contract leaves that order to the
     /// provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix_of: Option<String>,
@@ -1089,8 +1091,7 @@ impl Declared {
         }
         // A report on `memory`, or on a source the case puts behind, says `stale` exactly where the copy it answers
         // from differs from the binding's visible records in a key or a revision, and joined Finds report one word.
-        let list: Vec<&Member<FindCall>> = members().map(|(_, member)| member).collect();
-        let asked: BTreeSet<&String> = list.iter().flat_map(|m| &m.call.sources).collect();
+        let asked: BTreeSet<&String> = members().flat_map(|(_, m)| &m.call.sources).collect();
         // The classes each class of the component is a prefix of, walked once and only for a class whose stated report
         // a vouched cut may meet.
         let longer: HashMap<usize, std::cell::OnceCell<BTreeSet<usize>>> = (component.iter())

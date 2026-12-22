@@ -224,6 +224,8 @@ struct Remembered {
     issued: Vec<u64>,
     /// The revisions whose text, as the put or correction that returned them gave it, passes a field's bound.
     past_bound: HashSet<u64>,
+    /// The latest revision when a store state last put a copy of `memory` behind, at which the copy may answer.
+    copied: Option<u64>,
     /// The caution stated of the memory since its latest correction, which every answer that holds it carries.
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
@@ -276,10 +278,10 @@ fn supplied(request: &FindRequest, result: &FindResult) -> bool {
 ///
 /// # Panics
 ///
-/// Where `held` holds every revision of the range, which no memory of a case does.
+/// Where `latest` and `held` together hold every revision of the range, which no memory of a case does.
 #[must_use]
 pub fn ahead_revision(latest: u64, held: &[u64]) -> u64 {
-    let unheld = |revision: &u64| !held.contains(revision);
+    let unheld = |revision: &u64| *revision != latest && !held.contains(revision);
     let upward = (latest.saturating_add(1)..=MAX_REVISION).find(unheld);
     let revision = upward.or_else(|| (0..=MAX_REVISION).rev().find(unheld));
     revision.expect("a memory holds few revisions")
@@ -347,8 +349,8 @@ impl Run<'_> {
             grants: HashMap::new(),
             first: None,
             lost: false,
-            served: None,
             finds: HashMap::new(),
+            served: None,
             reads: HashMap::new(),
         };
         for (index, step) in case.steps.iter().enumerate() {
@@ -422,6 +424,7 @@ impl Run<'_> {
                     latest: revision,
                     issued: vec![revision],
                     past_bound: past.then_some(revision).into_iter().collect(),
+                    copied: None,
                     caution: None,
                     gone: false,
                     hidden: false,
@@ -487,6 +490,11 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
+                if matches!(store, crate::provider::StoreState::Behind { source } if source == MEMORY_SOURCE)
+                {
+                    let memories = state.memories.values_mut();
+                    memories.for_each(|memory| memory.copied = Some(memory.latest));
+                }
                 self.provider.set_store(store).map_err(failed)?;
             }
             Step::Bind(bind) => return self.bind(state, bind),
@@ -715,13 +723,15 @@ impl CaseState {
             .map_or_else(|| NO_BINDING.to_owned(), Clone::clone)
     }
 
-    /// `rank` locates the memory's latest pair within the memory source's results.
-    fn rank(&self, results: &[FindResult], memory: &str) -> Option<usize> {
+    /// `rank` locates the memory's latest pair within the memory source's results, where the request supplied no
+    /// candidate of that pair.
+    fn rank(&self, request: &FindRequest, results: &[FindResult], memory: &str) -> Option<usize> {
         let memory = &self.memories[memory];
         results.iter().position(|result| {
             result.source == MEMORY_SOURCE
                 && result.key == memory.key
                 && result.revision == memory.latest
+                && !supplied(request, result)
         })
     }
 
@@ -813,8 +823,10 @@ impl Run<'_> {
         // Every source returns a seeded memory under the key its put returned, so a key names the memory on each
         // source. A result equal to a candidate the request supplied is the host's own; a source that takes candidates
         // answers from them alone, and any other result names a key a put returned, of a memory the binding reaches
-        // and that no hide named. The memory source returns a memory only while it remains visible, at a revision it
-        // held and within its fields' bounds at that revision.
+        // and that no hide named. The memory source returns a memory only while it remains visible, with its head
+        // and the returned revision within their fields' bounds, and at its latest revision, or at a revision it held
+        // once a copy of `memory` is behind. That last rule is judged behind `found`, whose named expectations give
+        // the sharper reason where a case states one.
         let mut unheld = false;
         if let FindBody::Found { results, .. } = &answer.body {
             let taking =
@@ -832,8 +844,7 @@ impl Run<'_> {
                 let on_memory = result.source == MEMORY_SOURCE;
                 let barred = |m: &Remembered| {
                     let past = m.past_bound.contains(&result.revision);
-                    let served = !past
-                        && within_bounds(&m.memory.content, &m.memory.writer, &m.memory.lineage);
+                    let served = !past && !m.past_bound.contains(&m.latest);
                     m.hidden || !state.reaches(&find.gateway, m) || on_memory && (m.gone || !served)
                 };
                 match (state.memories.values()).find(|m| m.key == result.key) {
@@ -844,14 +855,17 @@ impl Run<'_> {
                         return Err("a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not reach".into());
                     }
                     Some(memory) => {
-                        unheld |= on_memory && !memory.issued.contains(&result.revision)
+                        let held = memory.issued.contains(&result.revision);
+                        let current = result.revision == memory.latest
+                            || memory.copied == Some(result.revision);
+                        unheld |= on_memory && !(held && current);
                     }
                 }
             }
         }
         found(state, &sent.request, &find.expect, &answer.body)?;
         if unheld {
-            return Err("a result of memory names a revision its memory never held".into());
+            return Err("a result of memory names a revision its memory never held, or one it no longer holds in its records or in the copy of memory the Find may read".into());
         }
         if let Some(longer) = &find.expect.prefix_of {
             prefix(
@@ -962,14 +976,14 @@ fn found(
     if let Some(memory) = expect
         .includes
         .iter()
-        .find(|memory| state.rank(results, memory).is_none())
+        .find(|memory| state.rank(request, results, memory).is_none())
     {
         return Err(format!(
             "{memory:?} is not found under its current key and revision"
         ));
     }
     for (memory, word) in &expect.labels {
-        let Some(at) = state.rank(results, memory) else {
+        let Some(at) = state.rank(request, results, memory) else {
             return Err(format!(
                 "{memory:?} is not found under its current key and revision"
             ));
@@ -1010,7 +1024,10 @@ fn found(
         return Err(format!("{memory:?} is found"));
     }
     for (first, second) in &expect.before {
-        match (state.rank(results, first), state.rank(results, second)) {
+        match (
+            state.rank(request, results, first),
+            state.rank(request, results, second),
+        ) {
             (Some(ahead), Some(behind)) if ahead < behind => {}
             (Some(_), Some(_)) => {
                 return Err(format!("{first:?} does not rank ahead of {second:?}"));
@@ -1148,9 +1165,11 @@ fn read_met(
     };
     match (outcome, own) {
         (ReadOutcome::Content { .. } | ReadOutcome::Changed { .. }, Some(memory))
-            if memory.gone || !state.reaches(&read.gateway, memory) =>
+            if memory.gone
+                || !state.reaches(&read.gateway, memory)
+                || memory.past_bound.contains(&memory.latest) =>
         {
-            return Err("a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, neither content nor changed".into());
+            return Err("a memory that is hidden, retired or of a workspace the binding does not reach reads as an unwritten key, as does one whose head passes a field's bound, neither content nor changed".into());
         }
         (ReadOutcome::Content { .. }, Some(memory)) if request.revision != memory.latest => {
             return Err("the content's revision is not the memory's latest".into());

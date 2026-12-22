@@ -1272,6 +1272,7 @@ impl Provider for Broken {
         self.latest = None;
         self.first.clear();
         self.memories.clear();
+        self.homes.clear();
         self.hidden.clear();
         self.bindings.clear();
         self.marked_for.clear();
