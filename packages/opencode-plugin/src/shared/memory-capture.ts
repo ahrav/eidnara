@@ -60,16 +60,48 @@ export function piTypedRecordData(entry: string, text: string | null): PiTypedRe
     return text === null ? { entry } : { entry, text };
 }
 
-/** The typed text each Pi record names, by the id of the user entry it belongs to. */
-function piTypedRecords(entries: Iterable<unknown>): Map<string, string | null> {
-    const records = new Map<string, string | null>();
+/** A Pi record's user entry and its typed text, `undefined` for an entry that is no record. */
+export function piTypedRecord(value: unknown): { entry: string; text: string | null } | undefined {
+    const custom = record(value);
+    if (custom?.type !== "custom" || custom.customType !== TYPED_RECORD) return undefined;
+    const data = record(custom.data);
+    return typeof data?.entry === "string"
+        ? { entry: data.entry, text: typedText(data.text) }
+        : undefined;
+}
+
+/** The typed texts the Pi records name, in entry order, by the id of the user entry they belong to. */
+function piTypedRecords(entries: Iterable<unknown>): Map<string, (string | null)[]> {
+    const records = new Map<string, (string | null)[]>();
     for (const value of entries) {
-        const entry = record(value);
-        if (entry?.type !== "custom" || entry.customType !== TYPED_RECORD) continue;
-        const data = record(entry.data);
-        if (typeof data?.entry === "string") records.set(data.entry, typedText(data.text));
+        const typed = piTypedRecord(value);
+        if (!typed) continue;
+        const named = records.get(typed.entry);
+        if (named) named.push(typed.text);
+        else records.set(typed.entry, [typed.text]);
     }
     return records;
+}
+
+/**
+ * What a Pi user entry offers as what the user typed, the one rule of the checkpoint and of the
+ * transform's row: the text `paired` with the entry in this process, else the text of the latest
+ * of the records that name it, `recorded` in branch order, that is not `stored`, else `stored`.
+ * A record can take an entry out of the user's words and none puts it back: a record that holds
+ * the stored text hides no other. For `paired` and a record a string offers and `null` offers
+ * nothing; `paired` is `undefined` where there is no pairing. The result `null` offers nothing.
+ */
+export function piUserOffer(
+    stored: string,
+    paired: string | null | undefined,
+    recorded: readonly (string | null)[],
+): string | null {
+    if (paired !== undefined) return paired;
+    for (let index = recorded.length - 1; index >= 0; index -= 1) {
+        const text = recorded[index] as string | null;
+        if (text !== stored) return text;
+    }
+    return stored;
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -144,7 +176,8 @@ export function piMessageText(message: { content?: unknown }): string {
 /**
  * Native text only: no tool results, reasoning, synthetic summaries, or failed responses. A user
  * entry offers what the user typed, as Pi's `input` event gave it: the pairing `typed` kept in
- * this process, else a record among `entries` that names the entry, else the stored text.
+ * this process, else the latest record among `entries` that names the entry with another text
+ * than the stored one ({@link piUserOffer}), else the stored text.
  */
 export function* piCaptureMessages(
     entries: Iterable<unknown>,
@@ -170,14 +203,11 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const text = message.role === "user" ? userOffer(entry.id, stored) : stored;
+        const text =
+            message.role === "user"
+                ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
+                : stored;
         if (text?.trim()) yield { id: entry.id, role: message.role, text };
-    }
-    /** The pairing kept in this process outranks a record, which outranks the stored text. */
-    function userOffer(id: string, stored: string): string | null | undefined {
-        const paired = options.typed?.(id);
-        if (paired !== undefined) return paired;
-        return records.has(id) ? records.get(id) : stored;
     }
 }
 

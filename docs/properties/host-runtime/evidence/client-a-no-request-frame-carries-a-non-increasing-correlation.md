@@ -9,7 +9,7 @@ is the peer-side obligation that satisfies it.
 
 ## Evidence trail
 
-The contract, at `docs/host-wire-protocol.md:656`:
+The contract, at `docs/host-wire-protocol.md:666`:
 
 > The host therefore enforces the monotonic allocation rule on ingress with a
 > per-generation watermark: it MUST track the highest consumer `Request`
@@ -117,7 +117,7 @@ the client's response to stopping violates a different clause of the same doc
 paragraph.
 
 Related but distinct: the host's ping correlations share the numeric space but not
-the namespace. `docs/host-wire-protocol.md:654` states the two directions are
+the namespace. `docs/host-wire-protocol.md:664` states the two directions are
 independent, and Part 2a's `ping-and-consumer-correlations-cannot-cross-settle`
 covers the host side. On the client side a host `Ping` never touches `pending`
 because `dispatch` routes it by frame type at `:1388` before any key lookup, so a
@@ -143,7 +143,7 @@ because `dispatch` routes it by frame type at `:1388` before any key lookup, so 
 
 ### Q: Does `restore` violate the doc's no-reuse clause on a literal reading?
 
-- Sources examined: `docs/host-wire-protocol.md:654` ("A correlation MUST NOT be
+- Sources examined: `docs/host-wire-protocol.md:664` ("A correlation MUST NOT be
   reused, even after terminal completion"), `client.rs:1741-1747`, `:1196`,
   `:1209`, and the `try_send` contract.
 - Findings: the doc's sentence is bracketed by "even after terminal completion",

@@ -2,7 +2,7 @@
 
 ## Discovery trigger
 
-`docs/host-wire-protocol.md:651` makes stickiness normative in one sentence:
+`docs/host-wire-protocol.md:661` makes stickiness normative in one sentence:
 "Selection is sticky for the generation: a direct TCP selection, a negotiated TCP
 fallback, or a committed non-TCP grant remains fixed until retirement... At most
 one candidate may be prepared. Any late or repeated negotiation, or any

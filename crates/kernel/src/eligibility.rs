@@ -22,7 +22,7 @@ use crate::{KernelError, KernelStore, ObjectState, SurfaceVisibility};
 /// One batch holds a reader for one registry read plus one verdict per candidate, so the count bounds how long a single call occupies the pool.
 pub const MAX_ELIGIBILITY_CANDIDATES: usize = 1024;
 
-/// Bounds the identity a consumer keys a cache entry by, whether or not the object exists; `applicability::MAX_OBJECT_ID_BYTES` bounds a different surface.
+/// Bounds the identity a consumer keys a cache entry by, whether or not the object exists, and is the longest object id a decision's commit admits; `applicability::MAX_OBJECT_ID_BYTES` bounds a different surface.
 pub const MAX_ELIGIBILITY_OBJECT_ID_BYTES: usize = 512;
 
 /// Verdict order is fixed: an object that is gone or replaced is reported as such before its revision, scope, or sensitivity is considered.

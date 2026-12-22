@@ -168,7 +168,8 @@ pub struct TransactionInput<'a> {
     /// [`TransactionFailure::LoginRequired`] before the helper runs.
     pub superseded: Option<&'a TokenObservation>,
     /// The host executable to launch in debug builds; release builds launch
-    /// `/proc/self/exe`.
+    /// `/proc/self/exe`. The Linux daemon passes `/proc/self/exe`, its running image, and tests
+    /// pass the built `eidnara-host`.
     pub executable: &'a Path,
     pub state_root: &'a StateRoot,
     /// Remaining budget, capped at [`TRANSACTION_BUDGET`].

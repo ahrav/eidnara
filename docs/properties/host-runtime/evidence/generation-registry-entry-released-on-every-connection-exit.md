@@ -60,7 +60,7 @@ shutdown that will then try to drain it.
    unwind rather than return: any `.expect()` on a poisoned or contended lock
    (`:280` `"connections lock"`, `:302` `"liveness lock"`, `:505` `"pings lock"`),
    the `read_loop` body and everything it calls inline -
-   `handle_control` (`:626`), `handle_negotiate` (`:839`), `grant_candidate`
+   `handle_control` (`:626`), `handle_negotiate` (`:871`), `grant_candidate`
    (`:1001`) - or `close_generation` itself before it reaches `dispatch.rs:1386`.
    Note the distinction: a panic in a *spawned* tracked task (the rejection
    emission at `connection.rs:452-464`, the route-close task at `:567-575`) does
@@ -108,7 +108,7 @@ unavailable). Concretely, two tests:
 - Panic: a failpoint on the `serve_generation` stack after the insert at
   `connection.rs:260`. A handler callback that panics during `route.open` is not
   such a failpoint: `handle_control` launches `open_route` in a separate lifecycle
-  task (`connection.rs:655-665`) and the bind callback runs in another, whose panic
+  task (`connection.rs:675-685`) and the bind callback runs in another, whose panic
   `lifecycle_join` converts into `LifecycleFailure`, so the connection task never
   unwinds and reaches its ordinary removal. The panic case therefore needs an
   internal failpoint on the connection task itself; without one, rely on the abort
@@ -137,7 +137,7 @@ The catalog records no open question. The claims worth verifying are that
 ### Q: Is `dispatch.rs:1390` the only removal, and does any unwind path between insert and removal reach it?
 
 - Sources examined: `crates/host-runtime/src/connection.rs:96-125`, `:142-236`,
-  `:263-363`, `:452-464`, `:567-575`, `:900-915`;
+  `:263-363`, `:452-464`, `:567-575`, `:943-958`;
   `crates/host-runtime/src/dispatch.rs:1371-1391`, `:1434-1452`;
   `crates/host-runtime/src/runtime.rs:130-140`, `:146-160`, `:418-436`, `:1010-1021`,
   `:1119-1177`; `crates/host-runtime/src/frame_channel.rs:800-826`, `:838-854`;

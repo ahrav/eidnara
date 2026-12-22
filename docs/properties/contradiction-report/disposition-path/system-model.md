@@ -56,11 +56,11 @@ the difference noted.
   (`commit.rs:917-1060`). Each disposition calls `record_disposition`
   (`commit.rs:790-814`) which calls `disposition_request`
   (`commit.rs:700-743`) and `Envelope::record_admission`
-  (`admission.rs:998-1003`).
+  (`admission.rs:1002-1007`).
 - Preview path: `preview` (`commit.rs:893-915`) runs inside
   `KernelStore::preview`; `PreviewRun::disposition` (`commit.rs:843-881`)
   calls the same `disposition_request` and then
-  `Preview::preview_admission` (`admission.rs:1935-1946`).
+  `Preview::preview_admission` (`admission.rs:1939-1950`).
 - Response: `CommitResult.dispositions` (`commit.rs:506-508`) is
   serialized into the receipt's `result` and read back by replays
   (`commit.rs:1224-1240`).
@@ -79,11 +79,11 @@ the difference noted.
   operation inside the writer transaction
   (`envelope.rs:1606-1614`).
 - `admission_decisions` (`schema.rs:164`): `source_kind`/`source_id` are
-  the subject's (`load_subject_facts`, `admission.rs:2207-2246`),
+  the subject's (`load_subject_facts`, `admission.rs:2211-2250`),
   `source_class`/`taint_class` are what the request carried,
   `reason TEXT NOT NULL`, `evidence_id TEXT REFERENCES
   evidence_meta(evidence_id) ON DELETE RESTRICT`. No length CHECK on
-  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1220`.
+  `reason`. `foreign_keys=ON` is set at `schema.rs:250` and `open.rs:1227`.
 - `evidence_meta` (`schema.rs:139`): live means `invalidated_commit_seq IS
   NULL`. The table has no `scope_id` column.
 - `object_state_sql` (`envelope.rs:2096-2110`) reads `scope_id` as
@@ -95,12 +95,12 @@ the difference noted.
   (`kernel_routes/project.rs:199-206`), so `scoped_object_state`
   (`commit.rs:682-697`) answers `NotFound` for every evidence object id.
 - Liveness primitives on the slice write path: `require_live`
-  (`crates/kernel/src/slice/write.rs:1138-1149`), `require_optional_live`
-  (`:1110-1120`), `require_live_evidence` (`:1151-1178`), all filtering on
+  (`crates/kernel/src/slice/write.rs:1157-1168`), `require_optional_live`
+  (`:1129-1139`), `require_live_evidence` (`:1170-1197`), all filtering on
   `invalidated_commit_seq IS NULL` and returning `NotFound`.
 - The admission write path has no liveness check on `evidence_id`:
   `write_admission` passes it through `identity()` only
-  (`admission.rs:1753-1758`) and relies on the FK. A FK violation maps to
+  (`admission.rs:1757-1762`) and relies on the FK. A FK violation maps to
   `KernelError::Conflict` (`crates/kernel/src/lib.rs:227-243`), which the
   route reports as `invalid/already_exists` when raised inside `apply`
   (`commit.rs:1084-1092`).
@@ -112,10 +112,10 @@ the difference noted.
   acquisition only, operation count bounds the hold (`commit.rs:91-93`).
 - Within an envelope, `admission_latest` caches each subject's newest
   decision so a later operation on the same object sees the earlier one as
-  its prior (`write_admission`, `admission.rs:1911-1919`); the preview
-  mirrors this (`admission.rs:1942-1945`) and refuses when an earlier
+  its prior (`write_admission`, `admission.rs:1915-1923`); the preview
+  mirrors this (`admission.rs:1946-1949`) and refuses when an earlier
   previewed decision would have changed an approval chain
-  (`refuse_changed_authority`, `admission.rs:1949-1961`; route maps it to
+  (`refuse_changed_authority`, `admission.rs:1953-1965`; route maps it to
   `invalid_params`, `commit.rs:1208-1214`).
 - Preview and commit are separate requests; the object can move between
   them. The TypeScript command treats the commit's verdict as the recorded
@@ -136,14 +136,14 @@ the difference noted.
 - Plan P4 R4: "the report never raises maturity or relaxes a disposition;
   Active to Disputed needs no approval and lands regardless of source
   class". Code: `event_effect` returns `(current, Some(Disputed), Deny)`
-  for MarkDisputed (`admission.rs:4317`); `historical = current.max(target)`
-  with `target == current` (`admission.rs:352-353`); approval is required
-  only when `relaxes_disposition` (`:337-346`); the class check compares
+  for MarkDisputed (`admission.rs:4696`); `historical = current.max(target)`
+  with `target == current` (`admission.rs:356-357`); approval is required
+  only when `relaxes_disposition` (`:341-350`); the class check compares
   the request to the prior (`:284-289`) and the route sends the prior's
   classes. Each piece is a claim under test, not a verified fact.
 - Plan: "MarkDisputed forces maturity to Candidate". Code: the forcing is
   on `supported`, hence on `effective_maturity`
-  (`admission.rs:361-365`); `historical_maturity` is preserved. The claim
+  (`admission.rs:365-369`); `historical_maturity` is preserved. The claim
   is precise only when read as effective maturity.
 - Plan: "the event is recorded under the subject's prior source class".
   Code: `source_class: Some(prior.source_class)` (`commit.rs:732`). Claim
@@ -153,10 +153,10 @@ the difference noted.
   evidence field and `deny_unknown_fields` refused one. Claim under test.
   PR A: the request carries the dispute's `evidence_id` (`commit.rs:738`).
 - Index D3: "Authority never derives from model confidence". Code: no
-  disposition event is in `event_can_raise_support` (`admission.rs:4871`).
+  disposition event is in `event_can_raise_support` (`admission.rs:5250`).
   The complement is implemented: a disposition can withdraw
   authority from an approval bearer and cascade demotion
-  (`with_authority_cascade`, `admission.rs:1110-1132`). Claim under test.
+  (`with_authority_cascade`, `admission.rs:1114-1136`). Claim under test.
 
 ## Lens: claimed liveness guarantees
 
@@ -183,7 +183,7 @@ disposition row.
   512 KiB).
 - A relaxation without approval is not a refusal: it writes a `Deny` row
   and the response carries `denied: true` (`commit.rs:767-787`;
-  `kernel_routes.rs:4479-4503`).
+  `kernel_routes.rs:4481-4505`).
 - TypeScript: a commit whose verdict list does not match the sent
   operation is `unavailable(outcome_unknown)` because a receipt exists
   (`memory-mark-command.ts:298-300`).
@@ -192,21 +192,21 @@ disposition row.
 
 - The route assumes `subject_admission` returns the object's own latest
   decision (`AdmissionKey::Object`), not the lineage's; `visible_as_of`
-  folds the lineage separately (`admission.rs:2248-2257`). A disposition on
+  folds the lineage separately (`admission.rs:2252-2261`). A disposition on
   an object whose lineage holds a newer source rejection is judged against
   the object row only.
 - `prepare_with_facts` back-fills the stored approval when the request
-  names none (`admission.rs:1628-1639`); `disposition_request` scopes
+  names none (`admission.rs:1632-1643`); `disposition_request` scopes
   `approval_object_id.or(stored_approval)` (`commit.rs:717-723`), so the
   two agree on which approval is read, but nothing asserts this
   mechanically.
-- `has_evidence: request.event.evidence_id.is_some()` (`admission.rs:1704`)
+- `has_evidence: request.event.evidence_id.is_some()` (`admission.rs:1708`)
   is an existence test on the request, not on the store.
 
 ## Lens: wildcard
 
 - `disposition_restrictiveness` ranks Stale, Disputed, and Superseded
-  equal (`admission.rs:4324-4331`): Stale to Disputed and Disputed to
+  equal (`admission.rs:4703-4710`): Stale to Disputed and Disputed to
   Stale are neither tightening nor relaxing, so both land without
   approval. R4's "tightening only" wording does not describe this lateral
   move.
@@ -214,8 +214,8 @@ disposition row.
   reachable write (the route requires only a live admitted decision in
   scope) that ends the approval's authority
   (`approval_row_fields` requires `disposition='active'`,
-  `admission.rs:866`) and demotes every dependent in the same commit.
-  Route test `kernel_routes.rs:5493` quarantines an approval and observes
+  `admission.rs:870`) and demotes every dependent in the same commit.
+  Route test `kernel_routes.rs:5495` quarantines an approval and observes
   the dependent relaxation denied afterwards; no route test files
   `mark_disputed` against an approval.
 - `Preview` with an already recorded identity replays the receipt and
@@ -240,7 +240,7 @@ disposition row.
    for record `evidence-objects-carry-no-scope-and-fail-scoped-lookup`.
 3. Plan P4 Problem Frame says MarkDisputed "forces maturity to
    `Candidate` (`:347-351`)". At HEAD the forcing is at
-   `admission.rs:361-365` and applies to `effective_maturity`;
+   `admission.rs:365-369` and applies to `effective_maturity`;
    `historical_maturity` is unchanged. Lead for record
    `disposition-never-raises-maturity-and-withdraws-effective-support`.
 4. Plan P4 KTD2 says the daemon will validate evidence as live before

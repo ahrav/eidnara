@@ -232,6 +232,24 @@ impl Fixture {
         request: AdmissionRequest,
         source_revision: i64,
     ) -> (String, String) {
+        self.decision_on(
+            object,
+            kind,
+            request,
+            source_revision,
+            &format!("src/{object}"),
+        )
+    }
+
+    /// [`Self::decision_admitted`] with `source_id` as its lineage.
+    fn decision_on(
+        &self,
+        object: &str,
+        kind: &str,
+        request: AdmissionRequest,
+        source_revision: i64,
+        source_id: &str,
+    ) -> (String, String) {
         let (evidence, digest) = self.ingest(object);
         let mut descriptor = None;
         self.store
@@ -250,7 +268,7 @@ impl Fixture {
                         rationale: format!("rationale {object}"),
                     },
                     source_kind: "repo".to_string(),
-                    source_id: format!("src/{object}"),
+                    source_id: source_id.to_string(),
                     source_revision,
                     sensitivity: Sensitivity::Normal,
                 })?;
@@ -1280,6 +1298,59 @@ fn a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing()
             .review_settlement(&staged.run, &staged.reference)
             .unwrap()
             .is_none()
+    );
+}
+
+/// A revise of a fact an earlier build stored past the commit's lineage bound of 8,192 bytes refuses as changed and
+/// writes nothing: its successor would carry that lineage, which the commit refuses, and a store failure in its
+/// place would have the caller retry a revise that can never apply. The lineage is 8,193 bytes in 4,097 characters,
+/// so a guard that counted characters would let it through.
+#[test]
+fn a_revise_of_a_target_past_the_lineage_bound_refuses_and_writes_nothing() {
+    let fixture = Fixture::open();
+    let lineage = format!("{}l", "é".repeat(4096));
+    assert_eq!((lineage.len(), lineage.chars().count()), (8193, 4097));
+    let request = admission("decision-long");
+    let descriptor = kernel::earlier_build_ids::admit(|| {
+        fixture.decision_on("decision-long", "architecture", request, 1, &lineage)
+    });
+    let staged = fixture.propose_over(
+        "job-1",
+        ProposalAction::Revise,
+        "decision-long",
+        &descriptor,
+        Some("rewritten"),
+    );
+    let tip = fixture.store.tip().unwrap();
+    assert_eq!(
+        fixture.accept("caller", &staged),
+        Err(AcceptanceError::Refused(AcceptanceRefusal::Changed))
+    );
+    assert_eq!(fixture.store.tip().unwrap(), tip);
+    let state = fixture.state("decision-long");
+    assert!(state.object.invalidated_commit_seq.is_none());
+}
+
+/// A revise of a fact whose lineage is exactly the bound, 8,192 bytes, applies: its successor carries a lineage the
+/// commit admits, so a guard that refused at the bound would turn it away.
+#[test]
+fn a_revise_of_a_target_at_the_lineage_bound_applies() {
+    let fixture = Fixture::open();
+    let lineage = "é".repeat(4096);
+    assert_eq!(lineage.len(), 8192);
+    let request = admission("decision-long");
+    let descriptor = fixture.decision_on("decision-long", "architecture", request, 1, &lineage);
+    let staged = fixture.propose_over(
+        "job-1",
+        ProposalAction::Revise,
+        "decision-long",
+        &descriptor,
+        Some("rewritten"),
+    );
+    let outcome = fixture.accept("caller", &staged).unwrap();
+    assert_eq!(
+        fixture.state("decision-long").object.invalidated_commit_seq,
+        Some(outcome.settlement.commit_seq)
     );
 }
 

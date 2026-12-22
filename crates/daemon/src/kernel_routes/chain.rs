@@ -682,26 +682,38 @@ impl HandlerCore {
         let project = scope.project;
         let kernel = std::sync::Arc::clone(&self.kernel);
         // The lookup is one unit of the request: its wait for a reader and each statement of its walks end with
-        // the request.
+        // the request. A walk stops soon after the bridge raises the request's interrupt, however long its chain: its
+        // reads are cached prepared statements, and the reader's progress handler counts steps across a statement's
+        // runs, so each read stops within the handler's interval of its own steps once the interrupt is raised.
         read_unit(entry.runner, move |budget| {
-            let mut filter = ScopeFilter::new(&project);
-            let bounds = Bounds {
-                max_hops: MAX_CHAIN_HOPS,
-                rows: MAX_CHAIN_ROWS,
-                reply_bytes: MAX_CHAIN_REPLY_BYTES,
-            };
-            let result = store.preview_within_budget(budget, |preview| {
-                let memo = kernel.chain_memo().of(&project, preview);
-                chain_entries(preview, &mut filter, &parsed.ids, bounds, Some(&memo))
-            });
-            match result {
-                Ok((_, chains)) => {
-                    kernel_response(&KernelOutcome::Available, json!({ "chains": chains }))
-                }
-                Err(error) => state_only(KernelOutcome::from(error)),
-            }
+            lookup(&store, &project, &parsed.ids, kernel.chain_memo(), budget)
         })
         .await
+    }
+}
+
+/// The lookup's answer for `ids` in `project`, read under `budget` inside one preview, with what `memo` holds of
+/// that preview's history.
+fn lookup(
+    store: &kernel::KernelStore,
+    project: &super::ProjectBinding,
+    ids: &[String],
+    memo: &super::chain_memo::ChainMemo,
+    budget: &kernel::applicability::EvalBudget,
+) -> PreparedOutcome {
+    let mut filter = ScopeFilter::new(project);
+    let bounds = Bounds {
+        max_hops: MAX_CHAIN_HOPS,
+        rows: MAX_CHAIN_ROWS,
+        reply_bytes: MAX_CHAIN_REPLY_BYTES,
+    };
+    let result = store.preview_within_budget(budget, |preview| {
+        let memo = memo.of(project, preview);
+        chain_entries(preview, &mut filter, ids, bounds, Some(&memo))
+    });
+    match result {
+        Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
+        Err(error) => state_only(KernelOutcome::from(error)),
     }
 }
 

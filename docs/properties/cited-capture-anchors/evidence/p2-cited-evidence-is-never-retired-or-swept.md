@@ -6,7 +6,7 @@ Specification [#1130](https://github.com/ahrav/eidnara/issues/1130), existing-be
 
 ## Evidence trail
 
-`EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42`) is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `retire_evidence` (`:585`) refuses while it holds. `expire_harness_captures` (`crates/kernel/src/local_file.rs:245`) selects expired `harness_capture` rows and skips any that are cited (`:553`), re-checking at retirement so a pin added after selection is kept.
+`EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42`) is true when a live observation, live decision, decision event of a live decision, or live asserted edge names the evidence. `retire_evidence` (`:598`) refuses while it holds. `expire_harness_captures` (`crates/kernel/src/local_file.rs:245`) selects expired `harness_capture` rows and skips any that are cited (`:553`), re-checking at retirement so a pin added after selection is kept.
 
 ## Failure scenario
 
@@ -24,7 +24,7 @@ A `harness_capture` row past `retain_until` cited by a live decision event; a pi
 
 ### Q: Do the cited checks exist at the branch tip under the cited names?
 
-- Sources examined: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3500`; `crates/kernel/src/local_file.rs:791`, `:889`, read at the branch that adds this part (base `3a3b916b7`).
+- Sources examined: `crates/kernel/tests/kernel_source_descriptors.rs:1895`; `crates/daemon/tests/harness_sources.rs:3577`; `crates/kernel/src/local_file.rs:791`, `:889`, read at the branch that adds this part (base `3a3b916b7`).
 - Findings: Each cited line is the first line of the named test or function.
 - Missing evidence: none.
 - Conclusion: resolved with answer.
