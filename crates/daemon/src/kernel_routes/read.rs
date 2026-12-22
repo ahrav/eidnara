@@ -107,6 +107,7 @@ impl ReadRequest {
         }
         Ok(Some(Matching {
             terms,
+            stored: crate::stored_terms::StoredTerms::new(query),
             domain_id: domain_id.clone(),
             max_rows,
         }))
@@ -514,6 +515,8 @@ fn batch_len(candidates: &[kernel::MatchingCandidate], most: usize, budget: u64)
 /// A read's `matching` query, with its domain and its most rows.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
+    /// The same terms, for the payloads whose stored bytes decide the test.
+    stored: crate::stored_terms::StoredTerms,
     domain_id: String,
     max_rows: usize,
 }
@@ -522,7 +525,14 @@ impl Matching {
     /// Whether a stored decision payload's summary, a line feed and its rationale hold a term of the query: the
     /// text a page serves for the decision, decoded as the kernel decodes it. A payload that does not decode is
     /// held, so the read by id fails the page that serves it among its rows, as a plain page's read fails.
-    fn holds(&self, payload: &[u8]) -> bool {
+    ///
+    /// A payload in the form the kernel writes is tested in its stored bytes, with no decode, where
+    /// [`StoredTerms::count`](crate::stored_terms::StoredTerms::count) answers for it; `scratch` is that test's
+    /// buffer, which a walk keeps from one payload to the next.
+    fn holds(&self, payload: &[u8], scratch: &mut Vec<u8>) -> bool {
+        if let Some(count) = self.stored.count(payload, scratch) {
+            return count > 0;
+        }
         let Ok(kernel::DecisionPayload {
             mut summary,
             rationale,
@@ -572,6 +582,7 @@ fn matching_page(
         Some(as_of) => as_of,
         None => store.snapshot_tip_within_budget(budget)?,
     };
+    let mut scratch = Vec::new();
     let walk = store.matching_decisions_within_budget(
         requested,
         before.as_ref().map(ReadCursor::position),
@@ -583,7 +594,7 @@ fn matching_page(
             payload_bytes: MAX_WALK_BYTES,
             largest_payload: crate::dispatch::MAX_WIRE_BODY_BYTES as u64,
         },
-        &mut |payload| matching.holds(payload),
+        &mut |payload| matching.holds(payload, &mut scratch),
         budget,
     )?;
     let listed: HashMap<&str, &kernel::MatchingCandidate> = walk
@@ -1701,6 +1712,7 @@ mod tests {
             }
             let matching = Matching {
                 terms: portable_contract::TermMatcher::new("needle"),
+                stored: crate::stored_terms::StoredTerms::new("needle"),
                 domain_id: domain.to_owned(),
                 max_rows: MAX_READ_ROWS,
             };

@@ -74,6 +74,7 @@ pub mod m0_compose;
 pub(crate) mod m1_compose;
 pub mod memory_capture;
 pub(crate) mod memory_classifier_scheduler;
+pub(crate) mod stored_terms;
 #[cfg(feature = "test-support")]
 pub use memory_classifier_scheduler::selection_slot;
 pub(crate) mod memory_render;
