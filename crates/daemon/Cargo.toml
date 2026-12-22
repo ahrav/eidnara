@@ -127,7 +127,6 @@ host-runtime = { workspace = true, features = ["test-support"] }
 daemon = { path = ".", features = ["test-support"] }
 eval-core = { workspace = true }
 # The portable gateway's tests run against this crate's fixture daemon.
-portable-contract = { workspace = true }
 portable-gateway = { workspace = true, features = ["test-support"] }
 # The conformance case files run through the gateway library over this crate's fixture daemon.
 portable-conformance = { path = "../portable-conformance" }

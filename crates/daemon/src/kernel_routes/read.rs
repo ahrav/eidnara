@@ -76,8 +76,9 @@ pub(crate) struct ReadRequest {
 impl ReadRequest {
     /// The matching page the read asks for, or why its members are refused: `matching`, `decisions_of` and
     /// `max_rows` stand together, beside no `object_ids` and no `gated: true`, each within its bound, and the query
-    /// holds a term.
+    /// holds a term. The refusals name the bounds the wire document states.
     fn matching(&self) -> Result<Option<Matching>, &'static str> {
+        const _: () = assert!(MAX_MATCHING_BYTES == 4_096 && MAX_READ_ROWS == 8_192);
         let Some(query) = &self.matching else {
             if self.decisions_of.is_some() || self.max_rows.is_some() {
                 return Err("decisions_of and max_rows stand with matching");
@@ -496,10 +497,6 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 /// candidates its surface does not serve in reads of at least this many.
 const MIN_CANDIDATE_BATCH: usize = 256;
 
-/// The bytes of a decision payload's text beside its two string tokens, `{"summary":`, `,"rationale":` and `}`:
-/// a payload the kernel writes stores its tokens and these.
-const PAYLOAD_FRAME_BYTES: usize = 25;
-
 /// A read's `matching` query, with its domain and its most rows.
 pub(crate) struct Matching {
     terms: portable_contract::TermMatcher,
@@ -537,14 +534,16 @@ impl Matching {
 /// the project's surface serves and whose text holds a term of the query, with the position a pager sends as
 /// `before` for the next page where the page leaves rows unread.
 ///
-/// The kernel walks the decisions after `before`, newest commit first, and tests each stored payload with the
-/// query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page holds, and ends
-/// between two commits. The candidates it keeps are read by id through [`read_visible_page`], so each row served
-/// passes every check a plain page's row passes, at the page's snapshot; a candidate of another domain is left
-/// out there. The page ends at `max_rows` rows, where that read cuts it on the decisions' payload sizes with the
-/// page's first row kept, behind the walk's last commit where its bound ended it, or at the end of the rows. The
-/// next position is the page's last row where its rows ended it, and the newest commit the walk did not test,
-/// with an empty object id, where the walk's bound did.
+/// The kernel walks the decisions after `before` under the project's scopes, newest commit first, and tests each
+/// stored payload with the query's terms; a walk tests at most [`MAX_READ_ROWS`] decisions, the rows a plain page
+/// holds, and ends between two commits. The candidates it keeps are read by id through [`read_visible_page`], so
+/// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
+/// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
+/// would, so the page ends where one such read would: past `max_rows` served rows, where the payload sizes pass the
+/// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
+/// the rows. Each end is decided by served rows alone, so a candidate the surface does not serve shapes no page.
+/// The next position is the page's last row where a served row stands behind it, and the newest commit the walk
+/// did not test, with an empty object id, where the walk's bound ended the page.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,
@@ -563,22 +562,25 @@ fn matching_page(
         requested,
         before.as_ref().map(ReadCursor::position),
         project.scope_term(),
+        project.scope(),
         Some(&project.scope_id()),
         MAX_READ_ROWS,
         &mut |payload| matching.holds(&mut joined, payload),
         budget,
     )?;
-    // A scope of a decision the walk tested whose terms do not load fails the page, whatever that decision's
-    // text holds, as it fails a plain page that reaches a row of it.
-    let mut filter = ScopeFilter::new(project);
-    let mut terms = |scope_id: &str| store.scope_terms_within_budget(scope_id, budget);
-    for scope_id in &walk.scopes {
-        filter.matches(Some(scope_id), &mut terms)?;
-    }
-    let ids: Vec<String> = walk.candidates.into_iter().map(|(_, id)| id).collect();
+    let sizes: HashMap<&str, u64> = walk
+        .candidates
+        .iter()
+        .map(|candidate| (candidate.object_id.as_str(), candidate.payload_bytes))
+        .collect();
+    let ids: Vec<String> = walk
+        .candidates
+        .iter()
+        .map(|candidate| candidate.object_id.clone())
+        .collect();
     let mut rest = &ids[..];
     let mut rows: Vec<(VisibleRow, Option<PageDecision>)> = Vec::new();
-    let mut payload_bytes: usize = 0;
+    let mut payload_bytes: u64 = 0;
     let next = loop {
         if rest.is_empty() {
             break walk.cut.map(|commit| ReadCursor {
@@ -586,9 +588,11 @@ fn matching_page(
                 object_id: String::new(),
             });
         }
+        // A page at its cap reads on with no room, so it says rows follow where a served row does.
         let room = matching.max_rows - rows.len();
         let (batch, later) = rest.split_at(rest.len().min(room.max(MIN_CANDIDATE_BATCH)));
         rest = later;
+        let budget_left = (MAX_READ_ROW_BYTES as u64).saturating_sub(payload_bytes);
         let response = read_visible_page(
             store,
             project,
@@ -596,19 +600,17 @@ fn matching_page(
             Some(requested),
             RowSelection::DomainObjects(batch, &matching.domain_id),
             None,
-            (room, MAX_READ_ROW_BYTES.saturating_sub(payload_bytes)),
+            (room, usize::try_from(budget_left).unwrap_or(usize::MAX)),
             rows.is_empty(),
             Some(budget),
         )?;
         let cut = response.truncated;
         for (row, decision) in Page::from(response).rows {
-            payload_bytes += decision
-                .as_ref()
-                .map_or(0, |decision| decision.text.len() + PAYLOAD_FRAME_BYTES);
+            let size = sizes.get(row.object.object_id.as_str()).copied();
+            payload_bytes = payload_bytes.saturating_add(size.unwrap_or(0));
             rows.push((row, decision));
         }
-        let full = rows.len() == matching.max_rows && (!rest.is_empty() || walk.cut.is_some());
-        if let (true, Some((row, _))) = (cut || full, rows.last()) {
+        if cut && let Some((row, _)) = rows.last() {
             break Some(ReadCursor::of(row));
         }
     };
@@ -921,7 +923,7 @@ fn write_row(
 /// budget retains a contiguous prefix of the most recent rows. `truncated` reports rows the read or the budget left
 /// out.
 fn encode_page(page: &Page, gated: bool) -> Result<Vec<u8>, serde_json::Error> {
-    encode(page, gated, None)
+    encode(page, Pager::Plain { gated })
 }
 
 /// [`encode_page`] for a matching page, whose `next` is the position its pager sends as `before` where the page
@@ -930,44 +932,52 @@ fn encode_matching_page(
     page: &Page,
     next: Option<&ReadCursor>,
 ) -> Result<Vec<u8>, serde_json::Error> {
-    encode(page, false, Some(next))
+    let next = next.map(ReadCursor::position);
+    encode(page, Pager::Matching { next })
 }
 
-/// The body of [`encode_page`], with the member `next` behind `known_as_of` where `matching` holds a page's next
-/// position and the body leaves rows out.
-fn encode(
-    page: &Page,
-    gated: bool,
-    matching: Option<Option<&ReadCursor>>,
-) -> Result<Vec<u8>, serde_json::Error> {
+/// What a page's body carries beside its rows.
+enum Pager<'a> {
+    /// A plain page, judged by the serving policy or not.
+    Plain { gated: bool },
+    /// A matching page, with the position its pager sends as `before` where the page leaves rows unread.
+    Matching { next: Option<ServingPosition<'a>> },
+}
+
+/// The body of [`encode_page`], with the member `next` behind `known_as_of` where a matching page leaves rows out.
+fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
     // A typical memory row encodes to about 1 KiB; the envelope is under 200 bytes.
     let capacity = MAX_READ_ROW_BYTES.min(page.rows.len().saturating_mul(1024));
     let mut body = Vec::with_capacity(capacity + 256);
     body.extend_from_slice(b"{\"gated\":");
-    serde_json::to_writer(&mut body, &gated)?;
+    serde_json::to_writer(&mut body, &matches!(pager, Pager::Plain { gated: true }))?;
     body.extend_from_slice(b",\"known_as_of\":");
     serde_json::to_writer(&mut body, &page.known_as_of)?;
-    let truncated = match matching {
-        None => {
+    let truncated = match pager {
+        Pager::Plain { .. } => {
             body.extend_from_slice(b",\"rows\":[");
             let (_, cut) = write_rows(&mut body, page);
             page.truncated || cut
         }
-        Some(next) => {
+        Pager::Matching { next } => {
+            // The rows are written apart, since `next` stands before them and the byte budget can decide it.
             let mut rows = Vec::with_capacity(capacity);
             let (served, cut) = write_rows(&mut rows, page);
             let next = match (cut, served.checked_sub(1)) {
-                (true, Some(last)) => Some(ReadCursor::of(&page.rows[last].0)),
-                _ => next.map(|next| ReadCursor {
-                    created_commit_seq: next.created_commit_seq,
-                    object_id: next.object_id.clone(),
-                }),
+                (true, Some(last)) => {
+                    let object = &page.rows[last].0.object;
+                    Some(ServingPosition {
+                        created_commit_seq: object.created_commit_seq,
+                        object_id: &object.object_id,
+                    })
+                }
+                _ => next,
             };
-            if let Some(next) = &next {
+            if let Some(next) = next {
                 body.extend_from_slice(b",\"next\":{\"created_commit_seq\":");
                 write_int(&mut body, next.created_commit_seq);
                 body.extend_from_slice(b",\"object_id\":");
-                push_json_string(&mut body, &next.object_id);
+                push_json_string(&mut body, next.object_id);
                 body.push(b'}');
             }
             body.extend_from_slice(b",\"rows\":[");
@@ -1068,7 +1078,9 @@ impl HandlerCore {
                     return state_only(outcome);
                 }
             }
-            // An id filter is matched in the kernel query, which reads every named row; an unfiltered read pages the surface in serving order.
+            // An id filter is matched in the kernel query, which reads every named row; a matching read, which
+            // `matching` refuses beside an id filter, pages the walk's candidates; a plain read pages the surface in
+            // serving order.
             let body = match (object_ids.as_deref(), &matching) {
                 (Some(ids), _) => {
                     let selection = RowSelection::Objects(ids);
