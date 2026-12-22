@@ -619,7 +619,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `malformed_request` | Bind, Find, Read | Fix the request; the same line is refused again. |
 | `directory_unresolved` | Bind | Fix the directory: bind one that resolves to a directory whose real path is UTF-8 and is not the home directory's real path, and whose project root is not the home directory; where the directory did not stand still while Bind resolved it, bind again once it stands still; or bind without the statement, unmapped, under the workspace's own identity. |
 | `reserved_path_present` | Bind | The machine has no process file system at `/proc`: mount it, or map an existing project. |
-| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, starting or binding again does not help until the data root is named as an absolute path, as Deployment says. |
+| `daemon_unreachable` | Bind | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where the host command answers the state `unavailable` with the reason `no_data_dir`, starting or binding again does not help until the data root is named as an absolute path, as Deployment says, and the gateway is started anew with it. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
 | `daemon_busy` | Bind | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. |
 | an unknown refusal | Bind, Find, Read | Read it as not retryable. |
@@ -915,8 +915,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   `$HOME/.local/share`, the installed product's root. A value that is set and is no absolute path, the empty value
   among them, names no data root: the host command's `start`, `stop`, `restart` and `status` answer the state
   `unavailable`, the reason `no_data_dir` and the remediation `set_data_directory` and name the value on standard
-  error, and a gateway answers each Bind `daemon_unreachable` and says so in its log. The answer says nothing of the
-  daemon: one that runs under another root keeps running.
+  error, and a gateway binds no request: each Bind that passes the refusals ahead of it in Bind's table answers
+  `daemon_unreachable`, and its log says so. The answer says nothing of the daemon: one that runs under another root
+  keeps running.
 - A data root is accepted only when every directory on the way to it, and the root itself, is owned by the running
   user or by root and is either not writable by group or other, or sticky, and when none of them is a symbolic
   link: the product opens each without following a link and refuses one it finds there. A data root under a
