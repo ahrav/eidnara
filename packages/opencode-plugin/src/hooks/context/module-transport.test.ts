@@ -287,9 +287,13 @@ describe("route keys follow the filesystem", () => {
 });
 
 describe("a body names the root its route was opened with", () => {
-    test("a root the call was not routed by reaches the daemon as the caller wrote it", async () => {
+    test("a root the call was not routed by, and one with no UTF-8 name, reach the daemon as the caller wrote them", async () => {
         const base = mkdtempSync(join(tmpdir(), "eidnara-transport-bytes-root-"));
         try {
+            const named = Buffer.concat([Buffer.from(join(base, "p-")), Buffer.from([0xff])]);
+            mkdirSync(named);
+            const link = join(base, "link");
+            symlinkSync(named, link);
             const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
             const sent: unknown[] = [];
             const client = {
@@ -301,6 +305,7 @@ describe("a body names the root its route was opened with", () => {
             const calls: Array<[string, unknown]> = [
                 ["/tmp", "/another/project"],
                 ["/tmp", null],
+                [link, link],
             ];
             const bodies = calls.map(([, project_root]) => ({
                 method: "memory.capture.status",

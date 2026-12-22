@@ -883,9 +883,11 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
-                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse.
+                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it. Any other root of a body is the daemon's to refuse, and so is a body whose route's root was no UTF-8 name: its string, which holds the replacement character, can name another directory.
                     const body =
-                        isRecord(args.body) && args.body.project_root === args.projectRoot
+                        isRecord(args.body) &&
+                        args.body.project_root === args.projectRoot &&
+                        !ensuredRoute.projectRoot.includes("\ufffd")
                             ? { ...args.body, project_root: ensuredRoute.projectRoot }
                             : args.body;
                     const response = await this.beforeDeadline(
