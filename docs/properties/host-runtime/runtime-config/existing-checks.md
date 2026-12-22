@@ -342,7 +342,7 @@ Six, each held by discipline rather than by a build step.
 One further unasserted margin, recorded by lens A as an observation rather than
 promoted to a record. `config.rs:325` sizes the published connection file using a
 **placeholder** socket path, `setup_socket: "/tmp/eidnara-host.sock"`, 17 bytes, while
-the real value is `guard.dir_path().join("setup.sock")` (`runtime.rs:834`),
+the real value is `guard.dir_path().join("setup.sock")` (`runtime.rs:814`),
 derived from an operator-settable `data_dir`, of which `instance::data_dir_path`
 checks that it is absolute and not too long. It is currently
 safe for two independent reasons - `MAX_AUTH_MESSAGE_LEN` is 4,096 and binds long

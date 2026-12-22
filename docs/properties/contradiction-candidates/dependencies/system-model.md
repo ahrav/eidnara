@@ -139,7 +139,7 @@ edges). Descriptor retirement is `retire_capture_observation`
 (`write.rs:582-590`) -> `retire_slice_object` (`:640-679`) which sets
 `invalidated_commit_seq`. Caller: `kernel_slice` in
 `crates/daemon/src/memory_reviewer/lifecycle.rs:313-338`, from
-`sweep_and_sample` (`:363`), from `run` (`:471-539`), spawned once the store
+`sweep_and_sample` (`:363`), from `run` (`:505-573`), spawned once the store
 is installed (`lib.rs:4000-4008`), with `SAMPLE_INTERVAL = 30 s` and
 `SAMPLE_RETRY_INTERVAL = 5 s` (`lifecycle.rs:16-18`).
 

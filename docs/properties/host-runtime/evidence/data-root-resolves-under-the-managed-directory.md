@@ -18,49 +18,66 @@ References into `instance.rs` and `crates/daemon/` are at the change that
 refuses a data root the daemon cannot use; all others are at the change for
 issue #1504, which refuses a set `XDG_DATA_HOME` that is not absolute.
 
-Entry point. `data_dir_path` (`instance.rs:126-139`) takes an optional
-override. A relative override is refused as `Insecure` (`instance.rs:129-132`)
+Entry point. `data_dir_path` (`instance.rs:134-152`) takes an optional
+override. A relative override is refused as `Insecure` (`instance.rs:137-140`)
 because the setup socket path derives from it and `ConnectionInfo::validate`
 rejects relative socket paths (`crates/host-runtime/src/connection_file.rs:54`).
-An absolute override is taken as it stands (`instance.rs:133`). With no override,
+An absolute override is taken as it stands (`instance.rs:141`). With no override,
 `data_dir_path` reads `XDG_DATA_HOME` and `HOME` with `std::env::var_os`
-(`instance.rs:135-136`) and passes them into `default_data_root` inside a
-`DataRootEnv` struct (`instance.rs:143-146`) whose named fields prevent the
+(`instance.rs:143-144`) and passes them into `default_data_root` inside a
+`DataRootEnv` struct (`instance.rs:156-159`) whose named fields prevent the
 two values being swapped. A root of either source under which the setup
 socket's path fits no Unix socket address is refused as `DataDirTooLong`
-(`:148-150`). A grep for `var_os` and `env::var` across
+(`instance.rs:148-150`). A grep for `var_os` and `env::var` across
 `crates/host-runtime/src` finds no other reader of these two variables; the
 ModelExecution backends set `HOME` in child environments
 (`model_execution/opencode.rs:329`, `model_execution/pi.rs:539`) but do not
 read it.
 
-Resolver. `default_data_root` (`instance.rs:151-158`) matches the two values
-together. It returns an absolute `XDG_DATA_HOME` (`instance.rs:153`) and
+Resolver. `default_data_root` (`instance.rs:164-171`) matches the two values
+together. It returns an absolute `XDG_DATA_HOME` (`instance.rs:166`) and
 refuses one that is set and not absolute with
-`Err(InstanceError::DataHomeNotAbsolute(value))` (`instance.rs:154`), whatever
+`Err(InstanceError::DataHomeNotAbsolute(value))` (`instance.rs:167`), whatever
 `HOME` holds. Only for an absent `XDG_DATA_HOME` does it return
 `$HOME/.local/share` for an absolute `HOME`, else
-`Err(InstanceError::NoDataDir)` (`instance.rs:155-156`). An empty string is not
+`Err(InstanceError::NoDataDir)` (`instance.rs:168-169`). An empty string is not
 absolute, so an empty and a relative `XDG_DATA_HOME` are refused alike.
-`NoDataDir`'s display text (`instance.rs:76-79`) asks for one of the variables
+`NoDataDir`'s display text (`instance.rs:78-81`) asks for one of the variables
 as an absolute path;
-the refusal's text (`instance.rs:80-82`) holds the value, quoted and escaped.
+the refusal's text (`instance.rs:82-84`) holds the value, quoted and escaped.
 
-Layout. `MANAGED_DIR_NAME` is `eidnara` (`instance.rs:161`) and
-`RUNTIME_DIR_NAME` is `run` (`instance.rs:165`). `managed_dir_path` joins the
-first to the data root (`instance.rs:169-171`); `runtime_dir_path` joins the
-second to that (`instance.rs:174-176`). The only other consumer of
+Layout. `MANAGED_DIR_NAME` is `eidnara` (`instance.rs:174`) and
+`RUNTIME_DIR_NAME` is `run` (`instance.rs:178`). `managed_dir_path` joins the
+first to the data root (`instance.rs:191-193`); `runtime_dir_path` joins the
+second to that (`instance.rs:196-198`). The only other consumer of
 `data_dir_path` in the crate is `coordination_dir_path`
 (`crates/host-runtime/src/lifecycle.rs:48-50`), which joins
 `.eidnara-coordination` beside the managed subtree. The default root reaches
 production through the host command, which passes `None` for every
 lifecycle command, both gateway modes, `search` and `install-search-admission`
 (`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
-(`instance.rs:229-243`) resolves `runtime_dir_path` (`instance.rs:243`) with
+(`instance.rs:251-265`) resolves `runtime_dir_path` (`instance.rs:265`) with
 `config.data_dir.as_deref()` from `crates/host-runtime/src/runtime.rs:674-677`;
 `HostConfig::data_dir` (`crates/host-runtime/src/config.rs:318`) defaults to
 `None` (`crates/host-runtime/src/config.rs:334`), and the shipped daemon sets it
 from its startup envelope.
+
+Length bound. `MAX_DATA_DIR_LEN` (`instance.rs:185-187`) is the longest data
+root, in bytes and without a trailing separator, under which the path of the
+setup socket, `<data root>/eidnara/run/setup.sock`, fits a Unix socket address
+with its closing NUL: 84 bytes on Linux. `data_dir_path` returns
+`Err(InstanceError::DataDirTooLong(root))` for a resolved root that is longer
+than the bound, counted without one trailing separator
+(`instance.rs:147-150`), and the error's text holds
+the root, its length and the bound (`instance.rs:85-89`). The unit test
+`the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address`
+(`instance.rs:1073-1089`), a third beside the two listed below, takes the
+standard library's address of the socket's path as its oracle. It asserts that
+the longest root, with and without a trailing separator, is returned as given
+and has an address (`instance.rs:1078-1082`), and that a root past the bound,
+by a two-byte character in place of a byte or by a second trailing separator,
+has no address and is refused with the root in the error
+(`instance.rs:1083-1088`).
 
 Existing checks, verified. CI's `test-shards` job selects them with
 `cargo nextest run --workspace --all-targets --all-features`
@@ -68,20 +85,20 @@ Existing checks, verified. CI's `test-shards` job selects them with
 
 - `explicit_override_resolves_canonical_layout` (`instance.rs:1065-1069`)
   resolves `runtime_dir_path` over a temp root and asserts it equals
-  `<root>/eidnara/run` built from string literals (`instance.rs:1045`).
-- `default_root_follows_xdg_then_home` (`instance.rs:1049-1089`) constructs
-  `DataRootEnv` directly (`instance.rs:1050-1058`) and gives `HOME` an
+  `<root>/eidnara/run` built from string literals (`instance.rs:1068`).
+- `default_root_follows_xdg_then_home` (`instance.rs:1092-1132`) constructs
+  `DataRootEnv` directly (`instance.rs:1093-1101`) and gives `HOME` an
   absolute, a relative, the empty and no value. It asserts against literal
   `PathBuf`s: `/xdg-root/eidnara/run` for an absolute `XDG_DATA_HOME` beside
-  each `HOME` (`instance.rs:1060-1065`) and
+  each `HOME` (`instance.rs:1103-1108`) and
   `/home-root/.local/share/eidnara/run` for an absent one beside an absolute
-  `HOME` (`instance.rs:1080-1083`). For `XDG_DATA_HOME` of `relative/xdg`,
+  `HOME` (`instance.rs:1123-1126`). For `XDG_DATA_HOME` of `relative/xdg`,
   `./xdg`, `""`, `"~/xdg"`, and `" /xdg"` it asserts the refusal and its value
   beside each `HOME`
-  (`instance.rs:1067-1078`). It asserts `NoDataDir` for an absent
+  (`instance.rs:1110-1121`). It asserts `NoDataDir` for an absent
   `XDG_DATA_HOME` beside each `HOME` that is not absolute
-  (`instance.rs:1085-1088`). The `resolve` closure appends `MANAGED_DIR_NAME`
-  and `RUNTIME_DIR_NAME` from the constants (`instance.rs:1057`), so the
+  (`instance.rs:1128-1131`). The `resolve` closure appends `MANAGED_DIR_NAME`
+  and `RUNTIME_DIR_NAME` from the constants (`instance.rs:1100`), so the
   expected side is literal and the actual side goes through the constants,
   which is the direction that detects a renamed constant.
 
@@ -140,7 +157,7 @@ either behaviour.
 
 ### Q: Does the test still touch the process environment?
 
-- Sources examined: `instance.rs:126-139`, `instance.rs:1049-1089`; a grep for
+- Sources examined: `instance.rs:134-152`, `instance.rs:1092-1132`; a grep for
   `set_var` in the resolver's module and its tests.
 - Findings: the unit test builds `DataRootEnv` values inline and never calls
   `std::env::set_var` or `var_os`, and nothing in the module sets a variable.
@@ -156,11 +173,11 @@ either behaviour.
 
 ### Q: Does the record's signature match the code?
 
-- Sources examined: `instance.rs:143-146`, `instance.rs:151`; the catalog record's
+- Sources examined: `instance.rs:156-159`, `instance.rs:164`; the catalog record's
   `Check` line.
 - Findings: the record writes `default_data_root(xdg, home)`. The function
   takes one `DataRootEnv` argument with fields `xdg_data_home` and `home`
-  (`instance.rs:143-146`, `instance.rs:151`). The behaviour is as the record describes;
+  (`instance.rs:156-159`, `instance.rs:164`). The behaviour is as the record describes;
   the calling shape differs.
 - Missing evidence: none.
 - Conclusion: resolved with a note. The record's shorthand is accurate about

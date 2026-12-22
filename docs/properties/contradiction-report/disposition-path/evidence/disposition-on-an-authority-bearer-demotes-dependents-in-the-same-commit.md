@@ -29,8 +29,8 @@ on it (investigation log).
   `ExplicitUser`/`UserExplicit`) through the route under `source_kind:
   "user"` and the commit is `available` (`kernel_routes.rs:5608-5609`).
 - `record_admission_inner` wraps the write in `with_authority_cascade`
-  (`crates/kernel/src/admission.rs:1094-1109`); the bearer list is
-  `[subject]` when `subject_grants_authority(subject)` (`:1125-1127`);
+  (`crates/kernel/src/admission.rs:1118-1133`); the bearer list is
+  `[subject]` when `subject_grants_authority(subject)` (`:1149-1151`);
   after the write, `demote_dependents_if_authority_lost(bearer, reason)`
   runs (`:1129-1131`).
 - `subject_grants_authority` is `subject_is_accepted_decision &&
@@ -114,7 +114,7 @@ read `kernel.read`.
   `disposition_request`
   (`crates/daemon/src/kernel_routes/commit.rs:861-908`) and
   `refuse_rewriting_user_authority` (`commit.rs:659-672`); the route header
-  (`commit.rs:50-53`, `commit.rs:60-63`); `docs/host-wire-protocol.md:2824-2829`; route test
+  (`commit.rs:50-53`, `commit.rs:60-63`); `docs/host-wire-protocol.md:2839-2844`; route test
   `kernel_routes.rs:6258`; and
   `a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it`
   with `a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note`
@@ -138,7 +138,7 @@ read `kernel.read`.
 
 ### Q: How is a deferred dependent's served visibility repaired?
 
-- Sources examined: `admission.rs:1500-1506`, `:1507-1545`.
+- Sources examined: `admission.rs:1524-1530`, `:1531-1569`.
 - Findings: validity is already withdrawn through the chain read; the
   served row is not rewritten; the comment names chunked repair as
   remaining work. No repair job was found in this pass.
