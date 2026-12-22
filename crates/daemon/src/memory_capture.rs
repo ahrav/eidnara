@@ -6410,8 +6410,8 @@ mod tests {
     }
 
     /// A reply with one decision for each source is judged on those
-    /// decisions alone, whatever it answers for string ids the batch never
-    /// held; any other reply that names such an id is refused as before.
+    /// decisions alone, each source on its own, beside string ids the batch
+    /// never held; any other reply that names such an id is refused as before.
     #[test]
     fn a_reply_answering_each_source_once_keeps_its_decisions_beside_invented_ids() {
         let memory = output()["decisions"][1]["memories"][0].clone();
@@ -6441,24 +6441,23 @@ mod tests {
         assert!(first.evidence.is_empty());
         assert!(kept[1].as_ref().unwrap().memories.is_empty());
 
-        let mut twice = rows(output());
-        twice.push(json!({"message_id":"native-1","memories":[]}));
+        let mut local = rows(output());
+        local[0]["memories"] = json!({"a":1});
+        let local = with(local).unwrap();
+        assert_eq!(local[0].as_ref().unwrap().memories.len(), 1);
+        assert!(local[1].is_err());
+
+        let plus = |row| [rows(output()), vec![row]].concat();
         let mut left_out = rows(output());
         left_out.remove(0);
-        let mut no_id = rows(output());
-        no_id.push(json!({"memories":[]}));
-        let mut number_id = rows(output());
-        number_id.push(json!({"message_id":7,"memories":[]}));
-        let mut no_object = rows(output());
-        no_object.push(json!("native-1"));
         let mut over = rows(output());
         over[1]["memories"] = json!(vec![memory; 65]);
         for (case, refused) in [
-            ("twice", twice),
+            ("twice", plus(rows(output())[0].clone())),
             ("left out", left_out),
-            ("no id", no_id),
-            ("number id", number_id),
-            ("no object", no_object),
+            ("no id", plus(json!({"memories":[]}))),
+            ("number id", plus(json!({"message_id":7,"memories":[]}))),
+            ("no object", plus(json!("native-1"))),
             ("over", over),
         ] {
             assert!(with(refused).is_err(), "{case}");
