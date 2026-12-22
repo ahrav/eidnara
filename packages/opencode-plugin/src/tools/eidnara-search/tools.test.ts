@@ -462,6 +462,25 @@ describe("createEidnaraSearchTools", () => {
             }
         }
     });
+
+    it("explains the tag it puts on a labeled result in both the full and light descriptions", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "User stated: Deploys go out on Fridays.");
+        const tools = createEidnaraSearchTools(harness.deps);
+        const result = await tools.eidnara_search.execute(
+            { query: "deploys fridays" },
+            toolContext(),
+        );
+        const tag = /trust=\[\w+\]/.exec(result)?.[0];
+        expect(tag).toBe("trust=[labeled]");
+        for (const description of [
+            tools.eidnara_search.description,
+            EIDNARA_SEARCH_LIGHT_DESCRIPTION,
+        ]) {
+            expect(description).toContain(`\`${tag}\``);
+            expect(description).toContain("can hold the user's own words");
+        }
+    });
 });
 
 describe("executeEidnaraSearch", () => {

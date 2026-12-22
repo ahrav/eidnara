@@ -31,7 +31,7 @@ function run(
     return spawnSync(process.execPath, [SCRIPT, ...args, "--out", extra.out ?? join(root, "run")], {
         encoding: "utf8",
         // Without `opencode` on PATH an OpenCode arm fails as its first session opens.
-        env: { ...process.env, PATH: extra.path ?? "/usr/bin:/bin" },
+        env: { ...process.env, FORCE_COLOR: "0", PATH: extra.path ?? "/usr/bin:/bin" },
         cwd: extra.cwd,
         timeout: 60_000,
     });
@@ -209,12 +209,35 @@ describe("eval-ab", () => {
         },
     );
 
-    it("refuses an arm whose harness toolchain is not the pinned one", () => {
-        // /usr/bin:/bin holds no node, so the Pi arm's pinned Node runtime is absent.
-        const result = run(fresh(), ["--arms", "pi-off", "--sandbox", "off"]);
+    it("refuses a Pi arm when node is absent", () => {
+        fresh();
+        // A private, empty PATH: the refusal does not depend on what the host keeps in /usr/bin.
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
-            expect(result.stderr).toContain("node");
+            expect(result.stderr).toContain("node is not on PATH");
+            expect(existsSync(join(root, "run"))).toBe(false);
+        } finally {
+            cleanup();
+        }
+    });
+
+    it("refuses a Pi arm whose node on PATH is not the pinned binary", () => {
+        fresh();
+        // An executable `node` of other bytes beside an `npm`: only the hash check refuses it.
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        for (const tool of ["node", "npm"]) {
+            writeFileSync(join(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        }
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
+        try {
+            expectRefusal(result);
+            expect(result.stderr).toContain(
+                "node on PATH is not the Node runtime the Pi closure pins",
+            );
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
             cleanup();
@@ -244,16 +267,16 @@ describe("eval-ab", () => {
 
     it.skipIf(!nodeBin.ok)("refuses a Pi arm when npm is absent", () => {
         fresh();
-        // A PATH of the pinned `node` and the `sh` the script looks it up with, and no host
-        // directory: a host that keeps an npm in /usr/bin would pass the script's npm check.
+        // A PATH of the pinned `node` alone, and no host directory: a host that keeps an npm in
+        // /usr/bin would pass the script's npm check.
         const bin = join(root, "bin");
         mkdirSync(bin);
         symlinkSync(join(nodeBin.ok ? nodeBin.root : "", "node"), join(bin, "node"));
-        symlinkSync("/bin/sh", join(bin, "sh"));
         const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
-            expect(result.stderr).toContain("npm");
+            // Bun's line for the refusal, uncolored by `run`; a source line starts with a number.
+            expect(result.stderr).toMatch(/^error: pi arms need npm on PATH to install/m);
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
             cleanup();

@@ -24,6 +24,8 @@
 //! stands between the suite and what it judges, and a step out of range holds the client, not the provider. So a
 //! run through a client is a second run beside the run at the interface, and [`comparison`] names the cases whose
 //! results differ; a client is asked for both runs, on the scripted provider and on a real build.
+//! Behind [`ThroughClient::varied`] the far ends write each answer line under the [`Variation`]s given, most as a
+//! later build of version 1 may send it; a client that keeps the contract's rules reads each answer as it stands.
 //!
 //! [`ThroughProgram`] asks the same of a client that is a program, in any language, that speaks the contract on
 //! both sides as the example `client_filter` does; the same program stands in a gateway's place on a real build,
@@ -66,7 +68,7 @@ pub use suite::{
     CaseReport, CaseResult, NO_BINDING, NotServed, Report, UNWRITTEN_KEY, run, run_dir,
 };
 pub use through_client::{
-    Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, comparison,
+    Answers, CaseClient, Requests, Route, Routed, Routes, ThroughClient, Variation, comparison,
 };
 #[cfg(unix)]
 pub use through_program::ThroughProgram;
