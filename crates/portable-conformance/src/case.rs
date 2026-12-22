@@ -2318,27 +2318,34 @@ impl Declared {
     }
 
     /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
-    /// which reads no record, none for another query with no term by the contract crate's `query_terms`, since which
-    /// parts of a query count as terms is a provider's, the loss of the store, and else `stale` exactly where the source
-    /// answers from a copy that differs from the records the binding sees, so `current` for a source no step put behind.
-    /// A caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
+    /// which reads no record, the loss of the store, and else `stale` exactly where the source answers from a copy that
+    /// differs from the records the binding sees, so `current` for a source no step put behind. For another query with
+    /// no term by the contract crate's `query_terms` the word is `current` where that word is, and none else: which parts
+    /// of a query count as terms is a provider's, and one that finds none reads no record and answers `current`. A
+    /// caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
         if member.call.query.is_empty() {
             return Some(Word::Fresh(Freshness::Current));
-        } else if query_terms(&member.call.query).is_empty() {
-            return None;
         }
         let view = self.view(source, member.step);
-        if member.lost {
-            // Another source than `memory` that no step put behind may answer apart from the store.
-            return (view < member.step || source == MEMORY_SOURCE).then_some(Word::Lost);
-        }
         let grant = member.grant.as_ref();
-        let stale = self.records(grant, view) != self.records(grant, member.step);
-        Some(Word::Fresh(match stale {
-            true => Freshness::Stale,
-            false => Freshness::Current,
-        }))
+        let word = if member.lost {
+            // Another source than `memory` that no step put behind may answer apart from the store.
+            (view < member.step || source == MEMORY_SOURCE).then_some(Word::Lost)
+        } else if self.records(grant, view) != self.records(grant, member.step) {
+            Some(Word::Fresh(Freshness::Stale))
+        } else {
+            Some(Word::Fresh(Freshness::Current))
+        };
+        // A provider that finds no term in the query reads no record and answers `current`, so both readings agree
+        // only where the copy's word is `current` too.
+        let current = Some(Word::Fresh(Freshness::Current));
+        let termless = query_terms(&member.call.query).is_empty();
+        if termless && word != current {
+            None
+        } else {
+            word
+        }
     }
 
     /// A call of this step as a member of its class, which keeps the case as it stands where `keep` asks it.
