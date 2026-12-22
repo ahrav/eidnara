@@ -987,6 +987,14 @@ fn ranked_rows() -> Vec<Row> {
         steps[2]["bind"]["operations"] = json!(["find"]);
         case(steps)
     };
+    let termless = |source: &str| {
+        let mut case = derived(&[]);
+        let find = &mut case["steps"][3]["find"];
+        find["query"] = " ? ! ".into();
+        find["sources"] = json!([source]);
+        find["expect"]["sources"][0]["source"] = source.into();
+        case
+    };
     vec![
         (
             "rule 4, left open: a hide of the newer of two memories of one text, a prefix of one",
@@ -1017,6 +1025,18 @@ fn ranked_rows() -> Vec<Row> {
         (
             "rule 3: the same behind a second put",
             derived(&[put("other", 2)]),
+            Refused(STALE),
+        ),
+        // Rejects a loader that gives a query with no term of `query_terms` no word where no copy stands behind its
+        // source: both readings of the query answer `current` there.
+        (
+            "rule 3: stale stated of derived, no copy behind it, for a query with no term",
+            termless(DERIVED_SOURCE),
+            Refused(STALE),
+        ),
+        (
+            "rule 3: the same of memory",
+            termless(MEMORY_SOURCE),
             Refused(STALE),
         ),
     ]
