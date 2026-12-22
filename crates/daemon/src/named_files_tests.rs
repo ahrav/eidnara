@@ -2050,24 +2050,56 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records() {
 
 /// The child's stderr is a pipe whose read end is closed before it starts, so the report of the
 /// commit failure is refused. `write` still answers, and `capture_commit_gate` stays unpoisoned.
+/// The same child beside a stderr that is read reports the failure, so the refused report was made:
+/// a `write` that reports nothing passes the child whose reports are refused and fails the one
+/// whose reports are read.
 #[tokio::test]
 async fn a_failed_write_answers_where_its_report_is_refused() {
     const CHILD: &str = "EIDNARA_NAMED_FILE_REPORT_TEST_CHILD";
+    const READ: &str = "its reports are read";
+    const END: &str = "end of the child's reports";
     if std::env::var_os(CHILD).is_none() {
         // libtest's exact test name starts at the first module after the crate name in `module_path!()`.
         let module = module_path!()
             .split_once("::")
             .map_or(module_path!(), |(_, rest)| rest);
+        let child = |role: &str| {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .arg("--exact")
+                .arg(format!(
+                    "{module}::{}",
+                    stringify!(a_failed_write_answers_where_its_report_is_refused)
+                ))
+                .arg("--nocapture")
+                .env(CHILD, role);
+            child
+        };
+        let mut shown = child(READ)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut log = std::io::BufReader::new(shown.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.ends_with(&format!("{END}\n")) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait_with_output` closes the child's standard input first.
+        let shown = shown.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&shown.stdout);
+        assert!(shown.status.success(), "{stdout}\n{logged}");
+        assert!(
+            logged.contains("daemon: named file records: 1 writes failed\n"),
+            "{logged}"
+        );
+
         let (reader, refusing) = std::io::pipe().unwrap();
         drop(reader);
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(format!(
-                "{module}::{}",
-                stringify!(a_failed_write_answers_where_its_report_is_refused)
-            ))
-            .arg("--nocapture")
-            .env(CHILD, "1")
+        let output = child("its reports are refused")
             .stderr(refusing)
             .output()
             .unwrap();
@@ -2078,6 +2110,14 @@ async fn a_failed_write_answers_where_its_report_is_refused() {
             "the child must run exactly this test:\n{stdout}"
         );
         return;
+    }
+    let shown = std::env::var_os(CHILD).is_some_and(|role| role == READ);
+    if shown {
+        // The child's own bound: its parent reads until the last report below or the child's end.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(1);
+        });
     }
     let (full, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     let taken = (0..8).map(|index| format!("nfd_{index}"));
@@ -2102,6 +2142,12 @@ async fn a_failed_write_answers_where_its_report_is_refused() {
         .expect("the file exists");
     assert_eq!(write(&full, record), 0);
     assert!(full.capture_commit_gate.lock().is_ok());
+    if shown {
+        // The writer's queue keeps order, so the report of the failure stands ahead of this one. The process
+        // stays until the parent has read it: an exit drops what is still queued.
+        reportln!("{END}");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
 }
 
 /// Over the routes: a Pi result whose row states no outcome shows no use. A result without
