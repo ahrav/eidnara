@@ -679,9 +679,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         silenced: number;
         /**
-         * The events an entry took by its text while it had another candidate: the taker may
-         * hold the event of a later entry that stores the same text. A settle drops them as it
-         * drops the waiting; the oldest goes past `MAX_WAITING_INPUTS`.
+         * The events an entry took by its text beside another candidate or under the loss mark,
+         * whose dropped event counts as one: the taker may hold the event of a later entry that
+         * stores the same text. A settle drops them as it drops the waiting; the oldest goes past
+         * `MAX_WAITING_INPUTS`.
          */
         spent: TypingEvent[];
     }
@@ -1104,7 +1105,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * read offers what the latest record on the branch that names it holds, where that is not its
      * stored text, else its stored text. An entry left over takes no event by age and is not left
      * unpaired where it stores the text of an event, not later than it, that another entry took
-     * beside a second candidate: that event may have been its own. An entry left over that takes
+     * beside a second candidate or a loss mark: it may be its own. An entry left over that takes
      * no event and is not left unpaired is one that no rule could pair, and is offered nothing: Pi
      * makes no entry for some events and appends entries out of their events' order, so no rule
      * can tell which of its candidates is its own, and under a loss mark an entry that takes no
@@ -1163,7 +1164,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
             take(entry, same);
-            if (found.length > 1) typing.spent.push(same);
+            if (found.length > 1 || lost !== undefined) typing.spent.push(same);
             if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         }
         // The marked events go once the count of entries that no rule could pair reaches their
