@@ -149,7 +149,7 @@ fn publication_deadline(outer: Instant, cap: Duration, stop_committed: bool) -> 
 const SCHEMA: &str = "eidnara.daemon/v1";
 /// Reason for a running incarnation whose credential did not authenticate; `finish` also fails the publication check on it.
 const AUTHENTICATION_FAILED: &str = "authentication_failed";
-/// Reason of a `stop` or `restart` whose stop did not complete; with no stop committed it names a daemon that gave the handshake no answer, so no shutdown request was sent.
+/// Reason of a stop phase that did not complete; with no stop committed it names a daemon that gave the handshake no answer, so no shutdown request was sent.
 const SHUTDOWN_TIMEOUT: &str = "shutdown_timeout";
 
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
@@ -288,7 +288,7 @@ impl DaemonResult {
     fn finish(mut self) -> Self {
         // Applicable checks derive from the final verdict.
         // The lifecycle check reports lock coherence.
-        // The publication check reports whether a running incarnation's credential was observed, so a running incarnation whose credential failed authentication fails it.
+        // The publication check reports whether a running incarnation's credential was observed, so a running incarnation whose credential failed authentication fails it, and so does one that gave the handshake no answer.
         // lexicographically sorted.
         let fences = match self.state {
             "wedged" => ("fail", "wedged"),

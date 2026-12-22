@@ -20,6 +20,12 @@ threads-required = 'num-test-threads'
 filter = 'binary(lifecycle_status_query) & (test(=status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask) | test(=status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request))'
 threads-required = 'num-test-threads'
 
+# The same holds for the lifecycle commands' rows against a daemon that gives the handshake no answer, their
+# controls, and the start whose own child has ended: each holds a spawned command to an upper wall-clock bound.
+[[profile.default.overrides]]
+filter = 'binary(lifecycle_status_query) & (test(/_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout$/) | test(/_keeps?_authentication_failed_for_a_connect_that_fails_for_another_reason$/) | test(=a_start_whose_own_child_has_ended_answers_at_once))'
+threads-required = 'num-test-threads'
+
 # The planted faults of a client run the release set on twelve real builds at once.
 # The run takes about 25 s on a workstation; at three minutes it ends as a failure.
 # It runs alone, so the load of other tests moves no answer past a deadline.

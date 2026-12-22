@@ -598,11 +598,13 @@ fn assert_running_and_failed(
 /// Resumes a stopped host and reads that it still stands and serves: `status`, which asks its `host.status`, reads
 /// it healthy with no further check.
 fn assert_resumed_and_running(host: &mut TestHost) {
-    assert!(
-        host.child.try_wait().expect("child state").is_none(),
-        "the command ended the daemon"
-    );
     host.signal(rustix::process::Signal::CONT);
+    assert_serving(host);
+}
+
+/// Reads that the host still stands and serves: `status`, which asks its `host.status`, reads it healthy with no
+/// further check, and the process is still running.
+fn assert_serving(host: &mut TestHost) {
     let (code, status, _) = host.run("status");
     assert_eq!(
         (code, &status["reason"]),
@@ -612,6 +614,14 @@ fn assert_resumed_and_running(host: &mut TestHost) {
     assert_eq!(
         check_ids(&status),
         ["lifecycle.fences", "lifecycle.publication"]
+    );
+    assert_standing(host);
+}
+
+fn assert_standing(host: &mut TestHost) {
+    assert!(
+        host.child.try_wait().expect("child state").is_none(),
+        "the command ended the daemon"
     );
 }
 
@@ -672,10 +682,7 @@ async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_r
     let mut host = TestHost::start("healthy").await;
     remove_setup_socket(&host);
     assert_running_and_failed(host.run("stop"), "authentication_failed");
-    assert!(
-        host.child.try_wait().expect("child state").is_none(),
-        "the command ended the daemon"
-    );
+    assert_standing(&mut host);
 }
 
 /// Z2 for `start` and `restart`, gated as their Z1 rows: each keeps `authentication_failed` at a daemon whose setup
