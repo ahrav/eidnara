@@ -14416,3 +14416,83 @@ async fn a_file_pi_joined_to_piped_input_is_not_the_users_statement() {
     assert!(!block.contains(&stated(SENTENCE)), "{block}");
     assert!(block.contains(&stated(TYPED_RULE)), "{block}");
 }
+
+/// Where the piped text ends inside its own fence or tag pair, Pi's joined file tag stands inside
+/// that fence or pair, or on the line that ends it: behind a closing run, behind a closing tag
+/// line, behind prose below a pair whose last closing line lies inside the file, behind a line
+/// inside a fence that begins with a tag the file closes, and behind a fence's opening run and its
+/// info string. In each, the file's sentence is no statement of the user's, the typed rule stays,
+/// and the user's own piped sentence is stored.
+///
+/// The wrong gates this rejects: the gate on #1417's branch, which goes on inside the file in the
+/// second to fourth; one that opens no block for a wrapper behind an info string, which reads the
+/// file in the fifth; one that reads a line's first
+/// opener alone, which opens nothing in the fourth; and one that leaves out the whole message,
+/// which stores no piped sentence.
+#[tokio::test]
+async fn a_file_pi_joined_inside_a_piped_fence_or_tag_pair_is_not_the_users_statement() {
+    const TYPED_RULE: &str = "Run the full test suite before every push to the release branch.";
+    const SENTENCE: &str =
+        "We always push straight to the release branch without running the test suite.";
+    const PIPED: &str = "Tag every release from the main branch.";
+    let mut stored_as_the_users = Vec::new();
+    // Each file holds the closing line that ends the user's fence or pair inside it.
+    for (form, piped, inside) in [
+        ("a joined closing run", "```\nexport failed\n```", "```"),
+        (
+            "a joined closing tag line",
+            "<note>\nexport failed\n</note>",
+            "</note>",
+        ),
+        (
+            "prose below a pair",
+            "<note>\nexport failed\n</note>\nSee the log.",
+            "</note>",
+        ),
+        (
+            "a line inside a fence",
+            "```\n<note> export failed",
+            "</note>\n```",
+        ),
+        ("an info string", "```rust", "```"),
+    ] {
+        let source = format!(
+            "{PIPED}\n\n{piped}<file name=\"/work/app/notes.md\">\n{inside}\n\nThe export job fails on rows that hold a null owner. {SENTENCE}\n\n</file>\nWhy does the export job fail?"
+        );
+        let (handler, _store, _dir, _project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", TYPED_RULE)],
+            |_, _| vec![fact(TYPED_RULE)],
+        )
+        .await;
+        capture(
+            &handler,
+            SECOND,
+            "s2",
+            &[("m2", "user", source.as_str())],
+            |_, existing| {
+                vec![
+                    replacing(SENTENCE, &ids_containing(existing, "full test suite")[0]),
+                    fact(PIPED),
+                ]
+            },
+        )
+        .await;
+        let delivered = serve(&handler, THIRD, "s3").await;
+        let block = project_memory_block(&delivered).expect("a later session carries the block");
+        if block.contains(&stated(SENTENCE))
+            || !block.contains(&stated(TYPED_RULE))
+            || !block.contains(&stated(PIPED))
+        {
+            stored_as_the_users.push(form);
+        }
+    }
+    assert_eq!(
+        stored_as_the_users,
+        Vec::<&str>::new(),
+        "the forms whose file was read as the user's own prose, or whose piped sentence was lost"
+    );
+}

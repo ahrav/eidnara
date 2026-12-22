@@ -1800,14 +1800,19 @@ whatever follows them; the text ahead of that `<` on its line stays outside
 the block) through the last line below it closing a name the line opens like
 that, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
-end, such a block also from a fence's opening line and from a line inside a
-fence whose text ahead of that `<` is only a run that would close the fence
-on a line of its own (a file's tag joined behind text that ends in a fence;
-the fence still runs to its own closing line), every closing tag line outside every such block, and
+end, such a block also inside a fence or a tag pair, from a line's first
+such `<` that stands behind other text on that line (one at the start of a
+line's text there opens nothing), and on a fence's opening line from such a
+`<` behind the run and any white space, or with no white space directly
+ahead of it (a file's tag joined behind text that ends inside a fence or a
+tag pair; an info string, a space and a tag open nothing), every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message; a line that only opens like a tag, with no line closing any name
+the message, and a line below a fence's or a tag pair's opening line whose
+text ahead of such a `<` is, after its edge white space, a run that would
+close the fence on a line of its own or a tag line closing the pair's tag
+ends the fence or the pair on that line; a line that only opens like a tag, with no line closing any name
 it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
@@ -1826,8 +1831,10 @@ literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
 number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
-(closed by a run of the opener's character at least as long), each block a
-tag line opens through the last line closing that tag (such as
+(closed by a run of the opener's character at least as long, or ended on a
+line that joins such a block to a closing run, above), each block a
+tag line opens through the last line closing that tag or through a line that
+joins such a block to a closing tag line (such as
 `<context_researcher-augmentation>`), each block a line opening like a tag
 opens (above), with that whole line, through the last line below it closing
 a name the line opens like that (such as
