@@ -1585,13 +1585,16 @@ impl CaptureWork {
             // committed ahead of it replaced, retired or contested repeats
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
-            // contest moves no other row. One that also contests keeps its link.
-            quoted.retain(|memory| {
-                let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
-                    approved(row)
-                        && (moved.iter()).any(|(by, moved_row)| *by > at && moved_row == row)
-                });
-                !repeats || !memory.contests.is_empty()
+            // contest moves no other row. One that also contests keeps its link;
+            // a repeat of another row that moved keeps its words as a fact.
+            quoted.retain_mut(|memory| {
+                let later =
+                    |row: &String| (moved.iter()).any(|(by, moved)| *by > at && moved == row);
+                let moved_row = (memory.duplicate_of.as_ref()).is_some_and(later);
+                memory
+                    .duplicate_of
+                    .take_if(|row| moved_row && !approved(row));
+                !(moved_row && memory.duplicate_of.is_some() && memory.contests.is_empty())
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that

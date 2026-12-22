@@ -13964,10 +13964,10 @@ async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
 /// statement. A question about the package manager whose user also states
 /// an agent's note in its words, and a later correction of the package
 /// manager that asks about the note or corrects it. The question freezes
-/// after the correction. A contest leaves the note as it is, so the user's
-/// words are stored beside it; a correction moved the note, so the
-/// question's repeat meets the move and its source waits to be extracted
-/// again, and the user's words are not dropped.
+/// after the correction. A contest leaves the note as it is, and a
+/// correction moved it, so the question's repeat keeps the user's words as a
+/// fact of their own: both sources commit in the pass and the words are
+/// stored.
 #[tokio::test]
 async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
     let (asked, yarn) = (
@@ -14029,11 +14029,11 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
         })
         .await;
         let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
-        if replaced {
-            assert_eq!(outcomes, [waits_again(), (true, 1, 0, None)]);
-            continue;
-        }
-        assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+        assert_eq!(
+            outcomes,
+            vec![(true, 1, 0, None); 2],
+            "replaced: {replaced}"
+        );
         let rows = memory_rows(&handler, &project);
         assert!(
             rows.iter().any(|row| row.1 == stated(ASSISTANT_NOTE)),
