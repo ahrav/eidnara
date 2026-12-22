@@ -983,6 +983,58 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
+/// CF3 in the library: a marker lets the mode write to its own data root alone, whatever the working directory. A
+/// working directory that moves behind the marker leads the discovery of a relative connection file to an unmarked
+/// root's daemon, and the statement is refused. So is one under an empty managed directory, where the working
+/// directory holds a marker and a running daemon's publication. A child process runs the test, since the working
+/// directory is the whole process's.
+#[tokio::test]
+async fn no_working_directory_leads_a_statement_past_the_latch() {
+    const CHILD: &str = "EIDNARA_WORKING_DIRECTORY_TEST_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let name = "process::no_working_directory_leads_a_statement_past_the_latch";
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .output()
+            .expect("the child runs");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        assert!(stdout.contains("1 passed"), "no test ran: {stdout}");
+        return;
+    }
+    let (marked, unmarked) = (tempfile::tempdir().unwrap(), Daemon::start().await);
+    let managed = Path::new("eidnara");
+    std::fs::create_dir(marked.path().join(managed)).unwrap();
+    std::fs::write(marked.path().join("eidnara/portable-seeding.marker"), b"").unwrap();
+    std::env::set_current_dir(marked.path()).unwrap();
+    let tip = unmarked.tip().await;
+    let root = unmarked.fixture.root().to_owned();
+    let config = portable_gateway::GatewayConfig::new("eidnara/run/connection.json");
+    let moving = config
+        .clone()
+        .with_behind_the_latch(move || std::env::set_current_dir(&root).unwrap());
+    let statement = portable_gateway::SeedLine::parse(&put("ws-moved", "n", "moved")).unwrap();
+    let foreign = Err(portable_gateway::SeedError::Rejected(
+        "seeding_publication_foreign".to_owned(),
+    ));
+    assert_eq!(statement.seed(&moving, managed).await, foreign);
+    assert_eq!(unmarked.tip().await, tip, "the unmarked root was written");
+    place_marker(&unmarked);
+    let written = statement.seed(&config, managed).await;
+    let revision = written.map(|written| written.revision);
+    assert_eq!(
+        revision,
+        Ok(1),
+        "the same statement under a marker of that root"
+    );
+
+    std::env::set_current_dir(managed).unwrap();
+    let config = portable_gateway::GatewayConfig::new("run/connection.json");
+    let unnamed = statement.seed(&config, Path::new("")).await;
+    assert_eq!(unnamed, foreign, "an empty managed directory");
+}
+
 /// FP1, FP2: a gateway binds through the publication of its own data root alone. Under the first root's own
 /// publication a Bind binds. The second daemon's publication then stands in its place, as a copy of a data root
 /// holds the copied root's: it names another directory's setup socket, and a Bind under the first root answers
@@ -1013,6 +1065,17 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
         other.activated_connections().await,
         activated,
         "the refused Bind connected to the other root's daemon"
+    );
+
+    // Positive control: a plain connect accepts the copied publication and reaches the other daemon.
+    let led = own.fixture.client().await;
+    led.host_status()
+        .await
+        .expect("a status, which the daemon serves behind its count of the activation");
+    assert_eq!(
+        other.activated_connections().await,
+        activated + 1,
+        "the copied publication did not lead a plain connect to the other root's daemon"
     );
 }
 

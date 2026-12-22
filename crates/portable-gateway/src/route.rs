@@ -59,14 +59,15 @@ const PAUSE: Duration = Duration::from_millis(5);
 /// The file name of the setup socket a daemon binds in its runtime directory.
 const SETUP_SOCKET: &str = "setup.sock";
 
-/// Whether `publication`, read at `connection_file`, belongs to that file's own data root: it names the setup socket
-/// of the file's own directory, compared as paths. Both modes of the gateway dial a publication only where this
-/// holds, since a copy of a data root made while its daemon runs holds a publication that leads to that daemon. A
-/// publication names its socket by an absolute path, so `connection_file` is made absolute first; an empty path,
-/// which a gateway with no data root holds, takes no publication.
-pub(crate) fn own_publication(connection_file: &Path, publication: &ConnectionInfo) -> bool {
-    std::path::absolute(connection_file)
-        .is_ok_and(|file| Path::new(&publication.setup_socket) == file.with_file_name(SETUP_SOCKET))
+/// The rule by which both modes of the gateway take the publication read at `connection_file`: it names the setup
+/// socket of that file's own directory, compared as paths. A copy of a data root made while its daemon runs holds a
+/// publication that leads to that daemon, and this rule refuses it. A publication names its socket by an absolute
+/// path, so `connection_file` is made absolute here, ahead of the connect that reads it: a working directory that
+/// moves behind this call changes no judgment. An empty path, which a gateway with no data root holds, takes no
+/// publication.
+pub(crate) fn own_publication(connection_file: &Path) -> impl Fn(&ConnectionInfo) -> bool {
+    let own = std::path::absolute(connection_file).map(|file| file.with_file_name(SETUP_SOCKET));
+    move |publication| own.as_deref().ok() == Some(Path::new(&publication.setup_socket))
 }
 
 /// The failure of a connect whose internal client answered `code`.
@@ -222,11 +223,10 @@ impl Daemon for Wire {
     type Route = Route;
 
     async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
-        let client = Client::connect_accepting(&self.connection_file, |publication| {
-            own_publication(&self.connection_file, publication)
-        })
-        .await
-        .map_err(|error| connect_failed(error.code()))?;
+        let own = own_publication(&self.connection_file);
+        let client = Client::connect_accepting(&self.connection_file, own)
+            .await
+            .map_err(|error| connect_failed(error.code()))?;
         Route::opened(client, root, session).await
     }
 
@@ -485,6 +485,7 @@ mod tests {
             ("/a/run/connection.json", "/a//run/./setup.sock", true),
             ("/a/run/connection.json", "/b/run/setup.sock", false),
             ("/a/run/connection.json", "/a/run/other.sock", false),
+            ("/a/run/connection.json", "/a/x/../run/setup.sock", false),
             ("connection.json", working, true),
             ("", working, false),
         ];
@@ -497,7 +498,7 @@ mod tests {
                 daemon_ver: String::new(),
             };
             assert_eq!(
-                own_publication(Path::new(connection_file), &publication),
+                own_publication(Path::new(connection_file))(&publication),
                 taken,
                 "{connection_file:?} {setup_socket}"
             );

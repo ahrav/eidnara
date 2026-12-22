@@ -842,8 +842,14 @@ impl SeedLine {
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
+        let own_publication = route::own_publication(config.connection_file());
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
+        }
+        // An empty managed directory names no data root, though the paths joined to it name files of the working
+        // directory.
+        if std::path::absolute(managed_dir).is_err() {
+            return Err(SeedError::Rejected(FOREIGN_PUBLICATION.to_owned()));
         }
         config.behind_the_latch();
         let accepted = AtomicBool::new(false);
@@ -878,7 +884,7 @@ impl SeedLine {
             },
         };
         let accept = |info: &ConnectionInfo| {
-            let own = route::own_publication(config.connection_file(), info);
+            let own = own_publication(info);
             accepted.store(own, Ordering::Relaxed);
             config.behind_the_latch();
             own
