@@ -21,10 +21,11 @@ filter = 'binary(lifecycle_status_query) & (test(=status_reports_a_daemon_that_d
 threads-required = 'num-test-threads'
 
 # The same holds for the lifecycle commands' rows against a daemon that gives a handshake no answer, their
-# controls, and the start whose own child has ended: each holds a spawned command to an upper wall-clock bound,
+# controls, the start whose own child has ended and the start whose cleanup stop gets no answer: each holds a
+# spawned command to an upper wall-clock bound, starts a daemon of the debug build inside the command's caps,
 # or changes the daemon's files at a moment measured from the command's start.
 [[profile.default.overrides]]
-filter = 'binary(lifecycle_status_query) & (test(/_handshake_no_answer_as_a_timeout$/) | test(/_keeps?_authentication_failed_for_a_connect_that_fails_for_another_reason$/) | test(=a_start_whose_own_child_has_ended_answers_at_once) | test(/_answers?_no_timeout_where_the_probe_behind_the_handshake_reads_another_state$/))'
+filter = 'binary(lifecycle_status_query) & (test(/_handshake_no_answer_as_a_timeout$/) | test(/_keeps?_authentication_failed_for_a_connect_that_fails_for_another_reason$/) | test(=a_start_whose_own_child_has_ended_answers_at_once) | test(=a_start_whose_cleanup_stop_gets_no_answer_reports_the_daemon_it_started_as_running) | test(/_answers?_no_timeout_where_the_probe_behind_the_handshake_reads_another_state$/))'
 threads-required = 'num-test-threads'
 # A command that never returns ends as a failure instead of holding the run.
 slow-timeout = { period = "60s", terminate-after = 2 }
