@@ -1,3 +1,4 @@
+import type { PluginContext } from "../../plugin/types";
 import { getErrorMessage } from "../../shared/error-message";
 import { sessionLog } from "../../shared/logger";
 import { resolvedSdkError } from "../../shared/model-suggestion-retry";
@@ -7,7 +8,7 @@ import {
     pushNotification,
 } from "../../shared/rpc-notifications";
 import type { SafeTargetOptions } from "../../shared/safe-notification-target";
-import { TimeoutError, withTimeout } from "../../shared/with-timeout";
+import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "../../shared/with-timeout";
 import { isMidTurn } from "./read-session-db";
 
 export interface NotificationParams {
@@ -83,8 +84,21 @@ export interface TuiToast {
     title: string;
     message: string;
     variant: "info" | "warning" | "error" | "success";
-    /** The TUI treats a present `duration` as a per-call override; omitting it applies the configured `toast_duration_ms`. */
+    /** Milliseconds. Left out, Eidnara's TUI applies the configured `toast_duration_ms`, and `showHostToast` gets OpenCode's own default. */
     duration?: number;
+}
+
+/**
+ * Shows `toast` through OpenCode's own API, which also reaches the TUI of a directory that has no
+ * Eidnara RPC server. A call that fails or takes too long is dropped.
+ */
+export function showHostToast(client: PluginContext["client"], toast: TuiToast): void {
+    // `.then` turns a synchronous throw from a disposed client into a rejection this swallows.
+    void withTimeout(
+        Promise.resolve().then(() => client.tui.showToast({ body: toast })),
+        HOST_SDK_READ_TIMEOUT_MS,
+        "host toast timed out",
+    ).catch(() => undefined);
 }
 
 /** With no `sessionId` the toast reaches only the TUIs connected at the call, through `broadcastLiveNotification`. */

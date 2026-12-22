@@ -23,9 +23,9 @@ writes the result into `permissionDeniedBySession` (a 2000-entry
 [`HOST_SDK_READ_TIMEOUT_MS = 2000`][timeout]; a rejection or timeout is logged
 and the seeded value stands ([:97-104][combinedcatch]). The same cache is also
 written and read by the `tool.execute.before` capture hook
-([hook-handlers.ts:270-292][capture]). The only explicit invalidation is
+([hook-handlers.ts:270-292][capture]). A deletion clears the session's verdict:
 [`clearToolPermissionDenied`][clearperm] on `session.deleted`
-([hook.ts:375][hookclear]); the plugin subscribes to no `permission.*` event
+([event-handler.ts:361][hookclear]); the plugin subscribes to no `permission.*` event
 (the event handler dispatches `session.created`, `session.error`,
 `message.updated`, `message.removed`, `session.compacted`, `session.deleted`,
 and `server.instance.disposed` only). The host consumes `todo_tool_present`
@@ -461,7 +461,7 @@ call site. `messageCacheSignature` is defined at 363-368; 1152, 1264, and
 [capture]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L270-L292
 [agentset]: ../../../../../packages/opencode-plugin/src/hooks/context/hook-handlers.ts#L133-L135
 [hookclient]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L138-L139
-[hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/hook.ts#L375
+[hookclear]: ../../../../../packages/opencode-plugin/src/hooks/context/event-handler.ts#L361
 [timeout]: ../../../../../packages/opencode-plugin/src/shared/with-timeout.ts#L2
 [ismidturn]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L73-L82
 [dbcache]: ../../../../../packages/opencode-plugin/src/hooks/context/read-session-db.ts#L37-L67

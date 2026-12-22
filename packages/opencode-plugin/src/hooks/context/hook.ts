@@ -52,7 +52,7 @@ import {
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { createRustModeTransform } from "./opencode-transform-adapter";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
-import { sendIgnoredMessage } from "./send-session-notification";
+import { sendIgnoredMessage, showHostToast } from "./send-session-notification";
 import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
@@ -260,15 +260,6 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         listedDirectories.set(directory, true);
     };
     const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
-    const notifyCaptureIncomplete = () =>
-        deps.client.tui.showToast({
-            body: {
-                title: "Eidnara memory capture",
-                message:
-                    "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
-                variant: "warning",
-            },
-        });
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -277,12 +268,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const warnCaptureIncomplete = (projectRoot: string): void => {
         if (captureWarned.has(projectRoot)) return;
         captureWarned.add(projectRoot);
-        // `.then` turns a synchronous throw from a disposed client into a rejection this swallows.
-        void withTimeout(
-            Promise.resolve().then(notifyCaptureIncomplete),
-            HOST_SDK_READ_TIMEOUT_MS,
-            "capture notification timed out",
-        ).catch(() => undefined);
+        showHostToast(deps.client, {
+            title: "Eidnara memory capture",
+            message: "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+            variant: "warning",
+        });
     };
     // Model batches run detached from the idle checkpoint that schedules them, so the idle event
     // returns before any extraction work. One drain per completed turn sees the user's message
