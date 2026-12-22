@@ -42,8 +42,9 @@ const SURFACE: Surface = Surface::ExplicitSearch;
 /// What the random histories reached, which the test's output states: the reads of the chunks, those that took
 /// more than one chunk, those the kernel's rule read by a scope's commits, the reads of the pages, those that
 /// took more than one page, the rows the records hold, the rows among them that carry the labeled mark, the
-/// writes the kernel took, and the approvals among them that name an accepted decision record.
-static REACHED: [AtomicUsize; 9] = [const { AtomicUsize::new(0) }; 9];
+/// writes the kernel took, the approvals among them that name an accepted decision record, and the recorded
+/// rows of the class `sensitive` and under the scope that names both projects.
+static REACHED: [AtomicUsize; 11] = [const { AtomicUsize::new(0) }; 11];
 
 fn reached(what: usize, count: usize) {
     REACHED[what].fetch_add(count, Ordering::Relaxed);
@@ -112,7 +113,7 @@ struct Fixture {
     _dir: tempfile::TempDir,
     store: KernelStore,
     binding: ProjectBinding,
-    /// The scopes that name project `a`, the route's own first.
+    /// The scopes that name project `a`, the route's own first; the last names project `b` too.
     scopes_a: Vec<String>,
     scope_b: String,
     /// The kind, summary and rationale each decision was written with.
@@ -155,6 +156,14 @@ impl Fixture {
                 for tag in ["tag-1", "tag-2"] {
                     envelope.insert_scope(project_scope_spec(tag, binding.digest()))?;
                 }
+                // A scope whose project term is a set of both projects' digests names each of them.
+                let mut both = project_scope_spec("tag-set", binding.digest());
+                let other = ProjectBinding::new(&project_b);
+                both.terms[0].operator = "set".to_owned();
+                both.terms[0].exact_value = None;
+                both.terms[0].set_values =
+                    Some(vec![other.digest().to_owned(), binding.digest().to_owned()]);
+                envelope.insert_scope(both)?;
                 Ok(String::new())
             })
             .unwrap();
@@ -162,7 +171,12 @@ impl Fixture {
             _dir: dir,
             store,
             binding,
-            scopes_a: vec![scopes.0, "tag-1".to_owned(), "tag-2".to_owned()],
+            scopes_a: vec![
+                scopes.0,
+                "tag-1".to_owned(),
+                "tag-2".to_owned(),
+                "tag-set".to_owned(),
+            ],
             scope_b: scopes.1,
             written: HashMap::new(),
             sides: HashMap::new(),
@@ -199,12 +213,13 @@ impl Fixture {
         self.scope_on(side, roll)
     }
 
-    /// A scope on the side `side`: one of project `a`'s three, as `roll` names it, project `b`'s, or none.
+    /// A scope on the side `side`: one of project `a`'s four, as `roll` names it, project `b`'s, or none.
     fn scope_on(&self, side: u8, roll: u8) -> Option<String> {
         match (side, roll % 6) {
-            (0, 0..=3) => Some(self.scopes_a[0].clone()),
-            (0, 4) => Some(self.scopes_a[1].clone()),
-            (0, _) => Some(self.scopes_a[2].clone()),
+            (0, 0..=2) => Some(self.scopes_a[0].clone()),
+            (0, 3) => Some(self.scopes_a[1].clone()),
+            (0, 4) => Some(self.scopes_a[2].clone()),
+            (0, _) => Some(self.scopes_a[3].clone()),
             (1, _) => Some(self.scope_b.clone()),
             _ => None,
         }
@@ -251,6 +266,13 @@ impl Fixture {
             Some(_) => 0,
         };
         self.sides.insert(object_id.to_owned(), side);
+        // One row in ten is of the class `sensitive`, which the surface serves, and a few are `secret`, which
+        // it hides, as it hides every successor of such a row.
+        spec.sensitivity = match weight {
+            3 => Sensitivity::Sensitive,
+            2 if salt % 4 == 0 => Sensitivity::Secret,
+            _ => Sensitivity::Normal,
+        };
         spec.payload.rationale = rationale.clone();
         spec.source_id = "lineage".to_owned();
         spec.source_revision = revision;
@@ -770,7 +792,8 @@ fn the_random_histories_reach_each_kind_of_read() {
         .map(|count| count.load(Ordering::Relaxed));
     println!(
         "chunk reads {}, of more than one chunk {}, by a scope's commits {}; page reads {}, of more than one \
-         page {}; recorded rows {}, labeled {}; writes taken {}, approvals among them {}",
+         page {}; recorded rows {}, labeled {}; writes taken {}, approvals among them {}; recorded rows of \
+         the class sensitive {}, under the scope of both projects {}",
         counts[0],
         counts[1],
         counts[2],
@@ -779,7 +802,9 @@ fn the_random_histories_reach_each_kind_of_read() {
         counts[5],
         counts[6],
         counts[7],
-        counts[8]
+        counts[8],
+        counts[9],
+        counts[10]
     );
     assert!(
         counts.iter().all(|count| *count > 0) && counts[6] < counts[5],
@@ -808,6 +833,10 @@ proptest::proptest! {
                 let rows = fixture.full(tip);
                 reached(5, rows.len());
                 reached(6, rows.iter().filter(|row| row.labeled).count());
+                let sensitive = |row: &&Served| row.sensitivity == "sensitive";
+                reached(9, rows.iter().filter(sensitive).count());
+                let both = |row: &&Served| row.scope_id.as_deref() == Some("tag-set");
+                reached(10, rows.iter().filter(both).count());
                 recorded.push((tip, rows));
             }
         }
