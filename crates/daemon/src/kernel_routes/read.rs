@@ -1823,3 +1823,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "read_scan_tests.rs"]
+mod scan_tests;
