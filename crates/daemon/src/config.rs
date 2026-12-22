@@ -479,12 +479,39 @@ pub struct ConfigCache {
     user: Arc<TierConfig>,
     project: Arc<TierConfig>,
     loads: u64,
-    /// Admitted documents carry the number of the load that read them, so a load that began earlier and merges later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
-    admitted_user: Option<(u64, Option<Value>)>,
-    admitted_projects: std::collections::VecDeque<(PathBuf, (u64, Option<Value>))>,
+    /// Admitted documents carry what orders them ([`Admitted`]), so a load whose read came earlier and whose merge comes later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
+    admitted_user: Option<(Admitted, Option<Value>)>,
+    admitted_projects: std::collections::VecDeque<(PathBuf, (Admitted, Option<Value>))>,
     /// The highest load number among evicted projects. An older load of a root without an entry admits nothing: the root's newer document may be among the evicted.
     evicted: u64,
     merged: Option<MergedConfig>,
+}
+
+/// What orders two admitted documents of one file. A load's number orders when loads began; a load reads its tiers later, with no lock held, so two loads in flight together can read in either order.
+#[derive(Debug, Clone, Copy)]
+struct Admitted {
+    /// The number of the load that read the document.
+    load: u64,
+    /// The highest load number begun when the document was admitted: a load of a higher number began behind the admission, so it read behind the admitted document's read.
+    at: u64,
+    /// The change time of the file the document was read from; `None` for a missing file.
+    changed: Option<(i64, i64)>,
+}
+
+impl Admitted {
+    /// Whether a document that `load` read from a file of change time `changed` replaces this one. A load that began behind this admission read later and replaces it. A load in flight beside it replaces it where its file changed later, since an edit moves the change time forward, and by its number where the two times are equal or one file is missing.
+    fn gives_way_to(self, load: u64, changed: Option<(i64, i64)>) -> bool {
+        match (changed, self.changed) {
+            _ if load > self.at => true,
+            (Some(own), Some(held)) if own != held => own > held,
+            _ => load >= self.load,
+        }
+    }
+}
+
+/// The change time of the file a tier holds.
+fn changed(tier: &TierConfig) -> Option<(i64, i64)> {
+    tier.stamp.as_ref().map(|stamp| stamp.ctime)
 }
 
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
@@ -846,9 +873,12 @@ impl ConfigCache {
         if let Some(document) = &document {
             authority_rejections(document, true, &mut rejections);
         }
-        let newer = matches!(&self.admitted_user, Some((by, _)) if *by > load);
-        if !unread && rejections.is_empty() && !newer {
-            self.admitted_user = Some((load, document));
+        let changed = read.and_then(|(_, tier)| changed(tier));
+        let held =
+            matches!(&self.admitted_user, Some((held, _)) if !held.gives_way_to(load, changed));
+        if !unread && rejections.is_empty() && !held {
+            let at = self.loads;
+            self.admitted_user = Some((Admitted { load, at, changed }, document));
         }
     }
 
@@ -894,9 +924,13 @@ impl ConfigCache {
         if let Some(project) = &project {
             authority_rejections(project, false, &mut project_rejections);
         }
+        let at = self.loads;
         let user = if user_rejections.is_empty() {
-            let newer = self.admitted_user.take().filter(|(by, _)| *by > load);
-            self.admitted_user = Some(newer.unwrap_or((load, user.clone())));
+            let changed = user_path.and(changed(&self.user));
+            let held = self.admitted_user.take();
+            let held = held.filter(|(held, _)| !held.gives_way_to(load, changed));
+            self.admitted_user =
+                Some(held.unwrap_or((Admitted { load, at, changed }, user.clone())));
             user
         } else {
             match &self.admitted_user {
@@ -911,8 +945,11 @@ impl ConfigCache {
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
         let (project, admitted_project) = if project_rejections.is_empty() {
-            let fence = retained.as_ref().map_or(self.evicted, |(by, _)| *by);
-            let own = (fence <= load).then(|| (load, project.clone()));
+            let changed = changed(&self.project);
+            let replaces = retained.as_ref().map_or(self.evicted <= load, |(held, _)| {
+                held.gives_way_to(load, changed)
+            });
+            let own = replaces.then(|| (Admitted { load, at, changed }, project.clone()));
             (project, own.or(retained))
         } else if let Some(retained) = retained {
             (retained.1.clone(), Some(retained))
@@ -921,9 +958,9 @@ impl ConfigCache {
         };
         if let Some(admitted_project) = admitted_project {
             if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
-                && let Some((_, (by, _))) = self.admitted_projects.pop_front()
+                && let Some((_, (evicted, _))) = self.admitted_projects.pop_front()
             {
-                self.evicted = self.evicted.max(by);
+                self.evicted = self.evicted.max(evicted.load);
             }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
