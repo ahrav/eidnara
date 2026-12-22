@@ -1258,23 +1258,14 @@ impl CaptureWork {
             } else {
                 Vec::new()
             };
-            // The texts the extractor's proposals are stored under. A
+            // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no
             // proposal of the extractor shares its text with takes none.
             let extracted: Vec<(String, String)> = proposed
                 .iter()
                 .filter(|memory| !memory.stands_alone)
-                .map(|memory| {
-                    (
-                        memory.category.clone(),
-                        format!(
-                            "{}: {}",
-                            super::quotation_attribution(user_source, memory.speaker),
-                            memory.quote
-                        ),
-                    )
-                })
+                .map(|memory| (memory.category.clone(), memory.quote.clone()))
                 .collect();
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
@@ -1285,11 +1276,8 @@ impl CaptureWork {
             // text the user relays ([`super::quotation_attribution`]).
             if user_source {
                 for memory in &mut memories {
-                    memory.content = format!(
-                        "{}: {}",
-                        super::quotation_attribution(true, memory.speaker),
-                        memory.quote
-                    );
+                    let label = super::quotation_attribution(true, memory.speaker);
+                    memory.content = format!("{label}: {}", memory.quote);
                 }
             }
             // A user's contest shows whole sentences of the user's message
@@ -1423,8 +1411,8 @@ impl CaptureWork {
             // the extractor stores the same text.
             let competes = |memory: &CapturedMemory| {
                 !memory.stands_alone
-                    || extracted.iter().any(|(category, content)| {
-                        *category == memory.category && *content == memory.content
+                    || extracted.iter().any(|(category, quote)| {
+                        *category == memory.category && *quote == memory.quote
                     })
             };
             let mut lined: Vec<CapturedMemory> = quoted
