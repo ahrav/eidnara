@@ -2224,6 +2224,7 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
         ("memory_classifier", None),
         ("user", Some("assistant_inference")),
         ("user", Some("personal")),
+        ("user", Some("unclassifiable")),
     ] {
         for subject in [&statement, &approval] {
             let operations = DISPOSITIONS
