@@ -15001,3 +15001,81 @@ async fn a_user_statement_hidden_under_the_memory_tools_source_kind_stays_out_be
         json!({"request_id": "r-1", "outcome": "missing"})
     );
 }
+
+/// A witness of a fault, which passes while the fault stands. A dispute may
+/// cite an evidence id in place of a repository reference. The route checks
+/// that the evidence is live and that a live row of the bound project cites
+/// it, and weighs neither who wrote the evidence nor who cites it. An
+/// artifact ingested through the route under the source kind `assistant`,
+/// with an evidence id the caller chose, is `not_found` to a dispute while
+/// no row cites it, and passes once a note the same caller wrote under that
+/// source kind cites it. The `contradict` that cites it hides the user's
+/// statement, and the caller's note stays served.
+#[tokio::test]
+async fn evidence_written_and_cited_under_the_memory_tools_source_kind_passes_against_a_user_statement()
+ {
+    let (handler, _store, _scratch, project) = delivery_handler(capture_config()).await;
+    let key = state_pnpm(&handler, &project).await;
+    let call = async |request: Value| {
+        body(
+            handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await,
+        )
+    };
+    let text = "The repository installs with npm.";
+    let mut begin =
+        kernel_route_fixtures::ingest_begin_request(&project, "s1", "model-1", text.as_bytes(), 1);
+    begin["request"]["source_kind"] = json!("assistant");
+    begin["request"]["domain_id"] = json!("memory");
+    begin["request"]
+        .as_object_mut()
+        .unwrap()
+        .remove("provenance");
+    let page =
+        kernel_route_fixtures::ingest_page_request(&project, "s1", "model-1", 0, text.as_bytes());
+    let finish = kernel_route_fixtures::ingest_finish_request(&project, "s1", "model-1");
+    for request in [begin, page, finish] {
+        let answer = call(request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    let contradict = json!({
+        "op": "disposition",
+        "object_id": key,
+        "event": "contradict",
+        "evidence_id": "evidence-model-1",
+    });
+
+    // No row of the project cites the evidence yet.
+    let uncited =
+        as_the_memory_tool(&handler, &project, "uncited", contradict.clone(), false).await;
+    assert_eq!(uncited["state"]["reason"], "not_found", "{uncited}");
+    assert!(next_block(&handler).await.is_some());
+
+    // The caller's own note cites it.
+    let note = json!({"op": "insert_decision", "spec": {
+        "decision_id": "dec-note",
+        "object_id": "mem-note",
+        "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES",
+        "evidence_id": "evidence-model-1",
+        "payload": {"summary": text, "rationale": ""},
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }});
+    let noted = as_the_memory_tool(&handler, &project, "note", note, false).await;
+    assert_eq!(noted["state"]["kind"], "available", "{noted}");
+
+    let applied = as_the_memory_tool(&handler, &project, "cited", contradict, false).await;
+    assert_eq!(applied["state"]["kind"], "available", "{applied}");
+    assert_eq!(applied["dispositions"][0]["denied"], false, "{applied}");
+    assert_eq!(
+        applied["dispositions"][0]["disposition"], "contradicted",
+        "{applied}"
+    );
+    assert_eq!(next_block(&handler).await, None);
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(text.to_string(), "labeled".to_string())]
+    );
+}
