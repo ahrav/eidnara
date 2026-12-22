@@ -642,6 +642,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * equal text alone. An entry offered nothing by the event it takes marks none.
          */
         marked?: boolean;
+        /**
+         * On an event an entry took by its text, the `seq` behind the newest candidate that entry
+         * had: an event from there on was no candidate of the entry, so it is not the event the
+         * entry left behind.
+         */
+        takenSeq?: number;
     }
     interface SessionTyping {
         waiting: TypingEvent[];
@@ -673,7 +679,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * by the bound lets no other marked event go. A pairing that takes a marked event by its
          * text keeps the count. An entry offered nothing because no rule tells its event counts
          * where it has a candidate, whether or not its own event is among them; one with no
-         * candidate counts nothing, and so does one that takes an event of no typing source. The
+         * candidate counts nothing, and so do one that takes an event of no typing source and one
+         * whose candidates each came behind those of the taker of a kept event of its text. The
          * count's known limit: an entry that counts and owns none of the marked events can let the
          * event of a template still in its handlers go, and that template, where a later read
          * finds its entry, is then offered its body.
@@ -1113,10 +1120,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * events and appends entries out of their events' order, so no rule can tell which of its
      * candidates is its own, and under a loss mark an entry that takes no event by its text may
      * be one whose event the bound dropped, its stored text a template's body. Only such an
-     * entry marks its candidates and, where it has one, counts; the marked pair by equal text
-     * alone, until the count reaches their number. Where an entry's offer is not its stored text,
-     * a custom entry beside it records the typed text, or no text where nothing is offered, so a
-     * later read of the record offers the same. Returns the entries paired, in order.
+     * entry marks its candidates and, where it has one, counts, and one that stores a kept
+     * event's text does neither where each of its candidates came behind the candidates of that
+     * event's taker. The marked pair by equal text alone, until the count reaches their number.
+     * Where an entry's offer is not its stored text, a custom entry beside it records the typed
+     * text, or no text where nothing is offered, so a later read of the record offers the same.
+     * Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
@@ -1166,6 +1175,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const same = found.filter((input) => input.text === text).at(-1);
             if (!same) continue;
             take(entry, same);
+            same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
             if (found.length > 1 || lost !== undefined) typing.spent.push(same);
             if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         }
@@ -1184,20 +1194,26 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const entry of users) {
             if (offers.has(entry)) continue;
             const found = candidates(entry);
-            // A spent event of the text the entry stores, not later than the entry, may have
+            // A kept event of the text the entry stores, not later than the entry, may have
             // been the entry's own: the adapter cannot tell, so the entry is offered nothing. So
             // is an entry with no candidate behind an event that the count let go in this read.
             const text = storedText(entry);
-            const shadowed = candidates(entry, typing.spent).some((input) => input.text === text);
-            const stranded = found.length === 0 && candidates(entry, gone).length > 0;
-            if (found.length === 0 && lost === undefined && !shadowed && !stranded) continue;
-            const only =
-                lost === undefined && !shadowed && found.length === 1 ? found[0] : undefined;
-            if (only && !only.marked) {
+            const takes = candidates(entry, typing.spent).flatMap((input) =>
+                input.takenSeq !== undefined && input.text === text ? [input.takenSeq] : [],
+            );
+            const shadowed = takes.length > 0 || candidates(entry, gone).length > 0;
+            if (found.length === 0 && lost === undefined && !shadowed) continue;
+            const only = lost === undefined && found.length === 1 ? found[0] : undefined;
+            if (only && !only.marked && takes.length === 0) {
                 take(entry, only);
                 continue;
             }
             offers.set(entry, null);
+            // An entry that stores a kept event's text leaves its candidates as they are where
+            // each came behind the candidates of every taker of such an event: none is the event
+            // a taker left behind, and one may be that of a template still in its handlers.
+            if (takes.length > 0 && found.every((input) => input.seq >= Math.max(...takes)))
+                continue;
             for (const input of found) input.marked = true;
             if (found.length === 0) continue;
             typing.silenced += 1;
