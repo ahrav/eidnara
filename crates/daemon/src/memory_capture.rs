@@ -16079,6 +16079,16 @@ mod tests {
                 "ok go",
                 true,
             ),
+            // The pair ends at the joined line as well where the wrapper's
+            // block reaches its last closing line, a line of the file, so a
+            // fence of the file's own around that line closes inside the
+            // file; a pair that ran on to that line would open a fence at
+            // the file's closing run and leave the prompt out.
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n```\n</note>\n```\n</file>\nok go",
+                "ok go",
+                true,
+            ),
             // A fence's opening line opens a block for a wrapper behind its
             // run, whatever stands between: an info string, a space, a tag
             // (a wrapper-free message too), or white space alone.
@@ -16344,23 +16354,39 @@ mod tests {
     /// bytes ahead of a line's text are read once per line, also where one
     /// line holds 64 KiB of white space and openers, and each line an
     /// opening-like block leaves out is filled once, also where 2,000 fences
-    /// each hold a wrapper that one closing line below closes. The counts are
-    /// worked by hand: 32,768 bytes of white space ahead of the long line's
-    /// text and its two lines through `</a>` filled; no white space in the
-    /// fences and their 6,000 lines through `</file>` filled once.
+    /// each hold a wrapper that one closing line below closes, and where
+    /// 2,000 wrappers, inside fences or outside, each have a name and a
+    /// closing line of their own, in the wrappers' order below them all. The
+    /// counts are worked by hand: 32,768 bytes of white space ahead of the
+    /// long line's text and its two lines through `</a>` filled; no white
+    /// space in the fences and their 6,000 lines through `</file>` filled
+    /// once; the first own-name wrapper's lines through its closing line
+    /// (6,000 from the first fence's second line, 2,001 outside a fence) and
+    /// one line more, its own closing line, for each of the 1,999 behind it.
     ///
     /// The wrong implementations this rejects, each planted: a rule that
-    /// trims the text ahead of each opener, and one that fills from each
-    /// fence's wrapper again. The counters stand in the gate, so a rule
-    /// that reads ahead of an opener without them goes uncounted.
+    /// trims the text ahead of each opener, one that fills from each
+    /// fence's wrapper again, and one that fills a block from its wrapper's
+    /// line where earlier blocks left lines out already, which fills
+    /// 8,002,000 and 4,002,000 lines for the own-name wrappers. The counters
+    /// stand in the gate, so a rule that reads ahead of an opener without
+    /// them goes uncounted.
     #[test]
     fn an_opener_inside_a_fence_is_read_in_steps_linear_in_the_message() {
         let line = format!("{}{}", " ".repeat(32 * 1024), "<a ".repeat(32 * 1024 / 3));
         let long = format!("```\n{line}\n</a>\n```");
         let fences = format!("{}</file>", "```\nx<file name=\"a\">\n```\n".repeat(2_000));
+        let own_names = |wrapper: fn(usize) -> String| {
+            let closers: Vec<_> = (0..2_000).map(|name| format!("</t{name}>")).collect();
+            (0..2_000).map(wrapper).collect::<String>() + &closers.join("\n")
+        };
+        let fenced = own_names(|name| format!("```\nx<t{name}>\n```\n"));
+        let unfenced = own_names(|name| format!("<t{name}> x\n"));
         for (text, steps) in [
             (long.as_str(), (32 * 1024, 2)),
             (fences.as_str(), (0, 6_000)),
+            (fenced.as_str(), (0, 6_000 + 1_999)),
+            (unfenced.as_str(), (0, 2_001 + 1_999)),
         ] {
             let ahead = AHEAD_BYTES.with(std::cell::Cell::get);
             let filled = FILLED_LINES.with(std::cell::Cell::get);
