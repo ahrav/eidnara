@@ -1520,6 +1520,55 @@ fn a_daemon_ends_once_its_data_root_is_removed() {
     );
 }
 
+/// A gateway's data root is the one its host gives it. A value of `XDG_DATA_HOME` that is set and is no absolute
+/// path is ignored, and with `HOME` set the gateway then stands under `$HOME/.local/share`, the data root of the
+/// installed product: its Bind is bound to that product's daemon, and nothing says that the given root was not
+/// taken. A gateway given such a value must bind no daemon.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory() {
+    use support::gateway_process::{bind, gateway_command};
+
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let home = root.path().join("home");
+    let default_root = home.join(".local").join("share");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let mut janitor = DaemonJanitor {
+        root: default_root.clone(),
+        active: false,
+    };
+    // The installed product's stand-in: a daemon under the home directory's default data root.
+    let started = run(&default_root, &["start", "--payload-dir", payload_arg]);
+    janitor.active = true;
+    assert_result(&started.json(), "start", true, "running", "started");
+
+    let mut child = gateway_command(Path::new("pinned-data"), &[])
+        .env("HOME", &home)
+        .current_dir(root.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host gateway starts");
+    let line = format!("{}\n", bind("b-1", "ws-relative"));
+    child
+        .stdin
+        .take()
+        .expect("standard input")
+        .write_all(line.as_bytes())
+        .expect("the Bind line");
+    let output = child.wait_with_output().expect("the gateway exits");
+    let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
+    assert_eq!(
+        answer,
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        "a gateway given the data root `pinned-data` answered through the daemon under the home directory"
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
