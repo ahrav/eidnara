@@ -752,9 +752,21 @@ fn production_closures_from_environment_materialize() {
             .expect("EIDNARA_PI_CLOSURE_RUNTIME_ROOT accompanies OpenCode root"),
     );
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let read_manifest = |name: &str| -> ClosureManifest {
+    // The lock names each closure's manifest and digest; a Pi move still edits the literals below.
+    let lock: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(repo.join("release/production-inputs.lock.json"))
+            .expect("read production inputs lock"),
+    )
+    .expect("decode production inputs lock");
+    let locked = |harness: &str, field: &str| -> String {
+        lock["harnesses"][harness]["closure"][field]
+            .as_str()
+            .unwrap_or_else(|| panic!("lock names {field} for the {harness} closure"))
+            .to_owned()
+    };
+    let read_manifest = |harness: &str| -> ClosureManifest {
         serde_json::from_slice(
-            &std::fs::read(repo.join("release/harness-closures").join(name))
+            &std::fs::read(repo.join(locked(harness, "manifest_path")))
                 .expect("read production closure manifest"),
         )
         .expect("decode production closure manifest")
@@ -766,7 +778,7 @@ fn production_closures_from_environment_materialize() {
     let opencode = store
         .materialize(
             &ClosureCandidate {
-                manifest: read_manifest("opencode-linux-x64-1.19.6.json"),
+                manifest: read_manifest("opencode"),
                 source_roots: BTreeMap::from([(
                     "runtime".to_owned(),
                     PathBuf::from(opencode_root),
@@ -782,11 +794,12 @@ fn production_closures_from_environment_materialize() {
             .closure_path()
             .is_file()
     );
+    assert_eq!(opencode.digest(), locked("opencode", "sha256").as_str());
 
     let pi = store
         .materialize(
             &ClosureCandidate {
-                manifest: read_manifest("pi-linux-x64-node-24.24.0.json"),
+                manifest: read_manifest("pi"),
                 source_roots: BTreeMap::from([
                     ("pi-install".to_owned(), pi_install),
                     ("runtime".to_owned(), pi_runtime),
@@ -802,10 +815,7 @@ fn production_closures_from_environment_materialize() {
             .is_file()
     );
     assert_eq!(pi.manifest().nodes.len(), 5_906);
-    assert_eq!(
-        pi.digest(),
-        "f428b919623a18039ece6ad092cab84aba0a12e082008e9c6ed2076de0aa1d73"
-    );
+    assert_eq!(pi.digest(), locked("pi", "sha256").as_str());
     // File presence does not prove Node's runtime graph. Nested package.json
     // files select CJS/ESM semantics even when every JavaScript file is present.
     let interpreter = pi

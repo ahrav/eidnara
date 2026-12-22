@@ -23,7 +23,7 @@ The lifecycle pass separates generic selector validity from search completeness.
   replaces the profile. This is host payload publication, not `search.sqlite`.
 - `crates/host-runtime/src/generation.rs:848-911` protects selected and
   caller-supplied digests during pruning.
-- `crates/daemon/src/bin/eidnara-host.rs:964-993` calls the generation store
+- `crates/daemon/src/bin/eidnara-host.rs:999-1033` calls the generation store
   in the supplied-payload CLI path. The old catalog's no-caller rationale is
   stale; this does not make search replacement implemented.
 - `crates/kernel/src/outbox.rs:133-156` prevents pending-consumer removal.

@@ -296,10 +296,10 @@ Clustered by subject, the distribution is lopsided in a way worth naming:
 
 | Cluster | Tests | Where |
 | --- | --- | --- |
-| Channel-0 parse bounds, strictness, and classification | **17** | `control.rs:824-1033` |
+| Channel-0 parse bounds, strictness, and classification | **17** | `control.rs:829-1038` |
 | Route slot lifecycle, epoch advance, close and bind races | **12** | all of `routing.rs` |
-| Catalog and response-shape fidelity | **4** | `control.rs:1051`, `:1091`, `:1109`, `:1118` |
-| Route-open parse and identity bounds | **2** | `control.rs:765`, `:780` |
+| Catalog and response-shape fidelity | **4** | `control.rs:1056`, `:1096`, `:1114`, `:1123` |
+| Route-open parse and identity bounds | **2** | `control.rs:770`, `:785` |
 | Error-body length model | **2** | `dispatch.rs:1502`, `:1524` |
 
 So the file that owns settlement, terminal arbitration, and all five silent
@@ -388,7 +388,7 @@ the 34 are mutex-poisoning labels, not contracts.
 | --- | --- | --- |
 | Registry and membership locks | 16 | `routing.rs:114`, `:163`, `:174`, `:192`, `:210`, `:237`, `:262`, `:277`, `:300`, `:331`, `:345`, `:361`, `:378`, `:399`, `:421`, `:437` - `"registry lock"` / `"membership lock"` |
 | Pending, connections, and composite maps | 9 | `dispatch.rs:916`, `:1098`, `:1335`, `:1376`, `:1412`, `:1490`; `composite.rs:141`, `:268`, `:301` |
-| Infallible serialization | 6 | `dispatch.rs:235`, `:237`, `:241`, `:717`, `:1464`; `control.rs:261`, `:531`, `:604` |
+| Infallible serialization | 6 | `dispatch.rs:235`, `:237`, `:241`, `:717`, `:1464`; `control.rs:261`, `:531`, `:609` |
 | Real stated contracts | 1 | `dispatch.rs:1126` `"validated route.open target is indexed"` |
 
 `dispatch.rs:1126` is the one that states a cross-module invariant: `open_route`
@@ -506,7 +506,7 @@ coverage. 121 claim-bearing checks reach this sub-part and the `control.rs` and
   `dispatch.rs:1031` from one that reserved output and failed. Resolving it
   needs the handler contract's intent, and `handler.rs:220-235` does not say.
   (needs human input)
-- Should `docs/host-wire-protocol.md:673` be corrected to describe
+- Should `docs/host-wire-protocol.md:683` be corrected to describe
   `OutputBuffer` and `reserve_output`, or is the `Vec<u8>` phrasing a
   deliberate abstraction over the handler API? The document nowhere mentions
   the reservation mechanism, and `handler.rs:209-211` treats the reservation as

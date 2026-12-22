@@ -3,14 +3,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import lock from "../../../../release/production-inputs.lock.json";
 import type { BedrockCredentials } from "./sigv4";
 
 const REPO_ROOT = join(import.meta.dir, "../../../..");
-const OPENCODE_MANIFEST = join(
-    REPO_ROOT,
-    "release/harness-closures/opencode-linux-x64-1.19.6.json",
-);
-const PI_MANIFEST = join(REPO_ROOT, "release/harness-closures/pi-linux-x64-node-24.24.0.json");
+/** The release lock names each closure's manifest, so a moved pin needs no edit here. */
+const OPENCODE_MANIFEST = join(REPO_ROOT, lock.harnesses.opencode.closure.manifest_path);
+const PI_MANIFEST = join(REPO_ROOT, lock.harnesses.pi.closure.manifest_path);
 const REDIRECT_EXTENSION = "extensions/bedrock-redirect.mjs";
 
 interface ClosureNode {
@@ -49,10 +48,13 @@ const readManifest = (path: string): ClosureManifest =>
 const sha256File = (path: string): string =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
 
+/**
+ * The command's resolved file by Bun's lookup: on the PATH the process started with, where an
+ * empty component names no directory. A start by name that passes no `env` looks it up the same.
+ */
 function onPath(command: string): string | undefined {
-    const found = spawnSync("sh", ["-c", `command -v ${command}`], { encoding: "utf8" });
-    const path = found.stdout.trim();
-    return found.status === 0 && path.length > 0 ? realpathSync(path) : undefined;
+    const path = Bun.which(command);
+    return path ? realpathSync(path) : undefined;
 }
 
 function pinnedNode(manifest: ClosureManifest, path: string): ClosureNode {

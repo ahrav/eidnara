@@ -290,11 +290,11 @@ Anchor verification against HEAD. Every anchor below was read; none is off.
 | `packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts:77-107` | verified | seed at `:85`, catch at `:97-104` |
 | `packages/opencode-plugin/src/hooks/context/read-session-db.ts:37-67`, `:73-82` | verified | path-keyed connection cache; `isMidTurn` |
 | `packages/opencode-plugin/src/shared/with-timeout.ts:2`; `module-wire.ts:635-640`; `Cargo.toml:45` | verified | 2000 ms; paging measure; `raw_value` only |
-| `docs/host-wire-protocol.md:308`, `:314`, `:440`, `:666` | verified | §6.3 cap codes; writer rule; §7.5.1 strict parse; §7.7 |
+| `docs/host-wire-protocol.md:308`, `:314`, `:440`, `:676` | verified | §6.3 cap codes; writer rule; §7.5.1 strict parse; §7.7 |
 | `crates/daemon/tests/direct_host.rs:48-70`, `:285-290` | verified | real-host fixture drives a unary transform; `request_too_large` is the control channel |
 | `crates/daemon/src/transform.rs:12378-12383`, `:27395-27400`, `:27269-27270`, `:24170-24172` | verified | ignored fixtures; replayed-pair test; one-helper source scan |
 | `crates/host-runtime/src/ring_transport.rs:1857-1858`; `hot_path.rs:197-200`; `ci.yml:506-510` | verified | deadline test; e2e bench; bench smoke step |
-| `crates/kernel/tests/cas_fault_injection.rs:34`; `kernel/src/cas/mod.rs:36`; `gc.rs:33` | verified | crash point and both fault enums exist |
+| `crates/kernel/tests/cas_fault_injection.rs:34`; `kernel/src/cas/mod.rs:35`; `gc.rs:33` | verified | crash point and both fault enums exist |
 
 New anchors this evaluation adds, all read at HEAD:
 `crates/host-runtime/src/panic_boundary.rs:11-13`, `:30-34`, `:36-50`,
@@ -1035,7 +1035,7 @@ None.
    evaluation gave: `routing.rs:591` is inside `#[cfg(test)] mod tests`
    (`crates/host-runtime/src/routing.rs:458-459`) and is not a production
    tenant. The production tenants at HEAD are the eight
-   `kernel_routes::blocking` sites, `health.rs:224`, `mod.rs:358`, and
+   `kernel_routes::blocking` sites, `health.rs:241`, `mod.rs:358`, and
    `lib.rs:3808`.
 3. Gap 5, the Emergency95 rerun witness, remains for the parent's queued
    gap 4 as the evaluation proposed.
@@ -1047,7 +1047,7 @@ None.
   Wildcard 1) is eight through `blocking` (`commit.rs:1034`, `:1059`,
   `egress.rs:201`, `eligibility.rs:419`, `ingest.rs:722`, `:797`,
   `read.rs:291`, `:311`) plus two direct `spawn_blocking` calls in
-  `kernel_routes` (`health.rs:224`, `mod.rs:358`). The evaluation body is
+  `kernel_routes` (`health.rs:241`, `mod.rs:358`). The evaluation body is
   left as written; W12 carries the corrected inventory.
 - `routing.rs:591` as a production pool tenant (Wildcard 2, gap 4): test
   code, as above.

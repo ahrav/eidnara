@@ -1419,6 +1419,22 @@ impl HandlerCore {
     }
 }
 
+/// `reject_capture` records `EventKind::ExplicitReject` on capture decision
+/// `object_id` with the source and taint classes of [`admit_capture`].
+pub(crate) fn reject_capture(
+    envelope: &mut Envelope<'_>,
+    object_id: &str,
+) -> Result<(), KernelError> {
+    record(
+        envelope,
+        object_id,
+        (SourceClass::ModelInference, TaintClass::AssistantInference),
+        EventKind::ExplicitReject,
+        None,
+        CAPTURE_ADMISSION_REASON,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

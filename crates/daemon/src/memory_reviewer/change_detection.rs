@@ -37,6 +37,7 @@ use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
+use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::{self, Change, ReviewedSentence};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -365,9 +366,12 @@ pub struct SessionMessage {
     pub written_ms: i64,
     /// The commit that published the message's last text block.
     pub published_seq: i64,
+    /// The text the model is shown and a finding's words must stand in: the joined text of the message's blocks, or its head of at most [`MAX_ONE_MESSAGE_BYTES`] where the message was cut.
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
+    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: [`action`] asks whose words a sentence is in it as well as in the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
+    pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
 }
@@ -714,16 +718,20 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of the message or end where the message was cut.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
-    let whole = memory_capture::states_whole_sentences(&message.text, &finding.sentence)
-        && !(message.cut && ends_at_cut(&message.text, &finding.sentence));
+    let states = |text: &str| memory_capture::states_whole_sentences(text, &finding.sentence);
+    let whole = || {
+        states(&message.text)
+            && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
+            && message.uncut.as_deref().is_none_or(states)
+    };
     match finding.effect {
         Effect::Narrowed => Action::Contest,
-        _ if !whole => Action::Contest,
+        _ if !whole() => Action::Contest,
         Effect::Moot => Action::Retire,
         Effect::Ended => Action::End,
         Effect::Replaced => Action::Replace,
@@ -887,7 +895,7 @@ type ScannedSession<'a> = (SessionSpan, i64, (String, String), Vec<&'a Block>);
 
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
-/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB (`harness_sources::MAX_SOURCE_UNIT_BYTES`), so one message's joined text is at most 4 MiB before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
+/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB ([`MAX_SOURCE_UNIT_BYTES`]), and a message that holds a longer block is withheld when that block is read, so one message's joined text is at most 64 such blocks and the 63 line feeds between them, 4 MiB and 63 bytes, before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
 const MAX_MESSAGE_BLOCKS: usize = 64;
 
 /// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that hold a user message, by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
@@ -1139,7 +1147,7 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
 ///
 /// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
 ///
-/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
+/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is longer than [`MAX_SOURCE_UNIT_BYTES`], is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
 ///
 /// `None` when `budget` is spent before the selection starts: the scan used the read's whole budget, and the read is cut.
 fn messages_of(
@@ -1257,19 +1265,23 @@ fn messages_of(
             };
             let slice = match block.span {
                 Some((start, end)) => match (usize::try_from(start), usize::try_from(end)) {
-                    (Ok(start), Ok(end)) => bytes.get(start..end).map(<[u8]>::to_vec),
+                    (Ok(start), Ok(end)) => bytes.get(start..end),
                     _ => None,
                 },
-                None => Some(bytes),
+                None => Some(bytes.as_slice()),
             };
-            let Some(Ok(part)) = slice.map(String::from_utf8) else {
+            // A block longer than source capture retains withholds its message before the block is copied, decoded or joined.
+            let Some(Ok(part)) = slice
+                .filter(|part| part.len() <= MAX_SOURCE_UNIT_BYTES)
+                .map(std::str::from_utf8)
+            else {
                 readable = false;
                 break;
             };
             if !text.is_empty() {
                 text.push('\n');
             }
-            text.push_str(&part);
+            text.push_str(part);
         }
         if failed {
             picked.unjudged += 1;
@@ -1283,10 +1295,10 @@ fn messages_of(
             continue;
         }
         let cut = text.len() > MAX_ONE_MESSAGE_BYTES;
-        if cut {
-            let at = text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES);
-            text.truncate(at);
-        }
+        let uncut = cut.then(|| {
+            let head = text[..text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES)].to_owned();
+            std::mem::replace(&mut text, head)
+        });
         let size = encoded_size(kept.len(), &text, written_ms);
         if size > MAX_MESSAGE_BYTES {
             // An entry no window holds, as a cut text whose escapes pass the window: no later pass could send it either.
@@ -1315,6 +1327,7 @@ fn messages_of(
                 published_seq,
                 text,
                 cut,
+                uncut,
                 covered: !pending,
             },
         ));
@@ -2201,6 +2214,7 @@ mod tests {
             published_seq: seq,
             text: text.to_string(),
             cut: false,
+            uncut: None,
             covered: false,
         }
     }
@@ -2678,6 +2692,119 @@ mod tests {
                 whole_action,
                 "{effect:?} on a whole sentence before the cut"
             );
+        }
+    }
+
+    /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, words past the cut ground no change, and a finding's speaker settles on the places its words stand in the cut text, however many more the uncut text holds.
+    #[test]
+    fn the_cut_text_holds_words_that_end_at_the_cut_to_a_contest() {
+        let mut cut = message("n2", "Use the release branch. Deploy from tags.", 1);
+        cut.cut = true;
+        cut.uncut = Some(format!(
+            "Use the release branch. Deploy from tags. Only for hotfixes.{}",
+            " Use the release branch.".repeat(MAX_PLACES)
+        ));
+        let replaced = |sentence: &str| finding(0, Effect::Replaced, 0, sentence);
+        assert_eq!(
+            action(&replaced("Deploy from tags."), &cut),
+            Action::Contest
+        );
+        assert_eq!(
+            action(&replaced("Use the release branch."), &cut),
+            Action::Replace
+        );
+        let statements = vec![statement(
+            "mem_a",
+            "User stated: Deploy from main.",
+            "PROJECT_RULES",
+            0,
+        )];
+        let session = read(vec![cut]);
+        let holds =
+            |sentence| grounded(&replaced(sentence), &statements, &session, &HashMap::new());
+        assert!(holds("Deploy from tags."));
+        assert!(!holds("Only for hotfixes."), "words past the cut");
+        let mut findings = vec![replaced("Use the release branch.")];
+        settle_speakers(&mut findings, &session.messages);
+        assert_eq!(
+            findings[0].speaker,
+            Speaker::User,
+            "the words stand once in the cut text"
+        );
+    }
+
+    /// The uncut text of a cut message says whose words a sentence is, whatever the finding's effect: a file's sentence ahead of the cut, whose file closes past it, replaces, retires and ends nothing, and the user's sentence ahead of that file does each. In the cut text alone the file ends at its inner closing line, so its sentence reads as the user's there.
+    #[test]
+    fn a_files_sentence_ahead_of_the_cut_is_a_contest_whatever_its_effect() {
+        let whole = "Ship from main.\n\n<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nDeploy from tags.\n\nMore notes.\n</file>\nok go";
+        let mut cut = message("n2", &whole[..whole.rfind("\n</file>").unwrap()], 1);
+        cut.cut = true;
+        cut.uncut = Some(whole.into());
+        let head_alone = SessionMessage {
+            uncut: None,
+            ..cut.clone()
+        };
+        assert_eq!(
+            action(
+                &finding(0, Effect::Replaced, 0, "Deploy from tags."),
+                &head_alone
+            ),
+            Action::Replace,
+            "the cut text alone reads the file's sentence as the user's"
+        );
+        for (effect, own) in [
+            (Effect::Replaced, Action::Replace),
+            (Effect::Moot, Action::Retire),
+            (Effect::Ended, Action::End),
+        ] {
+            assert_eq!(
+                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
+                Action::Contest,
+                "{effect:?} on the file's sentence"
+            );
+            assert_eq!(
+                action(&finding(0, effect, 0, "Ship from main."), &cut),
+                own,
+                "{effect:?} on the user's sentence"
+            );
+        }
+    }
+
+    /// The words must read as the user's in the text the model was shown as well: words that stand in the cut text only inside a closed file are held to a contest, although the uncut text repeats them as a paragraph of prose past the cut.
+    #[test]
+    fn words_shown_inside_a_file_are_a_contest_though_prose_past_the_cut_repeats_them() {
+        let head = "<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>\n\nSee the notes.";
+        let mut cut = message("n2", head, 1);
+        cut.cut = true;
+        cut.uncut = Some(format!("{head}\n\nDeploy from tags.\n\nok go"));
+        for effect in [Effect::Replaced, Effect::Moot, Effect::Ended] {
+            assert_eq!(
+                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
+                Action::Contest,
+                "{effect:?}"
+            );
+        }
+    }
+
+    /// What the uncut text costs the user, as the same message under 6 KiB does: a sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The cut text alone reads the sentence as the user's in both.
+    #[test]
+    fn text_past_the_cut_holds_a_sentence_typed_at_the_head_to_a_contest() {
+        for (head, rest) in [
+            (
+                "Deploy from tags.\nThe steps follow",
+                ".\n- tag the release\n",
+            ),
+            (
+                "Deploy from tags.\nApply the fix.<file name=\"/work/a.md\">\nNotes.",
+                "\n</file>\nok go",
+            ),
+        ] {
+            let mut cut = message("n2", head, 1);
+            cut.cut = true;
+            let replaced = finding(0, Effect::Replaced, 0, "Deploy from tags.");
+            assert_eq!(action(&replaced, &cut), Action::Replace, "{head}");
+            cut.uncut = Some(format!("{head}{rest}"));
+            assert_eq!(action(&replaced, &cut), Action::Contest, "{rest}");
         }
     }
 
@@ -3252,6 +3379,63 @@ mod tests {
             .map(|message| message.text.as_str())
             .collect();
         assert_eq!((read.withheld, sent), (1, vec!["message m2"]), "{read:?}");
+    }
+
+    /// A message that holds a block longer than source capture retains ([`MAX_SOURCE_UNIT_BYTES`]) is withheld, so the text a read joins for one message, and keeps uncut, stays within [`MAX_MESSAGE_BLOCKS`] blocks of that size. A message whose block is at the bound is read and cut. The blocks are stored past the screen of source capture, which admits none over the bound.
+    #[test]
+    fn a_message_with_a_block_longer_than_capture_retains_is_withheld() {
+        let unit = MAX_SOURCE_UNIT_BYTES;
+        let (_dir, store) = store_holding(|_| "a".repeat(64), &[]);
+        let stored = |id: &str, bytes: usize, seq: i64| {
+            let mut text = "lo ".repeat(bytes / 3 + 1);
+            text.truncate(bytes);
+            let handle = store
+                .ingest_exact_artifact(kernel::ArtifactIngestRequest {
+                    intent: intent(format!("evidence-{id}"), &text, "a test's block"),
+                    payload: text.into_bytes(),
+                    evidence_id: format!("evidence:{id}"),
+                    object_id: format!("evidence-object:{id}"),
+                    object_kind: "evidence".to_owned(),
+                    domain_id: "domain".to_owned(),
+                    source_kind: "messages".to_owned(),
+                    source_id: format!("native/{id}"),
+                    source_revision: 1,
+                    media_type: "text/plain".to_owned(),
+                    retention_class: "canonical".to_owned(),
+                    retain_until: None,
+                    asserted_sensitivity: Sensitivity::Normal,
+                    provider_egress: kernel::ProviderEgress::LocalOnly,
+                    provenance: None,
+                })
+                .unwrap();
+            Block {
+                handle,
+                ..block(id, seq)
+            }
+        };
+        let blocks = vec![stored("over", unit + 1, 1), stored("at", unit, 2)];
+        let picked = messages_of(
+            &store,
+            &found(blocks),
+            &EvalBudget::unbounded(),
+            &|blocks| Some(vec![true; blocks.len()]),
+        )
+        .expect("a selection inside its budget");
+        let read: Vec<(&str, usize, Option<usize>)> = picked
+            .messages
+            .iter()
+            .map(|message| {
+                (
+                    message.message_id.as_str(),
+                    message.text.len(),
+                    message.uncut.as_ref().map(String::len),
+                )
+            })
+            .collect();
+        assert_eq!(
+            (picked.withheld, picked.unjudged, read),
+            (1, 0, vec![("at", MAX_ONE_MESSAGE_BYTES, Some(unit))])
+        );
     }
 
     /// A message of more than [`MAX_MESSAGE_BLOCKS`] blocks is withheld before its verdict is asked and before any block is read, so one message's joined text is bounded; the selection goes on to the next message, and a message at the bound is judged and read.

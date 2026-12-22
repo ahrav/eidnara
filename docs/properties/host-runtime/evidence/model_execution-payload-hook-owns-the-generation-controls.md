@@ -246,7 +246,7 @@ recorded head.
 ## Dated note (2026-11-19, #1223)
 
 Dated note, 2026-11-19, #1223: the daemon's host binary constructs
-`PiBackend::new` (`crates/daemon/src/bin/eidnara_host/serve.rs:992`), so Pi runs
+`PiBackend::new` (`crates/daemon/src/bin/eidnara_host/serve.rs:1004`), so Pi runs
 and this hook are on a production path at this head. The Reachability section
 above and the catalog's `test-only` label describe the tree before that
 wiring, and every clause that says the Pi runs are test-only is invalidated.

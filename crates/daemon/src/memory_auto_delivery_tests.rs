@@ -9257,6 +9257,108 @@ async fn the_generic_commit_route_writes_no_row_on_a_failure_lineage() {
     assert_eq!(retired["state"]["kind"], "available", "{retired}");
 }
 
+/// `kernel.commit` writes a decision whose object id holds 512 bytes and one whose lineage holds 8,192 bytes, and
+/// answers `invalid` with `invalid_input` for one byte more of either in an insert, and for a successor whose id
+/// passes its bound, writing nothing: explicit search serves the two decisions at the bounds and no other. The bound
+/// stands after the supersession's own checks: a successor past it that replaces no fact answers `not_found`, and one
+/// whose revision does not advance answers `revision_not_advanced`.
+#[tokio::test]
+async fn the_generic_commit_route_bounds_a_decisions_object_id_and_lineage() {
+    let (handler, _store, _dir, project) = delivery_handler(failure_config()).await;
+    let spec = |object: &str, source: &str| {
+        json!({
+            "decision_id": format!("dec-{}", object.len()),
+            "object_id": object,
+            "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES",
+            "payload": { "summary": "A note about the suite.", "rationale": "{}" },
+            "source_id": source,
+            "source_revision": 1,
+        })
+    };
+    let id_at_bound = "m".repeat(512);
+    let lineage_at_bound = "l".repeat(8192);
+    for (key, object, source) in [
+        ("id-at-bound", id_at_bound.as_str(), "eidnara_memory"),
+        (
+            "lineage-at-bound",
+            "mem-long-lineage",
+            lineage_at_bound.as_str(),
+        ),
+    ] {
+        let written = commit_operation(
+            &handler,
+            &project,
+            key,
+            json!({ "op": "insert_decision", "spec": spec(object, source) }),
+        )
+        .await;
+        assert_eq!(written["state"]["kind"], "available", "{key}: {written}");
+    }
+    let id_past = format!("{id_at_bound}m");
+    let lineage_past = format!("{lineage_at_bound}l");
+    let mut successor = spec(&id_past, &lineage_at_bound);
+    successor["source_revision"] = json!(2);
+    let missing = commit_operation(
+        &handler,
+        &project,
+        "successor-of-no-fact",
+        json!({ "op": "supersede_decision", "replaced_object_id": "mem-no-such",
+                "spec": successor.clone() }),
+    )
+    .await;
+    assert_eq!(
+        (&missing["state"]["kind"], &missing["state"]["reason"]),
+        (&json!("invalid"), &json!("not_found")),
+        "{missing}"
+    );
+    // And after the revision's: a successor past the bound whose revision does not advance answers that.
+    let mut stale = successor.clone();
+    stale["source_revision"] = json!(1);
+    let stale = commit_operation(
+        &handler,
+        &project,
+        "successor-not-advanced",
+        json!({ "op": "supersede_decision", "replaced_object_id": "mem-long-lineage",
+                "spec": stale }),
+    )
+    .await;
+    assert_eq!(
+        (&stale["state"]["kind"], &stale["state"]["reason"]),
+        (&json!("invalid"), &json!("revision_not_advanced")),
+        "{stale}"
+    );
+    for (key, operation) in [
+        (
+            "id-past-bound",
+            json!({ "op": "insert_decision", "spec": spec(&id_past, "eidnara_memory") }),
+        ),
+        (
+            "lineage-past-bound",
+            json!({ "op": "insert_decision", "spec": spec("mem-past", &lineage_past) }),
+        ),
+        (
+            "successor-id-past-bound",
+            json!({ "op": "supersede_decision", "replaced_object_id": "mem-long-lineage",
+                    "spec": successor }),
+        ),
+    ] {
+        let refused = commit_operation(&handler, &project, key, operation).await;
+        assert_eq!(refused["state"]["kind"], "invalid", "{key}: {refused}");
+        assert_eq!(
+            refused["state"]["reason"], "invalid_input",
+            "{key}: {refused}"
+        );
+    }
+    let mut served: Vec<String> = served_memory_rows(&handler, (SECOND, "s2"), &project)
+        .await
+        .iter()
+        .map(|row| row["object"]["object_id"].as_str().unwrap().to_owned())
+        .collect();
+    served.sort();
+    assert_eq!(served, ["mem-long-lineage".to_owned(), id_at_bound]);
+}
+
 /// A user's message holds a rule for the work and general talk about the
 /// team, each a whole sentence of its own paragraph. The extractor classes
 /// the rule `lasting` and the talk `status`. The next session's block holds

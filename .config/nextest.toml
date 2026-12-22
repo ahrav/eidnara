@@ -13,6 +13,13 @@ fail-fast = false
 filter = 'binary(search_projection_soak)'
 threads-required = 'num-test-threads'
 
+# Each of these status tests holds a spawned `eidnara-host status` run to an upper
+# wall-clock bound measured on an unloaded runner, so each runs with no other test
+# beside it; under the full run's load the spawned run takes past its bound.
+[[profile.default.overrides]]
+filter = 'binary(lifecycle_status_query) & (test(=status_reports_a_daemon_that_does_not_answer_and_probe_does_not_ask) | test(=status_reports_a_daemon_that_authenticates_and_then_holds_the_status_request))'
+threads-required = 'num-test-threads'
+
 # The planted faults of a client run the release set on twelve real builds at once.
 # The run takes about 25 s on a workstation; at three minutes it ends as a failure.
 # It runs alone, so the load of other tests moves no answer past a deadline.

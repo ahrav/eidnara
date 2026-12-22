@@ -635,8 +635,13 @@ async fn a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve(
 }
 
 /// Commits one verified memory decision per id, with short source and observation identities, so an object id longer
-/// than the Kernel's identity-value bound still enters the memory domain the way a wire client could insert it.
+/// than the Kernel's identity-value bound still enters the memory domain. Each id is one an earlier build admitted,
+/// before the commit bounded a decision's object id at 512 bytes.
 fn seed_long_id_memories(kernel: &kernel::KernelStore, project: &Path, ids: &[String]) {
+    kernel::earlier_build_ids::admit(|| seed_memories_with_ids(kernel, project, ids));
+}
+
+fn seed_memories_with_ids(kernel: &kernel::KernelStore, project: &Path, ids: &[String]) {
     use kernel::{
         AdmissionEvent, AdmissionRequest, EventKind, ObservationPayload, ObservationSpec,
         SourceClass, TaintClass,

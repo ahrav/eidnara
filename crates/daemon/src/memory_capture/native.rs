@@ -1788,8 +1788,12 @@ pub(super) fn copy_of_class(
 ) -> Option<String> {
     let same_class = rows
         .iter()
-        .filter(|row| work.is_none_or(|work| row.current_work == work));
+        .filter(|row| matches_delivery_class(work, row.current_work));
     super::approved_copy(same_class, content, lead)
+}
+
+pub(super) fn matches_delivery_class(work: Option<bool>, current_work: bool) -> bool {
+    work.is_none_or(|work| current_work == work)
 }
 
 /// [`copy_of_class`] for a collapsed memory of a source, by the class the

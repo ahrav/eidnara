@@ -520,20 +520,20 @@ pub(crate) async fn blocking<T: Send + 'static>(
 }
 
 /// `kernel.read` and `kernel.chain` use `READ_BUDGET_HORIZON` for both the remaining time and the ceiling of their request budgets.
-/// A read of a live request ends when its work ends or its cancel signal is raised, but for the decision payload-size and decision
-/// reads, which end within their connection's busy timeout; behind this one-hour deadline it stops at its next check of the budget
-/// (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget requires a deadline.
+/// A read of a live request ends when its work ends or its cancel signal is raised; behind this one-hour deadline it stops at its next
+/// check of the budget (a wait for a reader, a limited statement's progress handler, the check behind a limited read). The budget
+/// requires a deadline.
 pub(crate) const READ_BUDGET_HORIZON: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Runs a read route's blocking work as one unit of its request through `runner`, under a request budget derived from the request's
 /// cancel signal and kept for the request's length. The host joins the unit at cancel, route close and shutdown; a cancel, or the drop
 /// of the handler the host aborts before it joins, raises the kernel interrupt of the budget `work` reads with, which each wait for a
 /// pooled reader polls, as do the statements of the reads on the kernel's limited reader (the tip, a page's chunks, a read by ids,
-/// scope terms, the gate's outbox lag and the lookup). The decision payload-size and decision reads poll it only while they wait for
-/// a reader; their statements run on the plain connection and end within its busy timeout, not with the request. A unit that does not
-/// return answers `unavailable` with `store_unavailable`. If the request is cancelled before the unit starts, the unit returns a stopped
-/// read before invoking `work`; a unit already waiting for a reader stops at that wait's next check once the bridge raises the
-/// interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining the unit.
+/// scope terms, the decision payload sizes and the decisions, the gate's outbox lag and the lookup), so each of those statements ends
+/// with the request. A unit that does not return answers `unavailable` with `store_unavailable`. If the request is cancelled before
+/// the unit starts, the unit returns a stopped read before invoking `work`; a unit already waiting for a reader stops at that wait's
+/// next check once the bridge raises the interrupt. A host answers a cancelled request with its own `cancelled` terminal after joining
+/// the unit.
 pub(crate) async fn read_unit(
     runner: &dyn crate::transform_unit::UnitRunner,
     work: impl FnOnce(&kernel::applicability::EvalBudget) -> PreparedOutcome + Send + 'static,

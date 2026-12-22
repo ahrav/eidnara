@@ -54,7 +54,7 @@ They measure source density, not assertion strength or executed coverage.
 | `crates/daemon/src/lib.rs:2856-2867` | Projection lease uses checked byte addition and count/byte caps before snapshot clone. | unaudited |
 | `crates/daemon/src/lib.rs:2874-2902` | Projection cache refuses zero/oversized entries and evicts while over total cap; constructed snapshot already exists. | unaudited |
 | `crates/host-runtime/src/handler.rs:549-565` | Resident reserve charges scratch without waiting; returned charge must cover live request allocations. | unaudited |
-| `crates/host-runtime/src/config.rs:137-151` | Host limits reject resident budgets below the interoperability minimum or above the semaphore/u32 capacity. | unaudited |
+| `crates/host-runtime/src/config.rs:140-154` | Host limits reject resident budgets below the interoperability minimum or above the semaphore/u32 capacity. | unaudited |
 | `crates/host-runtime/src/wire.rs:415-442` | Async charge rejects requests above capacity; try_charge uses exact semaphore acquisition and rejects non-u32 requests. | unaudited |
 | `crates/host-runtime/src/wire.rs:449-498` | Drop releases charge; failed split preserves it; shrink releases only excess. | unaudited |
 
@@ -152,9 +152,9 @@ has moved; after #828 the surviving tests sit at
 | `crates/host-runtime/src/wire.rs:900` `split_or_take_falls_back_to_the_whole_charge` | Oversized split takes the full charge and restores it on drop. | unaudited |
 | `crates/host-runtime/src/wire.rs:916` `body_charge_and_reservation_share_one_ingress_pool` | Two consumers of the same budget observe pressure; this does not merge host ingress and scratch pools. | unaudited |
 | `crates/host-runtime/src/wire.rs:936` `charge_above_capacity_fails_instead_of_waiting_forever` | Oversize resolves within a one-second test timeout; exact capacity fits. | unaudited |
-| `crates/host-runtime/src/config.rs:481` `the_resident_cap_splits_into_three_non_overlapping_pools` | Minimum equals ingress frame plus reserved egress/scratch. | unaudited |
-| `crates/host-runtime/src/config.rs:506` `byte_budget_below_interop_minimum_rejected` | Minimum boundary rejects below and admits at it. | unaudited |
-| `crates/host-runtime/src/config.rs:520` `oversize_byte_budget_rejected` | Resident budget above u32 range rejects. | unaudited |
+| `crates/host-runtime/src/config.rs:484` `the_resident_cap_splits_into_three_non_overlapping_pools` | Minimum equals ingress frame plus reserved egress/scratch. | unaudited |
+| `crates/host-runtime/src/config.rs:509` `byte_budget_below_interop_minimum_rejected` | Minimum boundary rejects below and admits at it. | unaudited |
+| `crates/host-runtime/src/config.rs:523` `oversize_byte_budget_rejected` | Resident budget above u32 range rejects. | unaudited |
 | `crates/daemon/tests/direct_host.rs:49` `readiness_permissions_catalog_and_real_unary_transform` | Unix real-host fixture is available for externally visible admission; no new pressure case is run. | unaudited |
 
 ## Bench checks and explicit absences

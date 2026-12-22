@@ -463,19 +463,19 @@ Production guards go to
 above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
-[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L479-L610
-[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1669
-[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1741
-[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1977
-[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1994
-[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L2033
-[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L2094
+[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L504-L641
+[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1670
+[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1742
+[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1978
+[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1995
+[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L2034
+[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L2095
 [transform-memory-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L46
 [lag-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L242
 [disabled-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L349
 [configured-budget-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L385
-[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1958
-[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2112
+[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1960
+[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2114
 [permits]: ../../../crates/host-runtime/src/dispatch.rs#L981-L1008
 [handler-fence]: ../../../crates/host-runtime/src/dispatch.rs#L1028-L1184
 [close-gate]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
@@ -521,12 +521,12 @@ that no related check exists anywhere in the repository.
 [identity-test]: ../../../crates/memory-store/src/lib.rs#L16042
 [json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
 [trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
-[served-columns]: ../../../crates/kernel/src/admission.rs#L4487
-[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1366
-[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1803
-[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1875
-[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2016
-[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2080
+[served-columns]: ../../../crates/kernel/src/admission.rs#L4866
+[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1368
+[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1805
+[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1877
+[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2018
+[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2082
 [render-category]: ../../../crates/daemon/src/memory_render.rs#L257
 [render-markup]: ../../../crates/daemon/src/memory_render.rs#L284
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308
