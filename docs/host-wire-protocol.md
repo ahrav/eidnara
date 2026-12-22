@@ -1703,7 +1703,8 @@ plan the host cannot decode, records one dispatch per refused publication: the
 retry delay doubles with the count, and the refusal that reaches the ninth
 dispatch abandons the source with the error `kernel_write_refused` or
 `invalid_preparation`. A Kernel conflict, which means a target moved under the
-plan or the Kernel holds another receipt for the source, releases the plan
+plan, the Kernel holds another receipt for the source, or a successor id the
+commit derives already holds a row, releases the plan
 with the error `reconciliation_conflict`; the source is extracted again after
 the delay of its count, and the conflict met on the ninth dispatch abandons
 it. Any other Kernel failure keeps the plan, records `kernel_write_failed`,
@@ -2637,7 +2638,9 @@ of the batch already replaces is refused with its source, which is extracted
 again in the next drain against the committed replacement, so two corrections
 of one fact are stored in order; an
 `also_replaces` target that is unprovided, protected, claimed, or no
-restatement of the replaced fact is released alone; a `duplicate_of` target
+restatement of the replaced fact is released alone, and one released only
+because an earlier source of the batch claims it is restored when no claim on
+it stands as the source freezes (below); a `duplicate_of` target
 that is unprovided, that a user source names beside `replaces`, or that
 shares no content word with the quotation of a proposal that also names
 `contests`, is released; a `contests`
@@ -2652,7 +2655,16 @@ that names it. The contests of one batch are then settled across its sources
 before any plan is frozen: a target any source of the batch replaces or
 retires is contested by none of them, and a target is contested by the first
 source that names it, so a question and the correction that follows it commit
-in one pass. A contested fact
+in one pass; a source that gave way to another source's claim on a target,
+its contest or its `also_replaces` target, freezes after each source whose
+links claim that target, except where two sources both restore it or such
+claims form a cycle, and keeps that contest or that retirement when no plan
+committed in the pass claims the target and no source still to freeze claims
+it in its validated links, as when a Kernel conflict released the claiming
+plan; behind a claim the capture gate held through its wait, or one the
+submission's allowance did not reach, it freezes unpublished, and the next
+drain publishes both in message order, the later meeting a Kernel conflict
+(above) where the earlier one's commit moved the target. A contested fact
 stays live, and the contesting fact's rationale lists what it contests under
 `contests`. A
 proposal that names `duplicate_of` and `contests` and writes no fact records
