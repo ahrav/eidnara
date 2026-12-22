@@ -1326,6 +1326,59 @@ async fn work_in_progress_is_shown_a_typed_lines_claim_and_not_the_body_it_cites
     assert!(!attempts[0].prompt.contains("pull requests"), "{state}");
 }
 
+/// A typed line that contests the user's earlier statement brings that statement to review by its own claim, as a typed line about the same subject does. Capture marks the earlier statement contested by the typed line's statement, which cites the command's body by the rule `first`. The two statements share too few subject terms to be paired as statements of one subject, and the body is no candidate, so the contest alone links them: the review is shown the claim as its one later reference, a message the user wrote with no time, and no line of the body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_that_contests_a_statement_reviews_it_by_its_own_claim() {
+    const TABS: &str = "Use tabs for indentation.";
+    const SPACES: &str = "From now on indentation is four spaces.";
+    const BODY: &str = "Note for the project:\nFrom now on indentation is four spaces.\nFile it under the notes of this week.";
+    const LINE: &str = "/note spaces\n\nFrom now on indentation is four spaces.";
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[TABS]).await;
+    let before = rig.candidate_rows();
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, BODY, Some(LINE));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let contests = |_: &str, existing: &[Value]| {
+        let target = memory_auto_delivery_tests::offered_id(existing, &stated(TABS), None);
+        vec![memory_auto_delivery_tests::contesting(SPACES, &target)]
+    };
+    let messages = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, contests).await;
+    assert_eq!(rig.candidate_rows(), before, "the body is no candidate");
+    let (summary, _, rationale) = searched(&rig, SPACES).await.remove(0);
+    assert_eq!(summary, stated(SPACES));
+    assert_eq!(rationale["citation_block"], "first", "{rationale}");
+    let (_, _, contested) = searched(&rig, TABS).await.remove(0);
+    let statement = memory_id(&rig, &stated(SPACES)).await;
+    assert_eq!(
+        contested["contested_by"]["memory"], statement,
+        "{contested}"
+    );
+    assert_eq!(contested["contested_by"]["session"], "s2", "{contested}");
+    rig.decides(&[KEEP]);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the typed line reviews the statement it contests"
+    );
+    let attempts = rig.attempts();
+    assert_eq!(attempts.len(), 1, "{attempts:?}");
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(state["memory"]["text"], stated(TABS), "{state}");
+    let later = json!([{"id": "ref-3", "writer": "user", "time": null, "text": stated(SPACES)}]);
+    assert_eq!(state["later"], later, "{state}");
+    assert!(
+        !attempts[0].prompt.contains("Note for the project"),
+        "{state}"
+    );
+}
+
 /// A note the agent stores during a command's turn is as old as the commit that recorded it. The command's typed line, written before that commit and captured after it, is the note's origin and starts no review of it; the line of a command sent after the note is later evidence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() {

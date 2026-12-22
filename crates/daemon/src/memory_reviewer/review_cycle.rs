@@ -852,14 +852,18 @@ pub fn select_and_enqueue(
         let work_in_progress = crate::memory_capture::states_current_work(decision);
         let said_by = Writer::of_statement(&decision.payload.summary);
         let mut evidence: Vec<LaterEvidence> = Vec::new();
-        // The memory that contests a statement names its own source, which is what the review is shown. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing.
+        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing.
         let mut reviewed_through =
             crate::memory_capture::is_settled(decision).then_some(decision.created_commit_seq);
+        let mut contesting: Option<usize> = None;
         if crate::memory_capture::is_contested(decision)
             && let Some(contest) = crate::memory_capture::capture_rationale(decision).contested_by
         {
             if contest.session.is_none() {
                 reviewed_through = Some(decision.created_commit_seq);
+            } else if let Some(later) = rows.iter().position(|row| row.object_id == contest.memory)
+            {
+                contesting = Some(later);
             } else if let Some(contesting) = decisions.get(&contest.memory) {
                 evidence.extend(cited_by(contesting).into_iter().take(1).map(|evidence_id| {
                     LaterEvidence {
@@ -925,7 +929,15 @@ pub fn select_and_enqueue(
             trigger: Trigger::LaterMessage,
         }));
         let mut claims: HashMap<String, (String, SourceFacts)> = HashMap::new();
-        for &later in &reopened[index] {
+        let statements = contesting
+            .map(|later| (later, Trigger::Contested))
+            .into_iter()
+            .chain(
+                reopened[index]
+                    .iter()
+                    .map(|&later| (later, Trigger::LaterStatement)),
+            );
+        for (later, trigger) in statements {
             let (claim, statement) = subjects[later];
             let Some(first) = cited_by(statement).into_iter().next() else {
                 continue;
@@ -958,7 +970,7 @@ pub fn select_and_enqueue(
             };
             evidence.push(LaterEvidence {
                 evidence_id,
-                trigger: Trigger::LaterStatement,
+                trigger,
             });
         }
         // Each source the memory does not cite, with the commit that published it. A source keeps that place whichever trigger brings it up and whenever a later memory comes to cite it.
