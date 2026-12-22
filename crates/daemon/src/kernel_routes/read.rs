@@ -644,16 +644,24 @@ fn served_candidates(
     Ok(rows)
 }
 
-/// Prototype, steps 2 and 3 (outside seat h75). The best `top` rows, in serving order, of the rows a scan counts
-/// among a walk's candidates, in the portable contract's reference order by the counts the walk took, and the count
-/// of those rows. The candidates are ranked first. The serving view then says which of them the surface serves as
-/// rows a scan counts ([`scan_counts`]), with no read of a payload or a decision, and the best `top` of those are
-/// read by id. So a page costs its walk, the serving view's statement over its candidates and the read of `top`
-/// rows, where a gathered page reads every candidate; and its count is of rows the binding may see alone.
+/// Prototype, steps 2 to 4 (outside seat h75). The best `top` rows, in serving order, of the rows a scan counts
+/// among a walk's candidates, in the portable contract's reference order by the counts the walk took, with the
+/// page's count and whether that count is of the rows a scan counts (`true`) or of the candidates (`false`). The
+/// candidates are ranked first.
+///
+/// Where the asking scan's `room` holds the candidates, its bound cannot fall among them, and the page takes no
+/// count: it reads the candidates by id best first until `top` rows a scan counts are served, and answers the
+/// count of its candidates. So that page costs its walk and the reads of about `top` rows, where a gathered page
+/// reads every candidate.
+///
+/// Otherwise the serving view says which candidates the surface serves as rows a scan counts ([`scan_counts`]),
+/// with no read of a payload or a decision, and the best `top` of those are read by id. That page costs its walk,
+/// the serving view's statement over its candidates and the read of `top` rows, and its count is of rows the
+/// binding may see alone.
 ///
 /// `None`, for a page gathered as before, where the walk holds no more than `top` candidates, where a candidate
 /// cannot be ranked, as [`rank_cut`] states it of a row, where [`scan_counts`] cannot tell of a served row, and
-/// where the read by id did not serve the rows the serving view named or left one out for its caps.
+/// where a read by id left a row out for its caps or did not serve the rows the serving view named.
 #[allow(clippy::too_many_arguments)] // The page's position and its walk travel with the read's bounds.
 fn best_rows(
     store: &KernelStore,
