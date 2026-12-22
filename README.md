@@ -239,6 +239,15 @@ the block out. An existing session gets the frame line at its next composition o
 of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
 an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
 
+A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
+store (one of another baseline, or a foreign or corrupt one); context management keeps running. The first request that
+goes without the block for it brings a notice naming `kernel_unavailable: store_unsupported`: in the OpenCode TUI at
+once, one for each plugin instance, and in Pi with a UI at the end of the turn, one per process. The plugin log has it
+too, and a headless run has it there alone; with `memory.auto_inject.enabled` off there is no notice. The daemon log,
+`$XDG_DATA_HOME/.eidnara-coordination/eidnara.log`, has the cause in its `kernel store open failed` line. Section 5 of
+[`docs/memory-reviewer-operations.md`](docs/memory-reviewer-operations.md) describes backup, restore, and how to begin
+again with an empty store.
+
 ## Model calls Eidnara adds
 
 | Call | When | Model |

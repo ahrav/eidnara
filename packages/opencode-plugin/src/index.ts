@@ -313,7 +313,7 @@ const server: Plugin = async (ctx) => {
         homeNoticeShown = true;
         const toast = homeDirectoryToast();
         log.warn(`[eidnara] ${toast.message}`);
-        showHostToast(ctx.client, toast);
+        void showHostToast(ctx.client, toast);
     };
 
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.

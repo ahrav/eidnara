@@ -11,6 +11,7 @@ import {
     createStartRefusalAnnouncer,
     credentialProcessProfile,
     isPersistentStartRefusal,
+    KERNEL_UNSUPPORTED_NOTICE,
     managedStartNotice,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./start-notice";
@@ -280,6 +281,53 @@ describe("managed start notice", () => {
                 "stored memories for every project.",
         );
         expect(STORAGE_UNAVAILABLE_NOTICE.length).toBeLessThanOrEqual(512);
+    });
+
+    it("announces the Kernel notice once and says what is in reach", () => {
+        const announcer = createStartRefusalAnnouncer(() => ({}));
+        const seen: string[] = [];
+        announcer.listen((notice) => seen.push(notice));
+        announcer.kernelUnsupported();
+        announcer.kernelUnsupported();
+        expect(seen).toEqual([KERNEL_UNSUPPORTED_NOTICE]);
+        expect(seen[0]).toContain("(kernel_unavailable: store_unsupported)");
+        expect(seen[0]).toContain("`eidnara daemon doctor` shows the store's state");
+        expect(seen[0]).toContain("Section 5 of https://github.com/ahrav/eidnara/blob/main/docs/");
+    });
+
+    it("lets no listener that rejects or throws reach the demand or the process", async () => {
+        const rejections: unknown[] = [];
+        const onRejection = (reason: unknown): void => {
+            rejections.push(reason);
+        };
+        process.on("unhandledRejection", onRejection);
+        try {
+            const heard: string[] = [];
+            const rejects = async (notice: string): Promise<void> => {
+                heard.push(notice);
+                throw new Error("no toast");
+            };
+            const throws = (notice: string): void => {
+                heard.push(notice);
+                throw new Error("no toast");
+            };
+            for (const listener of [rejects, throws]) {
+                const announcer = createStartRefusalAnnouncer(() => ({}));
+                announcer.kernelUnsupported();
+                announcer.listen(listener);
+                announcer.storageUnavailable();
+                announcer.refused("harness_unavailable", null);
+            }
+            await Bun.sleep(10);
+            expect(rejections).toEqual([]);
+            expect(heard).toHaveLength(6);
+            expect(heard.slice(0, 2)).toEqual([
+                KERNEL_UNSUPPORTED_NOTICE,
+                STORAGE_UNAVAILABLE_NOTICE,
+            ]);
+        } finally {
+            process.off("unhandledRejection", onRejection);
+        }
     });
 
     it("reports only a daemon-reported unavailable store through onStorageUnavailable", async () => {
