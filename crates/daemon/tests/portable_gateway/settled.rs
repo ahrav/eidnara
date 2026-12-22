@@ -1,8 +1,8 @@
 //! Find's scan against generated surfaces: the scan that stops once its rows are settled answers what the contract
 //! crate's reference ranking of every row of the surface answers.
 //!
-//! The double here serves one surface, held in memory in serving order, in pages of a fixed count of rows, and
-//! counts the pages it serves. The expected results come from [`portable_contract::rank`] and
+//! The double here serves every row of one surface, held in memory in serving order, whatever the scan asks for, in
+//! pages of a fixed count of rows, and counts the pages it serves. The expected results come from [`portable_contract::rank`] and
 //! [`portable_contract::expired`] over all the rows at once, with no page, no bound and no stop, so they do not
 //! depend on how the gateway pages its scan.
 
@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{FindAnswer, FindRequest, REJECTED_APPROACH, RankEntry, expired, rank};
 use portable_gateway::{
-    CallFailed, Daemon, Gateway, GatewayConfig, Matching, NextPage, Received, Rows, Unreachable,
+    CallFailed, Daemon, Gateway, GatewayConfig, NextPage, Received, Rows, Unreachable,
 };
 use serde_json::{Value, json};
 
@@ -143,12 +143,11 @@ impl Daemon for Surface<'_> {
         &self,
         _route: &(),
         rows: Rows<'_>,
-        _matching: Option<Matching<'_>>,
         _limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         Ok(match rows {
-            Rows::Tip => self.after(None),
-            Rows::Next(next) => self.after(Some(next)),
+            Rows::Tip(_) => self.after(None),
+            Rows::Next(next, _) => self.after(Some(next)),
             Rows::Objects { ids, .. } => {
                 let heads = self.entries.iter();
                 Self::page(

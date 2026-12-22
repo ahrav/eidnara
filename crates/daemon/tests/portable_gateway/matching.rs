@@ -4,14 +4,11 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use portable_contract::{FindRequest, REJECTED_APPROACH};
-use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Matching, Route, Rows, Unreachable, Wire,
-};
+use portable_gateway::{CallFailed, Daemon as Seam, Gateway, Route, Rows, Unreachable, Wire};
 use serde_json::{Value, json};
 
 use super::{
@@ -26,19 +23,22 @@ const COMMIT_ROWS: usize = 256;
 /// longer over a page of every row than a Find's longest deadline.
 const CALL_LIMIT: Duration = Duration::from_secs(120);
 
-/// The words that rows outside every answer hold: another workspace's, a hidden one and an expired one.
+/// The words that another workspace's rows and the hidden rows hold.
 const EVERY_WORD: &str = "fewterm endsterm noneterm everyterm trione tritwo trithree";
 
 /// Pages of the surface by the commit and the object each was asked behind, `None` for the first.
 type Pages = HashMap<Option<(u64, String)>, Vec<u8>>;
 
-/// The fixture daemon's seam, which counts the pages of a scan. With `every_row` it drops what the scan asks for, and
-/// gives a truncated page, which then carries no `next`, the position of its last row; it keeps each page of the
-/// surface, since the store stands still while a test asks.
+/// The pages of one Find's scan, and those of them that say rows follow and hold none.
+type Read = (usize, usize);
+
+/// The fixture daemon's seam. It counts the pages of a scan that sends what it asks for. With `every_row` it drops the
+/// ask, and gives a truncated page, which then carries no `next`, the position of its last row; it keeps each page
+/// of the surface, since the store stands still while a test asks.
 struct Arm {
     wire: Wire,
     every_row: bool,
-    pages: Arc<AtomicUsize>,
+    pages: Arc<Mutex<Read>>,
     kept: Mutex<Pages>,
 }
 
@@ -53,23 +53,29 @@ impl Seam for Arm {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         _limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.pages
-            .fetch_add(usize::from(matching.is_some()), Ordering::SeqCst);
-        if !self.every_row {
-            return self.wire.read(route, rows, matching, CALL_LIMIT).await;
-        }
-        let at = match rows {
-            Rows::Tip => None,
-            Rows::Next(next) => Some((next.created_commit_seq, next.object_id.clone())),
-            Rows::Objects { .. } => return self.wire.read(route, rows, None, CALL_LIMIT).await,
+        let (at, every_row) = match rows {
+            Rows::Tip(_) => (None, Rows::Tip(None)),
+            Rows::Next(next, _) => {
+                let at = (next.created_commit_seq, next.object_id.clone());
+                (Some(at), Rows::Next(next, None))
+            }
+            Rows::Objects { .. } => return self.wire.read(route, rows, CALL_LIMIT).await,
         };
+        if !self.every_row {
+            let body = self.wire.read(route, rows, CALL_LIMIT).await?;
+            let page: Value = serde_json::from_slice(&body).unwrap();
+            let rowless = page["truncated"] == true && page["rows"] == json!([]);
+            let mut pages = self.pages.lock().unwrap();
+            pages.0 += 1;
+            pages.1 += usize::from(rowless);
+            return Ok(body);
+        }
         if let Some(page) = self.kept.lock().unwrap().get(&at) {
             return Ok(page.clone());
         }
-        let body = self.wire.read(route, rows, None, CALL_LIMIT).await?;
+        let body = self.wire.read(route, every_row, CALL_LIMIT).await?;
         let mut page: Value = serde_json::from_slice(&body).unwrap();
         if page["truncated"] == true {
             page["next"] = after_last(page["rows"].as_array().unwrap());
@@ -93,12 +99,12 @@ impl Seam for Arm {
 struct Asker {
     gateway: Gateway<Arm>,
     handle: String,
-    pages: Arc<AtomicUsize>,
+    pages: Arc<Mutex<Read>>,
 }
 
 impl Asker {
     async fn bound(daemon: &Daemon, every_row: bool, scan_bound: usize) -> Self {
-        let pages = Arc::new(AtomicUsize::new(0));
+        let pages = Arc::<Mutex<Read>>::default();
         let seam = Arm {
             wire: Wire::at(&daemon.fixture.connection_file()),
             every_row,
@@ -118,8 +124,8 @@ impl Asker {
     }
 
     /// The answer of a Find for `query` at `limit`, and the pages its scan read.
-    async fn find(&self, query: &str, limit: u32) -> (Value, usize) {
-        self.pages.store(0, Ordering::SeqCst);
+    async fn find(&self, query: &str, limit: u32) -> (Value, Read) {
+        *self.pages.lock().unwrap() = (0, 0);
         let request = FindRequest {
             request_id: "f-1".to_owned(),
             handle: self.handle.clone(),
@@ -130,7 +136,8 @@ impl Asker {
             candidates: None,
         };
         let answer = decoded(&find(&self.gateway, &request).await);
-        (answer, self.pages.load(Ordering::SeqCst))
+        let pages = *self.pages.lock().unwrap();
+        (answer, pages)
     }
 }
 
@@ -175,9 +182,10 @@ async fn memories(
     }
 }
 
-/// The rows no answer holds, each of every word: 64 of another workspace, 64 observations of the memory domain in
-/// `ws-alpha` itself, and there a secret memory, a rejected one and an expired rejected approach. They are the newest
-/// rows of the store, so one that reached an answer would lead it.
+/// The rows no answer holds: 64 of another workspace, 64 observations of the memory domain in `ws-alpha` itself, and
+/// there a secret memory and a rejected one, each of every word; and an expired rejected approach, which the daemon
+/// serves and the gateway leaves out, so it holds neither `fewterm` nor `noneterm` and the first page for either holds
+/// no row. They are the newest rows of the store, so one that reached an answer would lead it.
 async fn rows_outside_every_answer(daemon: &Daemon) {
     let alpha = Path::new(ALPHA_ROOT);
     let foreign = (0..64)
@@ -202,15 +210,14 @@ async fn rows_outside_every_answer(daemon: &Daemon) {
         })
         .collect();
     daemon.commit(alpha, "observations", observations).await;
-    let lapsed = format!(
-        "Trigger: {EVERY_WORD}\nRejected strategy: none\nRejection reason: none\nExpires at: 1"
-    );
+    let lapsed = "Trigger: endsterm everyterm trione tritwo trithree\nRejected strategy: none\n\
+                  Rejection reason: none\nExpires at: 1";
     let hidden = vec![
         insert_decision("alpha-secret", EVERY_WORD, json!({"sensitivity": "secret"})),
         insert_decision("alpha-doomed", EVERY_WORD, json!({})),
         insert_decision(
             "alpha-lapsed",
-            &lapsed,
+            lapsed,
             json!({"decision_kind": REJECTED_APPROACH}),
         ),
     ];
@@ -227,8 +234,8 @@ async fn rows_outside_every_answer(daemon: &Daemon) {
 /// F1, FD1, I2: a Find answers the same through the pages its scan asks for as through every row of the surface, at
 /// four limits, for a query the three oldest memories hold, one the oldest and the newest hold, one no memory holds,
 /// one every memory holds and one of three terms no memory holds together. The store holds more memories than one
-/// call of the daemon tests, so the first page for the oldest three holds no row and the scan reads on behind it;
-/// and behind that call's cut stand more bytes than a page of every row holds. Six answers are worked by hand from
+/// call of the daemon tests, so the first page for the oldest three, and the one for no memory, says that rows follow
+/// and holds none, and the scan reads on behind it; and behind that call's cut stand more bytes than a page of every row holds. Six answers are worked by hand from
 /// the texts: a memory of more terms leads, then the newer commit, then the lower index.
 #[tokio::test]
 async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
@@ -269,12 +276,12 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
 
     // The newest commit holds the memories 8,982 to 9,237, and 8,983 is the first of them with none of the three.
     for (query, limit, keys, pages) in [
-        ("fewterm", 32, vec![0, 1, 2], 2),
-        ("fewterm", 1, vec![0], 2),
-        ("endsterm", 10, vec![9_237, 0], 2),
-        ("noneterm", 10, vec![], 2),
-        ("everyterm", 3, vec![8_982, 8_983, 8_984], 1),
-        (three, 3, vec![8_982, 8_984, 8_985], 5),
+        ("fewterm", 32, vec![0, 1, 2], (2, 1)),
+        ("fewterm", 1, vec![0], (2, 1)),
+        ("endsterm", 10, vec![9_237, 0], (2, 0)),
+        ("noneterm", 10, vec![], (2, 1)),
+        ("everyterm", 3, vec![8_982, 8_983, 8_984], (1, 0)),
+        (three, 3, vec![8_982, 8_984, 8_985], (5, 0)),
     ] {
         let (found, read) = asking.find(query, limit).await;
         assert_eq!(

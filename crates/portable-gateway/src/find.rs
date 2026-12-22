@@ -169,10 +169,10 @@ impl Page {
         })
     }
 
-    /// Where a scan that asked for the page behind `after` reads on: the position a truncated page answers, where it
-    /// stands behind `after`, so each page moves the scan on.
+    /// Where a scan that asked for the page behind `after` reads on: the position the page answers, where it stands
+    /// behind `after`, so each page moves the scan on.
     fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
-        let next = self.next.as_ref().filter(|_| self.truncated)?;
+        let next = self.next.as_ref()?;
         let moves = behind(
             next.created_commit_seq,
             &next.object_id,
@@ -445,14 +445,14 @@ pub(crate) async fn search<D: Daemon>(
     let mut snapshot = None;
     let mut max_rows = FIRST_PAGE_ROWS;
     let gap = loop {
-        let rows = cursor.as_ref().map_or(Rows::Tip, Rows::Next);
-        let matching = Matching {
+        let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
             matching: &request.query,
             max_rows,
-        };
+        });
         max_rows = PAGE_ROWS.min(2 * max_rows);
-        let Ok(page) = page(daemon, route, &budget, rows, Some(matching)).await else {
+        let rows = (cursor.as_ref()).map_or(Rows::Tip(asked), |next| Rows::Next(next, asked));
+        let Ok(page) = page(daemon, route, &budget, rows).await else {
             return (Vec::new(), Coverage::Unavailable);
         };
         let page = page.filter(|page| {
@@ -527,20 +527,19 @@ pub(crate) async fn search<D: Daemon>(
 /// connection also marks the gateway lost through [`Budget::lose`]; a refused root leaves the gateway serving.
 pub(crate) struct Lost(());
 
-/// The answer of a `kernel.read` for `rows`, those `matching` asks for where it is given, while the budget lasts:
-/// `None` when no time is left, the call outlasts it, the daemon answers it with an error, or the answer holds no page.
+/// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
+/// it, the daemon answers it with an error, or the answer holds no page.
 pub(crate) async fn page<D: Daemon>(
     daemon: &D,
     route: &D::Route,
     budget: &Budget<'_>,
     rows: Rows<'_>,
-    matching: Option<Matching<'_>>,
 ) -> Result<Option<Page>, Lost> {
     let left = budget.left();
     if left.is_zero() {
         return Ok(None);
     }
-    let answer = daemon.read(route, rows, matching, left).await;
+    let answer = daemon.read(route, rows, left).await;
     decoded(budget, answer, Page::well_formed)
 }
 
@@ -732,18 +731,15 @@ async fn served<D: Daemon>(
             as_of,
         };
         let asked: HashSet<&str> = unread.iter().copied().collect();
-        let Some(heads) = page(daemon, route, budget, rows, None)
-            .await?
-            .filter(|heads| {
-                let mut ids = HashSet::new();
-                as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
-                    as_of == heads.known_as_of
-                }) && heads.rows.iter().all(|row| {
-                    let id = row.object.object_id.as_str();
-                    asked.contains(id) && ids.insert(id)
-                })
+        let Some(heads) = page(daemon, route, budget, rows).await?.filter(|heads| {
+            let mut ids = HashSet::new();
+            as_of.map_or(heads.known_as_of >= snapshot, |as_of| {
+                as_of == heads.known_as_of
+            }) && heads.rows.iter().all(|row| {
+                let id = row.object.object_id.as_str();
+                asked.contains(id) && ids.insert(id)
             })
-        else {
+        }) else {
             return Ok(false);
         };
         as_of = Some(heads.known_as_of);

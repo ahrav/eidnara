@@ -144,27 +144,28 @@ impl NextPage {
     }
 }
 
-/// The rows a call of `kernel.read` on the explicit-search surface asks for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Rows<'a> {
-    /// The first page of the surface at the tip.
-    Tip,
-    /// A later page of a scan.
-    Next(&'a NextPage),
-    /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
-    Objects {
-        ids: &'a [&'a str],
-        as_of: Option<u64>,
-    },
-}
-
-/// What a page of a scan asks of the daemon beside its position: of the decisions of the domain `decisions_of`, those
-/// whose text holds a term of the query `matching`, at most `max_rows` of them.
+/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
+/// query `matching`, at most `max_rows` of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Matching<'a> {
     pub decisions_of: &'a str,
     pub matching: &'a str,
     pub max_rows: usize,
+}
+
+/// The rows a call of `kernel.read` on the explicit-search surface asks for. A page of a scan holds the rows its
+/// [`Matching`] asks for, as every page of a Find's scan does, or every row of the surface where it has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rows<'a> {
+    /// The first page of the surface at the tip.
+    Tip(Option<Matching<'a>>),
+    /// A later page of a scan.
+    Next(&'a NextPage, Option<Matching<'a>>),
+    /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
+    Objects {
+        ids: &'a [&'a str],
+        as_of: Option<u64>,
+    },
 }
 
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
@@ -180,13 +181,13 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
-    /// The ungated `kernel.read` of the explicit-search surface for `rows`: the rows `matching` asks for, or every
-    /// row where it is `None`, as in each read by id, which the daemon refuses beside `matching`.
+    /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated
+    /// page only at the `next` the page answers, which the daemon gives a page with a [`Matching`] alone, so an
+    /// implementation that drops the ask gives its truncated pages one.
     fn read(
         &self,
         route: &Self::Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
 
@@ -236,15 +237,19 @@ impl Daemon for Wire {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
+        if let Rows::Tip(Some(asked)) | Rows::Next(_, Some(asked)) = rows {
+            body["decisions_of"] = json!(asked.decisions_of);
+            body["matching"] = json!(asked.matching);
+            body["max_rows"] = json!(asked.max_rows);
+        }
         match rows {
-            Rows::Tip => {}
-            Rows::Next(next) => {
+            Rows::Tip(_) => {}
+            Rows::Next(next, _) => {
                 body["as_of"] = json!(next.as_of);
                 body["before"] = json!({
                     "created_commit_seq": next.created_commit_seq,
@@ -257,11 +262,6 @@ impl Daemon for Wire {
                     body["as_of"] = json!(as_of);
                 }
             }
-        }
-        if let Some(matching) = matching {
-            body["decisions_of"] = json!(matching.decisions_of);
-            body["matching"] = json!(matching.matching);
-            body["max_rows"] = json!(matching.max_rows);
         }
         route.send(&body, limit).await.map_err(CallFailed::from)
     }
@@ -457,7 +457,7 @@ mod tests {
     use tokio::time::Instant;
 
     use super::{
-        BUSY_WINDOW, CallFailed, Daemon, Failure, Matching, PAUSE, Rows, SendOutcome, Unreachable,
+        BUSY_WINDOW, CallFailed, Daemon, Failure, PAUSE, Rows, SendOutcome, Unreachable,
         connect_failed, failure_of, open,
     };
     use crate::GatewayConfig;
@@ -618,13 +618,7 @@ mod tests {
             answer
         }
 
-        async fn read(
-            &self,
-            _: &(),
-            _: Rows<'_>,
-            _: Option<Matching<'_>>,
-            _: Duration,
-        ) -> Result<Vec<u8>, CallFailed> {
+        async fn read(&self, _: &(), _: Rows<'_>, _: Duration) -> Result<Vec<u8>, CallFailed> {
             unreachable!("the open alone is tried")
         }
 

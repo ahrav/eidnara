@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use portable_contract::{FindRequest, ReadAnswer, ReadRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Matching, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written,
+    CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
+    Written,
 };
 use serde_json::{Value, json};
 
@@ -252,10 +252,9 @@ impl Seam for DisputeAtTheLookup<'_> {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        self.wire.read(route, rows, matching, limit).await
+        self.wire.read(route, rows, limit).await
     }
 
     async fn chain(

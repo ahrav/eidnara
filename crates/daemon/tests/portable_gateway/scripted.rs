@@ -310,28 +310,21 @@ impl Daemon for Scripted {
         &self,
         _route: &(),
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
-        let ask = matching.map(|ask| {
-            let (domain, query) = (ask.decisions_of.to_owned(), ask.matching.to_owned());
-            (domain, query, ask.max_rows)
-        });
-        let page = |next| {
-            let ask = ask
-                .clone()
-                .expect("a page of a scan asks for matching rows");
+        let page = |next, asked: Option<Matching<'_>>| {
+            let asked = asked.expect("a page of a scan asks for matching rows");
+            let domain = asked.decisions_of.to_owned();
+            let ask = (domain, asked.matching.to_owned(), asked.max_rows);
             self.answer(Call::Read(next, ask, limit), Kind::Read, limit)
         };
         match rows {
-            Rows::Tip => page(None),
-            Rows::Next(next) => page(Some((
-                next.as_of,
-                next.created_commit_seq,
-                next.object_id.clone(),
-            ))),
+            Rows::Tip(asked) => page(None, asked),
+            Rows::Next(next, asked) => {
+                let next = (next.as_of, next.created_commit_seq, next.object_id.clone());
+                page(Some(next), asked)
+            }
             Rows::Objects { ids, as_of } => {
-                assert_eq!(ask, None, "a read by id asks for no matching rows");
                 let ids = ids.iter().map(|id| (*id).to_owned()).collect();
                 self.answer(Call::Heads(ids, as_of, limit), Kind::Heads, limit)
             }

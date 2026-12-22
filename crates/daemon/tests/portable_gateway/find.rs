@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use portable_contract::{FindAnswer, FindRequest, MAX_REVISION, REJECTED_APPROACH};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Matching, Received, Route, Rows, SeedMemory,
-    SeedStatement, Unreachable, Wire, Written, seed,
+    CallFailed, Daemon as Seam, Gateway, Received, Route, Rows, SeedMemory, SeedStatement,
+    Unreachable, Wire, Written, seed,
 };
 use serde_json::{Value, json};
 
@@ -325,12 +325,11 @@ impl Seam for Between<'_> {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         match rows {
-            Rows::Tip => self.limits.lock().unwrap().push(limit),
-            Rows::Next(_) => {
+            Rows::Tip(_) => self.limits.lock().unwrap().push(limit),
+            Rows::Next(..) => {
                 self.limits.lock().unwrap().push(limit);
                 let writes = self.writes.lock().unwrap().take();
                 if let Some(writes) = writes {
@@ -339,7 +338,7 @@ impl Seam for Between<'_> {
             }
             Rows::Objects { .. } => {}
         }
-        self.wire.read(route, rows, matching, limit).await
+        self.wire.read(route, rows, limit).await
     }
 
     async fn chain(
@@ -534,12 +533,11 @@ impl Seam for Shaped {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let heads = matches!(rows, Rows::Objects { .. });
-        let first = matches!(rows, Rows::Tip);
-        let body = self.wire.read(route, rows, matching, limit).await?;
+        let first = matches!(rows, Rows::Tip(_));
+        let body = self.wire.read(route, rows, limit).await?;
         Ok(match self.shape {
             Shape::BudgetEndsAtTheHeads if heads => {
                 self.elapsed_ms
@@ -680,16 +678,15 @@ impl Seam for Staged {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         let starved = match rows {
-            Rows::Next(_) => self.reached(Moment::SecondPage).await,
+            Rows::Next(..) => self.reached(Moment::SecondPage).await,
             Rows::Objects { as_of: Some(_), .. } => self.reached(Moment::SecondHeads).await,
             _ => false,
         };
         let limit = if starved { Duration::ZERO } else { limit };
-        self.wire.read(route, rows, matching, limit).await
+        self.wire.read(route, rows, limit).await
     }
 
     async fn chain(

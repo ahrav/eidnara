@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{ReadAnswer, ReadRequest};
 use portable_gateway::{
-    CallFailed, Daemon as Seam, Gateway, Matching, Route, Rows, SeedMemory, SeedStatement,
-    Unreachable, Wire, Written,
+    CallFailed, Daemon as Seam, Gateway, Route, Rows, SeedMemory, SeedStatement, Unreachable, Wire,
+    Written,
 };
 use serde_json::{Value, json};
 
@@ -246,7 +246,6 @@ impl Seam for Racing<'_> {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         self.calls.fetch_add(1, Ordering::SeqCst);
@@ -254,7 +253,7 @@ impl Seam for Racing<'_> {
         if let Some((predecessor, lands @ (Lands::Before | Lands::HiddenBefore))) = &correction {
             self.correct(predecessor, *lands).await;
         }
-        let answer = self.wire.read(route, rows, matching, limit).await;
+        let answer = self.wire.read(route, rows, limit).await;
         if let Some((predecessor, Lands::After)) = &correction {
             self.correct(predecessor, Lands::After).await;
         }
@@ -588,11 +587,10 @@ impl Seam for Counting {
         &self,
         route: &Route,
         rows: Rows<'_>,
-        matching: Option<Matching<'_>>,
         limit: Duration,
     ) -> Result<Vec<u8>, CallFailed> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        self.wire.read(route, rows, matching, limit).await
+        self.wire.read(route, rows, limit).await
     }
 
     async fn chain(
