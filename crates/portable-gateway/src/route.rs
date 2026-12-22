@@ -128,8 +128,9 @@ impl From<Failure> for CallFailed {
     }
 }
 
-/// Where a later page of a scan continues: the first page's snapshot, and the last row read so far in serving
-/// order, by its `created_commit_seq` and `object_id`.
+/// Where a later page of a scan continues: the first page's snapshot, and the position the page before it answered
+/// to read on from. That is a served row's `created_commit_seq` and `object_id`, or a commit with an empty
+/// `object_id`, ahead of that commit's first row, where the daemon stopped testing records between two commits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NextPage {
     pub as_of: u64,
@@ -137,13 +138,29 @@ pub struct NextPage {
     pub object_id: String,
 }
 
-/// The rows a call of `kernel.read` on the explicit-search surface asks for.
+impl NextPage {
+    pub(crate) fn position(&self) -> (u64, &str) {
+        (self.created_commit_seq, &self.object_id)
+    }
+}
+
+/// What a page of a scan asks for: of the decisions of the domain `decisions_of`, those whose text holds a term of the
+/// query `matching`, at most `max_rows` of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Matching<'a> {
+    pub decisions_of: &'a str,
+    pub matching: &'a str,
+    pub max_rows: usize,
+}
+
+/// The rows a call of `kernel.read` on the explicit-search surface asks for. A page of a scan holds the rows its
+/// [`Matching`] asks for, as every page of a Find's scan does, or every row of the surface where it has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rows<'a> {
     /// The first page of the surface at the tip.
-    Tip,
+    Tip(Option<Matching<'a>>),
     /// A later page of a scan.
-    Next(&'a NextPage),
+    Next(&'a NextPage, Option<Matching<'a>>),
     /// `Objects` reads rows for `ids`, 1 to 64 of them, at snapshot `as_of`, or at the tip when `as_of` is `None`.
     Objects {
         ids: &'a [&'a str],
@@ -164,7 +181,9 @@ pub trait Daemon: Sync {
         session: &str,
     ) -> impl Future<Output = Result<Self::Route, Unreachable>> + Send;
 
-    /// The ungated `kernel.read` of the explicit-search surface for `rows`.
+    /// The ungated `kernel.read` of the explicit-search surface for `rows`. A Find's scan reads on from a truncated
+    /// page only at the `next` the page answers, which the daemon gives a page with a [`Matching`] alone, so an
+    /// implementation that drops the ask gives its truncated pages one.
     fn read(
         &self,
         route: &Self::Route,
@@ -223,9 +242,14 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.read");
         body["surface"] = json!(SURFACE);
         body["gated"] = json!(false);
+        if let Rows::Tip(Some(asked)) | Rows::Next(_, Some(asked)) = rows {
+            body["decisions_of"] = json!(asked.decisions_of);
+            body["matching"] = json!(asked.matching);
+            body["max_rows"] = json!(asked.max_rows);
+        }
         match rows {
-            Rows::Tip => {}
-            Rows::Next(next) => {
+            Rows::Tip(_) => {}
+            Rows::Next(next, _) => {
                 body["as_of"] = json!(next.as_of);
                 body["before"] = json!({
                     "created_commit_seq": next.created_commit_seq,

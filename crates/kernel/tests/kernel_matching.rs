@@ -1,0 +1,999 @@
+//! The walk of a matching page read: `KernelStore::matching_decisions_within_budget`. Each test holds the walk to
+//! a list worked from the rows the test wrote: which decisions hold the needle, under which scope, and in which
+//! commit.
+
+#![cfg(feature = "test-support")]
+
+use std::cell::RefCell;
+
+use kernel::applicability::EvalBudget;
+use kernel::{
+    CommitIntent, DecisionPayload, DecisionSpec, Dimension, DomainSpec, KernelStore,
+    MatchingDecisions, ProjectScope, ScopeSpec, ScopeTermFilter, ScopeTermSpec, Sensitivity,
+    ServingPosition, WalkBounds,
+};
+
+/// Commits of the store, each of [`COMMIT_ROWS`] decisions.
+const COMMITS: usize = 12;
+const COMMIT_ROWS: usize = 7;
+
+fn intent(key: &str) -> CommitIntent {
+    CommitIntent {
+        producer: "kernel-matching-test".to_string(),
+        operation_key: key.to_string(),
+        request_digest: "0".repeat(64),
+        actor: "test".to_string(),
+        cause: "proof".to_string(),
+    }
+}
+
+fn project_scope(scope_id: &str, project: &str) -> ScopeSpec {
+    ScopeSpec {
+        scope_id: scope_id.to_string(),
+        object_id: format!("scope-object-{scope_id}"),
+        domain_id: "domain".to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: format!("scope-{scope_id}"),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+        terms: vec![ScopeTermSpec {
+            dimension: "project".to_string(),
+            operator: "exact".to_string(),
+            exact_value: Some(project.to_string()),
+            ..ScopeTermSpec::default()
+        }],
+    }
+}
+
+/// The project digests of the two projects of the store, `alpha` and `beta`.
+const ALPHA_DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const BETA_DIGEST: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+/// The scope of the decision `row` of commit `commit`: two scopes of the project `alpha`, where `second` says the
+/// store holds its second one, one of `beta`, and none for every seventh row.
+fn scope_of(commit: usize, row: usize, second: bool) -> Option<&'static str> {
+    match (commit + row) % 7 {
+        0 => None,
+        1..=3 => Some("scope-a"),
+        4 if second => Some("scope-a2"),
+        4 => Some("scope-a"),
+        _ => Some("scope-b"),
+    }
+}
+
+/// Whether the decision `row` of commit `commit` holds the needle: two rows in three, the same in every scope.
+fn holds_needle(commit: usize, row: usize) -> bool {
+    (commit * 3 + row) % 3 != 2
+}
+
+/// The object id of the decision `row` of commit `commit`. The ids of one commit sort in neither the order they are
+/// written in nor its reverse, nor in the order of their decision ids, so a walk that kept the order it read a
+/// commit's rows in, by either index, would list them wrong.
+fn object_id(commit: usize, row: usize) -> String {
+    format!("object-{commit:02}-{}", (row * 3) % COMMIT_ROWS)
+}
+
+/// One decision a store was written with: its creating commit sequence, its id, its scope and whether it holds the
+/// needle.
+struct Row {
+    created: i64,
+    object_id: String,
+    scope: Option<&'static str>,
+    needle: bool,
+}
+
+/// A store of [`COMMITS`] commits behind its domain and scopes, and each decision it holds, in the order written.
+/// Each payload's rationale names the decision's scope, so a test sees whose payload a walk tested.
+fn store(root: &std::path::Path, second: bool) -> (KernelStore, Vec<Row>) {
+    let store = KernelStore::open(root).unwrap();
+    store
+        .commit(intent("domain"), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_string(),
+                object_id: "domain-object".to_string(),
+                name: "fixture".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "domain".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            envelope.insert_scope(project_scope("scope-a", ALPHA_DIGEST))?;
+            if second {
+                envelope.insert_scope(project_scope("scope-a2", ALPHA_DIGEST))?;
+            }
+            envelope.insert_scope(project_scope("scope-b", BETA_DIGEST))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let mut written = Vec::new();
+    for commit in 0..COMMITS {
+        store
+            .commit(intent(&format!("rows-{commit}")), |envelope| {
+                for row in 0..COMMIT_ROWS {
+                    let object = object_id(commit, row);
+                    let scope = scope_of(commit, row, second);
+                    let summary = if holds_needle(commit, row) {
+                        "a line with the needle in it"
+                    } else {
+                        "a line without it"
+                    };
+                    envelope.insert_decision(DecisionSpec {
+                        decision_id: format!("decision-{commit:02}-{row}"),
+                        object_id: object.clone(),
+                        domain_id: "domain".to_string(),
+                        proposition_id: None,
+                        scope_id: scope.map(str::to_string),
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "architecture".to_string(),
+                        payload: DecisionPayload {
+                            summary: summary.to_string(),
+                            rationale: format!("under {}", scope.unwrap_or("no scope")),
+                        },
+                        source_kind: "fixture".to_string(),
+                        source_id: object,
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+        let created = store.tip().unwrap();
+        for row in 0..COMMIT_ROWS {
+            written.push(Row {
+                created,
+                object_id: object_id(commit, row),
+                scope: scope_of(commit, row, second),
+                needle: holds_needle(commit, row),
+            });
+        }
+        if commit % 3 == 1 {
+            commit_beta(&store, commit);
+        }
+    }
+    (store, written)
+}
+
+/// A commit of `beta`'s alone, whose decisions all hold the needle and are left out of the rows written.
+fn commit_beta(store: &KernelStore, commit: usize) {
+    store
+        .commit(intent(&format!("beta-{commit}")), |envelope| {
+            for row in 0..3 {
+                let object = format!("beta-{commit:02}-{row}");
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: format!("decision-{object}"),
+                    object_id: object.clone(),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: Some("scope-b".to_string()),
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: "architecture".to_string(),
+                    payload: DecisionPayload {
+                        summary: "the needle of beta".to_string(),
+                        rationale: "under scope-b".to_string(),
+                    },
+                    source_kind: "fixture".to_string(),
+                    source_id: object,
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// The decisions of `written` created at or before `as_of` that hold the needle under a scope of `alpha`, in
+/// serving order: the newer commit first, then the lower id.
+fn expected(written: &[Row], as_of: i64) -> Vec<(i64, String)> {
+    let mut rows: Vec<(i64, String)> = written
+        .iter()
+        .filter(|row| row.created <= as_of && row.needle && of_alpha(row.scope))
+        .map(|row| (row.created, row.object_id.clone()))
+        .collect();
+    rows.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+    rows
+}
+
+const ALPHA: ScopeTermFilter<'static> = ScopeTermFilter {
+    dimension: Dimension::Project,
+    value: ALPHA_DIGEST,
+};
+
+fn of_alpha(scope: Option<&str>) -> bool {
+    matches!(scope, Some("scope-a" | "scope-a2"))
+}
+
+/// One walk of `store` under `alpha`'s term at `as_of` behind `after`, testing at most `most` decisions, with the
+/// payloads its test was handed.
+fn walk(
+    store: &KernelStore,
+    as_of: i64,
+    after: Option<(i64, &str)>,
+    own_scope: Option<&str>,
+    most: usize,
+) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
+    let bounds = WalkBounds {
+        decisions: most,
+        ..UNBOUNDED
+    };
+    walk_within(store, as_of, after, own_scope, bounds)
+}
+
+/// The bounds of a walk that ends at the oldest decision alone and reads every payload.
+const UNBOUNDED: WalkBounds = WalkBounds {
+    decisions: usize::MAX,
+    payload_bytes: u64::MAX,
+    largest_payload: u64::MAX,
+};
+
+/// [`walk`] under each of a walk's bounds.
+fn walk_within(
+    store: &KernelStore,
+    as_of: i64,
+    after: Option<(i64, &str)>,
+    own_scope: Option<&str>,
+    bounds: WalkBounds,
+) -> Result<(MatchingDecisions, Vec<String>), kernel::KernelError> {
+    let handed = RefCell::new(Vec::new());
+    let mut keeps = |payload: &[u8]| {
+        let text = String::from_utf8(payload.to_vec()).unwrap();
+        let needle = text.contains("needle");
+        handed.borrow_mut().push(text);
+        needle
+    };
+    let found = store.matching_decisions_within_budget(
+        as_of,
+        after.map(|(created_commit_seq, object_id)| ServingPosition {
+            created_commit_seq,
+            object_id,
+        }),
+        ALPHA,
+        &ProjectScope::new(ALPHA_DIGEST).unwrap(),
+        own_scope,
+        bounds,
+        &mut keeps,
+        &EvalBudget::unbounded(),
+    )?;
+    Ok((found, handed.into_inner()))
+}
+
+/// The creating commit and object id of each candidate of a walk.
+fn ids(found: &MatchingDecisions) -> Vec<(i64, String)> {
+    found
+        .candidates
+        .iter()
+        .map(|candidate| (candidate.created_commit_seq, candidate.object_id.clone()))
+        .collect()
+}
+
+/// The written decisions the walk tests at `as_of`: those of `alpha`'s scopes.
+fn tested_at(written: &[Row], as_of: i64) -> usize {
+    written
+        .iter()
+        .filter(|row| row.created <= as_of && of_alpha(row.scope))
+        .count()
+}
+
+/// Under a term one scope can match, the walk reads that scope's rows alone and hands its test no payload of
+/// another scope; under a term two scopes can match, it reads by commits and tests the decisions of those two
+/// scopes alone. Either way it lists the decisions that hold the needle in serving order, each commit's sorted by
+/// id against the order written, and a snapshot older than the tip leaves the later commits out.
+#[test]
+fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serving_order() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let middle = written[5 * COMMIT_ROWS].created;
+        for as_of in [tip, middle] {
+            let (found, handed) = walk(&store, as_of, None, None, usize::MAX).unwrap();
+            assert_eq!(found.by_scope, !second, "one scope is read by its own rows");
+            assert_eq!(found.cut, None);
+            assert_eq!(ids(&found), expected(&written, as_of));
+            assert_eq!(handed.len(), tested_at(&written, as_of));
+            let behind_the_tip = walk(&store, as_of, Some((tip, "")), None, usize::MAX).unwrap();
+            assert_eq!(
+                ids(&behind_the_tip.0),
+                expected(&written, as_of),
+                "a position past the snapshot"
+            );
+            assert!(
+                handed
+                    .iter()
+                    .all(|payload| payload.contains("under scope-a")),
+                "a payload of another scope was tested: {handed:?}"
+            );
+            assert!(
+                found.candidates.iter().all(|candidate| {
+                    let scope = written
+                        .iter()
+                        .find(|row| row.object_id == candidate.object_id)
+                        .and_then(|row| row.scope)
+                        .unwrap();
+                    let stored = serde_json::to_vec(&DecisionPayload {
+                        summary: "a line with the needle in it".to_string(),
+                        rationale: format!("under {scope}"),
+                    })
+                    .unwrap();
+                    candidate.payload_bytes == stored.len() as u64
+                }),
+                "each candidate carries the bytes of its stored payload"
+            );
+        }
+    }
+}
+
+/// Walks that go on behind each cut list every candidate once, in order. Each walk tests whole commits, at most
+/// its bound of decisions unless its first commit alone holds more, and ends before the commit that would pass the
+/// bound, which it names; the last walk tests the oldest commit. Each commit holds four decisions of `alpha`'s
+/// scopes, so a bound of 8 is met exactly by two commits, which a walk tests both: a wrong walk that is cut before
+/// a commit that brings it to its bound tests one.
+#[test]
+fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let all = expected(&written, tip);
+        let per_commit = |created: i64| {
+            written
+                .iter()
+                .filter(|row| row.created == created && of_alpha(row.scope))
+                .count()
+        };
+        for most in [0, 1, 4, 5, 8, 9, 10, 100] {
+            let mut listed: Vec<(i64, String)> = Vec::new();
+            let mut after: Option<i64> = None;
+            let mut walks = 0;
+            loop {
+                let (found, handed) =
+                    walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
+                walks += 1;
+                assert_eq!(found.by_scope, !second);
+                let newest = after.unwrap_or(tip);
+                let commits: Vec<i64> = written
+                    .iter()
+                    .map(|row| row.created)
+                    .filter(|&created| {
+                        created <= newest && found.cut.is_none_or(|cut| created > cut)
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let whole: usize = commits.iter().map(|&created| per_commit(created)).sum();
+                assert_eq!(
+                    handed.len(),
+                    whole,
+                    "a walk tests its commits whole ({most})"
+                );
+                let first = commits.last().map_or(0, |&created| per_commit(created));
+                assert!(
+                    handed.len() <= most.max(first),
+                    "{} tested past the bound {most}",
+                    handed.len()
+                );
+                if let Some(cut) = found.cut {
+                    assert!(
+                        handed.len() + per_commit(cut) > most,
+                        "the cut commit fits the bound ({most})"
+                    );
+                    assert!(
+                        per_commit(cut) > 0,
+                        "the cut names a commit of beta's alone"
+                    );
+                    assert!(cut < newest, "the walk makes no progress ({most})");
+                }
+                listed.extend(ids(&found));
+                match found.cut {
+                    Some(cut) => after = Some(cut),
+                    None => break,
+                }
+            }
+            assert_eq!(listed, all, "{most}");
+            if most < 10 {
+                assert!(walks > 1, "a bound of {most} cuts the walk");
+            }
+        }
+    }
+}
+
+/// A walk whose tested payloads have passed its bound in bytes ends before the next commit it would test, which it
+/// names, ahead of its bound of decisions; a first commit that alone passes the bound is tested whole, and payloads
+/// that meet the bound exactly do not end it. Walks that go on behind each cut list every candidate once. The commits
+/// each walk tests are worked from the texts the test wrote.
+#[test]
+fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        // The payload bytes of alpha's decisions in each commit that holds one, newest first.
+        let mut commits: Vec<(i64, u64)> = Vec::new();
+        for row in written.iter().rev().filter(|row| of_alpha(row.scope)) {
+            let summary = if row.needle {
+                "a line with the needle in it"
+            } else {
+                "a line without it"
+            };
+            let payload = DecisionPayload {
+                summary: summary.to_string(),
+                rationale: format!("under {}", row.scope.unwrap()),
+            };
+            let bytes = serde_json::to_vec(&payload).unwrap().len() as u64;
+            match commits.last_mut() {
+                Some((created, sum)) if *created == row.created => *sum += bytes,
+                _ => commits.push((row.created, bytes)),
+            }
+        }
+        let first_two = commits[0].1 + commits[1].1;
+        for most_bytes in [0, commits[0].1, first_two - 1, first_two, u64::MAX] {
+            let mut listed: Vec<(i64, String)> = Vec::new();
+            let mut left = &commits[..];
+            let mut after: Option<i64> = None;
+            while !left.is_empty() {
+                let mut tested = 0;
+                let mut bytes = 0;
+                while tested < left.len() && (tested == 0 || bytes <= most_bytes) {
+                    bytes += left[tested].1;
+                    tested += 1;
+                }
+                let position = after.map(|cut| (cut, ""));
+                let bounds = WalkBounds {
+                    payload_bytes: most_bytes,
+                    ..UNBOUNDED
+                };
+                let (found, handed) = walk_within(&store, tip, position, None, bounds).unwrap();
+                let cut = left.get(tested).map(|(created, _)| *created);
+                assert_eq!(found.cut, cut, "{most_bytes} bytes behind {after:?}");
+                let handed_bytes: usize = handed.iter().map(String::len).sum();
+                assert_eq!(
+                    handed_bytes as u64, bytes,
+                    "{most_bytes} bytes behind {after:?}"
+                );
+                listed.extend(ids(&found));
+                after = cut;
+                left = &left[tested..];
+            }
+            assert_eq!(listed, expected(&written, tip), "{most_bytes} bytes");
+        }
+    }
+}
+
+/// A payload longer than the walk's bound on one payload is not read: its decision is a candidate with the length of
+/// its payload, whatever the walk's test would say, and a payload at the bound is read and tested. The bound here is
+/// the longest payload without the needle, so each decision that holds it is a candidate no test was handed. An
+/// unread payload counts toward the walk's bound in bytes: under a bound one byte short of the newest commit's
+/// payloads, unread ones among them, the walk ends behind that commit.
+#[test]
+fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let bytes = |scope: &str, summary: &str| {
+            let (summary, rationale) = (summary.to_string(), format!("under {scope}"));
+            let payload = DecisionPayload { summary, rationale };
+            serde_json::to_vec(&payload).unwrap().len() as u64
+        };
+        let longest_scope = if second { "scope-a2" } else { "scope-a" };
+        let bounds = WalkBounds {
+            largest_payload: bytes(longest_scope, "a line without it"),
+            ..UNBOUNDED
+        };
+        let (found, handed) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(ids(&found), expected(&written, tip));
+        for candidate in &found.candidates {
+            let row = (written.iter()).find(|row| row.object_id == candidate.object_id);
+            let scope = row.and_then(|row| row.scope).unwrap();
+            let stored = bytes(scope, "a line with the needle in it");
+            assert_eq!(candidate.payload_bytes, stored);
+        }
+        assert_eq!(
+            handed.len(),
+            tested_at(&written, tip) - found.candidates.len()
+        );
+        assert!(handed.iter().all(|payload| !payload.contains("needle")));
+
+        let mut commits: Vec<i64> = (written.iter())
+            .filter(|row| of_alpha(row.scope))
+            .map(|row| row.created)
+            .collect();
+        commits.dedup();
+        let [.., second_newest, newest] = commits[..] else {
+            panic!("two commits of alpha's decisions");
+        };
+        let of_newest: Vec<&Row> = (written.iter())
+            .filter(|row| row.created == newest && of_alpha(row.scope))
+            .collect();
+        assert!(of_newest.iter().any(|row| row.needle), "an unread payload");
+        let summary = |row: &Row| match row.needle {
+            true => "a line with the needle in it",
+            false => "a line without it",
+        };
+        let stored: u64 = (of_newest.iter())
+            .map(|row| bytes(row.scope.unwrap(), summary(row)))
+            .sum();
+        let bounds = WalkBounds {
+            payload_bytes: stored - 1,
+            ..bounds
+        };
+        let (found, _) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(found.cut, Some(second_newest));
+    }
+}
+
+/// A candidate carries the bytes of the texts a page serves for its row (its kind, its scope, and its registry row's
+/// id, kind, domain, source kind and lineage) apart from those of the ids no row serves (its decision's,
+/// proposition's, anchor's and evidence's, and the decision's copies of the object's and scope's), each counted in
+/// bytes, where some hold more bytes than characters. Worked by hand: `ééé` 6, `scope-a` 7, `öbject` 7, `decision` 8, `domain` 6,
+/// `fixture` 7 and `línea` 6; `décision` 9, `pé` 3, `á` 2, `e` 1, and `öbject` 7 and `scope-a` 7 again.
+#[test]
+fn a_candidate_carries_the_bytes_of_its_served_texts_and_of_its_unserved_ids() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, _) = store(root.path(), false);
+    let spec = DecisionSpec {
+        decision_id: "décision".to_string(),
+        object_id: "öbject".to_string(),
+        domain_id: "domain".to_string(),
+        proposition_id: None,
+        scope_id: Some("scope-a".to_string()),
+        anchor_id: None,
+        evidence_id: None,
+        decision_kind: "ééé".to_string(),
+        payload: DecisionPayload {
+            summary: "a needle".to_string(),
+            rationale: String::new(),
+        },
+        source_kind: "fixture".to_string(),
+        source_id: "línea".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
+    store
+        .commit(intent("texts"), |envelope| {
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let connection = connection(root.path());
+    connection
+        .pragma_update(None, "foreign_keys", false)
+        .unwrap();
+    let ids = "UPDATE decisions SET proposition_id='pé',anchor_id='á',evidence_id='e'
+               WHERE object_id='öbject'";
+    assert_eq!(connection.execute(ids, []).unwrap(), 1);
+    let (found, _) = walk(&store, store.tip().unwrap(), None, None, 1).unwrap();
+    let texts: Vec<(&str, u64, u64)> = (found.candidates.iter())
+        .map(|found| {
+            (
+                found.object_id.as_str(),
+                found.text_bytes,
+                found.unserved_bytes,
+            )
+        })
+        .collect();
+    assert_eq!(texts, [("öbject", 47, 29)]);
+}
+
+/// A walk that starts inside a commit lists the candidates of that commit behind the position alone, and never the
+/// position's own row.
+#[test]
+fn a_walk_behind_a_position_inside_a_commit_lists_the_rest_of_the_commit() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let all = expected(&written, tip);
+        for (position, (created, object_id)) in all.iter().enumerate() {
+            let (found, _) =
+                walk(&store, tip, Some((*created, object_id)), None, usize::MAX).unwrap();
+            assert_eq!(ids(&found), all[position + 1..], "behind {object_id}");
+        }
+    }
+}
+
+/// The walk checks the own scope it is passed, as a page's first chunk does, whether or not it tests a decision of
+/// it: an own scope with no decision whose stored term does not decode fails the walk, where a walk passed no own
+/// scope, or one the store does not hold, lists the candidates.
+#[test]
+fn a_walk_checks_the_own_scope_it_is_passed() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), false);
+    store
+        .commit(intent("own"), |envelope| {
+            envelope.insert_scope(project_scope("scope-own", ALPHA_DIGEST))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let tip = store.tip().unwrap();
+    let listed = |own_scope: Option<&str>| {
+        walk(&store, tip, None, own_scope, usize::MAX).map(|(found, _)| ids(&found))
+    };
+    let all = expected(&written, tip);
+    assert_eq!(listed(Some("scope-own")).unwrap(), all);
+    let changed = connection(root.path())
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-own',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-own'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        listed(Some("scope-own")),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    assert_eq!(listed(None).unwrap(), all);
+    assert_eq!(listed(Some("absent")).unwrap(), all);
+}
+
+fn connection(root: &std::path::Path) -> rusqlite::Connection {
+    rusqlite::Connection::open(root.join("kernel.sqlite")).unwrap()
+}
+
+/// The order a walk of one scope rests on holds in the stores the kernel writes: the table's rows stand in the
+/// order of their commits.
+#[test]
+fn the_kernel_writes_decisions_in_the_order_of_their_commits() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (_store, written) = store(root.path(), second);
+        let stored: Vec<(i64, String)> = connection(root.path())
+            .prepare("SELECT created_commit_seq,object_id FROM decisions ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert!(stored.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let ours: Vec<(i64, String)> = stored
+            .into_iter()
+            .filter(|(_, object_id)| object_id.starts_with("object-"))
+            .collect();
+        let rows: Vec<(i64, String)> = written
+            .iter()
+            .map(|row| (row.created, row.object_id.clone()))
+            .collect();
+        assert_eq!(ours, rows);
+    }
+}
+
+/// A row the walk of one scope meets out of the order of the commits sends it through the commit index, which
+/// lists every candidate still: a decision of scope `scope-a` moved back to the third commit from the middle of
+/// the scope's rows, read at the tip and at a snapshot behind its commit, and from the scope's newest row, read at
+/// a snapshot older than the commit it was written in.
+#[test]
+fn a_row_out_of_commit_order_sends_the_walk_through_the_commit_index() {
+    let middle = (6, 3);
+    let newest = (COMMITS - 1, COMMIT_ROWS - 1);
+    for ((commit, row), at) in [(middle, None), (middle, Some(8)), (newest, Some(5))] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, mut written) = store(root.path(), false);
+        let older = written[2 * COMMIT_ROWS].created;
+        let moved = &mut written[commit * COMMIT_ROWS + row];
+        assert!(moved.scope == Some("scope-a") && moved.needle);
+        moved.created = older;
+        let moved_id = moved.object_id.clone();
+        let changed = connection(root.path())
+            .execute(
+                "UPDATE decisions SET created_commit_seq=?1 WHERE object_id=?2",
+                rusqlite::params![older, moved_id],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        let as_of = at.map_or(store.tip().unwrap(), |at| written[at * COMMIT_ROWS].created);
+        let (found, _) = walk(&store, as_of, None, None, usize::MAX).unwrap();
+        assert!(!found.by_scope, "{commit}/{row} at {as_of}");
+        assert_eq!(ids(&found), expected(&written, as_of));
+        assert!(ids(&found).contains(&(older, moved_id)));
+    }
+}
+
+/// A decision row invalidated after the snapshot is a candidate of the walk at the snapshot, and of no walk at or
+/// behind its invalidation, under one scope and under two; nor of a walk at its invalidation that goes on behind
+/// a position newer than the row, which a wrong walk that judges the invalidation at its position lists.
+#[test]
+fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alone() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let middle = written[5 * COMMIT_ROWS].created;
+        let retired = written[2 * COMMIT_ROWS..3 * COMMIT_ROWS]
+            .iter()
+            .find(|row| row.needle && of_alpha(row.scope))
+            .unwrap();
+        let changed = connection(root.path())
+            .execute(
+                "UPDATE decisions SET invalidated_commit_seq=?1 WHERE object_id=?2",
+                rusqlite::params![tip, retired.object_id],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        let position = (retired.created, retired.object_id.clone());
+        let at_middle = ids(&walk(&store, middle, None, None, usize::MAX).unwrap().0);
+        assert_eq!(at_middle, expected(&written, middle));
+        assert!(at_middle.contains(&position));
+        let mut at_tip = expected(&written, tip);
+        at_tip.retain(|listed| *listed != position);
+        assert_eq!(
+            ids(&walk(&store, tip, None, None, usize::MAX).unwrap().0),
+            at_tip
+        );
+        assert!(retired.created < middle);
+        at_tip.retain(|listed| listed.0 <= middle);
+        let behind = walk(&store, tip, Some((middle, "")), None, usize::MAX).unwrap();
+        assert_eq!(behind.0.by_scope, !second);
+        assert_eq!(ids(&behind.0), at_tip, "behind a position");
+    }
+}
+
+/// A store of `alpha`'s scopes `scope-a-0` and on, `count` of them, and `beta`'s `scope-b`, with one decision of
+/// each scope in one commit, each holding the needle and naming its scope in its rationale.
+fn store_of_scopes(root: &std::path::Path, count: usize) -> KernelStore {
+    let store = KernelStore::open(root).unwrap();
+    store
+        .commit(intent("scopes"), |envelope| {
+            envelope.insert_domain(DomainSpec {
+                domain_id: "domain".to_string(),
+                object_id: "domain-object".to_string(),
+                name: "fixture".to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "domain".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            for index in 0..count {
+                envelope.insert_scope(project_scope(&format!("scope-a-{index}"), ALPHA_DIGEST))?;
+            }
+            envelope.insert_scope(project_scope("scope-b", BETA_DIGEST))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let scopes: Vec<String> = (0..count)
+        .map(|index| format!("scope-a-{index}"))
+        .chain(["scope-b".to_string()])
+        .collect();
+    commit_under(&store, "rows", &scopes);
+    store
+}
+
+/// Commits one decision under each of `scopes`, holding the needle and naming its scope in its rationale.
+fn commit_under(store: &KernelStore, key: &str, scopes: &[String]) {
+    store
+        .commit(intent(key), |envelope| {
+            for scope in scopes {
+                let object = format!("object-{key}-{scope}");
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: format!("decision-{object}"),
+                    object_id: object.clone(),
+                    domain_id: "domain".to_string(),
+                    proposition_id: None,
+                    scope_id: Some(scope.clone()),
+                    anchor_id: None,
+                    evidence_id: None,
+                    decision_kind: "architecture".to_string(),
+                    payload: DecisionPayload {
+                        summary: "the needle".to_string(),
+                        rationale: format!("under {scope}"),
+                    },
+                    source_kind: "fixture".to_string(),
+                    source_id: object,
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// Where more scopes can match the term than the scope terms' statement lists (512), the walk judges each scope
+/// it meets by that statement and by its terms: it lists the decision of each of `alpha`'s 513 scopes and tests
+/// no decision of `beta`'s.
+#[test]
+fn a_walk_past_the_listed_scopes_judges_each_scope_it_meets() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 513);
+    let tip = store.tip().unwrap();
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(!found.by_scope);
+    let mut all: Vec<(i64, String)> = (0..513)
+        .map(|index| (tip, format!("object-rows-scope-a-{index}")))
+        .collect();
+    all.sort();
+    assert_eq!(ids(&found), all);
+    assert_eq!(handed.len(), 513);
+    assert!(handed.iter().all(|payload| !payload.contains("scope-b")));
+}
+
+/// A scope the scope terms' statement keeps for the term, but whose terms do not name the project, as a range on
+/// the project does, has no decision tested. Where its terms do not load, a walk that meets one of its decisions
+/// fails, whatever that decision's text holds, and a walk that meets none is served.
+#[test]
+fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), false);
+    let older = written[0].created;
+    store
+        .commit(intent("range"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some(format!("{ALPHA_DIGEST}~")),
+                    ..ScopeTermSpec::default()
+                }],
+                ..project_scope("scope-range", ALPHA_DIGEST)
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_under(&store, "range-rows", &["scope-range".to_string()]);
+    let tip = store.tip().unwrap();
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(!found.by_scope, "the statement keeps two scopes");
+    assert_eq!(ids(&found), expected(&written, tip));
+    assert!(
+        handed
+            .iter()
+            .all(|payload| !payload.contains("scope-range"))
+    );
+    connection(root.path())
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-range',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-range'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        walk(&store, tip, None, None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    let behind = walk(&store, tip, Some((older, "")), None, usize::MAX)
+        .unwrap()
+        .0;
+    assert_eq!(ids(&behind), expected(&written, older));
+}
+
+/// Where the one scope the statement keeps for the term does not name the project, the walk reads that scope's
+/// rows alone and tests none of them, and decodes no id of them: a decision of the scope whose object id is not
+/// UTF-8 fails no walk, where a wrong walk that decodes the id before it judges the scope fails. Where the
+/// scope's terms do not load, a walk that meets one of its decisions fails,
+/// and a walk at a snapshot that holds none of them is served. So is a walk that goes on behind the scope's one
+/// decision, which passes over it and judges no scope; a wrong walk that judges the scope before it passes over
+/// the decision fails. A walk behind a position ahead of that decision in its commit meets it and fails.
+#[test]
+fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_of_scopes(root.path(), 0);
+    let before_the_range = store.tip().unwrap();
+    store
+        .commit(intent("range"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some(format!("{ALPHA_DIGEST}~")),
+                    ..ScopeTermSpec::default()
+                }],
+                ..project_scope("scope-range", ALPHA_DIGEST)
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_under(&store, "range-rows", &["scope-range".to_string()]);
+    let tip = store.tip().unwrap();
+    let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(found.by_scope, "the statement keeps one scope");
+    assert!(ids(&found).is_empty() && handed.is_empty(), "{handed:?}");
+    let connection = connection(root.path());
+    connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    for (to, from) in [
+        ("CAST(x'ff61' AS TEXT)", "'object-range-rows-scope-range'"),
+        ("'object-range-rows-scope-range'", "CAST(x'ff61' AS TEXT)"),
+    ] {
+        let rename = format!("UPDATE decisions SET object_id={to} WHERE object_id={from}");
+        assert_eq!(connection.execute(&rename, []).unwrap(), 1);
+        let (found, handed) = walk(&store, tip, None, None, usize::MAX).unwrap();
+        assert!(found.by_scope && ids(&found).is_empty() && handed.is_empty());
+    }
+    connection
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-range',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-range'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(
+        walk(&store, tip, None, None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+    let earlier = walk(&store, before_the_range, None, None, usize::MAX)
+        .unwrap()
+        .0;
+    assert!(ids(&earlier).is_empty());
+    let passed = (tip, "object-range-rows-scope-range");
+    let (behind, handed) = walk(&store, tip, Some(passed), None, usize::MAX).unwrap();
+    assert!(behind.by_scope && ids(&behind).is_empty() && handed.is_empty());
+    assert!(matches!(
+        walk(&store, tip, Some((tip, "")), None, usize::MAX),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
+/// `beta` scope whose terms do not load, a `beta` decision whose scope id is not UTF-8, and another whose object
+/// id is not UTF-8, leave the walk's candidates as they are.
+#[test]
+fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, written) = store(root.path(), true);
+    let tip = store.tip().unwrap();
+    let connection = connection(root.path());
+    connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    connection
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES('scope-b',(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id='scope-b'),
+                    'branch','set',CAST('not json' AS BLOB))",
+            [],
+        )
+        .unwrap();
+    let changed = connection
+        .execute(
+            "UPDATE decisions SET scope_id=CAST(x'ff62' AS TEXT) WHERE object_id='beta-01-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let changed = connection
+        .execute(
+            "UPDATE decisions SET object_id=CAST(x'ff63' AS TEXT) WHERE object_id='beta-04-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
+    assert!(!found.by_scope);
+    assert_eq!(ids(&found), expected(&written, tip));
+}
+
+/// A decision of an admitted scope whose object id is not UTF-8 fails the walk that meets it, whatever its text
+/// holds, by one scope's rows and by the commits; a walk at a snapshot older than its commit is served. A wrong
+/// walk that passes over the decision serves the walk at the tip without it.
+#[test]
+fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_that_meets_it() {
+    for second in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (store, written) = store(root.path(), second);
+        let tip = store.tip().unwrap();
+        let damaged = written[2 * COMMIT_ROWS..3 * COMMIT_ROWS]
+            .iter()
+            .find(|row| !row.needle && of_alpha(row.scope))
+            .unwrap();
+        let connection = connection(root.path());
+        connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+        let changed = connection
+            .execute(
+                "UPDATE decisions SET object_id=CAST(x'ff61' AS TEXT) WHERE object_id=?1",
+                [&damaged.object_id],
+            )
+            .unwrap();
+        assert_eq!(changed, 1);
+        assert!(matches!(
+            walk(&store, tip, None, None, usize::MAX),
+            Err(kernel::KernelError::Io)
+        ));
+        let older = written[COMMIT_ROWS].created;
+        let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
+        assert_eq!(found.by_scope, !second);
+        assert_eq!(ids(&found), expected(&written, older));
+    }
+}
