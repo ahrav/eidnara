@@ -16459,6 +16459,55 @@ mod tests {
         );
     }
 
+    /// The batch's allowance of 64 proposals, and the room it leaves for read
+    /// statements, are counted without the decisions for an id the batch
+    /// never held: beside 40 of them with eight memories each, 62 proposals
+    /// leave room for two read statements, 63 for one, and 64 are accepted
+    /// and leave none.
+    #[test]
+    fn decisions_left_out_of_a_reply_take_none_of_the_batch_allowance() {
+        let sentences: Vec<String> = (0..66).map(|n| format!("Rule number {n} holds.")).collect();
+        let message = CaptureMessage {
+            id: "m0".into(),
+            role: CaptureRole::User,
+            text: sentences.join(" "),
+            own_id: true,
+        };
+        let proposals = |sentences: &[String]| -> Vec<Value> {
+            sentences
+                .iter()
+                .map(|quote| json!({"category":"PROJECT_RULES","content":quote,"quote":quote,"speaker":"user","lifetime":"lasting"}))
+                .collect()
+        };
+        // The reading names two clauses that no proposal quotes as a whole.
+        let read = |_: usize| {
+            let named: Vec<Value> = (0..2)
+                .map(|n| json!({"quote":format!("number {n} holds"),"holds":"lasting","speaker":"user"}))
+                .collect();
+            reading::parse_reading(&json!({"statements":named}).to_string(), &message.text).unwrap()
+        };
+        for (proposed, joined) in [(62, 2), (63, 1), (64, 0)] {
+            let further = json!({"message_id":"m1","memories":proposals(&sentences[..8])});
+            let mut decisions = vec![further; 40];
+            decisions.push(json!({"message_id":"m0","memories":proposals(&sentences[..proposed])}));
+            let output = json!({"version":1,"decisions":decisions});
+            let parsed = parse_capture_batch(
+                &output.to_string(),
+                std::slice::from_ref(&message),
+                &[],
+                &|_, _| false,
+                &read,
+                &|_| false,
+            )
+            .unwrap();
+            assert_eq!(
+                parsed[0].as_ref().unwrap().memories.len(),
+                proposed + joined,
+                "{proposed} proposals"
+            );
+        }
+    }
+
     #[test]
     fn a_lead_is_kept_only_as_text_the_user_wrote_before_the_quotation() {
         let text = "```\nLog rules:\n```\nHouse rules:\n- Squash before merging.\n- Tag every release.\n\nThe vendor says:\n- pin the client";
