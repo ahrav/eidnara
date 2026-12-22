@@ -460,6 +460,104 @@ fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_sta
     );
 }
 
+/// The rollback journal SQLite leaves beside a database whose commit a process's end interrupts, by SQLite's file
+/// format: the magic, the count of page records, a nonce, the database's size in pages before the transaction, a
+/// sector size of 512 bytes and the page size, padded to one sector, then each record: the page's number, its
+/// content before the transaction, and the nonce plus the sum of every 200th byte of that content from the page's
+/// end.
+fn hot_journal(pages_before: u32, original_first_page: Option<&[u8]>) -> Vec<u8> {
+    const NONCE: u32 = 0x463c_d129;
+    let mut journal = vec![0_u8; 512];
+    journal[..8].copy_from_slice(&[0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]);
+    journal[8..12].copy_from_slice(&u32::from(original_first_page.is_some()).to_be_bytes());
+    journal[12..16].copy_from_slice(&NONCE.to_be_bytes());
+    journal[16..20].copy_from_slice(&pages_before.to_be_bytes());
+    journal[20..24].copy_from_slice(&512_u32.to_be_bytes());
+    journal[24..28].copy_from_slice(&4096_u32.to_be_bytes());
+    if let Some(page) = original_first_page {
+        let checksum = (1..=20)
+            .map(|step| u32::from(page[4096 - 200 * step]))
+            .fold(NONCE, u32::wrapping_add);
+        journal.extend_from_slice(&1_u32.to_be_bytes());
+        journal.extend_from_slice(page);
+        journal.extend_from_slice(&checksum.to_be_bytes());
+    }
+    journal
+}
+
+/// A first open that a process's end cuts inside a commit leaves a family the next open takes. The bootstrap makes
+/// `kernel.sqlite` under its own name in SQLite's rollback mode and then switches it to WAL, and each of the two
+/// commits stands for a moment as pages in the main file beside a rollback journal: of the schema's transaction,
+/// whose journal holds no page of a database that had none, and of the switch, whose journal holds the first page
+/// as it was. A writer rolls either back when it opens the file, and neither journal covers a committed row of
+/// the kernel's. The open classifies the family through a read-only connection, which cannot roll a journal back.
+///
+/// Each state is checked against SQLite first: a plain connection to a copy of it plays the journal back and
+/// unlinks it, which a file that is no hot journal would not bring about.
+#[test]
+fn a_first_open_cut_inside_a_commit_of_the_bootstrap_leaves_a_family_the_next_open_takes() {
+    let journal_path =
+        |root: &Path| PathBuf::from(format!("{}-journal", core_path(root).display()));
+    let mut refused = Vec::new();
+    for cut in ["no cut", "the schema's commit", "the switch to WAL"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("kernel");
+        fs::create_dir_all(&root).unwrap();
+        // The bootstrap's own write: the schema, in one transaction, on a connection in rollback mode.
+        let mut conn = Connection::open(core_path(&root)).unwrap();
+        apply_kernel_schema(&mut conn, INCARNATION, 1_000).unwrap();
+        drop(conn);
+        let mut main = fs::read(core_path(&root)).unwrap();
+        let pages = u32::try_from(main.len() / 4096).unwrap();
+        let journal = match cut {
+            // The control: the family between the bootstrap's two commits, which the open takes.
+            "no cut" => None,
+            "the schema's commit" => Some(hot_journal(0, None)),
+            _ => {
+                let journal = hot_journal(pages, Some(&main[..4096]));
+                // The switch has written the first page, which now names WAL as the file's format.
+                main[18..20].copy_from_slice(&[2, 2]);
+                fs::write(core_path(&root), &main).unwrap();
+                Some(journal)
+            }
+        };
+        if let Some(journal) = &journal {
+            fs::write(journal_path(&root), journal).unwrap();
+
+            let twin = dir.path().join("twin");
+            fs::create_dir_all(&twin).unwrap();
+            fs::write(core_path(&twin), &main).unwrap();
+            fs::write(journal_path(&twin), journal).unwrap();
+            let writer = Connection::open(core_path(&twin)).unwrap();
+            let tables: i64 = writer
+                .query_row("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get(0))
+                .unwrap();
+            drop(writer);
+            assert!(
+                !journal_path(&twin).exists(),
+                "SQLite did not take the journal of {cut} as one to play back"
+            );
+            // The schema's journal leads back to a database of no page, the switch's to the schema in rollback mode.
+            let played_back = fs::read(core_path(&twin)).unwrap();
+            if cut == "the schema's commit" {
+                assert_eq!((tables, played_back.len()), (0, 0), "{cut}");
+            } else {
+                assert!(tables > 0, "{cut}");
+                assert_eq!(played_back[18..20], [1, 1], "{cut}");
+            }
+        }
+
+        if let Err(error) = KernelStore::open(&root) {
+            refused.push(format!("{cut}: {error}"));
+        }
+    }
+    assert_eq!(
+        refused,
+        Vec::<String>::new(),
+        "the open refused a family that its own bootstrap leaves when the process ends inside a commit"
+    );
+}
+
 #[cfg(unix)]
 fn assert_owner_only(path: &Path, expected: u32) {
     use std::os::unix::fs::PermissionsExt;
