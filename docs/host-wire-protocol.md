@@ -1811,7 +1811,9 @@ its own ending. A fence or a tag line with no closing line fills the rest of
 the message, and a line below a fence's or a tag pair's opening line whose
 text ahead of such a `<` is, after its edge white space, a run that would
 close the fence on a line of its own or a tag line closing the pair's tag
-ends the fence or the pair on that line; a line that only opens like a tag, with no line closing any name
+ends the fence or the pair on that line, ahead of its own end: a fence
+always, a tag pair only where the blocks such lines open reach its last
+closing line or no line below closes its tag; a line that only opens like a tag, with no line closing any name
 it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
@@ -1830,11 +1832,11 @@ literal (`Prefix every test name with 'it_'.`), in a possessive, and after a
 number, and they do not show who is speaking. The widening rule (above) alone
 reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
-(closed by a run of the opener's character at least as long, or ended on a
-line that joins such a block to a closing run, above), each block a
-tag line opens through the last line closing that tag or through a line that
-joins such a block to a closing tag line (such as
-`<context_researcher-augmentation>`), each block a line opening like a tag
+(closed by a run of the opener's character at least as long), each block a
+tag line opens through the last line closing that tag (such as
+`<context_researcher-augmentation>`), each ending first at a line that
+joins a block opening like a tag to its closing run or closing tag line
+(above), each block a line opening like a tag
 opens (above), with that whole line, through the last line below it closing
 a name the line opens like that (such as
 `<file name="PATH">` whatever the path holds), every paragraph holding a list
