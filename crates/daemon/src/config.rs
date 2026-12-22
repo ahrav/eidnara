@@ -846,7 +846,7 @@ impl ConfigCache {
         (project_identity, project_tier): TierRead,
         project_root: &Path,
     ) -> (Arc<DaemonConfig>, Vec<String>) {
-        let (user_identity, user_tier) = user.unzip();
+        let (user_identity, user_tier) = user.clone().unzip();
         let settled_before = std::time::SystemTime::now()
             .checked_sub(RECENT_CHANGE_MARGIN)
             .unwrap_or(std::time::UNIX_EPOCH);
@@ -855,6 +855,8 @@ impl ConfigCache {
             .map(|identity| identity.path.as_path());
         if let Some(merged) = &self.merged
             && merged.serves(user_identity.as_ref(), &project_identity)
+            && user.iter().all(|(identity, tier)| identity.describes(tier))
+            && project_identity.describes(&project_tier)
         {
             return (Arc::clone(&merged.effective), merged.warnings.clone());
         }
@@ -5329,6 +5331,40 @@ mod interleaved_loads {
         assert_unresolved(&config);
         assert_eq!(config.model_chain, ["model-b"]);
         assert!(!config.memory_enabled);
+    }
+
+    /// When a nested load memoizes the merged config from before an edit, the outer load answers from its own read of the edited user or project tier: `MEMORY_OFF` disables memory, and `BROKEN` yields an unresolved config.
+    #[test]
+    fn a_load_answers_the_edit_it_read_beside_a_memo_from_before_the_edit() {
+        let cases = [
+            (true, MEMORY_OFF),
+            (true, BROKEN),
+            (false, MEMORY_OFF),
+            (false, BROKEN),
+        ]
+        .map(|case| (Fixture::new(), case));
+        settle();
+        for (fixture, (user_tier, text)) in cases {
+            let nested = fixture.clone();
+            let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                let identity = match project_root {
+                    Some(root) => discover_tier(root.join(".eidnara/eidnara")),
+                    None => SourceIdentity::of(&nested.user),
+                };
+                if project_root.is_none() == user_tier {
+                    assert!(nested.load(&nested.root).memory_enabled);
+                    assert!(nested.cache.lock().unwrap().merged.is_some());
+                    std::fs::write(&identity.path, text).unwrap();
+                }
+                Some(read_source(identity, held))
+            };
+            let outer = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+            if text == BROKEN {
+                assert_unresolved(&outer);
+            } else {
+                assert!(!outer.memory_enabled, "user tier: {user_tier}");
+            }
+        }
     }
 
     /// The first load waits for its project tier while the second admits the old document, and then reads the edit. A memo of the first load would serve the edit to every later load without admitting it, and a broken file would bring the old document back.
