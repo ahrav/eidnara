@@ -302,12 +302,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const pendingUserCaptures = new BoundedSessionMap<Promise<void>>(MAX_LIVE_USAGE_SESSIONS);
     /** Every user checkpoint still running; the per-session map above evicts, this does not. */
     const activeUserCaptures = new Set<Promise<void>>();
-    /** Per session, the last final message an idle checkpoint offered; later checkpoints read past it. */
-    const captureWatermark = new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
-    /** Per session, how many checkpoints held the watermark behind a command a failed listing
-     * left unknown; once `CAPTURE_WAITS` have, the session's later checkpoints pass every such
-     * command. */
-    const captureWaits = new BoundedSessionMap<number>(MAX_LIVE_USAGE_SESSIONS);
+    /** Per session, `since`: the final message later checkpoints read past, the last one an idle
+     * checkpoint offered or, behind a failed listing, the last one ahead of a command it left
+     * unknown; and `waits`: how many checkpoints held it so. Once `CAPTURE_WAITS` have, the
+     * session's later checkpoints pass every such command. A session the map drops waits again. */
+    const captureWatermark = new BoundedSessionMap<{ since?: string; waits: number }>(
+        MAX_LIVE_USAGE_SESSIONS,
+    );
     const CAPTURE_WAITS = 2;
     /** Messages read back per later checkpoint before falling back to the whole transcript. */
     const CAPTURE_TAIL_MESSAGES = 32;
@@ -429,7 +430,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 );
             // The first checkpoint offers the whole recent transcript; later ones read only the
             // tail past the last final message this process already offered.
-            const since = captureWatermark.get(sessionId);
+            const watermark = captureWatermark.get(sessionId);
+            const since = watermark?.since;
             const sourceMessages =
                 since === undefined
                     ? await readTranscript()
@@ -463,7 +465,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // An accepted checkpoint read every message, so `unknownCommand` is the first one.
             // Behind a failed listing the watermark stays at the last final message ahead of it,
             // so the next checkpoint reads that command again.
-            const waits = captureWaits.get(sessionId) ?? 0;
+            const waits = watermark?.waits ?? 0;
             const held =
                 !listed && unknownCommand !== undefined && waits < CAPTURE_WAITS
                     ? sourceMessages.findIndex(
@@ -472,11 +474,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                               unknownCommand,
                       )
                     : -1;
-            if (held >= 0) captureWaits.set(sessionId, waits + 1);
             const final = openCodeLastFinalMessageId(
                 held >= 0 ? sourceMessages.slice(0, held) : sourceMessages,
             );
-            if (final !== undefined) captureWatermark.set(sessionId, final);
+            if (final !== undefined || held >= 0)
+                captureWatermark.set(sessionId, {
+                    since: final ?? since,
+                    waits: held >= 0 ? waits + 1 : waits,
+                });
         } catch (error) {
             log(
                 `memory capture checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,

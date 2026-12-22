@@ -830,10 +830,12 @@ describe("eidnara hook", () => {
         });
 
         it.each([
-            ["31 messages stored since the watermark", 31, 0, 3, 0],
-            ["32 messages stored since the watermark", 32, 0, 4, 1],
-            ["100 other sessions at a checkpoint", 0, 100, 4, 1],
-        ])("behind the two waits, with %s, offers the typed line as the whole read finds it", async (_, stored, others, whole, offered) => {
+            ["31 messages stored since the watermark", 31, 0, 3, 1, 3, 0],
+            ["32 messages stored since the watermark", 32, 0, 3, 1, 4, 1],
+            ["100 other sessions at a checkpoint", 0, 100, 3, 1, 4, 1],
+            // A session the map dropped waits twice again behind a listing that still fails.
+            ["100 other sessions and a listing that still fails", 0, 100, 1000, 3, 6, 0],
+        ])("behind the two waits, with %s, offers the typed line as the whole read finds it", async (_, stored, others, failures, after, whole, offered) => {
             useTempDataHome("capture-command-behind-the-bound-");
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? "ready" : "accepted",
@@ -844,7 +846,7 @@ describe("eidnara hook", () => {
             ];
             const { hook, client } = createCaptureHook(fake, transcript);
             const reads = storedTranscripts(client, { [SESSION]: transcript });
-            listing(client, 3);
+            listing(client, failures);
             for (let checkpoint = 0; checkpoint < 3; checkpoint += 1)
                 await hook.event(idleOf(SESSION));
             // The two waits read the whole transcript, and so does the checkpoint that passes.
@@ -853,7 +855,8 @@ describe("eidnara hook", () => {
                 transcript.push(plainMessage(`later-${index}`));
             for (let index = 0; index < others; index += 1)
                 await hook.event(idleOf(`other-${index}`));
-            await hook.event(idleOf(SESSION));
+            for (let checkpoint = 0; checkpoint < after; checkpoint += 1)
+                await hook.event(idleOf(SESSION));
             await hook.memoryCaptureDrain.settle();
             expect(reads[SESSION]).toBe(whole);
             expect(typedLineOffers(fake)).toBe(offered);
