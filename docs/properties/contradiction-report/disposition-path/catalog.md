@@ -713,8 +713,12 @@ observes a later relaxation denied. PR A's
 write under `source_kind: "assistant"`, files it under `"user"`, and reads
 the dependent's row: `approval_revoked` at the dispute's `commit_seq`, with
 the dispute's reason; it does not read the
-dependent's `effective_maturity` after the demotion. No test lands
-`mark_stale` on an approval through the route. The `deferred` branch (dependents past `MAX_AUTHORITY_DEMOTIONS`,
+dependent's `effective_maturity` after the demotion.
+`a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note`
+in `crates/daemon/src/memory_auto_delivery_tests.rs` lands each of the five
+events, `mark_stale` among them, through the route under `user` on the
+record by which capture approves a user's statement, and reads that
+record's stored row; it reads no dependent's row. The `deferred` branch (dependents past `MAX_AUTHORITY_DEMOTIONS`,
 4,096) is not yet exercised and needs that many dependents to construct
 (portfolio refinement R7).
 Guarantee: When the subject grants authority before the write and the
