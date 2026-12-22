@@ -233,10 +233,22 @@ export interface PiEviction {
     details: { sequence: number; eidnaraSummarySha256: string };
 }
 
-/** The rendered boundary the daemon acknowledged and the m0 text it rendered with it. */
+/** The rendered boundary the daemon acknowledged and what an eviction through it writes. */
 interface Acknowledged {
     boundary: TransformBoundary;
     summary: string;
+}
+
+/**
+ * What an eviction writes of an m0 text: all but the `<project-memory>` block that ends it. Pi
+ * keeps the text in its session file, shares and exports it with the session, and hands it to its
+ * own model when it compacts by itself; the block holds what the user said in other sessions. A
+ * declined pass over an eviction therefore sends no project memory. The daemon escapes the
+ * block's rows, so the last opening tag is the block's own.
+ */
+function withoutMemoryBlock(m0: string): string {
+    const opening = m0.lastIndexOf("\n\n<project-memory>\n");
+    return opening >= 0 && m0.endsWith("\n</project-memory>") ? m0.slice(0, opening) : m0;
 }
 
 function sha256Hex(text: string): string {
@@ -394,12 +406,15 @@ export function createPiTransform(options: PiTransformOptions) {
                 return undefined;
             },
         });
-        // An applied pass at a rendered boundary leads with m0, the text an eviction carries; an
+        // An applied pass at a rendered boundary leads with m0, which an eviction writes; an
         // applied pass with no boundary, as after a store reset, leaves nothing to evict.
         if (replacement && outcome.kind === "applied") {
-            const summary = textOf(replacement[0]);
-            if (outcome.boundary && summary)
-                acknowledged.set(inputs.sessionId, { boundary: outcome.boundary, summary });
+            const m0 = textOf(replacement[0]);
+            if (outcome.boundary && m0)
+                acknowledged.set(inputs.sessionId, {
+                    boundary: outcome.boundary,
+                    summary: withoutMemoryBlock(m0),
+                });
             else acknowledged.delete(inputs.sessionId);
         }
         // A declined pass returns nothing, so Pi keeps its own array.
@@ -453,13 +468,15 @@ export function createPiTransform(options: PiTransformOptions) {
         const committed = latestCompaction(branch, reader);
         if (committed) {
             const committedAt = branch.indexOf(committed.firstKeptEntryId) ?? -1;
+            const written = readOwnDataProperty(committed, "summary");
             const details = readOwnDataProperty(committed, "details");
             // At the same cut, a compaction with this very text leaves nothing to evict, whoever
-            // wrote it, and neither does an eviction of this boundary, whose m0 can have changed
-            // since. A sequence without a digest beside it can be another extension's number. The host
-            // may have stored the entry without `fromHook`, as OMP does, so that is not asked here.
+            // wrote it and with a memory block or without, and neither does an eviction of this
+            // boundary, whose m0 can have changed since. A sequence without a digest beside it can be
+            // another extension's number. The host may have stored the entry without `fromHook`, as OMP
+            // does, so that is not asked here.
             const repeated =
-                readOwnDataProperty(committed, "summary") === ack.summary ||
+                (typeof written === "string" && withoutMemoryBlock(written) === ack.summary) ||
                 (readOwnDataProperty(details, "sequence") === ack.boundary.sequence &&
                     readOwnDataProperty(details, "eidnaraSummarySha256") !== undefined);
             // A compaction that keeps less leaves nothing to evict either.

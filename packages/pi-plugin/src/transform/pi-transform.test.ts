@@ -280,7 +280,8 @@ function fakeTransport(replies: Record<string, Reply[]>) {
 
 const m0 = { id: "eidnara:synthetic:m0", message: { role: "user", content: "m0", timestamp: 0 } };
 
-function foldReply(boundary: { mid: string; sequence: number }): Reply {
+function foldReply(boundary: { mid: string; sequence: number }, text = "m0"): Reply {
+    const lead = { ...m0, message: { ...m0.message, content: text } };
     return (body) => ({
         status: "ok",
         action: "HARD",
@@ -288,7 +289,7 @@ function foldReply(boundary: { mid: string; sequence: number }): Reply {
         base_revision: body.base_revision,
         output_revision: `out-${String(body.base_revision)}`,
         operations: [
-            { op: "insert", values: [m0] },
+            { op: "insert", values: [lead] },
             {
                 op: "keep",
                 source: "input",
@@ -1197,6 +1198,11 @@ describe("Pi cold import", () => {
 });
 
 describe("Pi eviction at a reserved boundary row", () => {
+    const DOCS = "<project-docs>\nThe project.\n</project-docs>\n\n";
+    const HISTORY = "<session-history>\n## 1-2 \u00b7 Row\nTags ship.\n</session-history>";
+    const QUOTING =
+        "<session-history>\nThe block:\n\n<project-memory>\nand its end.\n</session-history>";
+    const MEMORY = "\n\n<project-memory>\nmem_1: Deploy from main.\nA note.\n</project-memory>";
     const mark = (summary: string) => ({
         sequence: 3,
         eidnaraSummarySha256: createHash("sha256").update(summary).digest("hex"),
@@ -1267,13 +1273,42 @@ describe("Pi eviction at a reserved boundary row", () => {
         };
         expect(offersOver("theirs", { sequence: 3 })).toBe(true);
         expect(offersOver("Pi's own", undefined, false)).toBe(true);
-        // The daemon renders m0 again under one boundary, as after a change of the memory.
+        // The daemon renders m0 again under one boundary, as after a change of the documents.
         expect(offersOver("m0 before", mark("m0 before"))).toBe(false);
         // OMP stores `fromExtension` where Pi stores `fromHook`.
         expect(offersOver("m0 before", mark("m0 before"), false)).toBe(false);
         expect(offersOver("m0 before", { ...mark("m0 before"), sequence: 2 })).toBe(true);
-        // An earlier build's eviction has the text and no digest.
+        // An earlier build's eviction has the text and no digest, and a memory block behind it.
         expect(offersOver("m0", { sequence: 3 })).toBe(false);
+        expect(offersOver(`m0${MEMORY}`, { sequence: 3 })).toBe(false);
+    });
+
+    it.each([
+        ["the block that ends the text", `${DOCS}${HISTORY}${MEMORY}`, `${DOCS}${HISTORY}`],
+        ["nothing where there is no block", `${DOCS}${HISTORY}`, `${DOCS}${HISTORY}`],
+        ["no block that the history quotes", `${QUOTING}${MEMORY}`, QUOTING],
+        [
+            "nothing where the text goes on",
+            `${HISTORY}${MEMORY}\nMore.`,
+            `${HISTORY}${MEMORY}\nMore.`,
+        ],
+    ])("leaves out of an eviction %s", async (_, served, written) => {
+        const manager = SessionManager.inMemory("/project");
+        const kept = manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        manager.appendMessage(user("now"));
+        const boundary = { mid: kept, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary, served)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        const result = await transform.run(pass);
+        expect((result.messages?.[0] as Json).content).toBe(served);
+        const eviction = transform.eviction("ses", manager, 42);
+        expect(eviction?.summary).toBe(written);
+        expect(eviction?.details).toEqual(mark(written));
     });
 
     it("knows an eviction of its own by the digest of its summary, and by no number", () => {

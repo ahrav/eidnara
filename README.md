@@ -44,6 +44,11 @@ sessions, and a long session keeps working inside its context window.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
+  On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
+  session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
+  While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
+  text and no project memory, and a rule given early in the session can be missing until the next request the daemon
+  serves. A session file that an earlier version of Eidnara folded into still holds the project memory of that day.
 
 ## Supported harnesses and platform
 
