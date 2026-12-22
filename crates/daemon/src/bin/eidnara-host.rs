@@ -515,15 +515,18 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     });
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let input = std::io::BufReader::new(std::io::stdin());
+    let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
+        runtime.shutdown_background();
+        let _ =
+            log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
+        log.finish();
+        return 3;
+    };
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
-        let input = std::io::BufReader::new(std::io::stdin());
-        let served = match portable_gateway::Ingress::start(input) {
-            Ok(arrivals) => {
-                portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await
-            }
-            Err(error) => Err(error),
-        };
+        let served =
+            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
         gateway.close().await;
         served
     });
