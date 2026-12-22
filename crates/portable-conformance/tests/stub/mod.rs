@@ -147,13 +147,16 @@ pub enum Fault {
     /// No fault: a bounded scan that vouches for its cut, `complete`, once it holds `limit` rows that each hold every
     /// term and each of a later put than every row past the bound, as the gateway vouches where no row is corrected.
     VouchesAtLimit,
-    /// A bounded scan that answers `complete` wherever the Find's limit passes the bound, and `partial` below it.
+    /// A bounded scan that answers `complete` wherever the Find's limit passes the bound, and `partial` with
+    /// `scan_bound` at or below it where the scan stops at the bound.
     VouchesAboveBound,
     /// Each put and correction a revision one below the last, and `changed` for a Read of a hidden or retired key at
     /// a revision other than its put's or its latest.
     Downward,
     /// Each result of a source that takes candidates a revision ahead of its candidate.
     CandidateAhead,
+    /// Each result of a source that takes candidates on `memory`, at its candidate's key and revision.
+    CandidateOnMemory,
 }
 
 pub struct Stub {
@@ -595,7 +598,12 @@ impl Provider for Stub {
                             |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
                         let (key, revision) = (entry.key.clone(), entry.revision);
                         let revision = revision + u64::from(self.is(Fault::CandidateAhead));
-                        let (source, label) = (source.clone(), None);
+                        let source = if self.is(Fault::CandidateOnMemory) {
+                            "memory".into()
+                        } else {
+                            source.clone()
+                        };
+                        let label = None;
                         let result = FindResult {
                             source,
                             key,

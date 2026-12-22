@@ -1978,8 +1978,8 @@ impl Equal<Class<FindExpect, FindCall>> {
             .collect()
     }
 
-    /// The classes of the Finds a call of the class is a prefix of, through any number of them. Each class is entered
-    /// once, so a cycle of prefix edges ends.
+    /// The classes of the Finds a call of the class is a prefix of, through any number of them. Each class enters the
+    /// set once, so a cycle of prefix edges ends.
     fn longer(&self, class: usize) -> BTreeSet<usize> {
         let (mut open, mut longer) = (vec![class], BTreeSet::new());
         while let Some(at) = open.pop() {

@@ -2021,6 +2021,21 @@ fn a_result_the_request_supplied_passes_under_the_key_bytes_of_a_hidden_memory()
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("a result is hidden")),
         "{result:?}"
     );
+    // And on another source than the candidate's: a run that matches a candidate by key and revision alone passes.
+    let both = case.replace(
+        r#""sources": ["notes"]"#,
+        r#""sources": ["notes", "memory"]"#,
+    );
+    let mut honest = Stub::new(notes);
+    honest.unwritten_keys = true;
+    assert_eq!(alone(&mut honest, &both), CaseResult::Pass);
+    let mut moved = Stub::new(notes);
+    (moved.unwritten_keys, moved.fault) = (true, Some(Fault::CandidateOnMemory));
+    let result = alone(&mut moved, &both);
+    assert!(
+        matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("a result is hidden")),
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -2119,13 +2134,14 @@ fn a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_coun
         matches!(&result, CaseResult::Fail { step: Some(4), reason } if reason.contains("past a field's bound")),
         "{result:?}"
     );
-    // Each other field one byte past its bound in two-byte characters, and a correction that takes the summary past
-    // its bound: a run that leaves out a field, counts characters, or reads the put's text alone passes one of them.
-    let over = |bound: usize| "é".repeat(bound / 2 + 1);
+    // Each field one byte past its bound, in two-byte characters behind the query's term, and a correction that takes
+    // the summary past its bound: a run that leaves out a field, counts characters, allows a byte more, or reads the
+    // put's text alone passes one of them.
+    let over = |bound: usize| format!("q{}", "é".repeat(bound / 2));
     let text = over(MAX_TEXT_FIELD_BYTES);
     let rows = [
         put_as("big", "q").replace(r#""category": "c""#, &format!(r#""category": "{text}""#)),
-        put_as("big", &format!("q {text}")),
+        put_as("big", &text),
         put_as("big", "q").replace(r#""rationale": "r""#, &format!(r#""rationale": "{text}""#)),
         put_as("big", "q").replace(
             r#""lineage": "l""#,
@@ -2136,15 +2152,17 @@ fn a_result_of_a_memory_past_a_field_s_bound_fails_where_the_find_states_no_coun
             &format!(r#""writer": "{}""#, over(MAX_SOURCE_KIND_BYTES)),
         ),
         format!(
-            r#"{}, {{"correct": {{"memory": "big", "summary": "q {text}", "rationale": "r"}}}}"#,
+            r#"{}, {{"correct": {{"memory": "big", "summary": "{text}", "rationale": "r"}}}}"#,
             put_as("big", "q")
         ),
     ];
     for big in rows {
         let find = find_of("g", r#"["memory"]"#, 5, r#""expect": {"includes": ["m"]}"#);
         let case = with_memory(&format!(", {big}, {BIND}{find}"));
+        // The Find is the step behind the Bind: the fifth, or the sixth behind a correction.
+        let at = 4 + usize::from(big.contains("correct"));
         let result = alone(&mut Stub::new(memory_only), &case);
-        let caught = matches!(&result, CaseResult::Fail { reason, .. } if reason.contains("past a field's bound"));
+        let caught = matches!(&result, CaseResult::Fail { step: Some(step), reason } if *step == at && reason.contains("past a field's bound"));
         assert!(caught, "{result:?}");
     }
 }
