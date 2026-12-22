@@ -185,7 +185,7 @@ impl UseOutcomeWrites {
             outcome,
             UseOutcomeWrite::Written | UseOutcomeWrite::Replayed
         ) {
-            eprintln!("daemon: use-outcome serve write: {}", outcome.name());
+            reportln!("daemon: use-outcome serve write: {}", outcome.name());
         }
     }
 
@@ -312,7 +312,7 @@ impl LifecycleCounts {
     pub(crate) fn record(&self, write: LifecycleWrite) {
         self.0[write as usize].fetch_add(1, Ordering::Relaxed);
         if write.logged() {
-            eprintln!("daemon: use-outcome lifecycle write: {}", write.name());
+            reportln!("daemon: use-outcome lifecycle write: {}", write.name());
         }
     }
 

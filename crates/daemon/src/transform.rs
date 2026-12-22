@@ -536,7 +536,7 @@ fn log_pending_m1_delta(session_id: &str, now_ms: i64, pending_since_ms: Option<
     let mut buckets = buckets.lock().expect("m1 pending log mutex");
     if buckets.get(session_id).copied().unwrap_or(0) < bucket {
         buckets.insert(session_id.to_string(), bucket);
-        eprintln!("daemon: pending_m1_delta=true age_ms={age_ms} session={session_id}");
+        reportln!("daemon: pending_m1_delta=true age_ms={age_ms} session={session_id}");
     }
 }
 
@@ -2203,7 +2203,7 @@ fn apply_once_with_estimator(
                     });
                 }
                 Some(Ok(Some(reset))) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: fold authority of {} reset to {}; epoch {}",
                         req.session_id,
                         fold_authority::authority_name(target),
@@ -2350,7 +2350,7 @@ fn reset_no_survivor(
     #[cfg(test)]
     run_transform_attempt_hook(session_id);
     let reset = store.reset_session_for_recomp(session_id, row_version)?;
-    eprintln!(
+    reportln!(
         "daemon: revert before the first anchor reset {session_id}: removed history_segment sequences {range}; epoch {}",
         reset.revert_epoch
     );
@@ -3464,10 +3464,10 @@ fn apply_once(
                     .map(|(_, new_key, _)| new_key.as_str())
                     .unwrap_or(ingress_req.session_id.as_str())
         {
-            eprintln!(
+            reportln! {
                 "daemon: lineage protocol error for {}: malformed edge {} or target mismatch",
                 ingress_req.session_id, ingress_req.descent_edge_id
-            );
+            }
             return Ok(lineage_protocol_passthrough(
                 ingress_req,
                 initial_projection,
@@ -3498,10 +3498,10 @@ fn apply_once(
             now_ms: ctx.now_ms,
         })?;
         if outcome.disposition == LineageDescentDisposition::PendingBuildSkew {
-            eprintln!(
+            reportln! {
                 "daemon: lineage descent pending build-skew for target {} edge {}",
                 ingress_req.session_id, ingress_req.descent_edge_id
-            );
+            }
             return Ok(lineage_protocol_passthrough(
                 ingress_req,
                 initial_projection,
@@ -3670,7 +3670,7 @@ fn apply_once(
         && let Err(detail) = validate_lineage_anchor(&loaded.meta, req, &projection)
     {
         lineage_anchor_failure = true;
-        eprintln!(
+        reportln!(
             "daemon: lineage anchor validation failed closed for {}: {detail}",
             req.session_id
         );
@@ -3749,9 +3749,9 @@ fn apply_once(
     if pending_rewrite_absent_shape && loaded.meta.anchor_block_id.is_none() {
         let fingerprint = absent_shape_fingerprint(&live);
         if loaded.meta.pending_rewrite.is_some() {
-            eprintln!(
-                "daemon: pending_rewrite raw pass-through for {} fingerprint {}",
-                req.session_id, fingerprint
+            reportln!(
+                "daemon: pending_rewrite raw pass-through for {} fingerprint {fingerprint}",
+                req.session_id
             );
             let passthrough_overlay = tagging_active.then(|| {
                 tag_overlay_state(
@@ -3776,7 +3776,7 @@ fn apply_once(
             if let Some(first_divergence) = &first_divergence {
                 let detail =
                     serde_json::to_string(first_divergence).expect("divergence is serializable");
-                eprintln!(
+                reportln!(
                     "daemon: first_divergence session={} {detail}",
                     req.session_id
                 );
@@ -3875,14 +3875,14 @@ fn apply_once(
         if let Some(first_divergence) = &first_divergence {
             let detail =
                 serde_json::to_string(first_divergence).expect("divergence is serializable");
-            eprintln!(
+            reportln!(
                 "daemon: first_divergence session={} {detail}",
                 req.session_id
             );
         }
-        eprintln!(
-            "daemon: armed pending_rewrite for {} fingerprint {} ambiguous={}",
-            req.session_id, fingerprint, ambiguous
+        reportln!(
+            "daemon: armed pending_rewrite for {} fingerprint {fingerprint} ambiguous={ambiguous}",
+            req.session_id
         );
         return Ok(pending_passthrough_result(PendingPassthroughArgs {
             projection,
@@ -4000,7 +4000,7 @@ fn apply_once(
     let emergency_no_head_escape =
         req.emergency_recovery_armed && req.emergency_recovery_no_head_escape;
     if emergency_no_head_escape {
-        eprintln!(
+        reportln!(
             "daemon: overflow recovery arm has no eligible history boundary; suppressing forced emergency pass for {}",
             req.session_id
         );
@@ -4056,7 +4056,7 @@ fn apply_once(
         })
     {
         scheduler_outcome.drain_latch.active_since_ms = None;
-        eprintln!(
+        reportln!(
             "emergency disarm: trusted final-wire {} under provider limit {}",
             effective_usage.final_wire_input_tokens,
             provider_proven_limit.unwrap_or_default()
@@ -4391,7 +4391,7 @@ fn apply_once(
                 "boundary_present_recovery",
                 true,
             ));
-            eprintln!(
+            reportln!(
                 "daemon: pending_rewrite ambiguous after boundary-present recovery for {}",
                 req.session_id
             );
@@ -5514,20 +5514,20 @@ fn apply_once(
     };
     timings.store_commit = elapsed_ms(store_commit_started_at);
     for re_adoption in &identity_enforcement.tail_re_adoptions {
-        eprintln!(
+        reportln! {
             "daemon: identity re-adopted for tail mid {} old_hash={} new_hash={}",
             re_adoption.mid, re_adoption.old_hash_prefix, re_adoption.new_hash_prefix
-        );
+        }
     }
     if let Some(first_divergence) = &first_divergence {
         let detail = serde_json::to_string(first_divergence).expect("divergence is serializable");
-        eprintln!(
+        reportln!(
             "daemon: first_divergence session={} {detail}",
             req.session_id
         );
     }
     if transition_due && is_bust_pass && !transition_shapes.poisoned_reasoning_arc_ids.is_empty() {
-        eprintln!(
+        reportln!(
             "daemon: frozen-reduction-heal session={} arc_ids={} pass_row={}",
             req.session_id,
             transition_shapes.poisoned_reasoning_arc_ids.join(","),
@@ -6692,7 +6692,7 @@ fn log_reasoning_drop_seed_skips(core: &CoreState, live: &[&FlatBlock], session_
         if let Some(target) = unit.key.strip_prefix(RED_KEY_PREFIX)
             && reasoning.contains(target)
         {
-            eprintln!(
+            reportln!(
                 "daemon: skipped drop seed targeting reasoning block {target} for session {session_id}"
             );
         }
@@ -11484,7 +11484,7 @@ fn enforce_unique_tool_use_ids<'a>(
     }
 
     if let Some(line) = duplicate_tool_use_report(session_id, &duplicates) {
-        eprintln!("{line}");
+        reportln!("{line}");
     }
     debug_assert!(
         duplicates.is_empty(),
