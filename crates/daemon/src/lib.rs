@@ -26790,9 +26790,7 @@ mod tests {
             "quote":"Use port 4321 for staging.","speaker":"user",
         }]})
         .to_string();
-        store
-            .prepare_memory_capture(&key, &job.job_id, &legacy)
-            .unwrap();
+        store.prepare_memory_capture(job.row(), &legacy).unwrap();
         let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
         assert_eq!(
             tool_body(
@@ -27202,8 +27200,7 @@ mod tests {
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27357,8 +27354,7 @@ mod tests {
         let frozen = jobs.iter().find(|job| job.message_id == "frozen").unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27545,8 +27541,7 @@ mod tests {
             .unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
@@ -27839,7 +27834,7 @@ mod tests {
         for _ in 0..6 {
             assert!(
                 store
-                    .begin_memory_capture_attempt(project_key, &veteran.job_id, now_ms())
+                    .begin_memory_capture_attempt(veteran.row(), now_ms())
                     .unwrap()
             );
         }
@@ -28253,14 +28248,7 @@ mod tests {
             .unwrap();
         for _ in 0..2 {
             store
-                .fail_memory_capture(
-                    project_key,
-                    &failed.job_id,
-                    "model_failed",
-                    now_ms(),
-                    true,
-                    now_ms(),
-                )
+                .fail_memory_capture(failed.row(), "model_failed", now_ms(), true, now_ms())
                 .unwrap();
         }
         let next = json!({"method":"memory.capture.next","session_id":"ses"});
@@ -28310,8 +28298,7 @@ mod tests {
             .unwrap();
         store
             .prepare_memory_capture(
-                project_key,
-                &frozen.job_id,
+                frozen.row(),
                 &json!({"version":3,"model":"custom-native/model","existing":[],"memories":[]})
                     .to_string(),
             )
