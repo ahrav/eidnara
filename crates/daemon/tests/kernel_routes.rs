@@ -9763,6 +9763,12 @@ enum Hold {
     UserTier,
 }
 
+/// The held project's own tier turns memory off, and sets a key that the user's tier alone may set, which each load of it reports as a warning.
+const HELD_PROJECT_TIER: &str =
+    r#"{ "memory": { "enabled": false }, "verifier": { "enabled": true } }"#;
+const HELD_PROJECT_WARNING: &str =
+    "daemon: config warning: ignoring /verifier/enabled from project tier";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_held_tier_read_of_one_open_holds_no_other_route() {
     // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
@@ -9787,10 +9793,14 @@ async fn a_held_tier_read_of_one_open_holds_no_other_route() {
             .output()
             .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             output.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{}",
-            String::from_utf8_lossy(&output.stderr)
+            "{stdout}\n{stderr}"
+        );
+        assert!(
+            stderr.contains(HELD_PROJECT_WARNING),
+            "a load reports its warnings: {stderr}"
         );
         return;
     }
@@ -9838,15 +9848,28 @@ async fn others_are_served_beside(hold: Hold) {
         let daemon = Arc::clone(&daemon);
         let root = daemon._data.path().join(name);
         fs::create_dir_all(&root).unwrap();
+        let memory_off = name == "held";
+        if memory_off {
+            fs::create_dir(root.join(".eidnara")).unwrap();
+            fs::write(root.join(".eidnara/eidnara.jsonc"), HELD_PROJECT_TIER).unwrap();
+        }
         tokio::spawn(async move {
             let route = RouteHandle { channel, epoch: 1 };
             let outcome = daemon
                 .handler
-                .bind(route, route_identity(&root, "test", name))
+                .bind(route, route_identity(&root, "pi", name))
                 .await;
             assert!(matches!(outcome, BindOutcome::Accept), "{name}");
             let request = read_request(&root, name, "explicit_search", None);
             assert_state(&daemon.call(route, request).await, "available", None);
+            // A route serves under the config its open loaded, the project's own tier included. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
+            let answer = daemon.call(route, memory).await.to_string();
+            assert_eq!(
+                answer.contains("memory is disabled for this project"),
+                memory_off,
+                "{name}: {answer}"
+            );
         })
     };
 
