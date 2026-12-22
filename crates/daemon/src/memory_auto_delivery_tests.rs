@@ -18322,3 +18322,76 @@ async fn a_source_that_left_the_queue_takes_no_contest_from_its_batch() {
         );
     }
 }
+
+/// A source that leaves the queue behind the settling of its batch, while
+/// an earlier source's publication waits, gets no plan, and its claim
+/// counts for nothing the later sources read. One batch of an unrelated statement, a
+/// correction of the release day that another session sent, and a question
+/// about the release day, which gave way to the correction. The capture
+/// gate is held through the first source's publication, and while that
+/// waits the correction's session is deleted in the store. The correction's
+/// freeze then returns nothing; the question, which follows it, keeps its
+/// contest of the release day and commits.
+#[tokio::test]
+async fn a_source_that_leaves_while_an_earlier_publication_waits_holds_no_claim() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m1", "user", THURSDAY)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let messages = [
+        ("m2", "user", HUGO),
+        ("m3", "user", TUESDAY),
+        ("m4", "user", DOUBTED_THURSDAY),
+    ];
+    let first = enqueue(&handler, THIRD, "s3", &messages[..1]).await;
+    let correction = enqueue(&handler, SECOND, "s2", &messages[1..2]).await;
+    let question = enqueue(&handler, THIRD, "s3", &messages[2..]).await;
+    waits(&handler, Duration::from_secs(5), Duration::from_secs(5));
+    let leaver = {
+        let (gate, store) = (hold_capture_gate(&handler), Arc::clone(&store));
+        let (first, path) = (first[0].clone(), project.to_str().unwrap().to_owned());
+        std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(10);
+            while queue_row(&store, &first).5.is_none() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let frozen = queue_row(&store, &first).5.is_some();
+            store.delete_session("s2", &path).unwrap();
+            gate.release();
+            frozen
+        })
+    };
+    drain(&handler, THIRD, "s3", &messages, |text, existing| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        match text {
+            TUESDAY => vec![replacing(TUESDAY, &day[0])],
+            DOUBTED_THURSDAY => vec![Extracted {
+                contests: day,
+                ..fact(text)
+            }],
+            _ => vec![fact(text)],
+        }
+    })
+    .await;
+    assert!(
+        leaver.join().unwrap(),
+        "the session is deleted behind the first source's freeze"
+    );
+    let queued = |job: &String| -> i64 {
+        let count = "SELECT COUNT(*) FROM memory_capture_jobs WHERE job_id=?1";
+        store
+            .with_conn_for_test(|conn| conn.query_row(count, [job], |row| row.get(0)))
+            .unwrap()
+    };
+    assert_eq!(queued(&correction[0]), 0, "the correction left the queue");
+    assert!(
+        job_outcome(&store, &first[0]).0 && job_outcome(&store, &question[0]).0,
+        "the unrelated statement and the question commit"
+    );
+    let block = project_memory_block(&serve(&handler, SECOND, "s2").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(DOUBTED_THURSDAY))),
+        "the question keeps its contest of the release day: {block}"
+    );
+    assert!(!block.contains(&stated(TUESDAY)), "{block}");
+}

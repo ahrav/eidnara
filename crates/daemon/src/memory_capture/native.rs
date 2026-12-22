@@ -1341,9 +1341,10 @@ impl CaptureWork {
     /// then freezes a plan for each and publishes it, one source after the
     /// other, so a source that gave way freezes behind the outcome of the claim
     /// it gave way to. It holds no gate: a source that leaves the queue
-    /// after it settled gets no plan, and what it took from the others is stored
-    /// nowhere. The batch shares one budget; a plan the budget does not reach
-    /// stays frozen for the next drain's plan window.
+    /// after it settled gets no plan; a source that gave way to its claim then
+    /// keeps its own contest or retirement, and a contest it held as the first
+    /// to name a target is stored nowhere. The batch shares one budget; a plan
+    /// the budget does not reach stays frozen for the next drain's plan window.
     fn freeze_and_publish(
         &self,
         plan: &NativePlan,
