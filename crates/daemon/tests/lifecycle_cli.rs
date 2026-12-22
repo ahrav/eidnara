@@ -2527,3 +2527,69 @@ async fn a_read_behind_one_inverted_bit_of_a_stored_text_answers_the_written_tex
         "a daemon started behind one inverted bit of a stored text answered a definite word over another text"
     );
 }
+
+/// A daemon whose kernel store does not open says in its log which file stood in the way, as it does for the
+/// memory store: behind that store's lease cut to no bytes the line reads `store open failed: store: storage
+/// lease: lease io: failed to read lease epoch at <path>: lease epoch is empty`. Behind the kernel store's lease
+/// cut to no bytes the line reads `kernel store open failed after 0.00s: kernel store I/O failed`, every Find and
+/// Read answers `unavailable` at each later start, and an operator has the kernel's directory to search. Found by
+/// the outside seat `outside-attack-hardening` (h81) of the portable memory interface campaign.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_log_names_the_kernel_lease_file_that_keeps_the_store_from_opening() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let mut janitor = DaemonJanitor {
+        root: data.clone(),
+        active: false,
+    };
+    let out = run(
+        &data,
+        &["start", "--payload-dir", payload.to_str().expect("path")],
+    );
+    janitor.active = true;
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    wait_for_storage(&data, root.path()).await;
+    stop_and_wait(&data);
+
+    let lease = std::fs::read_dir(data.join("eidnara/context/kernel/leases"))
+        .expect("the kernel's lease directory")
+        .next()
+        .expect("one lease file")
+        .expect("the lease's entry")
+        .path();
+    std::fs::write(&lease, b"").expect("the lease is cut to no bytes");
+    let log = coordination_dir(&data).join("eidnara.log");
+    let before = std::fs::read(&log).expect("the daemon's log").len();
+
+    let out = run(&data, &["start"]);
+    assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
+    let deadline = Instant::now() + BUDGET;
+    let line = loop {
+        let text =
+            String::from_utf8_lossy(&std::fs::read(&log).expect("the daemon's log")[before..])
+                .into_owned();
+        if let Some(line) = text
+            .lines()
+            .find(|line| line.contains("kernel store open failed"))
+        {
+            break line.to_owned();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the log holds no line of the kernel store's open: {text}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    stop_and_wait(&data);
+    janitor.active = false;
+
+    let name = lease.file_name().expect("a name").to_string_lossy();
+    assert!(
+        line.contains(&*name),
+        "the log's line names no lease file {name}: {line}"
+    );
+}
