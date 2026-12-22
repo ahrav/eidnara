@@ -1954,6 +1954,62 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     assert_eq!(left, 0, "a refused data root was written to");
 }
 
+/// The seeding mode refuses a data root that the rule of owner, mode and link refuses, and names the directory: a
+/// root with a group's write bit, with and without the seeding marker in its managed directory, and a link to a
+/// marked root. A seeding mode that takes no look at the root says of the first that the marker is absent and of the
+/// other two that the publication is foreign. Nothing is written under any of them.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_seeding_mode_refuses_an_insecure_data_root_and_names_it() {
+    let root = tempfile::tempdir().expect("root");
+    let mark = |data: &Path| {
+        std::fs::create_dir_all(data.join("eidnara")).expect("managed directory");
+        std::fs::write(data.join("eidnara/portable-seeding.marker"), b"").expect("marker");
+    };
+    let widen = |data: &Path| {
+        std::fs::set_permissions(data, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+    };
+    let unmarked = root.path().join("unmarked");
+    std::fs::create_dir(&unmarked).expect("directory");
+    widen(&unmarked);
+    let marked = root.path().join("marked");
+    mark(&marked);
+    widen(&marked);
+    let target = root.path().join("target");
+    mark(&target);
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+
+    let statement = support::gateway_process::put("ws-insecure", "name", "summary");
+    for data in [&unmarked, &marked, &link] {
+        let refused = run(data, &["gateway", "--seed", &statement]);
+        assert_eq!(refused.code, 1, "{}", data.display());
+        assert_eq!(refused.stdout, "", "{}", data.display());
+        let named = format!(" at {}: ", data.display());
+        assert!(
+            refused
+                .stderr
+                .starts_with("eidnara-host gateway: refusing insecure ")
+                && refused.stderr.contains(&named)
+                && refused.stderr.lines().count() == 1,
+            "{}: {:?}",
+            data.display(),
+            refused.stderr
+        );
+    }
+    let entries = |path: &Path| std::fs::read_dir(path).expect("a directory").count();
+    assert_eq!(
+        [
+            &unmarked,
+            &marked,
+            &marked.join("eidnara"),
+            &target.join("eidnara")
+        ]
+        .map(|path| entries(path)),
+        [0, 1, 1, 1]
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {

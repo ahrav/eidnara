@@ -668,6 +668,12 @@ fn gateway_seed(statement: &portable_gateway::SeedLine) -> i32 {
         }
         return 1;
     };
+    let look = || NamespaceAnchor::capture(None).err();
+    let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
+    if let Some(error) = refused.filter(refuses_data_root) {
+        gateway_error(&error.to_string());
+        return 1;
+    }
     let runtime = match Runtime::for_gateway() {
         Ok(Runtime { inner }) => inner,
         Err(reason) => {
