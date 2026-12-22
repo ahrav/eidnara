@@ -2657,14 +2657,21 @@ retires is contested by none of them, and a target is contested by the first
 source that names it, so a question and the correction that follows it commit
 in one pass; a source that gave way to another source's claim on a target,
 its contest or its `also_replaces` target, freezes after each source whose
-links claim that target, except where two sources both restore it or such
-claims form a cycle, and keeps that contest or that retirement when no plan
-committed in the pass claims the target and no source still to freeze claims
-it in its validated links, as when a Kernel conflict released the claiming
-plan; behind a claim the capture gate held through its wait, or one the
-submission's allowance did not reach, it freezes unpublished, and the next
-drain publishes both in message order, the later meeting a Kernel conflict
-(above) where the earlier one's commit moved the target. A contested fact
+links claim that target, except where two sources both restore it, a plan
+committed in the pass claims it, or such claims form a cycle and no source
+they wait on is free, and a source that repeats a row an earlier source
+claims freezes after that source; a source that gave way keeps that contest
+or that retirement when no plan committed in the pass claims the target and
+no source still to freeze claims it in its validated links, as when a Kernel
+conflict released the claiming plan, and where several sources that gave way
+on one target keep their contest, the first of them to freeze holds it; a
+`duplicate_of` of an approved statement that a later message's plan
+committed in the pass replaced, retired or contested adds nothing; and a
+source that gave way freezes unpublished behind a claim the capture gate held
+through its wait, one the submission's allowance did not reach, or one frozen
+unpublished behind such a claim; later drains attempt each as it falls due, in queue
+order, the one published second meeting a Kernel conflict (above) where the
+first one's commit moved the target. A contested fact
 stays live, and the contesting fact's rationale lists what it contests under
 `contests`. A
 proposal that names `duplicate_of` and `contests` and writes no fact records

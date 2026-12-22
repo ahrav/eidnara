@@ -1515,8 +1515,11 @@ impl CaptureWork {
         // the batch settled it. Otherwise it is settled again from its own
         // links against those claims and the earlier contests, and keeps its
         // contest or its retirement; behind a claim the gate or the budget
-        // left frozen, it waits for the next drain, which publishes both in
-        // message order.
+        // left frozen, or one frozen behind such a claim, it waits for the
+        // later drains, which attempt each as it falls due. A source still to
+        // freeze claims such a target only in a cycle of claims; its
+        // validated claim stands, so the cycle settles in one pass, and the
+        // change given up here is not kept if that source is then refused.
         let rows = |settlements: &[(Vec<CapturedMemory>, Vec<bool>)],
                     of: fn(&CapturedMemory) -> Vec<String>|
          -> Vec<Vec<String>> {
