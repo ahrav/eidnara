@@ -1726,6 +1726,62 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", a: "Prompt a.", b: "/b" },
         },
+        // The offer of `b` is a limit held for later, not the rule's aim: the template's own line
+        // is the better offer, but the adapter sees the same events and entries where the
+        // template's entry is the first and holds the plain prompt's event.
+        {
+            row: "mirror",
+            order: "a template and a plain prompt of the text it expands to prepared at once, the plain prompt's entry first",
+            steps: [
+                typedAt(10, "/b"),
+                typedAt(12, "Prompt a."),
+                { start: 15 },
+                stored("a", "Prompt a.", 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", "Prompt a.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: "Prompt a.", b: null },
+        },
+        // The offer of `again-0` is the limit of the bound: the 65th kept event drops the first,
+        // and an entry that stores the first's text is no longer told from one with no event.
+        // The steers come in two batches so that the waiting events stay under their own bound.
+        {
+            row: "kept",
+            order: "65 plain steers each taken beside a waiting follow-up, then two entries no input preceded that store the first and the second steer's text",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                { queued: true },
+                ...steers(LINES.slice(0, 32), 21),
+                ...LINES.slice(0, 32).map((text, index) =>
+                    stored(`line-${index}`, text, 21 + index, 60 + index),
+                ),
+                CHECKPOINT,
+                ...steers(LINES.slice(32), 100),
+                ...LINES.slice(32).map((text, index) =>
+                    stored(`line-${32 + index}`, text, 100 + index, 140 + index),
+                ),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 20, 200),
+                stored("again-0", "Line 0.", 201, 202),
+                stored("again-1", "Line 1.", 203, 204),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(0, 65),
+                tag: "Tag it.",
+                "again-0": "Line 0.",
+                "again-1": null,
+            },
+            unpaired: ["again-0"],
+        },
         {
             row: "untyped",
             order: "an extension's message delivered between the entries of two templates prepared at once",
