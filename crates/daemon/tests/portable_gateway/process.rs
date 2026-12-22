@@ -282,8 +282,8 @@ async fn a_line_written_behind_another_logs_its_wait_from_its_arrival() {
 }
 
 /// PC4: a Find and a Read before Bind answer `denied`; a second Bind answers `already_bound`, and the first
-/// binding serves on, its own workspace's memory. A Find's budget starts when its line is read, so a Find that
-/// the process waited for longer than its deadline is still served whole.
+/// binding serves on, its own workspace's memory. A Find's budget starts when the gateway takes its line up, so a Find
+/// that the process waited for longer than its deadline is still served whole.
 #[tokio::test]
 async fn lines_before_bind_are_denied_and_a_second_bind_leaves_the_first_serving() {
     let daemon = Daemon::start().await;

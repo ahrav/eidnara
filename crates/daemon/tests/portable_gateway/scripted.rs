@@ -2280,9 +2280,10 @@ async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
 }
 
 /// G1, G2 and the log, every value worked by hand from the script's clock, which moves by each call's time alone.
-/// Ten lines arrive together and an eleventh a nanosecond earlier; the first, a Find of 2 s, holds the gateway
-/// 1,251 ms, so each line behind it up to the Find of 2 s waited 1,251 ms, the eleventh a nanosecond more. A Find and
-/// a Read of 1 s waited longer than their deadline and the grace of 250 ms: each answers `unavailable` with no call.
+/// Ten lines arrive together and the eighth, `f-past`, a nanosecond before them; the first, a Find of 2 s, holds the
+/// gateway 1,251 ms, so each line behind it up to the Find of 2 s waited 1,251 ms, the eighth a nanosecond more. A
+/// Find and a Read of 1 s waited longer than their deadline and the grace of 250 ms: each answers `unavailable` with
+/// no call.
 /// A Find and a Read of 1 s of an unknown handle answer `denied`, as their check gives, with no call, and a second
 /// Bind answers `already_bound`. A Find and a Read of 1,001 ms waited exactly their deadline and the grace and are
 /// worked, each call limited to its whole 1,001 ms; the same Find arrived a nanosecond earlier is shed. A Find of 2 s
@@ -2290,7 +2291,7 @@ async fn a_find_behind_another_has_its_whole_deadline_for_the_lookup_rule() {
 /// `answered` line holds its wait and a `duration_us` from its take-up: 1,251 ms for the first, 0 for a line that
 /// made no call or a call that took no time, and 10 ms for the Find of 2 s.
 ///
-/// A gateway that sheds nothing sends the two shed lines' calls, which the script does not hold; one that sheds at
+/// A gateway that sheds nothing sends the shed lines' calls, which the script does not hold; one that sheds at
 /// the deadline with no grace sheds the Find and the Read of 1,001 ms; one that sheds ahead of the checks answers an
 /// unknown handle `unavailable`; one that judges the edge in whole milliseconds works the Find a nanosecond past it;
 /// and one that counts a budget from the arrival answers the lines of 1,001 ms `unavailable` and limits the Find and

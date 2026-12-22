@@ -182,9 +182,8 @@ const INGRESS_BYTES: usize = 1 << 20;
 /// The thread holds at most 1,024 lines of 1 MiB together ahead of the gateway, a longer line with no other line that
 /// counts bytes, and one line more that it has read and waits to hand over, which it copies only once the byte bound
 /// has room for it; while they are held it reads no further, so the input's writer waits. A line still in the input
-/// while the thread waits
-/// is stamped when the thread reads it, so the time it waited there counts toward no wait. A line over the
-/// contract's bound is discarded as [`serve`] discards it.
+/// while the thread waits is stamped when the thread reads it, so the time it waited there counts toward no wait. A
+/// line over the contract's bound is discarded as [`serve`] discards it.
 ///
 /// The thread ends at one of four points:
 /// - at the end of the input;
@@ -619,9 +618,9 @@ mod tests {
     /// input waits until the short one is taken, so the thread has read exactly 2 MiB, through a reader of 4,096
     /// bytes; once it is let in, the line of 4,095 bytes behind it is read and waits beside it, and the line behind
     /// that is not read. A thread that counted the long line as no bytes, or let it in while less than the bound was
-    /// held, would read on at the first point, and one that let it in and then counted it as less than the bound would
-    /// read on at the second; one that held it to the bound like any line would wait for room that never comes. Then
-    /// all four arrive whole.
+    /// held, would read on at the first point, and one that let it in and then counted it as 4,095 bytes or more short
+    /// of the bound would read on at the second; one that held it to the bound like any line would wait for room that
+    /// never comes. Then all four arrive whole.
     #[test]
     fn an_ingress_counts_a_line_longer_than_its_bound_as_the_whole_bound() {
         let mut input = b"a\n".to_vec();
@@ -682,10 +681,12 @@ mod tests {
     }
 
     /// An ingress that is dropped while its thread waits for room ends the thread, which drops its reader. A thread
-    /// that the drop did not wake would hold its reader and wait for ever.
+    /// that the drop did not wake would hold its reader and wait for ever. Its 256 lines of 4,096 bytes and a line
+    /// feed fill the byte bound exactly, so the thread reads the 257th, 258 fills in all, before it waits; one that
+    /// refused a line that fits the bound exactly would stop a line sooner.
     #[test]
     fn a_dropped_ingress_ends_its_thread() {
-        let mut line = vec![b'a'; 4095];
+        let mut line = vec![b'a'; 4096];
         line.push(b'\n');
         let read = Arc::new(AtomicUsize::new(0));
         let (dropped, ended) = std::sync::mpsc::channel();
@@ -694,7 +695,7 @@ mod tests {
             dropped,
         );
         let ingress = Ingress::start(BufReader::with_capacity(4096, input)).unwrap();
-        assert_eq!(settled(&read, 257 * 4096), 257 * 4096);
+        assert_eq!(settled(&read, 258 * 4096), 258 * 4096);
         drop(ingress);
         assert!(
             ended.recv_timeout(Duration::from_secs(10)).is_ok(),
