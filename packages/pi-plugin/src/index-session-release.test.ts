@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
     appendFileSync,
+    copyFileSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
     rmSync,
+    truncateSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2289,6 +2291,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(behindRecord.row?.userTyped).toBe(false);
             // A parent file that cannot be read, and a start that is no fork, carry nothing.
             expect((await forkAt(first, join(dir, "missing.jsonl"))).records).toEqual([]);
+            // A parent past the carry's bound of 128 MiB, here made sparse, carries nothing.
+            const large = join(dir, "large.jsonl");
+            copyFileSync(parentFile, large);
+            truncateSync(large, 128 * 1024 * 1024 + 1);
+            expect((await forkAt(first, large)).records).toEqual([]);
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [
                 { entry: first, text: "/review crates/upload" },

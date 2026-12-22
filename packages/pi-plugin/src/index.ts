@@ -8,6 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -921,15 +922,25 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
      * Without the record the entry's transform row carries no `userTyped: false`, so the daemon
      * would admit its body as the user's words. The adapter parses the file itself: Pi's package is
-     * an optional peer the built adapter imports no value from.
+     * an optional peer the built adapter imports no value from. A parent file past the bound of
+     * bytes is not read, and the fork stands as before the carry.
      */
+    const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
         if (ompHost || typeof parentFile !== "string") return;
         try {
+            const size = statSync(parentFile).size;
+            if (size > MAX_CARRIED_PARENT_BYTES) {
+                warn(
+                    `typed records not carried: parent of ${size} bytes, bound ${MAX_CARRIED_PARENT_BYTES}`,
+                );
+                return;
+            }
             const branch = branchOf(sessionId);
             branch.sync(reader);
             const lost: { entry: string; text: string | null }[] = [];
-            for (const line of readRegularFileSync(parentFile).split("\n")) {
+            const lines = readRegularFileSync(parentFile, MAX_CARRIED_PARENT_BYTES).split("\n");
+            for (const line of lines) {
                 let record: ReturnType<typeof piTypedRecord>;
                 try {
                     record = piTypedRecord(JSON.parse(line));
