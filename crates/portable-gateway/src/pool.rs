@@ -10,13 +10,16 @@
 //! sent.
 //!
 //! A route opened again is the binding's own or none. It is opened under the binding's root and session, and only
-//! where the identity derived from Bind's request names that root, byte for byte, before the open and once more
-//! behind it, as Bind's two resolutions hold the first open. A connect the daemon has no connection for is tried
-//! again after Bind's pause, while the call's limit lasts. Every other outcome leaves the gateway holding no
-//! connection and fails the call:
+//! where that root still names the project it named at Bind, before the open and once more behind it, as Bind's
+//! two resolutions hold the first open: a mapped workspace's root is its own real path, byte for byte, which is
+//! the rule the daemon holds each request's root to (`ProjectBinding::accepts`), and nothing stands at the reserved
+//! path of an unmapped one. The directory a mapped Bind named is not read again, so a binding stays the project
+//! it was bound to, as release 1's does. A connect the daemon has no connection for is tried again after Bind's
+//! pause, while the call's limit lasts. Every other outcome leaves the gateway holding no connection and fails
+//! the call:
 //!
-//! - no connection inside the call's limit, the daemon busy until then included, a root that moved, and an
-//!   identity that no longer stands fail the call as one the daemon answered with an error
+//! - no connection inside the call's limit, the daemon busy until then included, and a root that no longer
+//!   stands fail the call as one the daemon answered with an error
 //!   ([`CallFailed::Answered`]): the Find or the Read answers `unavailable`, and the gateway serves on;
 //! - a daemon that is unreachable fails the call as an ended connection ([`CallFailed::Unanswered`]), so the
 //!   gateway ends as it does where a held connection ends.
@@ -48,9 +51,9 @@ pub struct Pooled<D> {
 pub struct PooledRoute<R> {
     /// The daemon's route, or `None` once the gateway gave its connection back.
     held: Mutex<Option<R>>,
-    /// The root the route was first opened with, which a route opened again must name byte for byte.
+    /// The root the route was first opened with, which every later open names and which must still stand then.
     root: PathBuf,
-    /// Bind's request, which a route opened again is derived from; empty until the binding stands.
+    /// Bind's request, which says whether the root is a mapped project's; empty until the binding stands.
     bind: OnceLock<BindRequest>,
 }
 
@@ -72,14 +75,9 @@ impl<D: Daemon> Pooled<D> {
         }
         let bind = route.bind.get().ok_or(CallFailed::Answered)?;
         let identity = Identity::of(bind).map_err(|_| CallFailed::Answered)?;
-        // Bind's two resolutions: the identity derived from the request names the binding's root, byte for byte,
-        // before the open and once more behind it.
-        let stands = || {
-            identity.check_reserved(&self.config).is_ok()
-                && identity
-                    .project_root(&self.config)
-                    .is_ok_and(|root| root.as_os_str() == route.root.as_os_str())
-        };
+        // The root is held to what it named at Bind before the open and once more behind it, as Bind's two
+        // resolutions hold the first open.
+        let stands = || identity.stands(&self.config, &route.root);
         if !stands() {
             return Err(CallFailed::Answered);
         }
@@ -330,6 +328,16 @@ mod tests {
         directory: Option<&Path>,
     ) -> (Gateway<Pooled<&'a Exchange>>, String) {
         let config = GatewayConfig::new("/no/connection/file");
+        bound_under(exchange, at, directory, config).await
+    }
+
+    /// [`bound`] under `config`.
+    async fn bound_under<'a>(
+        exchange: &'a Exchange,
+        at: std::time::Instant,
+        directory: Option<&Path>,
+        config: GatewayConfig,
+    ) -> (Gateway<Pooled<&'a Exchange>>, String) {
         let mut gateway = Gateway::on(config.clone(), Pooled::new(exchange, config));
         gateway.clock = Arc::new(move || at);
         let answer = gateway.bind(&bind_request(directory)).await;
@@ -491,23 +499,37 @@ mod tests {
     struct Tree(PathBuf);
 
     impl Tree {
-        fn new() -> Self {
-            let made = std::env::temp_dir().join(format!("pooled-root-{}", std::process::id()));
+        /// A tree of its own for the test `test`.
+        fn new(test: &str) -> Self {
+            let name = format!("pooled-{test}-{}", std::process::id());
+            let made = std::env::temp_dir().join(name);
             let _ = std::fs::remove_dir_all(&made);
             std::fs::create_dir(&made).expect("the tree's directory is new");
             let tree = Self(std::fs::canonicalize(&made).expect("the tree's directory resolves"));
             for project in ["one", "two"] {
                 std::fs::create_dir_all(tree.0.join(project).join(".git")).expect("a project");
             }
-            tree.point("one");
+            std::os::unix::fs::symlink("one", tree.0.join("project")).expect("a link is made");
             tree
         }
 
         /// Makes `project` a link to `to`.
         fn point(&self, to: &str) {
             let link = self.0.join("project");
-            let _ = std::fs::remove_file(&link);
+            std::fs::remove_file(&link).expect("the link is removed");
             std::os::unix::fs::symlink(to, link).expect("a link is made");
+        }
+
+        /// Moves the directory `one` aside and puts a link to `two` in its place.
+        fn replace_one(&self) {
+            std::fs::rename(self.0.join("one"), self.0.join("aside")).expect("one moves aside");
+            std::os::unix::fs::symlink("two", self.0.join("one")).expect("a link is made");
+        }
+
+        /// Puts the directory `one` back in its place.
+        fn restore_one(&self) {
+            std::fs::remove_file(self.0.join("one")).expect("the link is removed");
+            std::fs::rename(self.0.join("aside"), self.0.join("one")).expect("one moves back");
         }
     }
 
@@ -517,16 +539,18 @@ mod tests {
         }
     }
 
-    /// A mapped binding whose directory names another root asks for no line, one whose directory moves while the
-    /// open runs gives the line back unused, and one whose directory names the binding's root again is served.
+    /// A mapped binding is the project it was bound to. Where the directory Bind named leads to another project
+    /// afterwards, the binding takes a line under its own root, as release 1's keeps the route it holds. Where the
+    /// root itself has become a link to another project, the binding asks for no line; where that happens while
+    /// the open runs, it gives the line back unused; and once the root is its own real path again, it is served.
     ///
-    /// Planted, each failing this test: a line opened under the root the directory names now, which would serve
-    /// another project's memory through the first binding's handle; the resolution before the open left out; the
-    /// resolution behind the open left out, which keeps a line where the directory moved during the open.
+    /// Planted, each failing this test: the check before the open left out; the check behind the open left out,
+    /// which keeps a line the daemon bound to the other project; a line opened under the root's present real path,
+    /// which would serve another project's memory through the first binding's handle.
     #[tokio::test(start_paused = true)]
-    async fn a_line_is_taken_only_for_the_root_the_binding_was_bound_with() {
+    async fn a_line_is_taken_only_while_the_bound_root_is_its_own_real_path() {
         use Seen::{Back, Given, Read};
-        let tree = Tree::new();
+        let tree = Tree::new("mapped");
         let one = tree.0.join("one");
         let exchange = Exchange::default();
         let at = std::time::Instant::now();
@@ -534,10 +558,19 @@ mod tests {
         assert_eq!(exchange.seen(), [Given(1, one.clone(), session())]);
         gateway.idle().await;
         assert_eq!(exchange.seen(), [Back(1)]);
+
+        tree.point("two");
+        assert_eq!(find(&gateway, &handle, "alpha", at).await, COMPLETE);
+        assert_eq!(
+            exchange.seen(),
+            [Given(2, one.clone(), session()), Read(2, 500)]
+        );
+        gateway.idle().await;
+        assert_eq!(exchange.seen(), [Back(2)]);
         let started = Instant::now();
         let _ = exchange.attempts(started);
 
-        tree.point("two");
+        tree.replace_one();
         assert_eq!(
             find(&gateway, &handle, "alpha", at).await,
             Coverage::Unavailable
@@ -545,20 +578,58 @@ mod tests {
         assert_eq!(exchange.attempts(started), [], "no open was tried");
         assert!(!gateway.lost());
 
-        tree.point("one");
+        tree.restore_one();
         exchange.script([(10, Ok(()))]);
         let moving = async {
             tokio::time::sleep(MS(5)).await;
-            tree.point("two");
+            tree.replace_one();
         };
         let (coverage, ()) = tokio::join!(find(&gateway, &handle, "alpha", at), moving);
         assert_eq!(coverage, Coverage::Unavailable);
-        assert_eq!(exchange.seen(), [Given(2, one.clone(), session()), Back(2)]);
+        assert_eq!(exchange.seen(), [Given(3, one.clone(), session()), Back(3)]);
         assert!(!gateway.lost());
 
-        tree.point("one");
+        tree.restore_one();
         assert_eq!(find(&gateway, &handle, "alpha", at).await, COMPLETE);
-        assert_eq!(exchange.seen(), [Given(3, one, session()), Read(3, 500)]);
+        assert_eq!(exchange.seen(), [Given(4, one, session()), Read(4, 500)]);
+    }
+
+    /// An unmapped binding asks for no line while anything stands at the path its root lies under, as an unmapped
+    /// Bind is refused there, and is served once the path is clear again.
+    ///
+    /// Planted and failing this test: the probe left out of the rule for an unmapped root.
+    #[tokio::test(start_paused = true)]
+    async fn an_unmapped_binding_takes_no_line_while_anything_stands_at_the_reserved_path() {
+        use Seen::{Back, Given, Read};
+        let tree = Tree::new("unmapped");
+        let probe = tree.0.join("reserved");
+        let config = GatewayConfig {
+            reserved_probe: probe.clone(),
+            ..GatewayConfig::new("/no/connection/file")
+        };
+        let exchange = Exchange::default();
+        let at = std::time::Instant::now();
+        let (gateway, handle) = bound_under(&exchange, at, None, config).await;
+        let root = unmapped_root("ws-alpha");
+        gateway.idle().await;
+        assert_eq!(
+            exchange.seen(),
+            [Given(1, root.clone(), session()), Back(1)]
+        );
+        let started = Instant::now();
+        let _ = exchange.attempts(started);
+
+        std::fs::create_dir(&probe).expect("something stands at the probe");
+        assert_eq!(
+            find(&gateway, &handle, "alpha", at).await,
+            Coverage::Unavailable
+        );
+        assert_eq!(exchange.attempts(started), [], "no open was tried");
+        assert!(!gateway.lost());
+
+        std::fs::remove_dir(&probe).expect("the probe is clear");
+        assert_eq!(find(&gateway, &handle, "alpha", at).await, COMPLETE);
+        assert_eq!(exchange.seen(), [Given(2, root, session()), Read(2, 500)]);
     }
 
     /// An input the test feeds chunk by chunk. `waits` counts the reads that found nothing left and waited for the

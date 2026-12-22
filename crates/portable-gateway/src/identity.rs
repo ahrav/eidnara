@@ -120,6 +120,18 @@ impl<'a> Identity<'a> {
             Statement::Unmapped(workspace) => Ok(unmapped_root(workspace)),
         }
     }
+
+    /// Whether `root`, the root a Bind of this request was bound with, still names the project it named then, as
+    /// the daemon reads a root when a route opens: a mapped workspace's root is its own real path, byte for byte,
+    /// and nothing stands at the configured probe of an unmapped one.
+    pub(crate) fn stands(&self, config: &GatewayConfig, root: &Path) -> bool {
+        match self.statement {
+            Statement::Mapped(_) => {
+                std::fs::canonicalize(root).is_ok_and(|real| real.as_os_str() == root.as_os_str())
+            }
+            Statement::Unmapped(_) => !reserved_path_present(config.reserved_probe()),
+        }
+    }
 }
 
 /// The project root a plugin started in `directory` binds, or `None` where the gateway binds none: the directory
