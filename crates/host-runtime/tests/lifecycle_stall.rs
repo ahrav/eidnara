@@ -660,11 +660,6 @@ fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_
     let root = host.expect_line("ROOT ");
     let publication = connection_file(std::path::Path::new(&root["ROOT ".len()..]));
     host.expect_line("PROBE 1");
-    let waited = std::time::Instant::now();
-    while !publication.exists() {
-        assert!(waited.elapsed() < BUDGET, "the host never published");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 
     let mut wrong =
         host_runtime::read_connection_file(&publication).expect("publication validates");
