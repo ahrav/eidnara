@@ -753,10 +753,40 @@ impl FileLeaseStore {
     /// Returns [`LeaseError::Held`] when an exclusive holder has the lease, or
     /// [`LeaseError::Io`] when the lease file cannot be opened or read.
     pub fn acquire_shared(&self, key: &LeaseKey) -> Result<HeldFileLease, LeaseError> {
+        let (mut file, path) = self.lock_shared(key)?;
+        let epoch = read_epoch(&mut file).map_err(|error| {
+            let _ = file.unlock();
+            LeaseError::Io(epoch_path_error(&path, "read", error))
+        })?;
+
+        Ok(HeldFileLease {
+            epoch,
+            file,
+            key: key.clone(),
+        })
+    }
+
+    /// Acquires a shared lease and reads no epoch.
+    ///
+    /// A holder that needs the exclusion alone, as an inspection that derives the floor for
+    /// [`FileLeaseStore::acquire_above`] does, is then not refused by a sidecar that a power cut
+    /// left empty, which `acquire_above` recovers behind it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeaseError::Held`] when an exclusive holder has the lease, or
+    /// [`LeaseError::Io`] when the lease file cannot be opened.
+    pub fn acquire_shared_unread(&self, key: &LeaseKey) -> Result<HeldSharedLock, LeaseError> {
+        let (file, _path) = self.lock_shared(key)?;
+        Ok(HeldSharedLock { file })
+    }
+
+    /// The lease file of `key` under a shared lock, and its path.
+    fn lock_shared(&self, key: &LeaseKey) -> Result<(File, PathBuf), LeaseError> {
         create_lease_root(&self.base_dir).map_err(LeaseError::Io)?;
         require_private_directory(&self.base_dir).map_err(LeaseError::Io)?;
         let path = self.lease_path(key);
-        let mut file = open_lease_file(&path).map_err(LeaseError::Io)?;
+        let file = open_lease_file(&path).map_err(LeaseError::Io)?;
         match file.try_lock_shared() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
@@ -768,17 +798,20 @@ impl FileLeaseStore {
             let _ = file.unlock();
             LeaseError::Io(error)
         })?;
+        Ok((file, path))
+    }
+}
 
-        let epoch = read_epoch(&mut file).map_err(|error| {
-            let _ = file.unlock();
-            LeaseError::Io(epoch_path_error(&path, "read", error))
-        })?;
+/// A shared advisory lock on a lease file, held until drop, with no epoch read from the file.
+#[derive(Debug)]
+#[must_use = "bind the guard for as long as the shared lock must remain held"]
+pub struct HeldSharedLock {
+    file: File,
+}
 
-        Ok(HeldFileLease {
-            epoch,
-            file,
-            key: key.clone(),
-        })
+impl Drop for HeldSharedLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
     }
 }
 
@@ -1090,6 +1123,32 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(path).expect("read canonical epoch"),
             "00000000000000000042"
+        );
+    }
+
+    #[test]
+    fn a_shared_lock_that_reads_no_epoch_takes_an_empty_sidecar_and_excludes_a_writer() {
+        let (store, _dir) = tmp_store();
+        let k = key("empty-under-a-shared-lock");
+        let path = seed_epoch(&store, &k, b"");
+
+        let held = store
+            .acquire_shared_unread(&k)
+            .expect("a shared lock on an empty sidecar");
+        assert!(matches!(
+            store.acquire_above(&k, 7),
+            Err(LeaseError::Held { .. })
+        ));
+        assert_eq!(std::fs::read(&path).expect("read epoch"), b"");
+        drop(held);
+
+        let recovered = store
+            .acquire_above(&k, 7)
+            .expect("recovery above the floor");
+        assert_eq!(recovered.epoch(), 8);
+        assert_eq!(
+            std::fs::read(&path).expect("read epoch"),
+            b"00000000000000000008"
         );
     }
 

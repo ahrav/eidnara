@@ -2076,8 +2076,12 @@ mod sqlite_backend {
         // inspection runs under a shared lease: a live store holds the exclusive lease, so
         // its owner is reported as `Held` rather than read while it checkpoints, and no
         // cooperating writer can start while the inspection copy is taken. The shared
-        // lease leaves the persisted epoch alone.
-        let inspection_guard = leases.acquire_shared(&key).map_err(StoreError::Lease)?;
+        // lease leaves the persisted epoch alone and reads none: a sidecar that a power cut
+        // left empty does not refuse the inspection, and the exclusive acquisition below
+        // recovers it from the floor the inspection gives.
+        let inspection_guard = leases
+            .acquire_shared_unread(&key)
+            .map_err(StoreError::Lease)?;
         let (epoch_floor, inspected) = expected.inspect_existing(Path::new(&path))?;
         drop(inspection_guard);
         // The lease will issue at least `epoch_floor + 1`, and that value must be storable

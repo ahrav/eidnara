@@ -310,7 +310,12 @@ impl KernelStore {
         let db_path = root.join("kernel.sqlite");
         let lease_store = FileLeaseStore::new(root.join("leases")).map_err(|_| KernelError::Io)?;
         let lease_key = LeaseKey::new("eidnara-kernel", "sqlite", "kernel");
-        let mut lease = lease_store.acquire(&lease_key).map_err(map_lease_error)?;
+        // The floor of zero lets this first acquisition take a lease file that a power cut left
+        // empty, as it takes a fresh one. The epoch it issues fences nothing yet: the durable
+        // fence is read below, and a lease that does not exceed it is re-acquired above it.
+        let mut lease = lease_store
+            .acquire_above(&lease_key, 0)
+            .map_err(map_lease_error)?;
         // The lease was taken by pathname. It fences the database of the directory
         // that pathname named at the time; if that is no longer the held root, the
         // lease covers nothing this open is about to touch.
