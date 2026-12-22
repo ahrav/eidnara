@@ -9,7 +9,7 @@ mod checkout;
 mod checks;
 mod engine;
 mod payloads;
-mod repair;
+pub(super) mod repair;
 mod resolve;
 
 use std::path::Path;
@@ -38,8 +38,6 @@ pub use payloads::{
     OBSERVATION_KIND_LIFECYCLE_INVALIDATED, OBSERVATION_KIND_OUT_OF_SCOPE, OBSERVATION_KIND_STALE,
     OBSERVATION_KIND_UNCERTAIN, ObjectApplicabilitySpec, PayloadDecode, checkout_identity_digest,
 };
-#[cfg(test)]
-pub(super) use repair::scan_error;
 pub use repair::{AppendOutcome, BlockState, InjectionBlock, RepairIntent, commit_read_repair};
 pub use resolve::{
     CANDIDATE_WINDOW, GitConditionOutcome, PATCH_ID_ALGORITHM, ResolutionLadder, ResolveObstacle,

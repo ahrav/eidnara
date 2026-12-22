@@ -1,14 +1,15 @@
 //! The guard a pooled connection is handed out in, and the rule that replaces a connection that met wrong bytes.
 //!
 //! A connection that reads a page of wrong bytes from the store's log keeps that page after the log is whole
-//! again: SQLite verifies the log's checksums when it recovers the log, which a connection already open does not
-//! run again, and it keeps the pages it holds until the store changes or a page leaves its cache. [`crate::note_corrupt`]
-//! notes an engine error of the corrupt class on the calling thread; a [`PooledConnection`] taken and returned on that
-//! thread moves the note into its slot's state, and the slot's next hand-out replaces the connection first, at most
-//! once in each [`REPLACEMENT_INTERVAL`]. The rule sees the class only where an engine error reaches that note: a
-//! statement on a pooled reader answers its error through [`crate::map_sqlite`], through [`crate::map_sqlite_to_io`]
-//! where every engine error answers `Io`, or through a mapping of its own that calls the note first. An error dropped
-//! without it leaves its connection in service until a noted error meets the class.
+//! again: SQLite verifies the log's checksums when it recovers the log's index, which a connection that finds the
+//! index whole does not run again, and it keeps the pages it holds until the store changes or a page leaves its
+//! cache. [`crate::note_corrupt`] notes an engine error of the corrupt class on the calling thread; a
+//! [`PooledConnection`] taken and returned on that thread moves the note into its slot's state, and the slot's next
+//! hand-out replaces the connection first, at most once in each [`REPLACEMENT_INTERVAL`]. The rule sees
+//! the class only where an engine error reaches that note: a statement on a pooled reader answers its error through
+//! [`crate::map_sqlite`], through [`crate::map_sqlite_to_io`] where every engine error answers `Io`, or through a
+//! mapping of its own that calls the note first. An error dropped without it leaves its connection in service until a
+//! noted error meets the class.
 //!
 //! The note is the thread's, not the connection's: a guard out while another guard's use, or another store's use on
 //! the same thread, meets the class is marked as well. Each such mark costs one needless replacement of its slot,
@@ -296,12 +297,17 @@ mod tests {
 
     /// The class is `SQLITE_CORRUPT` with its extended codes and `SQLITE_NOTADB`, each answered `Io` and noted once;
     /// a constraint, a busy or locked database, an interrupt and an I/O error are answered as before and noted not
-    /// at all. The mapping that answers `Io` alone and the repair's, which keeps an interrupt's `Deadline`,
-    /// note the same codes.
+    /// at all. The mapping that answers `Io` alone, the repair's, which keeps an interrupt's `Deadline`, and the
+    /// artifact reads', which answers an unavailable reference, note the same codes.
     #[test]
     fn the_mapping_notes_the_corrupt_class_alone() {
-        use crate::applicability::scan_error;
+        use crate::applicability::repair::scan_error;
+        use crate::cas::{ArtifactErrorKind, read::metadata_unavailable};
         use rusqlite::ffi;
+        fn noted_by<T>(map: fn(rusqlite::Error) -> T, code: std::ffi::c_int) -> (T, u64) {
+            let before = corrupt_class_errors();
+            (map(engine_error(code)), corrupt_class_errors() - before)
+        }
         for (code, answer, noted) in [
             (ffi::SQLITE_CORRUPT, KernelError::Io, 1),
             (ffi::SQLITE_CORRUPT_INDEX, KernelError::Io, 1),
@@ -315,18 +321,17 @@ mod tests {
             let before = corrupt_class_errors();
             assert_eq!(crate::map_sqlite(engine_error(code)), answer, "code {code}");
             assert_eq!(corrupt_class_errors() - before, noted, "code {code}");
-            let noted_by = |map: fn(rusqlite::Error) -> KernelError| {
-                let before = corrupt_class_errors();
-                (map(engine_error(code)), corrupt_class_errors() - before)
-            };
-            let to_io = noted_by(crate::map_sqlite_to_io);
+            let to_io = noted_by(crate::map_sqlite_to_io, code);
             assert_eq!(to_io, (KernelError::Io, noted), "code {code}, to `Io`");
             let scanned = match code {
                 ffi::SQLITE_INTERRUPT => KernelError::Deadline,
                 _ => KernelError::Io,
             };
-            let scan = noted_by(scan_error);
+            let scan = noted_by(scan_error, code);
             assert_eq!(scan, (scanned, noted), "code {code}, in the repair");
+            let artifact = noted_by(|error| metadata_unavailable(error).kind(), code);
+            let unavailable = (ArtifactErrorKind::ReferenceUnavailable, noted);
+            assert_eq!(artifact, unavailable, "code {code}, in an artifact read");
         }
     }
 }

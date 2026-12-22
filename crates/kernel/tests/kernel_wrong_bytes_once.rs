@@ -162,9 +162,11 @@ impl Cold {
         let mut frames: Vec<_> = (LOG_HEADER_BYTES..whole.len()).step_by(24 + page).collect();
         frames.retain(|&frame| pages.contains(&number(frame)));
         assert!(!frames.is_empty(), "the log holds no frame of {pages:?}");
+        let mut zeroed = whole.clone();
         for frame in frames {
-            overwrite(&self.log, frame + 24, &vec![0; page]);
+            zeroed[frame + 24..][..page].fill(0);
         }
+        overwrite(&self.log, 0, &zeroed);
         whole
     }
 
@@ -429,7 +431,6 @@ fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_
 }
 
 /// Where a row of [`READS`] writes its zeros.
-#[derive(Clone, Copy)]
 enum Plant {
     /// Every frame of the log: a reader's first statement meets them.
     WholeLog,
@@ -534,12 +535,15 @@ fn seed(store: &KernelStore) -> Seeded {
     }
 }
 
-/// An artifact read's answer in the terms of the table: each of them answers an engine error as an unavailable
-/// reference.
+/// An artifact read's answer in the terms of the table: an unavailable reference, which each of them answers for an
+/// engine error, stands as `Io`, and an error of another kind as `Fault`, which no row expects.
 fn artifact(read: Result<bool, ArtifactError>) -> Result<bool, KernelError> {
-    read.map_err(|error| {
-        assert_eq!(error.kind(), ArtifactErrorKind::ReferenceUnavailable);
-        KernelError::Io
+    read.map_err(|error| match error.kind() {
+        ArtifactErrorKind::ReferenceUnavailable => KernelError::Io,
+        other => {
+            eprintln!("an artifact read answered {other:?}");
+            KernelError::Fault
+        }
     })
 }
 
@@ -740,7 +744,7 @@ fn serves_again_on_readers_replaced_once(read: &Read) -> Result<(), String> {
 /// whole, with two replacements and no third at the next reads. Those reads run inside the kernel's interval between
 /// two replacements, so a mark that outlived its replacement shows in
 /// `failing_reads_under_a_standing_fault_replace_each_reader_once_an_interval` and not here. The failure lists every
-/// row that fails.
+/// row whose read or count fails; a failed check on the fixture or its log panics and ends the table.
 #[test]
 fn each_read_serves_again_on_readers_replaced_once() {
     let failed: Vec<_> = READS

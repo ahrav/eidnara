@@ -514,7 +514,8 @@ const BLOCK_SCAN_POLL_INTERVAL: usize = 64;
 /// of the scan whose cost grows with a target's history.
 const BLOCK_SCAN_PROGRESS_STEPS: i32 = 1_000;
 
-/// Maps a rusqlite failure raised by the deadline interrupt onto `Deadline`, and every other onto `Io`.
+/// Maps a rusqlite failure raised by the deadline interrupt onto `Deadline`, and every other onto `Io` through
+/// [`crate::map_sqlite_to_io`], which notes the corrupt class.
 pub(crate) fn scan_error(error: rusqlite::Error) -> KernelError {
     match error {
         rusqlite::Error::SqliteFailure(failure, _)

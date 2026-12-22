@@ -9,8 +9,8 @@ use super::{
 use crate::durable_fs::open_regular_nofollow;
 use crate::{KernelStore, Sensitivity, note_corrupt};
 
-/// What an artifact read answers for an engine error on its metadata.
-fn metadata_unavailable(error: rusqlite::Error) -> ArtifactError {
+/// What an artifact read answers for an engine error on its metadata, whose corrupt class it notes.
+pub(crate) fn metadata_unavailable(error: rusqlite::Error) -> ArtifactError {
     note_corrupt(&error);
     ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable)
 }

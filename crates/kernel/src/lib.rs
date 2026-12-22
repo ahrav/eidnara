@@ -248,7 +248,8 @@ pub(crate) fn note_corrupt(error: &rusqlite::Error) {
 }
 
 /// The mapping of a site that answers `Io` for every engine error, a lock wait among them: it notes the corrupt class
-/// as [`map_sqlite`] does.
+/// as [`map_sqlite`] does. A new statement takes [`map_sqlite`], unless the read it serves documents `Io` for that
+/// failure or has a mapping of its own.
 pub(crate) fn map_sqlite_to_io(error: rusqlite::Error) -> KernelError {
     note_corrupt(&error);
     KernelError::Io
