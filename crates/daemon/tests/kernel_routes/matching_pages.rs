@@ -904,7 +904,7 @@ async fn a_kept_scope_that_does_not_load_fails_a_matching_page_on_a_hidden_decis
     assert_state(&plain, "available", None);
     let request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
     let page = daemon.call(daemon.route, request).await;
-    assert_ne!(page["state"]["kind"], "available", "{page}");
+    assert_state(&page, "unavailable", Some("store_unsupported"));
     assert!(page.get("rows").is_none(), "{page}");
     daemon.handler.shutdown().await.unwrap();
 }

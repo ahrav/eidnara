@@ -535,8 +535,8 @@ impl Matching {
 /// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
 /// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. Each end is decided by served rows alone, so a candidate the surface does not serve shapes no page.
-/// The next position is the page's last row where a served row stands behind it, and the newest commit the walk
-/// did not test, with an empty object id, where the walk's bound ended the page.
+/// The next position is the page's last row where a served row stands behind it, and the newest commit that holds
+/// a decision the walk would test and did not, with an empty object id, where the walk's bound ended the page.
 fn matching_page(
     store: &KernelStore,
     project: &ProjectBinding,

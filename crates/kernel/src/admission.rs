@@ -246,8 +246,8 @@ pub struct MatchingDecisions {
     pub tip: i64,
     /// Each decision the test kept, in serving order.
     pub candidates: Vec<MatchingCandidate>,
-    /// The newest commit whose decisions the walk did not test, where its bound ended it before the oldest; the
-    /// walk tested every decision of each newer commit it reached.
+    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
+    /// oldest; the walk tested every decision it would test of each newer commit it reached.
     pub cut: Option<i64>,
     /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
     pub by_scope: bool,
@@ -3950,7 +3950,7 @@ fn walk_commits(
         if !walk.enters(created) {
             return Ok(());
         }
-        // A scope id that is not UTF-8 names no scope the walk can judge, so its decision is passed over.
+        // A scope id that is null or not UTF-8 names no scope the walk can judge, so its decision is passed over.
         let Ok(Some(scope_id)) = row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() else {
             continue;
         };

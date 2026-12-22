@@ -3671,9 +3671,10 @@ form of `before`, and a page with `truncated: false` carries none, as no plain
 page does. Where the page's rows ended it (its `max_rows`, the payload sizes or
 the bytes), `next` is the position of its last row. Where its walk's bound
 ended it, `next` names the newest commit that holds a decision the walk would
-test and did not, with an empty `object_id`. So `next` stands behind every row of its page and behind the
-request's `before` in serving order, and never names an object the route's
-project may not see. A page whose walk's bound ended it, having tested only
+test and did not, with an empty `object_id`. So `next` stands behind every row
+of its page and behind the request's `before` in serving order, and never names
+an object the route's project may not see. A page whose walk's bound ended it,
+having tested only
 decisions that the project's surface does not serve, answers:
 
 ```json
@@ -3691,7 +3692,9 @@ fails on such a scope whose decisions the surface hides, which a plain page
 passes over. A decision the walk tests whose stored payload does not decode is
 kept, so the read by id fails the page that reaches its row, where it is a
 decision object of the domain `decisions_of` that the surface serves, whatever
-the query. A failure is answered as that failure's state alone, with no `rows` member.
+the query. A decision of an admitted scope whose object id is not UTF-8 fails
+the walk that meets it, whatever the query. A failure is answered as that
+failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change unless it sends one: with `matching`, it reads truncated pages that can
