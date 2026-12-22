@@ -2165,3 +2165,23 @@ exec "$LAUNCHED_HOST" "$@"
     assert_eq!(counted, (263, 20, 3), "the filter's lines");
     assert_eq!(words.lines().count(), 286, "one word for each line sent");
 }
+
+/// The reach cases of the conformance crate, `tests/cases/reach`, on a real build: case files that state rules
+/// which no file of the release set reaches in the gateway, by the coverage of the release set. Each passes, the
+/// build serves each, and no daemon is left behind the run.
+#[test]
+fn every_reach_case_passes_on_a_real_build() {
+    let dir = fixtures_dir().join("../tests/cases/reach");
+    let build = Build::new();
+    let mut provider = build.provider();
+    let report = run_dir(&mut provider, &dir, HOST_REVISION).expect("the reach cases load");
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+    assert_eq!(report.cases.len(), 4);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+    assert!(report.not_served.is_empty() && report.passed);
+}

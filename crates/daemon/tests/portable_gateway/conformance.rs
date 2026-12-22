@@ -576,3 +576,20 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         );
     }
 }
+
+/// The reach cases of the conformance crate, `tests/cases/reach`, through the library: case files that state rules
+/// which no file of the release set reaches in the gateway, by the coverage of the release set. Each passes, and
+/// the library serves each.
+#[test]
+fn every_reach_case_runs_through_the_library() {
+    let dir = fixtures_dir().join("../tests/cases/reach");
+    let cases = load_cases(&dir).expect("the reach cases load");
+    assert_eq!(cases.len(), 4);
+    let mut library = Library::new();
+    let report = run(&mut library, &cases, "reach-cases");
+    drop(library);
+    for case in &report.cases {
+        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+    }
+    assert!(report.not_served.is_empty() && report.passed);
+}

@@ -1,0 +1,27 @@
+{
+  "name": "a bind whose versions, principal, host session, sources or operations fall outside their bounds is refused, never cut or cleaned, and the gateway it left unbound then binds with each of them at its bound",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace":{"name":"a"}},
+    {"put":{"memory":"kept","workspace":"a","category":"DECISION","summary":"golf","rationale":"the memory the last bind reaches","writer":"assistant","lineage":"kept"}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[0],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1,1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp","versions":[1],"sources":["memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":[],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory","s01","s02","s03","s04","s05","s06","s07","s08","s09","s10","s11","s12","s13","s14","s15","s16"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory","memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["Memory"],"operations":["find","read"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":[],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","read","o01","o02","o03","o04","o05","o06","o07","o08","o09","o10","o11","o12","o13","o14","o15"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["find","find"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"p","host_session":"s","versions":[1],"sources":["memory"],"operations":["Find"],"expect":{"refused":"malformed_request"}}},
+    {"bind":{"gateway":"g","workspace":"a","principal":"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp","host_session":"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp","versions":[16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1],"sources":["memory","s01","s02","s03","s04","s05","s06","s07","s08","s09","s10","s11","s12","s13","s14","s15"],"operations":["find","read","o01","o02","o03","o04","o05","o06","o07","o08","o09","o10","o11","o12","o13","o14"],"expect":{"bound":{"version":1}}}},
+    {"find":{"gateway":"g","query":"golf","sources":["memory"],"limit":5,"deadline_ms":5000,"expect":{"count":1,"includes":["kept"],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}},
+    {"read":{"gateway":"g","source":"memory","key":{"latest":"kept"},"deadline_ms":5000,"expect":{"outcome":"content","memory":"kept"}}}
+  ]
+}
