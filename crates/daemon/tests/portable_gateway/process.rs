@@ -810,8 +810,8 @@ fn a_process_that_cannot_read_its_input_or_write_its_output_exits_3() {
 /// CF3 in the library: the seeding gate takes a marker only in the managed directory that holds the connection
 /// file of the daemon it writes to, and refuses before anything is sent; a marker of another data root, or one
 /// above the managed directory, does not count. Behind the marker the latch refuses a publication it cannot read,
-/// an absent one and one that does not decode, and one that names another directory's setup socket; a relative
-/// managed directory with its relative connection file passes it.
+/// an absent one and one that does not decode, and one that names another directory's setup socket or the own one
+/// under another spelling; a relative managed directory with its relative connection file passes it.
 #[tokio::test]
 async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
     let (root, other) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -880,6 +880,17 @@ async fn the_seeding_gate_takes_only_the_marker_of_the_daemons_own_data_root() {
         Err(portable_gateway::SeedError::Refused(
             portable_contract::Refusal::DaemonUnreachable
         ))
+    );
+    // Another spelling of the paired directory names another socket, also where a file stands at the socket's path:
+    // the rule compares the paths as written and resolves neither through the file system.
+    std::fs::write(runtime.join("setup.sock"), b"").unwrap();
+    let climbing = runtime.join("..").join(host_runtime::RUNTIME_DIR_NAME);
+    naming(&climbing.join("setup.sock"));
+    host_runtime::read_connection_file(&connection_file).expect("discovery reads this spelling");
+    assert_eq!(
+        statement.seed(&config, &managed).await,
+        foreign,
+        "another spelling"
     );
     // C5: a relative managed directory with the matching relative connection file is the root's own too, since the
     // publication's absolute socket is compared with the one of the directory made absolute.
@@ -1038,33 +1049,71 @@ async fn no_working_directory_leads_a_statement_past_the_latch() {
 /// FP1, FP2: a gateway binds through the publication of its own data root alone. Under the first root's own
 /// publication a Bind binds. The second daemon's publication then stands in its place, as a copy of a data root
 /// holds the copied root's: it names another directory's setup socket, and a Bind under the first root answers
-/// `daemon_unreachable`, though the second daemon runs and the publication would authenticate it.
+/// `daemon_unreachable`, though the second daemon runs and the publication would authenticate it. The same Bind tried
+/// again in that process answers the same, the process's log is that of any refused Bind, and the library's seeding
+/// function, which opens its route as a Bind does, is refused too. One gateway of the library, refused under the
+/// copy, binds once the root's own publication stands again.
 #[tokio::test]
 async fn a_publication_of_another_data_root_binds_no_gateway() {
     let (own, other) = (Daemon::start().await, Daemon::start().await);
-    let answered = || -> Value {
-        let line = format!("{}\n", bind("b-1", "ws-foreign"));
-        let output = run(own.fixture.root(), &[], line.as_bytes());
+    let ran = |ids: &[&str]| -> [Vec<Value>; 2] {
+        let input: String = ids
+            .iter()
+            .map(|id| format!("{}\n", bind(id, "ws-foreign")))
+            .collect();
+        let output = run(own.fixture.root(), &[], input.as_bytes());
         assert_eq!(output.status.code(), Some(0), "{output:?}");
-        serde_json::from_slice(&output.stdout).expect("one answer line")
+        [output.stdout, output.stderr].map(|printed| {
+            let printed = String::from_utf8(printed).expect("UTF-8 output");
+            let lines = printed.lines();
+            lines
+                .map(|line| serde_json::from_str(line).expect("a JSON line"))
+                .collect()
+        })
     };
-    handle_of(&answered(), "b-1");
+    let [answers, _log] = ran(&["b-1"]);
+    assert_eq!(answers.len(), 1, "one answer line: {answers:?}");
+    handle_of(&answers[0], "b-1");
 
+    let published =
+        std::fs::read(own.fixture.connection_file()).expect("the root's own publication");
     std::fs::copy(
         other.fixture.connection_file(),
         own.fixture.connection_file(),
     )
     .expect("the other daemon's publication replaces the root's own");
     let activated = other.activated_connections().await;
+    let [answers, mut log] = ran(&["b-1", "b-2"]);
+    let refused = |id: &str| json!({"request_id": id, "refusal": "daemon_unreachable"});
     assert_eq!(
-        answered(),
-        json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        answers,
+        [refused("b-1"), refused("b-2")],
         "a gateway under one data root answered through another root's daemon"
+    );
+    // I3: the log holds what `serve` documents for a refused Bind, and no other line or member.
+    for note in &mut log {
+        let note = note.as_object_mut().expect("a JSON object");
+        note.remove("duration_us");
+    }
+    let noted =
+        |id: &str| json!({"event": "answered", "request_id": id, "outcome": "daemon_unreachable"});
+    assert_eq!(
+        log,
+        [noted("b-1"), noted("b-2"), json!({"event": "input_ended"})],
+        "the log of a Bind refused for its publication is not that of any refused Bind"
+    );
+    let request = super::bind_request("s-1", &[1], "ws-foreign", "p-1");
+    assert_eq!(
+        portable_gateway::seed(&own.config(), &request, &super::put("n", "s")).await,
+        Err(portable_gateway::SeedError::Refused(
+            portable_contract::Refusal::DaemonUnreachable
+        )),
+        "the seeding function under one data root wrote through another root's daemon"
     );
     assert_eq!(
         other.activated_connections().await,
         activated,
-        "the refused Bind connected to the other root's daemon"
+        "a refused Bind or seeding statement connected to the other root's daemon"
     );
 
     // Positive control: a plain connect accepts the copied publication and reaches the other daemon.
@@ -1077,6 +1126,18 @@ async fn a_publication_of_another_data_root_binds_no_gateway() {
         activated + 1,
         "the copied publication did not lead a plain connect to the other root's daemon"
     );
+
+    // A gateway judges the publication that stands at each Bind: refused under the copy, the same gateway binds once
+    // the root's own publication stands again, as it does when a daemon of the root's own starts.
+    let mut gateway = own.gateway();
+    assert_eq!(
+        super::refusal_of(&gateway.bind(&request).await),
+        portable_contract::Refusal::DaemonUnreachable
+    );
+    std::fs::write(own.fixture.connection_file(), published)
+        .expect("the root's own publication again");
+    super::handle_of(&gateway.bind(&request).await);
+    gateway.close().await;
 }
 
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through

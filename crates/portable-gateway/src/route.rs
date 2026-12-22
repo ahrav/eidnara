@@ -478,14 +478,19 @@ mod tests {
 
     #[test]
     fn a_publication_is_taken_only_where_it_names_the_socket_beside_its_connection_file() {
-        let working = std::env::current_dir().unwrap().join("setup.sock");
-        let working = working.to_str().unwrap();
+        let here = std::env::current_dir().unwrap();
+        // The crate's source directory exists, and `climbing` spells it through `..`.
+        assert!(here.join("src").is_dir(), "{here:?} holds no src");
+        let (working, climbing) = (here.join("setup.sock"), here.join("src/../src/setup.sock"));
+        let (working, climbing) = (working.to_str().unwrap(), climbing.to_str().unwrap());
         let cases = [
             ("/a/run/connection.json", "/a/run/setup.sock", true),
             ("/a/run/connection.json", "/a//run/./setup.sock", true),
             ("/a/run/connection.json", "/b/run/setup.sock", false),
             ("/a/run/connection.json", "/a/run/other.sock", false),
+            ("/a/run/connection.json", "/a/run/b/setup.sock", false),
             ("/a/run/connection.json", "/a/x/../run/setup.sock", false),
+            ("src/connection.json", climbing, false),
             ("connection.json", working, true),
             ("", working, false),
         ];
