@@ -13829,6 +13829,42 @@ async fn a_source_behind_a_claim_kept_on_a_backoff_is_published_in_the_pass() {
     assert_eq!(plan["memories"][0]["contests"], json!([statement]));
 }
 
+/// The fix check of round 1's C11: a repeat adds nothing only where a
+/// completed plan of a later message moved its row. The release day's
+/// correction commits first; a later message repeats the release day word
+/// for word; a third corrects the echo and retires the release day as a
+/// further target, which the first correction's claim released, so its
+/// restored links name the row. Only the earlier message moved the row, so
+/// the repeat is kept and meets the move: its source waits to be extracted
+/// again, and the user's later words are not dropped.
+#[tokio::test]
+async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "assistant", ECHO)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let messages = [
+        ("m2", "user", TUESDAY),
+        ("m3", "user", THURSDAY),
+        ("m4", "user", MENDED),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        let (quote, replaces, duplicate_of) = match text {
+            TUESDAY => (TUESDAY, day, None),
+            THURSDAY => (THURSDAY, Vec::new(), day.into_iter().next()),
+            _ => (MENDED, ids_of(existing, &[ECHO, &stated(THURSDAY)]), None),
+        };
+        vec![Extracted {
+            replaces,
+            duplicate_of,
+            ..classed(quote, "lasting")
+        }]
+    })
+    .await;
+    assert_eq!(job_outcome(&store, &jobs[1]), waits_again());
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

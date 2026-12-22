@@ -1516,8 +1516,7 @@ impl CaptureWork {
         };
         // A source's restored claims order it, and only its batch claims
         // stand for the sources that freeze before it.
-        let restored = rows(&own, claimed_rows);
-        let order = freeze_order(&gave_way, &restored);
+        let order = freeze_order(&gave_way, &rows(&own, claimed_rows));
         let (claimed, named) = (
             rows(&settled, claimed_rows),
             rows(&settled, |memory| memory.contests.clone()),
@@ -1527,8 +1526,10 @@ impl CaptureWork {
             .enumerate()
             .collect();
         sources.sort_by_key(|(at, _)| order.iter().position(|source| source == at));
-        let [mut committed, mut contested, mut kept, mut moved]: [Vec<String>; 4] =
-            Default::default();
+        let [mut committed, mut contested, mut kept]: [Vec<String>; 3] = Default::default();
+        // Each row a completed plan replaced, retired or contested, beside
+        // the index of its source.
+        let mut moved: Vec<(usize, String)> = Vec::new();
         for (step, (at, ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)))) in
             sources.into_iter().enumerate()
         {
@@ -1554,12 +1555,11 @@ impl CaptureWork {
             // A memory that only repeats a row a plan of a later message
             // committed ahead of it replaced, retired or contested repeats
             // a value that moved, as in [`settle_links`].
-            let later =
-                |rows: &[Vec<String>], row: &String| rows[at + 1..].iter().any(|r| r.contains(row));
             quoted.retain_mut(|memory| {
                 let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
-                    (committed.contains(row) || moved.contains(row))
-                        && (later(&restored, row) || later(&named, row))
+                    moved
+                        .iter()
+                        .any(|(by, moved_row)| *by > at && moved_row == row)
                 });
                 memory.duplicate_of.take_if(|_| repeats);
                 !repeats || !memory.contests.is_empty()
@@ -1757,7 +1757,8 @@ impl CaptureWork {
                 let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed => {
-                        moved.extend(held.iter().flat_map(|memory| memory.contests.clone()));
+                        let contests = held.iter().flat_map(|memory| memory.contests.clone());
+                        moved.extend(rows.clone().chain(contests).map(|row| (at, row)));
                         committed.extend(rows);
                     }
                     super::Published::Held => kept.extend(rows),
