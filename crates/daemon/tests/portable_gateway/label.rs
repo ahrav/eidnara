@@ -34,8 +34,8 @@ async fn put(daemon: &Daemon, workspace: &str, name: &str, text: &str) -> Writte
     seeded(daemon, workspace, &statement).await
 }
 
-/// A disposition operation of `kernel.commit`; either event a dispute files cites a repository file, the evidence
-/// it must carry.
+/// A disposition operation of `kernel.commit`. The two events a dispute files, `mark_disputed` and `contradict`, must
+/// cite evidence; this one cites a repository file.
 fn disposition(object_id: &str, event: &str) -> Value {
     let mut operation = json!({"op": "disposition", "object_id": object_id, "event": event});
     if matches!(event, "mark_disputed" | "contradict") {
@@ -234,11 +234,11 @@ async fn each_caution_is_found_and_read_with_its_word() {
     gateway.close().await;
 }
 
-/// The five disposition events side by side, a fresh memory for each and one with no mark. A memory marked stale or
-/// disputed is served with its caution and the unmarked one `inferred`; one rejected, contradicted or quarantined
-/// reads byte for byte as a key never written and is no result. The hidden three are newer than two of the served
-/// three and match the query alike, so a hidden memory that took a place under the limit of three would push a
-/// served one out.
+/// The five disposition events side by side, a fresh memory for each and one that no event marked. Find returns the
+/// unmarked memory `inferred`, the disputed one `disputed` and the stale one `outdated`, newest first, and Read
+/// serves the same labels; a memory rejected, contradicted or quarantined reads byte for byte as a key never written
+/// and is no result. The hidden three are newer than two of the served three and match the query alike, so one that
+/// took a place under the limit of three, or counted against the scan bound of three, would push a served one out.
 #[tokio::test]
 async fn each_disposition_event_labels_a_memory_or_hides_it() {
     let daemon = Daemon::start().await;
@@ -262,7 +262,7 @@ async fn each_disposition_event_labels_a_memory_or_hides_it() {
         memories.push((event, memory, label));
     }
 
-    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let (gateway, handle) = bound_on(daemon.gateway().with_scan_bound(3), "ws-alpha").await;
     let never_written = format!("mem_{}", "0d".repeat(16));
     let unwritten = read(&gateway, &read_request(&handle, &never_written, 1)).await;
     assert_eq!(
@@ -272,10 +272,12 @@ async fn each_disposition_event_labels_a_memory_or_hides_it() {
     for (event, memory, label) in &memories {
         let request = read_request(&handle, &memory.object_id, memory.revision);
         let answer = read(&gateway, &request).await;
-        let hidden = answer == unwritten;
-        assert_eq!(hidden, label.is_none(), "{event}: {}", decoded(&answer));
-        if !hidden {
-            assert_eq!(read_label(&answer).as_deref(), *label, "{event}");
+        let reply = decoded(&answer);
+        if let Some(label) = *label {
+            assert_eq!(reply["outcome"], "content", "{event}: {reply}");
+            assert_eq!(reply["provenance"]["label"], label, "{event}: {reply}");
+        } else {
+            assert!(answer == unwritten, "{event}: {reply}");
         }
     }
     let served = (memories.iter().rev())
