@@ -315,6 +315,25 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
     }
 }
 
+/// The lock states the Pi closure's Node release twice: as `harness_runtimes.node` and in the
+/// manifest's file name. No reader takes the first, so a move that changed one alone would pass
+/// every other check. The interpreter's bytes are held to the manifest by the closure's own hash
+/// check when it is materialized, which this test does not repeat.
+#[test]
+fn the_pi_manifest_path_names_the_locked_node_release() {
+    let lock: serde_json::Value =
+        serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+            .expect("production inputs lock parses");
+    let node = lock["harness_runtimes"]["node"]
+        .as_str()
+        .expect("lock names the Node release");
+    assert_eq!(
+        lock["harnesses"]["pi"]["closure"]["manifest_path"].as_str(),
+        Some(format!("release/harness-closures/pi-linux-x64-node-{node}.json").as_str()),
+        "the Pi manifest's file name must carry harness_runtimes.node"
+    );
+}
+
 /// `production-inputs.lock.json` repeats the contract's platform floors,
 /// install layouts, and model lane. Pinning each copy independently lets them
 /// drift; this holds the two files to one value.

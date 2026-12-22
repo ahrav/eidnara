@@ -45,10 +45,11 @@ pub enum Served {
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; the
 /// refusal word, or the coverage word of the report for the source `memory`, for a Find, `denied` where the Find
-/// names no `memory`; and the refusal word, `content` or the outcome word for a Read. A final `input_ended` or
-/// `daemon_lost` event ends the log. Each `answered` line contains only `event`, `outcome`, `duration_us`,
-/// `wait_us`, and `request_id` when available. A failed write to `log` is ignored; a failed read of `input` or
-/// write of `output` ends `serve` with its error.
+/// names no `memory`; and the refusal word, `content` or the outcome word for a Read. Where `serve` returns `Ok`,
+/// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
+/// `duration_us`, `wait_us`, and `request_id` when available. A failed write or flush of `log` is ignored; a failed
+/// read of `input`, or a failed write or flush of `output`, ends `serve` with its error, with no `answered` line
+/// for that answer and no final event.
 ///
 /// Run `serve` on a dedicated thread because its input reads block. On a single-threaded runtime, a blocking read
 /// prevents the client's connection tasks from processing daemon frames until the read returns. `serve` uses the
@@ -484,7 +485,7 @@ fn note(log: &mut impl Write, note: &Note<'_>) {
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::io::{self, BufReader, Read, Write};
+    use std::io::{self, BufReader, BufWriter, Read, Write};
     use std::pin::pin;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -948,7 +949,8 @@ mod tests {
         Gateway::new(GatewayConfig::new("/nonexistent/connection.json"))
     }
 
-    /// A log, an output, or an input, whose every write and read fails.
+    /// A log, an output, or an input, whose every write and read fails. Its flush succeeds, so a buffered writer
+    /// over it fails only where it hands on bytes it took.
     struct Failing;
 
     impl Write for Failing {
@@ -957,7 +959,7 @@ mod tests {
         }
 
         fn flush(&mut self) -> io::Result<()> {
-            Err(io::Error::other("the writer is gone"))
+            Ok(())
         }
     }
 
@@ -980,15 +982,24 @@ mod tests {
 
     /// An output whose write fails ends `serve` with that error and logs nothing: an `answered` line stands behind
     /// the write of its answer, and no `input_ended` follows. A `serve` that logged an answer ahead of its write
-    /// would log one that no reader received.
+    /// would log one that no reader received. So does an output whose flush fails behind a write it buffered: a
+    /// `serve` that logged the answer between the two would log one that never left the buffer, and one that
+    /// flushed ahead of the write would log an answer it left there.
     #[test]
     fn an_output_that_fails_ends_serve_with_its_error_and_no_answer_logged() {
         let input = unbound_read("r-1") + &unbound_read("r-2");
-        let (mut gateway, mut log) = (unbound(), Vec::new());
-        let served = ready(serve(&mut gateway, input.as_bytes(), Failing, &mut log));
-        let error = served.expect_err("the output's failure ended serve");
-        assert_eq!(error.to_string(), "the writer is gone");
-        assert_eq!(String::from_utf8(log).unwrap(), "");
+        // The buffer holds an answer whole, so the buffered output's first failure is its flush of one.
+        let outputs: [(&str, Box<dyn Write>); 2] = [
+            ("write", Box::new(Failing)),
+            ("flush", Box::new(BufWriter::with_capacity(4096, Failing))),
+        ];
+        for (failed, output) in outputs {
+            let (mut gateway, mut log) = (unbound(), Vec::new());
+            let served = ready(serve(&mut gateway, input.as_bytes(), output, &mut log));
+            let error = served.expect_err("the output's failure ended serve");
+            assert_eq!(error.to_string(), "the writer is gone", "{failed}");
+            assert_eq!(String::from_utf8(log).unwrap(), "", "{failed}");
+        }
     }
 
     #[test]
