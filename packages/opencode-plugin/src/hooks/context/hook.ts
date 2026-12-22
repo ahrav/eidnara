@@ -238,9 +238,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     // The names of this instance's commands, so that capture takes a part's mark only for one: those it
     // ran, and those the server lists, read once a transcript is to be offered.
     const knownCommands = new Set<string>();
-    let commandsListed = false;
+    // The directories whose listing answered; another directory's listing is asked on its own.
+    const listedDirectories = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
     const listCommands = async (directory: string): Promise<void> => {
-        if (commandsListed) return;
+        if (listedDirectories.has(directory)) return;
         const listed = normalizeSDKResponse<unknown>(
             await withTimeout(
                 Promise.resolve(deps.client.command.list({ query: { directory } } as never)),
@@ -256,7 +257,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const name = (command as { name?: unknown } | null)?.name;
             if (typeof name === "string") knownCommands.add(name);
         }
-        commandsListed = true;
+        listedDirectories.set(directory, true);
     };
     const executeCapture = openCodeMemoryCaptureExecutor(deps.client);
     const notifyCaptureIncomplete = () =>
@@ -302,8 +303,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const pendingUserCaptures = new BoundedSessionMap<Promise<void>>(MAX_LIVE_USAGE_SESSIONS);
     /** Every user checkpoint still running; the per-session map above evicts, this does not. */
     const activeUserCaptures = new Set<Promise<void>>();
-    /** Per session, the last final message an idle checkpoint offered; later checkpoints read past it. */
-    const captureWatermark = new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
+    /** Per session, `since`: the final message later checkpoints read past, the last one an idle
+     * checkpoint offered or, behind a failed listing, the last one ahead of a command it left
+     * unknown; and `waits`: how many checkpoints held it so. Once `CAPTURE_WAITS` have, the
+     * session's later checkpoints pass every such command. A session the map drops waits again. */
+    const captureWatermark = new BoundedSessionMap<{ since?: string; waits: number }>(
+        MAX_LIVE_USAGE_SESSIONS,
+    );
+    const CAPTURE_WAITS = 2;
     /** Messages read back per later checkpoint before falling back to the whole transcript. */
     const CAPTURE_TAIL_MESSAGES = 32;
     const captureDisabled = (): boolean =>
@@ -424,7 +431,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 );
             // The first checkpoint offers the whole recent transcript; later ones read only the
             // tail past the last final message this process already offered.
-            const since = captureWatermark.get(sessionId);
+            const watermark = captureWatermark.get(sessionId);
+            const since = watermark?.since;
             const sourceMessages =
                 since === undefined
                     ? await readTranscript()
@@ -434,23 +442,53 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                           CAPTURE_TAIL_MESSAGES,
                       ) ?? (await readTranscript()));
             // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
-            await listCommands(projectRoot).catch(() => undefined);
+            const listed = await listCommands(projectRoot).then(
+                () => true,
+                () => false,
+            );
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
             if (guard.stop()) return;
+            let unknownCommand: string | undefined;
             const accepted = await captureCheckpoint({
                 ...scope,
                 messages: openCodeCaptureMessages(sourceMessages, {
                     notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
                     commands: knownCommands,
+                    unknown: (id) => {
+                        unknownCommand ??= id;
+                    },
                 }),
                 stop: guard.stop,
             });
             // A disabled daemon wrote nothing and a stopped checkpoint left batches unsent; those
             // messages stay ahead of the watermark.
             if (accepted !== "accepted") return;
-            const final = openCodeLastFinalMessageId(sourceMessages);
-            if (final !== undefined) captureWatermark.set(sessionId, final);
+            // An accepted checkpoint read every message, so `unknownCommand` is the first one.
+            // Behind a failed listing the watermark stays at the last final message ahead of it,
+            // so the next checkpoint reads that command again.
+            const waits = watermark?.waits ?? 0;
+            const held =
+                !listed && unknownCommand !== undefined && waits < CAPTURE_WAITS
+                    ? sourceMessages.findIndex(
+                          (message) =>
+                              (message as { info?: { id?: unknown } } | null)?.info?.id ===
+                              unknownCommand,
+                      )
+                    : -1;
+            const final = openCodeLastFinalMessageId(
+                held >= 0 ? sourceMessages.slice(0, held) : sourceMessages,
+            );
+            if (final !== undefined || held >= 0)
+                captureWatermark.set(sessionId, {
+                    since: final ?? since,
+                    waits: held >= 0 ? waits + 1 : waits,
+                });
         } catch (error) {
+            // A held checkpoint whose read or batch failed is charged a wait as well, so the hold
+            // ends behind two checkpoints of either kind.
+            const held = captureWatermark.peek(sessionId);
+            if (held && held.waits > 0 && held.waits < CAPTURE_WAITS)
+                captureWatermark.set(sessionId, { ...held, waits: held.waits + 1 });
             log(
                 `memory capture checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
             );
