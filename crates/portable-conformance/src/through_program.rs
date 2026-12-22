@@ -226,7 +226,8 @@ impl<P: Provider + Send + 'static> ThroughProgram<P> {
         }
     }
 
-    /// As [`ThroughClient::varied`](crate::ThroughClient::varied): the far ends send each answer line under `vary`.
+    /// As [`ThroughClient::varied`](crate::ThroughClient::varied). The form's rule on the program's own answer line
+    /// stands: a program that hands on a member, an entry or a word that a far end added fails its step.
     #[must_use]
     pub fn varied(mut self, vary: &[Variation]) -> Self {
         self.vary = vary.to_vec();
