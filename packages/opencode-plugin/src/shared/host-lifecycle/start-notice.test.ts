@@ -222,7 +222,9 @@ describe("managed start notice", () => {
         expect(seen).toEqual([]);
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         expect(seen).toHaveLength(1);
-        expect(seen[0]).toContain("did not start in 3 attempts (native_probe_unavailable)");
+        expect(seen[0]).toContain(
+            "did not start or gave no answer in 3 attempts (native_probe_unavailable)",
+        );
         expect(seen[0]).toContain("Suggested fix: run daemon restart.");
         announcer.refused("native_probe_unavailable", "run_daemon_restart");
         announcer.refused("startup_timeout", "inspect_daemon_process");
@@ -246,7 +248,9 @@ describe("managed start notice", () => {
         expect(seen).toEqual([]);
         announcer.refused("startup_timeout", "inspect_daemon_process", {});
         expect(seen).toHaveLength(1);
-        expect(seen[0]).toContain("did not start in 3 attempts (startup_timeout)");
+        expect(seen[0]).toContain(
+            "did not start or gave no answer in 3 attempts (startup_timeout)",
+        );
     });
 
     it("announces each persistent reason once and holds notices until a listener exists", () => {

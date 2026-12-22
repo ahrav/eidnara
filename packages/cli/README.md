@@ -72,7 +72,9 @@ for the other harnesses only.
 project configuration, configuration conflicts, the log file, history_summarizer
 dumps, and the `readiness.storage` check of the managed daemon for the CLI's
 data directory. That line appears only when the daemon answers its readiness
-probe, so a missing line means storage was not checked. A failing check makes
+probe. For a daemon that runs and gives no report in five seconds a warning
+stands in its place, `readiness.transport` with `host_status_unobserved`; with
+neither line, storage was not checked. A failing check makes
 doctor exit 1, and a harness configured with `host.connection_file` reports the
 check as not run. One `doctor` run observes the daemon once for every harness.
 It writes nothing. `doctor --force` repairs
@@ -147,6 +149,22 @@ policy.
 Exit code `0` means the v1 result has `ok: true`. Exit code `1` means an
 operational lifecycle failure. Exit code `2` means invalid CLI arguments and
 does not invoke lifecycle policy.
+
+While the daemon runs, `status` and `doctor` ask it for its own report. When none
+comes in five seconds they print `running (no report)` and the warning
+`host_status_unobserved`, and the exit code stays `0`: the daemon holds its
+locks, and nothing more is known. A busy daemon can miss it once, so run the
+command again.
+
+A daemon that never answers serves no session. Quit the harnesses and run
+`eidnara daemon stop`. It asks the daemon itself, so with one that hangs it can
+fail with `shutdown_timeout`, and Eidnara has no other command that ends it. To
+end the process by hand, find it by its command line, `eidnara-host serve`, and
+confirm that it holds the lock on `.eidnara-coordination/lifetime.lock` under the
+data directory. A daemon of another data directory has the same command line,
+and neither that line nor its environment names the directory. Do not go by the
+`pid` in `eidnara/run/host-lifecycle.json` alone: the daemon wrote it earlier,
+and the number can belong to another process by now.
 
 ## Review inspection
 

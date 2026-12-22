@@ -61,6 +61,8 @@ import { type AdmissionIo, admitLifecycleFilesystem, resolveLifecycleDataRoot } 
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
+/** `status` and `doctor` wait at most this long for a running daemon's own report. */
+export const OBSERVATION_HARD_BUDGET_MS = 5_000;
 /** Fresh Linux request-to-authenticated-transport outer aggregate (hard). */
 export const OUTER_AGGREGATE_MS = 60_000;
 export function aggregateForTarget(_target: "linux-x64-gnu"): number {
@@ -282,6 +284,26 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
     status: "native_probe_unavailable",
     doctor: "native_probe_unavailable",
 };
+
+/**
+ * The verdict of a running daemon that gave no report. It rests on the lock and the lifecycle record alone, so it
+ * carries the warning that `eidnara-host status` adds to its own.
+ */
+function withoutReport(result: DaemonResultV1): DaemonResultV1 {
+    const reason = "host_status_unobserved";
+    const unobserved: DaemonCheck = {
+        id: "readiness.transport",
+        status: "warn",
+        reason,
+        remediation: remediationForReason(reason),
+    };
+    return {
+        ...result,
+        checks: [...result.checks, unobserved].sort((left, right) =>
+            left.id.localeCompare(right.id),
+        ),
+    };
+}
 
 /** A synthesized `shutdown_timeout` takes `stopping`, the state that asserts no daemon observation; other timeout reasons use the root classifier's state. */
 function timeoutResult(
@@ -974,25 +996,28 @@ export class HostLifecyclePolicy {
                 return relabeled;
             }
             // The readiness probe shares the command's aggregate with the probe
-            // child that just ran, so it gets only what that child left behind.
+            // child that just ran, so it gets no more than that child left behind.
             // An exhausted budget means there is nothing left to observe with:
             // granting a 1ms floor would start a probe that can only fail.
-            const deadlineAt = startedAt + preflight.deadlineMs;
-            const remaining = deadlineAt - monotonicNow();
-            if (remaining <= 0) return relabeled;
+            const probedAt = monotonicNow();
+            const budget = Math.min(
+                startedAt + preflight.deadlineMs - probedAt,
+                OBSERVATION_HARD_BUDGET_MS,
+            );
+            if (budget <= 0) return withoutReport(relabeled);
             // A readiness failure must not erase an observation that already
             // succeeded. Letting it reach the outer `catch` would answer
             // `internal_error` for a daemon this call verifiably observed, so a
-            // rejected probe degrades to `relabeled`. `raceDetached` enforces `remaining` when the probe ignores its argument.
+            // rejected probe leaves `relabeled` with a warning. `raceDetached` enforces `budget` when the probe ignores its argument.
             let observed: ObservationalHealth;
             try {
                 observed = await this.raceDetached(
-                    this.readinessProbe(remaining),
+                    this.readinessProbe(budget),
                     undefined,
-                    deadlineAt,
+                    probedAt + budget,
                 );
             } catch {
-                return relabeled;
+                return withoutReport(relabeled);
             }
             const { result: compatible } = this.applyCompatibility(relabeled, observed);
             const checksById = new Map(

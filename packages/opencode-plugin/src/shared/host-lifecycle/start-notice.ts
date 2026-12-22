@@ -144,7 +144,7 @@ export function managedStartNotice(
 ): string {
     const lead =
         attempts > 1
-            ? `Eidnara is off in this process: its daemon did not start in ${attempts} attempts (${reason}).`
+            ? `Eidnara is off in this process: its daemon did not start or gave no answer in ${attempts} attempts (${reason}).`
             : `Eidnara is off in this process: its daemon did not start (${reason}).`;
     const suggested = remediation ? `Suggested fix: ${remediation.replaceAll("_", " ")}.` : "";
     const hint =
