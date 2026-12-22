@@ -2300,6 +2300,80 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { start: "Start.", b: "Prompt a.", a: null },
         },
         {
+            row: "lone",
+            // The offer of `unprompted` is a limit held for later, not the rule's aim: it takes
+            // the lone event of the template's entry behind it, since the adapter cannot tell it
+            // from a template's own entry with its one event (row 2).
+            order: "an entry no input preceded, entered ahead of the entry of a template steered into the run",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("unprompted", "Appended with no input.", 21, 22),
+                stored("b", body("/b"), 23, 24),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", unprompted: "/b", b: null },
+        },
+        {
+            row: "outlasted",
+            // The offer of `a` is a limit held for later, not the rule's aim: its own event went
+            // at the settle, and it takes the lone event of the template typed behind that settle.
+            order: "a plain prompt whose handlers outlast a later prompt's whole run, entered behind a template typed after that run",
+            steps: [
+                typedAt(10, "Prompt a."),
+                typedAt(12, "Go."),
+                { start: 14 },
+                stored("go", "Go.", 13, 15),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/c"),
+                { start: 32 },
+                stored("a", "Prompt a.", 31, 33),
+                CHECKPOINT,
+                stored("c", body("/c"), 34, 35),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { go: "Go.", a: "/c", c: null },
+        },
+        {
+            row: "again",
+            order: "a template steered into a run that expands to the line the run's entry took by age",
+            steps: [
+                typedAt(10, "Fix the build."),
+                { start: 12 },
+                stored("p", "Fix the build, and list each failing test.", 11, 13),
+                CHECKPOINT,
+                typedAt(20, "/again"),
+                { queued: true },
+                stored("t", "Fix the build.", 21, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { p: "Fix the build.", t: "/again" },
+        },
+        {
+            row: "earlier",
+            order: "an entry no input preceded, stamped ahead of the event that the template's entry before it took by age",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/b"),
+                { queued: true },
+                stored("b", body("/b"), 21, 22),
+                { queued: false },
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 15, 30),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", b: "/b", unprompted: "Appended with no input." },
+            unpaired: ["unprompted"],
+        },
+        {
             row: "stranded",
             order: "a template's entry read with the plain prompt's whose take by text lets the template's marked event go",
             steps: [
@@ -2837,11 +2911,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ id }) => id === "expanded")).toEqual([
                 { id: "expanded", role: "user", text: "/release v2" },
             ]);
-            // Before queuing `/deploy`, the input handler advances the pairing cursor to the leaf.
-            branch.push({
-                ...userEntry("skewed-again", "A second entry stamped ahead of the clock."),
-                timestamp: new Date(Date.now() + 60_000).toISOString(),
-            });
+            // The event `/release v2`, taken by age, is kept until a run settles: while it is, an
+            // entry with no event of its own is offered nothing, since the adapter cannot tell it
+            // from that event's entry behind one no input preceded. Behind the settle no event
+            // waits or is kept, and before queuing `/deploy` the input handler advances the
+            // pairing cursor to the leaf. The entry's message is stamped ahead as its entry is,
+            // so the input's event is a candidate of it wherever a read reaches it.
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await handlerOf(registrations, "agent_settled")({}, ctx);
+            const second = userEntry("skewed-again", "A second entry stamped ahead of the clock.");
+            second.message.timestamp += 60_000;
+            branch.push({ ...second, timestamp: new Date(Date.now() + 60_000).toISOString() });
             await input({ type: "input", text: "/deploy", source: "interactive" }, ctx);
             branch.push(userEntry("deployed", "Deploy from main every Friday."));
             await handlerOf(registrations, "agent_end")({}, ctx);
@@ -2995,7 +3076,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             await input({ type: "input", text: "/release", source: "interactive" }, ctx);
             branch.push(userEntry("released", "The release template's body."));
             await agentEnd({}, ctx);
-            // An event later than an entry does not pair with it.
+            // An event later than an entry does not pair with it. The entry stands behind the
+            // event `/release`, which the entry before it took by age, so it is offered nothing:
+            // the adapter cannot tell it from that event's own entry behind one no input preceded.
             branch.push(userEntry("unprompted", "Appended with no input before it."));
             await Bun.sleep(2);
             await input({ type: "input", text: "/late", source: "interactive" }, ctx);
@@ -3010,7 +3093,6 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(offered.filter(({ role }) => role === "user")).toEqual([
                 { id: "queued", role: "user", text: "/queued" },
                 { id: "released", role: "user", text: "/release" },
-                { id: "unprompted", role: "user", text: "Appended with no input before it." },
             ]);
         } finally {
             call.mockRestore();

@@ -645,7 +645,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /**
          * On an event an entry took by its text, the `seq` behind the newest candidate that entry
          * had: an event from there on was no candidate of the entry, so it is not the event the
-         * entry left behind.
+         * entry left behind. Unset on an event taken by age.
          */
         takenSeq?: number;
     }
@@ -690,7 +690,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * The events an entry took by its text beside another candidate or under the loss mark,
          * whose dropped event counts as one: the taker may hold the event of a later entry that
          * stores the same text. A settle drops them as it drops the waiting; the oldest goes past
-         * `MAX_WAITING_INPUTS`.
+         * `MAX_WAITING_INPUTS`. An event taken by age is kept with them, with no `takenSeq`: the
+         * taker may be an entry no input preceded, and the event that of a later entry.
          */
         spent: TypingEvent[];
     }
@@ -930,9 +931,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const started = typing.runStartSeq;
         typing.runStartSeq = undefined;
         // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
-        // A template whose handlers outlast a whole run of a later prompt loses its event here
-        // and is offered its body: the stated limit of #1477, since a mark at every drop would
-        // silence each run behind an input another handler consumed.
+        // A prompt whose handlers outlast a whole run of a later prompt loses its event here and
+        // is offered its stored text, or the line of a lone event that waits when its entry is
+        // read, whose own entry is then offered nothing: the stated limit of #1477, since a mark
+        // at every drop would silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
         typing.spent = typing.spent.filter((input) => input.seq >= started);
@@ -1114,18 +1116,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * stored text, else its stored text. An entry left over takes no event by age and is not left
      * unpaired where it stores the text of an event, not later than it, that another entry took
      * beside a second candidate or a loss mark: it may be its own. Nor is an entry with no
-     * candidate left unpaired behind an event, not later than it, that the count let go in this
-     * read: that event may be its own. An entry left over that takes no event and is not left
-     * unpaired is one that no rule could pair, and is offered nothing: Pi makes no entry for some
-     * events and appends entries out of their events' order, so no rule can tell which of its
-     * candidates is its own, and under a loss mark an entry that takes no event by its text may
-     * be one whose event the bound dropped, its stored text a template's body. Only such an
-     * entry marks its candidates and, where it has one, counts, and one that stores a kept
-     * event's text does neither where each of its candidates came behind the candidates of that
-     * event's taker. The marked pair by equal text alone, until the count reaches their number.
-     * Where an entry's offer is not its stored text, a custom entry beside it records the typed
-     * text, or no text where nothing is offered, so a later read of the record offers the same.
-     * Returns the entries paired, in order.
+     * candidate left unpaired behind an event, not later than it, that another entry took by age
+     * or that the count let go in this read: that event may be its own. An entry left over that
+     * takes no event and is not left unpaired is one that no rule could pair, and is offered
+     * nothing: Pi makes no entry for some events and appends entries out of their events' order,
+     * so no rule can tell which of its candidates is its own, and under a loss mark an entry that
+     * takes no event by its text may be one whose event the bound dropped, its stored text a
+     * template's body. Only such an entry marks its candidates and, where it has one, counts,
+     * and one that stores a kept event's text does neither where each of its candidates came
+     * behind the candidates of that event's taker. The marked pair by equal text alone, until the
+     * count reaches their number. Where an entry's offer is not its stored text, a custom entry
+     * beside it records the typed text, or no text where nothing is offered, so a later read of
+     * the record offers the same. Returns the entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
@@ -1169,6 +1171,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             offers.set(entry, input.typed ? input.text : null);
         };
+        const keep = (input: TypingEvent) => {
+            typing.spent.push(input);
+            if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
+        };
         for (const entry of users) {
             const text = storedText(entry);
             const found = candidates(entry);
@@ -1176,8 +1182,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!same) continue;
             take(entry, same);
             same.takenSeq = Math.max(...found.map((input) => input.seq)) + 1;
-            if (found.length > 1 || lost !== undefined) typing.spent.push(same);
-            if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
+            if (found.length > 1 || lost !== undefined) keep(same);
         }
         // The marked events go once the count of entries that no rule could pair reaches their
         // number: behind the takes by text, which leave fewer marked, and behind the entry that
@@ -1196,16 +1201,20 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = candidates(entry);
             // A kept event of the text the entry stores, not later than the entry, may have
             // been the entry's own: the adapter cannot tell, so the entry is offered nothing. So
-            // is an entry with no candidate behind an event that the count let go in this read.
+            // is an entry with no candidate behind a kept event that was taken by age, or one
+            // that the count let go in this read.
             const text = storedText(entry);
-            const takes = candidates(entry, typing.spent).flatMap((input) =>
+            const kept = candidates(entry, typing.spent);
+            const aged = kept.some((input) => input.takenSeq === undefined);
+            const takes = kept.flatMap((input) =>
                 input.takenSeq !== undefined && input.text === text ? [input.takenSeq] : [],
             );
-            const shadowed = takes.length > 0 || candidates(entry, gone).length > 0;
+            const shadowed = aged || takes.length > 0 || candidates(entry, gone).length > 0;
             if (found.length === 0 && lost === undefined && !shadowed) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked && takes.length === 0) {
                 take(entry, only);
+                keep(only);
                 continue;
             }
             offers.set(entry, null);
