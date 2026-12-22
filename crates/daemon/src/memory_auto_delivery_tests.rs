@@ -13948,6 +13948,66 @@ async fn a_repeat_of_a_note_a_later_plan_contested_or_replaced_is_kept() {
     }
 }
 
+/// Finding C4 of round 1: the contest of a plan left frozen is no contest
+/// that commits. With the submission's budget spent, one batch of a
+/// correction of the release day, a correction of the package manager that
+/// asks about the release day, and a second question about the release day.
+/// Rows stand at both corrections' derived ids. Both questions gave way and
+/// keep their contests behind the frozen claim; the next drain refuses both
+/// corrections, and the second question's contest is delivered.
+#[tokio::test]
+async fn a_frozen_plans_contest_leaves_a_later_source_its_contest() {
+    let yarn = "Use yarn for installs in this repository.";
+    let asked = "Do release branches still get cut on Thursday?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let ids = [stated(THURSDAY), stated(PNPM)].map(|text| memory_id(&handler, &project, &text));
+    let first = format!("{yarn} {DOUBT}");
+    let messages = [
+        ("m2", "user", TUESDAY),
+        ("m3", "user", first.as_str()),
+        ("m4", "user", asked),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    for (job, target) in jobs.iter().zip(&ids) {
+        occupy_derived_id(&handler, &project, job, target, Occupant::Capture);
+    }
+    waits(&handler, Duration::ZERO, Duration::from_secs(5));
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        let manager = ids_of(existing, &[&stated(PNPM)]);
+        match text {
+            TUESDAY => vec![replacing(TUESDAY, &day[0])],
+            _ if text == asked => vec![Extracted {
+                contests: day,
+                ..fact(asked)
+            }],
+            _ => vec![
+                replacing(yarn, &manager[0]),
+                Extracted {
+                    contests: day,
+                    ..fact(DOUBT)
+                },
+            ],
+        }
+    })
+    .await;
+    production_waits(&handler);
+    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+    handler
+        .handle_native_capture_next(test_route(SECOND), &next)
+        .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, [waits_again(), waits_again(), (true, 1, 0, None)]);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(asked))),
+        "{block}"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

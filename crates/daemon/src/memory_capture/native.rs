@@ -1762,13 +1762,13 @@ impl CaptureWork {
                 match published {
                     super::Published::Completed => {
                         let contests = held.iter().flat_map(|memory| memory.contests.clone());
+                        contested.extend(contests.clone());
                         moved.extend(rows.clone().chain(contests).map(|row| (at, row)));
                         committed.extend(rows);
                     }
                     super::Published::Held => kept.extend(rows),
                     super::Published::Recovered => continue,
                 }
-                contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
             }
         }
         Ok(())
