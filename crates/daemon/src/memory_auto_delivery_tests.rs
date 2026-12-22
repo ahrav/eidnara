@@ -2137,8 +2137,9 @@ async fn commit_as(
 /// user's statement and on the record that approves it: each event, under each
 /// source kind of a model and under `user` with a lower class asserted, as a
 /// preview, as a commit and as that commit sent again, and also where it cites
-/// live evidence the caller wrote or an unknown evidence id. The Kernel's rows,
-/// the next session's block and explicit search stay as they were.
+/// live evidence the caller wrote or an unknown evidence id, or stands behind a
+/// disposition on an agent's note in one request. The Kernel's rows, the next
+/// session's block and explicit search stay as they were.
 #[tokio::test]
 async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_that_approves_it() {
     const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
@@ -2270,6 +2271,31 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
                 }
             }
         }
+    }
+    // Alone, the first operation is the preview `usable` holds available; the statement behind it is refused. The fixture sends under `assistant`.
+    for preview in [true, false] {
+        let operations = vec![
+            citing("mem-note", "evidence-model-1"),
+            disposition_of(&statement, "mark_stale"),
+        ];
+        let mut request = kernel_route_fixtures::commit_request(
+            &project,
+            "s1",
+            "behind-the-note",
+            operations,
+            Vec::new(),
+        );
+        request["preview"] = json!(preview);
+        let behind = body(
+            handler
+                .dispatch_value_for_test(test_route(FIRST), request)
+                .await,
+        );
+        assert_eq!(
+            behind["state"],
+            json!({"kind": "invalid", "reason": "admission_policy"}),
+            "behind the note, preview={preview}: {behind}"
+        );
     }
     assert_eq!(written(), written_before);
     assert_eq!(served().await, served_before);
