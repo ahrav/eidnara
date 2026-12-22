@@ -653,8 +653,16 @@ fn connect_once(
         .build()
         .expect("client runtime");
     let started = std::time::Instant::now();
-    let result = runtime.block_on(host_runtime::Client::connect(publication));
-    (result, started.elapsed())
+    // The test's own bound: a connect that never returns fails here, and the host is resumed and
+    // reaped by `HostProcess`'s Drop.
+    let result = runtime
+        .block_on(async {
+            tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
+        })
+        .expect("the connect returns within the test's budget");
+    let took = started.elapsed();
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    (result, took)
 }
 
 /// A daemon that gives no answer is told from one whose proof is wrong. A connect to a host process stopped by
