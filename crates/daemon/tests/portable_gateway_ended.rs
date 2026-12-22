@@ -408,13 +408,19 @@ async fn a_refused_configuration_file_is_logged_no_more_often_for_more_binds() {
     );
 }
 
-/// Stops the process `pid`, which stays the test's child and is killed and reaped by its handle's drop.
-fn stop(pid: u32) {
+/// Sends the process `pid` the signal `name`; a stopped process stays the test's child and is killed and reaped by
+/// its handle's drop.
+fn signal(pid: u32, name: &str) {
     let status = std::process::Command::new("kill")
-        .args(["-STOP", &pid.to_string()])
+        .args([&format!("-{name}"), &pid.to_string()])
         .status()
         .expect("kill runs");
-    assert!(status.success(), "kill -STOP {pid}");
+    assert!(status.success(), "kill -{name} {pid}");
+}
+
+/// Stops the process `pid`.
+fn stop(pid: u32) {
+    signal(pid, "STOP");
 }
 
 /// How many of four gateways started together bind: the connections the daemon has to give beside the test's own.
@@ -434,15 +440,15 @@ async fn bind_four(daemon: &Daemon, tag: &str) -> usize {
     bound
 }
 
-/// A gateway that stands still inside its connect for six seconds and is then killed costs the daemon none of its
+/// A gateway that stands still inside its connect for six seconds and then ends costs the daemon none of its
 /// connections: once it is gone, four gateways bind beside the test's own connection as before. Twelve gateways are
 /// stopped at instants spread over the middle of a Bind, from 45 to 72 percent of the longest Bind timed on this
-/// host, so that some stand between the daemon's grant of their rings and their activation. A wrong daemon this test
-/// rejects: one that keeps charging a connection's rings to a peer that held them past its grace, also once that
-/// peer has ended, so that each such peer takes one of the daemon's five connections for the daemon's life and
-/// every Bind answers `daemon_busy` behind the fourth.
-#[tokio::test]
-async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_connection() {
+/// host, so that some stand between the daemon's grant of their rings and their activation. They end by a kill, or,
+/// where `resumed`, they are resumed, read their Bind's answer, bound or refused, and end at the end of their input.
+/// A wrong daemon this rejects: one that keeps charging a connection's rings to a peer that held them past its
+/// grace, also once that peer has ended, so that each such peer takes one of the daemon's five connections for the
+/// daemon's life and every Bind answers `daemon_busy` behind the fourth.
+async fn stalled_gateways_cost_no_connection(resumed: bool) {
     let daemon = Daemon::start(None).await;
     daemon.fill(200).await;
     let root = daemon.fixture.root().to_path_buf();
@@ -467,8 +473,20 @@ async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_con
     }
     // Longer than the daemon waits for a peer: its handshake's two seconds and two more for the rings' release.
     tokio::time::sleep(Duration::from_secs(6)).await;
-    drop(stalled);
-    daemon.await_release(1, "the stalled gateways' kills").await;
+    let ended = if resumed {
+        for process in &stalled {
+            signal(process.pid(), "CONT");
+        }
+        for process in stalled {
+            let _ = process.answer();
+            assert_eq!(process.finish().0, 0);
+        }
+        "were resumed and ended at the end of their input"
+    } else {
+        drop(stalled);
+        "were killed"
+    };
+    daemon.await_release(1, "the stalled gateways' ends").await;
 
     let left = bind_four(&daemon, "behind").await;
     // A client of the internal library, as an integration's process makes one.
@@ -483,9 +501,152 @@ async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_con
     assert_eq!(
         left,
         4,
-        "behind twelve gateways that stalled in their connect and were killed, the daemon binds {left} of four \
+        "behind twelve gateways that stalled in their connect and {ended}, the daemon binds {left} of four \
          gateways and a further client of the internal library {integration}; its status holds {} as quarantined \
          and reads {}",
+        status.shared_memory["accounting"]["quarantined"]["client_instances"],
+        status.shared_memory["state"]
+    );
+}
+
+#[tokio::test]
+async fn a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_connection() {
+    stalled_gateways_cost_no_connection(false).await;
+}
+
+#[tokio::test]
+async fn a_gateway_that_stalled_in_its_connect_and_was_resumed_costs_the_daemon_no_connection() {
+    stalled_gateways_cost_no_connection(true).await;
+}
+
+/// The workspace of the stopped reader: forty memories of 480 KiB each, so that its first page weighs about 8 MiB.
+const HEAVY: &str = "ws-ended-heavy";
+
+/// The variable that makes [`stopped_reader`] act, with the daemon's connection file.
+const READER_CONNECTION_FILE: &str = "EIDNARA_TEST_ENDED_READER_CONNECTION_FILE";
+
+/// A route on [`HEAVY`] as a plugin opens one.
+async fn heavy_route(client: &Client, session: &str) -> host_runtime::ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    client
+        .open_route(
+            target,
+            route_identity(&unmapped_root(HEAVY), "opencode", session),
+        )
+        .await
+        .expect("route opens")
+}
+
+/// The child process of the test below, which runs this ignored test of its own binary with
+/// [`READER_CONNECTION_FILE`] set: a client of the internal library, as a plugin's process makes one, that asks for
+/// sixteen first pages of [`HEAVY`] at once, more than its ring takes, prints a line, and stops itself with their
+/// answers unread. Without the variable it does nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "the child process of a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_ended"]
+async fn stopped_reader() {
+    let Some(connection_file) = std::env::var_os(READER_CONNECTION_FILE) else {
+        return;
+    };
+    let client = Client::connect(&connection_file)
+        .await
+        .expect("the reader connects");
+    let client = std::sync::Arc::new(client);
+    let route = heavy_route(&client, "reader").await;
+    let root = unmapped_root(HEAVY);
+    let page =
+        daemon::kernel_route_fixtures::read_request(&root, "reader", "explicit_search", None);
+    let page = serde_json::to_vec(&page).expect("a request body");
+    for _ in 0..16 {
+        let (client, page) = (std::sync::Arc::clone(&client), page.clone());
+        tokio::spawn(async move {
+            let options = host_runtime::RequestOptions {
+                timeout: Duration::from_secs(600),
+                ..host_runtime::RequestOptions::default()
+            };
+            let _ = client.request(route, page, options).await;
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(3)).await;
+    println!("the reader asked");
+    stop(std::process::id());
+    tokio::time::sleep(Duration::from_secs(600)).await;
+}
+
+/// A reader that the host retired while it stood stopped, and that then ended, costs the daemon none of its
+/// connections. The reader is owed sixteen answers of about 8 MiB, more than its ring takes, and is stopped with
+/// them unread; the host retires it at its frame deadline of 30 s. Three seconds behind that, past the two seconds
+/// the host gives a peer to drop its rings, the reader is killed, and four gateways bind beside the test's own
+/// connection as before. The wrong daemon is the one of the test above: it keeps the retired reader's charge once
+/// the reader has ended.
+#[tokio::test]
+async fn a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_ended() {
+    let daemon = Daemon::start(None).await;
+    daemon.fill(200).await;
+    let route = heavy_route(&daemon.client, "filler").await;
+    let root = unmapped_root(HEAVY);
+    let text = "lantern stair ".repeat(480 * 1024 / 14);
+    for index in 0..40 {
+        let operations = vec![json!({"op": "insert_decision", "spec": {
+            "decision_id": format!("dec-heavy-{index}"),
+            "object_id": format!("heavy-{index}"),
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": format!("{text}{index}"), "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }})];
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let key = format!("heavy-{index}");
+        let mut request = commit_request(&root, "filler", &key, operations, vec![]);
+        request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
+        let answer = request_json(&daemon.client, route, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+    daemon
+        .client
+        .close_route(route)
+        .await
+        .expect("route closes");
+    assert_eq!(bind_four(&daemon, "before").await, 4);
+
+    let mut reader = std::process::Command::new(std::env::current_exe().expect("this test binary"))
+        .args(["--exact", "stopped_reader", "--ignored", "--nocapture"])
+        .env(READER_CONNECTION_FILE, daemon.fixture.connection_file())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the reader starts");
+    let output = reader.stdout.take().expect("the reader's output");
+    let asked = tokio::task::spawn_blocking(move || {
+        use std::io::BufRead as _;
+        std::io::BufReader::new(output)
+            .lines()
+            .map_while(Result::ok)
+            .any(|line| line.contains("the reader asked"))
+    });
+    let asked = asked.await.expect("the reader's output is read");
+    // The host retires the stopped reader: the daemon's count falls to the test's own connection.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while asked && daemon.live_connections().await > 1 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let retired = asked && daemon.live_connections().await == 1;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    reader.kill().expect("the reader is killed");
+    reader.wait().expect("the reader is reaped");
+    assert!(retired, "the host retired the stopped reader inside 60 s");
+
+    let left = bind_four(&daemon, "behind").await;
+    let status = daemon.client.host_status().await.expect("host.status");
+    assert_eq!(
+        left,
+        4,
+        "behind a stopped reader that the host retired and that was then killed, the daemon binds {left} of four \
+         gateways; its status holds {} as quarantined and reads {}",
         status.shared_memory["accounting"]["quarantined"]["client_instances"],
         status.shared_memory["state"]
     );
