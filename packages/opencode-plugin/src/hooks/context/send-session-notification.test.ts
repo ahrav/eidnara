@@ -593,6 +593,32 @@ describe("sendUserPrompt", () => {
         expect(prompt).toHaveBeenCalledTimes(1);
     });
 
+    it("sends an augmentation as a second synthetic part on the prompt fallback and omits an empty one", async () => {
+        const prompt = mock((_input: unknown) => ({}));
+        await sendUserPrompt({ session: { prompt } }, "ses-aug-sync", "hello", {}, "<block>");
+        expect(prompt.mock.calls).toEqual([
+            [
+                {
+                    path: { id: "ses-aug-sync" },
+                    body: {
+                        parts: [
+                            { type: "text", text: "hello" },
+                            { type: "text", text: "<block>", synthetic: true },
+                        ],
+                    },
+                },
+            ],
+        ]);
+
+        const promptAsync = mock(async (_input: unknown) => ({}));
+        await sendUserPrompt({ session: { promptAsync } }, "ses-aug-blank", "hello", {}, "");
+        expect(promptAsync).toHaveBeenCalledWith({
+            path: { id: "ses-aug-blank" },
+            signal: expect.any(AbortSignal),
+            body: { parts: [{ type: "text", text: "hello" }] },
+        });
+    });
+
     it("aborts a timed-out promptAsync so it cannot enqueue the prompt later", async () => {
         let signal: AbortSignal | undefined;
         let enqueued = false;
