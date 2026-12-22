@@ -716,3 +716,59 @@ async fn restart_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeou
     assert_no_effects(&result);
     assert_resumed_and_running(&mut host);
 }
+
+/// Stages `launcher` as the launcher of a payload under `dir`: the tree the command stages, unbound by a manifest.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+fn payload_with_launcher(dir: &Path, launcher: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let staged = dir.join("payload/bin/eidnara-host");
+    std::fs::create_dir_all(staged.parent().expect("launcher parent")).expect("payload dirs");
+    std::fs::copy(launcher, &staged).expect("the launcher copies into the payload");
+    std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    dir.to_str().expect("payload path").to_owned()
+}
+
+/// Z3, at the release's target as the other start tests: a `start` whose own child reads the startup envelope to its
+/// end and exits answers `startup_timeout` with the state `stopped` inside a third of its 10 s cap, and the next
+/// `start`, from the real payload, answers `started` at the root its predecessor left free. The child is awk, which
+/// takes its argument `serve` as a program that matches no line and so reads its input to the end. A wait that never
+/// reads the child's end waits out the cap and fails here.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_own_child_has_ended_answers_at_once() {
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let awk = ["/usr/bin/awk", "/bin/awk"]
+        .map(Path::new)
+        .into_iter()
+        .find(|path| path.exists())
+        .expect("an awk to stand as the launcher");
+    let ended = payload_with_launcher(&root.path().join("ended"), awk);
+    let (code, result, elapsed) = run_with(&data, &["start", "--payload-dir", &ended], &[]);
+    assert_eq!(
+        (code, &result["state"], &result["reason"]),
+        (1, &Value::from("stopped"), &Value::from("startup_timeout")),
+        "{result}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(10) / 3,
+        "the start waited on a child that had ended: {elapsed:?}"
+    );
+
+    let real = payload_with_launcher(&root.path().join("real"), Path::new(BIN));
+    let cap = [("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")];
+    let (code, result, _) = run_with(&data, &["start", "--payload-dir", &real], &cap);
+    let (stop_code, stopped, _) = run_at(&data, "stop");
+    assert_eq!(
+        (code, &result["reason"]),
+        (0, &Value::from("started")),
+        "{result}"
+    );
+    assert_eq!(
+        (stop_code, &stopped["reason"]),
+        (0, &Value::from("stopped"))
+    );
+}

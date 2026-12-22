@@ -251,6 +251,17 @@ impl SpawnedChild {
         self.pid as u32
     }
 
+    /// Whether the child has ended, left unreaped so its PID stays its own until [`Self::terminate`] reaps it.
+    pub fn has_exited(&self) -> bool {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        Pid::from_raw(self.pid).is_some_and(|pid| {
+            // Some kernels report a stopped child to `EXITED` alone, so the status itself must read ended.
+            waitid(WaitId::Pid(pid), options)
+                .is_ok_and(|status| status.is_some_and(|s| s.exited() || s.killed() || s.dumped()))
+        })
+    }
+
     /// Sends `SIGTERM`, waits up to `grace` for the child to exit, then sends `SIGKILL` and reaps it.
     ///
     /// Returns whether the child was reaped. The child is this process's unreaped fork child, so
@@ -602,6 +613,49 @@ mod tests {
         assert!(
             elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(5),
             "the grace window elapses, then SIGKILL reaps the child: {elapsed:?}"
+        );
+    }
+
+    // `SpawnedChild::terminate` reaps each child through `waitpid`, so the `std::process::Child` handles are never waited on themselves.
+    #[expect(clippy::zombie_processes)]
+    #[test]
+    fn has_exited_reads_an_ended_child_and_leaves_it_for_terminate_to_reap() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let running = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep spawns");
+        let running = SpawnedChild {
+            pid: running.id() as libc::pid_t,
+        };
+        assert!(!running.has_exited(), "a sleeping child has not ended");
+        assert!(running.terminate(Duration::from_secs(5)));
+
+        let ended = Command::new("true")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("true spawns");
+        let ended = SpawnedChild {
+            pid: ended.id() as libc::pid_t,
+        };
+        let started = Instant::now();
+        while !ended.has_exited() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "`true` never ended"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            ended.has_exited(),
+            "a second read finds the child still unreaped"
+        );
+        assert!(
+            ended.terminate(Duration::from_secs(5)),
+            "terminate reaps it"
         );
     }
 }

@@ -1320,7 +1320,12 @@ fn start_phase(
                 generation_check: Some(("pass", "healthy")),
             };
         }
-        if Instant::now() >= deadline {
+        // A child that has ended at a root that reads stopped will publish nothing, so the wait leaves by the deadline's way out at once. Another launcher's child may still hold the root, so any other observation waits on.
+        let ended = || {
+            child.has_exited()
+                && probe().is_ok_and(|observed| observed.state == LifecycleState::Stopped)
+        };
+        if Instant::now() >= deadline || ended() {
             // A child still initializing past the cap could publish after this result is emitted, so `startup_timeout` terminates it first and reports the state observed afterward.
             child.terminate(phase_cap(STOP_TEARDOWN));
             // A child that exits before publishing leaves a coherent `stopped` observation.
