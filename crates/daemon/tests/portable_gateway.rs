@@ -698,18 +698,27 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         assert!(!stream.contains("directory-the-caller-sent"), "{stream}");
     }
     let log = output.stderr;
-    for refused in [
+    let written: Vec<&str> = log
+        .lines()
+        .filter(|line| line.contains("config warning"))
+        .collect();
+    let expected: Vec<String> = [
+        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
         "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
         "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",
-        "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
-    ] {
-        for line in [
-            format!("config warning: {refused}"),
-            format!("config warning: configuration unresolved ({refused})"),
-        ] {
-            assert_eq!(log.matches(&line).count(), 2, "{line}\n{log}");
-        }
-    }
+    ]
+    .iter()
+    .flat_map(|refused| [refused; 2])
+    .flat_map(|refused| {
+        [
+            format!("daemon: config warning: {refused}"),
+            format!(
+                "daemon: config warning: configuration unresolved ({refused}); the last admitted tier documents stay in effect and the host's native compaction owns folding"
+            ),
+        ]
+    })
+    .collect();
+    assert_eq!(written, expected, "{log}");
 }
 
 /// The unmapped root lies under the process file system, which holds only the names the kernel gives it: where
