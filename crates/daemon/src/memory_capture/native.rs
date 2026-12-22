@@ -780,9 +780,9 @@ fn next_source(
         let source = waiting[at];
         (0..waiting.len()).filter(move |&by| {
             let other = waiting[by];
-            let both = |t: &String| restores[source].contains(t) || !restores[other].contains(t);
+            let lacks = |t: &String| restores[other].contains(t) && !restores[source].contains(t);
             let restored =
-                |t: &String| claims[source].contains(t) && follows[other].contains(t) && both(t);
+                |t: &String| claims[source].contains(t) && follows[other].contains(t) && !lacks(t);
             let open = |t: &String| claims[other].contains(t) && !committed.contains(t);
             by != at && (follows[source].iter()).any(|t| open(t) && !restored(t))
         })
@@ -1363,7 +1363,6 @@ impl CaptureWork {
             sources.extend(restored.map(|restored| (index, job, restored, true)));
             gave_way.push(targets);
         }
-        // Each source's settlement before the batch's contest pass.
         let mut own = Vec::new();
         for (index, job, decision, restored) in sources {
             let user_source = super::is_user_source(job);
@@ -1516,9 +1515,8 @@ impl CaptureWork {
         // whatever this route's settings held when it was bound.
         let pasted_text = self.pasted_text.enabled();
         let budget = Instant::now() + self.plan_commit_budget;
-        // The rows the plans frozen so far replace or retire, each beside the
-        // index of its source, in the order
-        // they commit. Publication supersedes such a row, so a later
+        // The rows the plans frozen so far replace or retire, in the order
+        // they commit, each beside its source. Publication supersedes such a row, so a later
         // source's statement that repeats it names no copy and adds
         // nothing. A source whose plan the store did not freeze adds none.
         // A row an earlier plan only contests or names as its copy may
@@ -1546,10 +1544,10 @@ impl CaptureWork {
             };
             settlements.iter().map(of_source).collect()
         };
-        // A source's restored claims and its repeats of rows earlier sources claim, or contest
-        // where the row is an approved statement, a contest that gave way among them, order it;
-        // its batch claims and the retirements it alone restores stand for the sources that
-        // freeze before it.
+        // `restores` holds each row a source's own links replace or retire, its batch claims
+        // (`claimed`) among them. Those, its repeats of rows earlier sources claim or contest
+        // where the row is an approved statement, and such contests that gave way order it; its
+        // batch claims and the retirements it alone restores stand for sources that freeze first.
         let approved =
             |row: &String| (plan.existing.iter()).any(|known| known.id == *row && known.automatic);
         let (claimed, named) = (
@@ -1627,9 +1625,9 @@ impl CaptureWork {
                 memory
                     .duplicate_of
                     .take_if(|row| moved_row && words && !approved(row));
-                let alone =
+                let for_contests =
                     flags.next().unwrap_or(false) || (moved_row && memory.duplicate_of.is_some());
-                !(alone && memory.contests.is_empty())
+                !(for_contests && memory.contests.is_empty())
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
@@ -1894,9 +1892,8 @@ impl CaptureWork {
 /// ([`class_copy`]), so a statement the user repeats is delivered once.
 /// `rows` holds the rows a copy is looked for among, in order: the
 /// reference rows, then the withheld rows. When that copy is one of
-/// `settled_rows`, the rows this source, an earlier source's frozen plan or
-/// a later message's committed plan replaces or retires, the statement adds
-/// nothing and no memory
+/// `settled_rows`, the rows this source, an earlier source's frozen plan or a later message's
+/// committed plan replaces or retires, the statement adds nothing and no memory
 /// takes its judgement: the words repeat a row the batch supersedes, as a
 /// proposal that only duplicates a replaced row does ([`settle_links`]).
 ///
