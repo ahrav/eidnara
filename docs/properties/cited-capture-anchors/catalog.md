@@ -248,7 +248,7 @@ Check: `always` - for every receipt of producer `memory_capture`, a second commi
 Fault/timing angle: the first commit's reply is lost and the job is retried
 Required faults and enabling state: a publish retried after success; a frozen plan altered under the same key
 Confidence: high - [evidence](evidence/p2-capture-commit-replays-by-job-key-and-frozen-digest.md). Read `publish_captured_memories` at `crates/daemon/src/memory_capture.rs:5985-5995` and the frozen-plan read in `publish` at `:2564`
-Existing check: `crates/daemon/src/memory_capture.rs:16521`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:25045` (unaudited)
+Existing check: `crates/daemon/src/memory_capture.rs:16546`; `crates/kernel/tests/kernel_envelope.rs:160`; `crates/daemon/src/lib.rs:25045` (unaudited)
 Impact: a non-replaying retry would duplicate memories; a digest that omitted plan fields would let a changed plan replay the old receipt
 Open questions: None.
 
@@ -278,7 +278,7 @@ Check: `always` - for every capture job, `job_id == job_id(source, redacted_text
 Fault/timing angle: none
 Required faults and enabling state: the same source enqueued twice; a fragment id outside the store grammar
 Confidence: high - [evidence](evidence/p2-capture-job-and-decision-identity-derive-from-the-source-tuple.md). Read `job_id` at `crates/memory-store/src/memory_capture.rs:138`, the hashed fragment id in `native_capture_fragments` at `crates/daemon/src/memory_capture.rs:1758`, and the object id at `:6384`
-Existing check: `crates/memory-store/src/memory_capture.rs:957`; `crates/daemon/src/memory_capture.rs:12722`, `:12771`, `:16521`, `:15211`, `:15701`, `:13803`; `crates/daemon/src/lib.rs:25045`, `:27615` (unaudited)
+Existing check: `crates/memory-store/src/memory_capture.rs:957`; `crates/daemon/src/memory_capture.rs:12722`, `:12771`, `:16546`, `:15211`, `:15726`, `:13803`; `crates/daemon/src/lib.rs:25045`, `:27615` (unaudited)
 Impact: unstable ids would duplicate memories on retry and break the deterministic anchor id U3 derives from the job id
 Open questions: None.
 
