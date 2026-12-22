@@ -1,17 +1,19 @@
-//! A report's caller, and what the writer keeps, beside a standard error whose reader has stopped reading.
+//! A report's caller, and what the writer keeps, beside a standard error whose reader has stopped reading, and what
+//! the writer does behind a report that standard error refused.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::os::fd::AsFd as _;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Names the child role in the environment of the process the test starts from its own binary.
 const CHILD: &str = "EIDNARA_STDERR_LINE_TEST_CHILD";
 
-/// The child's reports hold 4 MiB together, far past the 64 lines that wait and the 64 KiB a pipe holds.
+/// The child's reports hold 4 MiB together, far past the 64 lines that wait and what a pipe holds.
 const REPORTS: usize = 4_096;
 
 /// One report's length without its line feed.
@@ -25,8 +27,9 @@ const WAIT: Duration = Duration::from_secs(20);
 
 /// The first report arrives, so the writer writes. From then on nobody reads the pipe, and the child still hands over
 /// every other report. Where a caller waits on the full queue, or writes the line itself, the child is still at it at
-/// the bound. Once the parent reads again, the few reports that waited arrive whole and in front of a later one, where
-/// a queue with no bound would deliver all of them. The first of them, of 1 MiB, arrives as its first 64 KiB.
+/// the bound. Once the parent reads again, the reports that waited arrive whole and in front of a later one: the one
+/// the writer held, of 1 MiB, as its first 64 KiB, and the 64 that the queue held, where a queue of another length
+/// would deliver another count.
 #[test]
 fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     let mut child = Command::new(std::env::current_exe().unwrap())
@@ -40,8 +43,13 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
         .unwrap();
     let mut input = child.stdin.take().unwrap();
     let output = BufReader::new(child.stdout.take().unwrap());
+    let reports = child.stderr.take().unwrap();
+    // A pipe of one page holds less than the long report on every page size, so the writer stops inside that report.
+    #[cfg(target_os = "linux")]
+    rustix::pipe::fcntl_setpipe_size(&reports, 4_096).unwrap();
+    let pipe = reports.as_fd().try_clone_to_owned().unwrap();
     // One byte a read, so nothing behind the first line leaves the pipe ahead of its time.
-    let reports = BufReader::with_capacity(1, child.stderr.take().unwrap());
+    let reports = BufReader::with_capacity(1, reports);
     let (first_sender, first) = mpsc::channel();
     let (read_on, reading) = mpsc::channel();
     let (rest_sender, rest) = mpsc::channel();
@@ -63,6 +71,14 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
 
     let first = first.recv_timeout(WAIT);
     let _ = input.write_all(b"\n");
+    // Once a byte of the long report lies in the pipe the writer holds that report, and all 64 places are free.
+    let deadline = Instant::now() + WAIT;
+    let mut held = false;
+    while !held && Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+        std::thread::sleep(Duration::from_millis(1));
+        held = rustix::io::ioctl_fionread(&pipe).unwrap() > 0;
+    }
+    let _ = input.write_all(b"\n");
     let handed_over = handed_over.recv_timeout(WAIT);
     let _ = read_on.send(());
     let rest = rest.recv_timeout(WAIT);
@@ -70,14 +86,19 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     let _ = child.wait();
 
     assert_eq!(first.unwrap().as_deref(), Some("the first report"));
+    assert!(held, "the writer wrote nothing of the long report");
     handed_over.expect("the child still waits for a reader of its reports");
     let rest = rest.expect("the reports that waited did not arrive");
     // One byte and 32,767 letters of two bytes are 65,535 bytes, and one letter more would pass 65,536.
     let cut = format!("a{} [cut at 64 KiB]", "é".repeat(32_767));
     assert!(rest[0] == cut, "{} bytes", rest[0].len());
     assert!(rest[1..].iter().all(|line| *line == "x".repeat(LENGTH)));
-    // 64 lines wait, and the pipe holds 64 KiB, or more where its pages are larger.
-    assert!((64..REPORTS / 2).contains(&rest.len()), "{}", rest.len());
+    // The long report and the 64 that waited. Off Linux a pipe can hold the long report and reports behind it.
+    if cfg!(target_os = "linux") {
+        assert_eq!(rest.len(), 65);
+    } else {
+        assert!((65..REPORTS / 2).contains(&rest.len()), "{}", rest.len());
+    }
 }
 
 #[test]
@@ -86,10 +107,12 @@ fn child_hands_over_its_reports() {
     if std::env::var_os(CHILD).is_none() {
         return;
     }
+    // The parent writes one line once it has read the first report, and one once the writer holds the long one.
+    let wait = || std::io::stdin().read_exact(&mut [0]).unwrap();
     host_runtime::reportln!("the {} report", "first");
-    // The parent writes one line once it has read the first report.
-    std::io::stdin().read_exact(&mut [0]).unwrap();
+    wait();
     host_runtime::reportln!("a{}", "é".repeat(512 * 1024));
+    wait();
     let text = "x".repeat(LENGTH);
     for _ in 0..REPORTS {
         host_runtime::reportln!("{text}");
@@ -100,4 +123,117 @@ fn child_hands_over_its_reports() {
         host_runtime::reportln!("{END}");
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+/// The length of the report that the socket refuses: past its send buffer, and short of the 64 KiB of a cut.
+#[cfg(target_os = "linux")]
+const REFUSED: usize = 32 * 1024;
+
+/// The length of the report behind it: within the socket's send buffer, and past the 8 KiB a buffered writer holds.
+#[cfg(target_os = "linux")]
+const TAKEN: usize = 12_000;
+
+/// Standard error is a datagram socket that refuses a message longer than its send buffer, so the first report's
+/// write fails, as a write to a full volume does, and the second report's does not. The second arrives, as one
+/// message that ends with its line feed. Where the writer ends at a refused write nothing arrives, where the first
+/// report was not refused it arrives first, and where a line feed goes out in a write of its own the message has none.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_report_arrives_in_one_write_behind_a_report_that_standard_error_refused() {
+    let (reports, refusing) = std::os::unix::net::UnixDatagram::pair().unwrap();
+    // The kernel doubles the size, and refuses a longer message with `EMSGSIZE`.
+    rustix::net::sockopt::set_socket_send_buffer_size(&refusing, 8_192).unwrap();
+    reports.set_read_timeout(Some(WAIT)).unwrap();
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_reports_behind_a_refused_report"])
+        .args(["--ignored", "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(std::os::fd::OwnedFd::from(refusing))
+        .spawn()
+        .unwrap();
+    let mut message = vec![0; 2 * REFUSED];
+    let received = reports.recv(&mut message);
+    let _ = child.kill();
+    let _ = child.wait();
+
+    let length = received.expect("no report arrived behind the refused one");
+    let message = String::from_utf8_lossy(&message[..length]);
+    let taken = format!("{}\n", "t".repeat(TAKEN));
+    assert!(message == taken, "{length} bytes");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "a child role that its parent test starts"]
+fn child_reports_behind_a_refused_report() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    host_runtime::reportln!("{}", "r".repeat(REFUSED));
+    host_runtime::reportln!("{}", "t".repeat(TAKEN));
+    // A report that is queued when its process ends is lost, so the parent ends this process once it has read.
+    let _ = std::io::stdin().read(&mut [0]);
+}
+
+/// The length of each report whose room the last test measures. The allocator gives room of this length back to the
+/// system once it is freed or cut, so what stays resident is what the waiting reports hold.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const LONG: usize = 40 * 1024 * 1024;
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const GREW: &str = "resident KiB grew by ";
+
+/// Eight reports of 40 MiB wait behind a standard error that nobody reads, and the process that made them holds
+/// their cut text, about 512 KiB: a report can quote a request, and a log that stalls must not keep the request's
+/// bytes. Where a report waits uncut, is cut once it is written, or keeps the room of its whole text behind its mark,
+/// the eight hold 320 MiB.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn reports_that_wait_hold_their_cut_text_and_no_room_of_their_whole_text() {
+    // A pipe of one page holds no cut report whole, so the writer stands in the first one and the others wait.
+    let (reports, unread) = std::io::pipe().unwrap();
+    rustix::pipe::fcntl_setpipe_size(&reports, 4_096).unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_measures_what_waiting_reports_hold"])
+        .args(["--ignored", "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(Stdio::null())
+        .stderr(unread)
+        .output()
+        .unwrap();
+    drop(reports);
+
+    let output = String::from_utf8_lossy(&output.stdout);
+    let grew = output.lines().find_map(|line| line.split_once(GREW));
+    let grew: usize = grew.expect(&output).1.parse().unwrap();
+    assert!(grew < 32 * 1024, "{grew} KiB");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+#[ignore = "a child role that its parent test starts"]
+fn child_measures_what_waiting_reports_hold() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    // The child's own bound, where a caller waits for the reader that its parent is not.
+    std::thread::spawn(|| {
+        std::thread::sleep(WAIT);
+        std::process::exit(1);
+    });
+    let resident = || {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let resident = status.lines().find_map(|line| line.strip_prefix("VmRSS:"));
+        let kib = resident.unwrap().split_whitespace().next().unwrap();
+        kib.parse::<usize>().unwrap()
+    };
+    // The writer starts with this report and stands in its write.
+    host_runtime::reportln!("{}", "r".repeat(LONG));
+    let before = resident();
+    for _ in 0..8 {
+        host_runtime::reportln!("{}", "r".repeat(LONG));
+    }
+    println!("{GREW}{}", resident().saturating_sub(before));
 }

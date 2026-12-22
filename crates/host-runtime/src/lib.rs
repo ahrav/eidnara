@@ -132,3 +132,16 @@ macro_rules! reportln {
         $crate::stderr_line(::std::format!($($arg)*))
     };
 }
+
+#[cfg(test)]
+mod report_tests {
+    /// A report of 64 KiB is queued as it is, and one of a byte more is cut to 64 KiB and the mark.
+    #[test]
+    fn a_report_is_cut_past_64_kib_and_not_at_it() {
+        let whole = "b".repeat(65_536);
+        assert!(super::cut_report(whole.clone()) == whole);
+        let cut = super::cut_report("b".repeat(65_537));
+        let (cut, mark) = cut.split_at(65_536);
+        assert!(cut == whole && mark == " [cut at 64 KiB]", "{mark}");
+    }
+}
