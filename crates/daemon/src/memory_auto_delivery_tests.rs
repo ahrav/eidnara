@@ -13742,6 +13742,58 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
     assert_eq!(question.3["contests"], json!([second]), "{:?}", question.3);
 }
 
+/// Finding (a) of the last gate round of #1458: a source that gave way to a
+/// later message's claim freezes after it, and that claim's plan also
+/// contests a row the source repeats word for word. The committed contest
+/// moved the row, so the repeat adds nothing, as a repeat of a replaced row
+/// does, and both sources commit in one pass with one dispatch each.
+#[tokio::test]
+async fn a_repeat_of_a_row_a_later_committed_contest_moved_adds_nothing() {
+    let asked = "Do we still use pnpm for installs?";
+    let (yarn, doubt) = (
+        "Use yarn for installs in this repository.",
+        "Did we stop cutting release branches on Thursday?",
+    );
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let (first, second) = (format!("{asked} {THURSDAY}"), format!("{yarn} {doubt}"));
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let day = ids_of(existing, &[&stated(THURSDAY)]);
+        let manager = ids_of(existing, &[&stated(PNPM)]);
+        if text == second {
+            return vec![
+                Extracted {
+                    replaces: manager,
+                    ..classed(yarn, "lasting")
+                },
+                Extracted {
+                    contests: day,
+                    ..fact(doubt)
+                },
+            ];
+        }
+        vec![
+            Extracted {
+                contests: manager,
+                ..fact(asked)
+            },
+            Extracted {
+                duplicate_of: day.into_iter().next(),
+                ..fact(THURSDAY)
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
