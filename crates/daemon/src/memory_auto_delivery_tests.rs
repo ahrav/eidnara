@@ -2034,6 +2034,10 @@ async fn the_host_memory_tool_cannot_retire_a_user_statement() {
             json!({"op": "retire_decision", "object_id": user}),
         ),
         ("revise-as-user", supersede),
+        (
+            "retire-approval-as-user",
+            json!({"op": "retire_decision", "object_id": approval}),
+        ),
     ] {
         let refused = commit_as(&handler, &project, ("user", None), key, operation, false).await;
         assert_eq!(
