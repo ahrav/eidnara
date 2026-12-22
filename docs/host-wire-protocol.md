@@ -2823,8 +2823,10 @@ told which reference memories are `contested`; the flag reads the stored
 decision admitted as explicit user text, or one admitted on an approval,
 answers `invalid:admission_policy`. A `disposition` whose resolved
 taint class is not `user_inferred` (a source kind other than `user`, or `user`
-with a lower class asserted that the route admits), on such a decision, answers
-the same for each event, as a preview and as a commit, and writes nothing.
+with a lower class asserted that the route admits), on such a live decision of
+the bound project, answers the same for each event, as a preview and as a
+commit, and writes nothing, unless the Kernel answers the request from the
+receipt of an earlier commit.
 `memory.auto_inject.enabled` is user-only
 and defaults to true; the daemon ignores a project-tier value with a warning,
 and each plugin strips it from the project tier. False composes m0 with
