@@ -241,7 +241,7 @@ mod tests {
                 .expect("the fixture parses");
         let tree = Tree::build(fixture["tree"].as_array().expect("tree is a list"));
         let cases = fixture["cases"].as_array().expect("cases is a list");
-        assert_eq!(cases.len(), 21, "the fixture's cases");
+        assert_eq!(cases.len(), 24, "the fixture's cases");
         for case in cases {
             let expected = if case.get("root").is_some() {
                 assert!(

@@ -75,17 +75,16 @@ describe("the gateway's root vectors", () => {
         );
         expect(plugin.equals(gateway)).toBe(true);
     });
-    test("the fixture holds its 21 cases", () => {
-        expect(fixture.cases.length).toBe(21);
+    test("the fixture holds its 24 cases", () => {
+        expect(fixture.cases.length).toBe(24);
     });
     for (const vector of fixture.cases as Case[]) {
         test(vector.name, () => {
             __resetProjectIdentityForTests();
             __setProjectIdentityTestHooks({
+                // `path.join` would fold a parent component of the home directory's spelling too.
                 homeDirectory: () =>
-                    vector.home === null
-                        ? path.join(base, "no-home")
-                        : path.join(base, vector.home),
+                    vector.home === null ? path.join(base, "no-home") : `${base}/${vector.home}`,
                 // Git answers one root commit, so no case starts a process.
                 execFileSync: (() => "0123456789abcdef0123456789abcdef01234567\n") as never,
             });
