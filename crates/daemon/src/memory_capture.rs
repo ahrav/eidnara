@@ -4712,8 +4712,6 @@ pub(crate) fn capture_rationale(decision: &kernel::DecisionRow) -> CaptureRation
 pub(crate) struct RowSource {
     pub(crate) session: Option<String>,
     pub(crate) message: Option<String>,
-    /// The index of the message block the row cites, the first of several.
-    pub(crate) block: Option<u64>,
     pub(crate) quote: Option<String>,
 }
 
@@ -4732,10 +4730,6 @@ pub(crate) fn capture_source(decision: &kernel::DecisionRow) -> RowSource {
     RowSource {
         session: field("session"),
         message: field("message"),
-        block: rationale
-            .get("citation_blocks")
-            .and_then(|blocks| blocks.get(0))
-            .and_then(Value::as_u64),
         quote: field("quote"),
     }
 }
@@ -4765,6 +4759,18 @@ pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
         rationale.get("citation_block").and_then(Value::as_str)
             == Some(cite::BlockRule::First.as_str())
     })
+}
+
+/// The native id of the message `decision` cites by the rule `first`, with
+/// the index of the cited block. `None` for a decision cited by another rule
+/// and for a rationale that lacks either.
+pub(crate) fn message_cited_by_rule_first(decision: &kernel::DecisionRow) -> Option<(String, u64)> {
+    let rationale: Value = serde_json::from_str(&decision.payload.rationale).ok()?;
+    let rule = rationale.get("citation_block")?.as_str()?;
+    (rule == cite::BlockRule::First.as_str()).then_some(())?;
+    let message = rationale.get("message")?.as_str()?.to_owned();
+    let block = rationale.get("citation_blocks")?.get(0)?.as_u64()?;
+    Some((message, block))
 }
 
 /// Whether `decision` records work the user left in progress.

@@ -1349,6 +1349,32 @@ async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equa
     }
 }
 
+/// The run dates a typed line's statement by the command the selection dated it by. A second command of the same body follows the statement's own, and the user types a message between the two: the review of the statement is shown that message, whichever command's descriptor stands first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_between_two_commands_of_equal_body_reaches_the_review_of_the_first_ones_line() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    for [own, second] in [["x-1", "x-2"], ["x-2", "x-1"]] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let command = |id, at_ms| opencode_user("s2", id, at_ms, COMMAND_BODY, Some("/release v1"));
+        let window = vec![
+            command(own, SAID_AT_MS),
+            command(second, SAID_AT_MS + 2_000),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        capture_line(&rig, own, EARLIER_LINE, EARLIER_LINE, "first").await;
+        rig.user_says_later("later-1", SAID_AT_MS + 1_000, TUESDAY)
+            .await;
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "{own}");
+        let attempts = rig.attempts();
+        assert_eq!(attempts.len(), 1, "{own}: the review asks the decider");
+        let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
+        assert_eq!(state["later"][0]["text"], TUESDAY);
+    }
+}
+
 /// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
@@ -1488,6 +1514,54 @@ async fn commit_route_row(
     let committed = memory_auto_delivery_tests::body(committed);
     assert_eq!(committed["state"]["kind"], "available", "{committed}");
     committed
+}
+
+/// A caller's row whose rationale records the rule `first` is dated by the message it names, and that date moves the review of the caller's own row alone. Two commands of one body share the evidence row that the user's earlier statement, another caller's row and the caller's row cite. Whichever message the caller's row names, the user's statement and the other caller's row come to review on the later command's line, with that one reference; the caller's row does unless it names the later command.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_a_callers_row_names_moves_the_review_of_that_row_alone() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    const OWN: &str = "Cut release branches from main every Friday.";
+    const OTHER: &str = "Cut release branches from main every Monday.";
+    for (names, own_reviewed) in [(None, true), (Some(0), true), (Some(1), false)] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        // A row that names no message is dated by the descriptor that stands first, the earlier command's.
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let command = |id, at_ms, typed| opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
+        let window = vec![
+            command(ids[0], SAID_AT_MS, "/release v1"),
+            command(ids[1], SAID_AT_MS + 1_000, "/release v2"),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = capture_line(&rig, ids[0], EARLIER_LINE, EARLIER_LINE, "first").await;
+        let body = cited["citation_evidence"][0].as_str().unwrap();
+        let mut rationale = json!({"citation_block": "first", "citation_blocks": [0]});
+        if let Some(named) = names {
+            rationale["message"] = json!(ids[named]);
+        }
+        commit_route_row(&rig, "own", &stated(OWN), body, &rationale.to_string()).await;
+        commit_route_row(&rig, "other", &stated(OTHER), body, "{}").await;
+        capture_line(&rig, ids[1], TYPED_LINE, TYPED_LINE, "first").await;
+        rig.decides(&[KEEP; 3]);
+        rig.drain().await;
+        let mut reviewed: Vec<Value> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .map(|state: Value| {
+                let later = state["later"].as_array().unwrap();
+                assert_eq!(later.len(), 1, "{state}");
+                assert_eq!(later[0]["text"], stated(TYPED_LINE), "{state}");
+                state["memory"]["text"].clone()
+            })
+            .collect();
+        reviewed.sort_by_key(Value::to_string);
+        let mut expected = vec![stated(OTHER), stated(EARLIER_LINE)];
+        if own_reviewed {
+            expected.insert(0, stated(OWN));
+        }
+        assert_eq!(reviewed, expected, "{names:?}");
+    }
 }
 
 /// A row a caller commits through the memory route is no statement capture made, whatever it carries: a `User stated:` label, a rationale that records the rule `first`, and a command's body as its evidence bring the user's earlier statement to no review.

@@ -366,7 +366,7 @@ impl SelectionMemory {
         Ok(Some(facts))
     }
 
-    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A typed line's statement takes the time of its own command ([`typed_line_time`]). A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
+    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement cited by the rule `first` takes the time of the message it names ([`own_message`]). A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
     fn stated_at(
         &mut self,
         kernel: &KernelStore,
@@ -379,8 +379,8 @@ impl SelectionMemory {
         let mut newest = None;
         for evidence_id in cited {
             if let Some(source) = self.source(kernel, evidence_id, tip, budget)? {
-                let own = typed_line_time(kernel, decision, evidence_id, tip, budget)?;
-                newest = newest.max(own.or(source.written));
+                let own = own_message(kernel, decision, evidence_id, tip, budget)?;
+                newest = newest.max(own.map_or(source.written, |own| own.written));
             }
         }
         Ok(newest.or(recorded))
@@ -928,26 +928,18 @@ pub fn select_and_enqueue(
             };
             // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first`, which it does where the offered text is no stored block of the message, as a command's typed line is not; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record.
             let stated_by = Writer::of_statement(&statement.payload.summary);
-            let block = if stated_by == Writer::User
+            let evidence_id = if stated_by == Writer::User
                 && crate::memory_capture::cited_by_rule_first(statement)
+                && let Some(block) = memory.source(kernel, &first, tip, &budget)?
+                && block.writer == Writer::RepositoryFile
+                && approved_statement(kernel, &statement.object_id, &budget)?
             {
-                memory
-                    .source(kernel, &first, tip, &budget)?
-                    .filter(|source| source.writer == Writer::RepositoryFile)
-            } else {
-                None
-            };
-            let by_claim = match block {
-                Some(block) if approved_statement(kernel, &statement.object_id)? => Some(block),
-                _ => None,
-            };
-            let evidence_id = if let Some(block) = by_claim {
                 // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is.
-                let own = typed_line_time(kernel, statement, &first, tip, &budget)?;
+                let own = own_message(kernel, statement, &first, tip, &budget)?;
                 let facts = SourceFacts {
                     writer: stated_by,
                     published: first_stated[later],
-                    written: own.or(block.written),
+                    written: own.map_or(block.written, |own| own.written),
                     retired: None,
                 };
                 let evidence_id = claim.detail.evidence_id.clone();
@@ -1074,10 +1066,14 @@ pub fn select_and_enqueue(
             selected.waiting += 1;
             continue;
         }
-        // A job reads what the store still retains, checked now: the source comes first, so every review that can read it carries it, and the later sources follow, newest first. A memory whose later sources have all been retired has nothing to be shown and is passed.
+        // A job reads what the store still retains, checked now: the source comes first, so every review that can read it carries it, and the later sources follow, newest first. A memory whose later sources have all been retired has nothing to be shown and is passed. The source is the descriptor the selection dated the memory by, since the run dates it by the one the job carries.
         let mut starting = Vec::new();
         for evidence in candidate.cited.iter().take(MAX_CITED_SOURCES) {
-            if let Some(object_id) = memory.readable(kernel, evidence, tip, &budget)?
+            let source = match own_message(kernel, candidate.decision, evidence, tip, &budget)? {
+                Some(own) => Some(own.object_id),
+                None => memory.readable(kernel, evidence, tip, &budget)?,
+            };
+            if let Some(object_id) = source
                 && !starting.contains(&object_id)
             {
                 starting.push(object_id);
@@ -1412,19 +1408,22 @@ fn source_descriptor(
     Ok(found)
 }
 
-/// When the command whose typed line `statement` was captured from was sent, in milliseconds. Messages of equal text published in one commit share the evidence row `evidence_id`, and the descriptor a lookup by evidence returns can be another command's, so this reads the descriptor of the message the statement's rationale names. `None` for a statement capture did not cite by the rule `first`, and where that message has no live descriptor citing `evidence_id`.
-fn typed_line_time(
+/// The live descriptor of one message: its object id and the time the message was written, in milliseconds.
+struct OwnMessage {
+    object_id: String,
+    written: Option<i64>,
+}
+
+/// The message a statement cited by the rule `first` names. Messages of equal text published in one commit share the evidence row `evidence_id`, as the bodies of two runs of one command do, and the descriptor a lookup by evidence returns can be the other message's, so this reads the descriptor of the message the statement's rationale names. `None` for a statement capture did not cite by the rule `first`, and where that message has no live descriptor citing `evidence_id`.
+fn own_message(
     kernel: &KernelStore,
     statement: &DecisionRow,
     evidence_id: &str,
     tip: i64,
     budget: &EvalBudget,
-) -> Result<Option<i64>, CycleError> {
-    if !crate::memory_capture::cited_by_rule_first(statement) {
-        return Ok(None);
-    }
-    let source = crate::memory_capture::capture_source(statement);
-    let (Some(message), Some(block)) = (source.message, source.block) else {
+) -> Result<Option<OwnMessage>, CycleError> {
+    let Some((message, block)) = crate::memory_capture::message_cited_by_rule_first(statement)
+    else {
         return Ok(None);
     };
     let CitingDescriptor::Live(citing) = source_descriptor(kernel, evidence_id, tip, budget)?
@@ -1456,13 +1455,16 @@ fn typed_line_time(
         return Ok(None);
     };
     let (_, own) = kernel
-        .preview(Instant::now() + Duration::from_secs(5), |preview| {
+        .preview_within_budget(budget, |preview| {
             preview.live_source_descriptor_of_lineage(OccurrenceClass::Messages, &lineage)
         })
         .map_err(CycleError::Kernel)?;
     Ok(own
         .filter(|own| own.detail.evidence_id == evidence_id)
-        .and_then(|own| source_time(&own.detail.class, &own.detail.revision)))
+        .map(|own| OwnMessage {
+            written: source_time(&own.detail.class, &own.detail.revision),
+            object_id: own.object_id,
+        }))
 }
 
 /// What the worker did with one published proposal.
@@ -1540,11 +1542,13 @@ fn actionable<'a>(
 }
 
 /// Whether capture admitted the memory `object_id` on the user's statement record, which callers of the memory route cannot write: a row that carries the user's label and a capture rationale under any other writer is no statement of the user's.
-fn approved_statement(kernel: &KernelStore, object_id: &str) -> Result<bool, CycleError> {
+fn approved_statement(
+    kernel: &KernelStore,
+    object_id: &str,
+    budget: &EvalBudget,
+) -> Result<bool, CycleError> {
     let (_, admission) = kernel
-        .preview(Instant::now() + Duration::from_secs(5), |preview| {
-            preview.subject_admission(object_id)
-        })
+        .preview_within_budget(budget, |preview| preview.subject_admission(object_id))
         .map_err(CycleError::Kernel)?;
     Ok(admission.is_some_and(|(_, approval)| approval.is_some()))
 }
