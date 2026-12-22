@@ -1,4 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { type SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
 import { buildPagedModuleTransformPayloads } from "@eidnara/opencode/hooks/context/module-wire";
 import {
@@ -1196,6 +1197,11 @@ describe("Pi cold import", () => {
 });
 
 describe("Pi eviction at a reserved boundary row", () => {
+    const mark = (summary: string) => ({
+        sequence: 3,
+        eidnaraSummarySha256: createHash("sha256").update(summary).digest("hex"),
+    });
+
     it.each([
         [
             "custom message",
@@ -1230,10 +1236,60 @@ describe("Pi eviction at a reserved boundary row", () => {
             summary: "m0",
             firstKeptEntryId: entry,
             tokensBefore: 42,
-            details: { sequence: 3 },
+            details: {
+                sequence: 3,
+                eidnaraSummarySha256: createHash("sha256").update("m0").digest("hex"),
+            },
         });
         manager.appendCompaction("m0", entry, 42, { sequence: 3 }, true);
         expect(transform.eviction("ses", manager, 42)).toBeUndefined();
+    });
+
+    it("offers a boundary again unless its own eviction, or one with its text, committed there", async () => {
+        const manager = SessionManager.inMemory("/project");
+        manager.appendMessage(user("one"));
+        manager.appendMessage(assistant("two"));
+        const kept = manager.appendMessage(user("head"));
+        manager.appendMessage(assistant("reply"));
+        const last = manager.appendMessage(user("now"));
+        const boundary = { mid: kept, sequence: 3 };
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [boundary] })],
+            transform: [foldReply(boundary)],
+        });
+        const pass = passOver(manager, agentMessages(manager));
+        const transform = transformOver(transport.client, pass.branch);
+        expect((await transform.run(pass)).outcome).toEqual({ kind: "applied", boundary });
+        const offersOver = (summary: string, details: unknown, fromHook = true) => {
+            manager.branch(last);
+            manager.appendCompaction(summary, kept, 42, details, fromHook);
+            return transform.eviction("ses", manager, 42) !== undefined;
+        };
+        expect(offersOver("theirs", { sequence: 3 })).toBe(true);
+        expect(offersOver("Pi's own", undefined, false)).toBe(true);
+        // The daemon renders m0 again under one boundary, as after a change of the memory.
+        expect(offersOver("m0 before", mark("m0 before"))).toBe(false);
+        expect(offersOver("m0 before", { ...mark("m0 before"), sequence: 2 })).toBe(true);
+        // An earlier build's eviction has the text and no digest.
+        expect(offersOver("m0", { sequence: 3 })).toBe(false);
+    });
+
+    it("knows an eviction of its own by the digest of its summary, and by no number", () => {
+        const committed = (summary: unknown, details: unknown, fromHook = true) => {
+            const manager = SessionManager.inMemory("/project");
+            const kept = manager.appendMessage(user("one"));
+            manager.appendCompaction(summary as string, kept, 42, details, fromHook);
+            const transform = transformOver(fakeTransport({}).client, new PiBranchIndex());
+            return transform.committedEviction("ses", manager);
+        };
+        expect(committed("m0", mark("m0"))).toBe("m0");
+        // Another extension's compaction, one no hook gave, and one an earlier build wrote.
+        expect(committed("m0", { sequence: 3 })).toBeUndefined();
+        expect(committed("m0", mark("other"))).toBeUndefined();
+        expect(committed("m0", { ...mark("m0"), sequence: "3" })).toBeUndefined();
+        expect(committed("m0", mark("m0"), false)).toBeUndefined();
+        expect(committed("m0", null)).toBeUndefined();
+        expect(committed(7, { sequence: 3 })).toBeUndefined();
     });
 });
 

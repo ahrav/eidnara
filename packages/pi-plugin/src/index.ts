@@ -39,6 +39,7 @@ import {
     type HostModuleClient,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
+import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
@@ -272,18 +273,6 @@ export async function handlePiSessionBeforeCompact(args: {
 
 const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
     "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
-
-/**
- * Whether a manual compaction was given instructions. Pi hands on whatever a caller of its
- * `compact()` passed, so only a string is read, and nothing here can throw.
- */
-function hasCompactInstructions(event: { reason: string; customInstructions?: unknown }): boolean {
-    return (
-        event.reason === "manual" &&
-        typeof event.customInstructions === "string" &&
-        event.customInstructions.trim() !== ""
-    );
-}
 
 /**
  * Tells the user that the instructions given to `/compact` were not used: neither an eviction nor
@@ -1351,9 +1340,33 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const MAX_REFUSAL_SKIP = 32;
     /**
      * Per session, the summary of an eviction that answered a `/compact` with instructions, until
-     * Pi commits a compaction or asks about the next one.
+     * that compaction has ended.
      */
     const unusedInstructions = new Map<string, string>();
+    /** Per session, the timer of a notice that waits for Pi to end the compaction it is about. */
+    const compactNotices = new Map<string, ReturnType<typeof setTimeout>>();
+    const COMPACT_NOTICE_POLL_MS = 50;
+    /**
+     * Shows the notice once Pi has ended the compaction it has just committed. Pi's TUI clears the
+     * chat at that end, which comes behind every extension's handler of the commit. Where a queued
+     * message starts a run at once, the notice comes after that run.
+     */
+    function notifyAfterCompaction(sessionId: string, ctx: ExtensionContext, waitMs = 0): void {
+        clearTimeout(compactNotices.get(sessionId));
+        const timer = setTimeout(() => {
+            compactNotices.delete(sessionId);
+            let idle: boolean;
+            try {
+                idle = ctx.isIdle();
+            } catch {
+                // The session was replaced.
+                return;
+            }
+            if (idle) notifyUnusedCompactInstructions(ctx);
+            else notifyAfterCompaction(sessionId, ctx, COMPACT_NOTICE_POLL_MS);
+        }, waitMs);
+        compactNotices.set(sessionId, timer);
+    }
     pi.on("session_compact", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
@@ -1362,10 +1375,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (event.fromExtension) refusals.delete(sessionId);
         const evicted = unusedInstructions.get(sessionId);
         unusedInstructions.delete(sessionId);
-        // Pi's TUI redraws the chat when the compaction ends, right after this event, and drops a
-        // notice shown before that.
-        if (evicted !== undefined && event.compactionEntry.summary === evicted)
-            setTimeout(() => notifyUnusedCompactInstructions(ctx), 0);
+        // The event names the first entry that holds the summary, which an older eviction can be.
+        if (
+            evicted !== undefined &&
+            piTransform.committedEviction(sessionId, ctx.sessionManager) === evicted
+        )
+            notifyAfterCompaction(sessionId, ctx);
+    });
+    // A compaction that ended without a commit leaves its eviction free to be offered again.
+    pi.on("session_compact_failed", (_event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        if (!sessionId) return;
+        offered.delete(sessionId);
+        unusedInstructions.delete(sessionId);
     });
     /**
      * The eviction runs once the agent is idle: `ctx.compact()` aborts a running turn, so it
@@ -1450,6 +1472,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // Pi's compaction proceeds wherever the context handler leaves folding to Pi, except
         // for the plugin's own eviction, which always commits the plugin's result or cancels.
         const ownEviction = sessionId !== undefined && evicting.has(sessionId);
+        // Other extensions can change the event, and a throw here loses the answer, so the two
+        // fields the answer needs are read as own data. Pi only displays the count.
+        const reason = readOwnDataProperty(event, "reason");
+        const tokens = readOwnDataProperty(
+            readOwnDataProperty(event, "preparation"),
+            "tokensBefore",
+        );
         const answer = await handlePiSessionBeforeCompact({
             compactionOff:
                 compactionOff ||
@@ -1462,23 +1491,32 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 !compactionOff &&
                 !ownEviction &&
                 sessionId !== undefined &&
-                (event.reason === "overflow" ||
+                (reason === "overflow" ||
                     (piTransform.folds(sessionId) === false &&
-                        !piTransform.ownsCompaction(sessionId, ctx.sessionManager))),
+                        !piTransform.committedEviction(sessionId, ctx.sessionManager))),
             eviction: () =>
                 sessionId && !offered.has(sessionId)
                     ? piTransform.eviction(
                           sessionId,
                           ctx.sessionManager,
-                          event.preparation.tokensBefore,
+                          typeof tokens === "number" ? tokens : 0,
                       )
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
-        if (sessionId) unusedInstructions.delete(sessionId);
-        if (answer && hasCompactInstructions(event)) {
-            if ("cancel" in answer) notifyUnusedCompactInstructions(ctx);
-            else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
+        try {
+            if (sessionId) unusedInstructions.delete(sessionId);
+            // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
+            // can change. OMP gives no reason. A compaction Pi starts itself has no instructions.
+            const given: unknown = event.customInstructions;
+            const interrupted = event.signal?.aborted === true;
+            if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
+                if ("cancel" in answer) notifyUnusedCompactInstructions(ctx);
+                else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
+            }
+        } catch (error) {
+            // Pi drops the answer of a hook that throws and compacts by itself.
+            warn("the instructions given to /compact could not be read:", error);
         }
         return answer;
     });
@@ -1552,7 +1590,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
-        unusedInstructions.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
         moduleClient.closeSession?.(sessionId);
         for (const deps of projectDepsByDir.values()) {
@@ -1562,6 +1599,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // `/reload` tears down extensions and re-runs the default export.
     pi.on("session_shutdown", async (event, ctx) => {
+        for (const timer of compactNotices.values()) clearTimeout(timer);
+        compactNotices.clear();
+        unusedInstructions.clear();
         // The transport disconnects below, so no drain starts here.
         // The checkpoint awaits the session's early offer; the runtime's typed input ends here.
         await checkpointMemory(ctx);

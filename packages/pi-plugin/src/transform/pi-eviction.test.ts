@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
-import type { CompactionEntry, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type {
+    CompactionEntry,
+    ExtensionFactory,
+    SessionBeforeCompactEvent,
+    SessionBeforeCompactResult,
+} from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { Type } from "typebox";
 
@@ -57,6 +63,7 @@ function foldingDaemon(
     headOf: (rows: { id: string; message?: Json }[]) => number = (rows) => rows.length - 2,
 ) {
     const transforms: Json[] = [];
+    const boundaries: (string | undefined)[] = [];
     let sequence = 0;
     let pinned: string | undefined;
     const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(async (input) => {
@@ -76,6 +83,7 @@ function foldingDaemon(
             );
         else sequence += 1;
         pinned ??= rows[head]?.id;
+        boundaries.push(rows[head]?.id);
         return {
             status: "ok",
             action: "HARD",
@@ -100,7 +108,7 @@ function foldingDaemon(
             ],
         };
     });
-    return { call, transforms };
+    return { call, transforms, boundaries };
 }
 
 function unfoldedDaemon() {
@@ -174,7 +182,10 @@ describe("Pi eviction", () => {
             const boundary = (transforms.at(-1)?.native_messages as { id: string }[]).at(-2)?.id;
             expect(compaction?.summary).toBe(M0);
             expect(compaction?.firstKeptEntryId).toBe(boundary as string);
-            expect(compaction?.details).toEqual({ sequence: 2 });
+            expect(compaction?.details).toEqual({
+                sequence: 2,
+                eidnaraSummarySha256: createHash("sha256").update(M0).digest("hex"),
+            });
             expect(compaction?.fromHook).toBe(true);
             expect(harness.requests).toHaveLength(2);
 
@@ -441,7 +452,7 @@ describe("Pi eviction", () => {
                 await harness.session.prompt(`turn ${turn} ${"x".repeat(2_000)}`);
             await eventually(() => compactions(harness as TestAgentSession).length > 0);
             const [compaction] = compactions(harness);
-            expect(compaction?.details).toEqual({ sequence: 1 });
+            expect(compaction?.details).toMatchObject({ sequence: 1 });
             expect(ends.filter((end) => end.result !== undefined)).toHaveLength(1);
         } finally {
             call.mockRestore();
@@ -734,12 +745,15 @@ describe("Pi eviction", () => {
         errorMessage: "400 invalid request",
     });
 
-    /** An interface that records the notices about `/compact`, and throws on each when `fails`. */
+    /**
+     * An interface that records its notices, and throws on each when `fails`. What Eidnara says
+     * about its daemon or a home directory is other tests' business.
+     */
     function recordingUi(fails = false) {
         const notices: [string, string | undefined][] = [];
         const ui = {
             notify: (text: string, type?: string) => {
-                if (!text.includes("/compact")) return;
+                if (/daemon|home directory/.test(text)) return;
                 notices.push([text, type]);
                 if (fails) throw new Error("notify failed");
             },
@@ -757,35 +771,61 @@ describe("Pi eviction", () => {
         return outcome;
     }
 
-    /** A session past its first eviction whose last run failed. */
+    /**
+     * A session whose first runs are evicted through the boundary of the daemon's latest pass, and
+     * whose last run failed. `extensions` answer Pi's events in their order.
+     */
     async function evictedSession(
+        { boundaries }: { boundaries: (string | undefined)[] },
         ui: { notify: (text: string, type?: string) => void },
-        others: ExtensionFactory[] = [],
+        extensions: ExtensionFactory[] = [eidnaraPiExtension],
     ) {
         const h = await createTestAgentSession({
             cwd: root,
-            extensionFactories: [eidnaraPiExtension, ...others],
+            extensionFactories: extensions,
             settings: { ...SETTINGS, retry: { enabled: false } },
             ui,
         });
         harness = h;
         await h.session.prompt(`one ${"x".repeat(400)}`);
         await h.session.prompt(`two ${"x".repeat(400)}`);
-        await eventually(() => compactions(h).length > 0);
-        await eventually(() => !h.session.isCompacting);
+        await eventually(
+            () =>
+                !h.session.isCompacting &&
+                compactions(h).at(-1)?.firstKeptEntryId === boundaries.at(-1),
+        );
         h.respond([failedAnswer]);
         await h.session.prompt(`three ${"x".repeat(400)}`);
         return h;
     }
 
+    /**
+     * An extension whose handler of `session_before_compact` runs `answer` once a test arms it. Pi
+     * takes an answer in place of an earlier extension's, and none leaves that one.
+     */
+    function answering(
+        answer: (event: SessionBeforeCompactEvent) => SessionBeforeCompactResult | undefined,
+    ) {
+        const armed = { now: false };
+        const extension: ExtensionFactory = (pi) => {
+            pi.on("session_before_compact", (event) => (armed.now ? answer(event) : undefined));
+        };
+        return { armed, extension };
+    }
+
+    const UNUSED: [string, string | undefined] = [
+        "Eidnara manages this session's context, so the instructions you gave /compact were not used.",
+        "warning",
+    ];
+
     it.each([
         ["the eviction", false, "compacted", 1],
         ["a cancel", true, "Compaction cancelled", 0],
     ] as const)("tells the user once that %s did not use /compact's instructions", async (_, fixed, outcome, added) => {
-        const { call } = foldingDaemon(fixed);
+        const daemon = foldingDaemon(fixed);
         const { ui, notices } = recordingUi();
         try {
-            const h = await evictedSession(ui);
+            const h = await evictedSession(daemon, ui);
             const before = compactions(h).length;
             const requests = h.requests.length;
             expect(notices).toEqual([]);
@@ -794,89 +834,201 @@ describe("Pi eviction", () => {
                 if (event.type === "compaction_end") shownAtEnd = notices.length;
             });
             expect(await compactWith(h, INSTRUCTIONS)).toBe(outcome);
-            expect(notices).toEqual([
-                [
-                    "Eidnara manages this session's context, so the instructions you gave /compact were not used.",
-                    "warning",
-                ],
-            ]);
+            expect(notices).toEqual([UNUSED]);
             // Pi's TUI clears the chat at the end of a compaction that committed.
             expect(shownAtEnd).toBe(1 - added);
             expect(compactions(h)).toHaveLength(before + added);
             expect(compactions(h).every((entry) => entry.summary === M0)).toBe(true);
             expect(h.requests).toHaveLength(requests);
         } finally {
-            call.mockRestore();
+            daemon.call.mockRestore();
         }
     });
 
-    it("commits the eviction when the notice about its instructions fails", async () => {
-        const { call } = foldingDaemon();
+    it("tells the user on a host whose event gives no reason, as OMP's", async () => {
+        const daemon = foldingDaemon();
+        const { ui, notices } = recordingUi();
+        const omp = answering((event) => {
+            Reflect.deleteProperty(event, "reason");
+            return undefined;
+        });
+        try {
+            const h = await evictedSession(daemon, ui, [omp.extension, eidnaraPiExtension]);
+            omp.armed.now = true;
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
+            expect(notices).toEqual([UNUSED]);
+        } finally {
+            daemon.call.mockRestore();
+        }
+    });
+
+    it("waits with the notice for an extension that takes its time over the commit", async () => {
+        const daemon = foldingDaemon();
+        const { ui, notices } = recordingUi();
+        const slow: ExtensionFactory = (pi) => {
+            pi.on("session_compact", () => Bun.sleep(30));
+        };
+        try {
+            const h = await evictedSession(daemon, ui, [eidnaraPiExtension, slow]);
+            let shownAtEnd: number | undefined;
+            h.session.subscribe((event) => {
+                if (event.type === "compaction_end") shownAtEnd = notices.length;
+            });
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
+            await eventually(() => notices.length > 0);
+            expect(shownAtEnd).toBe(0);
+            expect(notices).toEqual([UNUSED]);
+        } finally {
+            daemon.call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["commits the eviction", false, "compacted", 1],
+        ["cancels", true, "Compaction cancelled", 0],
+    ] as const)("%s when the notice about its instructions fails", async (_, fixed, outcome, added) => {
+        const daemon = foldingDaemon(fixed);
         const { ui, notices } = recordingUi(true);
         try {
-            const h = await evictedSession(ui);
+            const h = await evictedSession(daemon, ui);
+            const before = compactions(h).length;
             const requests = h.requests.length;
-            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
-            expect(notices).toHaveLength(1);
+            expect(await compactWith(h, INSTRUCTIONS)).toBe(outcome);
+            expect(notices).toEqual([UNUSED]);
             // Pi compacts by itself, with a model call, when a hook throws.
+            expect(compactions(h)).toHaveLength(before + added);
             expect(compactions(h).at(-1)).toMatchObject({ summary: M0, fromHook: true });
             expect(h.requests).toHaveLength(requests);
         } finally {
-            call.mockRestore();
+            daemon.call.mockRestore();
         }
     });
 
-    it("commits the eviction when a caller's instructions are no text", async () => {
-        const { call } = foldingDaemon();
+    /** Another extension whose handler leaves `field` of Pi's event unreadable. */
+    const hiding = (field: keyof SessionBeforeCompactEvent) =>
+        answering((event) => {
+            Object.defineProperty(event, field, {
+                get: () => {
+                    throw new Error("not readable");
+                },
+            });
+            return undefined;
+        });
+
+    it.each([
+        ["reason", expect.any(Number)],
+        ["preparation", 0],
+    ] as const)("commits the eviction when the %s of Pi's event cannot be read", async (field, tokensBefore) => {
+        const daemon = foldingDaemon();
         const { ui, notices } = recordingUi();
+        const hidden = hiding(field);
         try {
-            const h = await evictedSession(ui);
+            const h = await evictedSession(daemon, ui, [hidden.extension, eidnaraPiExtension]);
             const before = compactions(h).length;
             const requests = h.requests.length;
-            expect(await compactWith(h, { keep: "all" })).toBe("compacted");
+            hidden.armed.now = true;
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
+            // Pi compacts by itself, with a model call, when a hook throws.
+            expect(compactions(h)).toHaveLength(before + 1);
+            expect(compactions(h).at(-1)).toMatchObject({
+                summary: M0,
+                fromHook: true,
+                tokensBefore,
+            });
+            expect(h.requests).toHaveLength(requests);
+            expect(notices).toEqual([UNUSED]);
+        } finally {
+            daemon.call.mockRestore();
+        }
+    });
+
+    const unreadable = hiding("customInstructions");
+    it.each([
+        ["are blank", "  ", [eidnaraPiExtension]],
+        ["are no text", { keep: "all" }, [eidnaraPiExtension]],
+        ["cannot be read", INSTRUCTIONS, [unreadable.extension, eidnaraPiExtension]],
+    ] as const)("commits the eviction, with no notice, when a caller's instructions %s", async (_, given, extensions) => {
+        const daemon = foldingDaemon();
+        const { ui, notices } = recordingUi();
+        try {
+            const h = await evictedSession(daemon, ui, [...extensions]);
+            const before = compactions(h).length;
+            const requests = h.requests.length;
+            unreadable.armed.now = true;
+            expect(await compactWith(h, given)).toBe("compacted");
             expect(compactions(h)).toHaveLength(before + 1);
             expect(compactions(h).at(-1)).toMatchObject({ summary: M0, fromHook: true });
             expect(h.requests).toHaveLength(requests);
             expect(notices).toEqual([]);
         } finally {
-            call.mockRestore();
+            unreadable.armed.now = false;
+            daemon.call.mockRestore();
         }
     });
 
-    it("shows no notice where another extension's compaction took the eviction's place", async () => {
-        const { call } = foldingDaemon();
+    it.each([
+        ["other", "Theirs"],
+        ["the same", M0],
+    ])("shows no notice where another extension's compaction with %s text took the eviction's place", async (_, summary) => {
+        const daemon = foldingDaemon();
         const { ui, notices } = recordingUi();
-        let answers = false;
+        const theirs = answering(({ preparation: { firstKeptEntryId, tokensBefore } }) => ({
+            compaction: { summary, firstKeptEntryId, tokensBefore },
+        }));
         try {
-            const h = await evictedSession(ui, [
-                (pi) => {
-                    pi.on("session_before_compact", (event) => {
-                        if (!answers) return undefined;
-                        const { firstKeptEntryId, tokensBefore } = event.preparation;
-                        return {
-                            compaction: { summary: "Theirs", firstKeptEntryId, tokensBefore },
-                        };
-                    });
-                },
-            ]);
-            answers = true;
+            const h = await evictedSession(daemon, ui, [eidnaraPiExtension, theirs.extension]);
+            theirs.armed.now = true;
             expect(await compactWith(h, INSTRUCTIONS)).toBe("compacted");
-            expect(compactions(h).at(-1)?.summary).toBe("Theirs");
+            expect(compactions(h).at(-1)).toMatchObject({ summary, details: undefined });
             expect(notices).toEqual([]);
         } finally {
-            call.mockRestore();
+            daemon.call.mockRestore();
         }
     });
 
-    it("shows no notice for a /compact with blank instructions", async () => {
-        const { call } = foldingDaemon();
+    it("offers an eviction again after an interrupted /compact, which shows no notice", async () => {
+        const daemon = foldingDaemon();
         const { ui, notices } = recordingUi();
+        const interrupting = answering(() => {
+            harness?.session.abortCompaction();
+            return undefined;
+        });
         try {
-            const h = await evictedSession(ui);
-            expect(await compactWith(h, "  ")).toBe("compacted");
+            const h = await evictedSession(daemon, ui, [
+                eidnaraPiExtension,
+                interrupting.extension,
+            ]);
+            const before = compactions(h).length;
+            interrupting.armed.now = true;
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("Compaction cancelled");
+            expect(compactions(h)).toHaveLength(before);
+            interrupting.armed.now = false;
+            expect(await compactWith(h, undefined)).toBe("compacted");
+            expect(compactions(h)).toHaveLength(before + 1);
+            expect(compactions(h).at(-1)).toMatchObject({ summary: M0, fromHook: true });
             expect(notices).toEqual([]);
         } finally {
-            call.mockRestore();
+            daemon.call.mockRestore();
+        }
+    });
+
+    it("shows no notice for an interrupted /compact that Eidnara cancels", async () => {
+        const daemon = foldingDaemon(true);
+        const { ui, notices } = recordingUi();
+        const interrupting = answering(() => {
+            harness?.session.abortCompaction();
+            return undefined;
+        });
+        try {
+            const h = await evictedSession(daemon, ui, [
+                interrupting.extension,
+                eidnaraPiExtension,
+            ]);
+            interrupting.armed.now = true;
+            expect(await compactWith(h, INSTRUCTIONS)).toBe("Compaction cancelled");
+            expect(notices).toEqual([]);
+        } finally {
+            daemon.call.mockRestore();
         }
     });
 
