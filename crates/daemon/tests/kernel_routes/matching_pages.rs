@@ -1103,3 +1103,105 @@ async fn a_matching_page_is_cut_at_the_payload_sizes_with_its_first_row_kept_and
     );
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// A continuation passes over the decisions at or before its position before it judges their scopes, as the plain
+/// continuation passes them: a kept scope whose terms do not load, met only at a decision of the position's commit
+/// at or before its id, fails no page behind that position. A wrong walk that judges the scope first fails it.
+#[tokio::test]
+async fn a_continuation_judges_no_scope_of_a_decision_at_or_before_its_position() {
+    let (daemon, value, scope_id) = project_store().await;
+    let store = daemon.store();
+    commit_range_scope(&store, &value);
+    commit_rows(&daemon, &scope_id, "older", 4);
+    store
+        .commit(intent("hidden-elsewhere"), |envelope| {
+            envelope.insert_decision(decision(
+                "hidden-elsewhere",
+                DOMAIN,
+                "scope-elsewhere",
+                "a needle",
+                "",
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let position = daemon.tip();
+    commit_rows(&daemon, &scope_id, "newer", 4);
+    add_undecodable_branch_term(&daemon, "scope-elsewhere");
+    let behind = json!({"created_commit_seq": position, "object_id": "hidden-elsewhere"});
+    let request = matching_request(&daemon.project, "needle", daemon.tip(), Some(&behind), None);
+    let page = daemon.call(daemon.route, request).await;
+    assert_state(&page, "available", None);
+    assert_eq!(served_order(&page), ["older-00000", "older-00002"]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Once a page's first row passes the payload budget alone, a later batch of candidates reads with no room, as one
+/// read of them all would cut there: the heavy newest row, 255 hidden candidates that fill the first batch, and a
+/// served row behind them whose empty payload does not decode. The first page holds the heavy row and names it as
+/// `next`; the page behind it fails, as the plain page does. A wrong page that reads the later batch with the
+/// room its cap leaves keeps and decodes the empty payload and fails the first page.
+#[tokio::test]
+async fn a_page_past_its_payload_budget_reads_later_batches_with_no_room() {
+    use daemon::kernel_routes::read::MAX_READ_ROW_BYTES;
+
+    let (daemon, value, scope_id) = project_store().await;
+    commit_range_scope(&daemon.store(), &value);
+    commit_rows(&daemon, &scope_id, "empty", 1);
+    commit_hidden(&daemon, &scope_id, "hidden", 255);
+    let heavy = decision("heavy-row", DOMAIN, &scope_id, "needle", "");
+    commit_admitted(&daemon.store(), "heavy", vec![heavy]);
+    let heavy_commit = daemon.tip();
+    let payload = serde_json::to_vec(&DecisionPayload {
+        summary: format!("needle {}", "y".repeat(MAX_READ_ROW_BYTES)),
+        rationale: String::new(),
+    })
+    .unwrap();
+    let connection = core_connection(&daemon);
+    let heavy = "UPDATE decisions SET decision_payload=?1 WHERE object_id='heavy-row'";
+    assert_eq!(connection.execute(heavy, [payload]).unwrap(), 1);
+    let empty =
+        "UPDATE decisions SET decision_payload=CAST('' AS BLOB) WHERE object_id='empty-00000'";
+    assert_eq!(connection.execute(empty, []).unwrap(), 1);
+    let tip = daemon.tip();
+    let first = matching_request(&daemon.project, "needle", tip, None, Some(2));
+    let first = daemon.call(daemon.route, first).await;
+    assert_state(&first, "available", None);
+    assert_eq!(served_order(&first), ["heavy-row"]);
+    assert_eq!(first["next"]["object_id"], "heavy-row");
+    assert_eq!(first["next"]["created_commit_seq"], heavy_commit);
+    let second = matching_request(
+        &daemon.project,
+        "needle",
+        tip,
+        Some(&first["next"]),
+        Some(2),
+    );
+    let second = daemon.call(daemon.route, second).await;
+    assert_state(&second, "unavailable", Some("store_unsupported"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A served row whose registry commit is not its decision's commit fails the matching page, so no page names a
+/// position the walk did not reach: a newer row's decision commit is set to an older commit, where a page built
+/// on its registry commit would name a `next` behind which the walk lists that row again. A wrong page that trusts the
+/// served row's commit serves the row and names it as `next`.
+#[tokio::test]
+async fn a_row_served_at_another_commit_than_its_decisions_fails_the_matching_page() {
+    let (daemon, _, scope_id) = project_store().await;
+    commit_rows(&daemon, &scope_id, "older", 2);
+    let older = daemon.tip();
+    commit_rows(&daemon, &scope_id, "newer", 2);
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE decisions SET created_commit_seq=?1 WHERE object_id='newer-00000'",
+            [older],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let request = matching_request(&daemon.project, "needle", daemon.tip(), None, Some(1));
+    let page = daemon.call(daemon.route, request).await;
+    assert_state(&page, "unavailable", Some("store_unsupported"));
+    assert!(page.get("rows").is_none(), "{page}");
+    daemon.handler.shutdown().await.unwrap();
+}

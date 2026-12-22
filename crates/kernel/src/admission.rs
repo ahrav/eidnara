@@ -3568,6 +3568,9 @@ impl KernelStore {
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
+    ///
+    /// `keeps` runs while the walk holds a pooled reader and its transaction: it does bounded work in memory and
+    /// calls back into no store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`.
     #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
     pub fn matching_decisions_within_budget(
         &self,
@@ -3789,13 +3792,18 @@ impl<'a> MatchingWalk<'a> {
         true
     }
 
-    /// Lists a decision of the commit the walk is in, unless it stands at or before the walk's position.
+    /// Whether a decision stands at or before the walk's position, which the walk passes over before it judges the
+    /// decision's scope, so a scope met only there loads nothing. It compares the stored id's bytes, as a text id
+    /// orders, so an id it passes over is never decoded.
+    fn passed(&self, created: i64, object_id: Option<&[u8]>) -> bool {
+        self.after.is_some_and(|after| {
+            created == after.created_commit_seq
+                && object_id.is_some_and(|object_id| object_id <= after.object_id.as_bytes())
+        })
+    }
+
+    /// Lists a decision of the commit the walk is in.
     fn list(&mut self, created: i64, object_id: &str, rowid: i64) {
-        if self.after.is_some_and(|after| {
-            created == after.created_commit_seq && object_id <= after.object_id
-        }) {
-            return;
-        }
         self.commit.push(ListedDecision {
             created,
             object_id: object_id.to_owned(),
@@ -3916,6 +3924,16 @@ fn walk_one_scope<'a>(
         if created > walk.from || walk.current.is_some_and(|current| created > current) {
             return Ok(None);
         }
+        if walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        ) {
+            continue;
+        }
         if !judge.admits(scope_id)? {
             return Ok(Some(walk));
         }
@@ -3954,6 +3972,16 @@ fn walk_commits(
         let Ok(Some(scope_id)) = row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() else {
             continue;
         };
+        if walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        ) {
+            continue;
+        }
         if judge.admits(scope_id)?
             && let Some(object_id) = text_column(row, 1).map_err(map_sqlite)?
         {
