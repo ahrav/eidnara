@@ -13794,6 +13794,41 @@ async fn a_repeat_of_a_row_a_later_committed_contest_moved_adds_nothing() {
     assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
 }
 
+/// Finding (c) of the last gate round of #1458: a claim the Kernel keeps on
+/// a backoff is no claim held frozen. With the Kernel writer held through
+/// the contest batch's submission, the correction's plan is kept with a
+/// write failure, and the question that gave way to it is settled again
+/// with its contest and published in the pass, so it records the same
+/// write failure instead of waiting unpublished.
+#[tokio::test]
+async fn a_source_behind_a_claim_kept_on_a_backoff_is_published_in_the_pass() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    let statement = memory_id(&handler, &project, &stated(THURSDAY));
+    let (messages, (correction, question), extract) = contest_batch(&handler, false).await;
+    short_waits(&handler);
+    let (release, holder) = hold_writer(&handler.kernel.kernel_store().unwrap());
+    drain(&handler, SECOND, "s2", &messages, extract).await;
+    drop(release);
+    holder.join().unwrap();
+    let (correction, question) = (queue_row(&store, &correction), queue_row(&store, &question));
+    assert_eq!(correction.2.as_deref(), Some("kernel_write_failed"));
+    assert_eq!(
+        question.2.as_deref(),
+        Some("kernel_write_failed"),
+        "the question was published"
+    );
+    let plan: Value = serde_json::from_str(question.5.as_deref().unwrap()).unwrap();
+    assert_eq!(plan["memories"][0]["contests"], json!([statement]));
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
