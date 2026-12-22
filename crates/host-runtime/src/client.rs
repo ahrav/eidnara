@@ -6522,6 +6522,7 @@ mod tests {
         assert_eq!(key.corr, refused);
         assert!(!inner.closed.load(Ordering::Acquire));
         assert!(!inner.retired.load(Ordering::Acquire));
+        assert!(!inner.cancel.is_cancelled());
     }
 
     #[tokio::test]
