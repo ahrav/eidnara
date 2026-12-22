@@ -8,7 +8,7 @@ import {
 } from "./features/context/project-identity";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-import { disposeInstance, freshPluginServer, type PluginServer } from "./testing/plugin-server";
+import { disposeInstance, freshPluginServer, HOST_CONFIG_ENV, isolateEnv, type PluginServer } from "./testing/plugin-server";
 
 function fakeClient() {
     return {
@@ -83,6 +83,17 @@ describe("RPC server project gate in the plugin entry", () => {
 
     describe("the home-directory notice", () => {
         const userConfigPath = () => join(configHome, "eidnara", "eidnara.jsonc");
+        let restoreEnv: (() => void) | undefined;
+
+        beforeEach(() => {
+            restoreEnv = isolateEnv(HOST_CONFIG_ENV);
+            process.env.XDG_CONFIG_HOME = configHome;
+            process.env.XDG_DATA_HOME = dataHome;
+        });
+
+        afterEach(() => {
+            restoreEnv?.();
+        });
 
         function writeUserConfig(config: Record<string, unknown>): void {
             mkdirSync(join(configHome, "eidnara"), { recursive: true });
@@ -150,12 +161,15 @@ describe("RPC server project gate in the plugin entry", () => {
             }
         });
 
-        test("shows where the nearest Git repository is the home directory", async () => {
+        test("shows once for the home repository and stays quiet for a directory inside it", async () => {
             mkdirSync(join(directory, ".git"));
             const scratch = join(directory, "scratch");
             mkdirSync(scratch);
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
-            expect(await prompt(await freshPluginServer(), scratch, 1)).toHaveBeenCalledTimes(1);
+            const server = await freshPluginServer();
+            expect(await prompt(server, directory, 1)).toHaveBeenCalledTimes(1);
+            expect(await prompt(server, scratch, 1)).not.toHaveBeenCalled();
+            expect(rpcStartSpy).not.toHaveBeenCalled();
         });
 
         test("leaves the message alone when OpenCode refuses the toast", async () => {
@@ -171,14 +185,56 @@ describe("RPC server project gate in the plugin entry", () => {
             ["a directory outside the home directory", "elsewhere", {}],
             ["a home directory the user config allows", "home", { allow_home_project: true }],
             ["a disabled plugin", "home", { enabled: false }],
-        ] as const)("stays silent for %s", async (_case, home, config) => {
-            // With memory off, a bound instance's message hook asks the daemon nothing.
-            writeUserConfig({ memory: { enabled: false }, ...config });
+        ] as const)("stays silent for %s and has not spent the notice", async (_case, home, config) => {
+            if (Object.keys(config).length > 0) writeUserConfig(config);
             __setProjectIdentityTestHooks({
                 homeDirectory: () =>
                     home === "home" ? directory : join(tmpdir(), "not-the-project"),
             });
-            expect(await prompt(await freshPluginServer(), directory, 1)).not.toHaveBeenCalled();
+            const warned = spyOn(logger.log, "warn");
+            const server = await freshPluginServer();
+            try {
+                expect(await prompt(server, directory, 1)).not.toHaveBeenCalled();
+                expect(
+                    warned.mock.calls.filter(([line]) => String(line).includes("allow_home_project")),
+                ).toEqual([]);
+                if (home === "home") expect(rpcStartSpy).not.toHaveBeenCalled();
+            } finally {
+                warned.mockRestore();
+            }
+            writeUserConfig({});
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            expect(await prompt(server, directory, 1)).toHaveBeenCalledTimes(1);
+        });
+
+        test("a built-in memory command at the home directory is answered and not sent on", async () => {
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const showToast = mock(async (_options: unknown) => ({ data: true }));
+            const hooks = await (
+                await freshPluginServer()
+            )({
+                directory,
+                client: { ...fakeClient(), tui: { showToast } },
+            });
+            try {
+                const before = hooks["command.execute.before"] as (
+                    input: { command: string; sessionID: string; arguments: string },
+                    output: { parts: unknown[] },
+                ) => Promise<void>;
+                await expect(
+                    before(
+                        { command: "eidnara-status", sessionID: "ses_home", arguments: "" },
+                        { parts: [] },
+                    ),
+                ).rejects.toThrow(/HANDLED/);
+                expect(showToast).toHaveBeenCalledTimes(1);
+                await expect(
+                    before({ command: "not-eidnara", sessionID: "ses_home", arguments: "" }, { parts: [] }),
+                ).resolves.toBeUndefined();
+                expect(showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
         });
     });
 });

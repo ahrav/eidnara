@@ -153,6 +153,11 @@ function throwSentinel(command: string): never {
     throw sentinel;
 }
 
+/** Stops OpenCode from sending a command the plugin has already answered. */
+export function stopHandledCommand(command: string): never {
+    throwSentinel(command);
+}
+
 class SessionDeletedDuringCommandError extends Error {}
 
 function rethrowDeletedCommand(error: unknown, command: string): void {

@@ -12,6 +12,7 @@ import { resolveEidnaraUserConfigPath } from "./config/config-paths";
 import { shownFilePath, shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { stopHandledCommand } from "./hooks/context/command-handler";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
@@ -366,6 +367,22 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
         },
         "command.execute.before": async (input, output) => {
+            // An unregistered command is an ordinary prompt, so the words would reach the model.
+            // The command stays registered and is answered here, for every built-in name.
+            if (
+                eidnara == null &&
+                input.command in getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig))
+            ) {
+                const message =
+                    "Eidnara is off in this directory, so this command does not run.";
+                log.warn(`[eidnara] ${message}`);
+                showHostToast(ctx.client, {
+                    title: "⚠️ Eidnara is off",
+                    message,
+                    variant: "warning",
+                });
+                stopHandledCommand(input.command);
+            }
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
