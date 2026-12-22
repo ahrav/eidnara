@@ -668,6 +668,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * nothing, and so does one that takes an event of no typing source.
          */
         silenced: number;
+        /**
+         * The events an entry took by its text while it had another candidate: the taker may
+         * hold the event of a later entry that stores the same text. A settle drops them as it
+         * drops the waiting; the oldest goes past `MAX_WAITING_INPUTS`.
+         */
+        spent: TypingEvent[];
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -689,6 +695,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 unwritten: [],
                 own: [],
                 silenced: 0,
+                spent: [],
                 nextSeq: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
@@ -909,6 +916,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // silence each run behind an input another handler consumed.
         if (started === undefined || ctx.hasPendingMessages()) return;
         dropWaiting(typing, (input) => input.seq < started);
+        typing.spent = typing.spent.filter((input) => input.seq >= started);
         if (typing.lost !== undefined && typing.lost.seq < started) typing.lost = undefined;
     });
 
@@ -1032,7 +1040,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
      * candidate whose text it stores. An entry left over takes its candidate by age only where it
      * has exactly one, that event was never a candidate of an entry offered nothing, and no loss
-     * mark stands; an entry with no candidate and no loss mark is offered as stored. Any other
+     * mark stands; an entry with no candidate and no loss mark is offered as stored, unless it
+     * stores the text of an event, not later than it, that another entry took beside a second
+     * candidate: that event may have been its own. Any other
      * entry is offered nothing: Pi makes no entry for some events and appends entries out of their
      * events' order, so no rule can tell which of its candidates is its own. Its candidates are
      * marked and pair by equal text alone, until as many entries were offered nothing among them
@@ -1061,7 +1071,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const candidates = (entry: SessionMessageEntry): TypingEvent[] => {
+        const candidates = (entry: SessionMessageEntry, among = typing.waiting): TypingEvent[] => {
             const appended =
                 typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
@@ -1069,7 +1079,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typeof stamp === "number" && Number.isFinite(stamp)
                     ? Math.min(stamp, appended)
                     : appended;
-            return typing.waiting.filter((input) => input.at <= bound);
+            return among.filter((input) => input.at <= bound);
         };
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
@@ -1080,10 +1090,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         };
         for (const entry of users) {
             const text = storedText(entry);
-            const same = candidates(entry)
-                .filter((input) => input.text === text)
-                .at(-1);
-            if (same) take(entry, same);
+            const found = candidates(entry);
+            const same = found.filter((input) => input.text === text).at(-1);
+            if (!same) continue;
+            take(entry, same);
+            if (found.length > 1) typing.spent.push(same);
+            if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         }
         // The marked events go once as many entries were offered nothing among them: behind
         // the entry that brings the count to their number, so that the pairing's next entry
@@ -1096,7 +1108,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         for (const entry of users) {
             if (offers.has(entry)) continue;
             const found = candidates(entry);
-            if (found.length === 0 && lost === undefined) continue;
+            // A spent event of the text the entry stores, not later than the entry, may have
+            // been the entry's own: the adapter cannot tell, so the entry is not offered as stored.
+            const text = storedText(entry);
+            const shadowed = candidates(entry, typing.spent).some((input) => input.text === text);
+            if (found.length === 0 && lost === undefined && !shadowed) continue;
             const only = lost === undefined && found.length === 1 ? found[0] : undefined;
             if (only && !only.marked) {
                 take(entry, only);
