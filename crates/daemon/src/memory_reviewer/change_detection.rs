@@ -37,6 +37,7 @@ use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
+use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
 use crate::memory_capture::{self, Change, ReviewedSentence};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
@@ -893,7 +894,7 @@ type ScannedSession<'a> = (SessionSpan, i64, (String, String), Vec<&'a Block>);
 
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
-/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB (`harness_sources::MAX_SOURCE_UNIT_BYTES`), so one message's joined text is at most 4 MiB before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
+/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB ([`MAX_SOURCE_UNIT_BYTES`]), and a message that holds a longer block is withheld when that block is read, so one message's joined text is at most 64 such blocks and the 63 line feeds between them, 4 MiB and 63 bytes, before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
 const MAX_MESSAGE_BLOCKS: usize = 64;
 
 /// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that hold a user message, by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
@@ -1145,7 +1146,7 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
 ///
 /// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
 ///
-/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
+/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is longer than [`MAX_SOURCE_UNIT_BYTES`], is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
 ///
 /// `None` when `budget` is spent before the selection starts: the scan used the read's whole budget, and the read is cut.
 fn messages_of(
@@ -1263,19 +1264,23 @@ fn messages_of(
             };
             let slice = match block.span {
                 Some((start, end)) => match (usize::try_from(start), usize::try_from(end)) {
-                    (Ok(start), Ok(end)) => bytes.get(start..end).map(<[u8]>::to_vec),
+                    (Ok(start), Ok(end)) => bytes.get(start..end),
                     _ => None,
                 },
-                None => Some(bytes),
+                None => Some(bytes.as_slice()),
             };
-            let Some(Ok(part)) = slice.map(String::from_utf8) else {
+            // A block longer than source capture retains withholds its message before the block is copied, decoded or joined.
+            let Some(Ok(part)) = slice
+                .filter(|part| part.len() <= MAX_SOURCE_UNIT_BYTES)
+                .map(std::str::from_utf8)
+            else {
                 readable = false;
                 break;
             };
             if !text.is_empty() {
                 text.push('\n');
             }
-            text.push_str(&part);
+            text.push_str(part);
         }
         if failed {
             picked.unjudged += 1;
@@ -3373,6 +3378,63 @@ mod tests {
             .map(|message| message.text.as_str())
             .collect();
         assert_eq!((read.withheld, sent), (1, vec!["message m2"]), "{read:?}");
+    }
+
+    /// A message that holds a block longer than source capture retains ([`MAX_SOURCE_UNIT_BYTES`]) is withheld, so the text a read joins for one message, and keeps uncut, stays within [`MAX_MESSAGE_BLOCKS`] blocks of that size. A message whose block is at the bound is read and cut. The blocks are stored past the screen of source capture, which admits none over the bound.
+    #[test]
+    fn a_message_with_a_block_longer_than_capture_retains_is_withheld() {
+        let unit = MAX_SOURCE_UNIT_BYTES;
+        let (_dir, store) = store_holding(|_| "a".repeat(64), &[]);
+        let stored = |id: &str, bytes: usize, seq: i64| {
+            let mut text = "lo ".repeat(bytes / 3 + 1);
+            text.truncate(bytes);
+            let handle = store
+                .ingest_exact_artifact(kernel::ArtifactIngestRequest {
+                    intent: intent(format!("evidence-{id}"), &text, "a test's block"),
+                    payload: text.into_bytes(),
+                    evidence_id: format!("evidence:{id}"),
+                    object_id: format!("evidence-object:{id}"),
+                    object_kind: "evidence".to_owned(),
+                    domain_id: "domain".to_owned(),
+                    source_kind: "messages".to_owned(),
+                    source_id: format!("native/{id}"),
+                    source_revision: 1,
+                    media_type: "text/plain".to_owned(),
+                    retention_class: "canonical".to_owned(),
+                    retain_until: None,
+                    asserted_sensitivity: Sensitivity::Normal,
+                    provider_egress: kernel::ProviderEgress::LocalOnly,
+                    provenance: None,
+                })
+                .unwrap();
+            Block {
+                handle,
+                ..block(id, seq)
+            }
+        };
+        let blocks = vec![stored("over", unit + 1, 1), stored("at", unit, 2)];
+        let picked = messages_of(
+            &store,
+            &found(blocks),
+            &EvalBudget::unbounded(),
+            &|blocks| Some(vec![true; blocks.len()]),
+        )
+        .expect("a selection inside its budget");
+        let read: Vec<(&str, usize, Option<usize>)> = picked
+            .messages
+            .iter()
+            .map(|message| {
+                (
+                    message.message_id.as_str(),
+                    message.text.len(),
+                    message.uncut.as_ref().map(String::len),
+                )
+            })
+            .collect();
+        assert_eq!(
+            (picked.withheld, picked.unjudged, read),
+            (1, 0, vec![("at", MAX_ONE_MESSAGE_BYTES, Some(unit))])
+        );
     }
 
     /// A message of more than [`MAX_MESSAGE_BLOCKS`] blocks is withheld before its verdict is asked and before any block is read, so one message's joined text is bounded; the selection goes on to the next message, and a message at the bound is judged and read.
