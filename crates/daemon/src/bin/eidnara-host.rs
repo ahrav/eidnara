@@ -505,9 +505,7 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    let connection_file = publication_path().unwrap_or_else(|_| {
-        let notice =
-            b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n";
+    let connection_file = gateway_publication().unwrap_or_else(|notice| {
         let _ = log.write_all(notice);
         PathBuf::new()
     });
@@ -530,6 +528,22 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     };
     log.finish();
     status
+}
+
+/// The publication under the serving gateway's data root, or the log line that says why it has none. A value of
+/// `XDG_DATA_HOME` that is set and names no absolute path is no data root of the gateway's: the default root's rule
+/// passes such a value over and stands under `$HOME/.local/share`, the installed product's data root, which a
+/// gateway given a root of its own must not take in its place.
+fn gateway_publication() -> Result<PathBuf, &'static [u8]> {
+    let given = std::env::var_os("XDG_DATA_HOME").filter(|value| !value.is_empty());
+    if given.is_some_and(|value| !Path::new(&value).is_absolute()) {
+        return Err(
+            b"eidnara-host gateway: XDG_DATA_HOME names no absolute path, so Bind answers daemon_unreachable\n",
+        );
+    }
+    publication_path().map_err(|_| {
+        &b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n"[..]
+    })
 }
 
 /// The serving mode's log: a queue of at most 1,024 lines that a thread of its own writes to standard error, so
