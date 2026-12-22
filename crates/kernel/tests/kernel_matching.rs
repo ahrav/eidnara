@@ -462,7 +462,9 @@ fn a_walk_ends_before_the_next_commit_once_its_payloads_pass_the_byte_bound() {
 
 /// A payload longer than the walk's bound on one payload is not read: its decision is a candidate with the length of
 /// its payload, whatever the walk's test would say, and a payload at the bound is read and tested. The bound here is
-/// the longest payload without the needle, so each decision that holds it is a candidate no test was handed.
+/// the longest payload without the needle, so each decision that holds it is a candidate no test was handed. An
+/// unread payload counts toward the walk's bound in bytes: under a bound one byte short of the newest commit's
+/// payloads, unread ones among them, the walk ends behind that commit.
 #[test]
 fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
     for second in [false, true] {
@@ -492,6 +494,32 @@ fn a_payload_past_the_longest_one_the_walk_reads_is_a_candidate_untested() {
             tested_at(&written, tip) - found.candidates.len()
         );
         assert!(handed.iter().all(|payload| !payload.contains("needle")));
+
+        let mut commits: Vec<i64> = (written.iter())
+            .filter(|row| of_alpha(row.scope))
+            .map(|row| row.created)
+            .collect();
+        commits.dedup();
+        let [.., second_newest, newest] = commits[..] else {
+            panic!("two commits of alpha's decisions");
+        };
+        let of_newest: Vec<&Row> = (written.iter())
+            .filter(|row| row.created == newest && of_alpha(row.scope))
+            .collect();
+        assert!(of_newest.iter().any(|row| row.needle), "an unread payload");
+        let summary = |row: &Row| match row.needle {
+            true => "a line with the needle in it",
+            false => "a line without it",
+        };
+        let stored: u64 = (of_newest.iter())
+            .map(|row| bytes(row.scope.unwrap(), summary(row)))
+            .sum();
+        let bounds = WalkBounds {
+            payload_bytes: stored - 1,
+            ..bounds
+        };
+        let (found, _) = walk_within(&store, tip, None, None, bounds).unwrap();
+        assert_eq!(found.cut, Some(second_newest));
     }
 }
 
