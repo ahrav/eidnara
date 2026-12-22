@@ -200,14 +200,42 @@ fn key(index: usize) -> String {
     format!("alpha-{index:06}")
 }
 
+/// The rows of a store: how many of the set's memories a row's text holds, and how many observation rows of the
+/// memory domain stand beside each memory.
+#[derive(Clone, Copy)]
+struct Shape {
+    join: usize,
+    observations: usize,
+}
+
+impl Shape {
+    /// The set as the fixture writes it: one memory a row, an empty rationale, no observation.
+    const AS_WRITTEN: Self = Self {
+        join: 1,
+        observations: 0,
+    };
+
+    /// The shape `QUESTIONS_JOIN` and `QUESTIONS_OBSERVATIONS` name, or [`Shape::AS_WRITTEN`] where neither is given.
+    fn named() -> Self {
+        Self {
+            join: number("QUESTIONS_JOIN", 1),
+            observations: number("QUESTIONS_OBSERVATIONS", 0),
+        }
+    }
+}
+
 /// Writes `count` memories in `ws-alpha`, at most `per_commit` operations to a commit: the memory `index` holds the
 /// set's memory `index % memories.len()` as its summary. Its rationale is empty, as the memory tool writes one,
-/// unless `QUESTIONS_JOIN` names more than one: it then holds the set's next memories, so a row's text is that many
-/// of them. `QUESTIONS_OBSERVATIONS` names how many observation rows of the memory domain stand beside each memory,
-/// none unless given; each holds the memory's own text.
-async fn store(daemon: &Daemon, memories: &[String], count: usize, per_commit: usize) {
-    let join = number("QUESTIONS_JOIN", 1);
-    let observations = number("QUESTIONS_OBSERVATIONS", 0);
+/// unless the shape joins more than one memory: it then holds the set's next memories, so a row's text is that many
+/// of them, and the set's memory stands in that many rows. Each observation row holds the memory's own text.
+async fn store(
+    daemon: &Daemon,
+    memories: &[String],
+    count: usize,
+    per_commit: usize,
+    shape: Shape,
+) {
+    let Shape { join, observations } = shape;
     let per_commit = (per_commit / (1 + observations)).max(1);
     let of = |index: usize| memories[index % memories.len()].as_str();
     for first in (0..count).step_by(per_commit) {
@@ -256,7 +284,7 @@ fn share(places: &[Option<usize>], k: usize) -> f64 {
 async fn the_question_set_through_find() {
     let (memories, questions) = set();
     let daemon = Daemon::start().await;
-    store(&daemon, &memories, memories.len(), 1).await;
+    store(&daemon, &memories, memories.len(), 1, Shape::AS_WRITTEN).await;
     let every_row = Asker::bound(&daemon, true).await;
     let asking = Asker::bound(&daemon, false).await;
     println!(
@@ -294,7 +322,8 @@ async fn the_question_set_through_find() {
     }
 }
 
-/// The set's memories `QUESTIONS_COPIES` times over (100 unless given), and each question timed at the fixture's
+/// The set's memories `QUESTIONS_COPIES` times over (100 unless given), in rows of the shape [`Shape::named`]
+/// reads from the environment, and each question timed at the fixture's
 /// limit for `QUESTIONS_ROUNDS` rounds (5 unless given), twice a round: the second run of a round states the spread
 /// of one build against itself. It prints what a Find's scan is served, through the build's scan and through the
 /// double that drops its ask, then the median, fastest and slowest Find, each round's total, and the Finds that took
@@ -308,7 +337,7 @@ async fn the_question_set_at_scale() {
     let count = memories.len() * copies;
     let daemon = Daemon::start().await;
     let began = Instant::now();
-    store(&daemon, &memories, count, 240).await;
+    store(&daemon, &memories, count, 240, Shape::named()).await;
     println!(
         "store: {count} memories in {:.1} s; {} questions at limit {LIMIT}; {rounds} rounds",
         began.elapsed().as_secs_f64(),
