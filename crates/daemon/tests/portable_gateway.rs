@@ -658,6 +658,8 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 /// The warning of a refused config file names it by its project-relative path, behind mapped Binds and behind a plugin's route.
 /// The routes' project has a fault position of its own, so its lines do not stand in for the Binds'.
 /// Every project is loaded twice, by two Binds or by a route of each plugin harness, and a load writes its two lines once.
+/// Every line of the daemon's standard error is one of those twelve or the memory reviewer's fixed line of a daemon with
+/// no activation record, and its standard output is the readiness line alone.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -697,10 +699,15 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     for stream in [&output.stdout, &output.stderr] {
         assert!(!stream.contains("directory-the-caller-sent"), "{stream}");
     }
+    // The fixture's start read the first line of standard output as its readiness line, so one line is that line alone.
+    assert_eq!(output.stdout.lines().count(), 1, "{}", output.stdout);
     let log = output.stderr;
+    // The memory reviewer's first pass writes this line at a moment of its own, so it is read by its whole text and holds no place in the order.
     let written: Vec<&str> = log
         .lines()
-        .filter(|line| line.contains("config warning"))
+        .filter(|line| {
+            *line != "daemon: memory_reviewer activation gate closed: no activation record"
+        })
         .collect();
     let expected: Vec<String> = [
         "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 3 column 2); ignoring it",
