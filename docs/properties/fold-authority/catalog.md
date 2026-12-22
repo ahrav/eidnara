@@ -2407,7 +2407,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass now carries the field, in
-compaction-off mode too (`packages/pi-plugin/src/index.ts:831`).
+compaction-off mode too (`packages/pi-plugin/src/index.ts:830`).
 Status: active
 Exercised: yes - #1069 (head `6d527babf`, `bun run check:repo`): the
 capability matrix in `pi-pass-inputs.test.ts` covers all four registration
@@ -2415,21 +2415,32 @@ pairs, and "serves m0, m1, then every Pi message on each context event"
 asserts `tool_present: false` and `todo_tool_present: true` on integrated
 compaction-off passes after registration. Beyond #1069: "reads %s" in
 `tools/index.test.ts` covers the registry, and "reports the tools a tool list of
-Pi's keeps" in `pi-delivery.test.ts` runs a session with such a list.
+Pi's keeps" in `pi-delivery.test.ts` runs a session with such a list. "streams
+and saves a folding session's answer %s" there holds the answer to the same
+value, and `a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce`
+in `crates/daemon/src/transform.rs` holds the daemon's output to it.
 Guarantee: Each main-runtime Pi pass reports the reduce and todowrite
-capabilities that the process registered and Pi kept: a `--tools` list without
-a tool, or `--exclude-tools` with it, takes the tool out for the session. It
-holds where Pi lists at least one tool; with none, as under `--no-tools`, the
-pass reports what the process registered.
+capabilities that the process registered and Pi kept. A `--tools` list of plain
+names keeps in Pi's registry the tools it names and every MCP tool; an empty
+list, or one that names an MCP tool, keeps only what it names; `--exclude-tools`
+takes out what it names. The guarantee holds where Pi lists at least one tool;
+with none, as under `--no-tools`, the pass reports what the process registered.
+A pass whose `tool_present` differs from the one before makes the daemon rebuild
+the front of the request once: where a session goes on under another list, and
+under a list of MCP tools alone when their server connects, since the registry
+is empty until then. An answer loses its tags only where its pass sent
+`tool_present: true` and was served under fold authority; any other streams and
+saves as written.
 Check: `always` - captured `tool_present` equals whether `eidnara_reduce` is
 registered in the process (`!compactionOff`,
-`packages/pi-plugin/src/index.ts:500`, `:831`) and in Pi's registry
-(`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:111-117`), and
+`packages/pi-plugin/src/index.ts:500`, `:811`) and in Pi's registry
+(`hostKeepsTool`, `packages/pi-plugin/src/tools/index.ts:117-123`), and
 `todo_tool_present` equals the same of todowrite
-(`packages/pi-plugin/src/index.ts:832`), compared with the registration set,
+(`packages/pi-plugin/src/index.ts:831`), compared with the registration set,
 not with recomputed configuration. A host that lists no tool counts as keeping
-both, and a switch of the active tools changes neither. `always` because every
-pass carries both fields.
+both, and a switch of the active tools changes neither. The session counts as
+tagged by the value the pass sent (`packages/pi-plugin/src/index.ts:843-844`).
+`always` because every pass carries both fields.
 Fault/timing angle: Registration and per-project configuration diverge.
 Required faults and enabling state: A compaction-on pass; an off-mode
 field-builder case; an integrated off-mode pass after registration.
@@ -2527,7 +2538,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every Pi pass carries the field
-(`packages/pi-plugin/src/index.ts:831`).
+(`packages/pi-plugin/src/index.ts:830`).
 Status: active
 Exercised: yes - #1069, as KD-E04 records.
 Guarantee: Every Pi pass reports `tool_present` equal to whether
@@ -2536,9 +2547,9 @@ Guarantee: Every Pi pass reports `tool_present` equal to whether
 equal the registration alone.
 Check: `always` - at dispatch, `tool_present` is `!compactionOff` and
 `hostKeepsTool` of `eidnara_reduce`
-(`packages/pi-plugin/src/index.ts:831`), and `todo_tool_present` is
+(`packages/pi-plugin/src/index.ts:811`), and `todo_tool_present` is
 `todowriteEnabled` and `hostKeepsTool` of todowrite
-(`packages/pi-plugin/src/index.ts:832`); the four registration pairs
+(`packages/pi-plugin/src/index.ts:831`); the four registration pairs
 are asserted at `packages/pi-plugin/src/transform/pi-pass-inputs.test.ts:100`.
 Falsifier: a reduce tool that is unregistered, or that a list of Pi's with other
 tools in it left out, reported `true`; `todo_tool_present` `true` with todowrite

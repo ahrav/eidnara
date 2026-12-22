@@ -884,4 +884,34 @@ describe("Pi's tool list and the pass", () => {
             call.mockRestore();
         }
     });
+
+    it.each([
+        ["without its marks beside eidnara_reduce", ["read", "eidnara_reduce"], SHOWN],
+        ["as written where the list leaves eidnara_reduce out", ["read"], STREAMED],
+    ])("streams and saves a folding session's answer %s", async (_, tools, shown) => {
+        writeUserConfig(CHAIN);
+        const { call } = daemon((body) =>
+            additive(body, { mid: rowsOf(body).at(-1)?.id, sequence: 1 }),
+        );
+        try {
+            harness = await createTestAgentSession({
+                cwd: root,
+                tools,
+                extensionFactories: [eidnaraPiExtension],
+                settings: PI_SETTINGS,
+            });
+            let streamed = "";
+            harness.session.subscribe((event) => {
+                if (event.type !== "message_update") return;
+                const update = event.assistantMessageEvent;
+                if (update.type === "text_delta") streamed += update.delta;
+            });
+            harness.respond([fauxAssistantMessage(STREAMED)]);
+            await harness.session.prompt(`turn ${"x".repeat(400)}`);
+            expect(streamed).toBe(shown);
+            expect(assistantTexts(harness)).toEqual([shown]);
+        } finally {
+            call.mockRestore();
+        }
+    });
 });

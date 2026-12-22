@@ -31248,4 +31248,40 @@ pub(crate) mod tests {
             "tag_mint_tokenized_bytes must equal the bytes the tokenizer received"
         );
     }
+
+    /// A harness can leave `eidnara_reduce` out of a session that folds. No text of the request then
+    /// sends the model to that tool, however much tool output the tail holds.
+    #[test]
+    fn a_folding_session_without_the_reduce_tool_renders_no_advice_to_reduce() {
+        let huge = "word ".repeat(40_000);
+        let mut advised = Vec::new();
+        for tool_present in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("ses", &[comp(1, 1, 1, "covered", "SUMMARY")])
+                .unwrap();
+            let mut request = profile_req(
+                SerializerProfile::Pi,
+                "ses",
+                "cfg0",
+                vec![
+                    item("covered", 1, "covered"),
+                    assistant_tool_call("call1", 2, "c1"),
+                    tool_result("result1", 3, "c1", &huge),
+                    assistant_tool_call("call2", 4, "c2"),
+                    tool_result("result2", 5, "c2", &huge),
+                ],
+            );
+            request.tool_present = tool_present;
+            request.protected_tags = 0;
+            // A nearly full window would drop both results in the second pass, and the advice on them.
+            let request = with_usage(request, 100, 1024);
+            run(&s, &request, &spine());
+            let served = run(&s, &request, &spine());
+            assert!(m0_bytes(&served).contains("SUMMARY"), "{tool_present}");
+            let rendered = serde_json::to_string(&served.messages).unwrap();
+            advised.push((rendered.contains("eidnara_reduce"), rendered.contains('§')));
+        }
+        assert_eq!(advised, [(true, true), (false, false)]);
+    }
 }
