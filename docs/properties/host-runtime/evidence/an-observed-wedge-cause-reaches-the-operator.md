@@ -54,19 +54,29 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
   (`:86-118`) keys on the emitted reason: `"wedged"` yields
   `inspect_daemon_process` (`:97-103`) while `"unsupported_state_schema"` yields
   `align_versions` (`:92`). Twelve causes therefore share one remediation.
-- **A probe error collapses to the same output.** When `probe()` itself fails,
+- **A probe error collapses to the same result.** When `probe()` itself fails,
   `cmd_probe` takes `:590-595` and calls `instance_failure` (`:329-342`). Two of
   its arms - `InstanceError::Insecure` and `InstanceError::NamespaceDrift` at
-  `:335-337` - return exactly `("wedged", "wedged")`, byte-identical to the
+  `:335-337` - return exactly `("wedged", "wedged")`, the same words as the
   twelve collapsed classifier reasons. Confirmed.
   - **Refinement:** the catalog describes this as "erasing the distinction
     between fence incoherence and an I/O failure." An I/O failure is in fact
     distinguishable: `InstanceError::Io` maps to `("wedged", "internal_error")`
     at `:338-340`. The indistinguishable pair is `Insecure`/`NamespaceDrift`
     against the twelve collapsed reasons, not `Io`.
-- There is no second channel. `crates/host-runtime/Cargo.toml` lists no `tracing`,
+- The crate has no second channel. `crates/host-runtime/Cargo.toml` lists no `tracing`,
   `log`, or `env_logger` dependency, so the crate cannot emit these strings to a
   log even in principle. Verified.
+- **Since #1504 a refused root has one.** `instance_failure` in the host command
+  writes the error's own text to standard error, so a probe that fails with
+  `Insecure` names its directory there, beside the same `("wedged", "wedged")` in
+  the result line. A classifier wedge writes nothing there, and its twelve reasons
+  still reach no output; nor does `NamespaceDrift`, which only
+  `NamespaceAnchor::verify` answers and whose callers in the host command drop the
+  error. The line is best effort: a standard error that nobody reads loses it.
+  `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
+  (`crates/daemon/tests/lifecycle_cli.rs`) runs `status` on a linked root and
+  reads the directory; it compares nothing with a classifier wedge's output.
 
 ## Failure scenario
 
@@ -79,10 +89,11 @@ There are only two `state: LifecycleState::Wedged` constructions in the file
    `UNSUPPORTED_STATE_SCHEMA_REASON`, so `:389` returns `None`.
 4. The match falls to `:605` and the emitted reason becomes `"wedged"`.
    `remediation_for` attaches `inspect_daemon_process`.
-5. The operator receives identical output for a namespace replacement, a corrupt
+5. The operator receives an identical result line for a namespace replacement, a corrupt
    record, an insecure publication, a fence disagreement, an expired phase, a
-   daemon-ID mismatch, and a probe that failed with `Insecure` or
-   `NamespaceDrift`. The advice is the same where the causes are not.
+   daemon-ID mismatch, and a probe that failed with `Insecure`,
+   whose directory standard error names since #1504. The advice
+   is the same where the causes are not.
 
 ## Timing windows and dependencies
 
@@ -104,8 +115,9 @@ fixtured in-crate and can be lifted directly: `lifetime_and_runtime_lock_disagre
 `a_replaced_eidnara_subtree_is_not_reported_stopped_while_the_daemon_lives`
 (`:2275`) produces reason 1. Driving either through `cmd_probe` and asserting the
 serialized reason is anything other than `"wedged"` fails today, which is the
-demonstration. A third case should invoke the probe-error path with an
-`Insecure` shape and assert its output differs from a classifier wedge.
+demonstration. The probe-error path with an `Insecure` shape is run by the test
+that the note on #1504 above names; what is open there is the comparison with a
+classifier wedge.
 
 ## Investigation log
 
@@ -132,11 +144,12 @@ demonstration. A third case should invoke the probe-error path with an
   `:335-337` both emit `("wedged", "wedged")`, identical to a collapsed
   classifier wedge. `Io` is distinguishable as `"internal_error"` at `:338-340`,
   so the catalog's framing of the erased pair needs the refinement noted above.
-  No `tracing` or `log` dependency exists in the crate, so there is no second
-  channel.
+  No `tracing` or `log` dependency exists in the crate, so the crate has no
+  second channel; the host command writes the text of an `Insecure` error to
+  standard error since #1504.
 - Missing evidence: none.
 - Conclusion: resolved with a refinement. A probe error does collapse to the same
-  output, but through `Insecure`/`NamespaceDrift` rather than through `Io`.
+  result line, but through `Insecure`/`NamespaceDrift` rather than through `Io`.
 
 ### Q: Is only the forwarded reason a contract, with the other twelve as pure diagnostics?
 

@@ -1168,16 +1168,21 @@ Check: `always` - for every one of the thirteen reasons `classify` (`crates/host
 Fault/timing angle: none. The classifier computes thirteen distinct reasons; the
 sole production consumer forwards one and collapses the rest to a bare "wedged".
 Two probe *errors*, `InstanceError::Insecure` and `InstanceError::NamespaceDrift`,
-also render as "wedged", erasing the distinction between fence incoherence and
-those failures; `InstanceError::Io` is distinguishable, rendering as
+also render as "wedged" in the result, erasing there the distinction between fence
+incoherence and those failures; `InstanceError::Io` is distinguishable, rendering as
 `internal_error` (evidence, `:338-340`). Verified: the crate has no tracing or log
-dependency, so there is no second channel.
+dependency, so there is no second channel for the classifier's reasons. Since #1504
+the host command writes the text of an `Insecure` error to standard error, best effort,
+where a classifier wedge writes nothing.
 Required faults and enabling state: any wedge other than the forwarded one; two
 are already fixtured in the existing tests.
 Confidence: high - [evidence](evidence/an-observed-wedge-cause-reaches-the-operator.md). the forwarding is a single conditional and the reason table is
 complete in one function.
-Existing check: none. In-crate tests assert the reason field directly, so the
-crate proves the reasons are computed while nothing proves they are conveyed.
+Existing check: none for the classifier's reasons. In-crate tests assert the reason
+field directly, so the crate proves the reasons are computed while nothing proves they
+are conveyed. `a_refused_data_root_is_named_on_stderr_beside_its_closed_words`
+(`crates/daemon/tests/lifecycle_cli.rs`) reads the standard-error text of one `Insecure`
+probe error.
 Impact: twelve of thirteen diagnosable causes are indistinguishable to an
 operator, and remediation advice is uniform where the causes are not.
 Open questions:
@@ -9820,7 +9825,7 @@ Exercised: not yet - nothing enumerates the fields against their consumers
 Guarantee: Every field an embedder can set on `HostConfig`, `HostLimits`,
 `HostTiming`, `LivenessPolicy`, or `HostInit` reaches at least one consumer, so
 setting it changes some observable host behaviour.
-Check: `always` - for each public configuration field, two host executions that differ only in that field produce the documented observable difference for its family: a limit field moves the admission boundary at which a request or connection is rejected, a timing field moves the instant at which the corresponding deadline fires under paused time, a liveness field changes the probe cadence or the retirement decision, an init field arrives unchanged in the `HostInit` passed to `HostHandler::initialize` (`handler.rs:771`), asserted at the handler rather than through client-visible behaviour, because the host does not publish `host_capabilities` or `storage` and a conforming handler may ignore them; and each direct `HostConfig` field has its own oracle: `data_dir` moves the managed directory the host resolves and publishes into (`instance::data_dir_path`, `instance.rs:126`, called from `runtime.rs:675`), `daemon_ver` changes the value published with the setup socket (`runtime.rs:823`) and echoed in the `ServerProof`, and `payload_manifest_digest` changes the digest the instance record carries (`runtime.rs:676`, validated as 64 lowercase hex characters) so a client reading the publication observes the difference. A read site outside `config.rs` and outside a `Debug` implementation is a necessary screen, not the check: a field that is read and ignored fails. `always` because it is a property of the surface, evaluated once per field.
+Check: `always` - for each public configuration field, two host executions that differ only in that field produce the documented observable difference for its family: a limit field moves the admission boundary at which a request or connection is rejected, a timing field moves the instant at which the corresponding deadline fires under paused time, a liveness field changes the probe cadence or the retirement decision, an init field arrives unchanged in the `HostInit` passed to `HostHandler::initialize` (`handler.rs:771`), asserted at the handler rather than through client-visible behaviour, because the host does not publish `host_capabilities` or `storage` and a conforming handler may ignore them; and each direct `HostConfig` field has its own oracle: `data_dir` moves the managed directory the host resolves and publishes into (`instance::data_dir_path`, `instance.rs:126`, called from `runtime.rs:675`), `daemon_ver` changes the value published with the setup socket (`runtime.rs:823`) and echoed in the `ServerProof`, and `payload_manifest_digest` changes the field of that name in the lifecycle record `host-lifecycle.json` (`runtime.rs:676`, validated as 64 lowercase hex characters), which a reader of that record observes; the connection file carries no digest. A read site outside `config.rs` and outside a `Debug` implementation is a necessary screen, not the check: a field that is read and ignored fails. `always` because it is a property of the surface, evaluated once per field.
 Fault/timing angle: none. This is a static property of the wiring.
 Required faults and enabling state: none. The check is an enumeration, best
 expressed as a test that names each field and its consumer, or as a review gate.
