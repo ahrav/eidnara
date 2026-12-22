@@ -259,7 +259,7 @@ Reachability: default-production - every extraction output passes `parse_capture
 Status: active
 Exercised: yes - memory-capture unit tests and the native lease test submit malformed, foreign, and invented sources
 Guarantee: A captured memory is accepted only when its `message_id` names a message of the batch and its quote is a nonempty substring of at most 2048 bytes of that same message's text; an unknown or duplicate source id refuses the whole batch, except that beside exactly one decision for each message of the batch the decisions whose string `message_id` names no message are left out unread.
-Check: `always` - for every prepared memory, `source.text.contains(quote)` for the batch message whose id the memory's row names, and every kept row's `message_id` names exactly one batch message
+Check: `always` - for every prepared memory, `source.text.contains(quote)` for the batch message whose id the memory's row names; a row is left out unread only when every batch message has exactly one row and the row's `message_id` is a string that names no batch message, and the whole batch is refused when any other row's `message_id` is absent, is no string, names no batch message, or repeats one
 Fault/timing angle: none
 Required faults and enabling state: a quote taken from another message of the batch; an invented `message_id`; a duplicate `message_id`; an empty quote; quotations of one user message that join into one statement
 Confidence: high - [evidence](evidence/p2-capture-quote-is-an-exact-substring-of-its-own-batch-source.md). Read `parse_capture_batch` at `crates/daemon/src/memory_capture.rs:681` and `validate_capture_memories` at `:1509`; the prompt states the rule at `:582` (offset corrected by refinement R8)
