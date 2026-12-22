@@ -661,7 +661,9 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 ///
 /// Whole-document defects (schema, version, bounds, unknown or duplicate
 /// sources) refuse the batch; a defect inside one decision refuses only its
-/// source. Either refusal fails the affected jobs the same way.
+/// source. Either refusal fails the affected jobs the same way. An unknown
+/// string id is no defect beside exactly one decision for each source: its
+/// row is left out unread.
 ///
 /// If `states(index, memory)` rejects a user quotation, its approved
 /// replacement targets become contests.
@@ -690,7 +692,32 @@ fn parse_capture_batch(
     if document.version != CAPTURE_SCHEMA_VERSION {
         return Err("capture output version is unsupported");
     }
-    let rows = &document.decisions;
+    let mut rows = document.decisions;
+    // A reply that answers each source of the batch exactly once is judged
+    // on those answers alone: its further rows for ids the batch never held
+    // are left out unread, before the decision and proposal bounds are
+    // counted. Any other reply is judged whole, since there a further row
+    // cannot be told from a renamed source. A row with no string id stays
+    // and is refused below.
+    fn named(row: &Value) -> Option<&str> {
+        row.get("message_id").and_then(Value::as_str)
+    }
+    if messages.iter().all(|message| {
+        rows.iter()
+            .filter(|row| named(row) == Some(message.id.as_str()))
+            .count()
+            == 1
+    }) {
+        let before = rows.len();
+        rows.retain(|row| named(row).is_none_or(|id| messages.iter().any(|m| m.id == id)));
+        if rows.len() < before {
+            eprintln!(
+                "daemon: native memory capture left out {} decisions for no source of the batch",
+                before - rows.len()
+            );
+        }
+    }
+    let rows = &rows;
     let proposed: usize = rows
         .iter()
         .map(|row| {
@@ -5217,7 +5244,7 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) session: &'a str,
     /// The native id of the message.
     pub(crate) message: &'a str,
-    /// The message's whole text, which holds `sentence` word for word.
+    /// The message's text as the pass read it (its head where the pass cut it), which holds `sentence` word for word.
     pub(crate) text: &'a str,
     pub(crate) sentence: &'a str,
     /// The category of the statement the sentence changes.
@@ -6703,6 +6730,62 @@ mod tests {
             let mut document = output();
             document[path] = value;
             assert!(parse_batch(&document.to_string(), &sources(), &[]).is_err());
+        }
+    }
+
+    /// A reply with one decision for each source is judged on those
+    /// decisions alone, each source on its own, beside string ids the batch
+    /// never held; any other reply that names such an id is refused as before.
+    #[test]
+    fn a_reply_answering_each_source_once_keeps_its_decisions_beside_invented_ids() {
+        let memory = output()["decisions"][1]["memories"][0].clone();
+        let mut many = vec![memory.clone(); 68];
+        many.push(json!({"category":"PROJECT_RULES","content":"Staging runs on port 4321.","quote":"Use port 4321 for staging.","speaker":"other"}));
+        many.push(json!({"category":"CONSTRAINTS","content":"The test needs a fix.","quote":"Now fix the test.","speaker":"user"}));
+        let unknown = [
+            json!({"message_id":"","memories":[]}),
+            json!({"message_id":"native-10","memories":{"a":1}}),
+            json!({"message_id":"NATIVE-1","memories":many}),
+        ];
+        let with = |mut rows: Vec<serde_json::Value>| {
+            rows.insert(0, unknown[0].clone());
+            rows.extend(unknown.iter().cloned());
+            parse_batch(
+                &json!({"version":1,"decisions":rows}).to_string(),
+                &sources(),
+                &[],
+            )
+        };
+        let rows = |document: serde_json::Value| document["decisions"].as_array().unwrap().clone();
+        let kept = with(rows(output())).unwrap();
+        let first = kept[0].as_ref().unwrap();
+        assert_eq!(first.source_id, "native-1");
+        assert_eq!(first.memories.len(), 1);
+        assert_eq!(first.memories[0].content, "Staging uses port 4321.");
+        assert!(first.evidence.is_empty());
+        assert_eq!(first.memories[0].speaker, Some(Speaker::User));
+        assert!(kept[1].as_ref().unwrap().memories.is_empty());
+
+        let mut local = rows(output());
+        local[0]["memories"] = json!({"a":1});
+        let local = with(local).unwrap();
+        assert_eq!(local[0].as_ref().unwrap().memories.len(), 1);
+        assert!(local[1].is_err());
+        let plus = |row| [rows(output()), vec![row]].concat();
+        let left_out = |at: usize| [&rows(output())[..at], &rows(output())[at + 1..]].concat();
+        let mut over = rows(output());
+        over[1]["memories"] = json!(vec![memory; 65]);
+        for (case, refused) in [
+            ("twice", plus(rows(output())[0].clone())),
+            ("first left out", left_out(1)),
+            ("second left out", left_out(0)),
+            ("no id", plus(json!({"memories":[]}))),
+            ("number id", plus(json!({"message_id":7,"memories":[]}))),
+            ("no object", plus(json!("native-1"))),
+            ("over", over),
+            ("bytes", plus(json!({"message_id":"m".repeat(131_072)}))),
+        ] {
+            assert!(with(refused).is_err(), "{case}");
         }
     }
 
@@ -17437,6 +17520,121 @@ mod tests {
             counts,
             [44, 20],
             "the read statements fill what the answer left of the allowance, in message order"
+        );
+    }
+
+    /// The batch's allowance of 64 proposals, and the room it leaves for read
+    /// statements, are counted without the decisions for an id the batch
+    /// never held: beside 40 of them with eight memories each, 62 proposals
+    /// leave room for two read statements, 63 for one, and 64 are accepted
+    /// and leave none.
+    #[test]
+    fn decisions_left_out_of_a_reply_take_none_of_the_batch_allowance() {
+        let sentences: Vec<String> = (0..66).map(|n| format!("Rule number {n} holds.")).collect();
+        let message = CaptureMessage {
+            id: "m0".into(),
+            role: CaptureRole::User,
+            text: sentences.join(" "),
+            own_id: true,
+        };
+        let proposals = |sentences: &[String]| -> Vec<Value> {
+            sentences
+                .iter()
+                .map(|quote| json!({"category":"PROJECT_RULES","content":quote,"quote":quote,"speaker":"user","lifetime":"lasting"}))
+                .collect()
+        };
+        // The reading names two clauses that no proposal quotes as a whole.
+        let read = |_: usize| {
+            let named: Vec<Value> = (0..2)
+                .map(|n| json!({"quote":format!("number {n} holds"),"holds":"lasting","speaker":"user"}))
+                .collect();
+            reading::parse_reading(&json!({"statements":named}).to_string(), &message.text).unwrap()
+        };
+        for (proposed, joined) in [(62, 2), (63, 1), (64, 0)] {
+            let further = json!({"message_id":"m1","memories":proposals(&sentences[..8])});
+            let mut decisions = vec![further; 40];
+            decisions.push(json!({"message_id":"m0","memories":proposals(&sentences[..proposed])}));
+            let output = json!({"version":1,"decisions":decisions});
+            let parsed = parse_capture_batch(
+                &output.to_string(),
+                std::slice::from_ref(&message),
+                &[],
+                &|_, _| false,
+                &read,
+                &|_| false,
+            )
+            .unwrap();
+            assert_eq!(
+                parsed[0].as_ref().unwrap().memories.len(),
+                proposed + joined,
+                "{proposed} proposals"
+            );
+        }
+    }
+
+    /// A decision left out of a reply reaches no check and no log beyond the
+    /// count of such decisions: whatever it holds and wherever it stands,
+    /// each source is judged as without it, and one line gives the count
+    /// with no id and no text. The line is read from a child process that
+    /// runs this test.
+    #[test]
+    fn a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count() {
+        const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            // Ids near the batch's own, one of them twice. No member of
+            // these rows passes the checks a batch row's members meet.
+            let further = [
+                json!({"message_id":" native-1","memories":[{"category":"orphan","content":"orphan text","quote":"orphan text","speaker":"orphan"}]}),
+                json!({"message_id":" native-1","memories":["orphan text", 7, 7]}),
+                json!({"message_id":"orphan native-1","memories":[{"quote":"orphan ".repeat(600)}],"orphan":true}),
+                json!({"message_id":"native-2 "}),
+            ];
+            for further in [&further[..], &[]] {
+                let mut rows = output()["decisions"].as_array().unwrap().clone();
+                rows.splice(1..1, further.iter().cloned());
+                let reply = json!({"version":1,"decisions":rows}).to_string();
+                let kept = parse_batch(&reply, &sources(), &[]).unwrap();
+                assert_eq!(kept[0].as_ref().unwrap().memories.len(), 1);
+                assert!(kept[1].as_ref().unwrap().memories.is_empty());
+            }
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(format!(
+                "{module}::{}",
+                stringify!(
+                    a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count
+                )
+            ))
+            .arg("--nocapture")
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        let logged = String::from_utf8_lossy(&child.stderr);
+        assert!(child.status.success(), "{stdout}\n{logged}");
+        assert!(
+            stdout.contains("1 passed"),
+            "the child must run exactly this test:\n{stdout}"
+        );
+        assert!(
+            !logged.contains("orphan") && !logged.contains("native-"),
+            "{logged}"
+        );
+        let lines: Vec<&str> = logged
+            .lines()
+            .filter(|line| line.starts_with("daemon:"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{logged}");
+        let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();
+        assert_eq!(
+            digits, "4",
+            "the one line counts the four decisions left out: {logged}"
         );
     }
 

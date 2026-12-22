@@ -4313,6 +4313,110 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
+/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered and contested, and the sentence stands under no `User stated` line of its own. A sentence of the user's own ahead of such a file still replaces the rule, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_files_sentence_in_a_cut_message_only_contests_the_statement() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let line = "One line of the release log.";
+    let lines = format!("{line}\n").repeat(1_000);
+    for (case, earlier, later, replaces) in [
+        (
+            "a closing line inside the file",
+            None,
+            format!(
+                "<file name=\"/work/notes.md\">\nRelease notes.\n</file>\n\n{sentence}\n\n{lines}</file>\nok go"
+            ),
+            false,
+        ),
+        (
+            "a path that holds `>`, behind another cut message",
+            Some(&lines),
+            format!("<file name=\"/work/notes>old.md\">\n\n{sentence}\n\n{lines}</file>\nok go"),
+            false,
+        ),
+        (
+            "prose joined to the opening tag",
+            None,
+            format!(
+                "Apply the fix.<file name=\"/work/a.md\">\n\n{sentence}\n\n{lines}</file>\nok go"
+            ),
+            false,
+        ),
+        (
+            "the user's sentence ahead of the file",
+            None,
+            format!("{sentence}\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go"),
+            true,
+        ),
+        (
+            "a two-byte letter across the cut",
+            None,
+            format!(
+                "{sentence}\n\n{}é\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go",
+                &lines[..6 * 1024 - 1 - (sentence.len() + 2)]
+            ),
+            true,
+        ),
+    ] {
+        // The cut keeps whole characters: 6,144 bytes, and 6,143 in the one case that is not ASCII, whose two-byte letter starts at byte 6,143.
+        let cut = 6 * 1024 - usize::from(!later.is_ascii());
+        let at = later.find(sentence).unwrap() + sentence.len();
+        assert!(
+            at < cut
+                && later.is_char_boundary(6 * 1024) == later.is_ascii()
+                && later.rfind("</file>").unwrap() > 24 * 1024,
+            "{case}"
+        );
+        let rig = thursday_stated().await;
+        if let Some(earlier) = earlier {
+            rig.publish_later("later-0", 1_699_999_999_000, earlier)
+                .await;
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, &later)
+            .await;
+        rig.settle_capture().await;
+        let cited = usize::from(earlier.is_some());
+        let alias = format!("m{}", cited + 1);
+        rig.answers(&[&change("s1", "replaced", &alias, sentence, "user", "high")]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        assert_eq!(attempts.len(), 2, "{case}");
+        let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+        assert_eq!(
+            request["messages"][cited]["text"],
+            later[..cut],
+            "{case}: the cut's bytes"
+        );
+        let shown = |text: &str| text.matches(line).count();
+        assert_eq!(
+            shown(&attempts[1].system) + shown(&attempts[1].prompt),
+            shown(&later[..cut]) + earlier.map_or(0, |earlier| shown(&earlier[..6 * 1024])),
+            "{case}: the request holds no line of the file past the cut"
+        );
+        let block = rig.block().await;
+        let own = block.lines().any(|line| {
+            line.starts_with("mem_")
+                && line
+                    .split_once(": ")
+                    .is_some_and(|(_, text)| text == stated(sentence))
+        });
+        assert_eq!(
+            own, replaces,
+            "{case}: the sentence as a statement of its own: {block}"
+        );
+        let rule = block.lines().find(|line| line.contains(&stated(THURSDAY)));
+        if replaces {
+            assert!(rule.is_none(), "{case}: the rule left the block: {block}");
+        } else {
+            let rule = rule.unwrap_or_else(|| panic!("{case}: the rule left the block: {block}"));
+            assert!(
+                rule.contains("; contested ") && rule.contains(sentence),
+                "{case}: {rule}"
+            );
+        }
+    }
+}
+
 /// A command's body is not the user's message: at a session's end the change reading lists the message the user typed and not the body OpenCode stored for the command the user ran, whose record names the typed line. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
