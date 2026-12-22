@@ -37,6 +37,11 @@ describe.skipIf(!prereqs.ok)("OpenCode project-memory epoch under signed thinkin
                         command,
                         description: "wait for the memory, then print",
                     }),
+                    passes: () =>
+                        h
+                            .readRustPasses()
+                            .map((pass) => pass.raw)
+                            .filter((raw) => raw.includes(`[${sessionId}] rust pass:`)),
                 },
                 anchor,
                 join(h.env.workdir, ".memory-seeded"),

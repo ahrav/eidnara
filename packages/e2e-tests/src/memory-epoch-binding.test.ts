@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
     CONTROL_PROMPT,
     inWitnessConversation,
+    markerWait,
     resultText,
     signedKeys,
     ThinkingBinding,
@@ -54,6 +58,19 @@ describe("ThinkingBinding", () => {
         expect(binding.violations).toHaveLength(1);
     });
 
+    it("rejects a signed block whose thinking text changed under the same signature", () => {
+        const binding = new ThinkingBinding(inWitnessConversation);
+        const messages = signedTwice(binding);
+        const edited = messages.map((message) =>
+            message.role === "assistant" && signedKeys([message])[0] === "a"
+                ? { ...message, content: [{ ...thinking("a"), thinking: "edited" }, text("a")] }
+                : message,
+        );
+        expect(binding.check({ system, tools: bash, messages: edited })).toBe(
+            "messages.2.content.0: Invalid `signature` in `thinking` block.",
+        );
+    });
+
     it("checks no tool-less request of the conversation's prompt", () => {
         const prompt = [ask(CONTROL_PROMPT)];
         expect(inWitnessConversation({ tools: bash, messages: prompt })).toBe(true);
@@ -72,5 +89,17 @@ describe("ThinkingBinding", () => {
         expect(resultText({ content: [text("done\n")] })).toBe("done");
         expect(resultText({ content: [text("undone")] })).not.toBe("done");
         expect(resultText({ content: [text("not done")] })).not.toBe("done");
+    });
+
+    it("finds a marker whose path holds a space and a single quote", () => {
+        const dir = mkdtempSync(join(tmpdir(), "memory epoch '"));
+        try {
+            const flag = join(dir, "seeded 'flag'");
+            writeFileSync(flag, "");
+            const run = Bun.spawnSync(["sh", "-c", markerWait(flag)]);
+            expect(run.stdout.toString()).toBe("done");
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });

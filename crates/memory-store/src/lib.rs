@@ -2295,7 +2295,8 @@ pub struct ModuleMeta {
     #[serde(default)]
     pub m1_external_revision: u64,
     /// Latest project memory epoch received from TypeScript state-sync. A changed epoch arms a
-    /// HARD on the next transform; an additive Pi or OpenCode pass holds it as a moved revision.
+    /// HARD on the next transform; an additive Pi or OpenCode pass whose m0 inventory is still
+    /// served holds it and answers `held`, as for a moved revision.
     #[serde(default)]
     pub project_memory_epoch: u64,
     #[serde(default)]

@@ -176,7 +176,8 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                 await turn("turn two", [firstLine]);
 
                 const second = memoryId("pi-delivery-second");
-                await stack.memorySeed(anchor, second, SECOND.category, SECOND.text);
+                const mid = await stack.memorySeed(anchor, second, SECOND.category, SECOND.text);
+                expect([mid.effectiveMaturity, mid.visibility]).toEqual(["verified", "automatic"]);
                 const beforeCompaction = await turn("turn three", [firstLine]);
                 expect(beforeCompaction[0]).not.toContain(SECOND.text);
                 for (const prompt of prompts)

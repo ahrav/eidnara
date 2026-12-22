@@ -2099,17 +2099,29 @@ positive-category facts visible on `auto_inject`, selected newest first until
 and leaves out facts captured from that session's own messages. A change of
 the block's revision is a project-memory epoch. Under native fold authority,
 a `pi` or `opencode-aisdk` pass whose m0 was composed from a served read keeps
-that m0 as composed across an epoch while memory stays injected and no fact
-that read served has since been retired or hidden by a disposition without a
-successor; a withheld read is no change. The first pass that keeps m0 across
-a changed revision answers `project_memory_epoch: "held"` (Section 7.10.5).
-The memory such an epoch brings reaches the session at its next `HARD` from
-another cause, such as a render-configuration change, the idle TTL, a reset,
-or a recomposition. Turning memory off, and a retirement or hide of a fact the
-composed read served, other than a fact captured from that session's own
-messages, rebuild m0 at the next pass as `HARD` with `materialize_reason`
-`project_memory_epoch`. Every other profile, and a session under Eidnara fold
-authority, rebuilds m0 at the first pass that observes an epoch. The agent
+that m0 as composed across an epoch while memory stays injected, the session
+stays in the project m0 was composed for, and the pass's pinned read still
+serves everything m0's block rendered. The `HARD` that composes m0 records
+that inventory with it: each fact with the source revision the read served
+it at, each contesting fact a line quotes, and each `NAMED_FILES` line's
+record. A fact is still served when `auto_inject` shows it at that revision,
+or when a chain of corrections committed by the pinned read reaches a
+positive-category fact `auto_inject` shows in the same read; a quoted
+contesting fact while it stays quotable; a file record while
+`explicit_search` shows it unhidden at normal sensitivity. Every pass whose
+pinned read is newer than m0's composition checks the inventory, whether or
+not the block's revision moved. A withheld read is no change. The first pass
+that keeps m0 across a changed revision or a pending state-sync epoch answers
+`project_memory_epoch: "held"` (Section 7.10.5). The memory such an epoch
+brings reaches the session at its next `HARD` from another cause, such as a
+render-configuration change, the idle TTL, or the first render after a
+fold-authority change resets the session. Turning memory off, a move to
+another project, an inventory item the pinned read no longer serves, a failed
+inventory read, and an m0 with no inventory, such as one a build before the
+inventory composed, rebuild m0 at the next pass as `HARD` with
+`materialize_reason` `project_memory_epoch`. Every other profile, and a
+session under Eidnara fold authority, rebuilds m0 at the first pass that
+observes an epoch. The agent
 guidance says that a line of the block which opens with a `mem_` id names
 an `eidnara_memory` handle, and that a line which opens with a number names
 none and `eidnara_search` on a few distinctive words of that entry returns
@@ -3462,8 +3474,10 @@ No response member carries a message ordinal.
 
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3).
 
-`project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a project-memory epoch
-(Section 7.9) and is absent otherwise. A consumer reads it as a diagnostic only and records it in its pass log.
+`project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
+project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It
+travels only in the `ok` response of the pass that committed the hold, and a later pass does not
+repeat it. A consumer reads it as a diagnostic only and records it in its pass log.
 
 The `timings` diagnostics of the `ok` response of a pass the daemon transformed include `ledger`, the daemon's additive stage ledger of the pass in whole microseconds: `admit_us`, `lane_gate_and_decode_us`, `derivation_us` (the native window's CK derivation; `null` for a profile whose window is CK), `transform_core_us`, `native_attach_us`, and `residual_us`, which sum to `total_us`, measured from the handler taking the body to just before the response encode, plus `window_messages` and `window_blocks`, the CK messages and blocks the pass served. A `session_busy`, `boundary_unknown`, or error answer, and the raw `ok` answer of a pass the daemon serves untransformed, carry no ledger. A consumer reads it as a measurement only.
 

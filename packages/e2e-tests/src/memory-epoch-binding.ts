@@ -1,7 +1,10 @@
 import { expect } from "bun:test";
 import { writeFileSync } from "node:fs";
+import { shellQuote } from "./ab-eval/sandbox";
+import { canonicalJson } from "./canonical-json";
 import type { CapturedRequest, MockProvider, RequestMatcher } from "./mock-provider/server";
 import { memoryId, textOf } from "./pi-runner/rust-fixture";
+import type { MemoryAdmission } from "./rust-runner/hermetic-host";
 import { publishedToolName } from "./scripted-tool-call";
 
 type Body = CapturedRequest["body"];
@@ -32,16 +35,6 @@ function withoutCacheMarker<T>(value: T): T {
     return rest as T;
 }
 
-function canonical(value: unknown): string {
-    return JSON.stringify(value, (_key, field: unknown) =>
-        field && typeof field === "object" && !Array.isArray(field)
-            ? Object.fromEntries(
-                  Object.entries(field as Block).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-              )
-            : field,
-    );
-}
-
 /**
  * A block's prefix also holds the blocks ahead of it in its own message, and includes only unsigned
  * content blocks. `prefixOf` removes `cache_control` from the system, tool, message and content
@@ -56,7 +49,7 @@ function prefixOf(body: Body, messages: readonly unknown[], lead: readonly unkno
     }));
     const envelopes = (value: unknown) =>
         Array.isArray(value) ? value.map(withoutCacheMarker) : value;
-    return canonical({
+    return canonicalJson({
         system: envelopes(body.system),
         tools: envelopes(body.tools),
         messages: bare,
@@ -68,11 +61,12 @@ const INVALID = "Invalid `signature` in `thinking` block.";
 /**
  * `ThinkingBinding` models the provider's signed-block validation error under the `error`
  * behavior: a signed block must match the prefix it was signed under, the signing request's system
- * prompt, tools, and messages, plus the unsigned response blocks preceding it. `inConversation`
- * selects the requests of the one conversation the binding tracks.
+ * prompt, tools, and messages, plus the unsigned response blocks preceding it, and must equal the
+ * block that was signed, apart from its `cache_control` marker. `inConversation` selects the
+ * requests of the one conversation the binding tracks.
  */
 export class ThinkingBinding {
-    private readonly prefixes = new Map<string, string>();
+    private readonly signed = new Map<string, { prefix: string; block: string }>();
     readonly violations: string[] = [];
 
     constructor(private readonly inConversation: (body: Body) => boolean) {}
@@ -83,7 +77,10 @@ export class ThinkingBinding {
         content.forEach((block, index) => {
             const key = signedKey(block);
             if (key !== null)
-                this.prefixes.set(key, prefixOf(body, messages, content.slice(0, index)));
+                this.signed.set(key, {
+                    prefix: prefixOf(body, messages, content.slice(0, index)),
+                    block: canonicalJson(withoutCacheMarker(block)),
+                });
         });
         return content;
     }
@@ -95,10 +92,11 @@ export class ThinkingBinding {
                 const key = signedKey(block);
                 if (key === null) continue;
                 const at = `messages.${index}.content.${position}`;
-                const prefix = this.prefixes.get(key);
-                if (prefix === undefined) return `${at}: ${INVALID}`;
+                const signed = this.signed.get(key);
+                if (signed?.block !== canonicalJson(withoutCacheMarker(block)))
+                    return `${at}: ${INVALID}`;
                 const lead = contentOf(message).slice(0, position);
-                if (prefix !== prefixOf(body, messages.slice(0, index), lead))
+                if (signed.prefix !== prefixOf(body, messages.slice(0, index), lead))
                     return `${at}: ${INVALID} The block is bound to a different conversation.`;
             }
         }
@@ -126,9 +124,26 @@ const usage = { input_tokens: 1_000, output_tokens: 10, cache_creation_input_tok
 
 export interface MemoryEpochRun {
     mock: MockProvider;
-    seed(anchor: string, objectId: string, category: string, text: string): Promise<unknown>;
+    seed(
+        anchor: string,
+        objectId: string,
+        category: string,
+        text: string,
+    ): Promise<MemoryAdmission>;
     prompt(text: string): Promise<unknown>;
     bash(command: string): Record<string, unknown>;
+    /** `passes()` returns the witness session's raw `rust pass:` log lines. */
+    passes?(): string[];
+}
+
+/**
+ * `markerWait(flag)` returns a shell command that polls for `flag` over 600 iterations, sleeping
+ * 50 ms per miss. The command prints `done` if `flag` exists at the final check, otherwise `missing`.
+ */
+export function markerWait(flag: string): string {
+    const marker = shellQuote(flag);
+    const wait = `for i in $(seq 600); do [ -e ${marker} ] && break; sleep 0.05; done`;
+    return `${wait}; [ -e ${marker} ] && printf done || printf missing`;
 }
 
 function toolExchange(messages: readonly unknown[], callId: string) {
@@ -159,7 +174,8 @@ export async function memoryEpochWhileToolRuns(
     const inConversation = inWitnessConversation;
     const binding = new ThinkingBinding(inConversation);
     const issued = new Map<string, Block>();
-    let seeded: Promise<unknown> | undefined;
+    let seeded: Promise<MemoryAdmission> | undefined;
+    let toolTurnOpen = false;
     const call = (body: Body, id: string, command: string, signature: string) => {
         const tool = publishedToolName(body, "bash") as string;
         const use = { type: "tool_use", id, name: tool, input: run.bash(command) };
@@ -185,13 +201,15 @@ export async function memoryEpochWhileToolRuns(
         return answer(body, "sig-control-after", "controlled");
     });
     run.mock.addMatcher((body) => {
-        if (!inConversation(body) || text(body).includes(CALL_ID)) return null;
-        seeded = run
+        if (!toolTurnOpen || !inConversation(body) || text(body).includes(CALL_ID)) return null;
+        seeded ??= run
             .seed(anchor, memoryId("memory-epoch"), MEMORY.category, MEMORY.text)
-            .then(() => writeFileSync(flag, ""));
-        const wait = `for i in $(seq 600); do [ -e ${flag} ] && break; sleep 0.05; done`;
-        const command = `${wait}; [ -e ${flag} ] && printf done || printf missing`;
-        return call(body, CALL_ID, command, "sig-in-flight");
+            .then((admitted) => {
+                writeFileSync(flag, "");
+                return admitted;
+            });
+        seeded.catch(() => undefined);
+        return call(body, CALL_ID, markerWait(flag), "sig-in-flight");
     });
     run.mock.addMatcher((body) => {
         if (!inConversation(body) || text(body).includes(KEEP_PROMPT)) return null;
@@ -200,8 +218,15 @@ export async function memoryEpochWhileToolRuns(
     run.mock.setDefault({ text: "answered", usage });
 
     await run.prompt(CONTROL_PROMPT);
-    await run.prompt(TOOL_PROMPT);
-    await seeded;
+    toolTurnOpen = true;
+    try {
+        await run.prompt(TOOL_PROMPT);
+    } finally {
+        toolTurnOpen = false;
+        await seeded?.catch(() => undefined);
+    }
+    const admitted = await seeded;
+    expect([admitted?.effectiveMaturity, admitted?.visibility]).toEqual(["verified", "automatic"]);
     await run.prompt(KEEP_PROMPT);
 
     expect(binding.violations).toEqual([]);
@@ -220,6 +245,7 @@ export async function memoryEpochWhileToolRuns(
     const kept = requests.find((body) => text(body).includes(KEEP_PROMPT));
     if (!first || !follow || !kept) throw new Error(`missing a turn: ${requests.length} requests`);
     const m0 = textOf(first.messages?.[0]);
+    expect(m0).toContain("<session-history>");
     expect(m0).not.toContain(MEMORY.text);
     expect(signedKeys(first.messages ?? [])).toEqual(["sig-control", "sig-control-after"]);
 
@@ -243,4 +269,14 @@ export async function memoryEpochWhileToolRuns(
         "sig-in-flight",
         "sig-after",
     ]);
+    if (run.passes === undefined) return;
+    const held = (lines: string[]) =>
+        lines.filter(
+            (line) =>
+                /(?:^|\s)applied=true(?:\s|$)/.test(line) &&
+                /(?:^|\s)project_memory_epoch=held(?:\s|$)/.test(line),
+        );
+    const deadline = Date.now() + 15_000;
+    while (held(run.passes()).length === 0 && Date.now() < deadline) await Bun.sleep(100);
+    expect(held(run.passes())).toHaveLength(1);
 }
