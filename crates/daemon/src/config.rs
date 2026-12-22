@@ -482,6 +482,8 @@ pub struct ConfigCache {
     /// Admitted documents carry the number of the load that read them, so a load that began earlier and merges later does not put back a document an edit has replaced. The newest load alone leaves a memo, so no memo keeps a document it serves from being admitted.
     admitted_user: Option<(u64, Option<Value>)>,
     admitted_projects: std::collections::VecDeque<(PathBuf, (u64, Option<Value>))>,
+    /// The highest load number among evicted projects. An older load of a root without an entry admits nothing: the root's newer document may be among the evicted.
+    evicted: u64,
     merged: Option<MergedConfig>,
 }
 
@@ -909,16 +911,19 @@ impl ConfigCache {
             .and_then(|index| self.admitted_projects.remove(index))
             .map(|(_, project)| project);
         let (project, admitted_project) = if project_rejections.is_empty() {
-            let newer = retained.filter(|(by, _)| *by > load);
-            (project.clone(), Some(newer.unwrap_or((load, project))))
+            let fence = retained.as_ref().map_or(self.evicted, |(by, _)| *by);
+            let own = (fence <= load).then(|| (load, project.clone()));
+            (project, own.or(retained))
         } else if let Some(retained) = retained {
             (retained.1.clone(), Some(retained))
         } else {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
         if let Some(admitted_project) = admitted_project {
-            if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY {
-                self.admitted_projects.pop_front();
+            if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
+                && let Some((_, (by, _))) = self.admitted_projects.pop_front()
+            {
+                self.evicted = self.evicted.max(by);
             }
             self.admitted_projects
                 .push_back((project_root.to_path_buf(), admitted_project));
@@ -5527,6 +5532,40 @@ mod interleaved_loads {
                 },
                 |_| {},
             );
+        }
+    }
+
+    /// The older load read 80, the newer one admitted the edit to 70, and eight other roots then evicted that entry. The older load admits nothing, so a broken file leaves the root the default of 65 and every other root its own document.
+    #[test]
+    fn a_late_load_of_an_evicted_root_admits_nothing_and_evicts_no_other_root() {
+        let threshold =
+            |percent: usize| format!(r#"{{ "execute_threshold_percentage": {percent} }}"#);
+        let fixture = Fixture::new();
+        let others: Vec<PathBuf> = (0..ADMITTED_PROJECT_CAPACITY)
+            .map(|index| fixture.other_root.join(index.to_string()))
+            .collect();
+        write_project(&fixture.root, &threshold(80));
+        let first = fixture.load_around(&fixture.root, |_| {}, {
+            let others = others.clone();
+            move |fixture| {
+                write_project(&fixture.root, &threshold(70));
+                fixture.load(&fixture.root);
+                for (index, other) in others.iter().enumerate() {
+                    write_project(other, &threshold(71 + index));
+                    fixture.load(other);
+                }
+            }
+        });
+        assert_eq!(first.execute_threshold_percentage, 80.0);
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert_eq!(config.execute_threshold_percentage, 65.0);
+        for (percent, other) in (71_u8..).zip(&others) {
+            write_project(other, BROKEN);
+            let config = fixture.load(other);
+            assert_eq!(config.execute_threshold_percentage, f64::from(percent));
         }
     }
 
