@@ -3,8 +3,12 @@
 //! The reader loads user and project tiers directly without a daemon config plane.
 //! Every key it consumes is a [`ConfigKey`] with one [`TierClass`]: the user
 //! tier sets any key; project values apply only as their class permits.
-//! Model selection, memory and user-profile budgets, history_summarizer context and cache
-//! TTL, unattended task schedules, docs injection, and source capture are user-only.
+//! Model selection, the memory injection budget, history_summarizer context, cache
+//! TTL, and source capture are user-only. No tier key sets the user-profile budget,
+//! document injection, user-memory collection, or the review-user-memories schedule,
+//! so each stays at its built-in default. A user leaves project documents out with an
+//! empty `project_docs.files` list. Guidance text comes from
+//! `prompt_surface.guidance_override_path`, not from a text key.
 //! A project value for a raise-only key applies when it tightens the effective config
 //! ([`TierClass::ProjectRaiseOnly`]).
 //! No environment variable supplies a configuration value.
@@ -258,17 +262,20 @@ pub struct DaemonConfig {
     pub terse_text_compression: TerseTextCompressionConfig,
     /// `auto_promote` mirrors the TS auto-promote switch; false drops facts and a Pi session's named-file records.
     pub auto_promote: bool,
-    /// The privacy gate controls whether history_summarizer user observations may be collected for later review and promotion.
+    /// Whether history_summarizer user observations may be collected for later review.
+    /// No configuration key sets it, so collection stays off.
     pub user_memory_collection_enabled: bool,
-    /// The five-field cron expression that schedules the MemoryClassifier
-    /// `review-user-memories` task; `None` leaves the task disabled. Only the
-    /// user tier can set it, and a value that is not a valid cron expression is
-    /// refused with a warning rather than enabling the task on a guess.
+    /// Cron expression that would schedule the MemoryClassifier `review-user-memories` task.
+    /// No configuration key sets it, so it stays `None` and the task stays disabled.
     pub memory_classifier_review_user_memories_schedule: Option<String>,
     pub history_summarizer_context_limit_tokens: usize,
     pub memory_budget_tokens: f64,
+    /// Token budget for the user-profile block. No configuration key sets it, so it stays
+    /// at [`DEFAULT_USER_PROFILE_BUDGET_TOKENS`].
     pub user_profile_budget_tokens: f64,
-    /// The m0 baseline option controls whether the frozen m0 baseline includes the canonical project-docs block.
+    /// Whether the session-start message includes the project-docs block.
+    /// No configuration key sets it, so the block stays on. A user leaves the block out
+    /// with `project_docs.files` set to an empty list.
     pub inject_docs: bool,
     /// The user-tier `project_docs.files` list: the documents the prompt block reads and source capture retains, in order.
     pub project_doc_files: Vec<crate::project_docs::DocumentPath>,
@@ -1207,27 +1214,19 @@ pub enum ConfigKey {
     TerseTextCompressionEnabled,
     TerseTextCompressionMinChars,
     MemoryInjectionBudgetTokens,
-    MemoryBudgetTokens,
-    UserProfileBudgetTokens,
     MemoryAutoPromote,
-    MemoryClassifierReviewUserMemoriesSchedule,
-    UserMemoriesEnabled,
     HistorySummarizerContextLimitTokens,
     SmartDrops,
-    MemoryClassifierInjectDocs,
     ProjectDocsFiles,
     TemporalAwareness,
-    PromptSurfaceGuidanceOverrideText,
     PromptSurfaceGuidanceOverridePath,
     CacheTtl,
 }
 
 impl ConfigKey {
-    /// Application order. `MemoryClassifierReviewUserMemoriesSchedule` follows
-    /// `UserMemoriesEnabled` so a schedule wins when a tier sets both. Within a
-    /// tier, `HistorySummarizerModel` and `HistorySummarizerFallbackModels` defer
-    /// to a literal `HistorySummarizerModuleModel` string, and
-    /// `MemoryBudgetTokens` defers to a finite `MemoryInjectionBudgetTokens` number.
+    /// Application order. Within a tier, `HistorySummarizerModel` and
+    /// `HistorySummarizerFallbackModels` defer to a literal
+    /// `HistorySummarizerModuleModel` string.
     pub const ALL: &'static [Self] = &[
         Self::HistorySummarizerModuleModel,
         Self::HistorySummarizerModuleFallbackModels,
@@ -1257,17 +1256,11 @@ impl ConfigKey {
         Self::TerseTextCompressionEnabled,
         Self::TerseTextCompressionMinChars,
         Self::MemoryInjectionBudgetTokens,
-        Self::MemoryBudgetTokens,
-        Self::UserProfileBudgetTokens,
         Self::MemoryAutoPromote,
-        Self::UserMemoriesEnabled,
-        Self::MemoryClassifierReviewUserMemoriesSchedule,
         Self::HistorySummarizerContextLimitTokens,
         Self::SmartDrops,
-        Self::MemoryClassifierInjectDocs,
         Self::ProjectDocsFiles,
         Self::TemporalAwareness,
-        Self::PromptSurfaceGuidanceOverrideText,
         Self::PromptSurfaceGuidanceOverridePath,
         Self::CacheTtl,
     ];
@@ -1304,19 +1297,11 @@ impl ConfigKey {
             Self::TerseTextCompressionEnabled => "/terse_text_compression/enabled",
             Self::TerseTextCompressionMinChars => "/terse_text_compression/min_chars",
             Self::MemoryInjectionBudgetTokens => "/memory/injection_budget_tokens",
-            Self::MemoryBudgetTokens => "/memory/budget_tokens",
-            Self::UserProfileBudgetTokens => "/memory/user_profile_budget_tokens",
             Self::MemoryAutoPromote => "/memory/auto_promote",
-            Self::MemoryClassifierReviewUserMemoriesSchedule => {
-                "/memory_classifier/tasks/review-user-memories/schedule"
-            }
-            Self::UserMemoriesEnabled => "/user_memories/enabled",
             Self::HistorySummarizerContextLimitTokens => "/history_summarizer/context_limit_tokens",
             Self::SmartDrops => "/smart_drops",
-            Self::MemoryClassifierInjectDocs => "/memory_classifier/inject_docs",
             Self::ProjectDocsFiles => "/project_docs/files",
             Self::TemporalAwareness => "/temporal_awareness",
-            Self::PromptSurfaceGuidanceOverrideText => "/prompt_surface/guidance_override_text",
             Self::PromptSurfaceGuidanceOverridePath => "/prompt_surface/guidance_override_path",
             Self::CacheTtl => "/cache_ttl",
         }
@@ -1337,14 +1322,9 @@ impl ConfigKey {
             | Self::HistorySummarizerModel
             | Self::HistorySummarizerFallbackModels
             | Self::MemoryInjectionBudgetTokens
-            | Self::MemoryBudgetTokens
-            | Self::UserProfileBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
-            | Self::MemoryClassifierReviewUserMemoriesSchedule
-            | Self::UserMemoriesEnabled
             | Self::MemoryEnabled
             | Self::MemoryAutoPromote
-            | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
             | Self::MemoryPastedTextEnabled
@@ -1371,7 +1351,6 @@ impl ConfigKey {
             | Self::TerseTextCompressionMinChars
             | Self::SmartDrops
             | Self::TemporalAwareness
-            | Self::PromptSurfaceGuidanceOverrideText
             | Self::PromptSurfaceGuidanceOverridePath => false,
         }
     }
@@ -1385,11 +1364,7 @@ impl ConfigKey {
             | Self::CompactionEnabled
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
-            | Self::MemoryBudgetTokens
-            | Self::UserProfileBudgetTokens
-            | Self::MemoryClassifierReviewUserMemoriesSchedule
             | Self::HistorySummarizerContextLimitTokens
-            | Self::MemoryClassifierInjectDocs
             | Self::ProjectDocsFiles
             | Self::MemoryAutoCapture
             | Self::MemoryPastedTextEnabled
@@ -1405,7 +1380,6 @@ impl ConfigKey {
             | Self::MemoryStatementReadingEnabled
             | Self::MemoryStatementReadingModel
             | Self::MemoryStatementReadingChanges
-            | Self::PromptSurfaceGuidanceOverrideText
             | Self::PromptSurfaceGuidanceOverridePath
             | Self::CacheTtl => TierClass::UserOnly,
             Self::AutoSearchEnabled
@@ -1427,12 +1401,6 @@ impl ConfigKey {
             },
             Self::MemoryAutoPromote => TierClass::ProjectRaiseOnly {
                 tighter: |before, after| before.auto_promote && !after.auto_promote,
-                refusal: TURN_OFF_ONLY_REFUSAL,
-            },
-            Self::UserMemoriesEnabled => TierClass::ProjectRaiseOnly {
-                tighter: |before, after| {
-                    before.user_memory_collection_enabled && !after.user_memory_collection_enabled
-                },
                 refusal: TURN_OFF_ONLY_REFUSAL,
             },
         }
@@ -1695,53 +1663,9 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
                 apply_memory_budget(cfg, pointer, budget, warnings);
             }
         }
-        ConfigKey::MemoryBudgetTokens => {
-            // A finite `memory.injection_budget_tokens` number takes precedence, including one outside the range.
-            // An absent, null, or non-numeric standard key lets this deprecated key supply the budget.
-            if number_at(tier, ConfigKey::MemoryInjectionBudgetTokens.pointer()).is_none()
-                && let Some(budget) = number_at(tier, pointer)
-            {
-                apply_memory_budget(cfg, pointer, budget, warnings);
-            }
-            if tier.pointer(pointer).is_some() {
-                warnings.push(
-                    "deprecated key /memory/budget_tokens in user tier; use /memory/injection_budget_tokens"
-                        .to_string(),
-                );
-            }
-        }
-        ConfigKey::UserProfileBudgetTokens => {
-            if let Some(budget) = number_at(tier, pointer) {
-                cfg.user_profile_budget_tokens = budget.max(1.0);
-            }
-        }
         ConfigKey::MemoryAutoPromote => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.auto_promote = enabled;
-            }
-        }
-        ConfigKey::MemoryClassifierReviewUserMemoriesSchedule => {
-            if let Some(schedule) = tier.pointer(pointer).and_then(Value::as_str) {
-                let schedule = schedule.trim();
-                cfg.user_memory_collection_enabled = !schedule.is_empty();
-                if schedule.is_empty() {
-                    cfg.memory_classifier_review_user_memories_schedule = None;
-                } else if crate::conditional_note_evaluation::is_valid_conditional_note_cron(
-                    schedule,
-                ) {
-                    cfg.memory_classifier_review_user_memories_schedule =
-                        Some(schedule.to_string());
-                } else {
-                    cfg.memory_classifier_review_user_memories_schedule = None;
-                    warnings.push(format!(
-                        "ignoring {pointer}: not a five-field cron expression; the task stays unscheduled"
-                    ));
-                }
-            }
-        }
-        ConfigKey::UserMemoriesEnabled => {
-            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
-                cfg.user_memory_collection_enabled = enabled;
             }
         }
         ConfigKey::HistorySummarizerContextLimitTokens => {
@@ -1752,11 +1676,6 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::SmartDrops => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.smart_drops = enabled;
-            }
-        }
-        ConfigKey::MemoryClassifierInjectDocs => {
-            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
-                cfg.inject_docs = enabled;
             }
         }
         ConfigKey::ProjectDocsFiles => {
@@ -1781,22 +1700,6 @@ fn apply_key(cfg: &mut DaemonConfig, tier: &Value, key: ConfigKey, warnings: &mu
         ConfigKey::TemporalAwareness => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.temporal_awareness = enabled;
-            }
-        }
-        ConfigKey::PromptSurfaceGuidanceOverrideText => {
-            if let Some(guidance) = tier
-                .pointer(pointer)
-                .and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty())
-            {
-                let markers = guidance_marker_count(guidance);
-                if markers == 1 {
-                    cfg.prompt_surface_guidance_override = Some(guidance.to_string());
-                } else {
-                    warnings.push(format!(
-                        "prompt_surface.guidance_override_text must contain exactly one {GUIDANCE_MARKER:?} section marker; found {markers}. Using built-in guidance."
-                    ));
-                }
             }
         }
         // The path is resolved against the user config directory in
@@ -2000,8 +1903,7 @@ fn number_at(value: &Value, pointer: &str) -> Option<f64> {
 }
 
 /// `MIN_MEMORY_BUDGET_TOKENS` and `MAX_MEMORY_BUDGET_TOKENS` must equal the TypeScript schema range of
-/// `memory.injection_budget_tokens`, 500 to 20,000 tokens. The daemon applies the range to that key and to the
-/// deprecated `memory.budget_tokens`.
+/// `memory.injection_budget_tokens`, 500 to 20,000 tokens. The daemon applies the range to that key.
 const MIN_MEMORY_BUDGET_TOKENS: f64 = 500.0;
 const MAX_MEMORY_BUDGET_TOKENS: f64 = 20_000.0;
 
@@ -2027,17 +1929,13 @@ fn apply_memory_budget(
 /// JavaScript `Number` gives.
 fn parse_tier(json: &str) -> serde_json::Result<Value> {
     let mut tier: Value = serde_json::from_str(json)?;
-    for key in [
-        ConfigKey::MemoryInjectionBudgetTokens,
-        ConfigKey::MemoryBudgetTokens,
-    ] {
-        if let Some(leaf) = tier
-            .pointer_mut(key.pointer())
-            .filter(|leaf| leaf.is_number())
-            && let Some(budget) = literal_number(json, key.pointer())
-        {
-            *leaf = Value::from(budget);
-        }
+    let key = ConfigKey::MemoryInjectionBudgetTokens;
+    if let Some(leaf) = tier
+        .pointer_mut(key.pointer())
+        .filter(|leaf| leaf.is_number())
+        && let Some(budget) = literal_number(json, key.pointer())
+    {
+        *leaf = Value::from(budget);
     }
     Ok(tier)
 }
@@ -2426,8 +2324,10 @@ mod tests {
         assert_eq!(leaf["default"].as_f64(), Some(DEFAULT_MEMORY_BUDGET_TOKENS));
     }
 
+    /// `memory.injection_budget_tokens` sets the block budget. `memory.budget_tokens` is not a
+    /// tier key, so it does not change the budget and adds no warning, beside an injection value or alone.
     #[test]
-    fn memory_injection_budget_uses_standard_key_and_deprecated_user_fallback() {
+    fn memory_injection_budget_ignores_the_budget_alias() {
         let standard_user = serde_json::json!({
             "memory": { "injection_budget_tokens": 3_000, "budget_tokens": 9_000 }
         });
@@ -2438,11 +2338,14 @@ mod tests {
             merge_tiers_with_warnings(Some(&standard_user), Some(&standard_project));
         assert_eq!(
             standard.memory_budget_tokens, 3_000.0,
-            "the injection budget bounds input tokens per request; the project tier cannot change it"
+            "the injection budget bounds input tokens per request; the alias and the project tier cannot change it"
         );
-        assert!(warnings.iter().any(|warning| {
-            warning.contains("/memory/budget_tokens") && warning.contains("deprecated")
-        }));
+        assert!(
+            warnings
+                .iter()
+                .all(|warning| !warning.contains("/memory/budget_tokens")),
+            "{warnings:?}"
+        );
         assert!(
             warnings.iter().any(|warning| {
                 warning.contains("/memory/injection_budget_tokens")
@@ -2454,61 +2357,39 @@ mod tests {
 
         let legacy_user = serde_json::json!({ "memory": { "budget_tokens": 3_250 } });
         let (legacy, warnings) = merge_tiers_with_warnings(Some(&legacy_user), None);
-        assert_eq!(legacy.memory_budget_tokens, 3_250.0);
-        assert!(warnings.iter().any(|warning| {
-            warning.contains("/memory/budget_tokens")
-                && warning.contains("user tier")
-                && warning.contains("/memory/injection_budget_tokens")
-        }));
+        assert_eq!(legacy.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
-    /// The daemon applies one inclusive range, 500 to 20,000 tokens, to `memory.injection_budget_tokens` and to
-    /// `memory.budget_tokens` when the deprecated key is the only budget key in the tier.
+    /// The daemon applies one inclusive range, 500 to 20,000 tokens, to
+    /// `memory.injection_budget_tokens`. The alias `memory.budget_tokens` is not read.
     #[test]
     fn memory_budget_outside_the_schema_range_keeps_the_default_and_warns() {
-        let deprecation = "deprecated key /memory/budget_tokens in user tier; use /memory/injection_budget_tokens";
-        for key in ["injection_budget_tokens", "budget_tokens"] {
-            let range_warning = format!(
-                "ignoring /memory/{key}: expected a number from 500 to 20000; the budget stays 4000 tokens"
-            );
-            let notice: Vec<&str> = (key == "budget_tokens")
-                .then_some(deprecation)
-                .into_iter()
-                .collect();
-            for budget in [500.0, 4_321.5, 20_000.0] {
-                let user = serde_json::json!({ "memory": { key: budget } });
-                let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
-                assert_eq!(cfg.memory_budget_tokens, budget, "{key} {budget}");
-                assert_eq!(warnings, notice, "{key} {budget}");
-            }
-
-            for budget in [1.0, 100.0, 128.0, 499.5, 20_000.5, 20_001.0, 100_000.0] {
-                let user = serde_json::json!({ "memory": { key: budget } });
-                let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
-                assert_eq!(
-                    cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS,
-                    "{key} {budget}"
-                );
-                let expected: Vec<&str> = [range_warning.as_str()]
-                    .into_iter()
-                    .chain(notice.iter().copied())
-                    .collect();
-                assert_eq!(warnings, expected, "{key} {budget}");
-            }
+        let range_warning = "ignoring /memory/injection_budget_tokens: expected a number from 500 to 20000; the budget stays 4000 tokens";
+        for budget in [500.0, 4_321.5, 20_000.0] {
+            let user = serde_json::json!({ "memory": { "injection_budget_tokens": budget } });
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.memory_budget_tokens, budget, "{budget}");
+            assert!(warnings.is_empty(), "{budget}: {warnings:?}");
         }
 
-        // An out-of-range standard key still takes precedence over an in-range deprecated key.
+        for budget in [1.0, 100.0, 128.0, 499.5, 20_000.5, 20_001.0, 100_000.0] {
+            let user = serde_json::json!({ "memory": { "injection_budget_tokens": budget } });
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(
+                cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS,
+                "{budget}"
+            );
+            assert_eq!(warnings, vec![range_warning], "{budget}");
+        }
+
+        // An out-of-range injection value keeps the default. The alias beside it has no effect.
         let user = serde_json::json!({
             "memory": { "injection_budget_tokens": 100, "budget_tokens": 3_000 }
         });
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
         assert_eq!(cfg.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
-        assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.starts_with("ignoring /memory/injection_budget_tokens:")),
-            "{warnings:?}"
-        );
+        assert_eq!(warnings, vec![range_warning]);
     }
 
     #[test]
@@ -2516,7 +2397,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let user = dir.path().join("user.jsonc");
         let project = dir.path().join("project");
-        let deprecation = "deprecated key /memory/budget_tokens in user tier; use /memory/injection_budget_tokens";
         // 20000 + 2^-39 is the midpoint between 20000 and the next binary64 value and rounds to even,
         // 20000. `below_500` is 500 - 3e-14, which rounds to 500 - 2^-44. Each padded significand has
         // 769 digits, one more than core's `DecimalSeq` stores.
@@ -2527,7 +2407,8 @@ mod tests {
         );
         let below_500 = format!("499.{}7", "9".repeat(13));
         let below_500_padded = format!("49999999999999997{}e-766", "0".repeat(752));
-        for key in ["injection_budget_tokens", "budget_tokens"] {
+        let key = "injection_budget_tokens";
+        {
             let range_warning = format!(
                 "ignoring /memory/{key}: expected a number from 500 to 20000; the budget stays 4000 tokens"
             );
@@ -2568,12 +2449,21 @@ mod tests {
                 if kept.is_none() {
                     expected.push(range_warning.as_str());
                 }
-                if key == "budget_tokens" {
-                    expected.push(deprecation);
-                }
                 assert_eq!(warnings, expected, "{key} {literal}");
             }
         }
+
+        // The alias is not a tier key: the sibling leaf still applies and the budget stays the default.
+        std::fs::write(
+            &user,
+            "{\n  \"memory\": { \"enabled\": false, \"budget_tokens\": 3250 }\n}\n",
+        )
+        .unwrap();
+        let (alias, alias_warnings) =
+            ConfigCache::default().effective_with_warnings(Some(&user), &project);
+        assert!(!alias.memory_enabled, "the sibling leaf applies");
+        assert_eq!(alias.memory_budget_tokens, DEFAULT_MEMORY_BUDGET_TOKENS);
+        assert!(alias_warnings.is_empty(), "{alias_warnings:?}");
 
         // Binary64 overflow at `1e400` causes the JSONC parser to reject the entire tier file.
         std::fs::write(
@@ -2598,8 +2488,9 @@ mod tests {
         );
     }
 
+    /// The profile budget and the injection-budget alias are not tier keys. The context limit stays user-tier only.
     #[test]
-    fn rust_only_budget_leaves_are_user_tier_only_and_warn_when_project_supplies_them() {
+    fn profile_budget_and_the_budget_alias_are_not_read() {
         let user = serde_json::json!({
             "memory": {
                 "injection_budget_tokens": 5_000,
@@ -2617,22 +2508,26 @@ mod tests {
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), Some(&project));
 
         assert_eq!(cfg.memory_budget_tokens, 5_000.0);
-        assert_eq!(cfg.user_profile_budget_tokens, 2_500.0);
+        assert_eq!(
+            cfg.user_profile_budget_tokens,
+            DEFAULT_USER_PROFILE_BUDGET_TOKENS
+        );
         assert_eq!(cfg.history_summarizer_context_limit_tokens, 64_000);
-        for key in [
-            "/memory/budget_tokens",
-            "/memory/user_profile_budget_tokens",
-            "/history_summarizer/context_limit_tokens",
-        ] {
-            assert!(
-                warnings.iter().any(|warning| {
-                    warning.contains(key)
-                        && warning.contains("project tier")
-                        && warning.contains("user-tier only")
-                }),
-                "missing warning for {key}: {warnings:?}"
-            );
-        }
+        assert!(
+            warnings.iter().any(|warning| {
+                warning.contains("/history_summarizer/context_limit_tokens")
+                    && warning.contains("project tier")
+                    && warning.contains("user-tier only")
+            }),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings.iter().all(|warning| {
+                !warning.contains("/memory/budget_tokens")
+                    && !warning.contains("/memory/user_profile_budget_tokens")
+            }),
+            "{warnings:?}"
+        );
     }
 
     #[test]
@@ -2706,8 +2601,10 @@ mod tests {
         assert_eq!(derive_history_summarizer_chunk_tokens(400_000), 50_000);
     }
 
+    /// `memory_classifier.inject_docs` is not a tier key, so document injection stays on.
+    /// `temporal_awareness` still follows the project tier.
     #[test]
-    fn docs_injection_is_user_tier_only_and_temporal_flag_follows_project_tier() {
+    fn document_injection_stays_on_and_temporal_awareness_follows_the_project_tier() {
         let user = serde_json::json!({
             "memory_classifier": { "inject_docs": false },
             "temporal_awareness": false
@@ -2718,22 +2615,19 @@ mod tests {
         });
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), Some(&project));
         assert!(
-            !cfg.inject_docs,
-            "project tier must not re-enable docs injection"
+            cfg.inject_docs,
+            "inject_docs is not a tier key; documents stay in the block"
         );
         assert!(cfg.temporal_awareness);
-        assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert!(
-            warnings[0].contains("/memory_classifier/inject_docs")
-                && warnings[0].contains("user-tier only")
-        );
+        assert!(warnings.is_empty(), "{warnings:?}");
         let defaults = merge_tiers(None, None);
         assert!(defaults.inject_docs);
         assert!(defaults.temporal_awareness);
     }
 
+    /// `prompt_surface.guidance_override_text` is not a tier key. A project path is still ignored.
     #[test]
-    fn guidance_override_accepts_resolved_user_text_and_ignores_project_injection() {
+    fn guidance_override_text_is_not_read_and_a_project_path_is_ignored() {
         let user = serde_json::json!({
             "prompt_surface": {
                 "guidance_override_text": "## Eidnara\n\nTrusted user guidance."
@@ -2748,36 +2642,29 @@ mod tests {
 
         let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), Some(&project));
 
-        assert_eq!(
-            cfg.prompt_surface_guidance_override.as_deref(),
-            Some("## Eidnara\n\nTrusted user guidance.")
-        );
-        assert_eq!(warnings.len(), 2);
+        assert!(cfg.prompt_surface_guidance_override.is_none());
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert!(
-            warnings
-                .iter()
-                .all(|warning| warning.contains("user-tier only"))
+            warnings[0].contains("/prompt_surface/guidance_override_path")
+                && warnings[0].contains("user-tier only"),
+            "{warnings:?}"
         );
     }
 
+    /// Any text under `guidance_override_text` is ignored, whatever its marker count.
     #[test]
-    fn inline_guidance_override_requires_exactly_one_marker_like_the_file_form() {
-        for (text, markers) in [
-            ("Just prose, no marker.", 0),
-            ("## Eidnara\n\n## Eidnara\n", 2),
+    fn guidance_override_text_with_any_marker_count_is_not_read() {
+        for text in [
+            "Just prose, no marker.",
+            "## Eidnara\n\n## Eidnara\n",
+            "## Eidnara\n\nTrusted.",
         ] {
             let user = serde_json::json!({
                 "prompt_surface": { "guidance_override_text": text }
             });
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
             assert!(cfg.prompt_surface_guidance_override.is_none());
-            assert_eq!(warnings.len(), 1, "{warnings:?}");
-            assert!(
-                warnings[0].contains(&format!("found {markers}"))
-                    && warnings[0].contains("guidance_override_text"),
-                "{}",
-                warnings[0]
-            );
+            assert!(warnings.is_empty(), "{text}: {warnings:?}");
         }
     }
 
@@ -2873,7 +2760,7 @@ mod tests {
             "user_memories": { "enabled": false },
             "history_summarizer": { "context_limit_tokens": 64000 }
         });
-        assert!(merge_tiers(Some(&user), None).user_memory_collection_enabled);
+        assert!(!merge_tiers(Some(&user), None).user_memory_collection_enabled);
         let cfg = merge_tiers(Some(&user), Some(&project));
         assert!(
             !cfg.auto_promote,
@@ -2881,7 +2768,7 @@ mod tests {
         );
         assert!(
             !cfg.user_memory_collection_enabled,
-            "project tier may lower the user-memory gate"
+            "no tier key enables user-memory collection"
         );
         assert_eq!(cfg.history_summarizer_context_limit_tokens, 128_000);
         let legacy_disabled = serde_json::json!({
@@ -2890,10 +2777,11 @@ mod tests {
         assert!(!merge_tiers(Some(&legacy_disabled), None).user_memory_collection_enabled);
     }
 
+    /// Neither `user_memories.enabled` nor the review-user-memories schedule is a tier key.
     #[test]
-    fn project_tier_cannot_raise_the_user_memory_gate() {
-        let closed_user = serde_json::json!({ "user_memories": { "enabled": false } });
-        for project in [
+    fn user_memory_keys_are_not_read() {
+        let users = [
+            serde_json::json!({ "user_memories": { "enabled": false } }),
             serde_json::json!({ "user_memories": { "enabled": true } }),
             serde_json::json!({
                 "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "daily" } } }
@@ -2902,35 +2790,28 @@ mod tests {
                 "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "daily" } } },
                 "user_memories": { "enabled": true }
             }),
-        ] {
-            let (cfg, warnings) = merge_tiers_with_warnings(Some(&closed_user), Some(&project));
-            assert!(!cfg.user_memory_collection_enabled, "{project}");
-            assert!(!warnings.is_empty(), "{project}");
+        ];
+        for user in users {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert!(!cfg.user_memory_collection_enabled, "{user}");
             assert!(
-                warnings
-                    .iter()
-                    .all(|warning| warning.contains("project tier")),
-                "{warnings:?}"
+                cfg.memory_classifier_review_user_memories_schedule
+                    .is_none(),
+                "{user}"
             );
+            assert!(warnings.is_empty(), "{user}: {warnings:?}");
         }
-        // A project-tier `false` that matches the user tier changes nothing and warns nothing.
-        let (cfg, warnings) = merge_tiers_with_warnings(
-            Some(&closed_user),
-            Some(&serde_json::json!({ "user_memories": { "enabled": false } })),
-        );
+        let project = serde_json::json!({
+            "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "daily" } } },
+            "user_memories": { "enabled": true }
+        });
+        let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
         assert!(!cfg.user_memory_collection_enabled);
+        assert!(
+            cfg.memory_classifier_review_user_memories_schedule
+                .is_none()
+        );
         assert!(warnings.is_empty(), "{warnings:?}");
-
-        let (_, warnings) = merge_tiers_with_warnings(
-            Some(&closed_user),
-            Some(&serde_json::json!({ "user_memories": { "enabled": true } })),
-        );
-        assert_eq!(
-            warnings,
-            [
-                "ignoring /user_memories/enabled from project tier; project tier may only turn it off"
-            ]
-        );
     }
 
     #[test]
@@ -3013,13 +2894,8 @@ mod tests {
                 ConfigKey::MemoryStatementReadingModel,
                 ConfigKey::MemoryStatementReadingChanges,
                 ConfigKey::MemoryInjectionBudgetTokens,
-                ConfigKey::MemoryBudgetTokens,
-                ConfigKey::UserProfileBudgetTokens,
                 ConfigKey::MemoryAutoPromote,
-                ConfigKey::UserMemoriesEnabled,
-                ConfigKey::MemoryClassifierReviewUserMemoriesSchedule,
                 ConfigKey::HistorySummarizerContextLimitTokens,
-                ConfigKey::MemoryClassifierInjectDocs,
                 ConfigKey::ProjectDocsFiles,
                 ConfigKey::CacheTtl,
             ]
@@ -3640,7 +3516,7 @@ mod tests {
             0,
             "tier values are read through ConfigKey::pointer(), never a raw literal"
         );
-        assert_eq!(ConfigKey::ALL.len(), 41);
+        assert_eq!(ConfigKey::ALL.len(), 35);
     }
 
     /// The user-memory gate's two keys and the budget's two keys resolve the
@@ -3703,42 +3579,10 @@ mod tests {
         }
     }
 
+    /// The budget alias does not change `memory.injection_budget_tokens`, and the user-memory
+    /// and document-injection keys are not read.
     #[test]
-    fn sibling_keys_keep_their_precedence_within_a_tier() {
-        let cases: [(serde_json::Value, bool); 4] = [
-            (
-                serde_json::json!({
-                    "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "daily" } } },
-                    "user_memories": { "enabled": false }
-                }),
-                true,
-            ),
-            (
-                serde_json::json!({
-                    "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "  " } } },
-                    "user_memories": { "enabled": true }
-                }),
-                false,
-            ),
-            (
-                serde_json::json!({
-                    "memory_classifier": { "tasks": { "review-user-memories": { "schedule": 7 } } },
-                    "user_memories": { "enabled": true }
-                }),
-                true,
-            ),
-            (
-                serde_json::json!({ "user_memories": { "enabled": true } }),
-                true,
-            ),
-        ];
-        for (user, expected) in cases {
-            assert_eq!(
-                merge_tiers(Some(&user), None).user_memory_collection_enabled,
-                expected,
-                "{user}"
-            );
-        }
+    fn an_unread_sibling_key_does_not_change_the_budget_or_the_defaults() {
         for (user, expected) in [
             (
                 serde_json::json!({ "memory": { "injection_budget_tokens": 3_000, "budget_tokens": 9_000 } }),
@@ -3746,25 +3590,29 @@ mod tests {
             ),
             (
                 serde_json::json!({ "memory": { "injection_budget_tokens": null, "budget_tokens": 1_280 } }),
-                1_280.0,
+                DEFAULT_MEMORY_BUDGET_TOKENS,
             ),
             (
                 serde_json::json!({ "memory": { "injection_budget_tokens": "x", "budget_tokens": 1_280 } }),
-                1_280.0,
+                DEFAULT_MEMORY_BUDGET_TOKENS,
             ),
         ] {
-            assert_eq!(
-                merge_tiers(Some(&user), None).memory_budget_tokens,
-                expected,
-                "{user}"
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg.memory_budget_tokens, expected, "{user}");
+            assert!(
+                warnings
+                    .iter()
+                    .all(|warning| !warning.contains("/memory/budget_tokens")),
+                "{user}: {warnings:?}"
             );
         }
 
-        // Project tier: an open user gate stays open under a project schedule,
-        // and user docs injection is never lowered by the project either.
-        let open_user = serde_json::json!({
+        let user = serde_json::json!({
             "user_memories": { "enabled": true },
-            "memory_classifier": { "inject_docs": true }
+            "memory_classifier": {
+                "inject_docs": false,
+                "tasks": { "review-user-memories": { "schedule": "daily" } }
+            }
         });
         let project = serde_json::json!({
             "memory_classifier": {
@@ -3772,10 +3620,14 @@ mod tests {
                 "tasks": { "review-user-memories": { "schedule": "" } }
             }
         });
-        let (cfg, warnings) = merge_tiers_with_warnings(Some(&open_user), Some(&project));
-        assert!(cfg.user_memory_collection_enabled);
+        let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), Some(&project));
+        assert!(!cfg.user_memory_collection_enabled);
         assert!(cfg.inject_docs);
-        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(
+            cfg.memory_classifier_review_user_memories_schedule
+                .is_none()
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
     }
 
     /// `history_summarizer.module_model` replaces the plugin chain only when non-blank;
@@ -4457,6 +4309,70 @@ mod tests {
         });
         let cfg = merge_tiers(Some(&user), None);
         assert_eq!(cfg.model_chain, vec!["a", "b", "c"]);
+    }
+
+    /// Walks a JSON pointer through nested `properties` objects of the plugin schema.
+    fn schema_declares(schema: &Value, pointer: &str) -> bool {
+        let mut node = schema;
+        for segment in pointer.split('/').filter(|segment| !segment.is_empty()) {
+            match node
+                .get("properties")
+                .and_then(|properties| properties.get(segment))
+            {
+                Some(next) => node = next,
+                None => return false,
+            }
+        }
+        true
+    }
+
+    /// Every pointer `ConfigKey::ALL` reads resolves to a property in the embedded plugin schema.
+    /// The failure names each pointer the schema does not declare.
+    #[test]
+    fn every_config_key_pointer_resolves_in_the_plugin_schema() {
+        let schema: Value = serde_json::from_str(PLUGIN_CONFIG_SCHEMA)
+            .expect("the plugin config schema asset parses");
+        let missing: Vec<&str> = ConfigKey::ALL
+            .iter()
+            .copied()
+            .filter(|key| !schema_declares(&schema, key.pointer()))
+            .map(|key| key.pointer())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "ConfigKey pointers absent from the plugin schema: {missing:?}"
+        );
+    }
+
+    /// A user tier that sets one of the six keys absent from the plugin schema leaves every
+    /// daemon field at its built-in default and adds no warning. Those keys are
+    /// `/memory/budget_tokens`, `/memory/user_profile_budget_tokens`,
+    /// `/memory_classifier/inject_docs`, `/memory_classifier/tasks/review-user-memories/schedule`,
+    /// `/user_memories/enabled`, and `/prompt_surface/guidance_override_text`.
+    #[test]
+    fn a_user_tier_key_absent_from_the_plugin_schema_leaves_the_default() {
+        let defaults = DaemonConfig::default();
+        let cases = [
+            serde_json::json!({ "memory": { "budget_tokens": 9_000 } }),
+            serde_json::json!({ "memory": { "user_profile_budget_tokens": 2_500 } }),
+            serde_json::json!({ "memory_classifier": { "inject_docs": false } }),
+            serde_json::json!({
+                "memory_classifier": {
+                    "tasks": { "review-user-memories": { "schedule": "0 * * * *" } }
+                }
+            }),
+            serde_json::json!({ "user_memories": { "enabled": true } }),
+            serde_json::json!({
+                "prompt_surface": {
+                    "guidance_override_text": "## Eidnara\n\nNot from a tier."
+                }
+            }),
+        ];
+        for user in cases {
+            let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
+            assert_eq!(cfg, defaults, "{user}");
+            assert!(warnings.is_empty(), "{user}: {warnings:?}");
+        }
     }
 }
 

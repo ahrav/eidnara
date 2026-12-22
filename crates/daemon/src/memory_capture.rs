@@ -661,7 +661,9 @@ fn capture_json_text(text: &str) -> Result<&str, &'static str> {
 ///
 /// Whole-document defects (schema, version, bounds, unknown or duplicate
 /// sources) refuse the batch; a defect inside one decision refuses only its
-/// source. Either refusal fails the affected jobs the same way.
+/// source. Either refusal fails the affected jobs the same way. An unknown
+/// string id is no defect beside exactly one decision for each source: its
+/// row is left out unread.
 ///
 /// If `states(index, memory)` rejects a user quotation, its approved
 /// replacement targets become contests.
@@ -690,7 +692,32 @@ fn parse_capture_batch(
     if document.version != CAPTURE_SCHEMA_VERSION {
         return Err("capture output version is unsupported");
     }
-    let rows = &document.decisions;
+    let mut rows = document.decisions;
+    // A reply that answers each source of the batch exactly once is judged
+    // on those answers alone: its further rows for ids the batch never held
+    // are left out unread, before the decision and proposal bounds are
+    // counted. Any other reply is judged whole, since there a further row
+    // cannot be told from a renamed source. A row with no string id stays
+    // and is refused below.
+    fn named(row: &Value) -> Option<&str> {
+        row.get("message_id").and_then(Value::as_str)
+    }
+    if messages.iter().all(|message| {
+        rows.iter()
+            .filter(|row| named(row) == Some(message.id.as_str()))
+            .count()
+            == 1
+    }) {
+        let before = rows.len();
+        rows.retain(|row| named(row).is_none_or(|id| messages.iter().any(|m| m.id == id)));
+        if rows.len() < before {
+            eprintln!(
+                "daemon: native memory capture left out {} decisions for no source of the batch",
+                before - rows.len()
+            );
+        }
+    }
+    let rows = &rows;
     let proposed: usize = rows
         .iter()
         .map(|row| {
@@ -1285,8 +1312,16 @@ fn is_another_approved_text(
     lead: Option<&str>,
 ) -> bool {
     previous.automatic
-        && (statement_text(&previous.content) != statement_text(content)
-            || lead.is_some_and(|lead| previous.lead.as_deref() != Some(lead)))
+        && !is_same_statement((&previous.content, previous.lead.as_deref()), content, lead)
+}
+
+fn is_same_statement(
+    (stored, stored_lead): (&str, Option<&str>),
+    content: &str,
+    lead: Option<&str>,
+) -> bool {
+    statement_text(stored) == statement_text(content)
+        && lead.is_none_or(|lead| stored_lead == Some(lead))
 }
 
 /// The approved memory that holds `content` word for word: the one
@@ -1339,7 +1374,7 @@ fn release_unsupported_targets(
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
     let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        content_words(quote)
+        quoted_words(quote)
             .intersection(&content_words(&previous.content))
             .next()
             .is_some()
@@ -1518,7 +1553,7 @@ fn validate_capture_memories(
                 .duplicate_of
                 .as_ref()
                 .and_then(|target| existing.iter().find(|previous| previous.id == *target))
-            && content_words(&memory.quote)
+            && quoted_words(&memory.quote)
                 .intersection(&content_words(&held.content))
                 .next()
                 .is_none()
@@ -1532,7 +1567,7 @@ fn validate_capture_memories(
             if memory.replaces.as_ref() == Some(target)
                 || memory.duplicate_of.as_ref() == Some(target)
                 || memory.also_replaces.contains(target)
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&previous.content))
                     .next()
                     .is_none()
@@ -1559,7 +1594,7 @@ fn validate_capture_memories(
             .and_then(|target| existing.iter().find(|previous| previous.id == *target))
         {
             if memory.category != primary.category
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&primary.content))
                     .next()
                     .is_none()
@@ -1588,7 +1623,7 @@ const FUNCTION_WORDS: [&str; 24] = [
 
 /// Stored text after the attribution label capture gives a quotation.
 pub(crate) fn unattributed(content: &str) -> &str {
-    [USER_STATED, ASSISTANT_REPORTED]
+    [USER_STATED, RELAYED_TEXT, ASSISTANT_REPORTED]
         .iter()
         .find_map(|attribution| after_label(content, attribution))
         .unwrap_or(content)
@@ -1599,8 +1634,22 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// of `1.22` and a port such as `80` count. A single character, such as the
 /// `1` many versions share, and a short word such as `is` or `Go` do not.
 fn content_words(content: &str) -> BTreeSet<String> {
-    unattributed(content)
-        .split(|ch: char| !ch.is_alphanumeric())
+    words(unattributed(content))
+}
+
+/// The words of text capture did not label, a quotation or a whole message,
+/// after the two labels capture wrote before `Relayed text`.
+fn quoted_words(text: &str) -> BTreeSet<String> {
+    let [user, assistant] = STATEMENT_WRITERS;
+    words(
+        after_label(text, user)
+            .or_else(|| after_label(text, assistant))
+            .unwrap_or(text),
+    )
+}
+
+fn words(text: &str) -> BTreeSet<String> {
+    text.split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -2726,13 +2775,46 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
     decision.decision_kind == PASTED_TEXT_CATEGORY
 }
 
-/// The attribution native capture prefixes to a user message's quotation.
+/// The attribution native capture prefixes to a user message's quotation
+/// whose settled speaker is the user.
 pub(crate) const USER_STATED: &str = "User stated";
+/// The attribution native capture prefixes to a quotation of a user
+/// message that holds words the user passes on from another source, or
+/// that no speaker is settled for ([`quotation_attribution`]).
+const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
-/// The attributions a stored statement opens with, the user's first.
+/// The attributions a stored statement opens with, the user's first. A
+/// user message's quotation whose speaker is another source or unsettled
+/// opens with [`RELAYED_TEXT`] instead, which the readers that judge a row by
+/// its writer take as the user's label ([`USER_MESSAGE_LABELS`]); approval and
+/// [`with_lead`] read [`USER_STATED`] alone.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+/// The attributions of a quotation of a user message, the user's own words
+/// first. The readers that judge a stored row by its writer read the two
+/// alike.
+pub(crate) const USER_MESSAGE_LABELS: [&str; 2] = [USER_STATED, RELAYED_TEXT];
+
+/// The attribution a quotation is stored under: [`ASSISTANT_REPORTED`] for
+/// an assistant source, and for a user source [`USER_STATED`] when the
+/// settled speaker is the user and [`RELAYED_TEXT`] otherwise. The words
+/// follow the speaker alone, never the approval: the user's own words that
+/// stay unapproved keep [`USER_STATED`].
+pub(super) fn quotation_attribution(user_source: bool, speaker: Option<Speaker>) -> &'static str {
+    match (user_source, speaker) {
+        (false, _) => ASSISTANT_REPORTED,
+        (true, Some(Speaker::User)) => USER_STATED,
+        (true, _) => RELAYED_TEXT,
+    }
+}
+
+/// Whether `summary` opens with one of the [`USER_MESSAGE_LABELS`] and `: `.
+pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
+    USER_MESSAGE_LABELS
+        .iter()
+        .any(|label| after_label(summary, label).is_some())
+}
 
 /// The plain-prose paragraphs of one message, parsed when first needed, so
 /// every check of one job's memories shares a single parse.
@@ -2751,10 +2833,14 @@ struct ProseLayout {
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
     /// their fence and tag lines (a fence or a tag line no line closes runs
-    /// to the message's end), the runs from the first `<` at which a line
-    /// opens like a tag ([`opening_like`]) for a name a later line closes
-    /// through the last line closing a name the line opens so, each closing
-    /// tag line outside every block, and the lines that are one tag element.
+    /// to the message's end, and a line that joins a wrapper to a run or a
+    /// tag line closing it ends it, a pair only where nothing below closes it
+    /// past the wrapper's block, as `prose_paragraphs` reads them), the
+    /// runs from the first `<` at which a line opens like a tag
+    /// ([`opening_like`]) for a name a later line closes, inside a fence or
+    /// a pair the first such `<` behind other text, through the last line
+    /// closing a name the line opens so, each closing tag line outside every
+    /// block, and the lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
     /// ending, or the message's length when every line is readable.
@@ -2892,7 +2978,7 @@ fn after_user_label(summary: &str) -> Option<&str> {
     after_label(summary, USER_STATED)
 }
 
-/// Whether the memory's stored text is the attribution label and its
+/// Whether the memory's stored text is the `User stated` label and its
 /// quotation, with no line appended.
 fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
     after_user_label(&memory.content) == Some(memory.quote.as_str())
@@ -3723,6 +3809,11 @@ thread_local! {
     static EDGE_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread read to decide a paragraph's casing.
     static CASING_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many bytes ahead of a line's text this thread read to judge
+    /// whether an opener stands behind other text.
+    static AHEAD_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many lines this thread's opening-like blocks left out.
+    static FILLED_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's quotation marks.
     static QUOTATION_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -3762,20 +3853,27 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // line, so a fence or a block that starts inside it runs to its own end.
     // `opened_to` is one past the last line these blocks left out: they fill
     // only lines past it, each at most once, and one that ends inside an
-    // earlier one fills nothing. A wrapper joined behind a fence's opening
-    // run, or inside the fence behind a run that would close it standing
-    // alone, opens its block the same way, and the fence runs to its own
-    // closing line all the same.
-    let wrapper = |index: usize| {
-        let mut opens = opening_like(lines[index].1).filter_map(|(at, name)| {
-            Some((
-                at,
-                last_closer
-                    .get(name)
-                    .copied()
-                    .filter(|&closer| closer > index)?,
-            ))
-        });
+    // earlier one fills nothing. Inside a fence or a tag pair a line below
+    // its opening line opens such a block the same way from its first such
+    // `<` behind other text on the line, and a fence's opening line opens one
+    // from its first such `<` behind the run, whatever stands between, as on
+    // the default branch. A line below the opening line whose text ahead of
+    // that `<` is a run that would close the fence standing alone, or a tag
+    // line closing the pair's name, ends the fence there, and the pair there
+    // where the blocks left out reach its last closing line or no line closes
+    // it; else each runs to its own end all the same.
+    let wrapper = |index: usize, from: usize| {
+        let mut opens = opening_like(lines[index].1)
+            .skip_while(|&(at, _)| at < from)
+            .filter_map(|(at, name)| {
+                Some((
+                    at,
+                    last_closer
+                        .get(name)
+                        .copied()
+                        .filter(|&closer| closer > index)?,
+                ))
+            });
         let (at, closer) = opens.next()?;
         Some((at, opens.fold(closer, |end, (_, closer)| end.max(closer))))
     };
@@ -3784,38 +3882,71 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].1.trim();
-        let block_end = if let Some(fence) = fence_opener(line) {
-            let closes = |run: &str| {
-                let run = run.trim();
+        let fence = fence_opener(line);
+        let tag = tag_name(line);
+        let closes = |text: &str| match (fence, tag) {
+            (Some(fence), _) => {
+                let run = text.trim();
                 run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
-            };
-            let end = (index + 1..lines.len())
-                .find(|&next| closes(lines[next].1))
+            }
+            (None, Some((name, false))) => tag_name(text) == Some((name, true)),
+            _ => false,
+        };
+        let block_end = if fence.is_some() || matches!(tag, Some((_, false))) {
+            let mut end = tag
+                .and_then(|(name, _)| last_closer.get(name).copied())
+                .filter(|&closer| closer > index)
                 .unwrap_or(lines.len() - 1);
-            for at in index..=end {
-                if let Some((ahead, closer)) = wrapper(at)
-                    && (at == index || closes(&lines[at].1[..ahead]))
-                    && closer >= opened_to
-                {
-                    excluded[at.max(opened_to)..=closer].fill(true);
-                    opened_to = closer + 1;
+            let mut at = index;
+            while at <= end {
+                let line = lines[at].1;
+                if fence.is_some() && at > index && closes(line) {
+                    end = at;
+                    break;
                 }
+                // An opener at the start of the line's text stands behind no
+                // other text.
+                let start = line.len() - line.trim_start().len();
+                #[cfg(test)]
+                AHEAD_BYTES.with(|bytes| bytes.set(bytes.get() + start));
+                if let Some((ahead, closer)) = wrapper(at, start + 1) {
+                    let joined = closes(&line[..ahead]);
+                    if closer >= opened_to {
+                        let left_out = &mut excluded[at.max(opened_to)..=closer];
+                        #[cfg(test)]
+                        FILLED_LINES.with(|filled| filled.set(filled.get() + left_out.len()));
+                        left_out.fill(true);
+                        opened_to = closer + 1;
+                    }
+                    if at > index && joined {
+                        // A pair ends at a joined closing line only where the
+                        // blocks left out reach its last closing line, or no
+                        // line closes it, so text inside it ends it no earlier;
+                        // a fence ends there always.
+                        let reaches = tag
+                            .and_then(|(name, _)| last_closer.get(name).copied())
+                            .filter(|&last| last > index)
+                            .is_none_or(|last| last < opened_to);
+                        if reaches {
+                            end = at;
+                            break;
+                        }
+                    }
+                }
+                at += 1;
             }
             end
-        } else if let Some((name, false)) = tag_name(line) {
-            last_closer
-                .get(name)
-                .copied()
-                .filter(|&closer| closer > index)
-                .unwrap_or(lines.len() - 1)
-        } else if tag_name(line).is_some() {
+        } else if tag.is_some() {
             index
-        } else if let Some((at, closer)) = wrapper(index) {
+        } else if let Some((at, closer)) = wrapper(index, 0) {
             if opened_to <= index && !is_tag_element(lines[index].1) {
                 opened_at[index] = at;
             }
             if closer >= opened_to {
-                excluded[index.max(opened_to)..=closer].fill(true);
+                let left_out = &mut excluded[index.max(opened_to)..=closer];
+                #[cfg(test)]
+                FILLED_LINES.with(|filled| filled.set(filled.get() + left_out.len()));
+                left_out.fill(true);
                 opened_to = closer + 1;
             }
             index += 1;
@@ -4280,7 +4411,7 @@ fn select_existing_memories(
     // messages, one bit each.
     let mut asked_by: Vec<u32> = Vec::new();
     for (message, source) in messages.iter().enumerate() {
-        for word in content_words(&source.text) {
+        for word in quoted_words(&source.text) {
             let next = asked_by.len();
             let term = *batch.entry(word).or_default().term.get_or_insert(next);
             if term == asked_by.len() {
@@ -4587,7 +4718,8 @@ fn quotation_key(quote: &str) -> &str {
 /// replaced. A fact holds one when it is the user's statement, names a
 /// replaced target, and every target the facts of its quotation name is an
 /// observation: a fact the Kernel serves as unapproved that is no quotation
-/// capture stored under the `User stated: ` label, such as an assistant's
+/// capture stored under the `User stated: ` or the `Relayed text: ` label
+/// ([`quotes_a_user_message`]), such as an assistant's
 /// report or an agent's note. The record names the commit of the earliest of
 /// those observations. Facts share a quotation when their quotations have
 /// one [`quotation_key`], and the targets of a quotation are judged together
@@ -4615,7 +4747,7 @@ fn replaced_observations(
             let held = earlier.get(target);
             let users_words = is_approved(row)
                 || (is_capture_memory(&row.object)
-                    && held.is_some_and(|held| after_user_label(&held.payload.summary).is_some()));
+                    && held.is_some_and(|held| quotes_a_user_message(&held.payload.summary)));
             match (users_words, held) {
                 (true, _) => {
                     earliest.insert(quotation, None);
@@ -5234,7 +5366,7 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) session: &'a str,
     /// The native id of the message.
     pub(crate) message: &'a str,
-    /// The message's whole text, which holds `sentence` word for word.
+    /// The message's text as the pass read it (its head where the pass cut it), which holds `sentence` word for word.
     pub(crate) text: &'a str,
     pub(crate) sentence: &'a str,
     /// The category of the statement the sentence changes.
@@ -5260,8 +5392,9 @@ pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
 /// that [`states_whole_sentences`] of the message and that the pass read as
 /// the user's own words is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
-/// contests. The id digests the message and the sentence, so a replay finds
-/// the row it wrote and writes nothing.
+/// contests. The stored text opens with the label of the sentence's speaker
+/// ([`quotation_attribution`]). The id digests the message and the
+/// sentence, so a replay finds the row it wrote and writes nothing.
 pub(crate) fn record_reviewed_sentence(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5325,7 +5458,11 @@ pub(crate) fn record_reviewed_sentence(
     if let Some(speaker) = sentence.speaker {
         rationale["speaker"] = json!(speaker);
     }
-    let summary = format!("{USER_STATED}: {}", sentence.sentence.trim());
+    let summary = format!(
+        "{}: {}",
+        quotation_attribution(true, sentence.speaker),
+        sentence.sentence.trim()
+    );
     envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),
@@ -5517,16 +5654,256 @@ fn is_approved(row: &kernel::ServedRow) -> bool {
 }
 
 /// The rationale's `quote` field identifies the quotation even when capture
-/// appends lines to the summary.
+/// appends lines to the summary. A quotation stored under `Relayed text: `
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     #[derive(Deserialize)]
     struct Quoted<'a> {
         #[serde(borrow)]
         quote: std::borrow::Cow<'a, str>,
     }
-    after_user_label(&held.payload.summary).is_some()
+    quotes_a_user_message(&held.payload.summary)
         && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
             .is_ok_and(|stored| stored.quote == quote)
+}
+
+fn is_checked_statement(memory: &CapturedMemory) -> bool {
+    memory.replaces.is_none()
+        && memory.also_replaces.is_empty()
+        && memory.category != PASTED_TEXT_CATEGORY
+}
+
+#[derive(Default)]
+struct Recorded {
+    memories: Vec<String>,
+    /// A record of this text whose `rationale.memory` did not decode.
+    unreadable: bool,
+}
+
+struct StatementRecords {
+    by_key: HashMap<String, Recorded>,
+    /// The read stopped at its row or byte cap.
+    truncated: bool,
+    /// The commit the read saw and the store incarnation of that commit.
+    snapshot: Option<(i64, kernel::CommitReadIncarnation)>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static STATEMENT_READ_ROWS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(kernel_routes::read::MAX_READ_ROWS) };
+    static LOGGED_NOTES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static AFTER_STATEMENT_READ: std::cell::Cell<Option<StatementReadHook>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+type StatementReadHook = Box<dyn FnOnce(&kernel::KernelStore)>;
+
+fn statement_read_caps() -> (usize, usize) {
+    #[cfg(test)]
+    let rows = STATEMENT_READ_ROWS.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let rows = kernel_routes::read::MAX_READ_ROWS;
+    (rows, kernel_routes::read::MAX_READ_ROW_BYTES)
+}
+
+/// `recorded_statements` maps each checked statement's [`statement_text`]
+/// to the memory ids of visible statement records with that text. Each id
+/// is the record's `rationale.memory` field, whatever the memory's current
+/// disposition. The read sees commit `as_of`, or the committed tip when
+/// `as_of` is `None`.
+fn recorded_statements(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    output: &PreparedCapture,
+    deadline: Instant,
+    as_of: Option<i64>,
+) -> Result<StatementRecords, kernel::KernelError> {
+    let mut records = StatementRecords {
+        by_key: HashMap::new(),
+        truncated: false,
+        snapshot: None,
+    };
+    let keys: HashSet<&str> = output
+        .memories
+        .iter()
+        .filter(|memory| is_checked_statement(memory))
+        .map(|memory| statement_text(&memory.content))
+        .collect();
+    if keys.is_empty() || output.version != CAPTURE_PLAN_VERSION {
+        return Ok(records);
+    }
+    let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
+    let target = kernel.capture_commit_read_target_within_budget(&budget)?;
+    let as_of = as_of.unwrap_or(target.through_commit);
+    records.snapshot = Some((as_of, target.incarnation));
+    let read = kernel_routes::read::read_visible_page(
+        kernel,
+        project,
+        kernel::Surface::ExplicitSearch,
+        Some(as_of),
+        kernel_routes::read::RowSelection::DomainDecisions(STATEMENT_DOMAIN_ID),
+        None,
+        statement_read_caps(),
+        false,
+        Some(&budget),
+    )?;
+    records.truncated = read.truncated;
+    for row in read
+        .rows
+        .iter()
+        .filter(|row| is_statement_record(&row.object))
+    {
+        let Some(decision) = read.decisions.get(&row.object.object_id) else {
+            continue;
+        };
+        let key = statement_text(&decision.payload.summary);
+        if !keys.contains(key) {
+            continue;
+        }
+        let recorded = records.by_key.entry(key.to_owned()).or_default();
+        let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
+            .ok()
+            .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
+        match memory {
+            Some(memory) => recorded.memories.push(memory),
+            None => recorded.unreadable = true,
+        }
+    }
+    Ok(records)
+}
+
+enum Restated {
+    /// The head identifying an approved row that matches the statement and
+    /// delivery class.
+    Approved(String),
+    Rejected(String),
+    /// The lookup could not finish: the read was truncated, a record did
+    /// not decode, a walk reached its bound, or an admission was unreadable.
+    Unknown,
+}
+
+/// The lookup returns `Approved(head)` as soon as it finds an approved
+/// match.
+fn restated(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    records: &StatementRecords,
+    memory: &CapturedMemory,
+    attributed: bool,
+) -> Result<Option<Restated>, kernel::KernelError> {
+    let recorded = records.by_key.get(statement_text(&memory.content));
+    let mut incomplete = records.truncated || recorded.is_some_and(|recorded| recorded.unreadable);
+    let work = attributed.then_some(memory.lifetime == Some(Lifetime::CurrentWork));
+    let mut rejected = None;
+    for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
+        let head = match live_successor(envelope, project, stored)? {
+            Successor::Live(head) => head,
+            Successor::Absent => continue,
+            Successor::Exhausted => {
+                incomplete = true;
+                continue;
+            }
+        };
+        let served = envelope.served_rows_for(&[head.as_str()], None)?;
+        let Some(row) = served.get(head.as_str()) else {
+            incomplete = true;
+            continue;
+        };
+        let Some(decision) = envelope
+            .decisions_for_objects(std::slice::from_ref(&head))?
+            .pop()
+        else {
+            incomplete = true;
+            continue;
+        };
+        if statement_text(&decision.payload.summary) != statement_text(&memory.content) {
+            continue;
+        }
+        let (lead, current_work) = if is_capture_memory(&row.object) {
+            let Ok(rationale) =
+                serde_json::from_str::<CaptureRationale>(&decision.payload.rationale)
+            else {
+                incomplete = true;
+                continue;
+            };
+            (
+                rationale.lead,
+                rationale.lifetime == Some(Lifetime::CurrentWork),
+            )
+        } else {
+            (None, false)
+        };
+        if !is_same_statement(
+            (&decision.payload.summary, lead.as_deref()),
+            &memory.content,
+            memory.lead.as_deref(),
+        ) || !native::matches_delivery_class(work, current_work)
+        {
+            continue;
+        }
+        if is_approved(row) {
+            return Ok(Some(Restated::Approved(head)));
+        }
+        if rejected.is_some() {
+            continue;
+        }
+        let disposition = match envelope.subject_admission(&head) {
+            Ok(own) => own.map(|(own, _)| own.disposition),
+            Err(kernel::KernelError::AdmissionPolicy) => {
+                incomplete = true;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if disposition == Some(kernel::Disposition::Rejected) {
+            rejected = Some(head);
+        }
+    }
+    Ok(match rejected {
+        Some(row) => Some(Restated::Rejected(row)),
+        None if incomplete => Some(Restated::Unknown),
+        None => None,
+    })
+}
+
+const MAX_STATEMENT_REWRITES: usize = 16;
+
+enum Successor {
+    Live(String),
+    Absent,
+    /// `superseded_by` still named a row after [`MAX_STATEMENT_REWRITES`].
+    Exhausted,
+}
+
+fn live_successor(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    memory: &str,
+) -> Result<Successor, kernel::KernelError> {
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    let mut id = memory.to_owned();
+    for _ in 0..=MAX_STATEMENT_REWRITES {
+        let state = match kernel_routes::commit::scoped_object_state(envelope, &mut filter, &id) {
+            Ok(state) => state,
+            Err(kernel::KernelError::NotFound) => return Ok(Successor::Absent),
+            Err(error) => return Err(error),
+        };
+        if state.object.invalidated_commit_seq.is_none() {
+            return Ok(if is_memory_decision(&state.object) {
+                Successor::Live(id)
+            } else {
+                Successor::Absent
+            });
+        }
+        let Some(next) = state.object.superseded_by else {
+            return Ok(Successor::Absent);
+        };
+        id = next;
+    }
+    Ok(Successor::Exhausted)
 }
 
 /// Commits one source's frozen plan. `reasons` receives one citation reason
@@ -5596,12 +5973,19 @@ fn publish_captured_memories(
             earlier.extend(rows(&restated)?);
         }
     }
+    let recorded = recorded_statements(kernel, project, output, deadline, None)?;
+    #[cfg(test)]
+    if let Some(hook) = AFTER_STATEMENT_READ.with(std::cell::Cell::take) {
+        hook(kernel);
+    }
     // The job's text is parsed once, before either commit takes the writer.
     let stated = statements(job, &output.memories);
     let approval_refused = std::cell::Cell::new(false);
+    let notes = std::cell::RefCell::new(Vec::new());
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
+        notes.borrow_mut().clear();
         let intent = kernel::CommitIntent {
             producer: "memory_capture".into(),
             operation_key: project
@@ -5611,22 +5995,38 @@ fn publish_captured_memories(
             actor: "agent:memory_capture".into(),
             cause: "automatic project memory capture".into(),
         };
-        let plan = Publication {
-            project,
-            job,
-            output,
-            settlement,
-            pasted_text,
-            stated: &stated,
-            approval,
-            approval_refused: &approval_refused,
-            earlier: &earlier,
-        };
         kernel.commit_before(deadline, intent, |envelope| {
+            // The commit uses its predecessor sequence as the snapshot for a
+            // reread.
+            let reread;
+            let recorded = match recorded.snapshot {
+                Some((as_of, incarnation))
+                    if as_of.checked_add(1) != Some(envelope.commit_seq())
+                        || kernel.require_incarnation(incarnation).is_err() =>
+                {
+                    let tip = envelope.commit_seq() - 1;
+                    reread = recorded_statements(kernel, project, output, deadline, Some(tip))?;
+                    &reread
+                }
+                _ => &recorded,
+            };
+            let plan = Publication {
+                project,
+                job,
+                output,
+                settlement,
+                pasted_text,
+                stated: &stated,
+                approval,
+                approval_refused: &approval_refused,
+                earlier: &earlier,
+                recorded,
+                notes: &notes,
+            };
             write_captured_memories(envelope, &plan, reasons)
         })
     };
-    match commit(Approval::Record, reasons) {
+    let outcome = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
             eprintln!(
@@ -5635,7 +6035,15 @@ fn publish_captured_memories(
             Ok(receipt)
         }
         outcome => outcome,
+    };
+    if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
+        for note in notes.borrow().iter() {
+            eprintln!("daemon: memory capture {note}");
+            #[cfg(test)]
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
+        }
     }
+    outcome
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -5666,6 +6074,9 @@ struct Publication<'a> {
     /// targets, and of the notes the replaced statements were recorded
     /// beside.
     earlier: &'a HashMap<String, kernel::DecisionRow>,
+    /// See [`recorded_statements`].
+    recorded: &'a StatementRecords,
+    notes: &'a std::cell::RefCell<Vec<String>>,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -5686,6 +6097,8 @@ fn write_captured_memories(
         approval,
         approval_refused,
         earlier,
+        recorded,
+        notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
@@ -5708,10 +6121,21 @@ fn write_captured_memories(
     let mut removed: HashSet<String> = HashSet::new();
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the contested statements the user states again.
-    let mut restated: Vec<(&kernel::DecisionRow, String)> = Vec::new();
+    let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
+    // Each restatement decision uses the committed state before the plan
+    // writes, regardless of memory order.
+    let mut restatements = Vec::with_capacity(output.memories.len());
+    for (index, memory) in output.memories.iter().enumerate() {
+        let attributed = stated[index].stated && has_eligible_lifetime(memory);
+        restatements.push(if is_checked_statement(memory) {
+            restated(envelope, project, recorded, memory, attributed)
+        } else {
+            Ok(None)
+        });
+    }
     // A plan that replaces or retires anything keeps no user quotation beside
     // an agent's note: the commit may retire that note after the loop, and a
     // kept row would then hold the value the correction replaces.
@@ -5791,6 +6215,22 @@ fn write_captured_memories(
                 }
                 continue;
             }
+        }
+        let mut rejected = None;
+        let mut unchecked = false;
+        match std::mem::replace(&mut restatements[index], Ok(None))? {
+            Some(Restated::Approved(head)) => {
+                for target in memory.contests.iter().filter(|target| **target != head) {
+                    pending.push(PendingContest {
+                        targets: std::slice::from_ref(target),
+                        observation: head.clone(),
+                    });
+                }
+                continue;
+            }
+            Some(Restated::Rejected(row)) => rejected = Some(row),
+            Some(Restated::Unknown) => unchecked = true,
+            None => {}
         }
         // Each target with the live work in progress it names, which a
         // whole statement of any class may end. Every target is judged
@@ -5884,7 +6324,7 @@ fn write_captured_memories(
         if stated && let Some(restated) = &memory.duplicate_of {
             rationale.insert("restates".to_owned(), json!(restated));
         }
-        if !memory.contests.is_empty() {
+        if !memory.contests.is_empty() && rejected.is_none() {
             rationale.insert("contests".to_owned(), json!(memory.contests));
         }
         if let Some(lifetime) = memory.lifetime {
@@ -5967,13 +6407,15 @@ fn write_captured_memories(
             if let Some(statement) = earlier.get(target)
                 && let Some(note) = capture_rationale(statement).restates
             {
-                restated.push((statement, note));
+                restated_notes.push((statement, note));
             }
         }
-        pending.push(PendingContest {
-            targets: &memory.contests,
-            observation: id.to_owned(),
-        });
+        if rejected.is_none() {
+            pending.push(PendingContest {
+                targets: &memory.contests,
+                observation: id.to_owned(),
+            });
+        }
         for target in kept {
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
@@ -5987,13 +6429,14 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let statement = if attributed && approval == Approval::Record {
+        let approves = attributed && rejected.is_none();
+        let statement = if approves && approval == Approval::Record {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,
             )
         } else {
-            if attributed {
+            if approves {
                 reasons.push(crate::source_capture::Count::DecisionsApprovalRefused);
             }
             None
@@ -6005,9 +6448,20 @@ fn write_captured_memories(
             }
             None => kernel_routes::commit::admit_capture(envelope, id, None)?,
         }
+        if let Some(row) = &rejected {
+            kernel_routes::commit::reject_capture(envelope, id)?;
+            notes.borrow_mut().push(format!(
+                "stored {id} rejected: it repeats rejected memory {row}"
+            ));
+        }
+        if unchecked {
+            notes.borrow_mut().push(format!(
+                "wrote {id} unchecked: the stored statements of its text were not read in full"
+            ));
+        }
         written += 1;
     }
-    for (statement, note) in restated {
+    for (statement, note) in restated_notes {
         if !removed.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
             removed.insert(note);
@@ -6150,6 +6604,7 @@ mod tests {
         for text in [
             "User stated: The limit is 300.",
             "User stated:  The limit is 300. ",
+            "Relayed text: The limit is 300.",
             "The limit is 300!",
             " The limit is 300",
         ] {
@@ -6404,6 +6859,62 @@ mod tests {
             let mut document = output();
             document[path] = value;
             assert!(parse_batch(&document.to_string(), &sources(), &[]).is_err());
+        }
+    }
+
+    /// A reply with one decision for each source is judged on those
+    /// decisions alone, each source on its own, beside string ids the batch
+    /// never held; any other reply that names such an id is refused as before.
+    #[test]
+    fn a_reply_answering_each_source_once_keeps_its_decisions_beside_invented_ids() {
+        let memory = output()["decisions"][1]["memories"][0].clone();
+        let mut many = vec![memory.clone(); 68];
+        many.push(json!({"category":"PROJECT_RULES","content":"Staging runs on port 4321.","quote":"Use port 4321 for staging.","speaker":"other"}));
+        many.push(json!({"category":"CONSTRAINTS","content":"The test needs a fix.","quote":"Now fix the test.","speaker":"user"}));
+        let unknown = [
+            json!({"message_id":"","memories":[]}),
+            json!({"message_id":"native-10","memories":{"a":1}}),
+            json!({"message_id":"NATIVE-1","memories":many}),
+        ];
+        let with = |mut rows: Vec<serde_json::Value>| {
+            rows.insert(0, unknown[0].clone());
+            rows.extend(unknown.iter().cloned());
+            parse_batch(
+                &json!({"version":1,"decisions":rows}).to_string(),
+                &sources(),
+                &[],
+            )
+        };
+        let rows = |document: serde_json::Value| document["decisions"].as_array().unwrap().clone();
+        let kept = with(rows(output())).unwrap();
+        let first = kept[0].as_ref().unwrap();
+        assert_eq!(first.source_id, "native-1");
+        assert_eq!(first.memories.len(), 1);
+        assert_eq!(first.memories[0].content, "Staging uses port 4321.");
+        assert!(first.evidence.is_empty());
+        assert_eq!(first.memories[0].speaker, Some(Speaker::User));
+        assert!(kept[1].as_ref().unwrap().memories.is_empty());
+
+        let mut local = rows(output());
+        local[0]["memories"] = json!({"a":1});
+        let local = with(local).unwrap();
+        assert_eq!(local[0].as_ref().unwrap().memories.len(), 1);
+        assert!(local[1].is_err());
+        let plus = |row| [rows(output()), vec![row]].concat();
+        let left_out = |at: usize| [&rows(output())[..at], &rows(output())[at + 1..]].concat();
+        let mut over = rows(output());
+        over[1]["memories"] = json!(vec![memory; 65]);
+        for (case, refused) in [
+            ("twice", plus(rows(output())[0].clone())),
+            ("first left out", left_out(1)),
+            ("second left out", left_out(0)),
+            ("no id", plus(json!({"memories":[]}))),
+            ("number id", plus(json!({"message_id":7,"memories":[]}))),
+            ("no object", plus(json!("native-1"))),
+            ("over", over),
+            ("bytes", plus(json!({"message_id":"m".repeat(131_072)}))),
+        ] {
+            assert!(with(refused).is_err(), "{case}");
         }
     }
 
@@ -7938,6 +8449,75 @@ mod tests {
                 "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
                 "Ship on Tuesdays.",
                 false,
+            ),
+            // A wrapper joined behind other text inside a fence or a tag
+            // pair opens its block as well, also behind an opener at the
+            // line's start.
+            (
+                "See the log.\n```\nexport failed<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<note>\nexport failed<file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note>\nSee the log.<file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "```\n<note> export failed<file name=\"/work/notes.md\">\n</note>\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A closing run or a closing tag line with a wrapper joined
+            // behind it ends the fence or the pair: the prompt behind the
+            // file is plain prose, and a sentence of the file behind a
+            // closing line of the pair's name is not.
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A fence's opening line opens a block for a wrapper behind an
+            // info string.
+            (
+                "```text <file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n```\n</file>\n```",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n</file>\nok go",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // The stated limit, left open: an opener of the user's whose only
+            // closing line stands inside a later fence.
+            (
+                "Wrap it in <note> tags.\n\nShip on Tuesdays.\n\n```\n</note>\n```",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A run of two backticks ahead of a joined wrapper's `<` closes
+            // a span of two the line above opened, and a span the line above
+            // closed stays closed behind a word ahead of the `<`.
+            (
+                "Run ``cargo\ntest``<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "Run `cargo` now.\nword<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
             ),
             (
                 "We should never\nuse force push on main.",
@@ -12435,6 +13015,15 @@ mod tests {
         );
         assert_eq!(words("It is up to us."), Vec::<String>::new());
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
+        // A stored relayed row is compared without its label; a quotation the
+        // user opens with the label's words keeps them.
+        assert_eq!(words("Relayed text: Use port 80."), ["80", "port"]);
+        assert_eq!(
+            quoted_words("Relayed text: Use port 80.")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["80", "port", "relayed", "text"]
+        );
     }
 
     #[test]
@@ -12929,6 +13518,28 @@ mod tests {
             );
         }
 
+        // A memory whose speaker is another source or nobody keeps the label of
+        // the speaker the join freezes, whatever speaker the statement names.
+        for speaker in [Some(Speaker::Other), None] {
+            let mut relayed = extracted("use tabs", Lifetime::Request);
+            relayed.speaker = speaker;
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![relayed],
+                vec![read("use tabs")],
+                [&[], &[]],
+                &[],
+            );
+            assert_eq!(joined.len(), 1, "{speaker:?}");
+            assert_eq!(
+                (joined[0].content.as_str(), joined[0].speaker),
+                ("Relayed text: use tabs", Some(Speaker::Other)),
+                "{speaker:?}"
+            );
+        }
+
         // The same memory with a replacement or a contest is stored as the
         // extractor linked it, and the statement adds nothing.
         for link in ["replaces", "contests"] {
@@ -13416,7 +14027,12 @@ mod tests {
         );
 
         // A full lineage refuses the approving commit, and the plan commits labeled.
-        let (source, output) = stated_job("job-refused", &statements[..2]);
+        // `job-refused` uses statements distinct from those the first
+        // publication approved.
+        let refused: Vec<String> = (0..2)
+            .map(|index| format!("Worker {index} listens on port {}.", 5000 + index))
+            .collect();
+        let (source, output) = stated_job("job-refused", &refused);
         let lineage = statement_source_id(&source);
         kernel
             .commit_before(
@@ -13477,6 +14093,741 @@ mod tests {
                 .count(),
             2,
             "both statements of the refused plan are counted"
+        );
+    }
+
+    fn published_id(job: &CaptureJob, index: usize) -> String {
+        use sha2::{Digest, Sha256};
+        let id = format!(
+            "mem_{:x}",
+            Sha256::digest(format!("{}:{index}", job.job_id).as_bytes())
+        );
+        id[..36].to_owned()
+    }
+
+    fn surface_rows(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        surface: kernel::Surface,
+    ) -> Vec<(String, kernel::SurfaceVisibility)> {
+        let read = kernel_routes::read::read_visible(
+            kernel,
+            project,
+            surface,
+            None,
+            kernel_routes::read::RowSelection::DomainDecisions("memory"),
+        )
+        .unwrap();
+        read.rows
+            .iter()
+            .map(|row| {
+                (
+                    read.decisions[&row.object.object_id]
+                        .payload
+                        .summary
+                        .clone(),
+                    row.visibility,
+                )
+            })
+            .collect()
+    }
+
+    fn searched_rows(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+    ) -> Vec<(String, kernel::SurfaceVisibility)> {
+        surface_rows(kernel, project, kernel::Surface::ExplicitSearch)
+    }
+
+    fn delivered_rows(kernel: &kernel::KernelStore, project: &ProjectBinding) -> Vec<String> {
+        surface_rows(kernel, project, kernel::Surface::AutoInject)
+            .into_iter()
+            .map(|(summary, _)| summary)
+            .collect()
+    }
+
+    fn publish_plan(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        source: &CaptureJob,
+        output: &PreparedCapture,
+    ) -> kernel::CommitReceipt {
+        publish_now(
+            kernel,
+            project,
+            source,
+            output,
+            &serde_json::to_string(output).unwrap(),
+            SettlementOutcome::Settled,
+            &mut Vec::new(),
+        )
+        .unwrap()
+    }
+
+    /// Records `kind` on memory `id` under the classes of the memory's own
+    /// latest admission, as the disposition route does.
+    fn dispose(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        id: &str,
+        key: &str,
+        kind: kernel::EventKind,
+    ) {
+        kernel
+            .commit_before(
+                Instant::now() + COMMIT_WAIT,
+                kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: project.operation_key("test", key).unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "the user marks a memory".into(),
+                },
+                |envelope| {
+                    let (own, _) = envelope.subject_admission(id)?.unwrap();
+                    envelope.record_admission(kernel::AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some(id.to_owned()),
+                        source_class: Some(own.source_class),
+                        taint_class: Some(own.taint_class),
+                        event: kernel::AdmissionEvent {
+                            kind,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "test".into(),
+                        },
+                    })?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+    }
+
+    fn dispositions(
+        kernel: &kernel::KernelStore,
+        ids: &[&String],
+    ) -> Vec<Option<kernel::Disposition>> {
+        let (_, dispositions) = kernel
+            .preview(Instant::now() + COMMIT_WAIT, |preview| {
+                ids.iter()
+                    .map(|id| {
+                        Ok(preview
+                            .subject_admission(id)?
+                            .map(|(own, _)| own.disposition))
+                    })
+                    .collect::<Result<Vec<_>, kernel::KernelError>>()
+            })
+            .unwrap();
+        dispositions
+    }
+
+    fn object_state(kernel: &kernel::KernelStore, id: &str) -> Option<kernel::ObjectState> {
+        let (_, mut states) = kernel.object_states(&[id.to_owned()]).unwrap();
+        states.remove(0)
+    }
+
+    fn unchecked_note(id: &str) -> String {
+        format!("wrote {id} unchecked: the stored statements of its text were not read in full")
+    }
+
+    #[test]
+    fn a_statement_committed_after_the_plan_was_frozen_is_stored_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Release builds run on the arm64 runners.";
+        let (first, first_plan) = stated_job("job-first", &[rule.to_string()]);
+        let (mut second, second_plan) = stated_job("job-second", &[rule.to_string()]);
+        second.session_id = "another-session".into();
+        assert!(second_plan.existing.is_empty() && first_plan.existing.is_empty());
+        publish_plan(&kernel, &project, &first, &first_plan);
+        let objects = || {
+            kernel
+                .known_as_of(kernel.tip().unwrap())
+                .unwrap()
+                .objects
+                .len()
+        };
+        let before = objects();
+        let unmarked = "Release builds run on the arm64 runners";
+        let (mut third, third_plan) = stated_job("job-unmarked", &[unmarked.to_string()]);
+        third.session_id = "third-session".into();
+        for (source, plan) in [(&second, &second_plan), (&third, &third_plan)] {
+            let receipt = publish_plan(&kernel, &project, source, plan);
+            assert!(!receipt.replayed, "{}", source.job_id);
+            assert_eq!(
+                receipt.result, "0",
+                "{}: no memory is written",
+                source.job_id
+            );
+            assert_eq!(objects(), before, "{}: no object is written", source.job_id);
+        }
+        assert_eq!(
+            searched_rows(&kernel, &project),
+            [(stated(rule), kernel::SurfaceVisibility::Visible)],
+            "one row holds the rule"
+        );
+
+        let other = "Nightly builds run on the x86 runners.";
+        let reworded = "Release builds use the arm64 runners.";
+        let (source, plan) = stated_job("job-other", &[other.to_string(), reworded.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let lowercase = "release builds run on the arm64 runners.";
+        let (source, plan) = stated_job("job-lowercase", &[lowercase.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rows = searched_rows(&kernel, &project);
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        for statement in [rule, other, reworded] {
+            assert!(
+                rows.contains(&(stated(statement), kernel::SurfaceVisibility::Visible)),
+                "{statement}: {rows:?}"
+            );
+        }
+        assert!(
+            rows.iter()
+                .any(|(summary, _)| *summary == stated(lowercase)),
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn a_statement_the_user_rejected_is_stored_rejected_when_stated_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Deploys go out on Thursdays.";
+        let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let rejected = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &rejected,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        assert!(
+            delivered_rows(&kernel, &project).is_empty(),
+            "the rejected statement is delivered to no one"
+        );
+
+        let other = "Hotfixes go out on any weekday.";
+        let (mut second, plan) = stated_job("job-second", &[rule.to_string(), other.to_string()]);
+        second.session_id = "another-session".into();
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        publish_plan(&kernel, &project, &second, &plan);
+        let (restated, approved) = (published_id(&second, 0), published_id(&second, 1));
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [format!(
+                "stored {restated} rejected: it repeats rejected memory {rejected}"
+            )]
+        );
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [stated(other)],
+            "the block holds the other statement alone"
+        );
+        assert_eq!(
+            dispositions(&kernel, &[&rejected, &restated, &approved]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active),
+            ]
+        );
+        assert!(
+            object_state(&kernel, &restated)
+                .is_some_and(|state| state.object.invalidated_commit_seq.is_none()),
+            "the restatement is stored"
+        );
+        assert!(
+            object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none(),
+            "the restatement holds no statement record"
+        );
+        let tip = kernel.tip().unwrap();
+        let stored = kernel
+            .decisions_for_objects_as_of(std::slice::from_ref(&restated), tip)
+            .unwrap();
+        assert_eq!(stored[0].payload.summary, stated(rule));
+    }
+
+    /// A stale memory is no rejected one, and a rejected memory of one
+    /// delivery class leaves a statement of the other class approved.
+    #[test]
+    fn a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Deploys go out on Thursdays.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let stale = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &stale,
+            "stale",
+            kernel::EventKind::MarkStale,
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+        let (mut second, plan) = stated_job("job-rule-again", &[rule.to_string()]);
+        second.session_id = "another-session".into();
+        publish_plan(&kernel, &project, &second, &plan);
+        let restated = published_id(&second, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&stale, &restated]),
+            [
+                Some(kernel::Disposition::Stale),
+                Some(kernel::Disposition::Active)
+            ]
+        );
+        assert!(
+            object_state(&kernel, &format!("stm_{}", &restated[4..])).is_some(),
+            "the restatement holds its own statement record"
+        );
+        assert_eq!(delivered_rows(&kernel, &project), [stated(rule)]);
+
+        let work = "Next, move the deploys to Fridays.";
+        let classed = |key: &str, lifetime: Lifetime| {
+            let (mut source, mut output) = stated_job(key, &[work.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].lifetime = Some(lifetime);
+            (source, output)
+        };
+        let (source, plan) = classed("job-work", Lifetime::CurrentWork);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rejected_work = published_id(&source, 0);
+        dispose(
+            &kernel,
+            &project,
+            &rejected_work,
+            "reject-work",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (source, plan) = classed("job-work-rule", Lifetime::Lasting);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rule_of_work = published_id(&source, 0);
+        let (source, plan) = classed("job-work-again", Lifetime::CurrentWork);
+        publish_plan(&kernel, &project, &source, &plan);
+        let work_again = published_id(&source, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&rejected_work, &rule_of_work, &work_again]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active),
+                Some(kernel::Disposition::Rejected),
+            ],
+            "the rule of the same words is approved, and the plan of them is stored rejected"
+        );
+        let mut delivered = delivered_rows(&kernel, &project);
+        delivered.sort();
+        assert_eq!(delivered, [stated(rule), stated(work)]);
+    }
+
+    /// A user's statement that names an unapproved row under `duplicate_of`
+    /// and is written beside it takes the stored-statement checks.
+    #[test]
+    fn a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let ttl = "The cache TTL is ten minutes.";
+        let mut reporting = job("job-report");
+        reporting.role = "assistant".into();
+        reporting.text = ttl.into();
+        let report_plan = PreparedCapture {
+            version: CAPTURE_PLAN_VERSION,
+            model: "test/model".into(),
+            existing: vec![],
+            memories: vec![memory(ttl)],
+            head: FrozenHead::HeadUnavailable,
+        };
+        publish_plan(&kernel, &project, &reporting, &report_plan);
+        let report = published_id(&reporting, 0);
+        let state = object_state(&kernel, &report).unwrap();
+        let note: ExistingCaptureMemory = serde_json::from_value(json!({
+            "id": report,
+            "category": "CONFIG_VALUES",
+            "content": ttl,
+            "can_replace": true,
+            "source_revision": state.object.source_revision,
+            "created_commit_seq": state.object.created_commit_seq,
+            "user_statement": false,
+        }))
+        .unwrap();
+        let beside = |key: &str| {
+            let (mut source, mut output) = stated_job(key, &[ttl.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].duplicate_of = Some(note.id.clone());
+            output.existing = vec![note.clone()];
+            (source, output)
+        };
+        let (first, first_plan) = beside("job-beside-first");
+        let (second, second_plan) = beside("job-beside-second");
+        publish_plan(&kernel, &project, &first, &first_plan);
+        assert_eq!(
+            publish_plan(&kernel, &project, &second, &second_plan).result,
+            "0",
+            "the second plan finds the first statement's record"
+        );
+        let rows = searched_rows(&kernel, &project);
+        assert_eq!(
+            rows.iter()
+                .filter(|row| **row == (stated(ttl), kernel::SurfaceVisibility::Visible))
+                .count(),
+            1,
+            "{rows:?}"
+        );
+        assert!(
+            rows.contains(&(ttl.to_string(), kernel::SurfaceVisibility::Labeled)),
+            "the report stays labeled: {rows:?}"
+        );
+
+        let statement = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &statement,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (third, third_plan) = beside("job-beside-third");
+        publish_plan(&kernel, &project, &third, &third_plan);
+        let restated = published_id(&third, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&statement, &restated]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Rejected)
+            ]
+        );
+        assert!(object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none());
+        assert!(
+            !delivered_rows(&kernel, &project).contains(&stated(ttl)),
+            "the rejected statement is delivered to no one"
+        );
+    }
+
+    /// A read cut at its row cap proves no absence. A statement whose
+    /// record lies past the cut is written as it was before the check, and
+    /// the commit logs one line; an approved copy inside the cut still
+    /// makes its repeat write nothing.
+    #[test]
+    fn a_truncated_statement_read_writes_an_unmatched_statement_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let older = "Logs rotate every night.";
+        let newer = "Traces stay for a week.";
+        let (source, plan) = stated_job("job-older", &[older.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rejected = published_id(&source, 0);
+        let (source, plan) = stated_job("job-newer", &[newer.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        dispose(
+            &kernel,
+            &project,
+            &rejected,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        STATEMENT_READ_ROWS.with(|rows| rows.set(1));
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+
+        let (mut again, plan) = stated_job("job-newer-again", &[newer.to_string()]);
+        again.session_id = "another-session".into();
+        assert_eq!(publish_plan(&kernel, &project, &again, &plan).result, "0");
+        let (mut repeat, plan) = stated_job("job-older-again", &[older.to_string()]);
+        repeat.session_id = "third-session".into();
+        publish_plan(&kernel, &project, &repeat, &plan);
+        STATEMENT_READ_ROWS.with(|rows| rows.set(kernel_routes::read::MAX_READ_ROWS));
+        let unchecked = published_id(&repeat, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&rejected, &unchecked]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active)
+            ]
+        );
+        assert!(delivered_rows(&kernel, &project).contains(&stated(older)));
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    /// A statement record names the row first written, and each contest
+    /// rewrite supersedes the statement with a row of the same text. The
+    /// commit finds the live row 16 rewrites on; one rewrite more ends the
+    /// walk unfinished, so the repeat is written as before and logged.
+    #[test]
+    fn a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "The nightly build starts at two.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let original = published_id(&first, 0);
+        let rewrite = |head: &str, index: usize| -> String {
+            let tip = kernel.tip().unwrap();
+            let row = kernel
+                .decisions_for_objects_as_of(&[head.to_owned()], tip)
+                .unwrap()
+                .pop()
+                .unwrap();
+            let mut next = None;
+            kernel
+                .commit_before(
+                    Instant::now() + COMMIT_WAIT,
+                    kernel::CommitIntent {
+                        producer: "test".into(),
+                        operation_key: project
+                            .operation_key("test", &format!("contest-{index}"))
+                            .unwrap(),
+                        request_digest: "0".repeat(64),
+                        actor: "test".into(),
+                        cause: "an observation contests the statement".into(),
+                    },
+                    |envelope| {
+                        next = contest_statement_unchecked(
+                            envelope,
+                            &project,
+                            &row,
+                            &format!("mem_observation{index}"),
+                            0,
+                        )?;
+                        Ok(String::new())
+                    },
+                )
+                .unwrap();
+            next.expect("the contest rewrites the statement")
+        };
+        let mut head = original.clone();
+        for index in 0..16 {
+            head = rewrite(&head, index);
+        }
+        let predecessor = object_state(&kernel, &original).unwrap().object;
+        assert!(predecessor.invalidated_commit_seq.is_some());
+        assert!(predecessor.superseded_by.is_some());
+        let repeat = |key: &str| {
+            let (mut source, plan) = stated_job(key, &[rule.to_string()]);
+            source.session_id = key.into();
+            let receipt = publish_plan(&kernel, &project, &source, &plan);
+            (published_id(&source, 0), receipt)
+        };
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (_, receipt) = repeat("job-repeat-sixteen");
+        assert_eq!(receipt.result, "0", "the live row 16 rewrites on is found");
+
+        rewrite(&head, 16);
+        let (unchecked, receipt) = repeat("job-repeat-seventeen");
+        assert_eq!(receipt.result, "1");
+        assert_eq!(
+            dispositions(&kernel, &[&unchecked]),
+            [Some(kernel::Disposition::Active)]
+        );
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    #[test]
+    fn a_statement_that_contests_another_takes_the_stored_statement_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Staging uses port 5000.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let copy = published_id(&first, 0);
+        let approved_statement = |key: &str, statement: &str| {
+            let (mut source, plan) = stated_job(key, &[statement.to_string()]);
+            source.session_id = key.into();
+            publish_plan(&kernel, &project, &source, &plan);
+            let id = published_id(&source, 0);
+            let state = object_state(&kernel, &id).unwrap();
+            ExistingCaptureMemory {
+                id,
+                category: "CONFIG_VALUES".into(),
+                content: format!("{USER_STATED}: {statement}"),
+                can_replace: true,
+                source_revision: state.object.source_revision,
+                created_commit_seq: state.object.created_commit_seq,
+                automatic: true,
+                contested: false,
+                current_work: false,
+                lead: None,
+            }
+        };
+        let contesting = |key: &str, contested: &ExistingCaptureMemory| {
+            let (mut source, mut output) = stated_job(key, &[rule.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].contests = vec![contested.id.clone()];
+            output.existing = vec![contested.clone()];
+            (source, output)
+        };
+
+        let older = approved_statement("job-older", "Staging uses port 4000.");
+        let (source, plan) = contesting("job-contest", &older);
+        assert_eq!(
+            publish_plan(&kernel, &project, &source, &plan).result,
+            "0",
+            "the approved copy holds the words"
+        );
+        let successor = object_state(&kernel, &older.id)
+            .unwrap()
+            .object
+            .superseded_by
+            .expect("the contest rewrites the older statement");
+        let contested = kernel
+            .decisions_for_objects_as_of(&[successor], kernel.tip().unwrap())
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(
+            capture_rationale(&contested)
+                .contested_by
+                .map(|contest| contest.memory),
+            Some(copy.clone()),
+            "the copy contests the older statement"
+        );
+
+        dispose(
+            &kernel,
+            &project,
+            &copy,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let other = approved_statement("job-other", "Staging uses port 6000.");
+        let (source, plan) = contesting("job-contest-again", &other);
+        assert_eq!(publish_plan(&kernel, &project, &source, &plan).result, "1");
+        let restated = published_id(&source, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&restated]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+        assert!(object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none());
+        let kept = object_state(&kernel, &other.id).unwrap().object;
+        assert!(
+            kept.invalidated_commit_seq.is_none() && kept.superseded_by.is_none(),
+            "the statement the rejected words name keeps its row"
+        );
+    }
+
+    #[test]
+    fn a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let work = "Next, move the deploys to Fridays.";
+        let (source, plan) = stated_job("job-damaged", &[work.to_string()]);
+        let damaged = published_id(&source, 0);
+        kernel
+            .commit_before(
+                Instant::now() + COMMIT_WAIT,
+                kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: project.operation_key("test", "damaged").unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "a stored row with a mistyped lead".into(),
+                },
+                |envelope| {
+                    let (mut domains, mut ready, mut refusal) = (HashSet::new(), false, None);
+                    kernel_routes::commit::ensure_domain(envelope, "memory", &mut domains)?;
+                    kernel_routes::commit::ensure_scope(
+                        envelope,
+                        &project,
+                        &mut ready,
+                        &mut domains,
+                        &mut refusal,
+                    )?;
+                    envelope.insert_decision(kernel::DecisionSpec {
+                        decision_id: format!("dec_{}", &damaged[4..]),
+                        object_id: damaged.clone(),
+                        domain_id: "memory".into(),
+                        proposition_id: None,
+                        scope_id: Some(project.scope_id()),
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "CONFIG_VALUES".into(),
+                        payload: kernel::DecisionPayload {
+                            summary: plan.memories[0].content.clone(),
+                            rationale: json!({
+                                "source": CAPTURE_SOURCE_ID,
+                                "lifetime": "current_work",
+                                "lead": 5,
+                            })
+                            .to_string(),
+                        },
+                        source_kind: CAPTURE_SOURCE_KIND.into(),
+                        source_id: CAPTURE_SOURCE_ID.into(),
+                        source_revision: 1,
+                        sensitivity: kernel::Sensitivity::Normal,
+                    })?;
+                    let statement = record_statement(
+                        envelope,
+                        &project,
+                        &source,
+                        &plan.memories[0],
+                        &damaged,
+                        &mut domains,
+                    )?;
+                    kernel_routes::commit::admit_capture(envelope, &damaged, Some(&statement))?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (mut repeat, plan) = stated_job("job-lasting", &[work.to_string()]);
+        repeat.session_id = "another-session".into();
+        assert_eq!(publish_plan(&kernel, &project, &repeat, &plan).result, "1");
+        let unchecked = published_id(&repeat, 0);
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    #[test]
+    fn a_statement_recorded_between_the_record_read_and_the_commit_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Release notes list every breaking change.";
+        let (repeat, plan) = stated_job("job-repeat", &[rule.to_string()]);
+        let racing = project.clone();
+        let text = rule.to_string();
+        AFTER_STATEMENT_READ.with(|hook| {
+            hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
+                let (mut first, plan) = stated_job("job-first", &[text]);
+                first.session_id = "another-session".into();
+                publish_plan(kernel, &racing, &first, &plan);
+            })));
+        });
+        let receipt = publish_plan(&kernel, &project, &repeat, &plan);
+        assert!(
+            AFTER_STATEMENT_READ.with(|hook| hook.take().is_none()),
+            "the other session's statement committed between the read and the commit"
+        );
+        assert_eq!(receipt.result, "0");
+        assert_eq!(
+            searched_rows(&kernel, &project),
+            [(
+                format!("{USER_STATED}: {rule}"),
+                kernel::SurfaceVisibility::Visible
+            )],
+            "one row holds the rule"
         );
     }
 
@@ -15889,6 +17240,201 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
+            // Inside a fence or a tag pair a wrapper joined behind other
+            // text on its line opens its block beside the fence or the pair,
+            // where a later line closes its name: a sentence of the file
+            // behind a line of the file that ends the fence or the pair is
+            // the file's.
+            (
+                "See the log.\n```\nexport failed<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed<file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note>\nSee the log.<file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // An opener at the start of a line inside a fence opens nothing,
+            // and a later one on that line behind other text opens its block.
+            (
+                "```\n<note> export failed<file name=\"/work/notes.md\">\n</note>\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The cost: the user's own opener behind other text inside a
+            // fence, with a closing line of its name below, leaves out the
+            // lines through it; with none, or one inside the fence, the
+            // prose behind the fence is the user's.
+            (
+                "```\nWrap it in <note> tags.\n```\n\nAlways rebase before merging.\n\n</note>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The stated limit, left open: the user's own opener outside a
+            // fence, whose only closing line stands inside a later fence,
+            // leaves out the paragraphs down to that line.
+            (
+                "Wrap it in <note> tags.\n\nAlways rebase before merging.\n\n```\n</note>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```\nWrap it in <note> tags.\n```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "```\nWrap it in <note> tags.\n</note>\n```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            // The user's paragraph behind a joined file's block is theirs.
+            (
+                "See the log.<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            // A fence's opening line alone, with the wrapper joined behind
+            // its run, opens the wrapper's block.
+            (
+                "```<file name=\"/work/notes.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A closing run or a closing tag line with a wrapper joined
+            // behind it ends the fence or the pair, so the prompt behind the
+            // file is the user's, also where the file holds a fence of its
+            // own, and a sentence of the file behind a closing line of the
+            // pair's name inside the file is the file's.
+            (
+                "Tag releases from main.\n\n```\nexport failed\n```<file name=\"/work/notes.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\ncode\n```\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // The pair ends at the joined line as well where the wrapper's
+            // block reaches its last closing line, a line of the file, so a
+            // fence of the file's own around that line closes inside the
+            // file; a pair that ran on to that line would open a fence at
+            // the file's closing run and leave the prompt out.
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n```\n</note>\n```\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // A fence's opening line opens a block for a wrapper behind its
+            // run, whatever stands between: an info string, a space, a tag
+            // (a wrapper-free message too), or white space alone.
+            (
+                "```text <file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n```\n</file>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```html <note>\ncode\n```\n\nAlways rebase before merging.\n\n```\n</note>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```text <b> x<file name=\"/work/a.md\">\n</b>\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```  <file name=\"/work/a.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A wrapper joined to an info string with no white space
+            // between opens its block as well.
+            (
+                "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A pair ends at a joined closing line of its own name only, and
+            // there only where no line below closes it or the wrapper's
+            // block reaches that line: a closing line inside a file's own
+            // text ends no pair above its last closing line.
+            (
+                "<note>\nexport failed\n</other><file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "<file name=\"/work/notes.md\">\nNotes.\n</file><x>\n</x>\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<context_researcher-augmentation>\nNotes.\n</context_researcher-augmentation><x>\n</x>\n\nAlways rebase before merging.\n\n</context_researcher-augmentation>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // An opener at the start of a line inside a tag pair opens
+            // nothing, and white space between a closing run and a wrapper
+            // joins them all the same.
+            (
+                "<note>\n<file name=\"a>b.md\">\n</note>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```  <file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // The block a joined closing run opens runs on past the fence's
+            // end, and a line of the file inside it that holds a wrapper
+            // behind a sentence keeps no text of the user's.
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\nDeploy on Fridays. <note>\n</note>\n</file>\nok go",
+                "Deploy on Fridays.",
+                false,
+            ),
+            // Only a run that would close the fence standing alone ends it:
+            // not a shorter run, a run of the other marker, or a run with
+            // text behind it.
+            (
+                "See the log.\n````\nexport failed\n```<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n~~~<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n``` x<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -15915,28 +17461,48 @@ mod tests {
     /// Every line the gate left out before opening-like lines opened blocks
     /// it still leaves out, in each message of up to four lines drawn from
     /// wrapper, tag, tag element, fence, and prose lines and a wrapper behind
-    /// prose or a fence's opening run on its line, and a message that
+    /// prose, a fence's opening run, a closing tag line or a line that opens
+    /// with a tag on its line, and a message that
     /// holds no opening-like line that is no tag line is read as before. The
     /// lines left out before are found by the earlier rule, written out
     /// here: a fence or a tag line opens a block, a closing tag line outside
     /// a block leaves out itself, the reading goes on behind each block, and
     /// a line that is one tag element is left out as well. Paragraphs are
     /// not compared: prose that a line inside a wrapped file left out before
-    /// is read now.
+    /// is read now. A run that would close a fence, or a line closing a tag
+    /// pair's name, with a wrapper joined behind it ends the fence or the
+    /// pair, so the lines behind that wrapper's closing line through the
+    /// block's end as the earlier rule reads it are excused; a pair that a
+    /// line below closes excuses none, since the gate ends it at the joined
+    /// line only where the wrapper's block covers that closing line.
     #[test]
     fn an_opening_like_line_leaves_out_no_line_less_than_before() {
-        fn left_out_before(lines: &[&str]) -> Vec<bool> {
+        fn left_out_before(lines: &[&str]) -> Vec<(bool, bool)> {
             let mut last_closer = HashMap::new();
             for (index, line) in lines.iter().enumerate() {
                 if let Some((name, true)) = tag_name(line) {
                     last_closer.insert(name, index);
                 }
             }
-            let mut left_out = vec![false; lines.len()];
+            // The first opener behind a line's text whose name a later line
+            // closes: the line's text ahead of it, and that closing line.
+            let joined = |at: usize| {
+                let line = lines[at];
+                let start = line.len() - line.trim_start().len();
+                opening_like(line).find_map(|(open, name)| {
+                    let closer = last_closer
+                        .get(name)
+                        .copied()
+                        .filter(|&closer| closer > at)?;
+                    (open > start).then_some((&line[..open], closer))
+                })
+            };
+            let mut left_out = vec![(false, false); lines.len()];
             let mut index = 0;
             while index < lines.len() {
                 let line = lines[index].trim();
-                let end = if let Some(fence) = fence_opener(line) {
+                let (fence, tag) = (fence_opener(line), tag_name(line));
+                let end = if let Some(fence) = fence {
                     (index + 1..lines.len())
                         .find(|&next| {
                             let next = lines[next].trim();
@@ -15944,19 +17510,37 @@ mod tests {
                                 && next.chars().all(|ch| fence.starts_with(ch))
                         })
                         .unwrap_or(lines.len() - 1)
-                } else if let Some((name, false)) = tag_name(line) {
+                } else if let Some((name, false)) = tag {
                     last_closer
                         .get(name)
                         .copied()
                         .filter(|&closer| closer > index)
                         .unwrap_or(lines.len() - 1)
-                } else if tag_name(line).is_some() {
+                } else if tag.is_some() {
                     index
                 } else {
                     index += 1;
                     continue;
                 };
-                left_out[index..=end].fill(true);
+                let closes = |text: &str| match (fence, tag) {
+                    (Some(fence), _) => {
+                        let run = text.trim();
+                        run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
+                    }
+                    (None, Some((name, false))) => tag_name(text) == Some((name, true)),
+                    _ => false,
+                };
+                let excused = (index + 1..=end)
+                    .find_map(|at| joined(at).filter(|&(ahead, _)| closes(ahead)))
+                    // A pair that a line closes runs on as before.
+                    .filter(|_| {
+                        tag.and_then(|(name, _)| last_closer.get(name))
+                            .is_none_or(|&closer| closer <= index)
+                    })
+                    .map_or(end + 1, |(_, closer)| closer + 1);
+                for (at, line) in left_out.iter_mut().enumerate().take(end + 1).skip(index) {
+                    *line = (true, at >= excused);
+                }
                 index = end + 1;
             }
             left_out
@@ -15977,6 +17561,8 @@ mod tests {
             "<note>x <file name=\"a>b\"></note>",
             "Squash first.",
             "",
+            "</note><file name=\"a>b\">",
+            "<note> x<file name=\"a>b\">",
         ];
         let mut messages: Vec<Vec<&str>> = vec![Vec::new()];
         for _ in 0..4 {
@@ -16001,7 +17587,7 @@ mod tests {
                 .iter()
                 .any(|line| line.contains('<') && tag_name(line).is_none());
             let mut at = 0;
-            for (line, before) in lines.iter().zip(left_out_before(lines)) {
+            for (line, (before, excused)) in lines.iter().zip(left_out_before(lines)) {
                 // A message's last line feed ends its last line and opens
                 // none.
                 if at == text.len() {
@@ -16009,13 +17595,69 @@ mod tests {
                 }
                 let before = before || is_tag_element(line);
                 let now = filled.iter().any(|&(first, last)| first <= at && at < last);
-                assert!(!before || now, "{text:?}: the line at {at} is read now");
+                assert!(
+                    !before || now || excused,
+                    "{text:?}: the line at {at} is read now"
+                );
                 assert!(
                     opens || before == now,
                     "{text:?}: the line at {at} is read otherwise than before"
                 );
                 at += line.len() + 1;
             }
+        }
+    }
+
+    /// An opener inside a fence is read in steps linear in the message: the
+    /// bytes ahead of a line's text are read once per line, also where one
+    /// line holds 64 KiB of white space and openers, and each line an
+    /// opening-like block leaves out is filled once, also where 2,000 fences
+    /// each hold a wrapper that one closing line below closes, and where
+    /// 2,000 wrappers, inside fences or outside, each have a name and a
+    /// closing line of their own, in the wrappers' order below them all. The
+    /// counts are worked by hand: 32,768 bytes of white space ahead of the
+    /// long line's text and its two lines through `</a>` filled; no white
+    /// space in the fences and their 6,000 lines through `</file>` filled
+    /// once; the first own-name wrapper's lines through its closing line
+    /// (6,000 from the first fence's second line, 2,001 outside a fence) and
+    /// one line more, its own closing line, for each of the 1,999 behind it.
+    ///
+    /// The wrong implementations this rejects, each planted: a rule that
+    /// trims the text ahead of each opener, one that fills from each
+    /// fence's wrapper again, and one that fills a block from its wrapper's
+    /// line where earlier blocks left lines out already, which fills
+    /// 8,002,000 and 4,002,000 lines for the own-name wrappers. The counters
+    /// stand in the gate, so a rule that reads ahead of an opener without
+    /// them goes uncounted.
+    #[test]
+    fn an_opener_inside_a_fence_is_read_in_steps_linear_in_the_message() {
+        let line = format!("{}{}", " ".repeat(32 * 1024), "<a ".repeat(32 * 1024 / 3));
+        let long = format!("```\n{line}\n</a>\n```");
+        let fences = format!("{}</file>", "```\nx<file name=\"a\">\n```\n".repeat(2_000));
+        let own_names = |wrapper: fn(usize) -> String| {
+            let closers: Vec<_> = (0..2_000).map(|name| format!("</t{name}>")).collect();
+            (0..2_000).map(wrapper).collect::<String>() + &closers.join("\n")
+        };
+        let fenced = own_names(|name| format!("```\nx<t{name}>\n```\n"));
+        let unfenced = own_names(|name| format!("<t{name}> x\n"));
+        for (text, steps) in [
+            (long.as_str(), (32 * 1024, 2)),
+            (fences.as_str(), (0, 6_000)),
+            (fenced.as_str(), (0, 6_000 + 1_999)),
+            (unfenced.as_str(), (0, 2_001 + 1_999)),
+        ] {
+            let ahead = AHEAD_BYTES.with(std::cell::Cell::get);
+            let filled = FILLED_LINES.with(std::cell::Cell::get);
+            let layout = prose_paragraphs(text);
+            // Every line is left out, the fences' through the closing line.
+            assert_eq!(layout.filled, [(0, text.len())]);
+            let ahead = AHEAD_BYTES.with(std::cell::Cell::get) - ahead;
+            let filled = FILLED_LINES.with(std::cell::Cell::get) - filled;
+            assert_eq!(
+                (ahead, filled),
+                steps,
+                "bytes ahead of lines' text, lines filled"
+            );
         }
     }
 
@@ -16398,6 +18040,121 @@ mod tests {
             counts,
             [44, 20],
             "the read statements fill what the answer left of the allowance, in message order"
+        );
+    }
+
+    /// The batch's allowance of 64 proposals, and the room it leaves for read
+    /// statements, are counted without the decisions for an id the batch
+    /// never held: beside 40 of them with eight memories each, 62 proposals
+    /// leave room for two read statements, 63 for one, and 64 are accepted
+    /// and leave none.
+    #[test]
+    fn decisions_left_out_of_a_reply_take_none_of_the_batch_allowance() {
+        let sentences: Vec<String> = (0..66).map(|n| format!("Rule number {n} holds.")).collect();
+        let message = CaptureMessage {
+            id: "m0".into(),
+            role: CaptureRole::User,
+            text: sentences.join(" "),
+            own_id: true,
+        };
+        let proposals = |sentences: &[String]| -> Vec<Value> {
+            sentences
+                .iter()
+                .map(|quote| json!({"category":"PROJECT_RULES","content":quote,"quote":quote,"speaker":"user","lifetime":"lasting"}))
+                .collect()
+        };
+        // The reading names two clauses that no proposal quotes as a whole.
+        let read = |_: usize| {
+            let named: Vec<Value> = (0..2)
+                .map(|n| json!({"quote":format!("number {n} holds"),"holds":"lasting","speaker":"user"}))
+                .collect();
+            reading::parse_reading(&json!({"statements":named}).to_string(), &message.text).unwrap()
+        };
+        for (proposed, joined) in [(62, 2), (63, 1), (64, 0)] {
+            let further = json!({"message_id":"m1","memories":proposals(&sentences[..8])});
+            let mut decisions = vec![further; 40];
+            decisions.push(json!({"message_id":"m0","memories":proposals(&sentences[..proposed])}));
+            let output = json!({"version":1,"decisions":decisions});
+            let parsed = parse_capture_batch(
+                &output.to_string(),
+                std::slice::from_ref(&message),
+                &[],
+                &|_, _| false,
+                &read,
+                &|_| false,
+            )
+            .unwrap();
+            assert_eq!(
+                parsed[0].as_ref().unwrap().memories.len(),
+                proposed + joined,
+                "{proposed} proposals"
+            );
+        }
+    }
+
+    /// A decision left out of a reply reaches no check and no log beyond the
+    /// count of such decisions: whatever it holds and wherever it stands,
+    /// each source is judged as without it, and one line gives the count
+    /// with no id and no text. The line is read from a child process that
+    /// runs this test.
+    #[test]
+    fn a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count() {
+        const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            // Ids near the batch's own, one of them twice. No member of
+            // these rows passes the checks a batch row's members meet.
+            let further = [
+                json!({"message_id":" native-1","memories":[{"category":"orphan","content":"orphan text","quote":"orphan text","speaker":"orphan"}]}),
+                json!({"message_id":" native-1","memories":["orphan text", 7, 7]}),
+                json!({"message_id":"orphan native-1","memories":[{"quote":"orphan ".repeat(600)}],"orphan":true}),
+                json!({"message_id":"native-2 "}),
+            ];
+            for further in [&further[..], &[]] {
+                let mut rows = output()["decisions"].as_array().unwrap().clone();
+                rows.splice(1..1, further.iter().cloned());
+                let reply = json!({"version":1,"decisions":rows}).to_string();
+                let kept = parse_batch(&reply, &sources(), &[]).unwrap();
+                assert_eq!(kept[0].as_ref().unwrap().memories.len(), 1);
+                assert!(kept[1].as_ref().unwrap().memories.is_empty());
+            }
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(format!(
+                "{module}::{}",
+                stringify!(
+                    a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count
+                )
+            ))
+            .arg("--nocapture")
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        let logged = String::from_utf8_lossy(&child.stderr);
+        assert!(child.status.success(), "{stdout}\n{logged}");
+        assert!(
+            stdout.contains("1 passed"),
+            "the child must run exactly this test:\n{stdout}"
+        );
+        assert!(
+            !logged.contains("orphan") && !logged.contains("native-"),
+            "{logged}"
+        );
+        let lines: Vec<&str> = logged
+            .lines()
+            .filter(|line| line.starts_with("daemon:"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{logged}");
+        let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();
+        assert_eq!(
+            digits, "4",
+            "the one line counts the four decisions left out: {logged}"
         );
     }
 

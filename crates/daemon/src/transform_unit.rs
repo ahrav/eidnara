@@ -126,6 +126,7 @@ pub(crate) struct PassClock {
     pub(crate) admitted_at: std::time::Instant,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl PassClock {
     /// A clock for an entry that has no admission step of its own: both instants are now.
     pub(crate) fn now() -> Self {
