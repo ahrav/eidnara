@@ -658,7 +658,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         paired: BoundedSessionMap<string | null>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
-        /** What `/eidnara-aug` is sending: its `extension` event has a typing source and carries `prompt`. */
+        /**
+         * What `/eidnara-aug` is sending: Pi's `extension` event of `text` has a typing source, and
+         * the adapter keeps `prompt` beside it.
+         */
         own: { text: string; prompt: string }[];
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
