@@ -1231,16 +1231,16 @@ async fn a_client_standing_still_with_answers_owed_is_closed_while_another_is_se
     beside_a_still_client(false).await;
 }
 
-/// E1 for a channel-0 answer: a `host.status` beside the still client waits on the egress budget
+/// E1 for a channel-0 answer: a `catalog.list` beside the still client waits on the egress budget
 /// by the same record as a handler's answer, and is answered within the bound and one
-/// retirement. A status answer whose wait went unrecorded waits out the frame deadline here.
+/// retirement. A catalog answer whose wait went unrecorded waits out the frame deadline here.
 #[tokio::test]
-async fn a_status_read_beside_a_still_client_is_answered_within_the_bound() {
+async fn a_catalog_read_beside_a_still_client_is_answered_within_the_bound() {
     beside_a_still_client(true).await;
 }
 
-/// The other client asks a `host.status` when `status`, else an echo, beside a still client.
-async fn beside_a_still_client(status: bool) {
+/// The other client asks a `catalog.list` when `catalog`, else an echo, beside a still client.
+async fn beside_a_still_client(catalog: bool) {
     let bound = Duration::from_millis(300);
     let host = TestHost::start_with(|config| {
         config.timing.frame_deadline = Duration::from_secs(20);
@@ -1253,11 +1253,11 @@ async fn beside_a_still_client(status: bool) {
     owe_answers_unread(&host, &mut still, "still").await;
 
     let asked = tokio::time::Instant::now();
-    let corr = if status {
+    let corr = if catalog {
         other
-            .control(&serde_json::json!({"op": "host.status"}))
+            .control(&serde_json::json!({"op": "catalog.list"}))
             .await
-            .expect("send status")
+            .expect("send catalog.list")
     } else {
         send_echo(&mut other, beside).await
     };

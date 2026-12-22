@@ -984,12 +984,15 @@ async fn stop_succeeds_beside_a_stopped_peer_with_unread_answers() {
         &publication,
     )
     .await;
-    // The stall is met once a status read, whose answer is charged to the egress budget, waits on it.
+    // The stall is met once a route open, whose answer is charged to the egress budget, waits on it.
     let deadline = tokio::time::Instant::now() + BUDGET;
-    while tokio::time::timeout(Duration::from_millis(200), client.host_status())
-        .await
-        .is_ok()
+    while let Ok(route) = tokio::time::timeout(
+        Duration::from_millis(200),
+        support::stopped_peer::plugin_route(&client, support::stopped_peer::SMALL, "probe"),
+    )
+    .await
     {
+        client.close_route(route).await.expect("route closes");
         assert!(
             tokio::time::Instant::now() < deadline,
             "the stopped peer's answers never held the egress budget"
