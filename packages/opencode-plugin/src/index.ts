@@ -368,10 +368,16 @@ const server: Plugin = async (ctx) => {
         },
         "command.execute.before": async (input, output) => {
             // An unregistered command is an ordinary prompt, so the words would reach the model.
-            // The command stays registered and is answered here, for every built-in name.
+            // The command stays registered and is answered here only while Eidnara is on and the
+            // directory has no project. A plugin the user or a conflict switched off leaves a
+            // command of the same name alone.
             if (
+                pluginConfig.enabled === true &&
                 eidnara == null &&
-                input.command in getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig))
+                Object.hasOwn(
+                    getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    input.command,
+                )
             ) {
                 const message = "Eidnara is off in this directory, so this command does not run.";
                 log.warn(`[eidnara] ${message}`);

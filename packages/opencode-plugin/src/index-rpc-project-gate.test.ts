@@ -249,5 +249,54 @@ describe("RPC server project gate in the plugin entry", () => {
                 await disposeInstance(hooks, directory);
             }
         });
+
+        test("a switched-off plugin lets a command of our name through", async () => {
+            writeUserConfig({ enabled: false });
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const showToast = mock(async (_options: unknown) => ({ data: true }));
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: { ...fakeClient(), tui: { showToast } },
+            });
+            try {
+                const before = hooks["command.execute.before"] as (
+                    input: { command: string; sessionID: string; arguments: string },
+                    output: { parts: unknown[] },
+                ) => Promise<void>;
+                await expect(
+                    before(
+                        { command: "eidnara-status", sessionID: "ses_home", arguments: "" },
+                        { parts: [] },
+                    ),
+                ).resolves.toBeUndefined();
+                expect(showToast).not.toHaveBeenCalled();
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+        });
+
+        test("a command named constructor is not taken", async () => {
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const showToast = mock(async (_options: unknown) => ({ data: true }));
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: { ...fakeClient(), tui: { showToast } },
+            });
+            try {
+                const before = hooks["command.execute.before"] as (
+                    input: { command: string; sessionID: string; arguments: string },
+                    output: { parts: unknown[] },
+                ) => Promise<void>;
+                await expect(
+                    before(
+                        { command: "constructor", sessionID: "ses_home", arguments: "" },
+                        { parts: [] },
+                    ),
+                ).resolves.toBeUndefined();
+                expect(showToast).not.toHaveBeenCalled();
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+        });
     });
 });
