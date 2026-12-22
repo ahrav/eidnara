@@ -26,7 +26,6 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -85,6 +84,9 @@ pub struct BuildProvider {
     identity: String,
     /// Whether `identity` is the launcher's own digest, which each start checks again.
     direct: bool,
+    /// The launcher's stamp as its bytes were last hashed and found to be `identity`'s, where it had settled by
+    /// then: a start that finds the stamp again reads no byte of the launcher.
+    stamp: Option<Stamp>,
     scratch: Scratch,
     /// Whether a `stop` is owed: set ahead of each `start`, cleared by a `stop` that reads `stopped`.
     running: bool,
@@ -129,17 +131,18 @@ fn failed(what: &str, cause: impl std::fmt::Display) -> ProviderError {
 impl BuildProvider {
     /// A provider that starts `launch` under `data_root`; a bare launcher name resolves against the working
     /// directory, and the build identity is the SHA-256 of the launcher's bytes hashed here, which each start checks
-    /// again: by the launcher's bytes, or by its [`Stamp`] where it had stood unchanged for [`SETTLED`] when its
-    /// bytes were hashed. Both constructors fail where the data root, the temporary directory or a directory above either breaks
+    /// again: by its [`Stamp`] where the launcher had stood unchanged for [`SETTLED`] when its bytes were hashed and
+    /// shows that stamp still, and by its bytes otherwise. Both constructors fail where the data root, the temporary directory or a directory above either breaks
     /// the product's ownership and mode rule, and where the data root holds a managed directory.
     pub fn new(mut launch: Launch, data_root: &Path) -> Result<Self, ProviderError> {
         let launcher = std::path::absolute(&launch.launcher);
         launch.launcher = launcher.map_err(|cause| failed("the launcher's path", cause))?;
         regular(&launch.launcher, "the launcher")?;
         let scratch = Scratch::new()?;
-        let identity = sha256(&launch.launcher)?;
+        let (identity, stamp) = stamped_sha256(&launch.launcher)?;
         let mut provider = Self::with(launch, data_root, identity, scratch)?;
         provider.direct = true;
+        provider.stamp = stamp;
         Ok(provider)
     }
 
@@ -280,6 +283,7 @@ impl BuildProvider {
             _lease: lease,
             identity,
             direct: false,
+            stamp: None,
             scratch,
             running: false,
             ready: false,
@@ -359,8 +363,17 @@ impl BuildProvider {
     fn start(&mut self) -> Result<(), ProviderError> {
         if self.direct {
             regular(&self.launch.launcher, "the launcher")?;
-            if sha256(&self.launch.launcher)? != self.identity {
-                return Err(error("the launcher changed after it was hashed"));
+            let launcher = std::fs::File::open(&self.launch.launcher);
+            let stands = self.stamp.is_some()
+                && launcher.is_ok_and(|file| Stamp::settled(&file) == self.stamp);
+            if !stands {
+                let (digest, stamp) = stamped_sha256(&self.launch.launcher)?;
+                if digest != self.identity {
+                    return Err(error("the launcher changed after it was hashed"));
+                }
+                // A launcher that was younger than the settling time when the provider was made has settled by a
+                // later start, which then takes its stamp.
+                self.stamp = stamp;
             }
         }
         // A daemon the provider may still run from a stop that failed is its own; any other running one is not.
@@ -1060,9 +1073,9 @@ fn regular(path: &Path, what: &str) -> Result<(), ProviderError> {
     (meta.is_file().then_some(())).ok_or_else(|| error(format!("{what} is not a regular file")))
 }
 
-/// How long a file's modification and change times must have stood before its digest is kept by its [`Stamp`]. A
-/// file system keeps a time to a grain, two seconds at the coarsest, so a write right behind another can leave both
-/// times as they stand; behind this wait every write moves the change time.
+/// How long a file's modification and change times must have stood before a start takes its [`Stamp`] for its
+/// bytes. A file system keeps a time to a grain, two seconds at the coarsest, so a write right behind another can
+/// leave both times as they stand; behind this wait every write moves the change time.
 const SETTLED: Duration = Duration::from_secs(2);
 
 /// What the file system keeps of an open file beside its bytes: its device and inode, its length, and its
@@ -1093,28 +1106,12 @@ impl Stamp {
     }
 }
 
-/// The digests this process took of files that had settled, by the stamp each file had before and behind the read
-/// of its bytes. A test binary starts many providers over one launcher, and a debug build of the product's
-/// launcher takes half a second to hash.
-static DIGESTS: Mutex<Vec<(Stamp, String)>> = Mutex::new(Vec::new());
-
-/// The SHA-256 of the file at `path`, as `sha256sum` prints it. A file whose [`Stamp`] had settled is hashed once
-/// in a process while the stamp stands; any other file is hashed at every call. One call hashes at a time, so
-/// providers that start together over one launcher hash it once.
-fn sha256(path: &Path) -> Result<String, ProviderError> {
+/// The SHA-256 of the file at `path`, as `sha256sum` prints it, and the file's [`Stamp`] where it had settled and
+/// stood on both sides of the read of its bytes, so that the digest is of the stamp's bytes.
+fn stamped_sha256(path: &Path) -> Result<(String, Option<Stamp>), ProviderError> {
     let file =
         std::fs::File::open(path).map_err(|cause| failed(&path.display().to_string(), cause))?;
-    let mut digests = DIGESTS.lock().unwrap_or_else(PoisonError::into_inner);
     let stamp = Stamp::settled(&file);
-    let kept = |digests: &[(Stamp, String)]| {
-        let at = digests
-            .iter()
-            .position(|(kept, _)| Some(kept) == stamp.as_ref());
-        at.map(|at| digests[at].1.clone())
-    };
-    if let Some(digest) = kept(&digests) {
-        return Ok(digest);
-    }
     let read = file.try_clone();
     let read = read.map_err(|cause| failed(&path.display().to_string(), cause))?;
     let mut command = Command::new("sha256sum");
@@ -1123,11 +1120,12 @@ fn sha256(path: &Path) -> Result<String, ProviderError> {
         .filter(|digest| ran.status.success() && digest.iter().all(u8::is_ascii_hexdigit));
     let digest = digest.ok_or_else(|| error("sha256sum printed no digest"))?;
     let digest = String::from_utf8_lossy(digest).to_ascii_lowercase();
-    // The digest is of the stamp's bytes only where the stamp stands on both sides of the read.
-    if let Some(stamp) = stamp.filter(|stamp| Stamp::settled(&file).as_ref() == Some(stamp)) {
-        digests.push((stamp, digest.clone()));
-    }
-    Ok(digest)
+    let stamp = stamp.filter(|stamp| Stamp::settled(&file).as_ref() == Some(stamp));
+    Ok((digest, stamp))
+}
+
+fn sha256(path: &Path) -> Result<String, ProviderError> {
+    stamped_sha256(path).map(|(digest, _)| digest)
 }
 
 pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
