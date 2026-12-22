@@ -22,6 +22,7 @@ import {
     clearToolPermissionDenied,
     peekToolPermissionDeniedForTest,
 } from "./eidnara-reduce-availability";
+import * as eventResolvers from "./event-resolvers";
 import { createEidnaraHook, type EidnaraDeps } from "./hook";
 import {
     createKernelClient,
@@ -35,7 +36,7 @@ import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
 import type { MessageLike } from "./tag-content-primitives";
 import { defaultTransformCaptureAdmission } from "./transform-capture";
-import type { RustModeModuleClient } from "./transform-session-client";
+import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
 
 type RecordedCall = {
     sessionId: string;
@@ -55,6 +56,7 @@ type FakeModuleClient = {
 const HOOK_KEYS = [
     "experimental.chat.messages.transform",
     "experimental.chat.system.transform",
+    "experimental.session.compacting",
     "experimental.text.complete",
     "chat.message",
     "event",
@@ -1954,6 +1956,194 @@ describe("eidnara hook", () => {
                 .filter((call) => call.method === "transform")
                 .map((call) => call.body as { todo_tool_present: boolean });
             expect(bodies.map((body) => body.todo_tool_present)).toEqual([false, false]);
+        });
+    }
+
+    it("says once in a session, and never for a subagent, that the block does not fit the window", async () => {
+        useTempDataHome("hook-over-limit-");
+        const model = { providerID: "eidnara-test", modelID: "small-window" };
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        const client = createClientMock();
+        const liveSessionState = createLiveSessionState();
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            const parts = [{ type: "text", text: "m".repeat(10_000) }];
+            return recipeResponse(body, [{ info: { id: "m0", role: "user" }, parts }, ...window]);
+        });
+        const hook = requireHook(
+            createEidnaraHook(
+                createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+            ),
+        );
+        try {
+            liveSessionState.subagentSessions.add("ses-over-limit-child");
+            for (const [sessionId, toasts] of [
+                ["ses-over-limit-child", 0],
+                ["ses-over-limit", 1],
+                ["ses-over-limit", 1],
+                ["ses-over-limit-other", 2],
+            ] as const) {
+                const messages = installOneRawMessage(sessionId);
+                Object.assign(messages[0]!.info!, { model });
+                const output = { messages: [...messages] };
+                await hook["experimental.chat.messages.transform"]({}, output);
+                await Bun.sleep(0);
+                expect(output.messages).toEqual(messages);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+            }
+            expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                body: { title: "Eidnara memory", message: OVER_LIMIT_NOTICE, variant: "warning" },
+            });
+        } finally {
+            limit.mockRestore();
+        }
+    });
+
+    /** A session whose window is 50,000 tokens, with a daemon that adds one small block. */
+    function growingSession(sessionId: string) {
+        useTempDataHome("hook-growth-");
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+        const front = { info: { role: "user" }, parts: [{ type: "text", text: "the block" }] };
+        const fake = createFakeModuleClient(({ body }) => {
+            const { native_messages: window } = body as { native_messages: unknown[] };
+            return recipeResponse(body, [front, ...window]);
+        });
+        const client = createClientMock();
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+        );
+        return {
+            toasts: client.tui.showToast,
+            compacting: () => hook["experimental.session.compacting"]({ sessionID: sessionId }),
+            /** Whether a request with an answer of `characters` goes out with the block. */
+            serves: async (characters: number): Promise<boolean> => {
+                const messages = installOneRawMessage(sessionId);
+                Object.assign(messages[0]!.info!, { model });
+                const answer = {
+                    info: { id: "m-answer", role: "assistant", sessionID: sessionId },
+                    parts: [{ type: "text", text: "x".repeat(characters) }],
+                };
+                const output: { messages: unknown[] } = { messages: [...messages, answer] };
+                await hook["experimental.chat.messages.transform"]({}, output);
+                return output.messages.length === 3;
+            },
+            send: (type: string, properties: Record<string, unknown> = {}) =>
+                hook.event({
+                    event: { type, properties: { sessionID: sessionId, ...properties } },
+                } as never),
+        };
+    }
+    const failed = (name: string, data: Record<string, unknown>) => ({ error: { name, data } });
+
+    it("serves the host's array from a refusal for length until a compaction has made room", async () => {
+        const sessionId = "ses-refused-length";
+        const { serves, send } = growingSession(sessionId);
+        expect(await serves(200_000)).toBe(true);
+        // A compaction with no refusal ahead of it holds nothing back.
+        await send("session.compacted");
+        expect(await serves(200_000)).toBe(true);
+        // OpenCode's name for a refusal for length counts where no known wording does.
+        await send("session.error", failed("ContextOverflowError", { message: "Rejected" }));
+        expect(await serves(200_000)).toBe(false);
+        // A request that fits makes no room, and neither does a shorter one that does not.
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(199_995)).toBe(false);
+        await send("session.compacted");
+        expect(await serves(199_995)).toBe(false);
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(180_000)).toBe(true);
+        // A later update of the refused message is not about the request that has just gone out.
+        const error = failed("ContextOverflowError", { message: "prompt is too long" });
+        const info = { id: "m-refused", role: "assistant", sessionID: sessionId, ...error };
+        await send("message.updated", { info });
+        expect(await serves(180_000)).toBe(true);
+    });
+
+    const UNKNOWN_WORDING = "`inputs` tokens + `max_new_tokens` must be <= 4096";
+    for (const [name, data, holds] of [
+        ["known words for the length", { message: "prompt is too long" }, true],
+        [
+            "known words beside response headers on rate limits",
+            {
+                message: "Provider returned error",
+                responseBody: "prompt is too long",
+                responseHeaders: { "x-ratelimit-limit-requests": "50" },
+            },
+            true,
+        ],
+        ["words nobody knows and status 400", { message: UNKNOWN_WORDING, statusCode: 400 }, true],
+        ["words nobody knows and status 422", { message: UNKNOWN_WORDING, statusCode: 422 }, true],
+        ["words nobody knows and no status", { message: UNKNOWN_WORDING }, false],
+        [
+            "a rejection that OpenCode tries again",
+            { message: UNKNOWN_WORDING, statusCode: 400, isRetryable: true },
+            false,
+        ],
+        [
+            "a rate limit in the words of a length limit",
+            { message: "Too many requests: exceeds the limit of 5", statusCode: 400 },
+            false,
+        ],
+        [
+            "a quota that only the body names",
+            {
+                message: "Provider returned error",
+                responseBody: "insufficient_quota: exceeds the limit of 1000",
+            },
+            false,
+        ],
+        ["status 429", { message: "exceeds the limit of 5", statusCode: 429 }, false],
+        ["an overloaded provider", { message: "Overloaded", statusCode: 529 }, false],
+    ] as const) {
+        it(`${holds ? "holds the block back" : "keeps serving the block"} past the limit after an error with ${name}`, async () => {
+            const { serves, send } = growingSession("ses-refusal-wording");
+            expect(await serves(200_000)).toBe(true);
+            await send("session.error", failed("APIError", data));
+            expect(await serves(200_000)).toBe(!holds);
+        });
+    }
+
+    it("lays no refusal to a request that fitted", async () => {
+        const refusal = failed("ContextOverflowError", { message: "prompt is too long" });
+        const { serves, send } = growingSession("ses-refusal-of-another");
+        expect(await serves(1_000)).toBe(true);
+        await send("session.error", refusal);
+        expect(await serves(200_000)).toBe(true);
+    });
+
+    it("keeps OpenCode's own summary call as it is past the limit, and out of the session's hold", async () => {
+        const refusal = failed("ContextOverflowError", { message: "prompt is too long" });
+        const { serves, send, compacting, toasts } = growingSession("ses-summary-call");
+        expect(await serves(200_000)).toBe(true);
+        // No refusal stands: the summary's own size decides, and no notice is about it.
+        await compacting();
+        expect(await serves(200_000)).toBe(false);
+        expect(toasts).not.toHaveBeenCalled();
+        // The provider refuses the summary. The request that was answered before it is not meant.
+        await send("session.error", refusal);
+        expect(await serves(200_000)).toBe(true);
+
+        await send("session.error", refusal);
+        await compacting();
+        expect(await serves(1_000)).toBe(true);
+        await send("session.compacted");
+        // A second summary fits behind the compaction. No request of the session has, so the hold
+        // stands.
+        await compacting();
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(200_000)).toBe(false);
+        expect(await serves(1_000)).toBe(true);
+        expect(await serves(200_000)).toBe(true);
+    });
+
+    for (const end of ["session.error", "session.idle", "session.compacted"]) {
+        it(`takes no later request for a summary call that handed over nothing, once ${end} has come`, async () => {
+            const { serves, send, compacting } = growingSession("ses-summary-void");
+            expect(await serves(200_000)).toBe(true);
+            await compacting();
+            await send(end, failed("MessageAbortedError", { message: "Aborted" }));
+            expect(await serves(200_000)).toBe(true);
         });
     }
 

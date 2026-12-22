@@ -10,7 +10,11 @@
 
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
+import {
+    type AssistantMessage,
+    getCurrentSystemPrompt,
+    isContextOverflow,
+} from "@earendil-works/pi-ai";
 import type {
     BuildSystemPromptOptions,
     ExtensionAPI,
@@ -26,6 +30,7 @@ import {
     shownFilePath,
     UnknownConfigKeyError,
 } from "@eidnara/opencode/config/schema/eidnara";
+import { mayRefuseLength } from "@eidnara/opencode/features/context/overflow-detection";
 import {
     resolveProjectIdentityForSession,
     resolveProjectRootDirectory,
@@ -40,6 +45,7 @@ import {
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { normalizeTodoStateJson } from "@eidnara/opencode/hooks/context/todo-view";
 import { readOwnDataProperty } from "@eidnara/opencode/hooks/context/transform-capture";
+import { OVER_LIMIT_NOTICE } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
@@ -254,8 +260,9 @@ function clearPiEidnaraActive(): void {
  * acknowledged rendered boundary when that boundary's end entry is on the branch. Without an
  * eviction it cancels, so no Pi LLM summary hides the boundary, unless `handBack` is set.
  * Compaction-off mode lets Pi's native compaction proceed. `handBack` is set for an overflow,
- * whose request the provider already refused, and after a declined pass sent Pi's own array for
- * a session with no Eidnara compaction: Pi's compaction is then that session's only recovery.
+ * whose request the provider already refused, and, for a session with no Eidnara compaction, after
+ * a pass that was declined or let grow past the limit: Pi's compaction is then that session's only
+ * recovery.
  */
 export async function handlePiSessionBeforeCompact(args: {
     compactionOff: boolean;
@@ -294,6 +301,30 @@ function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "has
     } catch (error) {
         warn("unused /compact instructions notice not shown:", error);
     }
+}
+
+/** A rejected request as Pi's text gives it: a status ahead of the body, or Bedrock's name for 400. */
+const REJECTED_REQUEST_TEXT = /^[^{]{0,80}?\b(?:400|413|422)\b|^Validation error:/i;
+
+/**
+ * Whether an answer can be the provider's refusal of its request for length. Beside an error, that
+ * is an answer cut off short of the model's own output limit: a full window leaves no more room,
+ * and Pi compacts and asks again. An answer that ended by itself is none, whatever its usage, and
+ * neither is one that used up the output limit.
+ */
+function refusesLength(
+    message: AssistantMessage,
+    models: Pick<ExtensionContext["modelRegistry"], "find">,
+): boolean {
+    if (message.stopReason === "length") {
+        // The model that answered: a virtual selection has other limits.
+        const model = models.find(message.provider, message.model);
+        return model !== undefined && message.usage.output < model.maxTokens;
+    }
+    if (message.stopReason !== "error") return false;
+    const text = message.errorMessage ?? "";
+    const status = REJECTED_REQUEST_TEXT.test(text) ? 400 : undefined;
+    return isContextOverflow(message) || mayRefuseLength(text, status);
 }
 
 export function canonicalPiModelKey(provider: string, model: string): string {
@@ -793,6 +824,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Sessions whose latest context pass served daemon messages under fold authority, the only
     // passes that tag blocks; any other turn's answer streams and saves as written.
     const taggedSessions = new Set<string>();
+    const overLimitNoticed = new Set<string>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
     // after the last handler, and keep no prompt text while the run continues.
     const runPromptModes = new WeakMap<
@@ -802,6 +834,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     pi.on("context", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
+        // Ahead of every way out below on which Pi sends its own array.
+        piTransform.begin(sessionId);
         taggedSessions.delete(sessionId);
         // The plugin sends the offer for the paired user entries after the transform runs.
         const offerTyped = prepareTypedOffer(sessionId, ctx);
@@ -867,6 +901,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                             : undefined,
                     }),
             });
+            const outcome = result.outcome;
+            if (outcome?.kind === "declined" && outcome.overLimit && ctx.hasUI) {
+                if (!overLimitNoticed.has(sessionId)) ctx.ui.notify(OVER_LIMIT_NOTICE, "warning");
+                overLimitNoticed.add(sessionId);
+            }
             if (!result.messages) return undefined;
             // These messages have no project memory; the notice shows at the turn's end.
             if (result.outcome?.kind === "applied" && result.outcome.kernelStoreRefused)
@@ -1496,8 +1535,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 compactionOff ||
                 (!ownEviction && !isCompactionEnabled(resolveCurrentProjectDeps(ctx).config)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
-            // the served array, so Pi shrinks it to fit the window. After a declined pass a
-            // threshold compaction proceeds only for a session with no Eidnara compaction; over
+            // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
+            // a threshold compaction proceeds only for a session with no Eidnara compaction; over
             // one it cancels, so the fail-open array keeps m0.
             handBack:
                 !compactionOff &&
@@ -1572,6 +1611,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 | undefined;
             const sessionId = sm?.getSessionId?.();
             if (typeof sessionId !== "string" || sessionId.length === 0) return;
+            if (
+                event.message.role === "assistant" &&
+                refusesLength(event.message, ctx.modelRegistry)
+            )
+                piTransform.refusedForLength(sessionId);
             capturePiTodowriteMessageIfCompatible({
                 sessionId,
                 message: event.message,
@@ -1595,11 +1639,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
 
     // Clears one session's prompt state and closes its routes on both daemon transports; a closed route reopens on the session's next call, so no durable state is lost.
     // The kernel transport is shared per connection file, and a session that `/cd`s across projects with distinct connection files holds routes on each, so every project config this process has resolved is released.
-    function releaseSessionResources(sessionId: string): void {
+    // `ends` is `false` for a switch, which Pi or another extension can still call off: then the session goes on, with what a refusal of its request left and with the notice it has seen.
+    function releaseSessionResources(sessionId: string, ends: boolean): void {
         checkpointedLeafBySession.delete(sessionId);
         branchIndexes.delete(sessionId);
-        piTransform.clearSession(sessionId);
+        piTransform.clearSession(sessionId, !ends);
         taggedSessions.delete(sessionId);
+        if (ends) overLimitNoticed.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
@@ -1626,7 +1672,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         try {
             const sessionId = sessionIdFromContext(ctx);
             if (sessionId) {
-                releaseSessionResources(sessionId);
+                releaseSessionResources(sessionId, true);
                 // A reload re-creates the extension for the same live session, and no `fork` start event follows to isolate it again, so its fork tokens must survive. Every other reason ends this runtime's use of the session.
                 if (event.reason !== "reload") forgetPiSessionKernelTokens(sessionId);
             }
@@ -1648,7 +1694,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 // Closing the routes would refuse an early offer still in flight. The typed input
                 // stays: the run may end after the switch, and another extension may cancel it.
                 await typedOffers.get(outgoingSessionId);
-                releaseSessionResources(outgoingSessionId);
+                releaseSessionResources(outgoingSessionId, false);
             }
         } catch {
             // Releasing the outgoing session is best effort; the switch itself must proceed.

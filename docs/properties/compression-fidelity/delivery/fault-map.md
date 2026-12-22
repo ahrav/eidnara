@@ -112,8 +112,9 @@ unexercised and report its last reached stage. Do not skip it as successful CI.
   cache stability. This is no global 105% allowance.
 - Preserve OpenCode's existing final-array policy: its heuristic adds 25%
   headroom and declines a known-limit candidate only when over limit and growing
-  in bytes. `limit_unknown` and `shrinks` can accept. The verified
-  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L44-L71)
+  in bytes, by more than `small_growth` allows. `limit_unknown` and `shrinks`
+  can accept. The verified
+  [charge/validation rules](../../../../packages/opencode-plugin/src/hooks/context/invocation-budget.ts#L55-L131)
   are not an absolute whole-context cap. Measure body, wrapped slice, and full
   provider invocation separately. Do not assume additive token estimates or
   combine Rust and TypeScript token counts. Full-invocation measurement and

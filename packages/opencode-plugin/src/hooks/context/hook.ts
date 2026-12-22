@@ -58,7 +58,7 @@ import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
-import type { RustModeModuleClient } from "./transform-session-client";
+import { OVER_LIMIT_NOTICE, type RustModeModuleClient } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
 
@@ -580,6 +580,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         internalChildSessions,
     });
 
+    const overLimitNoticed = new BoundedSessionMap<true>(MAX_LIVE_USAGE_SESSIONS);
+    const noticeOverLimit = (sessionId: string): void => {
+        if (subagentSessions.has(sessionId) || overLimitNoticed.has(sessionId)) return;
+        overLimitNoticed.set(sessionId, true);
+        void showHostToast(deps.client, {
+            title: "Eidnara memory",
+            message: OVER_LIMIT_NOTICE,
+            variant: "warning",
+        });
+    };
     const rustTransform = createRustModeTransform(
         {
             contextUsageMap,
@@ -612,6 +622,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             // The transform owns the directory read, so admission precedes it; these gates run once the read classifies the session.
             isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
             onSessionDeletedDuringPreflight: clearDeletedSessionRoutingState,
+            onOverLimit: noticeOverLimit,
             isInternalChildSession: (sessionId) => internalChildSessions.has(sessionId),
         },
         // No `projectRoot` option: the transform routes each session by its own resolved directory.
@@ -650,6 +661,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         onSessionCacheInvalidated: (sessionId: string) => {
             deps.onSessionCacheInvalidated?.(sessionId);
         },
+        onRefusedForLength: rustTransform.refusedForLength,
+        onCompacted: rustTransform.compacted,
+        onCompactionOver: rustTransform.compactionOver,
         onNewestResponseRemoved: (sessionId: string, model) => {
             if (model) liveModelBySession.set(sessionId, model);
             else liveModelBySession.delete(sessionId);
@@ -757,6 +771,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const hooks = {
         "experimental.chat.messages.transform": messagesTransform,
         "experimental.chat.system.transform": systemPromptHash.handler,
+        "experimental.session.compacting": async (input: { sessionID: string }) => {
+            rustTransform.compacting(input.sessionID);
+        },
         "experimental.text.complete": createTextCompleteHandler(),
         "chat.message": (
             input: Parameters<typeof chatMessage>[0],

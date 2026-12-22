@@ -95,6 +95,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     /** A session deleted while its directory resolved declines without dispatch. */
     isSessionDeleted?: (sessionId: string) => boolean;
     onSessionDeletedDuringPreflight?: (sessionId: string) => void;
+    /** What Eidnara adds did not fit the model's window; called for every such pass. */
+    onOverLimit?: (sessionId: string) => void;
     /** Hidden `eidnara-` children run Eidnara's own prompts and receive no transform. */
     isInternalChildSession?: (sessionId: string) => boolean;
 }
@@ -335,6 +337,12 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
     ) => Promise<TransformPassOutcome | undefined>;
+    refusedForLength: (sessionId: string) => void;
+    compacted: (sessionId: string) => void;
+    /** OpenCode is about to summarize the session: the next array it hands over is for that call. */
+    compacting: (sessionId: string) => void;
+    /** The summary was committed or has failed, so a mark that no array has taken is void. */
+    compactionOver: (sessionId: string) => void;
     clearSession: (sessionId: string) => void;
     getState: (sessionId: string) => Readonly<RustSessionState>;
 } {
@@ -345,6 +353,8 @@ export function createRustModeTransform(
         unpagedTransformMaxBytes: options.unpagedTransformMaxBytes,
     });
     const turns = new Map<string, SyntheticTurnState>();
+    /** Sessions whose next array is the head that OpenCode is about to summarize. */
+    const summarizing = new Set<string>();
     const captureAdmission = options.captureAdmission ?? defaultTransformCaptureAdmission;
     const turnState = (sessionId: string): SyntheticTurnState => {
         let state = turns.get(sessionId);
@@ -364,6 +374,7 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
         target: unknown[],
+        summarizes: boolean,
     ): TransformPassSource => {
         let model: { providerID: string; modelID: string } | undefined;
         let preflightError: unknown;
@@ -372,6 +383,7 @@ export function createRustModeTransform(
         return {
             serializerProfile: "opencode-aisdk",
             invocationProfile: "opencode-heuristic",
+            summarizes,
             host: openCodeHostView(target),
             async preflight() {
                 // The root's own `then` and the built-in prototypes are refused before any await.
@@ -405,6 +417,14 @@ export function createRustModeTransform(
                 target.length === end
                     ? copyWindow(target, start, end)
                     : undefined,
+            latestInputBytes(members) {
+                const parts = newestUserMessage(members as MessageLike[])?.parts;
+                let bytes = 0;
+                for (const part of Array.isArray(parts) ? parts : [])
+                    if (isRecord(part) && part.ignored !== true && typeof part.text === "string")
+                        bytes += Buffer.byteLength(part.text);
+                return bytes;
+            },
             contextLimit(members) {
                 // Each attempt resolves afresh; a rediscovery rerun calls this again.
                 preflightError = undefined;
@@ -553,6 +573,8 @@ export function createRustModeTransform(
         sessionId: string,
         output: { messages: unknown[] },
     ): Promise<TransformPassOutcome | undefined> => {
+        client.begin(sessionId);
+        const summarizes = summarizing.delete(sessionId);
         const admission = captureAdmission.admit(sessionId);
         if ("declined" in admission) {
             // Global count exhaustion is a saturation signal; a same-session supersession is routine.
@@ -573,11 +595,25 @@ export function createRustModeTransform(
             lease.release();
             return undefined;
         }
-        return client.run(sessionId, lease, passSource(sessionId, output, target));
+        const outcome = await client.run(
+            sessionId,
+            lease,
+            passSource(sessionId, output, target, summarizes),
+        );
+        if (outcome.kind === "declined" && outcome.overLimit) deps.onOverLimit?.(sessionId);
+        return outcome;
     };
 
     return {
         run,
+        refusedForLength: client.refusedForLength,
+        compacted: client.compacted,
+        compacting(sessionId) {
+            summarizing.add(sessionId);
+        },
+        compactionOver(sessionId) {
+            summarizing.delete(sessionId);
+        },
         clearSession(sessionId: string): void {
             // Without a `routeRoot`, the fallback is the root `run` would have used, so the daemon's durable state is still addressed.
             const projectRoot =
@@ -585,6 +621,7 @@ export function createRustModeTransform(
                 options.projectRoot ??
                 knownSessionDirectory(deps, sessionId);
             turns.delete(sessionId);
+            summarizing.delete(sessionId);
             captureAdmission.requestCancel(sessionId, `rust session ${sessionId} cleared`);
             // Route close asks the host to settle active work within its close budget before deletion acquires the lane; cleanup closes the replacement route.
             options.moduleClient.closeSession?.(sessionId);

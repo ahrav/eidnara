@@ -540,6 +540,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
         expect(host.windows).toEqual([
@@ -568,17 +569,15 @@ describe("transform session client invocation gate before the window", () => {
     it("measures the messages before the window ahead of the final publication guards", async () => {
         const host = plainHost(100);
         const anchor = { mid: "m91", sequence: 9 };
-        const planted = host.values[89] as { id: string; text: string };
-        host.values[89] = new Proxy(planted, {
-            ownKeys(target) {
-                host.values[99] = { id: "m100", text: "edited while measuring" };
-                return Reflect.ownKeys(target);
+        const outcome = await gatedPass(host, anchor, {
+            source: {
+                readWindow: (start, end) => {
+                    if (end <= 90) host.values[99] = { id: "m100", text: "edited while measuring" };
+                    return host.values.slice(start, end);
+                },
             },
         });
-        expect(await gatedPass(host, anchor)).toEqual({
-            kind: "declined",
-            servedLastApplied: false,
-        });
+        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
         expect(host.published).toEqual([]);
     });
 
@@ -595,6 +594,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
     });
@@ -608,6 +608,7 @@ describe("transform session client invocation gate before the window", () => {
         expect(await gatedPass(host, anchor)).toEqual({
             kind: "declined",
             servedLastApplied: false,
+            overLimit: true,
         });
         expect(host.published).toEqual([]);
     });
@@ -648,7 +649,7 @@ describe("transform session client invocation gate before the window", () => {
                 release: () => lease.release(),
             }),
         });
-        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
+        expect(outcome).toEqual({ kind: "declined", servedLastApplied: false, overLimit: true });
         expect(host.published).toEqual([]);
         expect(host.windows.filter(([, end]) => end <= 190)).toHaveLength(1);
     });

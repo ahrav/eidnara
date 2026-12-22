@@ -78,6 +78,39 @@ describe("invocation budget", () => {
         expect(needs).toEqual([7]);
     });
 
+    it("admits a candidate over the limit that adds at most a quarter of it to what a decline serves", () => {
+        const incoming = [350_000];
+        const budget = { ...BUDGET, maxTokens: 50_000 };
+        // 35,000 bytes are 10,000 estimated tokens and 12,500 with headroom.
+        expect(validateInvocation([35_000, ...incoming], incoming, budget)).toMatchObject({
+            ok: true,
+            reason: "small_growth",
+            candidate: { bytes: 385_000 },
+        });
+        expect(validateInvocation([35_001, ...incoming], incoming, budget).ok).toBe(false);
+        expect(validateInvocation([35_001, ...incoming], incoming, budget, () => 1).ok).toBe(true);
+    });
+
+    it("grants the quarter from a limit of 48,000 on, and not after a refusal for length", () => {
+        const incoming = [350_000];
+        const grown = [7_000, ...incoming];
+        const at = (maxTokens: number, growthHeld?: boolean) =>
+            validateInvocation(grown, incoming, { ...BUDGET, maxTokens, growthHeld }).ok;
+        expect([at(48_000), at(47_999)]).toEqual([true, false]);
+        expect(at(48_000, true)).toBe(false);
+    });
+
+    it("grants no share while the latest message of the user holds over 20,000 tokens of text", () => {
+        const incoming = [350_000];
+        const beside = (bytes: number) =>
+            validateInvocation([7_000, ...incoming], incoming, {
+                ...BUDGET,
+                maxTokens: 50_000,
+                latestInputBytes: () => bytes,
+            }).ok;
+        expect([beside(70_000), beside(70_001)]).toEqual([true, false]);
+    });
+
     it("gates nothing when the host has not reported a limit", () => {
         expect(
             validateInvocation([1 << 20], [], { ...BUDGET, maxTokens: undefined }),

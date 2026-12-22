@@ -336,6 +336,44 @@ describe("Pi publication by return", () => {
         return { manager, head };
     }
 
+    it("leaves compactions to Pi after a pass that grew, though it ends behind a pass that was declined", async () => {
+        const manager = SessionManager.inMemory("/project");
+        for (let turn = 0; turn < 4; turn += 1) {
+            manager.appendMessage(user("x".repeat(40_000)));
+            manager.appendMessage(assistant("ok"));
+        }
+        manager.appendMessage(user("now"));
+        const held = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body) => ({
+                    ...(foldReply({ mid: "none", sequence: 1 })(body) as Json),
+                    boundary: null,
+                    note_deliveries: [{ transform_pass_id: "pass-1" }],
+                }),
+            ],
+            "transform.ack": [
+                async () => {
+                    entered.resolve();
+                    await held.promise;
+                    return { ok: true };
+                },
+            ],
+        });
+        const branch = new PiBranchIndex();
+        const transform = transformOver(transport.client, branch);
+        const pass = { ...passOver(manager, agentMessages(manager), branch), contextLimit: 50_000 };
+        const first = transform.run(pass);
+        await entered.promise;
+        // No reply is scripted for the second pass, so Pi keeps its own array.
+        expect((await transform.run(pass)).messages).toBeUndefined();
+        held.resolve();
+        expect((await first).outcome).toMatchObject({ kind: "applied", grew: true });
+        expect(transform.folds("ses")).toBe(false);
+    });
+
     it("returns the applied values over the captured window and nothing before its head", async () => {
         const { manager, head } = session();
         const messages = agentMessages(manager);

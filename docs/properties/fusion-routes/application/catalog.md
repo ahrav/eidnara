@@ -421,7 +421,8 @@ Pi whole-invocation validation is not exercised.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication
-whose charge exceeds the trusted limit; a payload that fits alone but not in
+whose charge exceeds the trusted limit, except the OpenCode and Pi transforms'
+`small_growth` (its terms are in the compression-fidelity delivery catalog); a payload that fits alone but not in
 the invocation is never applied; a candidate no larger than the incoming
 surface is not refused for the window's own size, and an unreported host limit
 gates nothing; OpenCode charges every candidate entry by canonical UTF-8 length;
@@ -435,7 +436,8 @@ Check: `always` - OpenCode sums every candidate entry's UTF-8 byte length,
 divides by 3.5 with upward rounding, adds permille headroom with upward
 rounding, and uses fixed revision `utf8-bytes-div-3.5-v1`; the transform reads
 `resolveTrustedContextLimit`, admits at the limit, refuses one below it with
-the host array unchanged, publishes a shrinking candidate under a one-token
+the host array unchanged where the limit is under 48,000 tokens or the addition over
+a quarter of it, publishes a shrinking candidate under a one-token
 limit, and gates nothing for an unknown limit even when its usage percentage
 inverts to the 128k default. A future Pi adapter must perform the same
 whole-invocation check for the surface it assembles. `always` because every

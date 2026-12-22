@@ -274,6 +274,15 @@ export interface TransformSessionState {
     pinnedHead?: string;
     /** `true` when the latest transformed response reported native fold authority. */
     nativeAuthority?: boolean;
+    /** The session's latest request: `grew` once it went out only because its growth is small. */
+    request?: { grew: boolean };
+    /**
+     * Set while the provider's refusal of such a request holds back another one. `compacted` turns
+     * `true` with a compaction committed since `refusedAt`, in milliseconds. The first request
+     * after that which fits the limit ends the hold, so an input that the compaction left in place
+     * is not refused twice.
+     */
+    growthHold?: { readonly refusedAt: number; compacted: boolean } | undefined;
     failureCount: number;
     routeRoot: string | null;
 }
@@ -404,7 +413,7 @@ function emptyRustPassTimings(): RustPassTimings {
 
 /** How the final-array admission heuristic judged the last validated candidate, and its size. */
 interface InvocationAdmission {
-    branch: "fits" | "shrinks" | "limit_unknown" | "declined" | "none";
+    branch: "fits" | "shrinks" | "small_growth" | "limit_unknown" | "declined" | "none";
     bytes: number;
     chargedTokens: number;
 }
@@ -719,6 +728,14 @@ export interface TransformPassSource {
      * before the pass can decline into fail-open.
      */
     contextLimit(members: readonly unknown[]): number | undefined;
+    /** UTF-8 bytes of text in the newest user message of the captured members. */
+    latestInputBytes?(members: readonly unknown[]): number;
+    /**
+     * `true` for the harness's own summary call. It gets no share over the limit, since a summary
+     * refused for its length leaves the session without its compaction, and it says nothing about
+     * the session's requests.
+     */
+    readonly summarizes?: boolean;
     /**
      * Computes the pass inputs from the captured members. `assertCurrent` throws when the pass
      * was cleared or superseded during an await.
@@ -764,6 +781,13 @@ export interface TransformSessionClientOptions {
     unpagedTransformMaxBytes?: number;
 }
 
+/** Shown once in a session whose pass was declined with `overLimit`. */
+export const OVER_LIMIT_NOTICE =
+    "Eidnara's memory and project documents do not fit this model's context window beside this " +
+    "session, so its requests go out without them. They can come back with a later message or " +
+    "once a compaction has made room. A smaller memory.injection_budget_tokens, or fewer or " +
+    "shorter files in project_docs.files, makes them take less of it.";
+
 /** How one pass ended. */
 export type TransformPassOutcome =
     | {
@@ -772,11 +796,15 @@ export type TransformPassOutcome =
           readonly boundary: TransformBoundary | null | undefined;
           /** The published output has no project-memory block, since the daemon cannot use its Kernel store. */
           readonly kernelStoreRefused?: boolean;
+          /** The output is over the limit and went out only because its growth is small. */
+          readonly grew?: true;
       }
     | {
           /** The pass declined or failed; `servedLastApplied` names a fail-open publication. */
           readonly kind: "declined";
           readonly servedLastApplied: boolean;
+          /** What Eidnara adds does not fit the model's window. */
+          readonly overLimit?: true;
       };
 
 export interface TransformSessionClient {
@@ -789,8 +817,24 @@ export interface TransformSessionClient {
         lease: CaptureLease,
         source: TransformPassSource,
     ): Promise<TransformPassOutcome>;
-    /** Forgets the session's pass state and retained output; returns the root it last routed by. */
-    clear(sessionId: string): string | null;
+    /**
+     * Forgets the session's pass state and retained output; returns the root it last routed by.
+     * With `keepRefusal`, for a session that may go on, what a refusal needs or left stays.
+     */
+    clear(sessionId: string, keepRefusal?: boolean): string | null;
+    /**
+     * A request of the session begins, also one that goes out without a pass. A harness names only
+     * the session of a refusal, so a refusal counts for the latest request: the harness sends one
+     * request of a session at a time and reports its refusal before the next one begins.
+     */
+    begin(sessionId: string): void;
+    /** The provider refused the session's latest request, as far as anyone can tell for its length. */
+    refusedForLength(sessionId: string): void;
+    /**
+     * The harness committed a compaction of the session, at `committedAt` milliseconds where it
+     * says so. One from before the refusal made no room.
+     */
+    compacted(sessionId: string, committedAt?: number): void;
     state(sessionId: string): Readonly<TransformSessionState>;
     readonly retainedOutputs: RetainedOutputs;
 }
@@ -1015,6 +1059,8 @@ export function createTransformSessionClient(
         let source = hostSource;
         let host = source.host;
         const state = ensureState(states, sessionId);
+        // The pass keeps the record of its own request: a later request begins another one.
+        const request = (state.request ??= { grew: false });
         const timings = rerun?.timings ?? emptyRustPassTimings();
         let inputCount = 0;
         let decision = "error";
@@ -1155,6 +1201,40 @@ export function createTransformSessionClient(
         const charge = (bytes: number, detail: string): void => {
             if (!lease.reserve(bytes)) throw new CaptureBudgetExceeded(detail);
         };
+        const judge = (
+            members: readonly unknown[],
+            candidateLengths: readonly number[],
+            incomingLengths: readonly number[],
+            maxTokens: number | undefined,
+            servedBefore: (needed: number) => number | undefined,
+        ): InvocationValidation => {
+            const budget = {
+                maxTokens,
+                headroomPermille: INVOCATION_HEADROOM_PERMILLE,
+                profile: source.invocationProfile,
+                growthHeld: state.growthHold !== undefined || source.summarizes === true,
+                latestInputBytes: () => source.latestInputBytes?.(members) ?? 0,
+            };
+            const invocation = validateInvocation(
+                candidateLengths,
+                incomingLengths,
+                budget,
+                servedBefore,
+            );
+            admission = admissionOf(invocation);
+            return invocation;
+        };
+        /**
+         * Records what has just gone out. A refusal counts only where that request grew, and one
+         * that fits behind a compaction ends the hold. A candidate that was not published does
+         * neither, and neither does a summary call.
+         */
+        const noteServed = (invocation: InvocationValidation): void => {
+            if (!invocation.ok || source.summarizes) return;
+            request.grew = invocation.reason === "small_growth";
+            if (state.growthHold?.compacted && invocation.reason === "fits")
+                state.growthHold = undefined;
+        };
         let failOpenSource:
             | {
                   previous: RetainedOutput;
@@ -1195,6 +1275,7 @@ export function createTransformSessionClient(
                 )
                     return false;
                 // The fallback is a candidate too: it may not grow past the limit the pass would refuse.
+                let judged: InvocationValidation | undefined;
                 if (gated) {
                     const incoming =
                         failOpen.inputLengths ??
@@ -1203,17 +1284,14 @@ export function createTransformSessionClient(
                             failOpen.previous,
                             failOpen.captured.verified?.count ?? 0,
                         );
-                    const invocation = validateInvocation(
+                    const invocation = judge(
+                        members,
                         [...applied.lengths.slice(0, prefix), ...incoming.slice(from)],
                         incoming,
-                        {
-                            maxTokens: failOpen.contextLimit,
-                            headroomPermille: INVOCATION_HEADROOM_PERMILLE,
-                            profile: source.invocationProfile,
-                        },
+                        failOpen.contextLimit,
                         failOpen.servedBeforeWindow,
                     );
-                    admission = admissionOf(invocation);
+                    judged = invocation;
                     if (!invocation.ok) {
                         sessionLog.debug(
                             sessionId,
@@ -1239,6 +1317,7 @@ export function createTransformSessionClient(
                     );
                     return false;
                 }
+                if (judged) noteServed(judged);
                 return true;
             } catch (error) {
                 sessionLog.debug(sessionId, "rust transform fail-open reuse declined:", error);
@@ -1722,17 +1801,13 @@ export function createTransformSessionClient(
                     source.validateOutput?.(candidate, boundaryId);
                 }
                 // Every candidate entry's canonical length is charged, not the inserted payload alone.
-                const invocation = validateInvocation(
+                const invocation = judge(
+                    messages,
                     application.lengths,
                     inputLengths,
-                    {
-                        maxTokens: reportedContextLimit,
-                        headroomPermille: INVOCATION_HEADROOM_PERMILLE,
-                        profile: source.invocationProfile,
-                    },
+                    reportedContextLimit,
                     servedBeforeWindow,
                 );
-                admission = admissionOf(invocation);
                 if (!invocation.ok) {
                     throw new PassDeclined(
                         sessionId,
@@ -1754,6 +1829,16 @@ export function createTransformSessionClient(
                 const failure = source.publish(candidate, messages, boundaryIndex);
                 if (failure)
                     throw new PassDeclined(sessionId, "publication_failed", failure.detail, "warn");
+                // A rendered boundary that the declared window did not start at shows a fold. While
+                // the daemon has yet to reconcile a window, it names one that it rendered before.
+                if (
+                    state.growthHold &&
+                    nextBoundary &&
+                    !sameBoundary(nextBoundary, boundary) &&
+                    response.reconcile_pending !== true
+                )
+                    state.growthHold.compacted = true;
+                noteServed(invocation);
                 const record: RetainedOutput = {
                     basis: boundary,
                     rawCount: messages.length,
@@ -1781,6 +1866,7 @@ export function createTransformSessionClient(
                     kind: "applied",
                     boundary: nextBoundary,
                     ...(reportsKernelStoreRefused(response) ? { kernelStoreRefused: true } : {}),
+                    ...(invocation.reason === "small_growth" ? { grew: true as const } : {}),
                 };
                 applyLap();
             } catch (error) {
@@ -1817,6 +1903,11 @@ export function createTransformSessionClient(
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",
+                ...(error instanceof PassDeclined &&
+                error.reason === "invocation_budget" &&
+                !source.summarizes
+                    ? { overLimit: true as const }
+                    : {}),
             };
             finishPass(false);
         }
@@ -1833,11 +1924,29 @@ export function createTransformSessionClient(
                     return plan.outcome;
                 });
         },
-        clear(sessionId) {
-            const routeRoot = states.get(sessionId)?.routeRoot ?? null;
+        clear(sessionId, keepRefusal = false) {
+            const state = states.get(sessionId);
             states.delete(sessionId);
             retainedOutputs.release(sessionId);
-            return routeRoot;
+            if (keepRefusal && (state?.growthHold || state?.request?.grew)) {
+                const { request, growthHold } = state;
+                Object.assign(ensureState(states, sessionId), { request, growthHold });
+            }
+            return state?.routeRoot ?? null;
+        },
+        begin(sessionId) {
+            const state = states.get(sessionId);
+            if (state) state.request = { grew: false };
+        },
+        refusedForLength(sessionId) {
+            const state = states.get(sessionId);
+            if (!state?.request?.grew) return;
+            state.request.grew = false;
+            state.growthHold = { refusedAt: Date.now(), compacted: false };
+        },
+        compacted(sessionId, committedAt = Number.POSITIVE_INFINITY) {
+            const hold = states.get(sessionId)?.growthHold;
+            if (hold && committedAt >= hold.refusedAt) hold.compacted = true;
         },
         state(sessionId) {
             return { ...ensureState(states, sessionId) };
