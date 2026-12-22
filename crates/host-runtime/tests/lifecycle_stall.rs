@@ -670,6 +670,8 @@ fn connect_once(
 /// `handshake_timeout`; the control, a publication whose key differs in one byte, answers `authentication_failed`.
 #[test]
 fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_the_bound() {
+    // The wire document's Section 11 row: one 2 s absolute handshake deadline.
+    assert_eq!(CLIENT_HANDSHAKE_TIMEOUT, Duration::from_secs(2));
     let mut host = HostProcess::spawn(ROLE_SLOW_PROBE);
     let root = host.expect_line("ROOT ");
     let publication = connection_file(std::path::Path::new(&root["ROOT ".len()..]));
