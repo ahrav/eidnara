@@ -49,9 +49,12 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
+        Self::start_with(Handler::new()).await
+    }
+
+    async fn start_with(handler: Handler) -> Self {
         let data = tempfile::tempdir().unwrap();
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-        let handler = Handler::new();
         // Disable kernel sampling so assertions observe the controlled timestamp.
         handler.disable_kernel_sampler_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -9750,5 +9753,96 @@ async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
             "kernel_ingestion_fail_closed",
         );
     }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    Nothing,
+    ProjectTier,
+    UserTier,
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_tier_read_of_one_open_holds_no_other_route() {
+    for hold in [Hold::Nothing, Hold::ProjectTier, Hold::UserTier] {
+        others_are_served_beside(hold).await;
+    }
+}
+
+async fn others_are_served_beside(hold: Hold) {
+    use std::sync::{Arc, Mutex, mpsc};
+
+    const BOUND: Duration = Duration::from_secs(30);
+
+    let (begun, mut read_begun) = tokio::sync::mpsc::unbounded_channel();
+    let (release, held) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(None));
+    let handler = Handler::new().with_tier_read_hook_for_test({
+        let gate = Arc::clone(&gate);
+        move |project_root: Option<&Path>| {
+            let named = match hold {
+                Hold::Nothing => false,
+                Hold::ProjectTier => project_root.is_some_and(|root| root.ends_with("held")),
+                Hold::UserTier => project_root.is_none(),
+            };
+            // The first named read behind the arming takes the receiver, so one read is held.
+            let held: Option<mpsc::Receiver<()>> =
+                named.then(|| gate.lock().unwrap().take()).flatten();
+            if let Some(held) = held {
+                begun.send(()).unwrap();
+                // A failed assertion drops the sender, which releases the read as well.
+                let _ = held.recv();
+            }
+        }
+    });
+    let daemon = Arc::new(Daemon::start_with(handler).await);
+    *gate.lock().unwrap() = Some(held);
+
+    let open = |name: &'static str, channel: u16| {
+        let daemon = Arc::clone(&daemon);
+        let root = daemon._data.path().join(name);
+        fs::create_dir_all(&root).unwrap();
+        tokio::spawn(async move {
+            let route = RouteHandle { channel, epoch: 1 };
+            let outcome = daemon
+                .handler
+                .bind(route, route_identity(&root, "test", name))
+                .await;
+            assert!(matches!(outcome, BindOutcome::Accept), "{name}");
+            let request = read_request(&root, name, "explicit_search", None);
+            assert_state(&daemon.call(route, request).await, "available", None);
+        })
+    };
+
+    let held_open = open("held", 21);
+    if hold != Hold::Nothing {
+        tokio::time::timeout(BOUND, read_begun.recv())
+            .await
+            .expect("the held open reaches its tier read");
+    }
+
+    tokio::time::timeout(BOUND, open("unrelated", 22))
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the unrelated open has no answer"))
+        .unwrap();
+    let standing = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        async move { daemon.read("explicit_search", None).await }
+    });
+    let standing = tokio::time::timeout(BOUND, standing)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route has no answer"))
+        .unwrap();
+    assert_state(&standing, "available", None);
+
+    if hold != Hold::Nothing {
+        assert!(!held_open.is_finished(), "{hold:?}: the read is still held");
+    }
+    drop(release);
+    tokio::time::timeout(BOUND, held_open)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the released open has no answer"))
+        .unwrap();
     daemon.handler.shutdown().await.unwrap();
 }
