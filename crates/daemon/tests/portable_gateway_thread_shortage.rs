@@ -18,6 +18,12 @@
 //! the poisoned lock. See the finding of the outside seat `outside-attack-faults` (h78) of the portable memory
 //! interface campaign.
 //!
+//! A second test holds the daemon's log: a configuration warning owed behind the shortage reaches it. At the
+//! commit that added the test it did not. `host_runtime::stderr_line` starts its writer thread at the first line
+//! it is given and keeps the outcome of that one start for the life of the process, so a first line inside the
+//! shortage leaves every later line dropped: the configuration warnings, the memory store's open failure and the
+//! host runtime's lines on a route's deferred close. Its control, the same steps with no shortage, passes.
+//!
 //! Like the lifecycle tests that start the binary, this file compiles for Linux on x86-64 with glibc alone.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -327,5 +333,61 @@ async fn gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
         status["state"],
         status["reason"],
         build.log()
+    );
+}
+
+/// Opens a session's route under a project whose configuration file does not parse, which the daemon reports at
+/// the route's open as a warning line of its log that names the file.
+async fn route_with_a_warning(client: &host_runtime::Client, build: &Build, session: &str) {
+    let tier = build.scratch.path().join(session).join("project/.eidnara");
+    std::fs::create_dir_all(&tier).expect("the project's tier");
+    std::fs::write(tier.join("eidnara.jsonc"), b"{ not JSONC").expect("the project's file");
+    route(client, build, session).await;
+}
+
+/// Whether the daemon's log holds, within 10 s, a configuration warning that names `session`'s project.
+fn warned(build: &Build, session: &str) -> bool {
+    let file = format!("{session}/project/.eidnara/eidnara.jsonc");
+    within(Duration::from_secs(10), || {
+        (build.log().lines())
+            .any(|line| line.starts_with("daemon: config warning: ") && line.contains(&file))
+    })
+}
+
+/// Starts a daemon and opens two routes that each owe a configuration warning, the first inside a moment with no
+/// new thread where `short` says so; returns whether the second route's warning, owed behind that moment, reached
+/// the log. The first is the first line the daemon hands to the host runtime's log writer, whose thread starts at
+/// that line.
+async fn second_warning_is_logged(short: bool) -> bool {
+    let build = Build::new();
+    let started = build.start();
+    assert_eq!(started["state"], "running", "{started}");
+    let client = host_runtime::Client::connect(build.publication()).await;
+    let client = client.expect("the daemon authenticates");
+    let shortage = short.then(|| Shortage::of(build.daemon_pid()));
+    route_with_a_warning(&client, &build, "s-h78-a").await;
+    if !short {
+        assert!(
+            warned(&build, "s-h78-a"),
+            "the first warning: {}",
+            build.log()
+        );
+    }
+    drop(shortage);
+    route_with_a_warning(&client, &build, "s-h78-b").await;
+    warned(&build, "s-h78-b")
+}
+
+/// The control of the test below: with no shortage each route's warning reaches the log.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configuration_warning_behind_another_is_logged() {
+    assert!(second_warning_is_logged(false).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged() {
+    assert!(
+        second_warning_is_logged(true).await,
+        "the warning of a route opened behind the shortage did not reach the daemon's log within 10 s"
     );
 }
