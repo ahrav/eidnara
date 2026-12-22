@@ -3,11 +3,19 @@ import { open } from "node:fs/promises";
 
 /**
  * A FIFO without a writer blocks a blocking read-only open; O_NONBLOCK lets the function reject it after fstat.
- * Callers see `ENOENT` for missing paths and an `Error` for non-regular files.
+ * Callers see `ENOENT` for missing paths and an `Error` for non-regular files. When `options.noFollow` is true and
+ * the platform supports `O_NOFOLLOW`, a symbolic link at `filePath` fails the open with `ELOOP`.
  */
-export function readRegularFileSync(filePath: string, maxBytes?: number): string {
-    const { O_RDONLY, O_NONBLOCK } = constants;
-    const fd = openSync(filePath, O_RDONLY | (O_NONBLOCK ?? 0));
+export function readRegularFileSync(
+    filePath: string,
+    maxBytes?: number,
+    options: { readonly noFollow?: boolean } = {},
+): string {
+    const { O_RDONLY, O_NONBLOCK, O_NOFOLLOW } = constants;
+    const fd = openSync(
+        filePath,
+        O_RDONLY | (O_NONBLOCK ?? 0) | (options.noFollow === true ? (O_NOFOLLOW ?? 0) : 0),
+    );
     try {
         const stat = fstatSync(fd);
         if (!stat.isFile()) {

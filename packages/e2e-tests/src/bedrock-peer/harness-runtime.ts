@@ -1,6 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    lstatSync,
+    mkdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
@@ -109,35 +117,50 @@ export function pinnedNodeOnPath(): { ok: true; root: string } | { ok: false; re
 }
 
 /**
- * An npm install of the pinned Pi package, cached across runs under the system temp directory.
- * The package ships a shrinkwrap, so the install reproduces the release closure's files.
+ * `ensurePiInstall` reuses the install across runs when every file the Pi closure pins from `pi-install` is a
+ * regular file of its pinned size and SHA-256. The returned `lib` directory is the closure's `pi-install` source
+ * root.
  */
 export function ensurePiInstall(): string {
     const pi = readManifest(PI_MANIFEST);
-    const root = join(tmpdir(), `eidnara-e2e-pi-install-${pi.version}`);
-    const entrypoint = pinnedNode(pi, pi.entrypoint as string);
-    const cli = join(root, entrypoint.source_path);
-    if (existsSync(cli) && sha256File(cli) === entrypoint.sha256) return root;
-    mkdirSync(root, { recursive: true, mode: 0o700 });
+    const prefix = join(tmpdir(), `eidnara-e2e-pi-install-${pi.version}`);
+    const root = join(prefix, "lib");
+    if (piInstallIntact(pi, root)) return root;
+    rmSync(prefix, { recursive: true, force: true });
+    mkdirSync(prefix, { recursive: true, mode: 0o700 });
     const installed = spawnSync(
         "npm",
         [
             "install",
-            "--no-save",
+            "--global",
             "--ignore-scripts",
             "--no-audit",
             "--no-fund",
             "--omit=dev",
             "--prefix",
-            root,
+            prefix,
             `${pi.package}@${pi.version}`,
         ],
         { encoding: "utf8", timeout: 300_000 },
     );
-    if (installed.status !== 0 || !existsSync(cli) || sha256File(cli) !== entrypoint.sha256) {
+    if (installed.status !== 0 || !piInstallIntact(pi, root)) {
         throw new Error(`npm install of ${pi.package}@${pi.version} failed: ${installed.stderr}`);
     }
     return root;
+}
+
+function piInstallIntact(pi: ClosureManifest, root: string): boolean {
+    return pi.nodes
+        .filter((node) => node.source_root === "pi-install")
+        .every((node) => {
+            const path = join(root, node.source_path);
+            const stat = lstatSync(path, { throwIfNoEntry: false });
+            return (
+                stat?.isFile() === true &&
+                stat.size === node.size_bytes &&
+                sha256File(path) === node.sha256
+            );
+        });
 }
 
 /**

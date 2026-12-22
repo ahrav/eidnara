@@ -4,12 +4,14 @@ import {
     mkdtempSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     unlinkSync,
+    writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
@@ -1397,6 +1399,108 @@ describe("managed startup envelope harness closures", () => {
             );
             expect(envelope, parent).toEqual({ schema: 2 });
         }
+    });
+
+    test("@eidnara/pi carries the Pi closure only for an install whose pinned packages sit at their paths", () => {
+        const closure = __moduleTransportTest.lockedHarnessClosure("pi");
+        const install = closure.anchors["pi-install"];
+        const runtime = closure.anchors.runtime;
+        if (install?.packages === undefined || runtime === undefined) {
+            throw new Error("the Pi closure names its pi-install packages and runtime anchor");
+        }
+        const packages = install.packages;
+        const piPackage = `node_modules/${productionInputs.harnesses.pi.package}`;
+        const jiti = `${piPackage}/node_modules/jiti`;
+        const jitiVersion = packages[jiti];
+        if (jitiVersion === undefined)
+            throw new Error("the Pi closure pins jiti under Pi's own node_modules");
+        const fitting = () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-fit-")));
+            const writePackage = (directory: string, version: string) => {
+                mkdirSync(join(root, directory), { recursive: true });
+                const name = directory.slice(
+                    directory.lastIndexOf("node_modules/") + "node_modules/".length,
+                );
+                writeFileSync(
+                    join(root, directory, "package.json"),
+                    JSON.stringify({ name, version }),
+                );
+            };
+            for (const [directory, version] of Object.entries(packages))
+                writePackage(directory, version);
+            return { root, writePackage };
+        };
+        const envelope = (root: string) =>
+            buildManagedStartupEnvelope(
+                "@eidnara/pi",
+                {},
+                `/opt/node/bin/${runtime.source_path}`,
+                `${root}/${install.source_path}`,
+                (path) => path,
+            );
+        const roots: string[] = [];
+        try {
+            const fit = fitting();
+            roots.push(fit.root);
+            expect(envelope(fit.root)).toEqual({
+                schema: 2,
+                pi: {
+                    manifest_sha256: productionInputs.harnesses.pi.closure.sha256,
+                    source_roots: { "pi-install": fit.root, runtime: "/opt/node/bin" },
+                },
+            });
+            fit.writePackage(piPackage, "1.11.0");
+            expect(envelope(fit.root), "an off-pin Pi").toEqual({ schema: 2 });
+
+            const hoisted = fitting();
+            roots.push(hoisted.root);
+            rmSync(join(hoisted.root, jiti), { recursive: true });
+            hoisted.writePackage("node_modules/jiti", jitiVersion);
+            expect(envelope(hoisted.root), "a hoisted install").toEqual({ schema: 2 });
+
+            const linkedDirectory = fitting();
+            roots.push(linkedDirectory.root);
+            const elsewhere = join(linkedDirectory.root, "jiti-real");
+            renameSync(join(linkedDirectory.root, jiti), elsewhere);
+            symlinkSync(elsewhere, join(linkedDirectory.root, jiti));
+            expect(envelope(linkedDirectory.root), "a linked package directory").toEqual({
+                schema: 2,
+            });
+
+            const linkedManifest = fitting();
+            roots.push(linkedManifest.root);
+            const manifestCopy = join(linkedManifest.root, "jiti-package.json");
+            renameSync(join(linkedManifest.root, jiti, "package.json"), manifestCopy);
+            symlinkSync(manifestCopy, join(linkedManifest.root, jiti, "package.json"));
+            expect(envelope(linkedManifest.root), "a linked package.json").toEqual({ schema: 2 });
+        } finally {
+            for (const root of roots) rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the lock's pi-install anchor and packages are the bin and exact dependencies of the pinned Pi", () => {
+        const entry = Bun.resolveSync(
+            productionInputs.harnesses.pi.package,
+            join(REPO_ROOT, "packages/pi-plugin"),
+        );
+        const pi = JSON.parse(readFileSync(join(dirname(entry), "..", "package.json"), "utf8")) as {
+            name: string;
+            version: string;
+            bin: { pi: string };
+            dependencies: Record<string, string>;
+        };
+        expect(pi.name).toBe(productionInputs.harnesses.pi.package);
+        expect(pi.version).toBe(productionInputs.harnesses.pi.version);
+        const install = productionInputs.harnesses.pi.closure.anchors["pi-install"];
+        const piPackage = `node_modules/${pi.name}`;
+        expect(install.source_path).toBe(`${piPackage}/${posix.normalize(pi.bin.pi)}`);
+        const expected: Record<string, string> = { [piPackage]: pi.version };
+        for (const name of ["@silvia-odwyer/photon-node", "jiti", "typebox"]) {
+            const version = pi.dependencies[name];
+            if (version === undefined) throw new Error(`the pinned Pi depends on ${name}`);
+            expected[`${piPackage}/node_modules/${name}`] = version;
+        }
+        expect(install.packages).toEqual(expected);
     });
 
     test("a route version derives from the process-captured selector for every credential snapshot", () => {

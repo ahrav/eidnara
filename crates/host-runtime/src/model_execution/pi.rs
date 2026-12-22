@@ -47,6 +47,19 @@ pub const PI_MODEL_EXECUTION_EXTENSION_BYTES: &[u8] =
 /// Pi materializes the hook in each run's private directory under this name.
 pub const PI_MODEL_EXECUTION_EXTENSION_FILE: &str = "pi-model_execution-extension.mjs";
 
+/// Runtime switches every Pi child receives after `HOME`. `NODE_DISABLE_COMPILE_CACHE=1` turns off the Node
+/// module compile cache that the closure's `dist/bundle/cli.js` enables, and `JITI_FS_CACHE=false` turns off the
+/// transpile cache `jiti` writes for each `--extension`. Both caches live under the system temporary directory,
+/// outside the closure digest and the run's cleanup. `WS_NO_BUFFER_UTIL=1` and `WS_NO_UTF_8_VALIDATE=1` turn off
+/// the bundled `ws` lookups of the optional natives `bufferutil` and `utf-8-validate`, which the closure omits, so
+/// `ws` runs its JavaScript implementations and Node resolves neither package.
+pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 4] = [
+    ("JITI_FS_CACHE", "false"),
+    ("NODE_DISABLE_COMPILE_CACHE", "1"),
+    ("WS_NO_BUFFER_UTIL", "1"),
+    ("WS_NO_UTF_8_VALIDATE", "1"),
+];
+
 /// The daemon retains a trusted Pi runtime closure.
 /// Node names resolve only inside the content-addressed closure.
 #[derive(Clone, Debug)]
@@ -537,6 +550,11 @@ async fn run_pi(
         ));
     }
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    child_env.extend(
+        PI_CHILD_RUNTIME_ENV
+            .iter()
+            .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+    );
 
     let spec = SubprocessSpec {
         executable: interpreter.path().to_path_buf(),

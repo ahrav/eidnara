@@ -311,26 +311,91 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
                 Some(node.source_path.as_str()),
                 "anchor source path for {name}/{root} must be the node's source path"
             );
+            // A parent sends a candidate for an npm install only when each package directory the anchor lists
+            // holds that package at that version, so the list is every npm package directory the manifest pins
+            // under the root, with the anchor's own package at the closure's version.
+            let packages = anchor.get("packages");
+            assert_eq!(
+                packages.is_some(),
+                from == "entrypoint",
+                "the entrypoint anchor for {name}/{root} lists its pinned packages"
+            );
+            if let Some(packages) = packages {
+                let packages = packages
+                    .as_object()
+                    .expect("anchor packages map directories to versions");
+                let pinned: std::collections::BTreeSet<String> = manifest
+                    .nodes
+                    .iter()
+                    .filter(|pinned| pinned.source_root == *root)
+                    .filter_map(|pinned| npm_package_directory(&pinned.path))
+                    .collect();
+                assert_eq!(
+                    packages
+                        .keys()
+                        .cloned()
+                        .collect::<std::collections::BTreeSet<_>>(),
+                    pinned,
+                    "packages for {name}/{root} are the npm package directories the manifest pins"
+                );
+                for (directory, version) in packages {
+                    assert!(
+                        manifest
+                            .nodes
+                            .iter()
+                            .any(|pinned| pinned.source_root == *root
+                                && pinned.path == format!("{directory}/package.json")),
+                        "manifest for {name} pins {directory}/package.json"
+                    );
+                    assert!(version.is_string(), "{directory} names a version");
+                }
+                let owner = npm_package_directory(&node.path).expect("anchor package");
+                assert_eq!(
+                    packages[&owner].as_str(),
+                    Some(manifest.version.as_str()),
+                    "the anchor's package carries the closure's version"
+                );
+            }
         }
     }
 }
 
-/// The lock states the Pi closure's Node release twice: as `harness_runtimes.node` and in the
-/// manifest's file name. No reader takes the first, so a move that changed one alone would pass
-/// every other check. The interpreter's bytes are held to the manifest by the closure's own hash
-/// check when it is materialized, which this test does not repeat.
+/// The npm package directory holding `path`: the path through its last `node_modules/<name>`, or
+/// `node_modules/@scope/<name>`, segment.
+fn npm_package_directory(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let npm = parts[..parts.len() - 1]
+        .iter()
+        .rposition(|part| *part == "node_modules")?;
+    let end = npm
+        + if parts.get(npm + 1)?.starts_with('@') {
+            3
+        } else {
+            2
+        };
+    (end < parts.len()).then(|| parts[..end].join("/"))
+}
+
+/// The lock states the Pi closure's Pi and Node releases twice: as `harnesses.pi.version` and
+/// `harness_runtimes.node`, and in the manifest's file name. No reader takes `harness_runtimes.node`,
+/// so a move that changed one copy alone would pass every other check. The interpreter's bytes are
+/// held to the manifest by the closure's own hash check when it is materialized, which this test
+/// does not repeat.
 #[test]
-fn the_pi_manifest_path_names_the_locked_node_release() {
+fn the_pi_manifest_path_names_the_locked_pi_and_node_releases() {
     let lock: serde_json::Value =
         serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
             .expect("production inputs lock parses");
     let node = lock["harness_runtimes"]["node"]
         .as_str()
         .expect("lock names the Node release");
+    let pi = lock["harnesses"]["pi"]["version"]
+        .as_str()
+        .expect("lock names the Pi release");
     assert_eq!(
         lock["harnesses"]["pi"]["closure"]["manifest_path"].as_str(),
-        Some(format!("release/harness-closures/pi-linux-x64-node-{node}.json").as_str()),
-        "the Pi manifest's file name must carry harness_runtimes.node"
+        Some(format!("release/harness-closures/pi-linux-x64-{pi}-node-{node}.json").as_str()),
+        "the Pi manifest's file name must carry harnesses.pi.version and harness_runtimes.node"
     );
 }
 

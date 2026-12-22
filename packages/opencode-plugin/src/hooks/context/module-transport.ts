@@ -3,6 +3,7 @@ import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { getDataDir } from "../../shared/data-path";
 import { getHarness } from "../../shared/harness";
+import { installFitsClosure } from "../../shared/harness-closure-fit";
 import {
     AdmissionClass,
     AwsSourceError,
@@ -144,6 +145,7 @@ interface HarnessClosure {
             {
                 readonly from: "executable" | "interpreter" | "entrypoint";
                 readonly source_path: string;
+                readonly packages?: Readonly<Record<string, string>>;
             }
         >
     >;
@@ -170,7 +172,11 @@ function lockedHarnessClosure(harness: ClosureHarness): HarnessClosure {
         ) {
             throw new Error(`locked closure anchor for ${harness}/${root} names an unknown source`);
         }
-        anchors[root] = { from: anchor.from, source_path: anchor.source_path };
+        anchors[root] = {
+            from: anchor.from,
+            source_path: anchor.source_path,
+            ...("packages" in anchor ? { packages: anchor.packages } : {}),
+        };
     }
     return {
         manifest_sha256: closure.sha256,
@@ -225,7 +231,11 @@ function closureCandidate(
         }
         const suffix = `/${anchor.source_path}`;
         if (!actual.endsWith(suffix)) return undefined;
-        sourceRoots[root] = actual.slice(0, -suffix.length) || "/";
+        const sourceRoot = actual.slice(0, -suffix.length) || "/";
+        if (anchor.packages !== undefined && !installFitsClosure(sourceRoot, anchor.packages)) {
+            return undefined;
+        }
+        sourceRoots[root] = sourceRoot;
     }
     return {
         manifest_sha256: closure.manifest_sha256,

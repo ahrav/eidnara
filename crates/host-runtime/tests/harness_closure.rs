@@ -1,12 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use host_runtime::CancellationToken;
 use host_runtime::harness_closure::{
     ClosureCandidate, ClosureDependency, ClosureManifest, ClosureNode, DependencyKind,
     HarnessClosureStore, NodeKind, STALE_TEMP_AFTER, manifest_digest, validate_manifest,
 };
+use host_runtime::model_execution::backend::{
+    BackendEvent, BackendRequest, BackendTerminal, EventSink, Harness, LlmExecutionBackend,
+    SinkStatus,
+};
+use host_runtime::model_execution::pi::{PI_CHILD_RUNTIME_ENV, PiBackend, PiRuntimeDescriptor};
+use host_runtime::model_execution::subprocess::EnvSnapshot;
+use host_runtime::model_execution::subprocess::group_registry::StateRoot;
 use sha2::{Digest, Sha256};
 
 fn sha256(bytes: &[u8]) -> String {
@@ -739,7 +748,7 @@ fn launch_roots_participate_in_the_digest_on_their_own() {
 }
 
 #[test]
-#[ignore = "requires U9 external closure roots; run explicitly in release qualification"]
+#[ignore = "requires U9 external closure roots and Bedrock credentials; run explicitly in release qualification"]
 fn production_closures_from_environment_materialize() {
     let opencode_root =
         std::env::var_os("EIDNARA_OPENCODE_CLOSURE_RUNTIME_ROOT").expect("OpenCode closure root");
@@ -751,6 +760,12 @@ fn production_closures_from_environment_materialize() {
         std::env::var_os("EIDNARA_PI_CLOSURE_RUNTIME_ROOT")
             .expect("EIDNARA_PI_CLOSURE_RUNTIME_ROOT accompanies OpenCode root"),
     );
+    for name in ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"] {
+        assert!(
+            std::env::var_os(name).is_some(),
+            "the Bedrock call needs {name}, with AWS_SESSION_TOKEN for session credentials"
+        );
+    }
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     // The lock names each closure's manifest and digest; a Pi move still edits the literals below.
     let lock: serde_json::Value = serde_json::from_slice(
@@ -771,9 +786,42 @@ fn production_closures_from_environment_materialize() {
         )
         .expect("decode production closure manifest")
     };
+    // The store sits below `planted`, whose `node_modules` holds one package for each name in
+    // `PLANTED_PACKAGES`. Node searches every ancestor's `node_modules`, so a lookup that leaves the copy
+    // reaches a planted package, which writes a marker under `loads` when it loads.
     let store_root = tempfile::tempdir().expect("closure store");
+    let planted = store_root.path().join("planted");
+    let loads = store_root.path().join("planted-loads");
+    std::fs::create_dir_all(&loads).expect("planted load directory");
+    for name in PLANTED_PACKAGES {
+        let package = planted.join("node_modules").join(name);
+        std::fs::create_dir_all(&package).expect("planted package");
+        std::fs::write(
+            package.join("package.json"),
+            format!(r#"{{"name":"{name}","version":"0.0.0","main":"index.js"}}"#),
+        )
+        .expect("planted package.json");
+        let marker = loads.join(name.replace('/', "_"));
+        std::fs::write(
+            package.join("index.js"),
+            format!(
+                concat!(
+                    "require(\"node:fs\").writeFileSync({:?}, \"loaded\");\n",
+                    "module.exports = {{ mask() {{}}, unmask() {{}} }};\n",
+                ),
+                marker.to_str().expect("UTF-8 marker path")
+            ),
+        )
+        .expect("planted index.js");
+    }
+    let loaded = |name: &str| loads.join(name.replace('/', "_")).exists();
+    let assert_none_loaded = |after: &str| {
+        for name in PLANTED_PACKAGES {
+            assert!(!loaded(name), "{after} loaded the planted {name}");
+        }
+    };
     let store =
-        HarnessClosureStore::open(&store_root.path().join("closures")).expect("open closure store");
+        HarnessClosureStore::open(&planted.join("store/closures")).expect("open closure store");
 
     let opencode = store
         .materialize(
@@ -796,116 +844,404 @@ fn production_closures_from_environment_materialize() {
     );
     assert_eq!(opencode.digest(), locked("opencode", "sha256").as_str());
 
-    let pi = store
-        .materialize(
-            &ClosureCandidate {
-                manifest: read_manifest("pi"),
-                source_roots: BTreeMap::from([
-                    ("pi-install".to_owned(), pi_install),
-                    ("runtime".to_owned(), pi_runtime),
-                ]),
-            },
-            &BTreeSet::new(),
-        )
-        .expect("materialize Pi closure");
-    assert!(
-        pi.resolve_node_descriptor("node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
-            .expect("Pi entrypoint")
-            .closure_path()
-            .is_file()
+    let pi = std::sync::Arc::new(
+        store
+            .materialize(
+                &ClosureCandidate {
+                    manifest: read_manifest("pi"),
+                    source_roots: BTreeMap::from([
+                        ("pi-install".to_owned(), pi_install.clone()),
+                        ("runtime".to_owned(), pi_runtime),
+                    ]),
+                },
+                &BTreeSet::new(),
+            )
+            .expect("materialize Pi closure"),
     );
-    assert_eq!(pi.manifest().nodes.len(), 5_906);
+    assert_eq!(pi.manifest().nodes.len(), 1_503);
     assert_eq!(pi.digest(), locked("pi", "sha256").as_str());
-    // File presence does not prove Node's runtime graph. Nested package.json
-    // files select CJS/ESM semantics even when every JavaScript file is present.
+    let files = pi.path().join("files");
+
+    // The install side of the closure is Pi's `package.json`, every file under its `dist/bundle/`, and every file
+    // of `PI_CLOSURE_EXTERNALS`, read from the install itself.
+    let package_root = "node_modules/@earendil-works/pi-coding-agent";
+    let mut expected = BTreeSet::from([format!("{package_root}/package.json")]);
+    let mut directories = vec![format!("{package_root}/dist/bundle")];
+    directories.extend(
+        PI_CLOSURE_EXTERNALS
+            .iter()
+            .map(|name| format!("{package_root}/node_modules/{name}")),
+    );
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(pi_install.join(&directory)).expect("read install directory")
+        {
+            let entry = entry.expect("install entry");
+            let path = format!(
+                "{directory}/{}",
+                entry.file_name().to_str().expect("UTF-8 install path")
+            );
+            let kind = entry.file_type().expect("install entry type");
+            if kind.is_dir() {
+                directories.push(path);
+            } else {
+                assert!(kind.is_file(), "{path} is a regular file");
+                expected.insert(path);
+            }
+        }
+    }
+    let pinned: BTreeSet<String> = pi
+        .manifest()
+        .nodes
+        .iter()
+        .filter(|node| node.source_root == "pi-install")
+        .map(|node| node.path.clone())
+        .collect();
+    assert_eq!(
+        pinned, expected,
+        "the Pi closure pins the package manifest, the bundle and the three packages it loads"
+    );
+    for worker in ["codemode-worker.js", "image-resize-worker.js"] {
+        assert!(
+            files
+                .join(package_root)
+                .join("dist/bundle/chunks")
+                .join(worker)
+                .is_file(),
+            "the copy holds the bundle's {worker}"
+        );
+    }
+
+    // The entrypoint is the lock's `pi-install` anchor and the `bin.pi` of the copied package, the file a `pi`
+    // process runs; each package the lock lists for the fit check is copied with that name and version.
+    let pi_install_anchor = &lock["harnesses"]["pi"]["closure"]["anchors"]["pi-install"];
+    let entrypoint_path = pi.manifest().entrypoint.clone().expect("Pi entrypoint");
+    assert_eq!(
+        pi_install_anchor["source_path"].as_str(),
+        Some(entrypoint_path.as_str())
+    );
+    let pi_package: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(files.join(package_root).join("package.json")).expect("copied package.json"),
+    )
+    .expect("decode copied package.json");
+    assert_eq!(
+        format!(
+            "{package_root}/{}",
+            pi_package["bin"]["pi"]
+                .as_str()
+                .expect("bin.pi")
+                .trim_start_matches("./")
+        ),
+        entrypoint_path
+    );
+    for (directory, version) in pi_install_anchor["packages"]
+        .as_object()
+        .expect("lock pi-install packages")
+    {
+        let copied: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(files.join(directory).join("package.json")).expect("copied package"),
+        )
+        .expect("decode copied package");
+        let name = directory
+            .rsplit_once("node_modules/")
+            .expect("package path")
+            .1;
+        assert_eq!(copied["name"].as_str(), Some(name), "{directory}");
+        assert_eq!(&copied["version"], version, "{directory}");
+    }
+
+    let interpreter_path = pi.manifest().interpreter.clone().expect("Pi interpreter");
     let interpreter = pi
-        .resolve_node_descriptor("bin/node")
+        .resolve_node_descriptor(&interpreter_path)
         .expect("Pi interpreter");
     let entrypoint = pi
-        .resolve_node_descriptor("node_modules/@earendil-works/pi-coding-agent/dist/cli.js")
+        .resolve_node_descriptor(&entrypoint_path)
         .expect("Pi entrypoint");
-    let output = std::process::Command::new(interpreter.closure_path())
-        .arg(entrypoint.closure_path())
-        .arg("--version")
-        .env_clear()
-        .env("HOME", store_root.path())
-        .env("PI_SKIP_VERSION_CHECK", "1")
-        .current_dir(store_root.path())
-        .output()
-        .expect("launch copied Pi runtime");
+    // Each launch runs from a cleared environment with `switches` and a scratch `TMPDIR`, where Node and `jiti`
+    // write their caches when a switch is left out.
+    let node = |switches: &[(&str, &str)], tmp: &Path| {
+        let mut command = std::process::Command::new(interpreter.closure_path());
+        command
+            .env_clear()
+            .env("HOME", store_root.path())
+            .env("PI_OFFLINE", "1")
+            .env("PI_SKIP_VERSION_CHECK", "1")
+            .env("TMPDIR", tmp)
+            .envs(switches.iter().copied())
+            .current_dir(store_root.path());
+        command
+    };
+
+    let version = |switches: &[(&str, &str)]| {
+        let tmp = tempfile::tempdir_in(store_root.path()).expect("cache scratch");
+        let output = node(switches, tmp.path())
+            .arg(entrypoint.closure_path())
+            .arg("--version")
+            .output()
+            .expect("launch copied Pi runtime");
+        assert!(
+            output.status.success(),
+            "copied Pi runtime failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "1.10.0");
+        tmp.path().join("node-compile-cache").exists()
+    };
+    assert!(
+        !version(&PI_CHILD_RUNTIME_ENV),
+        "the child switches leave Node's compile cache on"
+    );
+    assert!(
+        version(&without(
+            &PI_CHILD_RUNTIME_ENV,
+            "NODE_DISABLE_COMPILE_CACHE"
+        )),
+        "the copied entrypoint enables Node's compile cache by default"
+    );
+
+    // The three pinned packages resolve inside the copy, and each provider API chunk, the TypeBox entries and
+    // Photon with its WebAssembly load from it. Loading the Google chunk reaches the bundled `ws` lookup of
+    // `bufferutil`, which the child switches turn off.
+    let chunks = format!("{package_root}/dist/bundle/chunks/");
+    let chunk_paths: Vec<PathBuf> = PI_PROVIDER_APIS
+        .iter()
+        .map(|api| {
+            let found: Vec<&ClosureNode> = pi
+                .manifest()
+                .nodes
+                .iter()
+                .filter(|node| {
+                    node.kind == NodeKind::Module
+                        && node.path.strip_prefix(&chunks).is_some_and(|chunk| {
+                            chunk == format!("{api}.js")
+                                || chunk.strip_prefix(&format!("{api}-")).is_some_and(|rest| {
+                                    rest.strip_suffix(".js").is_some_and(|hash| {
+                                        !hash.is_empty()
+                                            && hash.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                                    })
+                                })
+                        })
+                })
+                .collect();
+            assert_eq!(
+                found.len(),
+                1,
+                "expected one bundle chunk for provider API {api}"
+            );
+            files.join(&found[0].path)
+        })
+        .collect();
+    let load = |switches: &[(&str, &str)]| {
+        let tmp = tempfile::tempdir_in(store_root.path()).expect("cache scratch");
+        node(switches, tmp.path())
+            .args(["--input-type=module", "-e", MODULE_PROBE])
+            .arg(&files)
+            .arg(entrypoint.closure_path())
+            .args(&chunk_paths)
+            .output()
+            .expect("load bundle modules from the copy")
+    };
+    let output = load(&PI_CHILD_RUNTIME_ENV);
     assert!(
         output.status.success(),
-        "copied Pi runtime failed: {}",
+        "copied bundle modules failed to load: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "0.80.2");
-    // --version exits before theme/resource initialization. Enter print mode
-    // without credentials to prove startup data loads, without authenticated inference.
-    let print = std::process::Command::new(interpreter.closure_path())
-        .arg(entrypoint.closure_path())
-        .args([
-            "--print",
-            "--mode",
-            "json",
-            "--no-session",
-            "--no-skills",
-            "--no-prompt-templates",
-            "--no-context-files",
-            "--no-tools",
-            "--no-approve",
-            "--no-extensions",
-            "--provider",
-            "anthropic",
-            "--model",
-            "claude-haiku-4-5",
-            "hello",
-        ])
-        .env_clear()
-        .env("HOME", store_root.path())
-        .env("PI_OFFLINE", "1")
-        .env("PI_SKIP_VERSION_CHECK", "1")
-        .current_dir(store_root.path())
-        .output()
-        .expect("enter copied Pi print mode");
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&print.stdout),
-        String::from_utf8_lossy(&print.stderr)
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "loaded");
+    assert_none_loaded("the module probe");
+    let output = load(&without(&PI_CHILD_RUNTIME_ENV, "WS_NO_BUFFER_UTIL"));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        loaded("bufferutil"),
+        "without WS_NO_BUFFER_UTIL the Google chunk loads the planted bufferutil"
+    );
+    std::fs::remove_file(loads.join("bufferutil")).expect("clear the bufferutil marker");
+
+    // Print mode loads an `--extension` through `jiti` and reaches credential resolution.
+    let extension = store_root.path().join("closure-probe-extension.mjs");
+    std::fs::write(
+        &extension,
+        "export default function () {\n    process.stderr.write(\"closure probe extension loaded\\n\");\n}\n",
+    )
+    .expect("write probe extension");
+    let print = |switches: &[(&str, &str)]| {
+        let tmp = tempfile::tempdir_in(store_root.path()).expect("cache scratch");
+        let output = node(switches, tmp.path())
+            .arg(entrypoint.closure_path())
+            .args(PRINT_ARGS)
+            .arg(&extension)
+            .args([
+                "--provider",
+                "anthropic",
+                "--model",
+                "claude-haiku-4-5",
+                "hello",
+            ])
+            .output()
+            .expect("enter copied Pi print mode");
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        (text, tmp.path().join("jiti").exists())
+    };
+    let (text, jiti_cache) = print(&PI_CHILD_RUNTIME_ENV);
+    assert!(
+        text.contains("closure probe extension loaded"),
+        "the copied runtime must load an --extension: {text}"
     );
     assert!(
         text.contains("No API key"),
         "startup must reach credential resolution, not fail loading assets: {text}"
     );
     assert!(!text.contains("ENOENT"), "runtime data missing: {text}");
-    // Startup can succeed without loading a provider's variable-specifier API.
-    // Import the pinned API modules themselves to verify their dependency trees.
-    let api_paths: Vec<_> = pi
-        .manifest()
-        .nodes
-        .iter()
-        .filter(|node| {
-            node.kind == NodeKind::Module
-                && node.path.contains("/@earendil-works/pi-ai/dist/api/")
-                && node.path.ends_with(".js")
-        })
-        .map(|node| {
-            pi.resolve_node_descriptor(&node.path)
-                .unwrap()
-                .closure_path()
-                .to_path_buf()
-        })
-        .collect();
-    assert!(!api_paths.is_empty());
-    let imports = std::process::Command::new(interpreter.closure_path())
-        .args(["--input-type=module", "-e", "import {pathToFileURL} from 'node:url'; for (const path of process.argv.slice(1)) await import(pathToFileURL(path).href); console.log('loaded');"])
-        .args(&api_paths).env_clear().env("HOME", store_root.path())
-        .current_dir(store_root.path()).output().expect("load provider APIs from copied runtime");
     assert!(
-        imports.status.success(),
-        "copied provider API import failed: {}",
-        String::from_utf8_lossy(&imports.stderr)
+        !jiti_cache,
+        "the child switches leave jiti's transpile cache on"
     );
-    assert_eq!(String::from_utf8(imports.stdout).unwrap().trim(), "loaded");
+    let (text, jiti_cache) = print(&without(&PI_CHILD_RUNTIME_ENV, "JITI_FS_CACHE"));
+    assert!(text.contains("closure probe extension loaded"), "{text}");
+    assert!(
+        jiti_cache,
+        "jiti writes its transpile cache under TMPDIR by default"
+    );
+    assert_none_loaded("print mode");
+
+    // One Bedrock call through the daemon's own Pi launch: a cleared environment with the credential row, the
+    // child switches and a private `HOME`, and the payload hook as the last `--extension`.
+    let credentials: Vec<(OsString, OsString)> = [
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+        "AWS_REGION",
+    ]
+    .into_iter()
+    .filter_map(|name| std::env::var_os(name).map(|value| (OsString::from(name), value)))
+    .collect();
+    let state = tempfile::tempdir_in(store_root.path()).expect("model execution state");
+    let backend = PiBackend::new(
+        PiRuntimeDescriptor {
+            closure: std::sync::Arc::clone(&pi),
+            interpreter_node: interpreter_path,
+            entrypoint_node: entrypoint_path,
+            provider_extension_nodes: Vec::new(),
+        },
+        EnvSnapshot::capture_from(credentials).expect("credential snapshot"),
+        StateRoot::resolve(Some(state.path())).expect("model execution state root"),
+    );
+    let texts = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let sink_texts = std::sync::Arc::clone(&texts);
+    let sink = EventSink::new(std::sync::Arc::new(move |event: BackendEvent| {
+        if let BackendEvent::AssistantText { text, .. } = event {
+            sink_texts.lock().expect("assistant text").push_str(&text);
+        }
+        SinkStatus::Accepted
+    }));
+    let terminal = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("test runtime")
+        .block_on(backend.execute(
+            BackendRequest {
+                prompt: "Reply with the single word: ready".to_owned(),
+                system: None,
+                provider: "amazon-bedrock".to_owned(),
+                model: BEDROCK_MODEL.to_owned(),
+                max_output_tokens: 64,
+                temperature: None,
+                harness: Harness::Pi,
+                session: "closure-qualification".to_owned(),
+                run_id: "bedrock-call".to_owned(),
+            },
+            sink,
+            CancellationToken::new(),
+        ));
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "the Bedrock call through the daemon's Pi launch failed: {terminal:?}"
+    );
+    let answer = texts.lock().expect("assistant text").to_ascii_lowercase();
+    assert!(answer.contains("ready"), "Bedrock answered {answer:?}");
+    assert_none_loaded("the Bedrock call");
+}
+
+/// Packages planted in a `node_modules` directory above the closure store, each of which records its own load:
+/// the three packages the Pi closure pins, the optional natives and the proxy-authentication package its bundle
+/// names, and the two installed Pi dependencies the daemon's run leaves unreached.
+const PLANTED_PACKAGES: [&str; 8] = [
+    "@silvia-odwyer/photon-node",
+    "bufferutil",
+    "jiti",
+    "kerberos",
+    "quickjs-wasi",
+    "typebox",
+    "undici",
+    "utf-8-validate",
+];
+
+/// The packages the Pi closure pins beside Pi's own `package.json` and `dist/bundle/`.
+const PI_CLOSURE_EXTERNALS: [&str; 3] = ["@silvia-odwyer/photon-node", "jiti", "typebox"];
+
+/// The Pi API chunk of each provider the daemon runs through Pi: `anthropic`, `amazon-bedrock`, `google`,
+/// `openai-codex`, and `openai`.
+const PI_PROVIDER_APIS: [&str; 5] = [
+    "anthropic-messages",
+    "bedrock-converse-stream",
+    "google-generative-ai",
+    "openai-codex-responses",
+    "openai-responses",
+];
+
+/// The Bedrock model of the qualification call, an inference profile in Pi 1.10.0's model registry.
+const BEDROCK_MODEL: &str = "global.anthropic.claude-haiku-5-5";
+
+/// Pi's print-mode flags as the daemon passes them, ending with the flag that takes an extension path.
+const PRINT_ARGS: [&str; 11] = [
+    "--print",
+    "--mode",
+    "json",
+    "--no-session",
+    "--no-skills",
+    "--no-prompt-templates",
+    "--no-context-files",
+    "--no-tools",
+    "--no-approve",
+    "--no-extensions",
+    "--extension",
+];
+
+/// Arguments: the copy's `files` directory, the copied entrypoint, then provider chunk paths. Each pinned package
+/// specifier resolves from the entrypoint to a path inside `files`, each chunk and TypeBox entry imports, and
+/// Photon reads its WebAssembly when it loads.
+const MODULE_PROBE: &str = r#"
+import { realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+const [files, entry, ...chunks] = process.argv.slice(1);
+const inside = `${realpathSync(files)}/`;
+const require = createRequire(entry);
+for (const specifier of ["jiti", "typebox", "typebox/compile", "typebox/value", "@silvia-odwyer/photon-node"]) {
+  const resolved = realpathSync(require.resolve(specifier));
+  if (!resolved.startsWith(inside)) throw new Error(`${specifier} resolved outside the copy: ${resolved}`);
+}
+for (const chunk of chunks) await import(pathToFileURL(chunk).href);
+for (const specifier of ["typebox", "typebox/compile", "typebox/value"]) {
+  await import(pathToFileURL(require.resolve(specifier)).href);
+}
+require("@silvia-odwyer/photon-node");
+console.log("loaded");
+"#;
+
+fn without<'a>(switches: &[(&'a str, &'a str)], name: &str) -> Vec<(&'a str, &'a str)> {
+    switches
+        .iter()
+        .copied()
+        .filter(|(switch, _)| *switch != name)
+        .collect()
 }
 
 #[test]

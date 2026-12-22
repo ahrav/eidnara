@@ -181,8 +181,13 @@ The Bedrock-only files also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
-pinned version under the system temp directory, and its shrinkwrap
-reproduces the release closure's files. A different binary skips both files,
+pinned version with `npm install --global` under the system temp directory.
+The release closure pins the package's `package.json`, its `dist/bundle/`, and
+the three packages the bundle loads by bare specifier (`jiti`, `typebox`,
+`@silvia-odwyer/photon-node`), each an exact version in the package's
+`dependencies`, at the paths a global install gives them under the package's
+own `node_modules`. A later run reuses the install while every file the
+closure pins from it matches its pin. A different binary skips both files,
 and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 
 ## Commands
@@ -333,7 +338,7 @@ until the runtime can start the shared-memory channel.
 
 The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi 0.80.2 for model execution. It builds the daemon examples, exports their
+closure's Pi, the same 1.10.0, for model execution. It builds the daemon examples, exports their
 paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with
 `EIDNARA_E2E_REQUIRE_PI=1` after its payload smoke, with
 `EIDNARA_E2E_PAYLOAD_DIR` naming the payload that smoke built.
@@ -357,8 +362,8 @@ and tokens per caller, and memory.
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
 - Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The three Pi arms launch the release closure's Pi 0.80.2, which is below the
-  pi-plugin package's Pi 1.8.0 floor, so their results are not evidence for Pi 1.8. The `on` arms strip the temperature from every Eidnara model call
+  `oc-on`. The three Pi arms launch Pi 1.10.0 from the install the release closure copies,
+  the release the pi-plugin package pins. The `on` arms strip the temperature from every Eidnara model call
   at the gateway, since Opus 5.5 on Bedrock refuses the parameter; `pi-onraw`
   forwards those calls with the temperature the plugin set. On every arm the
   gateway removes the harness's `thinking` request field from each forwarded
