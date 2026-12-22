@@ -1697,6 +1697,7 @@ impl Drop for GroupWrites<'_> {
 /// A daemon under the longest data root there is. A second `serve` loses the instance lock to it and leaves the
 /// runtime's own error in the log. While the root's parent is writable by its group, every command answers the refused
 /// root, not the daemon; with the mode put back, the daemon is reached again, also by a gateway that started meanwhile.
+/// Behind its stop a `serve` that finds the socket's name taken ends the runtime by another error, and leaves that one too.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root() {
@@ -1749,6 +1750,18 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     let stopped = run(&data, &["stop"]);
     assert_result(&stopped.json(), "stop", true, "stopped", "stopped");
     janitor.active = false;
+
+    // An end of the runtime that is no instance error: a directory holds the socket's name, so the bind is refused.
+    // A log that kept the instance's errors alone would hold the static reason and nothing ahead of it.
+    std::fs::create_dir(data.join("eidnara/run/setup.sock"))
+        .expect("an occupant of the socket's name");
+    let third = serve(&data, &digest);
+    assert_eq!(third.code, 1);
+    assert_eq!(
+        third.stderr,
+        "eidnara-host serve: host I/O failure: refusing insecure setup socket occupant\n\
+         eidnara-host serve: host runtime exited with an error\n"
+    );
 }
 
 /// A data root its group may write is refused with words of its own, and nothing is written there. Insecure evidence
