@@ -844,9 +844,18 @@ Release 1 pins one build of this product. That build's gateway serves:
   its whole deadline from the instant the gateway takes it up;
 - a record of the class `sensitive` found and read as any other record of the workspace, as the product's own
   explicit search serves it. The provenance of release 1 holds no member for the class: the label is the caution
-  the provider read for the record, and the class adds none. A record of the class `secret` and a record the store
-  marks rejected are hidden. A record of the category `REJECTED_APPROACH` is no rejected record by its category,
-  and the expiry rule applies to the visible records of that category;
+  the provider read for the record, and the class adds none. A record of the class `secret` is hidden, and so is a
+  memory the store marks `rejected`, `contradicted` or `quarantined`. A record of the category `REJECTED_APPROACH`
+  is no rejected record by its category, and the expiry rule applies to the visible records of that category;
+- the marks `rejected`, `contradicted` and `quarantined` are words of this build's store and no rule for another
+  provider. Events of the product, no requests of the contract, set them. On the product's own commit route
+  `explicit_reject` sets `rejected`, `contradict` sets `contradicted` and `quarantine` sets `quarantined`, and each
+  hides the memory; `mark_stale` keeps a visible memory served, with the label `outdated`, and `mark_disputed` keeps
+  one served with `disputed`. Where a hiding mark stands in the state a request searches or reads, the memory is no
+  result of a Find and takes no place in one, the report is `complete` where no other cause sets a gap, and a Read
+  of its key answers `missing`, as a key never written does. The action `dispute` of the product's explicit memory
+  tools is off unless an integration's allowlist admits it, and files `mark_disputed` or `contradict`, of which the
+  heavier, `contradict`, hides the memory;
 - a commit route that admits a correction only between records of the route's project. The store itself compares
   no scope between a record and its correction, and what keeps a record of another project that a correction leads
   to out of an answer is the daemon's test of the scope at each record that a walk along corrections steps onto;
