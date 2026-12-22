@@ -194,7 +194,7 @@ fn remediation_for(reason: &'static str) -> Option<&'static str> {
     }
 }
 
-#[derive(serde::Serialize, Clone, Copy)]
+#[derive(serde::Serialize, Clone, Copy, Default)]
 struct Effects {
     stop_committed: bool,
     start_committed: bool,
@@ -846,6 +846,14 @@ fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> 
     #[cfg(feature = "test-support")]
     test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
     anchor.verify().err().map(|error| instance_failure(&error))
+}
+
+/// The command's refusal of a data root that the rule refuses, from a look ahead of the wait for the launcher's
+/// envelope. It is the command's whole answer: a root made safe behind this look starts no daemon without the envelope.
+fn refused_root(command: &'static str) -> Option<DaemonResult> {
+    let refused = NamespaceAnchor::capture(None).err();
+    let (state, reason) = instance_failure(&refused.filter(refuses_data_root)?);
+    Some(DaemonResult::new(command, false, state, reason))
 }
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
@@ -2591,6 +2599,9 @@ fn real_main() -> i32 {
             payload_manifest_digest,
         } => {
             spawn::ignore_sigpipe();
+            if let Some(refused) = refused_root("start") {
+                return emit(refused);
+            }
             match serve::read_launcher_envelope() {
                 Ok(envelope) => emit(cmd_start(
                     payload_dir.as_deref(),
@@ -2610,6 +2621,9 @@ fn real_main() -> i32 {
             payload_manifest_digest,
         } => {
             spawn::ignore_sigpipe();
+            if let Some(refused) = refused_root("restart") {
+                return emit(refused.with_effects(Effects::default()));
+            }
             match serve::read_launcher_envelope() {
                 Ok(envelope) => emit(cmd_restart(
                     payload_dir.as_deref(),

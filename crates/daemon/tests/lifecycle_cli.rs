@@ -1909,6 +1909,51 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
     }
 }
 
+/// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
+/// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
+/// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
+/// the envelope answers `internal_error` after the five seconds it waits for one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let shared = root.path().join("shared");
+    std::fs::create_dir(&shared).expect("directory");
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o775)).expect("its mode");
+
+    for command in ["start", "restart"] {
+        let asked = Instant::now();
+        let mut child = Command::new(BIN)
+            .arg(command)
+            .env_clear()
+            .env("XDG_DATA_HOME", &shared)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("eidnara-host spawns");
+        let held = child.stdin.take();
+        let output = child.wait_with_output().expect("eidnara-host exits");
+        let took = asked.elapsed();
+        drop(held);
+        let refused = CliOutput {
+            code: output.status.code().expect("an exit code"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        };
+        assert_insecure_root(&refused, command, &shared);
+        assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
+        // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
+        assert!(
+            took < Duration::from_millis(4500),
+            "{command} took {took:?}"
+        );
+    }
+    let left = std::fs::read_dir(&shared).expect("data root").count();
+    assert_eq!(left, 0, "a refused data root was written to");
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
