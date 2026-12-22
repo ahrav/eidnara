@@ -963,13 +963,20 @@ impl ConfigCache {
             (project.as_ref().and_then(without_authority_blocks), None)
         };
         if let Some(admitted_project) = admitted_project {
-            if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY
-                && let Some((_, (evicted, _))) = self.admitted_projects.pop_front()
-            {
-                self.evicted = self.evicted.max(evicted.at);
+            // A root with no document gives way first, the incoming one among them, so the capacity holds documents ahead of roots that have none: a root without an entry and a root admitted with no document both fall back to no document.
+            let mut entry = Some((project_root.to_path_buf(), admitted_project));
+            if self.admitted_projects.len() == ADMITTED_PROJECT_CAPACITY {
+                let held = &self.admitted_projects;
+                let empty = held.iter().position(|(_, (_, held))| held.is_none());
+                let evicted = match (empty, &entry) {
+                    (None, Some((_, (_, None)))) => entry.take(),
+                    (empty, _) => self.admitted_projects.remove(empty.unwrap_or(0)),
+                };
+                if let Some((_, (evicted, _))) = evicted {
+                    self.evicted = self.evicted.max(evicted.at);
+                }
             }
-            self.admitted_projects
-                .push_back((project_root.to_path_buf(), admitted_project));
+            self.admitted_projects.extend(entry);
         }
 
         let (mut effective, mut warnings) =
