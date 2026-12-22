@@ -1474,6 +1474,52 @@ fn a_data_root_the_rule_refuses_is_named_on_standard_error() {
     );
 }
 
+/// A daemon whose data root is removed under it is seen by no command and stopped by none: `status` reads `stopped`,
+/// `stop` answers `already_stopped`, and a `start` runs a second daemon beside the first. The daemon holds its
+/// coordination directory and its locks by descriptor, so it can tell that they no longer stand at their names, and
+/// it must end once they do not. The bound of 20 s is this test's own: no document states one.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_daemon_ends_once_its_data_root_is_removed() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let started = run(&data, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    let record = host_runtime::runtime_dir_path(Some(&data))
+        .expect("runtime dir")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    let record: Value =
+        serde_json::from_slice(&std::fs::read(record).expect("the lifecycle record"))
+            .expect("the record's JSON");
+    let pid = record["pid"]
+        .as_u64()
+        .expect("the daemon's pid")
+        .to_string();
+    let lives = || Path::new("/proc").join(&pid).exists();
+    assert!(lives(), "the started daemon runs");
+
+    std::fs::remove_dir_all(&data).expect("the data root is removed");
+    let seen = run(&data, &["status"]).json();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while lives() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let outlived = lives();
+    if outlived {
+        // No command reaches the daemon any more, so the test ends the daemon it started by its id.
+        let _ = Command::new("kill").args(["-KILL", &pid]).status();
+    }
+    assert!(
+        !outlived,
+        "the daemon outlived its data root by 20 s, while status read {}",
+        seen["state"]
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
