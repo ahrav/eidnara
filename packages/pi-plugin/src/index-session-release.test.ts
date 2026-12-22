@@ -1833,6 +1833,32 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", ...ownLines(1, 65), next: null, zero: null },
         },
+        {
+            row: "standing",
+            order: "two templates steered into a run while the loss mark stands, then the next run's template behind the settle that clears it",
+            steps: [
+                ...DROPPED,
+                SETTLE,
+                typedAt(300, "Go."),
+                { start: 302 },
+                stored("go", "Go.", 301, 303),
+                CHECKPOINT,
+                typedAt(310, "/one"),
+                typedAt(312, "/two"),
+                { queued: true },
+                stored("one", body("/one"), 311, 320),
+                stored("two", body("/two"), 313, 321),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/next"),
+                { start: 402 },
+                stored("next", body("/next"), 401, 403),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, go: "Go.", one: null, two: null, next: "/next" },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
