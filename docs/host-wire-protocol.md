@@ -1149,7 +1149,7 @@ that froze as a memory of its own, names under `duplicate_of` the served
 row of its delivery class that holds its text word for word (below), looked
 for among the reference memories and then among the withheld rows. When
 that row is one a memory of the same source, or the frozen plan of an
-earlier source of the batch, replaces or retires, the
+earlier source of the batch, replaces or retires, or one that the plan of a later message, committed in the pass ahead of this source, moved (below), the
 statement adds nothing and no memory takes its judgement: its words repeat a
 row the batch supersedes, as a proposal that only duplicates a
 replaced row does (below). A row an earlier plan only contests or names
