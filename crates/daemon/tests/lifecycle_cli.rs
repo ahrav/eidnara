@@ -1439,6 +1439,41 @@ fn a_data_root_too_long_for_the_setup_socket_names_its_cause() {
     );
 }
 
+/// The data root's rule refuses a directory its group may write, which is what `mkdir` makes under a umask of 002.
+/// No daemon runs or ran under such a root and no file is written there, so standard error is the one place that
+/// can name the refused directory: the result's words, `wedged` with `inspect_daemon_process`, point at a process,
+/// and there is none to inspect.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_the_rule_refuses_is_named_on_standard_error() {
+    require_debug_build();
+    let root = tempfile::tempdir().expect("root");
+    let payload = root.path().join("payload");
+    write_payload(&payload);
+    let payload_arg = payload.to_str().expect("payload path");
+    let data = root.path().join("data");
+    std::fs::create_dir(&data).expect("data root");
+    std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o775))
+        .expect("data root mode");
+    let named = data.to_str().expect("a UTF-8 temporary path");
+
+    for args in [&["start", "--payload-dir", payload_arg][..], &["status"]] {
+        let refused = run(&data, args);
+        let result = refused.json();
+        assert_eq!(result["ok"], false, "{args:?}");
+        assert!(
+            refused.stderr.contains(named),
+            "{args:?} names no refused directory: result {result}, stderr {:?}",
+            refused.stderr
+        );
+    }
+    let left: Vec<_> = std::fs::read_dir(&data).expect("data root").collect();
+    assert!(
+        left.is_empty(),
+        "a refused data root is written to: {left:?}"
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {
