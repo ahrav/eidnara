@@ -326,16 +326,17 @@ async fn a_find_through_matching_pages_answers_as_a_scan_of_every_row() {
     // Prototype (outside seat h75): the rows a scan to the store's end is served. Three of each four memories hold
     // one of the three terms, 9,238 less 2,309, and the expired rejected approach holds all three: the scan of whole
     // pages is served those 6,930 rows in its 5 pages, of which the fourth ends where the large memories' text
-    // passes the body's budget. The scan of ranked pages is served the best 3 rows of each page, and a page of 3
-    // rows passes no budget, so it reads 4 pages: of 512, 1,024 and 2,048 rows and of the rest. Its first page holds
-    // the expired approach, which the gateway leaves out, so it reads that page again whole: 3 rows, 512, and 3 for
-    // each of the 3 pages behind.
+    // passes the body's budget. The scan of ranked pages is served the best 3 rows of each page, and a ranked page
+    // ends where its walk ends, behind 8,192 decisions at most in whole commits. Its first page holds the expired
+    // approach, which the gateway leaves out, so it reads that page again whole, 512 rows to the memory 8,638. Behind
+    // that memory stand 8,639 decisions: the walk tests the 168 left of its commit and 31 commits of 256, 8,104 in
+    // all, and a further walk the last 535. So the scan reads 4 pages: of 3 rows, of 512, and two of 3.
     let (found, read) = asking.find(three, 3).await;
     assert_eq!(found, answer([8_982, 8_984, 8_985], complete()));
     assert_eq!((read, asking.rows_served()), ((5, 0), 6_930));
     let (found, read) = ranked.find(three, 3).await;
     assert_eq!(found, answer([8_982, 8_984, 8_985], complete()));
-    assert_eq!((read, ranked.rows_served()), ((5, 0), 3 + 512 + 3 * 3));
+    assert_eq!((read, ranked.rows_served()), ((4, 0), 3 + 512 + 2 * 3));
 
     // The newest commit holds the memories 8,982 to 9,237, and 8,983 is the first of them with none of the three.
     for (query, limit, keys, pages) in [
