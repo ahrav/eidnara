@@ -43,6 +43,8 @@ impl ConnectionKey {
 pub enum InstanceError {
     UnsupportedPlatform,
     NoDataDir,
+    /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
+    DataHomeNotAbsolute(std::ffi::OsString),
     Io {
         op: &'static str,
         path: PathBuf,
@@ -73,8 +75,11 @@ impl fmt::Display for InstanceError {
             ),
             Self::NoDataDir => write!(
                 f,
-                "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
+                "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
+            Self::DataHomeNotAbsolute(value) => {
+                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
+            }
             Self::Io { op, path, source } => {
                 write!(f, "instance {op} failed for {}: {source}", path.display())
             }
@@ -140,20 +145,15 @@ struct DataRootEnv {
     home: Option<std::ffi::OsString>,
 }
 
-/// The data root implied by the environment: an absolute `XDG_DATA_HOME` wins, then
-/// `$HOME/.local/share` for an absolute `HOME`. A relative or empty value is ignored rather
-/// than joined to the working directory.
+/// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
+/// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
+/// refused, the empty one included: a fallback would act on the installed product's root.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    fn absolute(value: std::ffi::OsString) -> Option<PathBuf> {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    }
-    match env.xdg_data_home.and_then(absolute) {
-        Some(dir) => Ok(dir),
-        None => match env.home.and_then(absolute) {
-            Some(home) => Ok(home.join(".local").join("share")),
-            None => Err(InstanceError::NoDataDir),
-        },
+    match (env.xdg_data_home, env.home.map(PathBuf::from)) {
+        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
+        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
+        (None, _) => Err(InstanceError::NoDataDir),
     }
 }
 
@@ -1057,18 +1057,24 @@ mod tests {
             .map(|root| root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME))
         };
 
-        assert_eq!(
-            resolve(os("/xdg-root"), os("/home-root")).expect("xdg"),
-            PathBuf::from("/xdg-root/eidnara/run")
-        );
-
-        // A relative or empty XDG_DATA_HOME must never be joined to cwd.
-        for ignored in ["relative/xdg", "./xdg", ""] {
+        for home in [os("/home-root"), os("relative-home"), os(""), None] {
             assert_eq!(
-                resolve(os(ignored), os("/home-root")).expect("relative xdg falls back to home"),
-                PathBuf::from("/home-root/.local/share/eidnara/run"),
-                "XDG_DATA_HOME={ignored:?}"
+                resolve(os("/xdg-root"), home).expect("xdg"),
+                PathBuf::from("/xdg-root/eidnara/run")
             );
+        }
+
+        // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+            for home in [os("/home-root"), os("relative-home"), os(""), None] {
+                assert!(
+                    matches!(
+                        resolve(os(refused), home),
+                        Err(InstanceError::DataHomeNotAbsolute(value)) if value == refused
+                    ),
+                    "XDG_DATA_HOME={refused:?}"
+                );
+            }
         }
 
         assert_eq!(
@@ -1076,13 +1082,10 @@ mod tests {
             PathBuf::from("/home-root/.local/share/eidnara/run")
         );
 
-        // A relative `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
-        assert!(matches!(
-            resolve(None, os("relative-home")),
-            Err(InstanceError::NoDataDir)
-        ));
-
-        assert!(matches!(resolve(None, None), Err(InstanceError::NoDataDir)));
+        // A relative or empty `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
+        for home in [os("relative-home"), os(""), None] {
+            assert!(matches!(resolve(None, home), Err(InstanceError::NoDataDir)));
+        }
     }
 
     #[test]

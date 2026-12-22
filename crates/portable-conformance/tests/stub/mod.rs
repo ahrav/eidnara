@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use portable_conformance::{
-    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
-    UNWRITTEN_KEY,
+    Caution, Memory, NO_BINDING, Opened, Provider, ProviderError, Sent, Statement, StoreState,
+    Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -138,6 +138,29 @@ pub enum Fault {
     ReversedList,
     /// A bounded scan that ranks every visible row by the terms it matches and then cuts the ranking at the bound.
     RanksBeforeBound,
+    /// The handle of the run's first Bind, issued again by each later Bind.
+    ReusesHandle,
+    /// The handle the suite sends on a gateway no Bind has bound.
+    IssuesNoBinding,
+    /// `already_bound` in place of `malformed_request` for a malformed Read.
+    OtherReadRefusal,
+    /// No fault: a bounded scan that vouches for its cut, `complete`, once it holds `limit` rows that each hold every
+    /// term and each of a later put than every row past the bound, as the gateway vouches where no row is corrected.
+    VouchesAtLimit,
+    /// A bounded scan that answers `complete` wherever the Find's limit passes the bound, and `partial` with
+    /// `scan_bound` at or below it where the scan stops at the bound.
+    VouchesAboveBound,
+    /// Each put and correction a revision one below the last, and `changed` for a Read of a hidden or retired key at
+    /// a revision other than its put's or its latest.
+    Downward,
+    /// Each result of a source that takes candidates a revision ahead of its candidate.
+    CandidateAhead,
+    /// Each result of a source that takes candidates on `memory`, at its candidate's key and revision.
+    CandidateOnMemory,
+    /// Each result of a source that takes candidates under another key than its candidate's.
+    CandidateRekeyed,
+    /// Each result of a bounded or unbounded scan at the revision its row's put returned.
+    ResultsAtPut,
 }
 
 pub struct Stub {
@@ -156,6 +179,8 @@ pub struct Stub {
     pub issued_revisions: Vec<u64>,
     pub received_ids: Vec<String>,
     pub received_handles: Vec<String>,
+    /// The revision of each Read the stub was sent.
+    pub received_revisions: Vec<u64>,
     scan_bound: Option<u32>,
     scopes: HashMap<String, String>,
     rows: Vec<Row>,
@@ -202,6 +227,7 @@ impl Stub {
             issued_revisions: Vec::new(),
             received_ids: Vec::new(),
             received_handles: Vec::new(),
+            received_revisions: Vec::new(),
             scan_bound: None,
             scopes: HashMap::new(),
             rows: Vec::new(),
@@ -244,6 +270,8 @@ impl Stub {
             MAX_REVISION + 1
         } else if self.is(Fault::RevisionAtMax) {
             MAX_REVISION - self.issued_revisions.len() as u64
+        } else if self.is(Fault::Downward) {
+            9001 - self.issued_revisions.len() as u64
         } else {
             7001 + 13 * self.issued_revisions.len() as u64
         };
@@ -489,6 +517,8 @@ impl Provider for Stub {
             Some(Fault::EmptyHandle) => String::new(),
             Some(Fault::LongHandle) => "h".repeat(129),
             Some(Fault::AtBounds) => format!("{:h>128}", self.issued_handles.len()),
+            Some(Fault::ReusesHandle) => "stub-handle-reused".into(),
+            Some(Fault::IssuesNoBinding) => NO_BINDING.into(),
             _ => format!("stub-handle-{}", self.issued_handles.len()),
         };
         self.issued_handles.push(handle.clone());
@@ -571,7 +601,18 @@ impl Provider for Stub {
                         let matches =
                             |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
                         let (key, revision) = (entry.key.clone(), entry.revision);
-                        let (source, label) = (source.clone(), None);
+                        let key = if self.is(Fault::CandidateRekeyed) {
+                            format!("{key}-moved")
+                        } else {
+                            key
+                        };
+                        let revision = revision + u64::from(self.is(Fault::CandidateAhead));
+                        let source = if self.is(Fault::CandidateOnMemory) {
+                            "memory".into()
+                        } else {
+                            source.clone()
+                        };
+                        let label = None;
                         let result = FindResult {
                             source,
                             key,
@@ -581,6 +622,13 @@ impl Provider for Stub {
                         ranked.push((terms.iter().filter(matches).count(), number, result));
                     }
                     ranked.retain(|(matched, _, _)| *matched > 0);
+                    let freshness = Freshness::Current;
+                    Coverage::Complete { freshness }
+                }
+                // A source that takes candidates answers from them alone: with none, it finds nothing.
+                (Some(binding), None)
+                    if takes(source) && binding.serves(source, Operation::Find) =>
+                {
                     let freshness = Freshness::Current;
                     Coverage::Complete { freshness }
                 }
@@ -638,6 +686,7 @@ impl Provider for Stub {
         self.called("read")?;
         let request = &sent.request;
         self.received_handles.push(request.handle.clone());
+        self.received_revisions.push(request.revision);
         let wrong = self.is(Fault::WrongReadId);
         let (request_id, malformed) = self.receive(&request.request_id, &sent.line(), wrong);
         let answer = |body| ReadAnswer {
@@ -645,7 +694,11 @@ impl Provider for Stub {
             body,
         };
         if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
-            let refusal = Refusal::MalformedRequest;
+            let refusal = if self.is(Fault::OtherReadRefusal) {
+                Refusal::AlreadyBound
+            } else {
+                Refusal::MalformedRequest
+            };
             return Ok(answer(ReadBody::Refused { refusal }));
         }
         let binding = self
@@ -683,6 +736,16 @@ impl Provider for Stub {
                 });
                 match row {
                     None if self.is(Fault::DeniesMissing) => ReadOutcome::Denied,
+                    None if self.is(Fault::Downward) => {
+                        let gone = |row: &&Row| row.key == request.key && !row.live;
+                        let held = |row: &&Row| {
+                            [row.put_revision, row.revision].contains(&request.revision)
+                        };
+                        match self.rows.iter().find(gone) {
+                            Some(row) if !held(&row) => self.changed(row),
+                            _ => ReadOutcome::Missing,
+                        }
+                    }
                     None if self.is(Fault::InventsContent) => ReadOutcome::Content {
                         revision: request.revision,
                         content: MemoryContent {
@@ -734,6 +797,31 @@ impl Provider for Stub {
 }
 
 impl Stub {
+    /// Under `VouchesAtLimit`, whether the rows read up to the bound hold `limit` rows of every term, each put after
+    /// every row the bound leaves unread, so that no unread row can rank above the cut; under `VouchesAboveBound`,
+    /// whether the limit passes the bound.
+    fn vouches(
+        &self,
+        visible: &[(usize, &Row)],
+        bound: usize,
+        terms: &[&str],
+        limit: usize,
+    ) -> bool {
+        if self.is(Fault::VouchesAboveBound) {
+            return limit > bound;
+        } else if !self.is(Fault::VouchesAtLimit) {
+            return false;
+        }
+        let (read, unread) = visible.split_at(bound);
+        let whole =
+            |row: &Row| (terms.iter()).all(|term| row.memory.content.summary.contains(*term));
+        let held: Vec<usize> = (read.iter())
+            .filter(|(_, row)| whole(row))
+            .map(|(n, _)| *n)
+            .collect();
+        held.len() >= limit && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
+    }
+
     fn changed(&self, row: &Row) -> ReadOutcome {
         let key = if self.is(Fault::ChangedOtherKey) {
             format!("{}-other", row.key)
@@ -838,7 +926,11 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: row.revision + u64::from(ahead),
+                    revision: if self.is(Fault::ResultsAtPut) {
+                        row.put_revision
+                    } else {
+                        row.revision + u64::from(ahead)
+                    },
                     label: self.label(row),
                 };
                 ranked.push((matched, number, result));
@@ -846,7 +938,7 @@ impl Stub {
         }
         if self.unavailable {
             Coverage::Unavailable
-        } else if bound < visible.len() {
+        } else if bound < visible.len() && !self.vouches(&visible, bound, terms, limit) {
             let gap = if self.is(Fault::UnknownGap) {
                 Gap::Unrecognized
             } else {

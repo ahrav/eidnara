@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 
 use portable_contract::{
-    BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MemoryContent, ReadAnswer,
-    ReadRequest,
+    BindAnswer, BindRequest, Coverage, FindAnswer, FindBody, FindRequest, Gap, MemoryContent,
+    ReadAnswer, ReadRequest,
 };
 use serde_json::{Value, json};
 
@@ -712,13 +712,72 @@ fn report_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        // The longer Find may stop at its scan bound where the empty-query prefix vouches for its cut (F8 of #1464).
         (
-            "rule 3 (1342 L6): an empty-query prefix of a Find that states partial",
+            "rule 3 (1342 L6, F8): an empty-query prefix of a Find that states partial",
             behind_bound(
                 none(5, l_with(partial.clone())),
                 find_of("", 1, of_l.clone()),
             ),
+            Loads,
+        ),
+        // Rejects a rule that lets only a Find the empty-query one is a prefix of state the scan bound.
+        (
+            "rule 3 (F8): an empty-query prefix beside a sibling prefix that states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    none(5, l_with(partial.clone())),
+                    find_of("", 1, of_l.clone()),
+                    none(1, json!({"expect": {"prefix_of": "l", "sources": partial}})),
+                ])),
+                1,
+            ),
+            Loads,
+        ),
+        // Rejects a rule that takes any gap of a longer Find for a vouched cut.
+        (
+            "rule 3 (F8): an empty-query prefix of a Find that states partial with another gap",
+            behind_bound(
+                none(
+                    5,
+                    l_with(
+                        json!([{"source": "memory", "outcome": "partial", "gap": "deadline",
+                        "freshness": "current"}]),
+                    ),
+                ),
+                find_of("", 1, of_l.clone()),
+            ),
             Refused(EMPTY),
+        ),
+        // Rejects a rule that holds the direct prefixes of an empty-query Find alone to its report.
+        (
+            "rule 3 (F8): a prefix two links below an empty-query Find states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    find_of("", 5, json!({"name": "l", "expect": {"count": 0}})),
+                    none(3, json!({"name": "m", "expect": {"prefix_of": "l"}})),
+                    none(1, json!({"expect": {"prefix_of": "m", "sources": partial}})),
+                ])),
+                1,
+            ),
+            Refused(EMPTY),
+        ),
+        // Behind the loss a termless prefix reads no record either; rejects a rule that judges it by the longer
+        // Find's report alone.
+        (
+            "rule 3 (F8): behind the loss a termless prefix of a Find that states partial",
+            bounded(
+                case(steps(&[
+                    put("other", 2),
+                    none(5, l_with(partial.clone())),
+                    json!({"store": "unavailable"}),
+                    find_of(" ? ! ", 1, of_l.clone()),
+                ])),
+                1,
+            ),
+            Loads,
         ),
         (
             "rule 3 (1342 L6): a prefix that states partial of an empty-query Find",
@@ -2069,7 +2128,12 @@ const CASES: usize = 2_000;
 
 /// The facts of the longer and the joined Find's answers of the events, run unchecked with the texts
 /// `TEXTS[texts]` and no expectation, and whether the joined answer is the first results and the reports of the
-/// longer one, or equal to it, as the run compares them.
+/// longer one, or equal to it. The reports are compared here by the rule of `prefix_of`, written out from the
+/// contract's coverage rule apart from the run's own comparison: the same sources in order, each with the longer
+/// Find's coverage, but that a scan stopped by its bound may vouch for the shorter cut, `complete`, where the longer
+/// Find says `partial` with `scan_bound`; the freshness says how the source stands to the records, which a limit does
+/// not move. No generated case holds a scan bound, so every report here is `complete` and the exception is held by
+/// `a_prefix_may_vouch_for_its_cut_where_its_longer_find_reports_the_scan_bound` of the suite's tests.
 fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
     let case: Case = serde_json::from_value(rendered(events, texts, None)).unwrap();
     let mut reference = Reference::new();
@@ -2093,7 +2157,23 @@ fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
                 sources: reports,
             },
             true,
-        ) => *first == results[..results.len().min(limit as usize)] && sources == reports,
+        ) => {
+            let vouched = |cut: &Coverage, whole: &Coverage| match (cut, whole) {
+                (
+                    Coverage::Complete { freshness },
+                    Coverage::Partial {
+                        gap: Gap::ScanBound,
+                        freshness: held,
+                    },
+                ) => freshness == held,
+                _ => cut == whole,
+            };
+            *first == results[..results.len().min(limit as usize)]
+                && reports.len() == sources.len()
+                && (reports.iter().zip(sources)).all(|(cut, whole)| {
+                    cut.source == whole.source && vouched(&cut.coverage, &whole.coverage)
+                })
+        }
         (longer, joined, _) => longer == joined,
     };
     ([facts(longer), facts(joined)], met)
