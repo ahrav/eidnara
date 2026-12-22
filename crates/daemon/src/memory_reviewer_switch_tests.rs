@@ -1453,19 +1453,7 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
     };
     let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
     assert_eq!(named().as_ref(), Some(&later));
-    let intent = kernel::CommitIntent {
-        producer: "claim-contest-test".to_owned(),
-        operation_key: "retire".to_owned(),
-        request_digest: kernel::source_identity::identity_digest(b"retire"),
-        actor: "test".to_owned(),
-        cause: "fixture".to_owned(),
-    };
-    kernel
-        .commit(intent, |envelope| {
-            envelope.retire_decision(&later)?;
-            Ok(String::new())
-        })
-        .unwrap();
+    retire_memory(&rig, &later);
     assert_eq!(named(), None);
 
     // The claim consumer retires the claim's descriptor, and the row's evidence stands.
@@ -1529,6 +1517,11 @@ async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
 
 /// The evidence id of the claim descriptor of the memory explicit search serves with the statement `summary`.
 async fn claim_evidence(rig: &Rig, summary: &str) -> String {
+    claim_of(rig, summary).await.detail.evidence_id
+}
+
+/// The claim descriptor of the memory explicit search serves with the statement `summary`, published as the claim consumer publishes it.
+async fn claim_of(rig: &Rig, summary: &str) -> kernel::LiveDescriptor {
     let memory = memory_id(rig, summary).await;
     let kernel = rig.handler.kernel.kernel_store().unwrap();
     let mut progress = crate::claim_sources::ClaimProgress::default();
@@ -1555,8 +1548,97 @@ async fn claim_evidence(rig: &Rig, summary: &str) -> String {
                 ) == Some(memory.as_str())
         })
         .expect("the memory's claim is published")
-        .detail
-        .evidence_id
+}
+
+/// Retires the memory `object_id`, as a review's accepted `retire` or the user's removal does.
+fn retire_memory(rig: &Rig, object_id: &str) {
+    let intent = kernel::CommitIntent {
+        producer: "claim-link-test".to_owned(),
+        operation_key: format!("retire {object_id}"),
+        request_digest: kernel::source_identity::identity_digest(object_id.as_bytes()),
+        actor: "test".to_owned(),
+        cause: "fixture".to_owned(),
+    };
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    kernel
+        .commit(intent, |envelope| {
+            envelope.retire_decision(object_id)?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// One selection of `rig`'s project with room for eight jobs and nothing remembered, run apart from the pass that runs its jobs; the claims it walks are published first, as a pass publishes them.
+async fn select_apart(rig: &Rig) -> usize {
+    use crate::memory_reviewer::review_cycle::{
+        SelectionMemory, SelectionScope, select_and_enqueue,
+    };
+    claim_of(rig, &stated(THURSDAY)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let root = rig.project.to_string_lossy().to_string();
+    let digest = kernel_routes::ProjectBinding::new(&rig.project)
+        .digest()
+        .to_string();
+    let scope = SelectionScope {
+        project: &kernel::ProjectScope::new(&digest).unwrap(),
+        project_digest: &digest,
+        ledger_project: &root,
+    };
+    let mut memory = SelectionMemory::default();
+    select_and_enqueue(&kernel, &rig.store, &mut memory, &scope, 8, crate::now_ms())
+        .unwrap()
+        .total()
+}
+
+/// A typed line's claim that the store retires between the selection and the run is evidence that is gone, as a retired message is: the run makes no request, its receipt completes as the abstention `expectation_changed`, no hold is taken, the earlier statement stays delivered whatever the scripted reviewer would propose, and no later pass reviews it on that claim. With the claim left standing, the same job asks both models and the earlier statement is retired.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_whose_linked_claim_is_retired_before_it_runs_is_kept_without_a_request() {
+    use memory_store::memory_reviewer_ledger::{AbstainReason, MemoryReviewerReceiptTerminal};
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    claim_of(&rig, &stated(TYPED_LINE)).await;
+    assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert_eq!(rig.attempts().len(), 2, "{:?}", rig.attempts());
+    assert!(!rig.block().await.contains(&stated(THURSDAY)));
+
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+    assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+    retire_memory(&rig, &later);
+    // The claim consumer retires the claim's descriptor.
+    claim_of(&rig, &stated(THURSDAY)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let tip = kernel.tip().unwrap();
+    assert_eq!(
+        kernel.source_descriptor_citing_evidence(claims, &claim, tip, &budget),
+        Ok(kernel::CitingDescriptor::Retired)
+    );
+
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    let root = rig.project.to_string_lossy().to_string();
+    let outcomes = list_review_outcomes(&rig.store, &root, None, 16)
+        .unwrap()
+        .outcomes;
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(
+        outcomes[0].terminal,
+        MemoryReviewerReceiptTerminal::Abstained
+    );
+    assert_eq!(
+        outcomes[0].abstained_reason,
+        Some(AbstainReason::ExpectationChanged)
+    );
+    assert!(!outcomes[0].selected);
+    assert_eq!(rig.active_review_holds(), 0);
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
 }
 
 /// Commits through the memory route, as a caller that is not capture, the memory row `object` with the statement `summary`, the evidence `evidence` and the rationale `rationale`.
