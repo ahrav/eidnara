@@ -436,7 +436,12 @@ source.
   answer may rank fewer records than a `complete` one. Second, a record that matches no term of the query never
   precedes one that matches. Whether such a record is a result at all is the provider's; the section on what a
   build of release 1 serves says what that build does.
-- **No term.** Which parts of a query count as terms is the provider's. For a query in which the provider finds no
+- **Matching.** A record of `memory` matches a term where its `summary` or its `rationale` holds the term, compared
+  without regard to ASCII letter case, and outside ASCII under whatever lowering or case folding the provider
+  applies to each side; whether a term matches inside a longer word is the provider's, and no term matches across
+  the end of the summary and the start of the rationale.
+- **No term.** Which parts of a query count as terms is the provider's, except that a run of ASCII letters is not
+  split into shorter terms. For a query in which the provider finds no
   term, such as the empty query, the provider reads no record, and each searched source reports `complete` and
   `current` with no results, unless the deadline rules apply or the provider sees its store lost, as the coverage
   rule gives.
@@ -737,7 +742,7 @@ A client relies on none of these:
 - a key's bytes, beyond naming its record;
 - revision values, beyond equality;
 - the order of results beyond the two ranking guarantees, and the scores behind it;
-- which parts of a query count as terms;
+- which parts of a query count as terms, beyond the rule under what Find promises;
 - the scan bound's value;
 - the order of keys in a JSON object and the whitespace between tokens;
 - timing below the deadline, under the next section, and Bind's time;
@@ -819,8 +824,9 @@ Release 1 pins one build of this product. That build's gateway serves:
 - no host-supplied candidates, so it refuses every Find that carries `candidates` with `malformed_request`;
 - `stale` defined and never reached, since it answers from the records themselves;
 - a ranking by the reference function of release 1, under which a record that matches no term of the query is no
-  result at all. A query that is a record's key finds the record only where the record's text holds it; the way
-  from a key to its record is Read;
+  result at all; the build lowers the query and the record's text alike and finds a term inside a longer word too,
+  so a record matches only where its lowered text holds a term of the lowered query. A query that is a record's key
+  finds the record only where the record's text holds it; the way from a key to its record is Read;
 - a scan that reads the visible records newest first, page by page, and stops at its scan bound. It reads no
   further page once it holds `limit` records that each match every term of the query and the last row of the
   page it read is of an older commit than each of them; where its scan bound stops it inside a page, the record
