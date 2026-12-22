@@ -14964,6 +14964,99 @@ async fn a_contest_that_moved_no_row_leaves_an_earlier_reaffirmation_its_effect(
     assert!(!line.contains("; contested "), "{block}");
 }
 
+/// The source that freezes first in a cycle keeps no contest of a statement
+/// that the other source of the cycle retires by a claim it restores.
+/// Stored: the release day, a second statement of it, and the package
+/// manager. One batch of a correction of the second statement, whose derived
+/// successor id holds a row; a correction of the package manager that asks
+/// about the second statement; and a correction of the release day that
+/// retires the second statement as a further target and asks about the
+/// package manager. The Kernel refuses the first correction. The other two
+/// gave way to each other: the middle one on the package manager's
+/// replacement, the last on the retirement the first correction's claim
+/// released, which it restores. The middle one freezes first and keeps no
+/// contest of the statement the last still retires; the last then retires
+/// it, so no served row holds the release day in either wording and nothing
+/// is contested.
+#[tokio::test]
+async fn the_first_of_a_cycle_keeps_no_contest_of_a_row_the_other_restores_its_retirement_of() {
+    let again = "Release branches get cut from main each Thursday.";
+    let mended = "Release branches get cut from main each Wednesday now.";
+    let asked_again = "Do release branches still get cut from main each Thursday?";
+    let (yarn, asked) = (
+        "Use yarn for installs in this repository.",
+        "Do we still use pnpm for installs?",
+    );
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", again),
+        ("m2", "user", PNPM),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let second = memory_id(&handler, &project, &stated(again));
+    let (middle, last) = (format!("{yarn} {asked_again}"), format!("{MOVED} {asked}"));
+    let messages = [
+        ("m3", "user", mended),
+        ("m4", "user", middle.as_str()),
+        ("m5", "user", last.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &second, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |needles: &[&str]| ids_of(existing, needles);
+        let (day, restated, manager) = (stated(THURSDAY), stated(again), stated(PNPM));
+        if text == mended {
+            return vec![replacing(mended, &id(&[&restated])[0])];
+        }
+        if text == middle {
+            return vec![
+                replacing(yarn, &id(&[&manager])[0]),
+                Extracted {
+                    contests: id(&[&restated]),
+                    ..fact(asked_again)
+                },
+            ];
+        }
+        vec![
+            Extracted {
+                replaces: id(&[&day, &restated]),
+                ..classed(MOVED, "lasting")
+            },
+            Extracted {
+                contests: id(&[&manager]),
+                ..fact(asked)
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(
+        outcomes,
+        [waits_again(), (true, 1, 0, None), (true, 1, 0, None)],
+        "the first correction waits; the two sources of the cycle commit"
+    );
+    let rows = memory_rows(&handler, &project);
+    let question = rows.iter().find(|row| row.1 == stated(asked_again));
+    assert_eq!(
+        question.expect("the question is stored").3["contests"],
+        Value::Null,
+        "the source that freezes first keeps no contest of the statement the other still retires"
+    );
+    let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert!(
+        (served.iter()).all(|row| row.0 != stated(again) && row.0 != stated(THURSDAY)),
+        "no served row holds the release day in either wording: {served:?}"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    assert!(
+        block.contains(&stated(MOVED))
+            && block.contains(&stated(yarn))
+            && !block.contains("contested"),
+        "{block}"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

@@ -2699,10 +2699,10 @@ that itself waits on none freezes first, and where every one of them waits,
 the claims form a cycle and the earliest source of that cycle freezes first.
 A source that gave way keeps that contest or that retirement when no plan
 committed in the pass claims or moved the target and no source still to
-freeze replaces or retires it in the batch's settlement, as when a Kernel
+freeze replaces or retires it, in the batch's settlement or by a retirement
+it restores that the freezing source does not restore too, as when a Kernel
 conflict released the claiming plan; the source that freezes first in a cycle
-keeps no contest
-or retirement of a target that a source still to freeze claims, and does not
+keeps no contest or retirement of a target that a source still to freeze so claims, and does not
 regain it if that source's plan then does not commit; and where several
 sources that gave way on one target keep their contest, the first of them
 whose plan completes in the pass holds it for those that freeze after that

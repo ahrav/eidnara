@@ -1523,8 +1523,10 @@ impl CaptureWork {
         // left frozen, or one frozen behind such a claim, it waits for the
         // later drains, which attempt each as it falls due. A source still to
         // freeze claims such a target only in a cycle of claims; its
-        // validated claim stands, so the cycle settles in one pass, and the
-        // change given up here is not kept if that source is then refused.
+        // validated claim stands, and so does a retirement it restores that
+        // the source freezing does not restore too, so the cycle settles in
+        // one pass, and the change given up here is not kept if that source
+        // is then refused.
         let rows = |settlements: &[(Vec<CapturedMemory>, Vec<bool>)],
                     of: fn(&CapturedMemory) -> Vec<String>|
          -> Vec<Vec<String>> {
@@ -1542,7 +1544,8 @@ impl CaptureWork {
             rows(&settled, claimed_rows),
             rows(&settled, |memory| memory.contests.clone()),
         );
-        let mut claims = rows(&own, claimed_rows);
+        let restores = rows(&own, claimed_rows);
+        let mut claims = restores.clone();
         for (rows, contests) in claims.iter_mut().zip(&named) {
             rows.extend(contests.iter().filter(|row| approved(row)).cloned());
         }
@@ -1565,8 +1568,12 @@ impl CaptureWork {
             let at = waiting.remove(next_source(&waiting, &follows, &claims, &committed));
             let ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)) =
                 sources[at].take().expect("each source freezes once");
-            let still = waiting.iter().flat_map(|&at| &claimed[at]);
-            let standing: Vec<String> = committed.iter().chain(still).cloned().collect();
+            let mut standing = committed.clone();
+            for &by in &waiting {
+                let stands =
+                    |row: &&String| claimed[by].contains(row) || !restores[at].contains(row);
+                standing.extend(restores[by].iter().filter(stands).cloned());
+            }
             let mut quoted = if gave_way.iter().all(|target| standing.contains(target)) {
                 batch
             } else {
