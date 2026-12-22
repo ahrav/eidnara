@@ -13879,6 +13879,13 @@ async fn a_repeat_of_a_row_a_later_committed_contest_moved_adds_nothing() {
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(doubt))),
+        "{block}"
+    );
+    assert_eq!(block.matches(&stated(THURSDAY)).count(), 1, "{block}");
 }
 
 /// Finding (c) of the last gate round of #1458: a claim the Kernel keeps on
