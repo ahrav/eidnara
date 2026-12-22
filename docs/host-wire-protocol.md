@@ -1378,9 +1378,12 @@ completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
 
 Before freezing, each memory's text begins with its exact supporting quotation,
-prefixed with `User stated:` for a user source and `Assistant reported:` for
-any other; a Pi row under the reserved `eidnara:` id space is an assistant
-source whatever role it carries.
+prefixed with `User stated:` for a user source whose quotation's speaker, once
+the message's speakers are settled, is the user (`speaker`, below),
+`Relayed text:` for a user source whose settled speaker is another source or
+absent, and `Assistant reported:` for any other; the label follows the
+speaker alone, never the approval. A Pi row under the reserved `eidnara:` id
+space is an assistant source whatever role it carries.
 The model's paraphrase is not published. A cut quotation of a user source that
 reaches capture under its own message id, carries `speaker` `user` (below), and lies inside one plain-prose
 paragraph is first widened to the whole sentence of that paragraph that
@@ -1803,14 +1806,20 @@ whatever follows them; the text ahead of that `<` on its line stays outside
 the block) through the last line below it closing a name the line opens like
 that, whose own lines
 are still read so that a fence or a block opening inside it runs to its own
-end, such a block also from a fence's opening line and from a line inside a
-fence whose text ahead of that `<` is only a run that would close the fence
-on a line of its own (a file's tag joined behind text that ends in a fence;
-the fence still runs to its own closing line), every closing tag line outside every such block, and
+end, such a block also inside a fence or a tag pair, from a line's first
+such `<` that stands behind other text on that line (one at the start of a
+line's text there opens nothing), and on a fence's opening line from its
+first such `<` behind the run, whatever stands between (a file's tag joined
+behind text that ends inside a fence or a tag pair), every closing tag line outside every such block, and
 every line that is one markup element (an opening tag, text, and the closing
 tag of the same name), before the first line that holds a line break beside
 its own ending. A fence or a tag line with no closing line fills the rest of
-the message; a line that only opens like a tag, with no line closing any name
+the message, and a line below a fence's or a tag pair's opening line whose
+text ahead of such a `<` is, after its edge white space, a run that would
+close the fence on a line of its own or a tag line closing the pair's tag
+ends the fence or the pair on that line, ahead of its own end: a fence
+always, a tag pair only where the blocks such lines open reach its last
+closing line or no line below closes its tag; a line that only opens like a tag, with no line closing any name
 it opens like that below it, opens no block of its own. A line is one markup element when its first tag and its last
 tag are an opening and a closing tag of one name, each read as a tag line
 is. The reading's judgement adds this second path and takes none away: a
@@ -1831,7 +1840,9 @@ reads quotation marks, and only so that neither edge of a widened sentence
 splits a quoted literal. Plain prose leaves out code fences
 (closed by a run of the opener's character at least as long), each block a
 tag line opens through the last line closing that tag (such as
-`<context_researcher-augmentation>`), each block a line opening like a tag
+`<context_researcher-augmentation>`), each ending first at a line that
+joins a block opening like a tag to its closing run or closing tag line
+(above), each block a line opening like a tag
 opens (above), with that whole line, through the last line below it closing
 a name the line opens like that (such as
 `<file name="PATH">` whatever the path holds), every paragraph holding a list
@@ -2055,8 +2066,8 @@ an assistant's report or a memory the host memory tool wrote, is recorded as
 its own fact with its statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the duplicated memory stays, and the
 new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
-is a fact capture wrote under the `User stated` label whose rationale holds
-the same `quote`, so a repeat of such a statement leaves one fact on
+is a fact capture wrote under the `User stated` or the `Relayed text` label whose
+rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
 explicit search. A second exception keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
@@ -2701,8 +2712,8 @@ user's statement, its stored text being the label and the quotation alone,
 holds `replaces_observation` in its rationale when it names at least one
 fact under `replaces` or `also_replaces` and every fact the plan's facts of
 its quotation name there is an observation: a fact the Kernel serves as
-unapproved that is no quotation capture stored under the `User stated: `
-label, which an assistant's report and a memory the host memory tool wrote
+unapproved that is no quotation capture stored under the `User stated: ` or the
+`Relayed text: ` label, which an assistant's report and a memory the host memory tool wrote
 are. Two facts share a quotation when their quotations are equal once edge
 whitespace and one closing `.` or `!` are dropped. The named facts of a
 quotation are judged together before the plan writes any fact, so one
@@ -2785,7 +2796,9 @@ review finds replaced, made moot, or ended is ended instead, with `ended_by`
 as above. A sentence the review records is a fact whose id is `mem_` followed by the
 first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
 `change-detection`, the project digest, the session, the native message id, the
-sentence, and its approval (`true` or `false`), joined by U+001F. Only an
+sentence, and its approval (`true` or `false`), joined by U+001F. Its text is the sentence behind
+`User stated: ` where the review read it as the user's own words and behind
+`Relayed text: ` otherwise, whatever its approval. Only an
 approved sentence also carries a statement record, with source kind `user`,
 revision 1, and `source_id` `memory_capture_statement:` followed by the same
 digits of the `true` digest, so each approved sentence holds an authority
