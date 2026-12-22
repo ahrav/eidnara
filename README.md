@@ -41,7 +41,8 @@ sessions, and a long session keeps working inside its context window.
   files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that
   directory outside a repository, while the block and capture use the directory itself, so a session started below
-  a checkout's root searches another project than its block and capture use.
+  a checkout's root searches another project than its block and capture use. The search by words takes a run of letters
+  with no space in it as one word, so in Chinese or Japanese text it finds a whole clause and no word inside one.
   The agent edits memory through `eidnara_memory`, which binds the same project as `eidnara_search`.
 - **Context management.** Earlier turns of a long session are folded into a summarized history, and the agent
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
@@ -118,6 +119,9 @@ the native payload from the tarballs:
 }
 ```
 
+The `export` below holds for this terminal alone. Put it into your shell's profile with the directory's full path in
+place of `$PWD`: Eidnara's notices come later, and they ask you to run `eidnara`.
+
 ```bash
 npm install
 export PATH="$PWD/node_modules/.bin:$PATH"
@@ -170,9 +174,15 @@ What a fresh install does:
   wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
-- The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
-  must resolve from the same `HOME`. When it does not, the daemon stays off and `eidnara daemon start` reports
-  `harness_unavailable`.
+- The daemon takes model credentials from the environment of the harness that starts it and keeps them until it stops.
+  After you change a key, close every harness, run `eidnara daemon stop`, and start the harness with the new key. Until
+  then the daemon's model calls are refused: history is not folded and statements are not sorted, and
+  `/eidnara-status` can show the failure when you ask. With `AWS_PROFILE` set, the daemon renews the credentials by
+  itself, and the profile must resolve from the same `HOME`. When it does not, the daemon stays off and
+  `eidnara daemon start` reports `harness_unavailable`.
+- The daemon's model calls take no proxy and no company certificate from your environment (`HTTPS_PROXY`, `NO_PROXY`,
+  `NODE_EXTRA_CA_CERTS`). Where the provider can be reached only through one, they fail with the same effect, while the
+  harness itself goes on answering.
 - When the memory store does not open, the daemon still runs and Eidnara is off. The OpenCode TUI and Pi show one
   notice naming `storage_unavailable`; a headless run writes it only to the plugin log, whose path `eidnara doctor`
   prints. `eidnara doctor` fails on the managed daemon's `readiness.storage` check when that daemon answers. For the
