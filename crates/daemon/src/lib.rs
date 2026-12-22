@@ -37541,7 +37541,9 @@ mod tests {
         let mut cache = config::ConfigCache::default();
         let loaded = cache.effective_for_paths(&user_path, Path::new(&harness.route_root));
         assert!(
-            loaded.memory_classifier_review_user_memories_schedule.is_none()
+            loaded
+                .memory_classifier_review_user_memories_schedule
+                .is_none()
         );
         let mut route_binding = binding_with_harness(&harness.route_root, "pi", "ses");
         route_binding.config = loaded;

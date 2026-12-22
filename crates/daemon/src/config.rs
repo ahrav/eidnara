@@ -2795,7 +2795,8 @@ mod tests {
             let (cfg, warnings) = merge_tiers_with_warnings(Some(&user), None);
             assert!(!cfg.user_memory_collection_enabled, "{user}");
             assert!(
-                cfg.memory_classifier_review_user_memories_schedule.is_none(),
+                cfg.memory_classifier_review_user_memories_schedule
+                    .is_none(),
                 "{user}"
             );
             assert!(warnings.is_empty(), "{user}: {warnings:?}");
@@ -2807,7 +2808,8 @@ mod tests {
         let (cfg, warnings) = merge_tiers_with_warnings(None, Some(&project));
         assert!(!cfg.user_memory_collection_enabled);
         assert!(
-            cfg.memory_classifier_review_user_memories_schedule.is_none()
+            cfg.memory_classifier_review_user_memories_schedule
+                .is_none()
         );
         assert!(warnings.is_empty(), "{warnings:?}");
     }
@@ -3622,7 +3624,8 @@ mod tests {
         assert!(!cfg.user_memory_collection_enabled);
         assert!(cfg.inject_docs);
         assert!(
-            cfg.memory_classifier_review_user_memories_schedule.is_none()
+            cfg.memory_classifier_review_user_memories_schedule
+                .is_none()
         );
         assert!(warnings.is_empty(), "{warnings:?}");
     }
