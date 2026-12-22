@@ -6,14 +6,15 @@
 //! hidden since the scan read it. Read shares the decoded answers, the rule of the rows the contract serves and the
 //! budgeted calls.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
     Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
-    MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, TermMatcher,
-    expired, rank_counted,
+    MAX_LINEAGE_BYTES, MAX_QUERY_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES,
+    TermMatcher, expired, query_terms, rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -34,6 +35,41 @@ const PAGE_ROWS: usize = 8_192;
 const FIRST_PAGE_ROWS: usize = 512;
 
 const DECISION: &str = "decision";
+
+/// Prototype: the words a Find counts as no term where its query holds another term. These are the words of Apache
+/// Lucene's `EnglishAnalyzer.ENGLISH_STOP_WORDS_SET`, less `a`, which is too short to be a term of any query. As a
+/// term each is found inside longer words (`in` in `main`, `is` in `list`, `or` in `store`), so most rows hold one,
+/// and a scan for a question would be served most of the store for them.
+const STOP_WORDS: [&str; 32] = [
+    "an", "and", "are", "as", "at", "be", "but", "by", "for", "if", "in", "into", "is", "it", "no",
+    "not", "of", "on", "or", "such", "that", "the", "their", "then", "there", "these", "they",
+    "this", "to", "was", "will", "with",
+];
+
+/// The query whose terms a Find's scan counts and asks its pages with: the terms of `query` that are no word of
+/// [`STOP_WORDS`], joined by spaces, where `query` holds such a word beside another term; else `query` itself. The
+/// terms of the joined query are the terms it was joined from: each is lowered text of letters, digits and `_`.
+///
+/// A query whose every term is a stop word keeps them all, so the list turns no query into one with no term. A
+/// joined query longer than [`MAX_QUERY_BYTES`], which lowering can make of a shorter one, is not sent: the daemon's
+/// read refuses a longer `matching`, and the scan counts and asks with `query` as it stands.
+fn scan_query(query: &str) -> Cow<'_, str> {
+    let terms = query_terms(query);
+    let kept: Vec<&str> = terms
+        .iter()
+        .map(String::as_str)
+        .filter(|term| !STOP_WORDS.contains(term))
+        .collect();
+    if kept.is_empty() || kept.len() == terms.len() {
+        return Cow::Borrowed(query);
+    }
+    let joined = kept.join(" ");
+    if joined.len() > MAX_QUERY_BYTES {
+        Cow::Borrowed(query)
+    } else {
+        Cow::Owned(joined)
+    }
+}
 
 /// The instant a request was received: on the gateway's clock, where its deadline starts, and as wall time, which
 /// decides what has expired.
@@ -397,7 +433,8 @@ impl<'a> Budget<'a> {
 }
 
 /// Searches the workspace's memory on `route` for `request`, and answers the results and the memory source's
-/// coverage. The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
+/// coverage. The query's terms are those of [`scan_query`], which leaves the stop words out where another term stands.
+/// The scan asks each page for the memory rows that hold a term of the query, and reads on from the position
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
@@ -433,7 +470,8 @@ pub(crate) async fn search<D: Daemon>(
     if budget.left().is_zero() {
         return (Vec::new(), Coverage::Unavailable);
     }
-    let terms = TermMatcher::new(&request.query);
+    let query = scan_query(&request.query);
+    let terms = TermMatcher::new(&query);
     if terms.is_empty() {
         let decided = if budget.left().is_zero() {
             Coverage::Unavailable
@@ -452,7 +490,7 @@ pub(crate) async fn search<D: Daemon>(
     let gap = loop {
         let asked = Some(Matching {
             decisions_of: MEMORY_DOMAIN,
-            matching: &request.query,
+            matching: &query,
             max_rows,
         });
         max_rows = PAGE_ROWS.min(2 * max_rows);

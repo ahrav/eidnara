@@ -690,6 +690,52 @@ async fn a_find_reads_pages_at_one_snapshot_and_keys_the_results_it_ranks() {
     );
 }
 
+/// Prototype (an outside seat, h82): a Find counts and asks with the terms of its query that are no stop word,
+/// where another term stands. The newest of three memories holds `the` alone, and inside `then` too; of
+/// `the notes` it is no result, and the two that hold `notes` are, the newer first, where a count of both terms
+/// leads with the oldest, which holds both, and answers all three. The page is asked with `notes` alone, also where
+/// the query writes its stop words in capitals among other marks. A query of stop words alone keeps them: `the`
+/// answers the two memories that hold it. A query whose terms less its stop word pass the query's byte bound once
+/// lowered is counted and asked as it stands: `Ⱥ`, of two bytes, lowers to a letter of three.
+#[tokio::test]
+async fn a_find_counts_and_asks_with_no_stop_word_beside_another_term() {
+    let (fixture, handle) = Fixture::bound(usize::MAX).await;
+    fixture.calls();
+    let long = format!("the {}", "Ⱥ".repeat(2_046));
+    assert_eq!(long.len(), 4_096);
+    for (query, kept, asked) in [
+        ("the notes", ["m-8", "m-7"], "notes"),
+        ("Is THE, and then: Notes?", ["m-8", "m-7"], "notes"),
+        ("the", ["m-9", "m-7"], "the"),
+        (long.as_str(), ["m-9", "m-7"], long.as_str()),
+    ] {
+        let rows = vec![
+            memory(9, "m-9", "then the tree"),
+            memory(8, "m-8", "build notes"),
+            memory(7, "m-7", "the release notes"),
+        ];
+        fixture.script(vec![
+            read(0, page(rows, false)),
+            lookup(0, &kept),
+            heads(0, &kept),
+        ]);
+        let found = fixture.find(&find_request(&handle, query, 10, 1000)).await;
+        assert_eq!(
+            found,
+            answer(kept.map(result).to_vec(), complete()),
+            "{} bytes of query",
+            query.len()
+        );
+        let pages: Vec<Ask> = (fixture.calls().into_iter())
+            .filter_map(|call| match call {
+                Call::Read(_, ask, _) => Some(ask),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pages, [asks(asked, 512)], "{} bytes of query", query.len());
+    }
+}
+
 /// S5, FD3: a query with no ranking term answers no match with complete coverage and reads no row; a query whose
 /// terms match no row reads every page and answers zero results with `complete`, with no chain lookup.
 #[tokio::test]
