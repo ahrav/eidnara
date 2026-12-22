@@ -18,6 +18,8 @@ mod find;
 mod label;
 #[path = "portable_gateway/planted.rs"]
 mod planted;
+#[path = "portable_gateway/pooled.rs"]
+mod pooled;
 #[path = "portable_gateway/process.rs"]
 mod process;
 #[path = "portable_gateway/read.rs"]

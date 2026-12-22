@@ -1,6 +1,7 @@
 //! The gateway's one way to the daemon: the seam [`Daemon`], which offers a route's open, the ungated
 //! `kernel.read` of the explicit-search surface and a chain lookup through `kernel.chain`, and nothing else; and
-//! [`Wire`], the seam over the internal client.
+//! [`Wire`], the seam over the internal client. The seam's three provided methods send the daemon no request of
+//! their own: they tell the seam of a binding, of a gateway with no request to work, and of a route's end.
 //!
 //! The serving path reaches the daemon through the seam alone. The seeding function, which no request of the
 //! contract reaches, sends its commit through a [`Route`] of its own: one of [`Wire`], or in the seeding mode one
@@ -13,7 +14,7 @@ use std::time::Duration;
 use host_runtime::{
     Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, SendOutcome, TargetKind,
 };
-use portable_contract::Refusal;
+use portable_contract::{BindRequest, Refusal};
 use serde_json::{Value, json};
 
 use crate::GatewayConfig;
@@ -53,7 +54,7 @@ pub enum Unreachable {
 pub const BUSY_WINDOW: Duration = Duration::from_millis(60);
 
 /// The pause between two connects of one route's open.
-const PAUSE: Duration = Duration::from_millis(5);
+pub(crate) const PAUSE: Duration = Duration::from_millis(5);
 
 /// The failure of a connect whose internal client answered `code`.
 fn connect_failed(code: &str) -> Unreachable {
@@ -180,6 +181,20 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// Tells the seam that `route` now serves the binding `request` asked for. The default keeps nothing.
+    fn bound(&self, _route: &Self::Route, _request: &BindRequest) {}
+
+    /// The gateway has no request to work. The default does nothing, so the route keeps its connection for the
+    /// binding's life; [`Pooled`](crate::Pooled) gives the connection back.
+    fn idle(&self, _route: &Self::Route) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
+    /// Ends `route`. The default drops it, which starts the end of what it holds.
+    fn close(&self, route: Self::Route) -> impl Future<Output = ()> + Send {
+        async move { drop(route) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -251,6 +266,11 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         route.send(&body, limit).await.map_err(CallFailed::from)
+    }
+
+    /// Ends the route and its client, and waits for the client's close.
+    async fn close(&self, route: Route) {
+        route.close().await;
     }
 }
 

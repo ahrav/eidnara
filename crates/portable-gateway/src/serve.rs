@@ -5,7 +5,7 @@
 
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
-use std::sync::mpsc::{Receiver, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -105,15 +105,58 @@ pub async fn serve_arrivals<D: Daemon>(
             note(&mut log, &Note::event("input_ended"));
             return Ok(Served::Ended);
         };
-        let received = Received {
-            at: (gateway.clock)(),
-            ..Received::now()
-        };
-        let line = arrival.line.as_deref();
-        respond(gateway, line, arrival.at, received, &mut output, &mut log).await?;
+        take_up(gateway, &arrival, &mut output, &mut log).await?;
     }
     note(&mut log, &Note::event("daemon_lost"));
     Ok(Served::Lost)
+}
+
+/// [`serve_arrivals`] over the lines of `ingress`, for a gateway whose seam gives its connection back while it has
+/// no request: a prototype of the outside seat h72.
+///
+/// Where no line arrives within `idle` of the last answer, or of the start, the gateway is told that it has no
+/// request ([`Gateway::idle`]) and then waits for the next line as [`serve_arrivals`] waits. An `idle` of zero
+/// tells it so behind each answer that no line waits behind. A line that arrives during that call is taken up
+/// once the call returns, and its wait counts as every wait counts. Lines, answers and the log are
+/// [`serve_arrivals`]'s.
+pub async fn serve_pooled<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    mut ingress: Ingress,
+    idle: Duration,
+    mut output: impl Write,
+    mut log: impl Write,
+) -> io::Result<Served> {
+    while !gateway.lost() {
+        let arrival = match ingress.within(idle) {
+            Some(arrival) => arrival,
+            None => {
+                gateway.idle().await;
+                ingress.next()
+            }
+        };
+        let Some(arrival) = arrival.transpose()? else {
+            note(&mut log, &Note::event("input_ended"));
+            return Ok(Served::Ended);
+        };
+        take_up(gateway, &arrival, &mut output, &mut log).await?;
+    }
+    note(&mut log, &Note::event("daemon_lost"));
+    Ok(Served::Lost)
+}
+
+/// Takes `arrival` up now: reads both clocks, answers the line and logs the answer.
+async fn take_up<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    arrival: &Arrival,
+    output: &mut impl Write,
+    log: &mut impl Write,
+) -> io::Result<()> {
+    let received = Received {
+        at: (gateway.clock)(),
+        ..Received::now()
+    };
+    let line = arrival.line.as_deref();
+    respond(gateway, line, arrival.at, received, output, log).await
 }
 
 /// Answers one line, `None` for a line over the bound, that arrived at `arrived` and is taken up at `received`,
@@ -240,6 +283,33 @@ impl Ingress {
             reader: Some(reader),
         })
     }
+
+    /// The next line where one is handed over within `wait`, as [`Iterator::next`] gives it, or `None` where none
+    /// was.
+    pub(crate) fn within(&mut self, wait: Duration) -> Option<Option<io::Result<Arrival>>> {
+        match self.arrivals.recv_timeout(wait) {
+            Ok(arrival) => Some(Some(self.handed(arrival))),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => Some(self.ended()),
+        }
+    }
+
+    /// Counts the bytes of a line the thread handed over as free again.
+    fn handed(&self, arrival: io::Result<Arrival>) -> io::Result<Arrival> {
+        if let Ok(arrival) = &arrival {
+            self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
+        }
+        arrival
+    }
+
+    /// What follows the thread's last line: an error, once, where the input's reader panicked, and else nothing.
+    fn ended(&mut self) -> Option<io::Result<Arrival>> {
+        let panicked = self
+            .reader
+            .take()
+            .is_some_and(|reader| reader.join().is_err());
+        panicked.then(|| Err(io::Error::other("the input's reader panicked")))
+    }
 }
 
 impl Iterator for Ingress {
@@ -249,17 +319,10 @@ impl Iterator for Ingress {
     /// read has been handed over: at the end of the input, or behind an error, which is the failed read's own or,
     /// once, an error in place of the input's end where the input's reader panicked.
     fn next(&mut self) -> Option<Self::Item> {
-        let Ok(arrival) = self.arrivals.recv() else {
-            let panicked = self
-                .reader
-                .take()
-                .is_some_and(|reader| reader.join().is_err());
-            return panicked.then(|| Err(io::Error::other("the input's reader panicked")));
-        };
-        if let Ok(arrival) = &arrival {
-            self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
+        match self.arrivals.recv() {
+            Ok(arrival) => Some(self.handed(arrival)),
+            Err(_) => self.ended(),
         }
-        Some(arrival)
     }
 }
 

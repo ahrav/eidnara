@@ -82,6 +82,16 @@
 //! is accepted, where the discovery fails or the publication names another setup socket, is rejected with
 //! `seeding_publication_foreign`, and any other failed connect is refused with `daemon_unreachable` at once.
 //!
+//! # A gateway that gives its connection back (prototype)
+//!
+//! [`Gateway::pooled`] makes a gateway whose binding keeps a connection only while it works requests: an outside
+//! seat's prototype (h72), which no caller of this repository uses and which changes nothing for [`Gateway::new`].
+//! [`serve_pooled`] tells such a gateway that it has no request where no line arrived for a given time, the
+//! binding's route and connection end there, and the next call to the daemon opens them again inside its own time
+//! limit, as [`Pooled`] states. A Bind still takes a connection and answers `daemon_busy` without one. A Find or a
+//! Read that gets no connection inside its deadline answers `unavailable` and leaves the gateway serving, and a
+//! gateway that holds no connection does not end where its daemon stops.
+//!
 //! # Identity
 //!
 //! A workspace reaches the daemon as a project root, and the daemon's scope for it is `project:` and the SHA-256
@@ -127,6 +137,7 @@
 
 mod find;
 mod identity;
+mod pool;
 mod read;
 mod route;
 mod seed;
@@ -146,11 +157,12 @@ use subtle::ConstantTimeEq as _;
 
 pub use find::{DEFAULT_SCAN_BOUND, Received};
 pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
+pub use pool::Pooled;
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{BUSY_WINDOW, CallFailed, Daemon, NextPage, Route, Rows, Unreachable, Wire};
 pub use seed::{SeedError, SeedLine, SeedMemory, SeedStatement, Written, seed};
-pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{Arrival, Ingress, Served, serve, serve_arrivals, serve_pooled};
 
 use find::Clock;
 use identity::Identity;
@@ -367,20 +379,28 @@ impl Gateway {
         let daemon = Wire::new(config.connection_file());
         Self::on(config, daemon)
     }
+}
 
-    /// Ends the binding's route and its daemon client.
+impl<D: Daemon> Gateway<D> {
+    /// Ends the binding's route and, for [`Wire`], its daemon client.
     ///
     /// # Panics
     ///
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
         if let Some(binding) = self.binding {
-            binding.route.close().await;
+            self.daemon.close(binding.route).await;
         }
     }
-}
 
-impl<D: Daemon> Gateway<D> {
+    /// Tells the seam that the gateway has no request to work, as [`Daemon::idle`] states: nothing for [`Wire`],
+    /// whose route keeps its connection, and the connection's return for [`Pooled`].
+    pub async fn idle(&self) {
+        if let Some(binding) = &self.binding {
+            self.daemon.idle(&binding.route).await;
+        }
+    }
+
     fn on(config: GatewayConfig, daemon: D) -> Self {
         Self {
             config,
@@ -462,6 +482,7 @@ impl<D: Daemon> Gateway<D> {
             Ok(opened) => opened,
             Err(refusal) => return refused(refusal, None),
         };
+        self.daemon.bound(&route, request);
         let served = if request.sources.iter().any(|source| source == MEMORY_SOURCE) {
             SERVED_OPERATIONS
                 .into_iter()
