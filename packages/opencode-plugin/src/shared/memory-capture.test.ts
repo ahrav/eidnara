@@ -554,17 +554,18 @@ describe("capture native source adapters", () => {
     });
 
     it("records a command whose line fails the reader's shape as not typed, and offers nothing for it", () => {
-        // A name OpenCode holds and runs that no typed line can carry: empty, or led by JavaScript white space.
-        for (const name of [
-            "",
-            " release",
-            "\trelease",
-            "\u00a0release",
-            "\ufeffrelease",
-            "\u2028release",
-        ]) {
+        // A name OpenCode holds and runs that no typed line can carry: empty, with arguments or with none, or led by JavaScript white space.
+        for (const [name, args] of [
+            ["", "v2"],
+            ["", ""],
+            [" release", "v2"],
+            ["\trelease", "v2"],
+            ["\u00a0release", "v2"],
+            ["\ufeffrelease", "v2"],
+            ["\u2028release", "v2"],
+        ] as const) {
             const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
-            markOpenCodeCommandParts(name, "v2", parts);
+            markOpenCodeCommandParts(name, args, parts);
             expect(parts[0]?.metadata, JSON.stringify(name)).toEqual({ "eidnara-typed": false });
             const message = { info: { id: "command", role: "user" }, parts };
             // The listing names the command, names none, or failed.
