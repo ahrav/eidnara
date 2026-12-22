@@ -14204,6 +14204,109 @@ async fn a_repeat_that_also_contests_writes_no_second_copy_of_a_moved_statement(
     assert_eq!(outcomes[0], waits_again());
 }
 
+/// An agent's note that restates [`THURSDAY`], and a question that shares
+/// its words, so its contest of the note survives preparation.
+const THURSDAY_NOTE: &str = "Release branches are cut from main every Thursday morning.";
+const ON_THURSDAY_NOTE: &str = "Are release branches still cut from main on Thursday morning?";
+const HUGO: &str = "The docs site is built with Hugo.";
+
+/// Stores [`THURSDAY_NOTE`] as an agent's write, the release day beside it, so a
+/// correction of the release day retires the note, and the package manager
+/// and the integration rule.
+async fn store_a_note_beside_the_release_day(handler: &Handler, project: &Path) {
+    let written = body(
+        handler
+            .dispatch_value_for_test(
+                test_route(FIRST),
+                kernel_route_fixtures::commit_request(
+                    project,
+                    "s1",
+                    "agent-write",
+                    vec![json!({"op": "insert_decision", "spec": {
+                        "decision_id": "dec-agent",
+                        "object_id": "mem-agent",
+                        "domain_id": "memory",
+                        "decision_kind": "PROJECT_RULES",
+                        "payload": {"summary": THURSDAY_NOTE, "rationale": ""},
+                        "source_id": "eidnara_memory",
+                        "source_revision": 1,
+                    }})],
+                    Vec::new(),
+                ),
+            )
+            .await,
+    );
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let day = [("m1", "user", THURSDAY)];
+    capture(handler, FIRST, "s1", &day, |_, existing| {
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, THURSDAY_NOTE, None)),
+            ..fact(THURSDAY)
+        }]
+    })
+    .await;
+    let stored = [("m8", "user", PNPM), ("m9", "user", INTEGRATION_RULE)];
+    capture(handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+}
+
+/// Of the sources that wait on none, the earliest message freezes first. One
+/// batch of a question about the package manager and the release day, a
+/// correction of the package manager that asks about the integration rule, a
+/// correction of that rule that asks about the agent's note, and a correction
+/// of the release day, which retires the note. The first two wait on the
+/// others; the rule's correction freezes before the release day's, so its
+/// contest of the note commits before the note is retired, as in message
+/// order, and every source commits in the pass.
+#[tokio::test]
+async fn the_earliest_source_that_waits_on_none_freezes_first() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    store_a_note_beside_the_release_day(&handler, &project).await;
+    let asked = "Do we still use pnpm for installs?";
+    let yarn = "Use yarn for installs in this repository.";
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    let asked_rule = "Do we still run the integration suite before every merge?";
+    let after = "Run the integration suite after every merge.";
+    let (a, b, c) = (
+        format!("{asked} {doubt} {HUGO}"),
+        format!("{yarn} {asked_rule}"),
+        format!("{after} {ON_THURSDAY_NOTE}"),
+    );
+    let messages = [
+        ("m2", "user", a.as_str()),
+        ("m3", "user", b.as_str()),
+        ("m4", "user", c.as_str()),
+        ("m5", "user", TUESDAY),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == a {
+            return vec![asking(asked, PNPM), asking(doubt, THURSDAY), fact(HUGO)];
+        }
+        if text == b {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                asking(asked_rule, INTEGRATION_RULE),
+            ];
+        }
+        if text == c {
+            let note = Extracted {
+                contests: vec![offered_id(existing, THURSDAY_NOTE, None)],
+                ..fact(ON_THURSDAY_NOTE)
+            };
+            return vec![replacing(after, &id(INTEGRATION_RULE)[0]), note];
+        }
+        vec![replacing(TUESDAY, &id(THURSDAY)[0])]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 4]);
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

@@ -762,7 +762,7 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
 /// claims is cleared, so the row is then one both restore) or a plan of the
 /// pass committed it (`committed`). The walk reaches every source the
 /// earliest waiting one waits on, through all their claims, and takes the
-/// first that waits on none, else the first cycle member its first claims reach.
+/// earliest that waits on none, else the first cycle member its first claims reach.
 fn next_source(
     waiting: &[usize],
     follows: &[Vec<String>],
@@ -782,10 +782,11 @@ fn next_source(
     for step in 0.. {
         let Some(&at) = reached.get(step) else { break };
         let waits: Vec<usize> = blockers(at).filter(|by| !reached.contains(by)).collect();
-        if blockers(at).next().is_none() {
-            return at;
-        }
         reached.extend(waits);
+    }
+    let free = (reached.into_iter()).filter(|&at| blockers(at).next().is_none());
+    if let Some(at) = free.min() {
+        return at;
     }
     let (mut at, mut seen) = (0, Vec::new());
     while let Some(by) = blockers(at).next().filter(|_| !seen.contains(&at)) {
