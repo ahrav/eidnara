@@ -478,6 +478,8 @@ interface EnsuredRoute {
     client: HostClient;
     route: RouteHandle;
     routeKey: string;
+    /** The root the route was opened with; a body that names a `project_root` is sent with it. */
+    projectRoot: string;
     generation: number;
     /**
      * Capture the connection's certified identity once so concurrent invalidation cannot remove the fence between route open and body send.
@@ -881,8 +883,13 @@ export class HostModuleTransport {
                         } satisfies ModuleTransportGenerationChangedResult;
                     }
                     requestInvoked = true;
+                    // The daemon accepts the bytes of the root the route was opened with or of its resolved form and resolves nothing, while a caller names the directory as its harness reports it.
+                    const body =
+                        isRecord(args.body) && "project_root" in args.body
+                            ? { ...args.body, project_root: ensuredRoute.projectRoot }
+                            : args.body;
                     const response = await this.beforeDeadline(
-                        ensuredRoute.client.request(ensuredRoute.route, args.body, {
+                        ensuredRoute.client.request(ensuredRoute.route, body, {
                             priority: Priority.Background,
                             admissionClass: AdmissionClass.Normal,
                             timeoutMs: Math.max(1, deadline.remainingMs()),
@@ -1066,7 +1073,7 @@ export class HostModuleTransport {
             existing?.generation === generation &&
             (existing.credentialSourceVersion ?? "") === (credentialSourceVersion ?? "")
         ) {
-            return { client, route: existing.route, routeKey, generation, ...fence };
+            return { client, route: existing.route, routeKey, projectRoot, generation, ...fence };
         }
         if (existing) {
             this.routes.delete(routeKey);
@@ -1158,7 +1165,7 @@ export class HostModuleTransport {
                 );
             }
             this.routes.set(routeKey, { route, generation, credentialSourceVersion: bindVersion });
-            return { client, route, routeKey, generation, ...fence };
+            return { client, route, routeKey, projectRoot, generation, ...fence };
         })();
         this.routeOpenings.set(routeKey, routeOpening);
         const promise = routeOpening.promise;

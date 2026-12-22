@@ -29,6 +29,8 @@ import {
     sourceClaimVersion,
 } from "../../shared/host-client";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
+import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
+import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
 import {
     __moduleTransportTest,
     buildManagedStartupEnvelope,
@@ -278,6 +280,129 @@ describe("route keys follow the filesystem", () => {
             expect(transport.canonicalRoot(join(base, "never-existed"))).toBe(
                 join(base, "never-existed"),
             );
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+});
+
+describe("a body names the root its route was opened with", () => {
+    test("the capture and classifier calls of a session whose directory is a link carry the opened root", async () => {
+        const base = mkdtempSync(join(tmpdir(), "eidnara-transport-body-root-"));
+        try {
+            const link = join(base, "link");
+            mkdirSync(join(base, "project"));
+            symlinkSync(join(base, "project"), link);
+            const lease = "a".repeat(32);
+            const classifier = "test/classifier";
+            const replies: Record<string, unknown[]> = {
+                "memory.capture": [{ state: "accepted" }],
+                "memory.capture.next": [
+                    {
+                        state: "work",
+                        lease,
+                        model: "test/model",
+                        system: "Extract facts.",
+                        prompt: "A fact.",
+                        max_output_tokens: 8192,
+                        max_output_bytes: 131072,
+                        max_duration_ms: 90000,
+                    },
+                    { state: "ready" },
+                ],
+                "memory.capture.submit": [{ state: "processed" }],
+                "memory.review.classify.next": [
+                    {
+                        state: "work",
+                        lease,
+                        classifier,
+                        request: JSON.stringify({ state: {}, questions: {} }),
+                        max_duration_ms: 10_000,
+                    },
+                    { state: "disabled" },
+                ],
+                "memory.review.classify.submit": [{ state: "processed" }],
+                "session.status": [{}],
+            };
+            const opened: string[] = [];
+            const sent: Array<Record<string, unknown>> = [];
+            const client = {
+                routeOpen: async (_target: unknown, identity: { project_root: string }) => {
+                    opened.push(identity.project_root);
+                    return { channel: 9, epoch: 1 } as unknown as RouteHandle;
+                },
+                request: async (_route: RouteHandle, body: Record<string, unknown>) => {
+                    sent.push(body);
+                    return replies[String(body.method)]?.shift();
+                },
+            } as unknown as HostClient;
+            const host = new HostModuleTransport("/tmp/unused-eidnara-host.json");
+            const transport = internals(host);
+            transport.client = client;
+            transport.ensureConnected = async () => ({ client });
+            const scope = { sessionId: "s", projectRoot: link };
+
+            await createMemoryCaptureCheckpoint(host)({
+                ...scope,
+                messages: [{ id: "u1", role: "user", text: "Use port 4321 for staging." }],
+            });
+            await flushMemoryCapture(host, scope, async (work) => ({
+                model: work.model,
+                text: '{"version":1}',
+            }));
+            const pump = createReviewClassifierPump(host, async () => ({}), { pollIntervalMs: 1 });
+            pump.start({ ...scope, classifier });
+            await pump.idle();
+            const status = { method: "session.status", session_id: "s" };
+            await host.call({ ...scope, method: "session.status", body: status });
+
+            const root = realpathSync.native(link);
+            expect(opened).toEqual([root]);
+            expect(sent.map((body) => [body.method, body.project_root])).toEqual([
+                ["memory.capture", root],
+                ["memory.capture.next", root],
+                ["memory.capture.submit", root],
+                ["memory.capture.next", root],
+                ["memory.review.classify.next", root],
+                ["memory.review.classify.submit", root],
+                ["memory.review.classify.next", root],
+                ["session.status", undefined],
+            ]);
+            expect(sent.at(-1)).toEqual(status);
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
+    });
+
+    test("a link that moves while its route opens leaves the body on the opened root", async () => {
+        const base = mkdtempSync(join(tmpdir(), "eidnara-transport-moved-root-"));
+        try {
+            const link = join(base, "link");
+            mkdirSync(join(base, "first"));
+            mkdirSync(join(base, "second"));
+            symlinkSync(join(base, "first"), link);
+            const first = realpathSync.native(link);
+            const sent: unknown[] = [];
+            const client = {
+                routeOpen: async (_target: unknown, identity: { project_root: string }) => {
+                    expect(identity.project_root).toBe(first);
+                    unlinkSync(link);
+                    symlinkSync(join(base, "second"), link);
+                    return { channel: 9, epoch: 1 } as unknown as RouteHandle;
+                },
+                request: async (_route: RouteHandle, body: unknown) => sent.push(body),
+            } as unknown as HostClient;
+            const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+            transport.client = client;
+            transport.ensureConnected = async () => ({ client });
+            const body = { method: "memory.capture.status", session_id: "s", project_root: link };
+            await transport.call({
+                sessionId: "s",
+                projectRoot: link,
+                method: "memory.capture.status",
+                body,
+            });
+            expect(sent).toEqual([{ ...body, project_root: first }]);
         } finally {
             rmSync(base, { recursive: true, force: true });
         }
