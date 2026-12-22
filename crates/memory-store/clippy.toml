@@ -1,1 +1,2 @@
 allow-print-in-tests = true
+disallowed-macros = [{ path = "std::dbg", reason = "it panics on a refused write, as `eprintln!` does" }]

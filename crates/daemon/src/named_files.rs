@@ -577,8 +577,8 @@ impl NamedFileRecord {
                 }
             }
         }
-        // The job reports failures after it releases `gate`, so `gate` covers
-        // the commits alone.
+        // The job reports failures after it releases `gate`, which orders the
+        // deletion check, the commits and the memo with other jobs.
         if failed > 0 {
             reportln!("daemon: named file records: {failed} writes failed");
         }
