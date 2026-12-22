@@ -379,14 +379,15 @@ const server: Plugin = async (ctx) => {
                     input.command,
                 )
             ) {
-                const message = "Eidnara is off in this directory, so this command does not run.";
+                const off = homeDirectoryToast();
+                const unsent =
+                    input.command === "eidnara-aug" && input.arguments.trim() !== ""
+                        ? " The prompt typed behind it was not sent."
+                        : "";
+                const message = `/${input.command} did not run.${unsent} ${off.message}`;
                 log.warn(`[eidnara] ${message}`);
-                showHostToast(ctx.client, {
-                    title: "⚠️ Eidnara is off",
-                    message,
-                    variant: "warning",
-                });
-                stopHandledCommand(input.command);
+                showHostToast(ctx.client, { ...off, message });
+                stopHandledCommand(input.command, `${off.title}\n\n${message}`);
             }
             await eidnara?.["command.execute.before"]?.(input, output);
         },
@@ -412,6 +413,9 @@ const server: Plugin = async (ctx) => {
                 };
 
                 config.command = commandConfig;
+                // A refused home has no hook. Registering the commands above is the whole of
+                // what this directory gets: no agent is replaced and no Task permission is rewritten.
+                if (eidnara == null) return;
                 // Hidden-agent overrides remove `thinking_level` because OpenCode does not accept it as an agent config field.
                 const context_researcherAgentOverrides = pluginConfig.context_researcher
                     ? (() => {

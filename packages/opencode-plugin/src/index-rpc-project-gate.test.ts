@@ -219,6 +219,37 @@ describe("RPC server project gate in the plugin entry", () => {
             expect(rpcStartSpy).toHaveBeenCalledTimes(startsBeforeRefusal);
         });
 
+        /** The text a refused command answered with: a 400 of plain text. */
+        async function answerOf(
+            showToast: ReturnType<typeof mock>,
+            run: () => Promise<unknown>,
+        ): Promise<{ text: string; toast: { title?: string; message?: string }; logged: string }> {
+            const warned = spyOn(logger.log, "warn").mockImplementation(() => {});
+            try {
+                const error = await run().then(
+                    () => undefined,
+                    (thrown: unknown) => thrown as Record<string, unknown>,
+                );
+                const logged = warned.mock.calls.map((call) => String(call[0])).join("\n");
+                expect(error?.["~effect/http/HttpServerResponse"]).toBe(
+                    "~effect/http/HttpServerResponse",
+                );
+                expect(error?.status).toBe(400);
+                const { _tag, body } = error?.body as { _tag: string; body: Uint8Array };
+                expect(_tag).toBe("Uint8Array");
+                return {
+                    text: new TextDecoder().decode(body),
+                    toast: showToast.mock.calls.at(-1)?.[0]?.body as {
+                        title?: string;
+                        message?: string;
+                    },
+                    logged,
+                };
+            } finally {
+                warned.mockRestore();
+            }
+        }
+
         test("a built-in memory command at the home directory is answered and not sent on", async () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
             const showToast = mock(async (_options: unknown) => ({ data: true }));
@@ -231,12 +262,15 @@ describe("RPC server project gate in the plugin entry", () => {
                     input: { command: string; sessionID: string; arguments: string },
                     output: { parts: unknown[] },
                 ) => Promise<void>;
-                await expect(
+                const answered = await answerOf(showToast, () =>
                     before(
                         { command: "eidnara-status", sessionID: "ses_home", arguments: "" },
                         { parts: [] },
                     ),
-                ).rejects.toThrow(/HANDLED/);
+                );
+                expect(answered.text).toContain("allow_home_project");
+                expect(answered.toast.message).toBe(answered.logged.replace(/^\[eidnara\] /, ""));
+                expect(answered.text).toContain(answered.toast.message ?? "");
                 expect(showToast).toHaveBeenCalledTimes(1);
                 await expect(
                     before(
@@ -245,6 +279,58 @@ describe("RPC server project gate in the plugin entry", () => {
                     ),
                 ).resolves.toBeUndefined();
                 expect(showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+        });
+
+        test("a prompt typed behind eidnara-aug is not sent and is not quoted", async () => {
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const showToast = mock(async (_options: unknown) => ({ data: true }));
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: { ...fakeClient(), tui: { showToast } },
+            });
+            try {
+                const before = hooks["command.execute.before"] as (
+                    input: { command: string; sessionID: string; arguments: string },
+                    output: { parts: unknown[] },
+                ) => Promise<void>;
+                const prompt = "ship the secret phrase";
+                const answered = await answerOf(showToast, () =>
+                    before(
+                        { command: "eidnara-aug", sessionID: "ses_home", arguments: prompt },
+                        { parts: [] },
+                    ),
+                );
+                expect(answered.text).toContain("was not sent");
+                expect(answered.text).not.toContain(prompt);
+                expect(answered.toast.message).not.toContain(prompt);
+                expect(answered.logged).not.toContain(prompt);
+            } finally {
+                await disposeInstance(hooks, directory);
+            }
+        });
+
+        test("a refused home registers the commands and leaves the user's agents", async () => {
+            __setProjectIdentityTestHooks({ homeDirectory: () => directory });
+            const hooks = await (await freshPluginServer())({
+                directory,
+                client: fakeClient(),
+            });
+            try {
+                const config = {
+                    command: {},
+                    agent: { mine: { mode: "primary" } },
+                };
+                await (
+                    hooks.config as (config: {
+                        command?: Record<string, unknown>;
+                        agent?: Record<string, unknown>;
+                    }) => Promise<void>
+                )(config);
+                expect(config.command).toHaveProperty("eidnara-status");
+                expect(config.agent).toEqual({ mine: { mode: "primary" } });
             } finally {
                 await disposeInstance(hooks, directory);
             }
