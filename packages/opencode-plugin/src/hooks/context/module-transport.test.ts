@@ -294,6 +294,11 @@ describe("a body names the root its route was opened with", () => {
             mkdirSync(named);
             const link = join(base, "link");
             symlinkSync(named, link);
+            // Two links to one directory: the call is routed by the first and its body names the second.
+            mkdirSync(join(base, "plain"));
+            const [routedBy, alsoNames] = [join(base, "one"), join(base, "other")];
+            symlinkSync(join(base, "plain"), routedBy);
+            symlinkSync(join(base, "plain"), alsoNames);
             const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
             const sent: unknown[] = [];
             const client = {
@@ -305,6 +310,7 @@ describe("a body names the root its route was opened with", () => {
             const calls: Array<[string, unknown]> = [
                 ["/tmp", "/another/project"],
                 ["/tmp", null],
+                [routedBy, alsoNames],
                 [link, link],
             ];
             const bodies = calls.map(([, project_root]) => ({
