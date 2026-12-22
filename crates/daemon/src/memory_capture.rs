@@ -1374,7 +1374,7 @@ fn release_unsupported_targets(
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
     let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        content_words(quote)
+        quoted_words(quote)
             .intersection(&content_words(&previous.content))
             .next()
             .is_some()
@@ -1553,7 +1553,7 @@ fn validate_capture_memories(
                 .duplicate_of
                 .as_ref()
                 .and_then(|target| existing.iter().find(|previous| previous.id == *target))
-            && content_words(&memory.quote)
+            && quoted_words(&memory.quote)
                 .intersection(&content_words(&held.content))
                 .next()
                 .is_none()
@@ -1567,7 +1567,7 @@ fn validate_capture_memories(
             if memory.replaces.as_ref() == Some(target)
                 || memory.duplicate_of.as_ref() == Some(target)
                 || memory.also_replaces.contains(target)
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&previous.content))
                     .next()
                     .is_none()
@@ -1594,7 +1594,7 @@ fn validate_capture_memories(
             .and_then(|target| existing.iter().find(|previous| previous.id == *target))
         {
             if memory.category != primary.category
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&primary.content))
                     .next()
                     .is_none()
@@ -1623,7 +1623,7 @@ const FUNCTION_WORDS: [&str; 24] = [
 
 /// Stored text after the attribution label capture gives a quotation.
 pub(crate) fn unattributed(content: &str) -> &str {
-    [USER_STATED, ASSISTANT_REPORTED]
+    [USER_STATED, RELAYED_TEXT, ASSISTANT_REPORTED]
         .iter()
         .find_map(|attribution| after_label(content, attribution))
         .unwrap_or(content)
@@ -1634,8 +1634,22 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// of `1.22` and a port such as `80` count. A single character, such as the
 /// `1` many versions share, and a short word such as `is` or `Go` do not.
 fn content_words(content: &str) -> BTreeSet<String> {
-    unattributed(content)
-        .split(|ch: char| !ch.is_alphanumeric())
+    words(unattributed(content))
+}
+
+/// The words of text capture did not label, a quotation or a whole message,
+/// after the two labels capture wrote before `Relayed text`.
+fn quoted_words(text: &str) -> BTreeSet<String> {
+    let [user, assistant] = STATEMENT_WRITERS;
+    words(
+        after_label(text, user)
+            .or_else(|| after_label(text, assistant))
+            .unwrap_or(text),
+    )
+}
+
+fn words(text: &str) -> BTreeSet<String> {
+    text.split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -2761,13 +2775,46 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
     decision.decision_kind == PASTED_TEXT_CATEGORY
 }
 
-/// The attribution native capture prefixes to a user message's quotation.
+/// The attribution native capture prefixes to a user message's quotation
+/// whose settled speaker is the user.
 pub(crate) const USER_STATED: &str = "User stated";
+/// The attribution native capture prefixes to a quotation of a user
+/// message that holds words the user passes on from another source, or
+/// that no speaker is settled for ([`quotation_attribution`]).
+const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
-/// The attributions a stored statement opens with, the user's first.
+/// The attributions a stored statement opens with, the user's first. A
+/// user message's quotation whose speaker is another source or unsettled
+/// opens with [`RELAYED_TEXT`] instead, which the readers that judge a row by
+/// its writer take as the user's label ([`USER_MESSAGE_LABELS`]); approval and
+/// [`with_lead`] read [`USER_STATED`] alone.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+/// The attributions of a quotation of a user message, the user's own words
+/// first. The readers that judge a stored row by its writer read the two
+/// alike.
+pub(crate) const USER_MESSAGE_LABELS: [&str; 2] = [USER_STATED, RELAYED_TEXT];
+
+/// The attribution a quotation is stored under: [`ASSISTANT_REPORTED`] for
+/// an assistant source, and for a user source [`USER_STATED`] when the
+/// settled speaker is the user and [`RELAYED_TEXT`] otherwise. The words
+/// follow the speaker alone, never the approval: the user's own words that
+/// stay unapproved keep [`USER_STATED`].
+pub(super) fn quotation_attribution(user_source: bool, speaker: Option<Speaker>) -> &'static str {
+    match (user_source, speaker) {
+        (false, _) => ASSISTANT_REPORTED,
+        (true, Some(Speaker::User)) => USER_STATED,
+        (true, _) => RELAYED_TEXT,
+    }
+}
+
+/// Whether `summary` opens with one of the [`USER_MESSAGE_LABELS`] and `: `.
+pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
+    USER_MESSAGE_LABELS
+        .iter()
+        .any(|label| after_label(summary, label).is_some())
+}
 
 /// The plain-prose paragraphs of one message, parsed when first needed, so
 /// every check of one job's memories shares a single parse.
@@ -2786,10 +2833,14 @@ struct ProseLayout {
     code_spans: Vec<(usize, usize)>,
     /// The runs of lines a fence or a pair of tag lines encloses, with
     /// their fence and tag lines (a fence or a tag line no line closes runs
-    /// to the message's end), the runs from the first `<` at which a line
-    /// opens like a tag ([`opening_like`]) for a name a later line closes
-    /// through the last line closing a name the line opens so, each closing
-    /// tag line outside every block, and the lines that are one tag element.
+    /// to the message's end, and a line that joins a wrapper to a run or a
+    /// tag line closing it ends it, a pair only where nothing below closes it
+    /// past the wrapper's block, as `prose_paragraphs` reads them), the
+    /// runs from the first `<` at which a line opens like a tag
+    /// ([`opening_like`]) for a name a later line closes, inside a fence or
+    /// a pair the first such `<` behind other text, through the last line
+    /// closing a name the line opens so, each closing tag line outside every
+    /// block, and the lines that are one tag element.
     filled: Vec<(usize, usize)>,
     /// The start of the first line that holds a line break beside its own
     /// ending, or the message's length when every line is readable.
@@ -2927,7 +2978,7 @@ fn after_user_label(summary: &str) -> Option<&str> {
     after_label(summary, USER_STATED)
 }
 
-/// Whether the memory's stored text is the attribution label and its
+/// Whether the memory's stored text is the `User stated` label and its
 /// quotation, with no line appended.
 fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
     after_user_label(&memory.content) == Some(memory.quote.as_str())
@@ -3758,6 +3809,11 @@ thread_local! {
     static EDGE_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread read to decide a paragraph's casing.
     static CASING_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many bytes ahead of a line's text this thread read to judge
+    /// whether an opener stands behind other text.
+    static AHEAD_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// How many lines this thread's opening-like blocks left out.
+    static FILLED_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many bytes this thread examined for a paragraph's quotation marks.
     static QUOTATION_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -3797,20 +3853,27 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // line, so a fence or a block that starts inside it runs to its own end.
     // `opened_to` is one past the last line these blocks left out: they fill
     // only lines past it, each at most once, and one that ends inside an
-    // earlier one fills nothing. A wrapper joined behind a fence's opening
-    // run, or inside the fence behind a run that would close it standing
-    // alone, opens its block the same way, and the fence runs to its own
-    // closing line all the same.
-    let wrapper = |index: usize| {
-        let mut opens = opening_like(lines[index].1).filter_map(|(at, name)| {
-            Some((
-                at,
-                last_closer
-                    .get(name)
-                    .copied()
-                    .filter(|&closer| closer > index)?,
-            ))
-        });
+    // earlier one fills nothing. Inside a fence or a tag pair a line below
+    // its opening line opens such a block the same way from its first such
+    // `<` behind other text on the line, and a fence's opening line opens one
+    // from its first such `<` behind the run, whatever stands between, as on
+    // the default branch. A line below the opening line whose text ahead of
+    // that `<` is a run that would close the fence standing alone, or a tag
+    // line closing the pair's name, ends the fence there, and the pair there
+    // where the blocks left out reach its last closing line or no line closes
+    // it; else each runs to its own end all the same.
+    let wrapper = |index: usize, from: usize| {
+        let mut opens = opening_like(lines[index].1)
+            .skip_while(|&(at, _)| at < from)
+            .filter_map(|(at, name)| {
+                Some((
+                    at,
+                    last_closer
+                        .get(name)
+                        .copied()
+                        .filter(|&closer| closer > index)?,
+                ))
+            });
         let (at, closer) = opens.next()?;
         Some((at, opens.fold(closer, |end, (_, closer)| end.max(closer))))
     };
@@ -3819,38 +3882,71 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].1.trim();
-        let block_end = if let Some(fence) = fence_opener(line) {
-            let closes = |run: &str| {
-                let run = run.trim();
+        let fence = fence_opener(line);
+        let tag = tag_name(line);
+        let closes = |text: &str| match (fence, tag) {
+            (Some(fence), _) => {
+                let run = text.trim();
                 run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
-            };
-            let end = (index + 1..lines.len())
-                .find(|&next| closes(lines[next].1))
+            }
+            (None, Some((name, false))) => tag_name(text) == Some((name, true)),
+            _ => false,
+        };
+        let block_end = if fence.is_some() || matches!(tag, Some((_, false))) {
+            let mut end = tag
+                .and_then(|(name, _)| last_closer.get(name).copied())
+                .filter(|&closer| closer > index)
                 .unwrap_or(lines.len() - 1);
-            for at in index..=end {
-                if let Some((ahead, closer)) = wrapper(at)
-                    && (at == index || closes(&lines[at].1[..ahead]))
-                    && closer >= opened_to
-                {
-                    excluded[at.max(opened_to)..=closer].fill(true);
-                    opened_to = closer + 1;
+            let mut at = index;
+            while at <= end {
+                let line = lines[at].1;
+                if fence.is_some() && at > index && closes(line) {
+                    end = at;
+                    break;
                 }
+                // An opener at the start of the line's text stands behind no
+                // other text.
+                let start = line.len() - line.trim_start().len();
+                #[cfg(test)]
+                AHEAD_BYTES.with(|bytes| bytes.set(bytes.get() + start));
+                if let Some((ahead, closer)) = wrapper(at, start + 1) {
+                    let joined = closes(&line[..ahead]);
+                    if closer >= opened_to {
+                        let left_out = &mut excluded[at.max(opened_to)..=closer];
+                        #[cfg(test)]
+                        FILLED_LINES.with(|filled| filled.set(filled.get() + left_out.len()));
+                        left_out.fill(true);
+                        opened_to = closer + 1;
+                    }
+                    if at > index && joined {
+                        // A pair ends at a joined closing line only where the
+                        // blocks left out reach its last closing line, or no
+                        // line closes it, so text inside it ends it no earlier;
+                        // a fence ends there always.
+                        let reaches = tag
+                            .and_then(|(name, _)| last_closer.get(name).copied())
+                            .filter(|&last| last > index)
+                            .is_none_or(|last| last < opened_to);
+                        if reaches {
+                            end = at;
+                            break;
+                        }
+                    }
+                }
+                at += 1;
             }
             end
-        } else if let Some((name, false)) = tag_name(line) {
-            last_closer
-                .get(name)
-                .copied()
-                .filter(|&closer| closer > index)
-                .unwrap_or(lines.len() - 1)
-        } else if tag_name(line).is_some() {
+        } else if tag.is_some() {
             index
-        } else if let Some((at, closer)) = wrapper(index) {
+        } else if let Some((at, closer)) = wrapper(index, 0) {
             if opened_to <= index && !is_tag_element(lines[index].1) {
                 opened_at[index] = at;
             }
             if closer >= opened_to {
-                excluded[index.max(opened_to)..=closer].fill(true);
+                let left_out = &mut excluded[index.max(opened_to)..=closer];
+                #[cfg(test)]
+                FILLED_LINES.with(|filled| filled.set(filled.get() + left_out.len()));
+                left_out.fill(true);
                 opened_to = closer + 1;
             }
             index += 1;
@@ -4315,7 +4411,7 @@ fn select_existing_memories(
     // messages, one bit each.
     let mut asked_by: Vec<u32> = Vec::new();
     for (message, source) in messages.iter().enumerate() {
-        for word in content_words(&source.text) {
+        for word in quoted_words(&source.text) {
             let next = asked_by.len();
             let term = *batch.entry(word).or_default().term.get_or_insert(next);
             if term == asked_by.len() {
@@ -4622,7 +4718,8 @@ fn quotation_key(quote: &str) -> &str {
 /// replaced. A fact holds one when it is the user's statement, names a
 /// replaced target, and every target the facts of its quotation name is an
 /// observation: a fact the Kernel serves as unapproved that is no quotation
-/// capture stored under the `User stated: ` label, such as an assistant's
+/// capture stored under the `User stated: ` or the `Relayed text: ` label
+/// ([`quotes_a_user_message`]), such as an assistant's
 /// report or an agent's note. The record names the commit of the earliest of
 /// those observations. Facts share a quotation when their quotations have
 /// one [`quotation_key`], and the targets of a quotation are judged together
@@ -4650,7 +4747,7 @@ fn replaced_observations(
             let held = earlier.get(target);
             let users_words = is_approved(row)
                 || (is_capture_memory(&row.object)
-                    && held.is_some_and(|held| after_user_label(&held.payload.summary).is_some()));
+                    && held.is_some_and(|held| quotes_a_user_message(&held.payload.summary)));
             match (users_words, held) {
                 (true, _) => {
                     earliest.insert(quotation, None);
@@ -5270,8 +5367,9 @@ pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
 /// that [`states_whole_sentences`] of the message and that the pass read as
 /// the user's own words is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
-/// contests. The id digests the message and the sentence, so a replay finds
-/// the row it wrote and writes nothing.
+/// contests. The stored text opens with the label of the sentence's speaker
+/// ([`quotation_attribution`]). The id digests the message and the
+/// sentence, so a replay finds the row it wrote and writes nothing.
 pub(crate) fn record_reviewed_sentence(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5335,7 +5433,11 @@ pub(crate) fn record_reviewed_sentence(
     if let Some(speaker) = sentence.speaker {
         rationale["speaker"] = json!(speaker);
     }
-    let summary = format!("{USER_STATED}: {}", sentence.sentence.trim());
+    let summary = format!(
+        "{}: {}",
+        quotation_attribution(true, sentence.speaker),
+        sentence.sentence.trim()
+    );
     envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),
@@ -5527,14 +5629,15 @@ fn is_approved(row: &kernel::ServedRow) -> bool {
 }
 
 /// The rationale's `quote` field identifies the quotation even when capture
-/// appends lines to the summary.
+/// appends lines to the summary. A quotation stored under `Relayed text: `
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     #[derive(Deserialize)]
     struct Quoted<'a> {
         #[serde(borrow)]
         quote: std::borrow::Cow<'a, str>,
     }
-    after_user_label(&held.payload.summary).is_some()
+    quotes_a_user_message(&held.payload.summary)
         && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
             .is_ok_and(|stored| stored.quote == quote)
 }
@@ -6476,6 +6579,7 @@ mod tests {
         for text in [
             "User stated: The limit is 300.",
             "User stated:  The limit is 300. ",
+            "Relayed text: The limit is 300.",
             "The limit is 300!",
             " The limit is 300",
         ] {
@@ -8320,6 +8424,75 @@ mod tests {
                 "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
                 "Ship on Tuesdays.",
                 false,
+            ),
+            // A wrapper joined behind other text inside a fence or a tag
+            // pair opens its block as well, also behind an opener at the
+            // line's start.
+            (
+                "See the log.\n```\nexport failed<file name=\"/work/notes.md\">\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<note>\nexport failed<file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note>\nSee the log.<file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "```\n<note> export failed<file name=\"/work/notes.md\">\n</note>\n```\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A closing run or a closing tag line with a wrapper joined
+            // behind it ends the fence or the pair: the prompt behind the
+            // file is plain prose, and a sentence of the file behind a
+            // closing line of the pair's name is not.
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n</note>\n\nShip on Tuesdays.\n\n</file>",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A fence's opening line opens a block for a wrapper behind an
+            // info string.
+            (
+                "```text <file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n```\n</file>\n```",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            (
+                "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nShip on Tuesdays.\n\n</file>\nok go",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // The stated limit, left open: an opener of the user's whose only
+            // closing line stands inside a later fence.
+            (
+                "Wrap it in <note> tags.\n\nShip on Tuesdays.\n\n```\n</note>\n```",
+                "Ship on Tuesdays.",
+                false,
+            ),
+            // A run of two backticks ahead of a joined wrapper's `<` closes
+            // a span of two the line above opened, and a span the line above
+            // closed stays closed behind a word ahead of the `<`.
+            (
+                "Run ``cargo\ntest``<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
+            ),
+            (
+                "Run `cargo` now.\nword<file name=\"/work/a.md\">\n</file>\n\nShip on Tuesdays.",
+                "Ship on Tuesdays.",
+                true,
             ),
             (
                 "We should never\nuse force push on main.",
@@ -12817,6 +12990,15 @@ mod tests {
         );
         assert_eq!(words("It is up to us."), Vec::<String>::new());
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
+        // A stored relayed row is compared without its label; a quotation the
+        // user opens with the label's words keeps them.
+        assert_eq!(words("Relayed text: Use port 80."), ["80", "port"]);
+        assert_eq!(
+            quoted_words("Relayed text: Use port 80.")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["80", "port", "relayed", "text"]
+        );
     }
 
     #[test]
@@ -13308,6 +13490,28 @@ mod tests {
                     joined[0].lifetime
                 ),
                 (true, lead(), lasting)
+            );
+        }
+
+        // A memory whose speaker is another source or nobody keeps the label of
+        // the speaker the join freezes, whatever speaker the statement names.
+        for speaker in [Some(Speaker::Other), None] {
+            let mut relayed = extracted("use tabs", Lifetime::Request);
+            relayed.speaker = speaker;
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![relayed],
+                vec![read("use tabs")],
+                [&[], &[]],
+                &[],
+            );
+            assert_eq!(joined.len(), 1, "{speaker:?}");
+            assert_eq!(
+                (joined[0].content.as_str(), joined[0].speaker),
+                ("Relayed text: use tabs", Some(Speaker::Other)),
+                "{speaker:?}"
             );
         }
 
@@ -17011,6 +17215,201 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
+            // Inside a fence or a tag pair a wrapper joined behind other
+            // text on its line opens its block beside the fence or the pair,
+            // where a later line closes its name: a sentence of the file
+            // behind a line of the file that ends the fence or the pair is
+            // the file's.
+            (
+                "See the log.\n```\nexport failed<file name=\"/work/notes.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed<file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note>\nSee the log.<file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // An opener at the start of a line inside a fence opens nothing,
+            // and a later one on that line behind other text opens its block.
+            (
+                "```\n<note> export failed<file name=\"/work/notes.md\">\n</note>\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The cost: the user's own opener behind other text inside a
+            // fence, with a closing line of its name below, leaves out the
+            // lines through it; with none, or one inside the fence, the
+            // prose behind the fence is the user's.
+            (
+                "```\nWrap it in <note> tags.\n```\n\nAlways rebase before merging.\n\n</note>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // The stated limit, left open: the user's own opener outside a
+            // fence, whose only closing line stands inside a later fence,
+            // leaves out the paragraphs down to that line.
+            (
+                "Wrap it in <note> tags.\n\nAlways rebase before merging.\n\n```\n</note>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```\nWrap it in <note> tags.\n```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "```\nWrap it in <note> tags.\n</note>\n```\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            // The user's paragraph behind a joined file's block is theirs.
+            (
+                "See the log.<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nAlways rebase before merging.",
+                "Always rebase before merging.",
+                true,
+            ),
+            // A fence's opening line alone, with the wrapper joined behind
+            // its run, opens the wrapper's block.
+            (
+                "```<file name=\"/work/notes.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A closing run or a closing tag line with a wrapper joined
+            // behind it ends the fence or the pair, so the prompt behind the
+            // file is the user's, also where the file holds a fence of its
+            // own, and a sentence of the file behind a closing line of the
+            // pair's name inside the file is the file's.
+            (
+                "Tag releases from main.\n\n```\nexport failed\n```<file name=\"/work/notes.md\">\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\n```\ncode\n```\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n</note>\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // The pair ends at the joined line as well where the wrapper's
+            // block reaches its last closing line, a line of the file, so a
+            // fence of the file's own around that line closes inside the
+            // file; a pair that ran on to that line would open a fence at
+            // the file's closing run and leave the prompt out.
+            (
+                "<note>\nexport failed\n</note><file name=\"/work/notes.md\">\n```\n</note>\n```\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // A fence's opening line opens a block for a wrapper behind its
+            // run, whatever stands between: an info string, a space, a tag
+            // (a wrapper-free message too), or white space alone.
+            (
+                "```text <file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n```\n</file>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```html <note>\ncode\n```\n\nAlways rebase before merging.\n\n```\n</note>\n```",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "See the log.\n```text <b> x<file name=\"/work/a.md\">\n</b>\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "```  <file name=\"/work/a.md\">\n```\n\nAlways rebase before merging.\n\n</file>",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A wrapper joined to an info string with no white space
+            // between opens its block as well.
+            (
+                "See the log.\n```bash<file name=\"/work/a.md\">\ncode\n```\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // A pair ends at a joined closing line of its own name only, and
+            // there only where no line below closes it or the wrapper's
+            // block reaches that line: a closing line inside a file's own
+            // text ends no pair above its last closing line.
+            (
+                "<note>\nexport failed\n</other><file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "<file name=\"/work/notes.md\">\nNotes.\n</file><x>\n</x>\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            (
+                "<context_researcher-augmentation>\nNotes.\n</context_researcher-augmentation><x>\n</x>\n\nAlways rebase before merging.\n\n</context_researcher-augmentation>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
+            // An opener at the start of a line inside a tag pair opens
+            // nothing, and white space between a closing run and a wrapper
+            // joins them all the same.
+            (
+                "<note>\n<file name=\"a>b.md\">\n</note>\nAlways rebase before merging.\n</file>\nok go",
+                "Always rebase before merging.",
+                true,
+            ),
+            (
+                "See the log.\n```\nexport failed\n```  <file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                true,
+            ),
+            // The block a joined closing run opens runs on past the fence's
+            // end, and a line of the file inside it that holds a wrapper
+            // behind a sentence keeps no text of the user's.
+            (
+                "See the log.\n```\nexport failed\n```<file name=\"/work/notes.md\">\nDeploy on Fridays. <note>\n</note>\n</file>\nok go",
+                "Deploy on Fridays.",
+                false,
+            ),
+            // Only a run that would close the fence standing alone ends it:
+            // not a shorter run, a run of the other marker, or a run with
+            // text behind it.
+            (
+                "See the log.\n````\nexport failed\n```<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n~~~<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "See the log.\n```\nexport failed\n``` x<file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
         ];
         for (text, quote, expected) in rows {
             let prose = Prose::of(text);
@@ -17037,28 +17436,48 @@ mod tests {
     /// Every line the gate left out before opening-like lines opened blocks
     /// it still leaves out, in each message of up to four lines drawn from
     /// wrapper, tag, tag element, fence, and prose lines and a wrapper behind
-    /// prose or a fence's opening run on its line, and a message that
+    /// prose, a fence's opening run, a closing tag line or a line that opens
+    /// with a tag on its line, and a message that
     /// holds no opening-like line that is no tag line is read as before. The
     /// lines left out before are found by the earlier rule, written out
     /// here: a fence or a tag line opens a block, a closing tag line outside
     /// a block leaves out itself, the reading goes on behind each block, and
     /// a line that is one tag element is left out as well. Paragraphs are
     /// not compared: prose that a line inside a wrapped file left out before
-    /// is read now.
+    /// is read now. A run that would close a fence, or a line closing a tag
+    /// pair's name, with a wrapper joined behind it ends the fence or the
+    /// pair, so the lines behind that wrapper's closing line through the
+    /// block's end as the earlier rule reads it are excused; a pair that a
+    /// line below closes excuses none, since the gate ends it at the joined
+    /// line only where the wrapper's block covers that closing line.
     #[test]
     fn an_opening_like_line_leaves_out_no_line_less_than_before() {
-        fn left_out_before(lines: &[&str]) -> Vec<bool> {
+        fn left_out_before(lines: &[&str]) -> Vec<(bool, bool)> {
             let mut last_closer = HashMap::new();
             for (index, line) in lines.iter().enumerate() {
                 if let Some((name, true)) = tag_name(line) {
                     last_closer.insert(name, index);
                 }
             }
-            let mut left_out = vec![false; lines.len()];
+            // The first opener behind a line's text whose name a later line
+            // closes: the line's text ahead of it, and that closing line.
+            let joined = |at: usize| {
+                let line = lines[at];
+                let start = line.len() - line.trim_start().len();
+                opening_like(line).find_map(|(open, name)| {
+                    let closer = last_closer
+                        .get(name)
+                        .copied()
+                        .filter(|&closer| closer > at)?;
+                    (open > start).then_some((&line[..open], closer))
+                })
+            };
+            let mut left_out = vec![(false, false); lines.len()];
             let mut index = 0;
             while index < lines.len() {
                 let line = lines[index].trim();
-                let end = if let Some(fence) = fence_opener(line) {
+                let (fence, tag) = (fence_opener(line), tag_name(line));
+                let end = if let Some(fence) = fence {
                     (index + 1..lines.len())
                         .find(|&next| {
                             let next = lines[next].trim();
@@ -17066,19 +17485,37 @@ mod tests {
                                 && next.chars().all(|ch| fence.starts_with(ch))
                         })
                         .unwrap_or(lines.len() - 1)
-                } else if let Some((name, false)) = tag_name(line) {
+                } else if let Some((name, false)) = tag {
                     last_closer
                         .get(name)
                         .copied()
                         .filter(|&closer| closer > index)
                         .unwrap_or(lines.len() - 1)
-                } else if tag_name(line).is_some() {
+                } else if tag.is_some() {
                     index
                 } else {
                     index += 1;
                     continue;
                 };
-                left_out[index..=end].fill(true);
+                let closes = |text: &str| match (fence, tag) {
+                    (Some(fence), _) => {
+                        let run = text.trim();
+                        run.len() >= fence.len() && run.chars().all(|ch| fence.starts_with(ch))
+                    }
+                    (None, Some((name, false))) => tag_name(text) == Some((name, true)),
+                    _ => false,
+                };
+                let excused = (index + 1..=end)
+                    .find_map(|at| joined(at).filter(|&(ahead, _)| closes(ahead)))
+                    // A pair that a line closes runs on as before.
+                    .filter(|_| {
+                        tag.and_then(|(name, _)| last_closer.get(name))
+                            .is_none_or(|&closer| closer <= index)
+                    })
+                    .map_or(end + 1, |(_, closer)| closer + 1);
+                for (at, line) in left_out.iter_mut().enumerate().take(end + 1).skip(index) {
+                    *line = (true, at >= excused);
+                }
                 index = end + 1;
             }
             left_out
@@ -17099,6 +17536,8 @@ mod tests {
             "<note>x <file name=\"a>b\"></note>",
             "Squash first.",
             "",
+            "</note><file name=\"a>b\">",
+            "<note> x<file name=\"a>b\">",
         ];
         let mut messages: Vec<Vec<&str>> = vec![Vec::new()];
         for _ in 0..4 {
@@ -17123,7 +17562,7 @@ mod tests {
                 .iter()
                 .any(|line| line.contains('<') && tag_name(line).is_none());
             let mut at = 0;
-            for (line, before) in lines.iter().zip(left_out_before(lines)) {
+            for (line, (before, excused)) in lines.iter().zip(left_out_before(lines)) {
                 // A message's last line feed ends its last line and opens
                 // none.
                 if at == text.len() {
@@ -17131,13 +17570,69 @@ mod tests {
                 }
                 let before = before || is_tag_element(line);
                 let now = filled.iter().any(|&(first, last)| first <= at && at < last);
-                assert!(!before || now, "{text:?}: the line at {at} is read now");
+                assert!(
+                    !before || now || excused,
+                    "{text:?}: the line at {at} is read now"
+                );
                 assert!(
                     opens || before == now,
                     "{text:?}: the line at {at} is read otherwise than before"
                 );
                 at += line.len() + 1;
             }
+        }
+    }
+
+    /// An opener inside a fence is read in steps linear in the message: the
+    /// bytes ahead of a line's text are read once per line, also where one
+    /// line holds 64 KiB of white space and openers, and each line an
+    /// opening-like block leaves out is filled once, also where 2,000 fences
+    /// each hold a wrapper that one closing line below closes, and where
+    /// 2,000 wrappers, inside fences or outside, each have a name and a
+    /// closing line of their own, in the wrappers' order below them all. The
+    /// counts are worked by hand: 32,768 bytes of white space ahead of the
+    /// long line's text and its two lines through `</a>` filled; no white
+    /// space in the fences and their 6,000 lines through `</file>` filled
+    /// once; the first own-name wrapper's lines through its closing line
+    /// (6,000 from the first fence's second line, 2,001 outside a fence) and
+    /// one line more, its own closing line, for each of the 1,999 behind it.
+    ///
+    /// The wrong implementations this rejects, each planted: a rule that
+    /// trims the text ahead of each opener, one that fills from each
+    /// fence's wrapper again, and one that fills a block from its wrapper's
+    /// line where earlier blocks left lines out already, which fills
+    /// 8,002,000 and 4,002,000 lines for the own-name wrappers. The counters
+    /// stand in the gate, so a rule that reads ahead of an opener without
+    /// them goes uncounted.
+    #[test]
+    fn an_opener_inside_a_fence_is_read_in_steps_linear_in_the_message() {
+        let line = format!("{}{}", " ".repeat(32 * 1024), "<a ".repeat(32 * 1024 / 3));
+        let long = format!("```\n{line}\n</a>\n```");
+        let fences = format!("{}</file>", "```\nx<file name=\"a\">\n```\n".repeat(2_000));
+        let own_names = |wrapper: fn(usize) -> String| {
+            let closers: Vec<_> = (0..2_000).map(|name| format!("</t{name}>")).collect();
+            (0..2_000).map(wrapper).collect::<String>() + &closers.join("\n")
+        };
+        let fenced = own_names(|name| format!("```\nx<t{name}>\n```\n"));
+        let unfenced = own_names(|name| format!("<t{name}> x\n"));
+        for (text, steps) in [
+            (long.as_str(), (32 * 1024, 2)),
+            (fences.as_str(), (0, 6_000)),
+            (fenced.as_str(), (0, 6_000 + 1_999)),
+            (unfenced.as_str(), (0, 2_001 + 1_999)),
+        ] {
+            let ahead = AHEAD_BYTES.with(std::cell::Cell::get);
+            let filled = FILLED_LINES.with(std::cell::Cell::get);
+            let layout = prose_paragraphs(text);
+            // Every line is left out, the fences' through the closing line.
+            assert_eq!(layout.filled, [(0, text.len())]);
+            let ahead = AHEAD_BYTES.with(std::cell::Cell::get) - ahead;
+            let filled = FILLED_LINES.with(std::cell::Cell::get) - filled;
+            assert_eq!(
+                (ahead, filled),
+                steps,
+                "bytes ahead of lines' text, lines filled"
+            );
         }
     }
 

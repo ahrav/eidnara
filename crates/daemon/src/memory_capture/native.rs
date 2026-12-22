@@ -1234,7 +1234,8 @@ impl CaptureWork {
                     continue;
                 }
             };
-            let attribution = if super::is_user_source(job) {
+            let user_source = super::is_user_source(job);
+            let attribution = if user_source {
                 USER_STATED
             } else {
                 super::ASSISTANT_REPORTED
@@ -1252,31 +1253,33 @@ impl CaptureWork {
                 decision.memories.into_iter().partition(|memory| {
                     memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
                 });
-            let widened = if super::is_user_source(job)
-                && !super::cite::is_hashed_source_id(&job.message_id)
-            {
+            let widened = if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence)
             } else {
                 Vec::new()
             };
-            // The texts the extractor's proposals are stored under. A
+            // The categories and quotations of the extractor's proposals. A
             // memory with one of them takes part in the placing of failure
             // lines, as it does with the readings off; a change that no
             // proposal of the extractor shares its text with takes none.
             let extracted: Vec<(String, String)> = proposed
                 .iter()
                 .filter(|memory| !memory.stands_alone)
-                .map(|memory| {
-                    (
-                        memory.category.clone(),
-                        format!("{attribution}: {}", memory.quote),
-                    )
-                })
+                .map(|memory| (memory.category.clone(), memory.quote.clone()))
                 .collect();
             // The stored text is the attributed quotation, so two facts citing
             // one clause collapse here; the parse-time check saw the model's
             // paraphrases, which can differ.
             let mut memories = collapse_quotations(attribution, proposed);
+            // A quotation of a user source is the user's statement only
+            // under the speaker the collapse joined; any other is stored as
+            // text the user relays ([`super::quotation_attribution`]).
+            if user_source {
+                for memory in &mut memories {
+                    let label = super::quotation_attribution(true, memory.speaker);
+                    memory.content = format!("{label}: {}", memory.quote);
+                }
+            }
             // A user's contest shows whole sentences of the user's message
             // beside the statement, such as a question or a correction in a
             // sentence after a colon. A colon can introduce another
@@ -1286,7 +1289,7 @@ impl CaptureWork {
             // sentence and contests nothing. A fragment of a long message
             // has edges the user did not write, so no quotation of it is
             // known to be whole.
-            if super::is_user_source(job) {
+            if user_source {
                 let fragment = super::cite::is_hashed_source_id(&job.message_id);
                 for memory in &mut memories {
                     // A quotation a reading judged to stand alone that is
@@ -1408,8 +1411,8 @@ impl CaptureWork {
             // the extractor stores the same text.
             let competes = |memory: &CapturedMemory| {
                 !memory.stands_alone
-                    || extracted.iter().any(|(category, content)| {
-                        *category == memory.category && *content == memory.content
+                    || extracted.iter().any(|(category, quote)| {
+                        *category == memory.category && *quote == memory.quote
                     })
             };
             let mut lined: Vec<CapturedMemory> = quoted
@@ -1661,7 +1664,8 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
-        statement.content = format!("{USER_STATED}: {}", statement.quote);
+        let label = super::quotation_attribution(true, statement.speaker);
+        statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
         // those words: it takes the statement's lead, and the class that
         // holds longer when it only contests, so words both readings named
@@ -1705,10 +1709,12 @@ pub(super) fn join_read_statements(
                 && stored.contests.is_empty()
                 && stored.duplicate_of.is_none()
             {
+                let speaker = super::joined_speaker(stored.speaker, statement.speaker);
+                let label = super::quotation_attribution(true, speaker);
                 let mut judged = CapturedMemory {
-                    content: statement.content,
+                    content: format!("{label}: {}", statement.quote),
                     lifetime: joined_class(stored.lifetime, statement.lifetime),
-                    speaker: super::joined_speaker(stored.speaker, statement.speaker),
+                    speaker,
                     stands_alone: true,
                     lead: statement.lead,
                     ..stored.clone()

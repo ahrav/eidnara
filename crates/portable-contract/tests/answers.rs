@@ -901,9 +901,10 @@ fn a_capability_of_another_json_type_is_dropped_beside_a_valid_one() {
 #[test]
 fn a_capability_lacking_source_or_operations_is_dropped_and_capabilities_is_a_list() {
     // The `operations`-only and `source`-only entries test each member's requirement apart; the whole entry is the
-    // control.
+    // control. The empty entries lack both members: a reader that expects a name behind each `{`, or behind the
+    // white space that follows one, refuses their line.
     let bound: BindAnswer = decoded(
-        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
+        r#"{"request_id":"b-1","version":1,"handle":"h","capabilities":[{},{ },{"operations":["find"]},{"source":"notes"},{"source":"memory","operations":["read"]}],"scope":{"workspace":"ws","principal":"p"}}"#,
     );
     assert_eq!(
         capabilities(bound),
@@ -1259,7 +1260,21 @@ fn a_member_no_outcome_carries_and_a_bad_capability_entry_leave_the_answer_as_wi
         decoded::<FindAnswer>(&with_gap),
         decoded::<FindAnswer>(denied)
     );
+    let with_freshness = denied.replace(r#""denied""#, r#""denied","freshness":null"#);
+    assert_eq!(
+        decoded::<FindAnswer>(&with_freshness),
+        decoded::<FindAnswer>(denied)
+    );
     let missing = r#"{"request_id":"r-1","outcome":"missing"}"#;
+    // A key and a text of the content that are no strings are weighed only where the outcome carries them.
+    for extra in [r#""key":null"#, r#""content":{"summary":null}"#] {
+        let with_extra = missing.replace(r#""missing""#, &format!(r#""missing",{extra}"#));
+        assert_eq!(
+            decoded::<ReadAnswer>(&with_extra),
+            decoded::<ReadAnswer>(missing),
+            "{with_extra}"
+        );
+    }
     let with_scope = missing.replace(r#""missing""#, r#""missing","provenance":{"scope":null}"#);
     assert_eq!(
         decoded::<ReadAnswer>(&with_scope),
@@ -1331,6 +1346,18 @@ fn an_answer_that_lacks_a_member_its_body_requires_is_not_decoded() {
         "/sources/0/outcome",
     ] {
         let line = without(found, path);
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+    }
+    // A list member that holds a value of another kind holds no value, as one left out: a decoder that reads it
+    // as an empty list answers a Find that found nothing. The line of two empty lists is the control.
+    decoded::<FindAnswer>(r#"{"request_id":"r-1","results":[],"sources":[]}"#);
+    for (results, sources) in [
+        ("null", "[]"),
+        ("{}", "[]"),
+        ("[]", "null"),
+        ("[]", r#""memory""#),
+    ] {
+        let line = format!(r#"{{"request_id":"r-1","results":{results},"sources":{sources}}}"#);
         assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
     }
     let content = r#"{"request_id":"r-1","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":"r"},"provenance":{"source_kind":"k","lineage":"l","scope":"workspace"}}"#;
