@@ -1577,16 +1577,15 @@ impl CaptureWork {
             // committed ahead of it replaced, retired or contested repeats
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
-            // contest moves no other row.
+            // contest moves no other row. One that also contests keeps its link.
             let approved = |row: &String| {
                 (plan.existing.iter()).any(|known| known.id == *row && known.automatic)
             };
-            quoted.retain_mut(|memory| {
+            quoted.retain(|memory| {
                 let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
                     approved(row)
                         && (moved.iter()).any(|(by, moved_row)| *by > at && moved_row == row)
                 });
-                memory.duplicate_of.take_if(|_| repeats);
                 !repeats || !memory.contests.is_empty()
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));

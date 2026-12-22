@@ -14148,6 +14148,62 @@ async fn a_repeat_of_a_row_an_earlier_message_replaces_follows_that_message() {
     assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
 }
 
+/// A repeat that also contests keeps its link. A question about the package
+/// manager that repeats the release day word for word and asks about the
+/// integration rule, and a later correction of the package manager that asks
+/// about the release day. The question freezes after the correction, whose
+/// contest moved the release day; its repeat meets the move and its source
+/// waits to be extracted again, so the statement is not written a second
+/// time beside the contested one.
+#[tokio::test]
+async fn a_repeat_that_also_contests_writes_no_second_copy_of_a_moved_statement() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let (first, second) = (format!("{asked} {THURSDAY}"), format!("{yarn} {doubt}"));
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        if text == second {
+            return vec![replacing(yarn, &id(PNPM)[0]), asking(doubt, THURSDAY)];
+        }
+        vec![
+            asking(asked, PNPM),
+            Extracted {
+                duplicate_of: id(THURSDAY).into_iter().next(),
+                ..asking(THURSDAY, INTEGRATION_RULE)
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let rows = memory_rows(&handler, &project);
+    let copies = rows.iter().filter(|row| row.1 == stated(THURSDAY)).count();
+    assert_eq!(
+        (copies, outcomes[1].clone()),
+        (1, (true, 1, 0, None)),
+        "{rows:?}"
+    );
+    assert_eq!(outcomes[0], waits_again());
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
