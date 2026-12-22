@@ -1586,10 +1586,12 @@ impl CaptureWork {
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
             // contest moves no other row. One that also contests keeps its link;
-            // a repeat of another row that moved keeps its words as a fact.
+            // a repeat of another row that moved keeps its words as a fact, and
+            // a contest of a row such a plan moved is dropped.
             quoted.retain_mut(|memory| {
                 let later =
                     |row: &String| (moved.iter()).any(|(by, moved)| *by > at && moved == row);
+                memory.contests.retain(|target| !later(target));
                 let moved_row = (memory.duplicate_of.as_ref()).is_some_and(later);
                 memory
                     .duplicate_of
@@ -1788,11 +1790,29 @@ impl CaptureWork {
                 };
                 let rows = held.iter().flat_map(links);
                 match published {
-                    super::Published::Completed => {
+                    super::Published::Completed(seq) => {
                         let contests = held.iter().flat_map(|memory| memory.contests.clone());
                         contested.extend(contests.clone());
-                        moved.extend(rows.clone().chain(contests).map(|row| (at, row)));
-                        committed.extend(rows);
+                        // The offered rows the commit moved, its links' and others'.
+                        let ids: Vec<String> = (plan.existing.iter())
+                            .map(|known| known.id.clone())
+                            .collect();
+                        let states = (self.kernel.kernel_store().ok())
+                            .and_then(|kernel| kernel.object_states(&ids).ok());
+                        let states = states.map(|(_, states)| states).unwrap_or_default();
+                        let gone = (ids.into_iter().zip(states)).filter(|(_, state)| {
+                            state.as_ref().is_some_and(|state| {
+                                state.object.invalidated_commit_seq == Some(seq)
+                            })
+                        });
+                        let gone: Vec<String> = gone.map(|(id, _)| id).collect();
+                        moved.extend(
+                            rows.clone()
+                                .chain(contests)
+                                .chain(gone.clone())
+                                .map(|row| (at, row)),
+                        );
+                        committed.extend(rows.chain(gone));
                     }
                     super::Published::Held => kept.extend(rows),
                     super::Published::Recovered => {}

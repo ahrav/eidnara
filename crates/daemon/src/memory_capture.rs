@@ -2527,7 +2527,7 @@ impl CaptureWork {
             .lock()
             .expect("native capture leases mutex")
             .forget_reading(&job.job_id);
-        Ok(Published::Completed)
+        Ok(Published::Completed(receipt.commit_seq))
     }
 
     /// A rejected kernel transaction wrote nothing, and each recovery acts
@@ -2611,8 +2611,9 @@ impl CaptureWork {
 
 /// How one publication left its source.
 pub(super) enum Published {
-    /// The store completed the source on a receipt, a replayed one among them.
-    Completed,
+    /// The store completed the source on a receipt, a replayed one among them,
+    /// with the receipt's commit sequence.
+    Completed(i64),
     /// The plan stays frozen with no backoff for the next drain's plan
     /// window: the capture gate stayed held to the deadline, or the
     /// publication was not tried.

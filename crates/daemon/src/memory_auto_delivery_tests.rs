@@ -14403,6 +14403,53 @@ async fn a_repeat_follows_an_earlier_contest_of_the_statement() {
     assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
 }
 
+/// A commit moves rows outside its links: a correction of the release day
+/// retires the agent's note that restates it. One batch of a question about
+/// the package manager that asks about the note, and a later correction of
+/// the package manager and the release day. The question gave way to the
+/// correction, which commits first and retires the note; the question's
+/// contest of the retired note is dropped, and both commit in the pass.
+#[tokio::test]
+async fn a_contest_of_a_note_an_earlier_commit_retired_outside_its_links_is_dropped() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    store_a_note_beside_the_release_day(&handler, &project).await;
+    let (first, second) = (
+        format!("{asked} {ON_THURSDAY_NOTE}"),
+        format!("{yarn} {TUESDAY}"),
+    );
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                replacing(TUESDAY, &id(THURSDAY)[0]),
+            ];
+        }
+        vec![
+            Extracted {
+                contests: id(PNPM),
+                ..fact(asked)
+            },
+            Extracted {
+                contests: vec![offered_id(existing, THURSDAY_NOTE, None)],
+                ..fact(ON_THURSDAY_NOTE)
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
