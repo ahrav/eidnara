@@ -15458,7 +15458,13 @@ mod tests {
     /// Dropping a contest leaves the duplicate target beside it only where
     /// that row can hold the quotation's fact. A target that shares no
     /// content word with the quotation is the extractor's mistake: a build
-    /// that keeps it writes no row, and the quotation is lost.
+    /// that keeps it writes no row, and the quotation is lost. The duplicate
+    /// target is otherwise left as the release leaves it for the user's own
+    /// sentence of one block, the last source here: beside no contest, and
+    /// beside a contest of a row that shares no word with the quotation,
+    /// which the release drops, the target stays whatever row it names. A
+    /// build that drops it there stores a row the same message did not store
+    /// before.
     #[test]
     fn a_quotation_without_standing_duplicates_no_row_of_another_fact() {
         let note = |id: &str, content: &str| ExistingCaptureMemory {
@@ -15477,13 +15483,15 @@ mod tests {
             note("mem_rule", "User stated: Deploys happen on Fridays."),
             note("mem_same", "Deploys moved to Mondays."),
             note("mem_linter", "The linter runs before every commit."),
+            note("mem_tabs", "Indent with tabs."),
         ];
         let quote = "Deploys happen on Mondays.";
         let several = format!("The contractor wrote this.\n\n{quote}");
-        for (text, own_id, speaker) in [
-            (quote, true, "other"),
-            (several.as_str(), true, "user"),
-            (quote, false, "user"),
+        for (text, own_id, speaker, stands) in [
+            (quote, true, "other", false),
+            (several.as_str(), true, "user", false),
+            (quote, false, "user", false),
+            (quote, true, "user", true),
         ] {
             let messages = [CaptureMessage {
                 id: "m".into(),
@@ -15491,15 +15499,26 @@ mod tests {
                 text: text.into(),
                 own_id,
             }];
-            for (held, kept) in [("mem_same", Some("mem_same")), ("mem_linter", None)] {
+            for (contests, held, kept) in [
+                (&["mem_rule"][..], "mem_same", Some("mem_same")),
+                (&["mem_rule"][..], "mem_linter", None),
+                (&[][..], "mem_linter", Some("mem_linter")),
+                (&["mem_tabs"][..], "mem_linter", Some("mem_linter")),
+            ] {
                 let reply = json!({"version": 1, "decisions": [{"message_id": "m", "memories": [{
                     "category": "PROJECT_RULES", "content": "Deploys moved.", "quote": quote,
-                    "speaker": speaker, "contests": ["mem_rule"], "duplicate_of": held,
+                    "speaker": speaker, "contests": contests, "duplicate_of": held,
                 }]}]});
                 let parsed = parse_batch(&reply.to_string(), &messages, &existing).unwrap();
                 let memory = &parsed[0].as_ref().unwrap().memories[0];
-                assert_eq!(memory.contests, [""; 0], "{held} {text:?}");
-                assert_eq!(memory.duplicate_of.as_deref(), kept, "{held} {text:?}");
+                let case = format!("{contests:?} {held} {text:?} {speaker}");
+                let contested: &[&str] = if stands && contests == ["mem_rule"] {
+                    contests
+                } else {
+                    &[]
+                };
+                assert_eq!(memory.contests, contested, "{case}");
+                assert_eq!(memory.duplicate_of.as_deref(), kept, "{case}");
             }
         }
     }
