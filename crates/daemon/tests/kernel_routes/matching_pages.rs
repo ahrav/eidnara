@@ -1213,6 +1213,35 @@ async fn a_continuation_judges_no_scope_of_a_decision_at_or_before_its_position(
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// The text that ends a page is its served rows' alone: two short rows the surface serves stand ahead of twenty hidden
+/// ones whose kinds of 500,000 bytes pass the page's budget together and which hold the needle. The page serves the
+/// two and says no row follows; one that counts the hidden candidates' texts says one does.
+#[tokio::test]
+async fn hidden_candidates_of_long_kinds_end_no_page() {
+    let (daemon, _, scope_id) = project_store().await;
+    daemon
+        .store()
+        .commit(intent("hidden-kinds"), |envelope| {
+            for index in 0..20 {
+                let id = format!("hidden-kind-{index:02}");
+                let mut hidden = decision(&id, DOMAIN, &scope_id, "a needle", "");
+                hidden.decision_kind = "k".repeat(500_000);
+                envelope.insert_decision(hidden)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let served = ["served-0", "served-1"].map(|id| decision(id, DOMAIN, &scope_id, "needle", ""));
+    commit_admitted(&daemon.store(), "served", served.to_vec());
+    let request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
+    let page = daemon.call(daemon.route, request).await;
+    assert_state(&page, "available", None);
+    assert_eq!(served_order(&page), ["served-0", "served-1"]);
+    assert_eq!(page["truncated"], false);
+    assert!(page.get("next").is_none(), "{}", page["next"]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// Once a page's first row passes the payload budget alone, a later batch of candidates reads with no room, as one
 /// read of them all would cut there: the heavy newest row, which its text makes a batch alone, 255 hidden candidates and a
 /// served row behind them whose empty payload does not decode. The first page holds the heavy row and names it as
