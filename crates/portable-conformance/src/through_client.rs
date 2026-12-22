@@ -306,7 +306,7 @@ pub enum Variation {
     /// Entries a client drops, behind the capabilities and behind each capability's operations.
     Entries,
     /// Ahead of the line, lines a client discards: a refusal under no request id, one under the empty id, which no
-    /// request holds, an object that is no answer, a list, bytes that are no UTF-8, no JSON and an empty line.
+    /// request holds, `{}`, `[]`, a byte that is no UTF-8, a word that is no JSON and an empty line.
     Discarded,
 }
 
