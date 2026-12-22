@@ -21,7 +21,10 @@
 //! answer that holds a provider's error fails the lane also where both providers give it. Two rules of the runner
 //! stand beside the mask. It fails in the same way a sequence whose Find asks for no more results than its scan
 //! bound: a provider that vouches for its results at the bound may answer such a Find `complete` and another
-//! `partial` with `scan_bound`, and the contract allows both. And behind a gateway's first `unavailable` for the
+//! `partial` with `scan_bound`, and the contract allows both. It fails also a sequence with a scan bound that holds a
+//! memory and a Find whose query has terms and none of them in that memory's text: a build counts the records that
+//! hold a term against its bound, and the scripted provider every visible record, and the contract allows both. The
+//! generator gives every text and every query of such a sequence one word in common. And behind a gateway's first `unavailable` for the
 //! lost store it closes that gateway on both providers and drops the handle it held, since a gateway of release 1
 //! exits once its daemon is lost. A generated close of a gateway that no call started since its last close, as one
 //! that rule ended, answers `closed already` and reaches neither provider, which closes only a gateway that a call
@@ -38,7 +41,7 @@ use portable_conformance::{
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, HANDLE_BYTES, KEY_BYTES,
     MAX_LINEAGE_BYTES, MAX_REVISION, MAX_TEXT_FIELD_BYTES, MemoryContent, ReadBody, ReadOutcome,
-    ReadRequest,
+    ReadRequest, matched_terms, query_terms,
 };
 use serde_json::{Map, Value, json};
 
@@ -190,6 +193,18 @@ fn query(rng: &mut Rng) -> String {
     words(rng, 1, 3)
 }
 
+/// The word every text and every query of a sequence with a scan bound holds, and none of another sequence.
+const SHARED: &str = "india";
+
+/// `words` with [`SHARED`] behind them where the sequence carries a scan bound.
+fn shared(words: String, bounded: bool) -> String {
+    if bounded {
+        format!("{words} {SHARED}")
+    } else {
+        words
+    }
+}
+
 fn workspace(
     name: &str,
     directory: Option<&str>,
@@ -289,7 +304,7 @@ pub fn generate(seed: u64) -> Sequence {
                     workspace: workspace.to_owned(),
                     category,
                     summary,
-                    rationale,
+                    rationale: shared(rationale, scan_bound.is_some()),
                     writer: writer.to_owned(),
                 })
             }
@@ -308,7 +323,7 @@ pub fn generate(seed: u64) -> Sequence {
                     Step::Correct(CorrectStatement {
                         memory: puts[at].name.clone(),
                         summary: words(&mut rng, 1, 3),
-                        rationale: words(&mut rng, 0, 2),
+                        rationale: shared(words(&mut rng, 0, 2), scan_bound.is_some()),
                     })
                 } else {
                     let at = rng.pick(&live);
@@ -367,7 +382,7 @@ pub fn generate(seed: u64) -> Sequence {
             }
             _ if roll < 80 || puts.is_empty() => Step::Find(FindCall {
                 gateway: gateway.to_owned(),
-                query: query(&mut rng),
+                query: shared(query(&mut rng), scan_bound.is_some()),
                 sources: list(match rng.below(20) {
                     0 => &["memory", "other"],
                     1 => &["derived"],
@@ -916,14 +931,39 @@ pub type Agreed = (Vec<Value>, Vec<(usize, String)>);
 ///
 /// # Panics
 ///
-/// Where the sequence holds a step that an entry of [`MASK`] names, or a Find whose limit lies at or under its scan
-/// bound, before either provider sees it.
+/// Where the sequence holds a step that an entry of [`MASK`] names, a Find whose limit lies at or under its scan
+/// bound, or, under a scan bound, a memory with no term of a Find's query ([`unshared`]), before either provider sees
+/// it.
 pub fn compare(
     seed: u64,
     first: &mut dyn Provider,
     second: &mut dyn Provider,
 ) -> Result<Agreed, Box<Difference>> {
     run(seed, generate(seed), first, second)
+}
+
+/// The first memory's step and the first Find's of a sequence with a scan bound where the query has terms and the
+/// memory's text holds none of them.
+fn unshared(sequence: &Sequence) -> Option<[usize; 2]> {
+    sequence.scan_bound?;
+    let steps = || sequence.steps.iter().enumerate();
+    let texts: Vec<(usize, String)> = steps()
+        .filter_map(|(at, step)| {
+            let (summary, rationale) = match step {
+                Step::Put(put) => (&put.summary, &put.rationale),
+                Step::Correct(correct) => (&correct.summary, &correct.rationale),
+                _ => return None,
+            };
+            Some((at, format!("{summary}\n{rationale}")))
+        })
+        .collect();
+    steps().find_map(|(find, step)| {
+        let Step::Find(call) = step else { return None };
+        let terms = query_terms(&call.query);
+        let (memory, _) = (texts.iter())
+            .find(|(_, text)| !terms.is_empty() && matched_terms(&terms, text) == 0)?;
+        Some([*memory, find])
+    })
 }
 
 pub fn run(
@@ -947,6 +987,12 @@ pub fn run(
                  one provider may answer complete and another partial"
             );
         }
+    }
+    if let Some([memory, find]) = unshared(&sequence) {
+        panic!(
+            "step {find} of sequence {seed} is a Find whose query holds no term of the memory of step {memory}, which \
+             one provider may count against the sequence's scan bound and another may not"
+        );
     }
     let identities = [first.build_identity(), second.build_identity()];
     let differ = |step, what, [one, other]: [Value; 2], closed: &[(usize, String)]| {

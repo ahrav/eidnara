@@ -701,7 +701,7 @@ impl Reached {
     }
 
     /// Whether the Find goes through its own gateway's binding, and that binding reaches as many live memories as the
-    /// scan bound reads.
+    /// scan bound reads, each of which holds a term of the query, as the runner requires under a scan bound.
     fn at_the_bound(&self, find: &FindCall) -> bool {
         let owner = |workspace: &String| self.owners.get(workspace);
         let Some(reached) = (self.bindings.get(&find.gateway)).filter(|_| find.handle_of.is_none())
@@ -1050,6 +1050,24 @@ fn the_runner_refuses_a_find_at_or_under_its_sequence_s_scan_bound() {
             "rationale": "", "writer": "assistant", "lineage": memory}})
     };
     let steps = json!([{"workspace": {"name": "a"}}, put("k1"), put("k2"), bind("g1"), find("g1")]);
+    let memory_only = ScriptedProvider::memory_only;
+    let sequence = written(Some(1), steps);
+    drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
+}
+
+/// Two memories under a scan bound of 1, one of them without the word a Find asks for: a real build counts the one
+/// record that holds the word and answers `complete`, and the scripted provider counts both and answers `partial` with
+/// `scan_bound`. The contract allows both, so the runner refuses the sequence before either provider sees it.
+#[test]
+#[should_panic(expected = "holds no term of the memory of step 2")]
+fn the_runner_refuses_a_memory_with_no_term_of_a_find_under_a_scan_bound() {
+    let put = |memory: &str, summary: &str| {
+        json!({"put": {"memory": memory, "workspace": "a", "category": "DECISION", "summary": summary,
+            "rationale": "", "writer": "assistant", "lineage": memory}})
+    };
+    let mut asked = find("g1");
+    asked["find"]["limit"] = json!(2);
+    let steps = json!([{"workspace": {"name": "a"}}, put("k1", "alpha"), put("k2", "bravo"), bind("g1"), asked]);
     let memory_only = ScriptedProvider::memory_only;
     let sequence = written(Some(1), steps);
     drop(run(0, sequence, &mut memory_only(), &mut memory_only()));
