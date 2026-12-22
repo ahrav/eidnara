@@ -1435,6 +1435,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { a: null, b: null, c: null, d: null },
         },
+        // The expectation of `a` and `b` is a limit held for later, not the rule's aim: a marked
+        // event that Pi never delivers outlives its run's settle, and each template steered into
+        // a later run is offered nothing where its own line is the better offer. A repair that
+        // offers them their lines changes this row.
         {
             row: "chain",
             order: "a marked event outlives its run's settle, ahead of the templates of the next two runs",
@@ -1601,6 +1605,9 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", steer: null, next: null, tag: "/tag" },
         },
+        // In the rows "taken", "equal" and "spent" the offer of the template's own entry is the
+        // stated limit of equal text, not the rule's aim: the template takes the event of the
+        // other entry that stores its text and is offered what that event carries.
         {
             row: "taken",
             order: "an extension's queued message whose event a steered template of the same expansion took",

@@ -634,7 +634,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
-        /** A candidate of an entry that was offered nothing: it pairs by equal text alone. */
+        /**
+         * A candidate of an entry that no rule could pair, which is offered nothing: it pairs by
+         * equal text alone. An entry offered nothing by the event it takes marks none.
+         */
         marked?: boolean;
     }
     interface SessionTyping {
@@ -654,18 +657,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /**
          * The events `waiting` dropped for its length since the mark was set: the earliest time
          * among them, which floors a read of the branch that finds no earlier pairing, and the
-         * `seq` of the newest, never moved back. While it stands no entry pairs by age. A settle
-         * clears it where Pi's queue is empty and the settling run started after the newest.
+         * `seq` of the newest, never moved back. While it stands an entry that takes no event by
+         * its text is offered nothing, neither paired by age nor left unpaired: it may be one whose
+         * event the bound dropped, and its stored text a template's body. A settle clears it where
+         * Pi's queue is empty and the settling run started after the newest.
          */
         lost?: { at: number; seq: number };
         /**
-         * How many entries were offered nothing among the marked events since they last went; the
-         * marked go at a pairing once it reaches their number. A settle or the bound that drops a
-         * marked event counts one entry fewer, never below none, so a drop by age or by the bound
-         * lets no other marked event go. A pairing that takes a marked event by its text keeps the
-         * count. An entry offered nothing because no rule tells its event counts where it has a
-         * candidate, whether or not its own event is among them; one with no candidate counts
-         * nothing, and so does one that takes an event of no typing source.
+         * How many entries that no rule could pair were offered nothing among the marked events
+         * since they last went; the marked go once it reaches their number. A settle or the bound
+         * that drops a marked event counts one entry fewer, never below none, so a drop by age or
+         * by the bound lets no other marked event go. A pairing that takes a marked event by its
+         * text keeps the count. An entry offered nothing because no rule tells its event counts
+         * where it has a candidate, whether or not its own event is among them; one with no
+         * candidate counts nothing, and so does one that takes an event of no typing source. The
+         * count's known limit: an entry that counts and owns none of the marked events can let the
+         * event of a template still in its handlers go, and that template is then offered its body.
          */
         silenced: number;
         /**
@@ -1039,16 +1046,22 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * creates or queues the message, and the entry's own time, which alone bounds a message with
      * no stamp; an entry whose time does not parse has none. Each entry first takes its newest
      * candidate whose text it stores. An entry left over takes its candidate by age only where it
-     * has exactly one, that event was never a candidate of an entry offered nothing, and no loss
-     * mark stands; an entry with no candidate and no loss mark is offered as stored. Neither
-     * holds for an entry that stores the text of an event, not later than it, that another entry
-     * took beside a second candidate: that event may have been its own. Any other
-     * entry is offered nothing: Pi makes no entry for some events and appends entries out of their
-     * events' order, so no rule can tell which of its candidates is its own. Its candidates are
-     * marked and pair by equal text alone, until as many entries were offered nothing among them
-     * as are left. Where an entry's offer is not its stored text, a custom entry beside it records
-     * the typed text, or no text where nothing is offered, so a later read of the record offers
-     * the same. Returns the entries paired, in order.
+     * has exactly one, that event is not marked, and no loss mark stands. An entry that takes an
+     * event is offered the event's text where the event counts as typing, and nothing otherwise.
+     * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
+     * read offers what the latest record on the branch that names it holds, where that is not its
+     * stored text, else its stored text. An entry left over takes no event by age and is not left
+     * unpaired where it stores the text of an event, not later than it, that another entry took
+     * beside a second candidate: that event may have been its own. An entry left over that takes
+     * no event and is not left unpaired is one that no rule could pair, and is offered nothing: Pi
+     * makes no entry for some events and appends entries out of their events' order, so no rule
+     * can tell which of its candidates is its own, and under a loss mark an entry that takes no
+     * event by its text may be one whose event the bound dropped, its stored text a template's
+     * body. Only such an entry marks its candidates and, where it has one, counts; the marked
+     * pair by equal text alone, until the count reaches their number. Where an entry's offer is
+     * not its stored text, a custom entry beside it records the typed text, or no text where
+     * nothing is offered, so a later read of the record offers the same. Returns the entries
+     * paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
@@ -1097,9 +1110,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (found.length > 1) typing.spent.push(same);
             if (typing.spent.length > MAX_WAITING_INPUTS) typing.spent.shift();
         }
-        // The marked events go once as many entries were offered nothing among them: behind
-        // the entry that brings the count to their number, so that the pairing's next entry
-        // finds none of them among its candidates, and behind both passes.
+        // The marked events go once the count of entries that no rule could pair reaches their
+        // number: behind the entry that brings it there, so that the pairing's next entry finds
+        // none of them among its candidates, and behind both passes, since a take by text
+        // leaves fewer marked.
         const release = () => {
             if (typing.silenced < typing.waiting.filter((input) => input.marked).length) return;
             typing.waiting = typing.waiting.filter((input) => !input.marked);
