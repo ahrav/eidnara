@@ -16508,6 +16508,72 @@ mod tests {
         }
     }
 
+    /// A decision left out of a reply reaches no check and no log beyond the
+    /// count of such decisions: whatever it holds and wherever it stands,
+    /// each source is judged as without it, and one line gives the count
+    /// with no id and no text. The line is read from a child process that
+    /// runs this test.
+    #[test]
+    fn a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count() {
+        const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            // Ids near the batch's own, one of them twice. No member of
+            // these rows passes the checks a batch row's members meet.
+            let further = [
+                json!({"message_id":" native-1","memories":[{"category":"orphan","content":"orphan text","quote":"orphan text","speaker":"orphan"}]}),
+                json!({"message_id":" native-1","memories":["orphan text", 7, 7]}),
+                json!({"message_id":"orphan native-1","memories":[{"quote":"orphan ".repeat(600)}],"orphan":true}),
+                json!({"message_id":"native-2 "}),
+            ];
+            for further in [&further[..], &[]] {
+                let mut rows = output()["decisions"].as_array().unwrap().clone();
+                rows.splice(1..1, further.iter().cloned());
+                let reply = json!({"version":1,"decisions":rows}).to_string();
+                let kept = parse_batch(&reply, &sources(), &[]).unwrap();
+                assert_eq!(kept[0].as_ref().unwrap().memories.len(), 1);
+                assert!(kept[1].as_ref().unwrap().memories.is_empty());
+            }
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!()
+            .split_once("::")
+            .map_or(module_path!(), |(_, rest)| rest);
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg(format!(
+                "{module}::{}",
+                stringify!(
+                    a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count
+                )
+            ))
+            .arg("--nocapture")
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&child.stdout);
+        let logged = String::from_utf8_lossy(&child.stderr);
+        assert!(child.status.success(), "{stdout}\n{logged}");
+        assert!(
+            stdout.contains("1 passed"),
+            "the child must run exactly this test:\n{stdout}"
+        );
+        assert!(
+            !logged.contains("orphan") && !logged.contains("native-"),
+            "{logged}"
+        );
+        let lines: Vec<&str> = logged
+            .lines()
+            .filter(|line| line.starts_with("daemon:"))
+            .collect();
+        assert_eq!(lines.len(), 1, "{logged}");
+        let digits: String = lines[0].chars().filter(char::is_ascii_digit).collect();
+        assert_eq!(
+            digits, "4",
+            "the one line counts the four decisions left out: {logged}"
+        );
+    }
+
     #[test]
     fn a_lead_is_kept_only_as_text_the_user_wrote_before_the_quotation() {
         let text = "```\nLog rules:\n```\nHouse rules:\n- Squash before merging.\n- Tag every release.\n\nThe vendor says:\n- pin the client";
