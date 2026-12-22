@@ -655,9 +655,7 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
     assert!(!log.contains("config warning"), "{log}");
 }
 
-/// Behind mapped Binds of two projects whose configuration the daemon refuses, one that does not parse and one with
-/// a directory in the file's place, the daemon's log names each file under its project with the fault, and holds the
-/// directory the caller sent nowhere.
+/// For both plugin routes and mapped Binds, the daemon warning identifies the refused config file by its project-relative path.
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
@@ -671,6 +669,12 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     std::fs::write(malformed.join(".eidnara/eidnara.jsonc"), "{\n  memory: 1 }").unwrap();
     std::fs::create_dir(unreadable.join(".eidnara/eidnara.json")).unwrap();
     for (workspace, project) in [("ws-malformed", &malformed), ("ws-unreadable", &unreadable)] {
+        let plugin = daemon.route(project, "opencode", "plugin-session").await;
+        daemon
+            .client
+            .close_route(plugin)
+            .await
+            .expect("route closes");
         for request_id in ["b-1", "b-2"] {
             let mut gateway = daemon.gateway();
             let answer = gateway.bind(&mapped(request_id, workspace, project)).await;
@@ -683,8 +687,11 @@ async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
         fixture, client, ..
     } = daemon;
     client.close().await.expect("client closes");
-    let log = fixture.shutdown().stderr;
-    assert!(!log.contains("directory-the-caller-sent"), "{log}");
+    let output = fixture.shutdown();
+    for stream in [&output.stdout, &output.stderr] {
+        assert!(!stream.contains("directory-the-caller-sent"), "{stream}");
+    }
+    let log = output.stderr;
     for refused in [
         "config file .eidnara/eidnara.jsonc of the bound project is not valid JSONC (key must be a string at line 2 column 3); ignoring it",
         "config file .eidnara/eidnara.json of the bound project could not be read (not a regular file); ignoring it",

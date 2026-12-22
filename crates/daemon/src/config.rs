@@ -828,15 +828,13 @@ impl ConfigCache {
         }
         self.merged = None;
         let user = match user_path {
-            Some(user_path) => {
-                read_tier_cached(&mut self.user, user_path.to_path_buf(), user_path.display())
-            }
+            Some(user_path) => read_tier_cached(&mut self.user, user_path, user_path.display()),
             None => None,
         };
         let project_file = project_identity.path.file_name().unwrap_or_default();
         let project = read_tier_cached(
             &mut self.project,
-            project_identity.path.clone(),
+            &project_identity.path,
             format_args!(".eidnara/{} of the bound project", project_file.display()),
         );
         let mut user_rejections: Vec<String> = user_path
@@ -1031,16 +1029,16 @@ fn reads_as_missing(error: &io::Error, path: &Path) -> bool {
 /// `shown` names the file in a warning. The daemon's log keeps a warning past the binding, so a project's file is shown without the directory, which the client sent.
 fn read_tier_cached(
     cache: &mut TierConfig,
-    path: PathBuf,
+    path: &Path,
     shown: impl std::fmt::Display,
 ) -> Option<Value> {
-    let identity = SourceIdentity::of(&path);
+    let identity = SourceIdentity::of(path);
     let settled = SystemTime::now() - RECENT_CHANGE_MARGIN;
     if cache.path == path && cache.settled && identity.describes(cache) {
         return cache.value.clone();
     }
-    cache.path = path.clone();
-    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(&path) {
+    cache.path = path.to_path_buf();
+    (cache.value, cache.stamp, cache.warning) = match read_bounded_config(path) {
         Ok((raw, stamp)) => match parse_tier(&strip_jsonc(&raw)) {
             Ok(value) => (Some(value), Some(stamp), None),
             Err(error) => (
@@ -1051,7 +1049,7 @@ fn read_tier_cached(
                 )),
             ),
         },
-        Err(error) if reads_as_missing(&error, &path) => (None, None, None),
+        Err(error) if reads_as_missing(&error, path) => (None, None, None),
         Err(error) => (
             None,
             None,
@@ -2194,10 +2192,7 @@ mod tests {
         body.push_str("\"}");
         std::fs::write(&path, body).unwrap();
         let mut cache = TierConfig::default();
-        assert_eq!(
-            read_tier_cached(&mut cache, path.clone(), path.display()),
-            None
-        );
+        assert_eq!(read_tier_cached(&mut cache, &path, path.display()), None);
         assert!(
             cache
                 .warning
@@ -2210,7 +2205,7 @@ mod tests {
         std::fs::write(&path, "{\"ok\":true}").unwrap();
         let mut cache = TierConfig::default();
         assert_eq!(
-            read_tier_cached(&mut cache, path.clone(), path.display()),
+            read_tier_cached(&mut cache, &path, path.display()),
             Some(serde_json::json!({"ok": true}))
         );
 
@@ -2225,10 +2220,7 @@ mod tests {
             )
             .unwrap();
             let mut cache = TierConfig::default();
-            assert_eq!(
-                read_tier_cached(&mut cache, fifo.clone(), fifo.display()),
-                None
-            );
+            assert_eq!(read_tier_cached(&mut cache, &fifo, fifo.display()), None);
             assert!(
                 cache
                     .warning
@@ -4326,8 +4318,7 @@ mod tests {
         assert!(silent.is_empty(), "{silent:?}");
     }
 
-    /// A client sent the project's directory and the daemon's log outlives its binding, so both warnings of a refused
-    /// project file hold the file's name under the project, the fault and its position, and nothing else.
+    /// Both warnings identify the refused config file by its project-relative path because the daemon log outlives the project binding.
     #[test]
     fn a_refused_project_file_is_named_without_the_projects_directory() {
         for name in ["eidnara.jsonc", "eidnara.json"] {
@@ -4347,6 +4338,12 @@ mod tests {
             };
             std::fs::write(&file, "{\n  memory: 1 }").unwrap();
             refused_with("is not valid JSONC (key must be a string at line 2 column 3)");
+            std::fs::write(&file, b"\xff").unwrap();
+            refused_with("could not be read (invalid utf-8 sequence of 1 bytes from index 0)");
+            std::fs::remove_file(&file).unwrap();
+            std::os::unix::fs::symlink(".", &file).unwrap();
+            let link_refused = io::Error::from_raw_os_error(libc::ELOOP);
+            refused_with(&format!("could not be read ({link_refused})"));
             std::fs::remove_file(&file).unwrap();
             std::fs::create_dir(&file).unwrap();
             refused_with("could not be read (not a regular file)");
@@ -5126,20 +5123,20 @@ mod tier_cache_consent {
                 u32::try_from(metadata.ctime_nsec()).unwrap(),
             );
         let mut tier = TierConfig::default();
-        assert!(read_tier_cached(&mut tier, path.clone(), path.display()).is_some());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         if changed.elapsed().unwrap_or_default() < RECENT_CHANGE_MARGIN {
             assert!(!tier.settled);
             tier.value = None;
-            assert!(read_tier_cached(&mut tier, path.clone(), path.display()).is_some());
+            assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         }
         settle();
         if !tier.settled {
             tier.value = None;
         }
-        assert!(read_tier_cached(&mut tier, path.clone(), path.display()).is_some());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_some());
         assert!(tier.settled);
         tier.value = None;
-        assert!(read_tier_cached(&mut tier, path.clone(), path.display()).is_none());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_none());
     }
 
     /// A final link that names itself fails the `NOFOLLOW` open and the `stat` of its target with
@@ -5150,7 +5147,7 @@ mod tier_cache_consent {
         let path = dir.path().join("eidnara.jsonc");
         std::os::unix::fs::symlink("eidnara.jsonc", &path).unwrap();
         let mut tier = TierConfig::default();
-        assert!(read_tier_cached(&mut tier, path.clone(), path.display()).is_none());
+        assert!(read_tier_cached(&mut tier, &path, path.display()).is_none());
         assert!(tier.warning.is_some());
     }
 
@@ -5166,7 +5163,7 @@ mod tier_cache_consent {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
         let refused = std::fs::symlink_metadata(&path).is_err();
         let mut tier = TierConfig::default();
-        let value = read_tier_cached(&mut tier, path.clone(), path.display());
+        let value = read_tier_cached(&mut tier, &path, path.display());
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         if refused {
             assert!(value.is_none());
