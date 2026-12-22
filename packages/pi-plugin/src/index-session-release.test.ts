@@ -1383,6 +1383,22 @@ describe("Pi daemon transport across runtime teardown", () => {
             offers: { ...DROPPED_OFFERS, damaged: null },
         },
         {
+            row: "floor",
+            order: "an entry appended before the bound's drops, read for the first time behind them",
+            steps: [
+                typedAt(10, "/zero"),
+                typedAt(20, "/one"),
+                stored("zero", body("/zero"), 11, 12),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { zero: null, ...ownLines(1, 65) },
+        },
+        {
             row: "clock",
             order: "the clock steps back during a run, ahead of a template typed in it",
             steps: [
