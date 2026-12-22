@@ -391,7 +391,9 @@ describe("a body names the root its route was opened with", () => {
                 model: work.model,
                 text: '{"version":1}',
             }));
-            const pump = createReviewClassifierPump(host, async () => ({}), { pollIntervalMs: 1 });
+            const pump = createReviewClassifierPump(host, async () => ({ changes: true }), {
+                pollIntervalMs: 1,
+            });
             pump.start({ ...scope, classifier });
             await pump.idle();
             const status = { method: "session.status", session_id: "s" };
@@ -410,6 +412,12 @@ describe("a body names the root its route was opened with", () => {
                 ["session.status", undefined],
             ]);
             expect(sent.at(-1)).toEqual(status);
+            // The rest of a body goes out as its caller wrote it.
+            expect(sent[0]?.messages).toEqual([
+                { id: "u1", role: "user", text: "Use port 4321 for staging." },
+            ]);
+            expect(sent[2]).toMatchObject({ lease, model: "test/model", output: '{"version":1}' });
+            expect(sent[5]).toMatchObject({ lease, classifier, answers: { changes: true } });
         } finally {
             rmSync(base, { recursive: true, force: true });
         }
