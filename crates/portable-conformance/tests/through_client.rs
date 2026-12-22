@@ -1,7 +1,8 @@
 //! The release set through the contract crate's client in front of the scripted provider, beside the run at the
 //! interface, and the adapter's routes on stub clients, each test failing on the wrong adapter it names.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -11,12 +12,13 @@ use std::time::Duration;
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
     ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, ThroughClient, comparison, fixtures_dir, load_cases, run,
+    Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, ReadAnswer,
     ReadRequest, Refusal, Reply,
 };
+use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
 const HOST_REVISION: &str = "through-client";
@@ -1441,4 +1443,119 @@ fn the_next_open_retires_a_client_that_its_case_left_open() {
     let inner = provider.into_inner();
     assert!(report.passed, "{report:?}");
     assert_eq!(inner.calls, 3, "each case's Bind and the first Find");
+}
+
+/// The release set gives every case the result of the run at the interface behind far ends that send each answer
+/// line under every variation, and the client leaves no route and answers no step itself: one that discards a
+/// varied line where its case expects `unavailable` fails that count alone. A failure names each variation that
+/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s, so that a client that
+/// discards every varied line fails each of the row's eight runs in three minutes.
+#[test]
+fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let direct = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+    assert!(direct.passed, "the run at the interface passes");
+    let wait = Some(Duration::from_secs(5));
+    let failed = |vary: &[Variation]| {
+        let mut provider =
+            ThroughClient::new(Counted { wait, ..counted() }, Client::new).varied(vary);
+        let mut failed = comparison(&direct, &run(&mut provider, &cases, HOST_REVISION));
+        failed.extend(provider.routes().left.clone());
+        let own = provider.routes().unavailable;
+        failed.extend((own > 0).then(|| format!("{own} steps the client answered itself")));
+        failed
+    };
+    let varied = failed(&Variation::ALL);
+    let alone: Vec<_> = (Variation::ALL.iter().filter(|_| !varied.is_empty()))
+        .map(|one| (one, failed(&[*one])))
+        .filter(|(_, failed)| !failed.is_empty())
+        .collect();
+    let said = format!("fails under one variation alone: {alone:#?}; under all: {varied:#?}");
+    assert!(varied.is_empty(), "{said}");
+}
+
+/// One wrong reading of the open answers or of the client rules, which a client written in another language from
+/// the lines of release 1 alone could hold, in front of the contract crate's client.
+#[derive(Debug, Clone, Copy)]
+enum Planted {
+    RefusesAMemberItDoesNotKnow,
+    ComparesAnEscapedNameByItsBytes,
+    TakesARefusalWithNoIdAsItsAnswer,
+    EndsAtALineThatIsNoObject,
+}
+
+impl Planted {
+    /// `line` as this client's reader hands it to the contract crate's client, empty where the client ends at it.
+    /// The first ends at a member that no answer of release 1 holds, as a reader with a closed schema. The second
+    /// reads a string by the bytes between its quotes, so a name with an escape is another name. The third takes the
+    /// refusal `unpaired` keeps, the last with no request id, as its pending request's: it goes on under each later id.
+    fn takes(self, line: &[u8], unpaired: &mut String) -> Vec<u8> {
+        const DEFINED: &str = "request_id refusal versions version handle capabilities scope results sources \
+            outcome revision key content provenance";
+        let text = String::from_utf8_lossy(line);
+        let object = serde_json::from_str::<HashMap<String, &RawValue>>(&text);
+        let known = |name: &String| DEFINED.split(' ').any(|known| known == name);
+        match (
+            self,
+            object.map(|members| (members.get("request_id").copied(), members)),
+        ) {
+            (Self::RefusesAMemberItDoesNotKnow, Ok((_, members))) if !members.keys().all(known) => {
+                Vec::new()
+            }
+            (Self::ComparesAnEscapedNameByItsBytes, _) => {
+                text.replace("\\u00", "\\\\u00").into_bytes()
+            }
+            (Self::TakesARefusalWithNoIdAsItsAnswer, Ok((Some(id), _))) => {
+                let paired = unpaired.replacen('{', &format!("{{\"request_id\":{id},"), 1);
+                (paired + &text).into_bytes()
+            }
+            (Self::TakesARefusalWithNoIdAsItsAnswer, Ok((None, members)))
+                if members.contains_key("refusal") =>
+            {
+                *unpaired = text.into_owned();
+                line.to_vec()
+            }
+            (Self::EndsAtALineThatIsNoObject, Err(_)) => Vec::new(),
+            _ => line.to_vec(),
+        }
+    }
+}
+
+/// The release set catches no planted client with the lines as a build of release 1 sends them, and each in every
+/// case behind far ends that send every variation, which no late Bind makes. A varied run has a Bind wait of
+/// 100 ms in place of the provider's 120 s: a client that discards each varied line waits it out at every Bind.
+#[test]
+fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone() {
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let direct = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+    assert!(direct.passed, "the run at the interface passes");
+    for planted in [
+        Planted::RefusesAMemberItDoesNotKnow,
+        Planted::ComparesAnEscapedNameByItsBytes,
+        Planted::TakesARefusalWithNoIdAsItsAnswer,
+        Planted::EndsAtALineThatIsNoObject,
+    ] {
+        let differ = |vary: &[Variation]| {
+            let wait = (!vary.is_empty()).then_some(Duration::from_millis(100));
+            let make = move |answers: Answers, requests| {
+                let (read, mut write) = std::io::pipe()?;
+                thread::spawn(move || {
+                    let mut unpaired = String::new();
+                    for line in answers.split(b'\n').map_while(Result::ok) {
+                        let taken = planted.takes(&[line, b"\n".to_vec()].concat(), &mut unpaired);
+                        if taken.is_empty() || write.write_all(&taken).is_err() {
+                            return;
+                        }
+                    }
+                });
+                Client::new(BufReader::new(read), requests)
+            };
+            let mut provider = ThroughClient::new(Counted { wait, ..counted() }, make).varied(vary);
+            comparison(&direct, &run(&mut provider, &cases, HOST_REVISION)).len()
+        };
+        let (as_sent, varied) = (differ(&[]), differ(&Variation::ALL));
+        println!("{planted:?}: {as_sent} cases differ as sent, {varied} varied");
+        assert_eq!(as_sent, 0, "{planted:?}: cases that differ as sent");
+        assert_eq!(varied, cases.len(), "{planted:?}: cases that differ varied");
+    }
 }
