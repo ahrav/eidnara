@@ -13668,66 +13668,152 @@ async fn a_source_that_gave_way_keeps_its_place_ahead_of_later_unrelated_sources
 /// them also gave way on a contest. Stored: the release day and two
 /// assistant echoes of it. One batch of a correction of the first echo,
 /// which commits; a correction of the release day that retires the first
-/// echo and asks about the second; and a correction of the second echo that
-/// retires the first, whose derived successor id holds a row. The second
-/// source gave way on the second echo to the third, so it freezes after it:
-/// the Kernel refuses the third, and the second keeps its contest of the
-/// second echo and commits.
+/// echo and asks about the second; and a correction of the second echo,
+/// whose derived successor id holds a row, that retires the first echo or
+/// asks about it (finding C3 of round 1). The second source gave way on the
+/// second echo to the third, so it freezes after it: a restoration the
+/// committed correction settled makes no cycle, the Kernel refuses the
+/// third, and the second keeps its contest of the second echo and commits.
 #[tokio::test]
 async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restoration() {
     let again = "Release branches get cut from main each Thursday.";
     let moved_again = "Release branches get cut from main each Tuesday now.";
     let asked = "Do release branches still get cut from main each Thursday?";
+    let doubt = "Is the echo about the Thursday cut right?";
+    let doubting = format!("{moved_again} {doubt}");
+    for retires in [true, false] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m1", "user", THURSDAY)],
+            |_, _| vec![fact(THURSDAY)],
+        )
+        .await;
+        let echoes = [("m2", "assistant", ECHO), ("m3", "assistant", again)];
+        capture(&handler, FIRST, "s1", &echoes, |text, _| vec![fact(text)]).await;
+        let second = memory_rows(&handler, &project)
+            .into_iter()
+            .find(|row| row.1.contains(again))
+            .unwrap()
+            .0;
+        let middle = format!("{MOVED} {asked}");
+        let last = if retires {
+            moved_again
+        } else {
+            doubting.as_str()
+        };
+        let messages = [
+            ("m4", "user", MENDED),
+            ("m5", "user", middle.as_str()),
+            ("m6", "user", last),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        occupy_derived_id(&handler, &project, &jobs[2], &second, Occupant::Capture);
+        drain(&handler, SECOND, "s2", &messages, |text, existing| {
+            let id = |needles: &[&str]| ids_of(existing, needles);
+            if text == MENDED {
+                return vec![Extracted {
+                    replaces: id(&[ECHO]),
+                    ..classed(MENDED, "lasting")
+                }];
+            }
+            if text == last && retires {
+                return vec![Extracted {
+                    replaces: id(&[again, ECHO]),
+                    ..classed(moved_again, "lasting")
+                }];
+            }
+            if text == last {
+                return vec![
+                    replacing(moved_again, &id(&[again])[0]),
+                    Extracted {
+                        contests: id(&[ECHO]),
+                        ..fact(doubt)
+                    },
+                ];
+            }
+            vec![
+                Extracted {
+                    replaces: id(&[&stated(THURSDAY), ECHO]),
+                    ..classed(MOVED, "lasting")
+                },
+                Extracted {
+                    contests: id(&[again]),
+                    ..fact(asked)
+                },
+            ]
+        })
+        .await;
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        assert_eq!(
+            outcomes,
+            [(true, 1, 0, None), (true, 1, 0, None), waits_again()]
+        );
+        let question = memory_rows(&handler, &project)
+            .into_iter()
+            .find(|row| row.1 == stated(asked))
+            .expect("the question is stored");
+        assert_eq!(
+            question.3["contests"],
+            json!([second]),
+            "{retires}: {:?}",
+            question.3
+        );
+    }
+}
+
+/// Finding C2 of round 1: a cycle is broken only where no source it waits on
+/// is free. The cycle of [`sources_whose_claims_form_a_cycle_commit_in_one_pass`]
+/// whose first source also asks about the integration rule, and a third
+/// correction of that rule whose derived successor id holds a row. The
+/// third source waits on none, so it freezes first; the Kernel refuses it,
+/// and the first source keeps its contest of the rule.
+#[tokio::test]
+async fn a_cycle_waits_for_a_claim_outside_it_before_it_is_broken() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (asked_day, asked_manager, asked_rule) = (
+        "Did we stop cutting release branches on Thursday?",
+        "Do we still use pnpm for installs?",
+        "Do we still run the integration suite before every merge?",
+    );
+    let after = "Run the integration suite after every merge.";
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", THURSDAY)],
-        |_, _| vec![fact(THURSDAY)],
-    )
-    .await;
-    let echoes = [("m2", "assistant", ECHO), ("m3", "assistant", again)];
-    capture(&handler, FIRST, "s1", &echoes, |text, _| vec![fact(text)]).await;
-    let rows = memory_rows(&handler, &project);
-    let second = rows
-        .iter()
-        .find(|row| row.1.contains(again))
-        .unwrap()
-        .0
-        .clone();
-    let middle = format!("{MOVED} {asked}");
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let rule = memory_id(&handler, &project, &stated(INTEGRATION_RULE));
+    let first = format!("{yarn} {asked_day} {asked_rule}");
+    let second = format!("{TUESDAY} {asked_manager}");
     let messages = [
-        ("m4", "user", MENDED),
-        ("m5", "user", middle.as_str()),
-        ("m6", "user", moved_again),
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+        ("m4", "user", after),
     ];
     let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
-    occupy_derived_id(&handler, &project, &jobs[2], &second, Occupant::Capture);
+    occupy_derived_id(&handler, &project, &jobs[2], &rule, Occupant::Capture);
     drain(&handler, SECOND, "s2", &messages, |text, existing| {
-        let id = |needles: &[&str]| ids_of(existing, needles);
-        if text == MENDED {
-            return vec![Extracted {
-                replaces: id(&[ECHO]),
-                ..classed(MENDED, "lasting")
-            }];
+        let id = |text: &str| ids_of(existing, &[&stated(text)]);
+        let asking = |quote: &str, about: &str| Extracted {
+            contests: id(about),
+            ..fact(quote)
+        };
+        match text {
+            _ if text == after => vec![replacing(after, &id(INTEGRATION_RULE)[0])],
+            _ if text == first => vec![
+                replacing(yarn, &id(PNPM)[0]),
+                asking(asked_day, THURSDAY),
+                asking(asked_rule, INTEGRATION_RULE),
+            ],
+            _ => vec![
+                replacing(TUESDAY, &id(THURSDAY)[0]),
+                asking(asked_manager, PNPM),
+            ],
         }
-        if text == moved_again {
-            return vec![Extracted {
-                replaces: id(&[again, ECHO]),
-                ..classed(moved_again, "lasting")
-            }];
-        }
-        vec![
-            Extracted {
-                replaces: id(&[&stated(THURSDAY), ECHO]),
-                ..classed(MOVED, "lasting")
-            },
-            Extracted {
-                contests: id(&[again]),
-                ..fact(asked)
-            },
-        ]
     })
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
@@ -13735,11 +13821,12 @@ async fn a_source_waits_for_the_claim_it_gave_way_to_and_not_for_a_shared_restor
         outcomes,
         [(true, 1, 0, None), (true, 1, 0, None), waits_again()]
     );
-    let question = memory_rows(&handler, &project)
-        .into_iter()
-        .find(|row| row.1 == stated(asked))
-        .expect("the question is stored");
-    assert_eq!(question.3["contests"], json!([second]), "{:?}", question.3);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(INTEGRATION_RULE));
+    assert!(
+        line.ends_with(&format!(": \"{}\")", stated(asked_rule))),
+        "{block}"
+    );
 }
 
 /// Finding (a) of the last gate round of #1458: a source that gave way to a

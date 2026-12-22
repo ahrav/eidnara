@@ -754,34 +754,45 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
     rows
 }
 
-/// The order in which a submission freezes its sources, as indexes into
-/// `gave_way`, the targets each source gave way on. Sources freeze in
-/// message order, but a source that gave way on a target follows each other
-/// source whose own links (`claims`) claim it, where the two do not both
-/// restore it, so it is judged once that claim is published: the walk from
-/// the earliest waiting source along those claims takes the first source it
-/// reaches that waits on none, or the first member of a cycle of such claims.
-fn freeze_order(gave_way: &[Vec<String>], claims: &[Vec<String>]) -> Vec<usize> {
-    let (mut order, mut waiting) = (Vec::new(), (0..gave_way.len()).collect::<Vec<_>>());
-    while !waiting.is_empty() {
-        let blocker = |at: usize| {
-            let source = waiting[at];
-            let blocks = |other: &usize| {
-                let restored =
-                    |t: &String| claims[source].contains(t) && gave_way[*other].contains(t);
-                *other != source
-                    && (gave_way[source].iter()).any(|t| claims[*other].contains(t) && !restored(t))
-            };
-            waiting.iter().position(blocks)
-        };
-        let (mut at, mut seen) = (0, Vec::new());
-        while let Some(by) = blocker(at).filter(|_| !seen.contains(&at)) {
-            seen.push(at);
-            at = by;
+/// The position in `waiting` of the source that freezes next, of sources
+/// given as indexes into `gave_way`, the targets each waits on. Sources
+/// freeze in message order, but a source that gave way on a target follows
+/// each other waiting source whose own links (`claims`) claim it, unless the
+/// two both restore it or a plan of the pass committed it (`committed`), so
+/// it is judged once that claim is published. The walk reaches every source
+/// the earliest waiting source waits on, through all their claims, and takes
+/// the first it reaches that waits on none; where each waits, it takes the
+/// first member of the cycle the first of their claims lead to.
+fn next_source(
+    waiting: &[usize],
+    gave_way: &[Vec<String>],
+    claims: &[Vec<String>],
+    committed: &[String],
+) -> usize {
+    let blockers = |at: usize| {
+        let source = waiting[at];
+        (0..waiting.len()).filter(move |&by| {
+            let other = waiting[by];
+            let restored = |t: &String| claims[source].contains(t) && gave_way[other].contains(t);
+            let open = |t: &String| claims[other].contains(t) && !committed.contains(t);
+            by != at && (gave_way[source].iter()).any(|t| open(t) && !restored(t))
+        })
+    };
+    let mut reached = vec![0];
+    for step in 0.. {
+        let Some(&at) = reached.get(step) else { break };
+        let waits: Vec<usize> = blockers(at).filter(|by| !reached.contains(by)).collect();
+        if blockers(at).next().is_none() {
+            return at;
         }
-        order.push(waiting.remove(at));
+        reached.extend(waits);
     }
-    order
+    let (mut at, mut seen) = (0, Vec::new());
+    while let Some(by) = blockers(at).next().filter(|_| !seen.contains(&at)) {
+        seen.push(at);
+        at = by;
+    }
+    at
 }
 
 /// Whether the dispatch about to be issued is the source's last attempt:
@@ -1499,7 +1510,7 @@ impl CaptureWork {
         // publication judges that link as it judges an extractor's.
         let mut changed: Vec<String> = Vec::new();
         // A source that gave way on a target freezes after the sources that
-        // claim it ([`freeze_order`]). Where a plan committed in the pass or
+        // claim it ([`next_source`]). Where a plan committed in the pass or
         // a source still to freeze claims each such target, it freezes as
         // the batch settled it. Otherwise it is settled again from its own
         // links against those claims and the earlier contests, and keeps its
@@ -1523,24 +1534,24 @@ impl CaptureWork {
             let repeats = memories.iter().flat_map(|memory| &memory.duplicate_of);
             follows[at].extend(repeats.filter(earlier).cloned());
         }
-        let order = freeze_order(&follows, &claims);
         let (claimed, named) = (
             rows(&settled, claimed_rows),
             rows(&settled, |memory| memory.contests.clone()),
         );
         let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
             .zip(own.into_iter().zip(gave_way))
-            .enumerate()
+            .map(Some)
             .collect();
-        sources.sort_by_key(|(at, _)| order.iter().position(|source| source == at));
+        let mut waiting: Vec<usize> = (0..sources.len()).collect();
         let [mut committed, mut contested, mut kept]: [Vec<String>; 3] = Default::default();
         // Each row a completed plan replaced, retired or contested, beside
         // the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
-        for (step, (at, ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)))) in
-            sources.into_iter().enumerate()
-        {
-            let still = order[step + 1..].iter().flat_map(|&at| &claimed[at]);
+        while !waiting.is_empty() {
+            let at = waiting.remove(next_source(&waiting, &follows, &claims, &committed));
+            let ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)) =
+                sources[at].take().expect("each source freezes once");
+            let still = waiting.iter().flat_map(|&at| &claimed[at]);
             let standing: Vec<String> = committed.iter().chain(still).cloned().collect();
             let mut quoted = if gave_way.iter().all(|target| standing.contains(target)) {
                 batch
