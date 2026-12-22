@@ -777,6 +777,7 @@ export class HostModuleTransport {
         sessionId: string;
         projectRoot: string;
         method: ModuleMethod;
+        /** Sent as given, but for a `project_root` equal to this call's `projectRoot`, which is sent as the root the route was opened with, unless that root holds the replacement character U+FFFD. */
         body: unknown;
         signal?: AbortSignal;
         /** `call()` does not retry after reconnecting; callers rebuild for the new connection. */
