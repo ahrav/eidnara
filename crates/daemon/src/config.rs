@@ -5249,6 +5249,19 @@ mod interleaved_loads {
             self.load_around(root, |_| {}, |_| {})
         }
 
+        fn clear_memo(&self) -> (Arc<TierConfig>, Arc<TierConfig>) {
+            let mut cache = self.cache.lock().unwrap();
+            cache.merged = None;
+            (Arc::clone(&cache.user), Arc::clone(&cache.project))
+        }
+
+        fn assert_held(&self, user: &Arc<TierConfig>, project: &Arc<TierConfig>) {
+            let cache = self.cache.lock().unwrap();
+            for (now, held) in [(&cache.user, user), (&cache.project, project)] {
+                assert!(Arc::ptr_eq(now, held), "a settled tier is not read again");
+            }
+        }
+
         /// Loads `root`, runs `before` between its user read and its project read, and `after` between its reads and its merge.
         fn load_around(
             &self,
@@ -5390,18 +5403,39 @@ mod interleaved_loads {
         assert!(!config.memory_enabled);
     }
 
-    /// A file read within the margin of its last change is not memoized, however late the merge comes: a second rewrite in the same clock tick would keep its stamp. A runner that stalls past the margin ahead of the read settles the tier.
+    /// A tier read within `RECENT_CHANGE_MARGIN` stays ineligible for memoization even if the merge occurs later: two writes in one clock tick can share a stamp. The test captures ctime before the reads and checks its age after both. An age below the margin confirms that the read occurred within it; otherwise the test retries, up to ten attempts.
     #[test]
     fn a_tier_read_within_the_margin_is_not_memoized_by_a_late_merge() {
+        use std::os::unix::fs::MetadataExt;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
         let fixture = Fixture::new();
         settle();
-        let fresh_user = || fixture.write_user("model-b");
-        let fresh_project = || write_project(&fixture.root, MEMORY_OFF);
-        for refresh in [&fresh_user as &dyn Fn(), &fresh_project] {
-            refresh();
-            fixture.load_around(&fixture.root, |_| {}, |_| settle());
-            let cache = fixture.cache.lock().unwrap();
-            assert!(cache.merged.is_none() || cache.user.settled && cache.project.settled);
+        let project_file = fixture.root.join(".eidnara/eidnara.jsonc");
+        for fresh in [&fixture.user, &project_file] {
+            let read_within_the_margin = (0..10).any(|_| {
+                std::fs::write(fresh, MEMORY_OFF).unwrap();
+                let changed = std::fs::metadata(fresh).unwrap();
+                let changed = SystemTime::UNIX_EPOCH
+                    + std::time::Duration::new(
+                        changed.ctime().try_into().unwrap(),
+                        changed.ctime_nsec().try_into().unwrap(),
+                    );
+                let within = Arc::new(AtomicBool::new(false));
+                let seen = Arc::clone(&within);
+                fixture.load_around(
+                    &fixture.root,
+                    |_| {},
+                    move |_| {
+                        let age = changed.elapsed().unwrap_or_default();
+                        seen.store(age < RECENT_CHANGE_MARGIN, Ordering::SeqCst);
+                        settle();
+                    },
+                );
+                within.load(Ordering::SeqCst)
+            });
+            assert!(read_within_the_margin, "{fresh:?}");
+            assert!(fixture.cache.lock().unwrap().merged.is_none(), "{fresh:?}");
         }
     }
 
@@ -5411,15 +5445,7 @@ mod interleaved_loads {
         let fixture = Fixture::new();
         settle();
         fixture.load(&fixture.root);
-        let (_, user, project) = fixture.cache.lock().unwrap().begin_load();
-        let (_, held) = read_source(SourceIdentity::of(&fixture.user), &user);
-        assert!(
-            Arc::ptr_eq(&held, &user),
-            "a settled tier is not read again"
-        );
-        let (_, held) = read_tier(Some(&fixture.root), &project).unwrap();
-        assert!(Arc::ptr_eq(&held, &project));
-        fixture.cache.lock().unwrap().merged = None;
+        let (user, project) = fixture.clear_memo();
 
         fixture.load_around(
             &fixture.root,
@@ -5429,9 +5455,60 @@ mod interleaved_loads {
                 write_project(&fixture.root, MEMORY_OFF);
             },
         );
+        fixture.assert_held(&user, &project);
         assert!(fixture.cache.lock().unwrap().merged.is_some());
         let next = fixture.load(&fixture.root);
         assert_eq!(next.model_chain, ["model-b"]);
         assert!(!next.memory_enabled);
+    }
+
+    /// `effective_from_sources` reuses both held tiers when their files are settled and the merged memo is empty.
+    #[test]
+    fn a_load_of_an_owned_cache_reads_no_settled_tier_again() {
+        let fixture = Fixture::new();
+        settle();
+        fixture.load(&fixture.root);
+        let (user, project) = fixture.clear_memo();
+        let identity = SourceIdentity::of(&fixture.user);
+        fixture
+            .cache
+            .lock()
+            .unwrap()
+            .effective_from_sources(Some(identity), &fixture.root);
+        fixture.assert_held(&user, &project);
+    }
+
+    #[test]
+    fn a_load_without_a_config_home_is_memoized_and_takes_no_held_user_document() {
+        let fixture = Fixture::new();
+        settle();
+        let mut cache = ConfigCache::default();
+        cache.effective_from_sources(None, &fixture.root);
+        assert!(cache.merged.is_some());
+
+        let user = SourceIdentity::of(&fixture.user);
+        let (with_user, _) = cache.effective_from_sources(Some(user), &fixture.root);
+        assert_eq!(with_user.model_chain, ["model-a"]);
+        let (without_user, _) = cache.effective_from_sources(None, &fixture.root);
+        assert!(without_user.model_chain.is_empty());
+    }
+
+    #[test]
+    fn a_rejected_load_that_merges_first_leaves_the_admission_to_the_older_load() {
+        let fixture = Fixture::new();
+        write_project(&fixture.root, MEMORY_OFF);
+        fixture.load_around(
+            &fixture.root,
+            |_| {},
+            |fixture| {
+                std::fs::write(&fixture.user, BROKEN).unwrap();
+                write_project(&fixture.root, BROKEN);
+                assert_unresolved(&fixture.load(&fixture.root));
+            },
+        );
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert_eq!(config.model_chain, ["model-a"]);
+        assert!(!config.memory_enabled);
     }
 }
