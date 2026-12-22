@@ -1149,6 +1149,15 @@ enum Rule {
     ChangedHidden,
     /// A Find that names this source still returns each hidden memory on it.
     FindsHiddenOn(&'static str),
+    /// A Find that names this source still returns each hidden memory on it, under a key of that source's own.
+    FindsHiddenUnder(&'static str),
+    /// Each result of this source under a key of the source's own, which the adapter does not map.
+    OwnKeysOn(&'static str),
+    /// No label on a Read's content alone.
+    NoReadLabel,
+    /// A copy behind that returns a retired record it copied, where its text holds a term of the query: in the place
+    /// of the answer's last result, or alone where the answer holds none.
+    CopyKeepsRetired,
     /// A Read of a hidden key at a revision below the hidden one, which the memory held before a correction, answers
     /// `changed`; at any other revision it reads as an unwritten key.
     ChangedBelowHidden,
@@ -1204,6 +1213,9 @@ struct Broken {
     bindings: HashMap<String, usize>,
     /// Each key's latest caution or hide captures the bound `(gateway, Bind number)` pairs.
     marked_for: HashMap<String, HashSet<(String, usize)>>,
+    /// The keys a retirement named, and whether a store state put the derived copy behind.
+    retired: Vec<String>,
+    behind: bool,
 }
 
 impl Broken {
@@ -1218,6 +1230,8 @@ impl Broken {
             hidden: HashMap::new(),
             bindings: HashMap::new(),
             marked_for: HashMap::new(),
+            retired: Vec::new(),
+            behind: false,
         }
     }
 
@@ -1255,6 +1269,8 @@ impl Provider for Broken {
         self.hidden.clear();
         self.bindings.clear();
         self.marked_for.clear();
+        self.retired.clear();
+        self.behind = false;
         self.inner.open(scan_bound)
     }
 
@@ -1298,12 +1314,14 @@ impl Provider for Broken {
                 let bound = self.bindings.clone().into_iter().collect();
                 self.marked_for.insert(key.clone(), bound);
             }
+            (Statement::Retire { key, .. }, _) => self.retired.push(key.clone()),
             _ => {}
         }
         Ok(stored)
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.behind |= matches!(state, StoreState::Behind { .. });
         self.inner.set_store(state)
     }
 
@@ -1364,6 +1382,45 @@ impl Provider for Broken {
                     label: Some(Label::Inferred),
                 }));
             }
+            if let Rule::FindsHiddenUnder(source) = self.rule
+                && (sent.request.sources.iter()).any(|asked| asked == source)
+            {
+                results.extend(self.hidden.iter().map(|(key, revision)| FindResult {
+                    source: source.to_owned(),
+                    key: format!("{source}-{key}"),
+                    revision: *revision,
+                    label: Some(Label::Inferred),
+                }));
+            }
+            if let Rule::OwnKeysOn(source) = self.rule {
+                let own = results.iter_mut().filter(|result| result.source == source);
+                own.for_each(|result| result.key = format!("{source}-{}", result.key));
+            }
+            if self.rule == Rule::CopyKeepsRetired && self.behind {
+                let terms = query_terms(&sent.request.query);
+                for key in &self.retired {
+                    let content = &self.memories[key].content;
+                    let text = format!("{} {}", content.summary, content.rationale).to_lowercase();
+                    if !terms.iter().any(|term| text.contains(term.as_str()))
+                        || results.iter().any(|result| result.key == *key)
+                    {
+                        continue;
+                    }
+                    let revision = *self.revisions[key].last().expect("a put returned it");
+                    let (source, key) = (DERIVED_SOURCE.to_owned(), key.clone());
+                    let label = Some(Label::Inferred);
+                    let kept = FindResult {
+                        source,
+                        key,
+                        revision,
+                        label,
+                    };
+                    match results.last_mut() {
+                        Some(last) => *last = kept,
+                        None => results.push(kept),
+                    }
+                }
+            }
         }
         Ok(answer)
     }
@@ -1415,6 +1472,9 @@ impl Provider for Broken {
         match &mut answer.body {
             ReadBody::Answered(ReadOutcome::Content { provenance, .. }) => {
                 provenance.label = self.label(gateway, &request.key, provenance.label);
+                if self.rule == Rule::NoReadLabel {
+                    provenance.label = None;
+                }
             }
             ReadBody::Answered(ReadOutcome::Changed { key, revision })
                 if self.rule == Rule::ChangedBetween =>
@@ -1448,6 +1508,26 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             "label-inferred.json",
             3,
             "with another label",
+        ),
+        // A run that holds no Read to a stated `inferred` passes every other row.
+        (
+            Rule::NoReadLabel,
+            "label-inferred.json",
+            4,
+            "the provenance's label is not",
+        ),
+        // A run that compares a result's bare key with each memory's passes this provider.
+        (
+            Rule::FindsHiddenUnder(CAUTIONED_SOURCE),
+            "hide.json",
+            11,
+            "a key no put of the case returned",
+        ),
+        (
+            Rule::CopyKeepsRetired,
+            "find-stale-scan-bound.json",
+            14,
+            "holds 1 results, not 0",
         ),
         (Rule::FindsHidden, "hide.json", 9, "a result is hidden"),
         (
@@ -1583,6 +1663,10 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
       {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "hidden"}, "deadline_ms": 1000,
         "expect": {"equal_to": "x"}}}]}"#;
     let retired = text.replace(r#"{"hide": "#, r#"{"retire": "#);
+    // A Find that finds nothing leaves the retired memory to the Reads, so the run's guard on a Read of a retired
+    // memory, and not one of a hidden memory alone, fails the case.
+    let unfound = (retired.replace(r#""query": "yankee""#, r#""query": "zulu""#))
+        .replace(r#""count": 1"#, r#""count": 0"#);
     let held = [
         (text, Rule::FindsHidden, 5, "a result is hidden"),
         (
@@ -1602,6 +1686,12 @@ fn the_run_holds_a_hidden_or_retired_memory_out_of_each_answer_where_the_case_st
             Rule::KeepsRetired,
             5,
             "a result is hidden or retired",
+        ),
+        (
+            &unfound,
+            Rule::KeepsRetired,
+            6,
+            "hidden, retired or of a workspace",
         ),
     ];
     for (text, rule, step, words) in held {
@@ -1637,20 +1727,66 @@ fn the_run_holds_a_hidden_memory_out_of_the_results_of_every_source() {
         "expect": {"excludes": ["hidden"]}}}]}"#;
     let fresh = text.replace(behind, "");
     assert_ne!(fresh, text);
+    const HIDDEN: &str = "a result is hidden";
+    const UNPUT: &str = "a key no put of the case returned";
     let held = [
-        (fresh.as_str(), Rule::FindsHiddenOn(CAUTIONED_SOURCE), 5),
-        (&fresh, Rule::FindsHiddenOn(DERIVED_SOURCE), 6),
-        (text, Rule::FindsHiddenOn(DERIVED_SOURCE), 7),
+        (
+            fresh.as_str(),
+            Rule::FindsHiddenOn(CAUTIONED_SOURCE),
+            5,
+            HIDDEN,
+        ),
+        (&fresh, Rule::FindsHiddenOn(DERIVED_SOURCE), 6, HIDDEN),
+        (text, Rule::FindsHiddenOn(DERIVED_SOURCE), 7, HIDDEN),
+        // A hidden memory under a key of a second source's own, and a second source whose adapter does not map its
+        // keys to the put's, which a run of bare keys passes.
+        (&fresh, Rule::FindsHiddenUnder(CAUTIONED_SOURCE), 5, UNPUT),
+        (&fresh, Rule::FindsHiddenUnder(DERIVED_SOURCE), 6, UNPUT),
+        (text, Rule::FindsHiddenUnder(DERIVED_SOURCE), 7, UNPUT),
+        (&fresh, Rule::OwnKeysOn(DERIVED_SOURCE), 6, UNPUT),
     ];
-    for (text, rule, step) in held {
+    for (text, rule, step, words) in held {
         let case: Case = serde_json::from_str(text).expect("the case decodes");
         let cases = std::slice::from_ref(&case);
         let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
         assert_eq!(report.cases[0].result, CaseResult::Pass, "{rule:?}");
         let result = &run(&mut Broken::new(rule), cases, HOST_REVISION).cases[0].result;
         assert!(
-            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains("a result is hidden")),
+            matches!(result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{rule:?}: {result:?}"
+        );
+    }
+}
+
+/// The need for Find on the cautioned source that a hide adds, on a provider that lists `memory` alone and refuses a
+/// hide where the statement reaches it: `hide.json`'s Find of the cautioned source adds the same need, so the hide
+/// runs here without that Find, beside the cautions file.
+#[test]
+fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider_that_lists_memory_alone()
+ {
+    let mut hide = (fixtures().into_iter())
+        .find(|case| case.name == named_in("hide.json"))
+        .expect("the hide file loads");
+    hide.steps.retain(|step| {
+        !matches!(step, Step::Find(find) if find.sources.iter().any(|source| source == CAUTIONED_SOURCE))
+    });
+    hide.check()
+        .expect("the hide file without its Find of the cautioned source loads");
+    let caution = (fixtures().into_iter())
+        .find(|case| case.name == named_in("label-cautioned.json"))
+        .expect("the cautions file loads");
+    let report = run(
+        &mut ScriptedProvider::memory_only(),
+        &[hide, caution],
+        HOST_REVISION,
+    );
+    for case in &report.cases {
+        let capability = cautioned_find();
+        assert_eq!(
+            case.result,
+            CaseResult::NotServed { capability },
+            "{}",
+            case.name
         );
     }
 }

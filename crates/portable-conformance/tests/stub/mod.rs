@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 
 use portable_conformance::{
-    Caution, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
-    UNWRITTEN_KEY,
+    Caution, Memory, NO_BINDING, Opened, Provider, ProviderError, Sent, Statement, StoreState,
+    Stored, UNWRITTEN_KEY,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, Capability, Coverage, FindAnswer, FindBody,
@@ -138,6 +138,18 @@ pub enum Fault {
     ReversedList,
     /// A bounded scan that ranks every visible row by the terms it matches and then cuts the ranking at the bound.
     RanksBeforeBound,
+    /// The handle of the run's first Bind, issued again by each later Bind.
+    ReusesHandle,
+    /// The handle the suite sends on a gateway no Bind has bound.
+    IssuesNoBinding,
+    /// `already_bound` in place of `malformed_request` for a malformed Read.
+    OtherReadRefusal,
+    /// No fault: a bounded scan that vouches for its cut, `complete`, once it holds `limit` rows that each hold every
+    /// term and each of a later put than every row past the bound, as the gateway vouches by its own rule.
+    VouchesAtLimit,
+    /// Each put and correction a revision one below the last, and `changed` for a Read of a hidden key at a revision
+    /// it never held.
+    Downward,
 }
 
 pub struct Stub {
@@ -244,6 +256,8 @@ impl Stub {
             MAX_REVISION + 1
         } else if self.is(Fault::RevisionAtMax) {
             MAX_REVISION - self.issued_revisions.len() as u64
+        } else if self.is(Fault::Downward) {
+            9001 - self.issued_revisions.len() as u64
         } else {
             7001 + 13 * self.issued_revisions.len() as u64
         };
@@ -489,6 +503,8 @@ impl Provider for Stub {
             Some(Fault::EmptyHandle) => String::new(),
             Some(Fault::LongHandle) => "h".repeat(129),
             Some(Fault::AtBounds) => format!("{:h>128}", self.issued_handles.len()),
+            Some(Fault::ReusesHandle) => "stub-handle-reused".into(),
+            Some(Fault::IssuesNoBinding) => NO_BINDING.into(),
             _ => format!("stub-handle-{}", self.issued_handles.len()),
         };
         self.issued_handles.push(handle.clone());
@@ -645,7 +661,11 @@ impl Provider for Stub {
             body,
         };
         if (malformed && !self.is(Fault::ServesMalformedRead)) || self.is(Fault::RefusesRead) {
-            let refusal = Refusal::MalformedRequest;
+            let refusal = if self.is(Fault::OtherReadRefusal) {
+                Refusal::AlreadyBound
+            } else {
+                Refusal::MalformedRequest
+            };
             return Ok(answer(ReadBody::Refused { refusal }));
         }
         let binding = self
@@ -683,6 +703,16 @@ impl Provider for Stub {
                 });
                 match row {
                     None if self.is(Fault::DeniesMissing) => ReadOutcome::Denied,
+                    None if self.is(Fault::Downward) => {
+                        let gone = |row: &&Row| row.key == request.key && !row.live;
+                        let held = |row: &&Row| {
+                            [row.put_revision, row.revision].contains(&request.revision)
+                        };
+                        match self.rows.iter().find(gone) {
+                            Some(row) if !held(&row) => self.changed(row),
+                            _ => ReadOutcome::Missing,
+                        }
+                    }
                     None if self.is(Fault::InventsContent) => ReadOutcome::Content {
                         revision: request.revision,
                         content: MemoryContent {
@@ -734,6 +764,27 @@ impl Provider for Stub {
 }
 
 impl Stub {
+    /// Under `VouchesAtLimit`, whether the rows read up to the bound hold `limit` rows of every term, each put after
+    /// every row the bound leaves unread, so that no unread row can rank above the cut.
+    fn vouches(
+        &self,
+        visible: &[(usize, &Row)],
+        bound: usize,
+        terms: &[&str],
+        limit: usize,
+    ) -> bool {
+        let (read, unread) = visible.split_at(bound);
+        let whole =
+            |row: &Row| (terms.iter()).all(|term| row.memory.content.summary.contains(*term));
+        let held: Vec<usize> = (read.iter())
+            .filter(|(_, row)| whole(row))
+            .map(|(n, _)| *n)
+            .collect();
+        self.is(Fault::VouchesAtLimit)
+            && held.len() >= limit
+            && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
+    }
+
     fn changed(&self, row: &Row) -> ReadOutcome {
         let key = if self.is(Fault::ChangedOtherKey) {
             format!("{}-other", row.key)
@@ -846,7 +897,7 @@ impl Stub {
         }
         if self.unavailable {
             Coverage::Unavailable
-        } else if bound < visible.len() {
+        } else if bound < visible.len() && !self.vouches(&visible, bound, terms, limit) {
             let gap = if self.is(Fault::UnknownGap) {
                 Gap::Unrecognized
             } else {
