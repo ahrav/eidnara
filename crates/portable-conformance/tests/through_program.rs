@@ -6,6 +6,7 @@
 #![cfg(unix)]
 
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -15,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     Case, CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, Step,
-    StoreState, Stored, ThroughProgram, comparison, fixtures_dir, load_cases, run,
+    StoreState, Stored, ThroughProgram, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindRequest, FindAnswer, FindBody, FindRequest, MAX_LINE_BYTES, ReadAnswer,
@@ -113,6 +114,39 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(counted, (320, 20, 0), "the filter's lines");
     assert_eq!(words.lines().count(), 340, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
+}
+
+/// The release set gives every case the result of the run at the interface through the example client behind far
+/// ends that send each answer line under every variation; a failure names each variation that fails alone, with
+/// the cases it fails. The varied lines reach a program: `env` in the client's place starts the relay as it
+/// stands and reads no line, so every case has that result with the lines as sent and none has it behind such
+/// far ends. A form that drops the variations gives each case that result there too.
+#[test]
+fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_that_vary_their_lines()
+{
+    let cases = load_cases(&fixtures_dir()).expect("the case files load");
+    let at_interface = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
+    assert!(at_interface.passed, "the run at the interface passes");
+    let scratch = scratch("through-program-varied");
+    let differ = |program: &OsString, vary: &[Variation]| {
+        let (inner, program) = (ScriptedProvider::new(), vec![program.clone()]);
+        let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
+        comparison(
+            &at_interface,
+            &run(&mut provider.varied(vary), &cases, HOST_REVISION),
+        )
+    };
+    let filter = client_filter().into_os_string();
+    let varied = differ(&filter, &Variation::ALL);
+    let alone: Vec<_> = (Variation::ALL.iter().filter(|_| !varied.is_empty()))
+        .map(|one| (one, differ(&filter, &[*one])))
+        .filter(|(_, cases)| !cases.is_empty())
+        .collect();
+    let unread = [&[][..], &Variation::ALL].map(|vary| differ(&"env".into(), vary).len());
+    std::fs::remove_dir_all(&scratch).expect("the scratch directory goes");
+    let said = format!("fails under one variation alone: {alone:#?}; under all: {varied:#?}");
+    assert!(varied.is_empty(), "{said}");
+    assert_eq!(unread, [0, cases.len()], "unread, as sent and varied");
 }
 
 /// A program that does not start its gateway command within the form's bound fails its gateway's first step at
