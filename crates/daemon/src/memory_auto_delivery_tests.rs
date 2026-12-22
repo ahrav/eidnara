@@ -15122,6 +15122,80 @@ async fn a_repeat_of_a_row_an_earlier_commit_replaced_is_kept_beside_a_restored_
     );
 }
 
+/// A memory kept only for its contests is dropped when a later message's
+/// commit moved the row it contests. Stored: the agent's note with the
+/// release day beside it, the package manager, and a statement of the
+/// staging builds. One batch of a message that corrects the staging builds,
+/// says their old day again in other words while asking about the note, and
+/// asks about the package manager; and a later correction of the package
+/// manager and the release day, which retires the note. The first message
+/// gave way on the package manager and freezes after the correction's
+/// commit. Its paraphrase duplicates the statement its own correction
+/// replaces, so the source kept it only for its contest of the note; the
+/// commit retired the note, the contest is dropped, and the paraphrase with
+/// it, as a fact that only duplicates a target its sibling replaces is: no
+/// row holds the replaced day's words.
+#[tokio::test]
+async fn a_duplicate_kept_for_its_contest_is_dropped_with_the_contest_a_later_commit_moved() {
+    let staging = "Cut staging builds every Thursday.";
+    let friday = "Cut staging builds every Friday.";
+    let paraphrase = "Staging builds are cut every Thursday.";
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    store_a_note_beside_the_release_day(&handler, &project).await;
+    let builds = [("m7", "user", staging)];
+    capture(&handler, FIRST, "s1", &builds, |_, _| vec![fact(staging)]).await;
+    let (first, second) = (
+        format!("{friday} {paraphrase} {asked}"),
+        format!("{yarn} {TUESDAY}"),
+    );
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            return vec![
+                replacing(yarn, &id(PNPM)[0]),
+                replacing(TUESDAY, &id(THURSDAY)[0]),
+            ];
+        }
+        vec![
+            replacing(friday, &id(staging)[0]),
+            Extracted {
+                duplicate_of: id(staging).into_iter().next(),
+                contests: vec![offered_id(existing, THURSDAY_NOTE, None)],
+                ..classed(paraphrase, "lasting")
+            },
+            Extracted {
+                contests: id(PNPM),
+                ..fact(asked)
+            },
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+    let rows = memory_rows(&handler, &project);
+    assert!(
+        rows.iter().any(|row| row.1 == stated(friday)),
+        "the correction of the staging builds is stored: {rows:?}"
+    );
+    assert!(
+        rows.iter().all(|row| !row.1.contains(paraphrase)),
+        "no row holds the replaced day's words: {rows:?}"
+    );
+    assert!(
+        committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[0]),
+        "the later correction commits first"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

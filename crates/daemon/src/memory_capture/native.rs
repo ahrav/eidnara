@@ -615,7 +615,8 @@ pub(super) fn collapse_quotations(
 /// contested by the first memory that names it.
 ///
 /// Returns, for each memory kept, whether it is such a duplicate kept for
-/// its contests; the batch pass drops it when it strips them.
+/// its contests; the batch pass drops it when it strips them, and so does
+/// the freeze when a later message's commit moved what it contests.
 pub(super) fn settle_links(memories: &mut Vec<CapturedMemory>) -> Vec<bool> {
     let removed: Vec<String> = memories
         .iter()
@@ -711,8 +712,7 @@ pub(super) fn settle_batch_contests(
     batch
         .iter_mut()
         .map(|(memories, kept_for_contests)| {
-            let flags = std::mem::take(kept_for_contests);
-            let yielded = settle_source_contests(memories, flags, &removed, &contested);
+            let yielded = settle_source_contests(memories, kept_for_contests, &removed, &contested);
             contested.extend(memories.iter().flat_map(|memory| memory.contests.clone()));
             yielded
         })
@@ -723,17 +723,17 @@ pub(super) fn settle_batch_contests(
 /// target of `removed` and none of `contested`, the targets other sources
 /// contest. A memory its source kept only for its contests
 /// (`kept_for_contests`, see [`settle_links`]) is dropped when this strips
-/// them.
+/// them, and `kept_for_contests` then holds the flags of the memories kept.
 ///
 /// Returns the targets whose contest `removed` stripped.
 fn settle_source_contests(
     memories: &mut Vec<CapturedMemory>,
-    kept_for_contests: Vec<bool>,
+    kept_for_contests: &mut Vec<bool>,
     removed: &[String],
     contested: &[String],
 ) -> Vec<String> {
     let mut yielded = Vec::new();
-    let mut flags = kept_for_contests.into_iter();
+    let mut flags = std::mem::take(kept_for_contests).into_iter();
     memories.retain_mut(|memory| {
         memory.contests.retain(|target| {
             if removed.contains(target) {
@@ -742,7 +742,10 @@ fn settle_source_contests(
             }
             !contested.contains(target)
         });
-        !(flags.next().unwrap_or(false) && memory.contests.is_empty())
+        let flag = flags.next().unwrap_or(false);
+        let kept = !(flag && memory.contests.is_empty());
+        kept_for_contests.extend(kept.then_some(flag));
+        kept
     });
     yielded
 }
@@ -1569,7 +1572,7 @@ impl CaptureWork {
         let mut moved: Vec<(usize, String)> = Vec::new();
         while !waiting.is_empty() {
             let at = waiting.remove(next_source(&waiting, &follows, &claims, &committed));
-            let ((((index, mut job), (batch, _)), (read, extracted)), (own, gave_way)) =
+            let ((((index, mut job), (batch, flags)), (read, extracted)), (own, gave_way)) =
                 sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
             for &by in &waiting {
@@ -1577,8 +1580,8 @@ impl CaptureWork {
                     |row: &&String| claimed[by].contains(row) || !restores[at].contains(row);
                 standing.extend(restores[by].iter().filter(stands).cloned());
             }
-            let mut quoted = if gave_way.iter().all(|target| standing.contains(target)) {
-                batch
+            let (mut quoted, flags) = if gave_way.iter().all(|target| standing.contains(target)) {
+                (batch, flags)
             } else {
                 let mut memories = own;
                 for memory in &mut memories {
@@ -1586,14 +1589,14 @@ impl CaptureWork {
                         .also_replaces
                         .retain(|target| !(gave_way.contains(target) && standing.contains(target)));
                 }
-                let flags = settle_links(&mut memories);
+                let mut flags = settle_links(&mut memories);
                 let earlier = contested.iter().chain(named[..at].iter().flatten());
                 let earlier: Vec<String> = earlier.cloned().collect();
-                settle_source_contests(&mut memories, flags, &standing, &earlier);
+                settle_source_contests(&mut memories, &mut flags, &standing, &earlier);
                 if super::is_user_source(&job) {
                     super::class_contesting_work(&mut memories, &plan.existing);
                 }
-                memories
+                (memories, flags)
             };
             // A memory that only repeats a row a plan of a later message
             // committed ahead of it moved repeats
@@ -1601,8 +1604,10 @@ impl CaptureWork {
             // approved statement: a repeat writes nothing beside one, and a
             // contest moves no other row. One that also contests keeps its link;
             // a repeat of another row that moved keeps a user's words as a fact, and
-            // a contest of a row such a plan moved is dropped.
+            // a contest of a row such a plan moved is dropped, with a memory its
+            // source kept only for its contests when none is left.
             let user = super::is_user_source(&job);
+            let mut flags = flags.into_iter();
             quoted.retain_mut(|memory| {
                 let later =
                     |row: &String| (moved.iter()).any(|(by, moved)| *by > at && moved == row);
@@ -1612,7 +1617,9 @@ impl CaptureWork {
                 memory
                     .duplicate_of
                     .take_if(|row| moved_row && words && !approved(row));
-                !(moved_row && memory.duplicate_of.is_some() && memory.contests.is_empty())
+                let alone =
+                    flags.next().unwrap_or(false) || (moved_row && memory.duplicate_of.is_some());
+                !(alone && memory.contests.is_empty())
             });
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
