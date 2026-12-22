@@ -1510,18 +1510,16 @@ fn a_lift_claim_that_cites_a_file_opencode_inlined_leaves_the_constraint_standin
 fn a_lift_claim_that_cites_an_opencode_message_nobody_typed_leaves_the_constraint_standing() {
     // The plugin's record on a text part (`TYPED_RECORD`, `shared/memory-capture.ts`): `false`
     // for a message nobody typed, and the typed line for a command, whose body the part holds.
-    for record in [json!(false), json!("/wrap-up")] {
+    // The lines each record leaves open, so one run shows both.
+    let open = [json!(false), json!("/wrap-up")].map(|record| {
         let unmarked = json!([{
             "type": "text",
             "text": format!("Wrap up the work. The baseline is done, so {LIFT}."),
             "metadata": { "eidnara-typed": record }
         }]);
-        assert_eq!(
-            open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(unmarked)),
-            [CONSTRAINT_LINE],
-            "{record}"
-        );
-    }
+        open_after_a_lift_cited_in_the_fifth_message(&opencode_constraint_session(unmarked))
+    });
+    assert_eq!(open, [[CONSTRAINT_LINE], [CONSTRAINT_LINE]]);
 }
 
 #[test]
@@ -1741,4 +1739,72 @@ async fn a_fold_that_cites_the_context_researchers_block_keeps_the_constraint_in
     // Nobody typed the words the claim cites, so the constraint stands in the rebuilt baseline.
     let rebuilt = composed_baseline(&store);
     assert_eq!(open_lines(&rebuilt), [CONSTRAINT_LINE], "{rebuilt}");
+}
+
+#[test]
+fn a_lift_claim_that_cites_text_pi_set_into_the_users_message_leaves_the_constraint_standing() {
+    let row = |id: u64, role: &str, text: String| {
+        Arc::new(json!({
+            "id": format!("entry{id}"),
+            "type": "message",
+            "parentId": format!("entry{}", id - 1),
+            "message": {
+                "role": role,
+                "content": [{ "type": "text", "text": text }],
+                "timestamp": id
+            }
+        }))
+    };
+    let said = format!("The baseline is done, so {LIFT}.");
+    // Typed alone, the sentence is a statement of the user's own.
+    assert!(crate::memory_capture::states_whole_sentences(&said, &said));
+    let fifths = [
+        // The one text `/eidnara-aug` sends on Pi (`commands/eidnara-aug.ts`): the typed prompt,
+        // then the ContextResearcher's block.
+        format!(
+            "Carry on with the write-up.\n\n<context_researcher-augmentation>\nA project memory \
+             says: {said}\n</context_researcher-augmentation>"
+        ),
+        // A file Pi wrapped into the message, before the typed prompt.
+        format!("<file name=\"/work/notes.md\">\n{said}\n</file>\nCarry on with the write-up."),
+    ];
+    // The lines each message leaves open, so one run shows both.
+    let mut open = Vec::new();
+    for fifth in fifths {
+        let rows = [
+            row(
+                1,
+                "user",
+                format!("Measure the baseline first. {CONSTRAINT}."),
+            ),
+            row(
+                2,
+                "assistant",
+                format!(
+                    "{}Baseline measured. I found two parser bugs and left both unfixed.",
+                    work_log("the baseline run")
+                ),
+            ),
+            row(3, "user", "Now write up the measurement method.".into()),
+            row(
+                4,
+                "assistant",
+                "The method write-up is in the notes file.".into(),
+            ),
+            row(5, "user", fifth.clone()),
+            row(
+                6,
+                "assistant",
+                "I opened two pull requests, one per parser fix.".into(),
+            ),
+        ];
+        let messages = crate::codec::pi::decode_pi_rows(&rows).unwrap().messages;
+        // Capture's reading of the user's own statements leaves the words out.
+        assert!(
+            !crate::memory_capture::states_whole_sentences(&fifth, &said),
+            "{fifth}"
+        );
+        open.push(open_after_a_lift_cited_in_the_fifth_message(&messages));
+    }
+    assert_eq!(open, [[CONSTRAINT_LINE], [CONSTRAINT_LINE]]);
 }
