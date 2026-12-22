@@ -76,10 +76,10 @@ fn entries(dir: &Path) -> Vec<String> {
 }
 
 /// CF1 through a program on the scripted provider: every case of the release set has the result of the run at
-/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 340 Bind, Find
+/// the interface, and the filter's log holds the count worked by hand from the case files. Of the 341 Bind, Find
 /// and Read steps, the 14 with a member the contract does not define and the 6 of `out-of-range.json` with a limit
 /// or a deadline out of its range are lines the contract's decoding refuses, which the program refuses itself;
-/// the other 320 go through its client, and the scripted provider answers each of them, so no line is answered by
+/// the other 321 go through its client, and the scripted provider answers each of them, so no line is answered by
 /// the client's own `unavailable`. The report names the wrapped provider's build. Behind the run and the provider's
 /// drop, the caller's directory holds the log alone: no named pipe stays.
 #[test]
@@ -110,8 +110,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
     assert_eq!(through.build, at_interface.build, "the build named");
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (320, 20, 0), "the filter's lines");
-    assert_eq!(words.lines().count(), 340, "one word for each step");
+    assert_eq!(counted, (321, 20, 0), "the filter's lines");
+    assert_eq!(words.lines().count(), 341, "one word for each step");
     assert_eq!(left, ["filter.log"], "what stays in the caller's directory");
 }
 

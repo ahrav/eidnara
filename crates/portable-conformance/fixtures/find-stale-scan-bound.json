@@ -34,6 +34,10 @@
     {"find": {"gateway": "g", "query": "oldest", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
       "count": 1,
       "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
+    }}},
+    {"find": {"gateway": "g", "query": "latest", "sources": ["derived"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 0,
+      "sources": [{"source": "derived", "outcome": "complete", "freshness": "stale"}]
     }}}
   ]
 }

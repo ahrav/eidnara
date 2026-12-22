@@ -22,11 +22,11 @@ use serde_json::{Value, json};
 const HOST_REVISION: &str = "through-client";
 
 /// The release set gives every case the result of the run at the interface, no step leaves its route, and the
-/// counts by route are those worked by hand from the case files: 340 Bind, Find and Read steps (70, 169 and 101), of
+/// counts by route are those worked by hand from the case files: 341 Bind, Find and Read steps (70, 170 and 101), of
 /// which the 14 with a member the contract does not define are raw, the 6 of `out-of-range.json` with a limit or a
-/// deadline out of its range are refused by the client itself, and the other 320 are sent, each as one line of the
-/// client; no step is answered by the client's own `unavailable`. The client counts its own calls, 326, the sent
-/// and the refused steps, and the provider behind it is called 334 times, once for each sent and each raw step: an
+/// deadline out of its range are refused by the client itself, and the other 321 are sent, each as one line of the
+/// client; no step is answered by the client's own `unavailable`. The client counts its own calls, 327, the sent
+/// and the refused steps, and the provider behind it is called 335 times, once for each sent and each raw step: an
 /// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it.
 #[test]
 fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_scripted_provider() {
@@ -54,13 +54,13 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
             .filter(|step| step.operation == operation)
             .count()
     };
-    assert_eq!((of("bind"), of("find"), of("read")), (70, 169, 101));
+    assert_eq!((of("bind"), of("find"), of("read")), (70, 170, 101));
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (320, 6, 14, 0)
+        (321, 6, 14, 0)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 326, "the client's calls");
-    assert_eq!(inner.calls, 334, "the provider's Bind, Find and Read calls");
+    assert_eq!(calls.load(Ordering::SeqCst), 327, "the client's calls");
+    assert_eq!(inner.calls, 335, "the provider's Bind, Find and Read calls");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
