@@ -1064,8 +1064,8 @@ mod tests {
             );
         }
 
-        // A set value that is no absolute path is neither joined to cwd nor replaced by the home root.
-        for refused in ["relative/xdg", "./xdg", ""] {
+        // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
             for home in [os("/home-root"), os("relative-home"), os(""), None] {
                 assert!(
                     matches!(

@@ -1573,6 +1573,33 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stdout,
         "a closed standard error cost the command its result"
     );
+
+    // A root that cannot be made and a lock that another command holds keep their closed words and gain their line.
+    let sealed = root.path().join("sealed");
+    std::fs::create_dir(&sealed).expect("a directory");
+    std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o500)).expect("mode 0500");
+    let unmade = sealed.join("data");
+    let out = run(&unmade, &["stop"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "stop", false, "wedged", "internal_error");
+    assert!(
+        out.stderr.starts_with("eidnara-host: ")
+            && out.stderr.contains(unmade.to_str().expect("root path")),
+        "standard error names no root: {:?}",
+        out.stderr
+    );
+
+    let held = root.path().join("held");
+    std::fs::create_dir(&held).expect("data root");
+    let _lock = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&held))
+        .expect("the lifecycle lock");
+    let out = run(&held, &["stop"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "stop", false, "stopped", "lifecycle_busy");
+    assert_eq!(
+        out.stderr,
+        "eidnara-host: another eidnara-host instance holds the lock\n"
+    );
 }
 
 /// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
