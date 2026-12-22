@@ -174,7 +174,7 @@ impl FixtureProcess {
 
     pub fn start_in(root: tempfile::TempDir) -> Self {
         let path = root.path().to_path_buf();
-        Self::start_at_inner(path, Some(root), &[])
+        Self::start_at_inner_env(path, Some(root), &[], &[], Stdio::piped())
     }
 
     pub fn start_at(root: PathBuf) -> Self {
@@ -190,14 +190,6 @@ impl FixtureProcess {
         )
         .expect("user tier");
         Launch::at(root).config_home(&config_home).start()
-    }
-
-    fn start_at_inner(
-        root: PathBuf,
-        root_owner: Option<tempfile::TempDir>,
-        extra: &[String],
-    ) -> Self {
-        Self::start_at_inner_env(root, root_owner, extra, &[], Stdio::piped())
     }
 
     fn start_at_inner_env(

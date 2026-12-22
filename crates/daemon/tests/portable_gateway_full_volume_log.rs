@@ -5,7 +5,7 @@
 //! reports goes on to its next step. Each test starts the host once with the log taking its writes and once with the
 //! log refusing them, and holds the second arm to what the first answers.
 //!
-//! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the named system calls on
+//! The fault is made by `strace`, which must be installed and allowed to trace: it refuses the calls that write to
 //! the named files with `ENOSPC`. The host's `start` runs under `strace -f`, which follows the daemon that `start`
 //! spawns. Ending `strace` lifts the fault, which is the volume with space freed.
 //!
@@ -25,7 +25,7 @@ mod support;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use support::direct_host::request_json;
@@ -34,7 +34,7 @@ use support::gateway_process::{GatewayProcess, bind, find as find_line, gateway_
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
 const WORKSPACE: &str = "ws-full-volume";
 
-/// The calls that write to a file or change its length.
+/// The calls that write to a file or change its length, which every trace records.
 const WRITES: &str = "write,pwrite64,writev,pwritev,pwritev2,ftruncate,fallocate";
 
 /// A shipped host on a data root of its own.
@@ -99,12 +99,12 @@ impl Host {
     fn start(&mut self) {
         let args = self.start_args();
         let (status, record) = self.run(&args.each_ref().map(String::as_str));
+        self.running = true;
         assert_eq!(
             (status, &record["state"]),
             (0, &Value::from("running")),
             "start answered {record}"
         );
-        self.running = true;
     }
 
     fn stop(&mut self) {
@@ -184,8 +184,9 @@ impl Host {
     }
 
     /// The state kinds of a gated `kernel.read` of `explicit_search` and of `auto_inject` at the workspace and the
-    /// count of memories in each, through a route of a plugin, as its search tool and its memory block read.
-    fn gated_reads(&self) -> Vec<String> {
+    /// count of memories in each, through a route of a plugin, as its search tool and its memory block read. The
+    /// read's clock is `now_ms`.
+    fn gated_reads(&self, now_ms: u64) -> Vec<String> {
         use daemon::kernel_route_fixtures::{read_request, route_identity};
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         runtime.block_on(async {
@@ -208,6 +209,7 @@ impl Host {
             for surface in ["explicit_search", "auto_inject"] {
                 let mut request = read_request(&root, "reader", surface, None);
                 request["gated"] = Value::Bool(true);
+                request["now_ms"] = now_ms.into();
                 let answer = request_json(&client, route, request).await;
                 let rows = answer["rows"].as_array().into_iter().flatten();
                 let memories = rows.filter(|row| row["decision"].is_object()).count();
@@ -237,18 +239,18 @@ struct Trace {
 }
 
 impl Trace {
-    /// Runs the host's `start` under a trace of `calls` on `paths`, and refuses each of them where `refuse` says so.
+    /// Runs the host's `start` under a trace of [`WRITES`] on `paths`, and refuses each of them where `refuse` says so.
     /// The trace follows the daemon that `start` spawns; this waits until `status` reads a running daemon.
-    fn start(host: &mut Host, calls: &str, paths: &[PathBuf], refuse: bool) -> Self {
+    fn start(host: &mut Host, paths: &[PathBuf], refuse: bool) -> Self {
         let directory = host.scratch.path().join("trace");
         std::fs::create_dir(&directory).expect("the trace's directory");
         let mut command = Command::new(strace());
         // With `-I 2` a fatal signal ends `strace` between two calls, so ending it detaches every process it follows.
         command.args(["-I", "2", "-f", "-ff", "-qq", "-s", "400", "-o"]);
         command.arg(directory.join("thread"));
-        command.args(["-e", &format!("trace={calls}")]);
+        command.args(["-e", &format!("trace={WRITES}")]);
         if refuse {
-            command.args(["-e", &format!("inject={calls}:error=ENOSPC")]);
+            command.args(["-e", &format!("inject={WRITES}:error=ENOSPC")]);
         }
         for path in paths {
             command.arg("-P").arg(path);
@@ -258,16 +260,17 @@ impl Trace {
         let child = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
             .spawn()
             .expect("strace starts");
-        let trace = Self {
+        let mut trace = Self {
             child: Some(child),
             directory,
         };
         host.running = true;
         let deadline = Instant::now() + Duration::from_secs(60);
         while host.run(&["status"]).1["state"] != "running" {
+            let ended = trace.child.as_mut().map(Child::try_wait);
+            assert!(matches!(ended, Some(Ok(None))), "strace ended: {ended:?}");
             assert!(Instant::now() < deadline, "the traced start gave no daemon");
             std::thread::sleep(Duration::from_millis(250));
         }
@@ -287,14 +290,28 @@ impl Trace {
             .collect()
     }
 
+    /// Waits until the log has met a line that starts with each of `reports`.
+    fn meets(&self, reports: &[&str]) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let met = |report: &&str| self.lines().iter().any(|line| writes(line, report));
+        while !reports.iter().all(met) {
+            assert!(
+                Instant::now() < deadline,
+                "the log met not all of {reports:?}"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
     /// Ends `strace`, which detaches and so lifts the fault.
     fn lift(&mut self) {
         let Some(mut child) = self.child.take() else {
             return;
         };
-        let _ = Command::new("kill")
-            .args(["-INT", &child.id().to_string()])
-            .status();
+        if matches!(child.try_wait(), Ok(None)) {
+            let pid = rustix::process::Pid::from_child(&child);
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::INT);
+        }
         let deadline = Instant::now() + Duration::from_secs(10);
         while child.try_wait().ok().flatten().is_none() {
             if Instant::now() >= deadline {
@@ -352,6 +369,9 @@ fn hold(arm: fn(bool) -> Arm, expected: &[&str], reports: &[&str]) {
 fn seeded_and_stopped() -> Host {
     let mut host = Host::new();
     host.start();
+    // `start` answers once the daemon runs, which can be ahead of its store's open.
+    let opened = host.search_status_within("open", Duration::from_secs(20));
+    assert_eq!(opened, "open");
     host.seed("first", "alpha first memory");
     assert_eq!(host.found("alpha"), "complete, 1 results");
     host.stop();
@@ -370,15 +390,18 @@ fn store_and_find(mut host: Host, mut trace: Trace, word: &str, wait: Duration) 
     Arm { answered, lines }
 }
 
+/// The line of a daemon that waits on a lease of the kernel store.
+const HELD: [&str; 1] = ["daemon: kernel store lease held; "];
+
 /// A start while the test holds the kernel store's lease, as a daemon that has not yet ended does. The lease is
-/// released five seconds behind the start.
+/// released once the log has met the daemon's line of it.
 fn start_behind_a_held_lease(refuse_log: bool) -> Arm {
     let mut host = seeded_and_stopped();
     let lease = std::fs::File::open(host.kernel_lease()).expect("the lease file");
     lease.lock().expect("the lease is free");
     let log = host.log();
-    let trace = Trace::start(&mut host, "write", &[log], refuse_log);
-    std::thread::sleep(Duration::from_secs(5));
+    let trace = Trace::start(&mut host, &[log], refuse_log);
+    trace.meets(&HELD);
     assert_eq!(host.search_status(), "unavailable/store_starting");
     drop(lease);
     store_and_find(host, trace, "open", Duration::from_secs(20))
@@ -391,12 +414,15 @@ fn a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_tak
     hold(
         start_behind_a_held_lease,
         &["open", "complete, 1 results", "open", "complete, 1 results"],
-        &["daemon: kernel store lease held; "],
+        &HELD,
     );
 }
 
+/// The line of a daemon whose kernel store did not open.
+const FAILED: [&str; 1] = ["daemon: kernel store open failed after "];
+
 /// A start whose kernel store refuses every write, as on a full volume, with the log taking its writes or refusing
-/// them too.
+/// them too. A log that takes them is outside the trace, whose fault holds for each of its files.
 fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     let mut host = seeded_and_stopped();
     let mut paths = ["kernel.sqlite-wal", "kernel.sqlite"]
@@ -405,7 +431,10 @@ fn start_on_a_kernel_store_that_refuses_writes(refuse_log: bool) -> Arm {
     if refuse_log {
         paths.push(host.log());
     }
-    let trace = Trace::start(&mut host, WRITES, &paths, true);
+    let trace = Trace::start(&mut host, &paths, true);
+    if refuse_log {
+        trace.meets(&FAILED);
+    }
     let settled = "unavailable/store_unavailable";
     store_and_find(host, trace, settled, Duration::from_secs(15))
 }
@@ -422,12 +451,12 @@ fn a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_
             "unavailable/store_unavailable",
             "unavailable, 0 results",
         ],
-        &["daemon: kernel store open failed after "],
+        &FAILED,
     );
 }
 
-/// The wait between two commits and a plugin's gated reads. A daemon whose search lifecycle has ended answers them
-/// `stale` from about a minute behind the commits.
+/// The age of the two later commits at the clock of a plugin's gated reads. A daemon whose search lifecycle has ended
+/// answers the reads `stale` where a commit it has not consumed is a minute old.
 const LAG: Duration = Duration::from_secs(75);
 
 /// The lines of the memory reviewer's worker and of the search lifecycle's loop at a start of the dev host.
@@ -437,27 +466,30 @@ const STARTING: [&str; 2] = [
 ];
 
 /// A start with the kernel's lease free. Once the log has met both lines of [`STARTING`] the fault is lifted, so the
-/// volume has space again; then two memories are committed, and [`LAG`] later a plugin's gated reads are sent.
+/// volume has space again; then two memories are committed, and a plugin's gated reads are sent at a clock [`LAG`]
+/// ahead, until both are available or a daemon that lives has had its time.
 fn start_and_work(refuse_log: bool) -> Arm {
     let mut host = seeded_and_stopped();
     let log = host.log();
-    let mut trace = Trace::start(&mut host, "write", &[log], refuse_log);
+    let mut trace = Trace::start(&mut host, &[log], refuse_log);
     assert_eq!(
         host.search_status_within("open", Duration::from_secs(20)),
         "open"
     );
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let met = |report: &&str| trace.lines().iter().any(|line| writes(line, report));
-    while !STARTING.iter().all(met) {
-        assert!(Instant::now() < deadline, "a line did not reach the log");
-        std::thread::sleep(Duration::from_millis(250));
-    }
+    trace.meets(&STARTING);
     trace.lift();
     host.seed("second", "alpha second memory");
     host.seed("third", "alpha third memory");
+    let clock = (SystemTime::now() + LAG).duration_since(UNIX_EPOCH);
+    let clock = u64::try_from(clock.expect("a clock").as_millis()).expect("a clock");
     let mut answered = vec![host.found("alpha")];
-    std::thread::sleep(LAG);
-    answered.extend(host.gated_reads());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut gated = host.gated_reads(clock);
+    while !gated.iter().all(|read| read.contains(": available")) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(500));
+        gated = host.gated_reads(clock);
+    }
+    answered.extend(gated);
     answered.push(host.lifecycle_blocked());
     host.stop();
     let lines = trace.lines();
