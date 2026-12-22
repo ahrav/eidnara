@@ -34135,16 +34135,37 @@ mod tests {
         handler.bind_route(test_route(8), replacing);
         assert_eq!(capabilities(), 0, "the replaced binding was the last");
 
-        // A root that does not resolve is held as it was spelled, and its digest hashes those bytes.
-        for (channel, spelling) in [(11, "absent"), (12, "absent/")] {
-            let root = format!("{}/{spelling}", dir.path().display());
-            let bound = binding_with_harness(&root, OPENCODE_HARNESS, spelling);
+        // A root that does not resolve is held as it was spelled, and its digest hashes those bytes. The two in the middle differ in a byte no string holds, so their lossy strings are one.
+        use std::os::unix::ffi::OsStrExt as _;
+        let spellings: [&[u8]; 4] = [b"absent", b"absent-\xfe", b"absent-\xff", b"absent/"];
+        let roots = spellings.map(|bytes| {
+            let root = dir.path().join(std::ffi::OsStr::from_bytes(bytes));
+            root.into_os_string()
+        });
+        for (channel, root) in (11..).zip(&roots) {
+            let bound = SessionBinding {
+                kernel_project: kernel_routes::ProjectBinding::new(Path::new(root)),
+                project_root: PathBuf::from(root),
+                ..binding_with_harness("", OPENCODE_HARNESS, &format!("absent-{channel}"))
+            };
             handler.set_note_evaluation_capability(bound.kernel_project.root(), true);
             handler.bind_route(test_route(channel), bound);
         }
-        assert_eq!(capabilities(), 2);
+        // The keys in the order of their bytes, which is the order the spellings stand in.
+        let keys = || {
+            let held = handler.note_evaluation_capabilities.lock().unwrap();
+            let mut keys: Vec<std::ffi::OsString> = held.keys().cloned().collect();
+            keys.sort();
+            keys
+        };
+        assert_eq!(keys(), roots, "each spelling's bytes are a key");
         handler.unbind_route(test_route(11));
-        assert_eq!(capabilities(), 1);
+        handler.unbind_route(test_route(13));
+        assert_eq!(
+            keys(),
+            [roots[1].clone(), roots[3].clone()],
+            "a close takes its own key and leaves the one beside it"
+        );
     }
 
     /// The store's proof of a session holds for what the bound root names when it is asked: once the root is a directory of its own again, lineage on the other project proves nothing.
