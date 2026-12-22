@@ -7,7 +7,13 @@ use super::{
     read_capped,
 };
 use crate::durable_fs::open_regular_nofollow;
-use crate::{KernelStore, Sensitivity};
+use crate::{KernelStore, Sensitivity, note_corrupt};
+
+/// What an artifact read answers for an engine error on its metadata.
+fn metadata_unavailable(error: rusqlite::Error) -> ArtifactError {
+    note_corrupt(&error);
+    ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable)
+}
 
 impl KernelStore {
     #[cfg(feature = "test-support")]
@@ -26,8 +32,9 @@ impl KernelStore {
         if !is_artifact_digest(&handle.digest) {
             return Err(ArtifactError::new(ArtifactErrorKind::InvalidInput));
         }
-        let unavailable = || ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable);
-        let reader = self.lock_reader().map_err(|_| unavailable())?;
+        let reader = self
+            .lock_reader()
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
         let length: Option<i64> = reader
             .query_row(
                 "SELECT e.byte_length FROM evidence_meta e
@@ -38,7 +45,7 @@ impl KernelStore {
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|_| unavailable())?;
+            .map_err(metadata_unavailable)?;
         Ok(length.map(|length| u64::try_from(length).unwrap_or(0)))
     }
 
@@ -56,7 +63,7 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
         let snapshot = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
+            .map_err(metadata_unavailable)?;
         let live = snapshot
             .query_row(
                 "SELECT 1 FROM evidence_meta
@@ -65,7 +72,7 @@ impl KernelStore {
                 |_| Ok(()),
             )
             .optional()
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?
+            .map_err(metadata_unavailable)?
             .is_some();
         if !live {
             return Err(ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable));
@@ -77,7 +84,7 @@ impl KernelStore {
                 |_| Ok(()),
             )
             .optional()
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?
+            .map_err(metadata_unavailable)?
             .is_some();
         drop(snapshot);
         drop(reader);
@@ -142,9 +149,9 @@ impl KernelStore {
             .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
         let snapshot = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
+            .map_err(metadata_unavailable)?;
         let facts = egress_facts_tx(&snapshot, &handle.digest, destination)
-            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
+            .map_err(metadata_unavailable)?;
         drop(snapshot);
         drop(reader);
         Ok(facts)

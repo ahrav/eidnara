@@ -1,5 +1,6 @@
 #![cfg(unix)]
-//! A pooled connection that met wrong bytes once is replaced once (W1 to W4 of MD2).
+//! A pooled connection that met wrong bytes once is replaced once (W1 to W4 of MD2), whichever read of a pooled
+//! reader met them (WR1 of MD4).
 //!
 //! The fault is the outside seat's: a store dropped behind a read leaves its log as it is, so a store opened
 //! again over it holds none of the log's pages in its pooled readers; zeros are then written over the log's frames
@@ -13,7 +14,12 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
-use kernel::{CommitIntent, DomainSpec, KernelError, KernelStore, Sensitivity};
+use kernel::{
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
+    ArtifactError, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, CommitIntent,
+    DependentObservationQuery, DomainSpec, KernelError, KernelStore, ObservationDependencySpec,
+    ObservationPayload, ObservationSpec, ProviderEgress, Sensitivity,
+};
 use rusqlite::Connection;
 
 /// The domains the store holds before its cold start.
@@ -133,6 +139,32 @@ impl Cold {
             LOG_HEADER_BYTES,
             &vec![0; whole.len() - LOG_HEADER_BYTES],
         );
+        whole
+    }
+
+    /// The root pages of the schema's entries whose `column` is `table`: `name` gives the table's own page alone, and
+    /// `tbl_name` the pages of its indexes too.
+    fn root_pages(&self, column: &str, table: &str) -> Vec<u32> {
+        let connection = Connection::open(self.store.db_path_for_test()).unwrap();
+        let sql =
+            format!("SELECT rootpage FROM sqlite_schema WHERE {column}='{table}' AND rootpage>0");
+        let mut statement = connection.prepare(&sql).unwrap();
+        let pages = statement.query_map([], |row| row.get(0)).unwrap();
+        pages.collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    /// Writes zeros over the log's frames of `pages` alone and returns the log as it was, to be written back.
+    fn zeros_over_pages(&self, pages: &[u32]) -> Vec<u8> {
+        let whole = std::fs::read(&self.log).unwrap();
+        let number = |at: usize| u32::from_be_bytes(whole[at..at + 4].try_into().unwrap());
+        // The log's header holds the page size at byte 8; a frame is 24 bytes, the page's number first, and its page.
+        let page = number(8) as usize;
+        let mut frames: Vec<_> = (LOG_HEADER_BYTES..whole.len()).step_by(24 + page).collect();
+        frames.retain(|&frame| pages.contains(&number(frame)));
+        assert!(!frames.is_empty(), "the log holds no frame of {pages:?}");
+        for frame in frames {
+            overwrite(&self.log, frame + 24, &vec![0; page]);
+        }
         whole
     }
 
@@ -352,12 +384,9 @@ fn the_plain_reader_serves_again_behind_a_bounded_read_over_wrong_bytes() {
     assert_eq!(cold.store.reader_replacements_for_test(), (1, 1));
 }
 
-/// W1 where the commit log reads: zeros over the frames of the decisions table's page alone fail a payload-size
-/// read on each reader, and with the log whole again the next on each reader is served, on a replaced reader.
-#[test]
-fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_alone() {
-    let cold = Cold::start();
-    let spec = kernel::DecisionSpec {
+/// A decision of the first domain, object `decided`.
+fn decision() -> kernel::DecisionSpec {
+    kernel::DecisionSpec {
         decision_id: "decision".to_string(),
         object_id: "decided".to_string(),
         domain_id: "domain-0".to_string(),
@@ -374,24 +403,20 @@ fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_
         source_id: "decision".to_string(),
         source_revision: 1,
         sensitivity: Sensitivity::Normal,
-    };
-    let decided = |e: &mut kernel::Envelope<'_>| e.insert_decision(spec).map(|_| String::new());
+    }
+}
+
+/// W1 where the commit log reads: zeros over the frames of the decisions table's page alone fail a payload-size
+/// read on each reader, and with the log whole again the next on each reader is served, on a replaced reader.
+#[test]
+fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_alone() {
+    let cold = Cold::start();
+    let decided =
+        |e: &mut kernel::Envelope<'_>| e.insert_decision(decision()).map(|_| String::new());
     let tip = cold.store.commit(intent("decision"), decided).unwrap();
     let (store, ids) = (&cold.store, ["decided".to_string()]);
     let sizes = || store.decision_payload_sizes_as_of(&ids, tip.commit_seq);
-    let root_of_decisions = "SELECT rootpage FROM sqlite_schema WHERE name='decisions'";
-    let table: u32 = Connection::open(store.db_path_for_test())
-        .unwrap()
-        .query_row(root_of_decisions, [], |row| row.get(0))
-        .unwrap();
-    let whole = std::fs::read(&cold.log).unwrap();
-    let number = |at: usize| u32::from_be_bytes(whole[at..at + 4].try_into().unwrap());
-    // The log's header holds the page size at byte 8; a frame is 24 bytes, the page's number first, and its page.
-    let page = number(8) as usize;
-    let frames = (LOG_HEADER_BYTES..whole.len()).step_by(24 + page);
-    let zeroed = frames.filter(|&frame| number(frame) == table);
-    let zeroed = zeroed.map(|frame| overwrite(&cold.log, frame + 24, &vec![0; page]));
-    assert!(zeroed.count() > 0, "the log holds no frame of the table");
+    let whole = cold.zeros_over_pages(&cold.root_pages("name", "decisions"));
     for reader in 0..POOLED_READERS {
         assert_eq!(sizes(), Err(KernelError::Io), "reader {reader}, zeros");
     }
@@ -401,6 +426,331 @@ fn the_payload_size_read_serves_again_behind_wrong_bytes_in_the_decisions_table_
     }
     let replaced = (POOLED_READERS, POOLED_READERS);
     assert_eq!(store.reader_replacements_for_test(), replaced);
+}
+
+/// Where a row of [`READS`] writes its zeros.
+#[derive(Clone, Copy)]
+enum Plant {
+    /// Every frame of the log: a reader's first statement meets them.
+    WholeLog,
+    /// The root pages of one table and of its indexes: the first step that reads the table meets them, behind what
+    /// the read was served before it.
+    Table(&'static str),
+    /// The root page of one table alone: a statement that an index of the table answers is served first.
+    TableAlone(&'static str),
+    /// Page 1, which a reader's first prepare reads the schema from.
+    FirstPage,
+}
+
+/// One public read of a pooled reader whose engine error the kernel answers without its class. `run` answers
+/// whether the answer is one the seeded store gives: the record the read names where it names one.
+struct Read {
+    name: &'static str,
+    plant: Plant,
+    run: fn(&KernelStore, &Seeded) -> Result<bool, KernelError>,
+}
+
+/// What the reads of [`READS`] name: the store holds a decision that an observation implements, an artifact, an outbox
+/// consumer, and a purged artifact whose barrier waits on that consumer.
+struct Seeded {
+    kept: ArtifactHandle,
+    purged: String,
+    barrier: String,
+    tip: i64,
+}
+
+const KEPT_BYTES: &[u8] = b"kept";
+
+fn seed(store: &KernelStore) -> Seeded {
+    let artifact = |key: &str, payload: &[u8]| ArtifactIngestRequest {
+        intent: intent(key),
+        payload: payload.to_vec(),
+        evidence_id: format!("evidence-{key}"),
+        object_id: format!("evidence-object-{key}"),
+        object_kind: "evidence".to_string(),
+        domain_id: "domain-0".to_string(),
+        source_kind: "fixture".to_string(),
+        source_id: key.to_string(),
+        source_revision: 1,
+        media_type: "text/plain".to_string(),
+        retention_class: "canonical".to_string(),
+        retain_until: None,
+        asserted_sensitivity: Sensitivity::Normal,
+        provider_egress: ProviderEgress::RemoteAllowed,
+        provenance: None,
+    };
+    let kept = store.ingest_artifact(artifact("kept", KEPT_BYTES)).unwrap();
+    let purged = store.ingest_artifact(artifact("purged", b"purged"));
+    let purge = ArtifactDeletionRequest {
+        intent: intent("purge"),
+        identity: ArtifactDeletionIdentity::Digest(purged.unwrap().digest),
+        kind: ArtifactDeletionKind::Purge,
+        operator_id: Some("operator".to_string()),
+        target_locator: Some("fixture://purged".to_string()),
+        reason: Some("a tombstone".to_string()),
+        deleted_at: 1,
+    };
+    let consumer = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.register_outbox_consumer("consumer", 1)?;
+        Ok(String::new())
+    };
+    store.commit(intent("consumer"), consumer).unwrap();
+    let purge = store.delete_artifact(purge).unwrap();
+    let observation = ObservationSpec {
+        observation_id: "observation".to_string(),
+        object_id: "observed".to_string(),
+        domain_id: "domain-0".to_string(),
+        proposition_id: None,
+        scope_id: None,
+        anchor_id: None,
+        evidence_id: None,
+        observation_kind: "implementation".to_string(),
+        payload: ObservationPayload {
+            summary: "an observation".to_string(),
+            classification: "implemented".to_string(),
+            detail: None,
+        },
+        observed_at: 1,
+        dependencies: vec![ObservationDependencySpec {
+            dependency_object_id: "decided".to_string(),
+            dependency_kind: "implements".to_string(),
+            dependency_payload: None,
+        }],
+        source_kind: "fixture".to_string(),
+        source_id: "observation".to_string(),
+        source_revision: 1,
+        sensitivity: Sensitivity::Normal,
+    };
+    let records = |envelope: &mut kernel::Envelope<'_>| {
+        envelope.insert_decision(decision())?;
+        envelope.insert_observation(observation)?;
+        Ok(String::new())
+    };
+    Seeded {
+        kept,
+        purged: purge.digest,
+        barrier: purge.barrier_id,
+        tip: store.commit(intent("records"), records).unwrap().commit_seq,
+    }
+}
+
+/// An artifact read's answer in the terms of the table: each of them answers an engine error as an unavailable
+/// reference.
+fn artifact(read: Result<bool, ArtifactError>) -> Result<bool, KernelError> {
+    read.map_err(|error| {
+        assert_eq!(error.kind(), ArtifactErrorKind::ReferenceUnavailable);
+        KernelError::Io
+    })
+}
+
+fn artifact_read(store: &KernelStore, seeded: &Seeded) -> Result<bool, KernelError> {
+    let bytes = store.read_artifact(&seeded.kept);
+    artifact(bytes.map(|bytes| bytes == KEPT_BYTES))
+}
+
+fn barrier(store: &KernelStore, seeded: &Seeded) -> Result<bool, KernelError> {
+    let barrier = store.deletion_barrier(&seeded.barrier)?;
+    Ok(barrier.digest == seeded.purged && barrier.consumers.len() == 1)
+}
+
+fn preview(
+    store: &KernelStore,
+    read: impl FnOnce(&mut kernel::Preview<'_>) -> Result<bool, KernelError>,
+) -> Result<bool, KernelError> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    store.preview(deadline, read).map(|(_, held)| held)
+}
+
+/// The facts of the health sampler, whose first statement, over the commit log, maps its error with its class.
+fn facts(store: &KernelStore, _: &Seeded) -> Result<bool, KernelError> {
+    store
+        .facts(1)
+        .map(|facts| facts.outbox_lag.consumer_count == 1)
+}
+
+fn alignment(store: &KernelStore, seeded: &Seeded) -> Result<bool, KernelError> {
+    let alignment = store.alignment_as_of(seeded.tip)?;
+    Ok(alignment.rows.len() == 1)
+}
+
+/// The maintenance pass, whose artifact collection reads the reclaim state on a pooled reader.
+fn reclaim(store: &KernelStore, _: &Seeded) -> Result<bool, KernelError> {
+    let pass = store.run_staging_maintenance(1)?;
+    Ok(pass.artifact_gc.failed_candidates == 0)
+}
+
+const READS: [Read; 20] = [
+    Read {
+        name: "the applicability tip",
+        plant: Plant::WholeLog,
+        run: |store, seeded| Ok(store.applicability_tip(&budget())? == seeded.tip),
+    },
+    Read {
+        name: "the deletion barrier",
+        plant: Plant::WholeLog,
+        run: barrier,
+    },
+    Read {
+        name: "the deletion barrier's consumers",
+        plant: Plant::Table("deletion_backfill_barrier_consumers"),
+        run: barrier,
+    },
+    Read {
+        name: "the artifact byte length",
+        plant: Plant::WholeLog,
+        run: |store, seeded| {
+            let length = store.artifact_byte_length(&seeded.kept);
+            artifact(length.map(|length| length == Some(KEPT_BYTES.len() as u64)))
+        },
+    },
+    Read {
+        name: "the artifact read",
+        plant: Plant::WholeLog,
+        run: artifact_read,
+    },
+    Read {
+        name: "the artifact read's tombstone check",
+        plant: Plant::Table("artifact_purge_tombstones"),
+        run: artifact_read,
+    },
+    Read {
+        name: "the artifact egress facts",
+        plant: Plant::WholeLog,
+        run: |store, seeded| {
+            let facts = store.artifact_egress_facts(&seeded.kept, ArtifactDestination::Local);
+            artifact(facts.map(|facts| facts.stored_class.is_some()))
+        },
+    },
+    Read {
+        name: "the plain outbox lag",
+        plant: Plant::WholeLog,
+        run: |store, _| Ok(store.outbox_lag(1)?.consumer_count == 1),
+    },
+    Read {
+        name: "the block reduction",
+        plant: Plant::Table("observation_dependencies"),
+        run: |store, seeded| {
+            let read = store.applicability_block_states_as_of_tip(&["decided"], "here", &budget());
+            read.map(|(tip, blocks)| tip == seeded.tip && blocks.is_empty())
+        },
+    },
+    Read {
+        name: "the reclaim snapshot's rows",
+        plant: Plant::Table("artifact_pending_unlinks"),
+        run: reclaim,
+    },
+    Read {
+        name: "the reclaim snapshot's prepare",
+        plant: Plant::FirstPage,
+        run: reclaim,
+    },
+    Read {
+        name: "a preview's readmission check",
+        plant: Plant::Table("artifact_purge_tombstones"),
+        run: |store, seeded| {
+            preview(store, |preview| {
+                preview.artifact_readmission_blocked(&seeded.purged)
+            })
+        },
+    },
+    Read {
+        name: "the facts over the consumers",
+        plant: Plant::Table("outbox_consumers"),
+        run: facts,
+    },
+    Read {
+        name: "the facts over the outbox",
+        plant: Plant::Table("outbox"),
+        run: facts,
+    },
+    Read {
+        name: "the facts over the oldest outbox row",
+        plant: Plant::TableAlone("outbox"),
+        run: facts,
+    },
+    Read {
+        name: "the alignment over the dependencies",
+        plant: Plant::Table("observation_dependencies"),
+        run: alignment,
+    },
+    Read {
+        name: "the alignment over the decisions",
+        plant: Plant::Table("decisions"),
+        run: alignment,
+    },
+    Read {
+        name: "the alignment over the observations",
+        plant: Plant::Table("observations"),
+        run: alignment,
+    },
+    Read {
+        name: "a preview's domain read",
+        plant: Plant::Table("domains"),
+        run: |store, _| preview(store, |preview| preview.domain_exists("domain-0")),
+    },
+    Read {
+        name: "a preview's dependents read",
+        plant: Plant::Table("observation_dependencies"),
+        run: |store, _| {
+            let query = DependentObservationQuery {
+                dependency_object_id: "decided",
+                dependency_kind: "implements",
+                observation_kind: "implementation",
+                source_kind: "fixture",
+                domain_id: "domain-0",
+                scope_id: None,
+            };
+            preview(store, |preview| {
+                Ok(preview.live_dependent_observations(&query)? == ["observed"])
+            })
+        },
+    },
+];
+
+/// Runs one row: inside the fault the read fails on each reader; with the log whole again the next on each reader is
+/// served, on a replaced reader; and two more served reads replace none. Answers the first of these that fails.
+fn serves_again_on_readers_replaced_once(read: &Read) -> Result<(), String> {
+    let cold = Cold::start();
+    let seeded = seed(&cold.store);
+    let whole = match read.plant {
+        Plant::WholeLog => cold.zeros(),
+        Plant::FirstPage => cold.zeros_over_pages(&[1]),
+        Plant::Table(table) => cold.zeros_over_pages(&cold.root_pages("tbl_name", table)),
+        Plant::TableAlone(table) => cold.zeros_over_pages(&cold.root_pages("name", table)),
+    };
+    let answers = |step: &str, expected: &Result<bool, KernelError>| {
+        (0..POOLED_READERS).try_for_each(|reader| match (read.run)(&cold.store, &seeded) {
+            answer if answer == *expected => Ok(()),
+            answer => Err(format!("{step}, reader {reader}: {answer:?}")),
+        })
+    };
+    let replaced_once = |step: &str| match cold.store.reader_replacements_for_test() {
+        (POOLED_READERS, POOLED_READERS) => Ok(()),
+        counts => Err(format!("{step}: replacements {counts:?}")),
+    };
+    answers("inside the fault", &Err(KernelError::Io))?;
+    cold.whole_again(&whole);
+    answers("the served read", &Ok(true))?;
+    replaced_once("behind the served reads")?;
+    answers("a later read", &Ok(true))?;
+    replaced_once("behind the later reads")
+}
+
+/// WR1: each read of [`READS`] that met wrong bytes on each pooled reader is served on each reader once the log is
+/// whole, with two replacements and no third at the next reads. Those reads run inside the kernel's interval between
+/// two replacements, so a mark that outlived its replacement shows in
+/// `failing_reads_under_a_standing_fault_replace_each_reader_once_an_interval` and not here. The failure lists every
+/// row that fails.
+#[test]
+fn each_read_serves_again_on_readers_replaced_once() {
+    let failed: Vec<_> = READS
+        .iter()
+        .filter_map(|read| {
+            let failure = serves_again_on_readers_replaced_once(read).err()?;
+            Some(format!("{}: {failure}", read.name))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
 
 #[path = "support/wal_recovery_lock.rs"]

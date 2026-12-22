@@ -222,9 +222,9 @@ impl CachedSql for rusqlite::Connection {
 }
 
 /// A constraint violation is permanent and a lock wait is retryable, so collapsing both into `Io` would make either untreatable.
-/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted for the calling thread so that
-/// the pooled connection it met is replaced before a later use.
+/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted by [`note_corrupt`].
 pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
+    note_corrupt(&error);
     let rusqlite::Error::SqliteFailure(failure, _) = &error else {
         return KernelError::Io;
     };
@@ -234,12 +234,24 @@ pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
         rusqlite::ffi::ErrorCode::DatabaseBusy | rusqlite::ffi::ErrorCode::DatabaseLocked => {
             KernelError::Busy
         }
-        rusqlite::ffi::ErrorCode::DatabaseCorrupt | rusqlite::ffi::ErrorCode::NotADatabase => {
-            pooled::note_corrupt_class();
-            KernelError::Io
-        }
         _ => KernelError::Io,
     }
+}
+
+/// Notes an engine error of the corrupt class, and no other, for the calling thread, so that the pooled connection it
+/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first.
+pub(crate) fn note_corrupt(error: &rusqlite::Error) {
+    use rusqlite::ffi::ErrorCode;
+    if let Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) = error.sqlite_error_code() {
+        pooled::note_corrupt_class();
+    }
+}
+
+/// The mapping of a site that answers `Io` for every engine error, a lock wait among them: it notes the corrupt class
+/// as [`map_sqlite`] does.
+pub(crate) fn map_sqlite_to_io(error: rusqlite::Error) -> KernelError {
+    note_corrupt(&error);
+    KernelError::Io
 }
 
 /// Wall-clock milliseconds since the Unix epoch, saturating rather than failing so

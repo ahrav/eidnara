@@ -279,7 +279,7 @@ fn load_repair_target(
         },
     )
     .optional()
-    .map_err(|_| KernelError::Io)
+    .map_err(crate::map_sqlite_to_io)
 }
 
 /// The checkout and the object the intent describes must still be the live
@@ -514,15 +514,15 @@ const BLOCK_SCAN_POLL_INTERVAL: usize = 64;
 /// of the scan whose cost grows with a target's history.
 const BLOCK_SCAN_PROGRESS_STEPS: i32 = 1_000;
 
-/// Maps a rusqlite failure raised by the deadline interrupt onto `Deadline`.
-fn scan_error(error: rusqlite::Error) -> KernelError {
+/// Maps a rusqlite failure raised by the deadline interrupt onto `Deadline`, and every other onto `Io`.
+pub(crate) fn scan_error(error: rusqlite::Error) -> KernelError {
     match error {
         rusqlite::Error::SqliteFailure(failure, _)
             if failure.code == rusqlite::ErrorCode::OperationInterrupted =>
         {
             KernelError::Deadline
         }
-        _ => KernelError::Io,
+        error => crate::map_sqlite_to_io(error),
     }
 }
 

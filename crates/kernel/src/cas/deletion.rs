@@ -656,7 +656,7 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let (digest, deletion_commit_seq, completed_at) = tx
             .query_row(
                 "SELECT artifact_digest,delete_commit_seq,completed_at
@@ -671,7 +671,7 @@ impl KernelStore {
                 },
             )
             .optional()
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .ok_or(KernelError::NotFound)?;
         let mut statement = tx
             .prepare(
@@ -693,7 +693,7 @@ impl KernelStore {
                  LEFT JOIN outbox_consumers c USING(consumer_id)
                  WHERE bc.barrier_id=?1 ORDER BY bc.consumer_id",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let consumers = statement
             .query_map([barrier_id], |row| {
                 let required = row.get::<_, i64>(1)?;
@@ -709,11 +709,11 @@ impl KernelStore {
                     abandoned_by,
                 })
             })
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         drop(statement);
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(DeletionBarrierStatus {
             barrier_id: barrier_id.to_string(),
             digest,
