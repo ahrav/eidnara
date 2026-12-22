@@ -1112,7 +1112,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 ...lineEntries(1, 64),
                 CHECKPOINT,
                 SETTLE,
-                { start: 250 },
+                { start: 264 },
                 ...lineEntries(64, 65),
                 { queued: false },
                 CHECKPOINT,
@@ -1441,8 +1441,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             row: "chain",
             ignored:
                 "The chain runs through templates typed during a run, behind one that Pi never " +
-                "delivered, and lasts for the session; the default branch offers them other " +
-                "messages' lines there, and the bound is held for the next capture cycle.",
+                "delivered, and lasts for the session: a stated limit of #1477, since each bound " +
+                "found moves a pinned order toward another message's line or a body.",
             order: "a marked event outlives its run's settle, ahead of the templates of the next two runs",
             steps: [
                 ...STARTED,
@@ -1817,12 +1817,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { id: "unreadable", role: "user", text: "An entry whose time is no string." },
             ]);
             expect(
-                branch.flatMap((entry) =>
-                    (entry as { type: string }).type === "custom"
-                        ? [(entry as { data: unknown }).data]
-                        : [],
-                ),
-            ).toEqual([{ entry: "sent" }]);
+                branch.flatMap((entry) => {
+                    const { type, customType, data } = entry as {
+                        type: string;
+                        customType?: unknown;
+                        data?: unknown;
+                    };
+                    return type === "custom" ? [{ customType, data }] : [];
+                }),
+            ).toEqual([{ customType: "eidnara-typed", data: { entry: "sent" } }]);
         } finally {
             call.mockRestore();
         }
