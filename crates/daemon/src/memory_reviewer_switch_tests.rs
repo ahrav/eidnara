@@ -1095,7 +1095,7 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
     assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
     assert_eq!(rig.attempts().len(), 1);
 
-    // Today's state, which the capture cycle's next ticket changes: a statement captured from the command's typed line holds words no block of its message holds, so it cites the message's lowest block, the body, and the reviewer reads the statement's source as repository text, where one captured under the typed message's id cites the user's.
+    // A statement captured from the command's typed line, offered text that is no stored block of its message, cites the message's lowest block by the rule `first`: the body, which the store admitted as repository text, where one captured under the typed message's id cites the user's. The reviewer links such a statement by its own claim and never by that block (`a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not`).
     const LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
     let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
     let config = switch_config(ReviewApply::Apply);
@@ -1122,6 +1122,126 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
     });
     let class = admitted.unwrap().1.unwrap().0.source_class;
     assert_eq!(class, kernel::SourceClass::UntrustedRepoText);
+}
+
+/// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
+const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
+const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
+
+/// A rig whose user stated [`THURSDAY`], then sent OpenCode message `cmd-1` of session `s2`, stored as `stored` with the plugin's record `record`, which capture offers as `offered` and makes the user's lasting statement of [`TYPED_LINE`], cited by the rule `rule`.
+async fn a_later_statement_of(
+    stored: &str,
+    record: Option<&str>,
+    offered: &str,
+    rule: &str,
+) -> Rig {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
+    let message = opencode_user("s2", "cmd-1", SAID_AT_MS, stored, record);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![message])
+        .await;
+    if record.is_some() {
+        rig.candidate_row_arrives(before, "the command's body")
+            .await;
+        assert_eq!(rig.drain().await, 0, "the body changes no user statement");
+    }
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = switch_config(ReviewApply::Apply);
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting =
+        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(TYPED_LINE, "lasting")];
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        34,
+        "s2",
+        &[("cmd-1", "user", offered)],
+        lasting,
+    )
+    .await;
+    let (summary, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
+    assert_eq!(summary, stated(TYPED_LINE));
+    assert_eq!(rationale["citation_block"], rule, "{rationale}");
+    rig
+}
+
+/// The review state of the one review `rig` ran, with its single later reference, which the user wrote.
+fn reviewed_on_one_later_reference(rig: &Rig) -> Value {
+    let attempts = rig.attempts();
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["memory"]["text"], stated(THURSDAY));
+    let later = state["later"].as_array().unwrap();
+    assert_eq!(later.len(), 1, "{state}");
+    assert_eq!(later[0]["writer"], "user", "{state}");
+    later[0].clone()
+}
+
+/// A statement captured from a command's typed line is the user's later word by its own text: it cites the command's body by the rule `first`, and the review of the user's earlier statement is shown the statement's claim as a message the user wrote, with no time and no line of the body the typed line does not hold, though the body repeats the typed words. A `retire` citing it retires the earlier statement, and a `revise` marks it contested by the statement. A statement captured from the body offered whole cites the body by the rule `block` and brings no review, and one whose cited block the user typed is linked by that block as before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
+    for proposal in [RETIRE_CITING_LATER, REVISE_CITING_LATER] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+        rig.flagged(&[proposal]);
+        assert_eq!(
+            rig.drain().await,
+            1,
+            "the typed line's statement reviews the earlier one"
+        );
+        let later = reviewed_on_one_later_reference(&rig);
+        assert_eq!(later["text"], stated(TYPED_LINE));
+        assert_eq!(later["time"], Value::Null);
+        let attempts = rig.attempts();
+        assert_eq!(attempts.len(), 2);
+        for attempt in &attempts {
+            for line in ["Release steps", "Tag the release"] {
+                assert!(!attempt.prompt.contains(line), "{}", attempt.prompt);
+            }
+        }
+        let memories = rig.search().await;
+        assert!(
+            memories.iter().any(|(text, _)| *text == stated(TYPED_LINE)),
+            "{memories:?}"
+        );
+        let earlier = memories.iter().any(|(text, _)| *text == stated(THURSDAY));
+        if proposal == RETIRE_CITING_LATER {
+            assert!(!earlier, "{memories:?}");
+        } else {
+            let block = rig.block().await;
+            let line = block
+                .lines()
+                .find(|line| line.contains(THURSDAY))
+                .unwrap_or_default();
+            assert!(line.contains("; contested "), "{block}");
+            assert!(
+                line.contains(&format!("\"{}\"", stated(TYPED_LINE))),
+                "{block}"
+            );
+        }
+    }
+
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), COMMAND_BODY, "block").await;
+    assert_eq!(
+        rig.drain().await,
+        0,
+        "the body's statement is no user's word"
+    );
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+
+    // A typed message whose stored text the offered text does not hold: the statement cites the user's block by the rule `first`, and the review is shown that block with its time.
+    const TYPED: &str = "Wednesday from now on.";
+    let rig = a_later_statement_of(TYPED, None, TYPED_LINE, "first").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the user's block reviews the earlier statement"
+    );
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], TYPED);
+    assert!(later["time"].is_string(), "{later}");
 }
 
 /// `ids`, the ids of two OpenCode messages of session `s2`, in the order the descriptors of their first blocks take in `rig`'s store. A descriptor's object id is its lineage and then its revision, and a lineage digests the project, so the order can differ from one rig to the next.

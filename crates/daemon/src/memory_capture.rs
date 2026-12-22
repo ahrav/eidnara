@@ -4543,6 +4543,9 @@ pub(crate) struct CaptureRationale {
     /// The span of the source message delivery shows before the statement.
     #[serde(default)]
     lead: Option<String>,
+    /// The rule by which capture cited a block of the statement's message.
+    #[serde(default)]
+    citation_block: Option<String>,
 }
 
 /// The rationale key of a user statement that replaced an observation.
@@ -4746,6 +4749,15 @@ pub(crate) fn is_contested(decision: &kernel::DecisionRow) -> bool {
 pub(crate) fn is_settled(decision: &kernel::DecisionRow) -> bool {
     let recorded = capture_rationale(decision);
     recorded.stated_seq.is_some() && recorded.contested_by.is_none()
+}
+
+/// Whether capture cited the lowest block of `decision`'s message by the
+/// rule `first`, which it does where the offered text is no stored block of
+/// the message, as a command's typed line is not.
+pub(crate) fn cited_by_rule_first(decision: &kernel::DecisionRow) -> bool {
+    decision.payload.rationale.contains("citation_block")
+        && capture_rationale(decision).citation_block.as_deref()
+            == Some(cite::BlockRule::First.as_str())
 }
 
 /// Whether `decision` records work the user left in progress.

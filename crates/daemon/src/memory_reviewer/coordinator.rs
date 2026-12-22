@@ -1592,7 +1592,7 @@ impl ReferenceFact {
     }
 }
 
-/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
+/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, or for a later statement's claim the statement's own label, and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
 fn reference_facts(
     store: &KernelStore,
     subject: &ReferenceExpectation,
@@ -1640,6 +1640,21 @@ fn reference_facts(
                 // A message's revision is its own time in milliseconds, and the run orders messages alone. The selection has ordered every reference it linked, a tool result by the end of its call (`review_cycle::source_time`).
                 let written = (*class == OccurrenceClass::Messages).then_some(*source_revision);
                 (writer, written, cited.contains(evidence_id))
+            }
+            // A later statement linked by its own claim: who said it is read from its label, as for the memory under review, and a claim carries no message time.
+            ReferenceExpectation::CanonicalSource {
+                originating_decision_id,
+                ..
+            } => {
+                let statement = store.decisions_for_objects_as_of_within_budget(
+                    std::slice::from_ref(originating_decision_id),
+                    tip,
+                    &budget,
+                )?;
+                let writer = statement.first().map_or(Writer::Unrecorded, |statement| {
+                    Writer::of_statement(&statement.payload.summary)
+                });
+                (writer, None, false)
             }
             _ => (Writer::Unrecorded, None, false),
         });
