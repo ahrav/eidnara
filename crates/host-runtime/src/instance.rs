@@ -77,7 +77,7 @@ impl fmt::Display for InstanceError {
             ),
             Self::NoDataDir => write!(
                 f,
-                "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
+                "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
             Self::DataHomeNotAbsolute(value) => {
                 write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
@@ -1100,14 +1100,16 @@ mod tests {
             .map(|root| root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME))
         };
 
-        assert_eq!(
-            resolve(os("/xdg-root"), os("/home-root")).expect("xdg"),
-            PathBuf::from("/xdg-root/eidnara/run")
-        );
+        for home in [os("/home-root"), os("relative-home"), os(""), None] {
+            assert_eq!(
+                resolve(os("/xdg-root"), home).expect("xdg"),
+                PathBuf::from("/xdg-root/eidnara/run")
+            );
+        }
 
-        // A set value that is no absolute path is neither joined to cwd nor replaced by the home root.
-        for refused in ["relative/xdg", "./xdg", ""] {
-            for home in [os("/home-root"), None] {
+        // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+            for home in [os("/home-root"), os("relative-home"), os(""), None] {
                 assert!(
                     matches!(
                         resolve(os(refused), home),
@@ -1123,13 +1125,10 @@ mod tests {
             PathBuf::from("/home-root/.local/share/eidnara/run")
         );
 
-        // A relative `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
-        assert!(matches!(
-            resolve(None, os("relative-home")),
-            Err(InstanceError::NoDataDir)
-        ));
-
-        assert!(matches!(resolve(None, None), Err(InstanceError::NoDataDir)));
+        // A relative or empty `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
+        for home in [os("relative-home"), os(""), None] {
+            assert!(matches!(resolve(None, home), Err(InstanceError::NoDataDir)));
+        }
     }
 
     #[test]

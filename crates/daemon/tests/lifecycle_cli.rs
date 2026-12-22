@@ -1533,31 +1533,64 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
+    use std::os::unix::ffi::OsStrExt as _;
+
     let root = tempfile::tempdir().expect("root");
     let (home, janitor) = daemon_under_home(root.path());
     let incumbent = daemon_id(&janitor.root);
     let cwd = root.path().join("cwd");
     std::fs::create_dir(&cwd).expect("working directory");
 
-    for (value, quoted) in [("pinned-data", r#""pinned-data""#), ("", r#""""#)] {
-        for command in ["status", "start", "restart", "stop"] {
-            let out = Command::new(BIN)
-                .arg(command)
+    for (value, quoted) in [
+        (&b"pinned-data"[..], r#""pinned-data""#),
+        (b"", r#""""#),
+        // Not UTF-8, so a read as UTF-8 would take it for absent; its line break stays escaped.
+        (b"pinned\n\xff", r#""pinned\n\xFF""#),
+    ] {
+        let launch = |args: &[&str]| {
+            Command::new(BIN)
+                .args(args)
                 .env_clear()
-                .env("XDG_DATA_HOME", value)
+                .env("XDG_DATA_HOME", std::ffi::OsStr::from_bytes(value))
                 .env("HOME", &home)
                 .current_dir(&cwd)
                 .output()
-                .expect("eidnara-host runs");
+                .expect("eidnara-host runs")
+        };
+        for command in ["status", "probe", "start", "restart", "stop"] {
+            let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
             let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
-            assert_result(&answer, command, false, "unavailable", "no_data_dir");
+            let answered = if command == "probe" {
+                "status"
+            } else {
+                command
+            };
+            assert_result(&answer, answered, false, "unavailable", "no_data_dir");
             assert_eq!(answer["remediation"], "set_data_directory");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
             assert_eq!(
                 String::from_utf8_lossy(&out.stderr),
                 format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
                 "{command}"
             );
+        }
+        for (args, refusal) in [
+            (
+                &["search", "status"][..],
+                "eidnara-host: search search.lifecycle.status: no data directory\n",
+            ),
+            (
+                &["install-search-admission", "manifest", "campaign"],
+                "eidnara-host: search admission not installed: no data directory\n",
+            ),
+        ] {
+            let out = launch(args);
+            assert_eq!(out.status.code(), Some(1), "{args:?} {quoted}: {out:?}");
+            assert!(out.stdout.is_empty(), "{args:?} {quoted}: {out:?}");
+            assert_eq!(String::from_utf8_lossy(&out.stderr), refusal, "{quoted}");
         }
     }
 
@@ -1603,6 +1636,19 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stderr
     );
 
+    let rootless = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", "relative-home")
+        .output()
+        .expect("eidnara-host runs");
+    let answer: Value = serde_json::from_slice(&rootless.stdout).expect("one result line");
+    assert_result(&answer, "status", false, "unavailable", "no_data_dir");
+    assert_eq!(
+        String::from_utf8_lossy(&rootless.stderr),
+        "eidnara-host: no data directory: set XDG_DATA_HOME or HOME to an absolute path\n"
+    );
+
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);
     let unread = Command::new(BIN)
@@ -1617,6 +1663,79 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stdout,
         "a closed standard error cost the command its result"
     );
+
+    // A root that cannot be made and a lock that another command holds keep their closed words and gain their line.
+    // The superuser makes a directory below one of mode 0500, so there is no unmade data root to provoke.
+    if !rustix::process::geteuid().is_root() {
+        let sealed = root.path().join("sealed");
+        std::fs::create_dir(&sealed).expect("a directory");
+        std::fs::set_permissions(&sealed, std::fs::Permissions::from_mode(0o500))
+            .expect("mode 0500");
+        let unmade = sealed.join("data");
+        let out = run(&unmade, &["stop"]);
+        assert_eq!(out.code, 1);
+        assert_result(&out.json(), "stop", false, "wedged", "internal_error");
+        assert!(
+            out.stderr.starts_with("eidnara-host: ")
+                && out.stderr.contains(unmade.to_str().expect("root path")),
+            "standard error names no root: {:?}",
+            out.stderr
+        );
+    }
+
+    let held = root.path().join("held");
+    std::fs::create_dir(&held).expect("data root");
+    let _lock = host_runtime::LifecycleTransactionLock::acquire_exclusive(Some(&held))
+        .expect("the lifecycle lock");
+    let out = run(&held, &["stop"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "stop", false, "stopped", "lifecycle_busy");
+    assert_eq!(
+        out.stderr,
+        "eidnara-host: another eidnara-host instance holds the lock\n"
+    );
+}
+
+/// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
+/// this error with the lifecycle lock held, so a command that waited for the reader would keep every other one out.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    std::fs::create_dir(&data).expect("data root");
+    std::os::unix::fs::symlink(root.path(), data.join("eidnara")).expect("a linked managed tree");
+    let read = run(&data, &["stop"]);
+    assert_result(&read.json(), "stop", false, "wedged", "wedged");
+    assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
+    assert!(coordination_dir(&data).join("transaction.lock").exists());
+
+    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    while writer.write(&[b'.'; 4096]).is_ok() {}
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let mut child = Command::new(BIN)
+        .arg("stop")
+        .env_clear()
+        .env("XDG_DATA_HOME", &data)
+        .stdout(Stdio::piped())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.try_wait().expect("the command's status").is_none() {
+        if Instant::now() >= deadline {
+            child.kill().expect("the command ends");
+            child.wait().expect("the command is reaped");
+            panic!("the command waited for a reader of its standard error");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let out = child.wait_with_output().expect("standard output");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
 }
 
 /// A path of `bytes` bytes below `root`, which is not created.

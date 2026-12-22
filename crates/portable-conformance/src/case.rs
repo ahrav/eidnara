@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use portable_contract::{
-    BindRequest, Candidate, Coverage, FindRequest, Freshness, Label, MAX_LINEAGE_BYTES,
+    BindRequest, Candidate, Coverage, FindRequest, Freshness, Gap, Label, MAX_LINEAGE_BYTES,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Operation, REJECTED_APPROACH, ReadRequest,
     Refusal, SourceReport, decode_request, expired, query_terms,
 };
@@ -42,7 +42,8 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 /// both statements.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
-/// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
+/// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
+/// prefix may vouch for its cut beside a longer Find's `scan_bound` (`one_report`).
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
 /// The refusal of Finds joined across a write of a memory they find, which changes its entry.
@@ -80,8 +81,8 @@ const STALE: &str = "a report says stale exactly where the copy its source answe
 const LOSS: &str = "a Find behind the loss of the store reports a source it reads unavailable, or complete and current \
                     where its query may hold no term";
 
-const EMPTY: &str =
-    "a Find of the empty query reads no record, so each source it searches is complete and current";
+const EMPTY: &str = "a Find of the empty query reads no record, so each source it searches is complete and current, \
+                     and so is each prefix of it";
 
 /// What a write statement does to the memory it names: a correction or a retirement changes its entry, and a
 /// caution or a hide marks it.
@@ -116,7 +117,8 @@ pub struct Case {
     /// it asks that the Bind request of its own gateway's binding allows with that operation, unless its line is
     /// malformed or the case expects it refused, of this call or of a call it equals, or unless the source is
     /// forced `denied`: Finds joined by `equal_to` or by `prefix_of`, through any number of them, answer one report
-    /// for a source, which is `denied` where one of them expects it so or its binding does not allow it, and Reads
+    /// for a source, but that a prefix may vouch for its cut where a longer Find reports the scan bound, and that
+    /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
@@ -302,10 +304,12 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
-    /// Memories each found among the memory source's results under its current key and revision.
+    /// Memories each found among the memory source's results under its current key and revision, where the request
+    /// supplied no candidate of that pair.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub includes: Vec<String>,
-    /// Memories none of whose stored keys is among the memory source's result keys.
+    /// Memories none of whose stored keys is among the memory source's result keys, but those of candidates the
+    /// request supplied.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excludes: Vec<String>,
     /// Memories each found as `includes` asks, with this label: the caution stated of it, or `inferred` or `none`
@@ -325,7 +329,12 @@ pub struct FindExpect {
     /// An earlier Find whose answer this one equals in every field but the request id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equal_to: Option<String>,
-    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds.
+    /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds, but
+    /// that this answer may report `complete` where the longer one reports `partial` with `scan_bound`, at one
+    /// freshness: a scan stopped by its bound may vouch for a short cut and not for a longer one. Where a memory of the
+    /// longer answer differs between the two ends and no order the longer Find states puts the prefix's limit of
+    /// memories ahead of it, the link is refused as left open (`RANKED`), though the contract leaves that order to the
+    /// provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix_of: Option<String>,
 }
@@ -356,8 +365,8 @@ pub enum KeyRef {
     First(String),
     /// The pair its latest put or correction returned.
     Latest(String),
-    /// The memory's key with a revision that is not its latest: the latest plus one, or `MAX_REVISION - 1` where
-    /// the latest is `MAX_REVISION`.
+    /// The memory's key with a revision it never held: the first upward from its latest, or, where the latest
+    /// and every revision above it up to `MAX_REVISION` are held, the first downward from `MAX_REVISION`.
     Ahead(String),
     Unwritten,
 }
@@ -750,9 +759,26 @@ impl Declared {
             let classes = || component.iter().map(|&class| &finds.held[class]);
             let members = || classes().flat_map(|class| class.calls.iter().map(|member| &**member));
             let stated: Vec<_> = classes().flat_map(|class| &class.expect.sources).collect();
-            if stated.windows(2).any(|pair| pair[0] != pair[1]) {
+            // Any two Finds of the component report alike up to a vouched cut, siblings and Finds whose link states no
+            // report among them; along each chain of prefixes a prefix vouches wherever a Find it is a prefix of does.
+            if stated
+                .windows(2)
+                .any(|pair| !one_report(pair[0], pair[1], true))
+            {
                 return Err(CLASH.into());
             }
+            let reports = |class: usize| finds.held[class].expect.sources.as_deref();
+            for &class in &component {
+                let longer = finds.longer(class).into_iter();
+                if longer
+                    .filter_map(|of| reports(class).zip(reports(of)))
+                    .any(|(short, long)| !one_report(short, long, false))
+                {
+                    return Err(CLASH.into());
+                }
+            }
+            // The first stated report speaks for the component where it reads a source shut or a freshness: joined
+            // classes state the same `denied`, `unavailable` and freshness, and differ at most by a vouched cut.
             let reports = stated.first().map_or(&[][..], |reports| reports);
             let refused = members().any(|member| member.call.reply() == Some(true))
                 || classes().any(|class| class.expect.refused.is_some());
@@ -1065,30 +1091,59 @@ impl Declared {
         }
         // A report on `memory`, or on a source the case puts behind, says `stale` exactly where the copy it answers
         // from differs from the binding's visible records in a key or a revision, and joined Finds report one word.
-        let list: Vec<&Member<FindCall>> = members().map(|(_, member)| member).collect();
-        let asked: BTreeSet<&String> = list.iter().flat_map(|m| &m.call.sources).collect();
+        let asked: BTreeSet<&String> = members().flat_map(|(_, m)| &m.call.sources).collect();
+        // The classes each class of the component is a prefix of, walked once and only for a class whose stated report
+        // a vouched cut may meet.
+        let longer: HashMap<usize, std::cell::OnceCell<BTreeSet<usize>>> = (component.iter())
+            .map(|&class| (class, std::cell::OnceCell::new()))
+            .collect();
+        let current = Coverage::Complete {
+            freshness: Freshness::Current,
+        };
         for source in asked {
-            let words: Vec<Word> = (list.iter())
-                .filter(|m| m.call.sources.contains(source) && m.allows(source, Operation::Find))
-                .filter_map(|m| self.word(m, source))
+            // A Find that reads no record reports `complete` and `current` on the source, and so does each prefix of
+            // it; a longer Find of the component, or a sibling, may report the scan bound beside it (a vouched cut).
+            let reads_none = |class: usize| {
+                (component.iter()).all(|&other| {
+                    let stated = finds.held[other].expect.sources.iter().flatten();
+                    let beside = || {
+                        let above = longer[&other].get_or_init(|| finds.longer(other));
+                        other != class && !above.contains(&class)
+                    };
+                    stated.filter(|r| r.source == *source).all(|r| {
+                        r.coverage == current
+                            || vouched_cut(&current, &r.coverage) && beside()
+                            || !matches!(
+                                r.coverage,
+                                Coverage::Complete { .. } | Coverage::Partial { .. }
+                            )
+                    })
+                })
+            };
+            let searching = || {
+                members().filter(|(_, m)| {
+                    m.call.sources.contains(source) && m.allows(source, Operation::Find)
+                })
+            };
+            let worded: Vec<(usize, Word)> = searching()
+                .filter_map(|(class, m)| Some((class, self.word(m, source)?)))
                 .collect();
+            let words: Vec<Word> = worded.iter().map(|&(_, word)| word).collect();
             let held = match reports
                 .iter()
                 .find(|r| r.source == *source)
                 .map(|r| &r.coverage)
             {
                 Some(Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) => {
-                    if words.contains(&Word::Lost)
-                        || (words.contains(&Word::Unread) && !current_complete(reports, source))
-                    {
+                    let unread =
+                        |&(class, word): &(usize, Word)| word == Word::Unread && !reads_none(class);
+                    if words.contains(&Word::Lost) || worded.iter().any(unread) {
                         return refuse(LOSS);
                     }
-                    let blank = |m: &&&Member<FindCall>| {
-                        m.call.query.is_empty()
-                            && m.call.sources.contains(source)
-                            && m.allows(source, Operation::Find)
+                    let blank = |(class, m): (usize, &Member<FindCall>)| {
+                        m.call.query.is_empty() && !reads_none(class)
                     };
-                    if !current_complete(reports, source) && list.iter().any(|m| blank(&m)) {
+                    if searching().any(blank) {
                         return refuse(EMPTY);
                     }
                     let read = words.iter().filter(|word| **word != Word::Unread);
@@ -2013,6 +2068,22 @@ impl Equal<Class<FindExpect, FindCall>> {
             .collect()
     }
 
+    /// The classes of the Finds a call of the class is a prefix of, through any number of them. Each class enters the
+    /// set once, so a cycle of prefix edges ends.
+    fn longer(&self, class: usize) -> BTreeSet<usize> {
+        let (mut open, mut longer) = (vec![class], BTreeSet::new());
+        while let Some(at) = open.pop() {
+            let named = self.held[at].calls.iter();
+            let named = named.filter_map(|m| m.call.expect.prefix_of.as_ref());
+            open.extend(
+                named
+                    .map(|name| self.class[name])
+                    .filter(|&of| longer.insert(of)),
+            );
+        }
+        longer
+    }
+
     /// The count of results of a class's answer: the one the case states, or one carried from a Find that a call of
     /// the class is a prefix of, cut at that call's limit. Each class is entered once, so a cycle of prefix edges
     /// ends. The explicit worklist keeps call-stack usage independent of prefix-chain length.
@@ -2033,7 +2104,8 @@ impl Equal<Class<FindExpect, FindCall>> {
     }
 
     /// Refuses a prefix, a call of the class at `index`, that no answer can meet against the class of the longer
-    /// Find it names: it holds the first results of the longer answer, up to its own limit, and the same reports.
+    /// Find it names: it holds the first results of the longer answer, up to its own limit. Its reports are held to
+    /// the longer Find's in `gather` (`one_report`).
     fn prefix(&self, index: usize, member: &Member<FindCall>, name: &String) -> Result<(), String> {
         let (class, of) = (&self.held[index], self.class[name]);
         let (find, longer) = (&member.call, &self.held[of]);
@@ -2093,7 +2165,7 @@ impl ReadExpect {
                 }
             }
             // A pair answers `changed` for its own memory only once a correction has moved it on, and a revision
-            // ahead of the latest always does.
+            // the memory never held always does.
             (Some(ReadWord::Changed), Some(memory)) => {
                 declared.served(memory)?;
                 let moved = read.key == KeyRef::First(memory.clone())
@@ -2183,6 +2255,27 @@ fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
     one.is_some() && other.is_some() && one != other
 }
 
+/// Whether a prefix's reports are those of the Find it is a prefix of: the same sources in order, each with one
+/// coverage, but that the prefix may report `complete` where the longer Find reports `partial` with `scan_bound` at one
+/// freshness. With `either`, the two lists are any two Finds of one component of joined Finds, siblings among them,
+/// and the exception holds in both orders. How a provider vouches for a cut is its own under the contract's coverage
+/// rule, so a scan stopped by its bound may vouch for a short cut and not for a longer one.
+pub(crate) fn one_report(prefix: &[SourceReport], longer: &[SourceReport], either: bool) -> bool {
+    let holds = |short: &Coverage, long: &Coverage| short == long || vouched_cut(short, long);
+    prefix.len() == longer.len()
+        && (prefix.iter().zip(longer)).all(|(short, long)| {
+            let (one, other) = (&short.coverage, &long.coverage);
+            short.source == long.source && (holds(one, other) || either && holds(other, one))
+        })
+}
+
+/// Whether a short answer's `complete` stands beside a longer answer's `partial` with `scan_bound` at one freshness:
+/// a vouched cut.
+fn vouched_cut(short: &Coverage, long: &Coverage) -> bool {
+    matches!((short, long), (Coverage::Complete { freshness: one },
+        Coverage::Partial { gap: Gap::ScanBound, freshness: other }) if one == other)
+}
+
 /// Appends each entry of `from` that `into` does not hold yet.
 fn union<T: PartialEq + Clone>(into: &mut Vec<T>, from: &[T]) {
     for entry in from {
@@ -2232,13 +2325,6 @@ enum Word {
     /// `Unread` permits either `unavailable` or `complete` and `current` when the store is lost and `query_terms`
     /// returns no terms.
     Unread,
-}
-
-fn current_complete(reports: &[SourceReport], source: &str) -> bool {
-    let current = Coverage::Complete {
-        freshness: Freshness::Current,
-    };
-    (reports.iter()).any(|report| report.source == source && report.coverage == current)
 }
 
 /// Each Find class requires `lo` to `hi` results, including every memory in `must` and excluding every memory in
