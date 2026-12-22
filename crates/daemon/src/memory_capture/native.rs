@@ -755,17 +755,17 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
 }
 
 /// The position in `waiting` of the source that freezes next, of sources
-/// given as indexes into `gave_way`, the targets each waits on. Sources
-/// freeze in message order, but a source that gave way on a target follows
-/// each other waiting source whose own links (`claims`) claim it, unless the
-/// two both restore it or a plan of the pass committed it (`committed`), so
-/// it is judged once that claim is published. The walk reaches every source
-/// the earliest waiting source waits on, through all their claims, and takes
-/// the first it reaches that waits on none; where each waits, it takes the
-/// first member of the cycle the first of their claims lead to.
+/// given as indexes into `follows`: the targets each gave way on and its
+/// repeats of rows earlier sources claim. Sources freeze in message order,
+/// but such a source follows each waiting source whose links (`claims`)
+/// claim the target, unless both restore it (a source's repeat of a row it
+/// claims is cleared, so the row is then one both restore) or a plan of the
+/// pass committed it (`committed`). The walk reaches every source the
+/// earliest waiting one waits on, through all their claims, and takes the
+/// first that waits on none, else the first cycle member its first claims reach.
 fn next_source(
     waiting: &[usize],
-    gave_way: &[Vec<String>],
+    follows: &[Vec<String>],
     claims: &[Vec<String>],
     committed: &[String],
 ) -> usize {
@@ -773,9 +773,9 @@ fn next_source(
         let source = waiting[at];
         (0..waiting.len()).filter(move |&by| {
             let other = waiting[by];
-            let restored = |t: &String| claims[source].contains(t) && gave_way[other].contains(t);
+            let restored = |t: &String| claims[source].contains(t) && follows[other].contains(t);
             let open = |t: &String| claims[other].contains(t) && !committed.contains(t);
-            by != at && (gave_way[source].iter()).any(|t| open(t) && !restored(t))
+            by != at && (follows[source].iter()).any(|t| open(t) && !restored(t))
         })
     };
     let mut reached = vec![0];
