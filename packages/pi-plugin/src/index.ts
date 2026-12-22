@@ -632,6 +632,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         text: string;
         typed: boolean;
         at: number;
+        /** A candidate of an entry that was offered nothing: it pairs by equal text alone. */
+        marked?: boolean;
     }
     interface SessionTyping {
         waiting: TypingEvent[];
@@ -646,11 +648,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** Texts `/eidnara-aug` is sending, whose `extension` events count as typing. */
         own: string[];
         /**
-         * `lostSince` holds the timestamp of the first event `waiting` drops when its length
-         * exceeds `MAX_WAITING_INPUTS`. Pairing records `null` for an unmatched user entry stamped
-         * at or after `lostSince`. A settle clears `lostSince` when Pi's queue is empty.
+         * The time of the newest event `waiting` dropped for its length, never moved back. While
+         * it stands no entry pairs by age. A settle clears it where Pi's queue is empty and the
+         * settling run started after it, so a message whose event was dropped and that is still
+         * prepared at a settle is offered nothing.
          */
-        lostSince?: number;
+        lostAt?: number;
+        /** The entries offered nothing among the marked events; the marked go once they match. */
+        silenced: number;
     }
     const MAX_WAITING_INPUTS = 64;
     const MAX_OWN_SENDS = 8;
@@ -671,11 +676,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 paired: new BoundedSessionMap(MAX_PAIRED_ENTRIES),
                 unwritten: [],
                 own: [],
+                silenced: 0,
                 readLeaf: reader.getLeafId() ?? undefined,
             };
             typingBySession.set(sessionId, typing);
         }
         return typing;
+    }
+    /** Drops the marked events once as many entries were offered nothing among them. */
+    function releaseMarked(typing: SessionTyping): void {
+        const marked = typing.waiting.filter((input) => input.marked).length;
+        if (typing.silenced < marked) return;
+        typing.waiting = typing.waiting.filter((input) => !input.marked);
+        typing.silenced = 0;
     }
     registerCtxAugCommand(
         pi,
@@ -874,10 +887,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (!typing) return;
         const started = typing.runStartedAt;
         typing.runStartedAt = undefined;
-        if (!ctx.hasPendingMessages()) typing.lostSince = undefined;
-        // A settle with no start known drops nothing.
-        if (started !== undefined && !ctx.hasPendingMessages())
-            typing.waiting = typing.waiting.filter((input) => input.at >= started);
+        // A settle with no start known, or with a message in Pi's queue, drops and clears nothing.
+        if (started === undefined || ctx.hasPendingMessages()) return;
+        typing.waiting = typing.waiting.filter((input) => input.at >= started);
+        if (typing.lostAt !== undefined && typing.lostAt < started) typing.lostAt = undefined;
+        releaseMarked(typing);
     });
 
     const captureCheckpoint = createMemoryCaptureCheckpoint(moduleClient);
@@ -939,7 +953,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
             // With no event waiting, the entries already on the branch predate this event.
-            if (typing.waiting.length === 0 && typing.lostSince === undefined)
+            if (typing.waiting.length === 0 && typing.lostAt === undefined)
                 typing.readLeaf = ctx.sessionManager.getLeafId() ?? typing.readLeaf;
             const ownIndex = event.source === "extension" ? typing.own.indexOf(event.text) : -1;
             if (ownIndex >= 0) typing.own.splice(ownIndex, 1);
@@ -954,12 +968,13 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 at: Date.now(),
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
-                const dropped = typing.waiting.shift();
-                if (typing.lostSince === undefined)
+                const dropped = typing.waiting.shift() as TypingEvent;
+                if (typing.lostAt === undefined)
                     warn(
                         `typed input: more than ${MAX_WAITING_INPUTS} events wait; the oldest goes`,
                     );
-                typing.lostSince ??= dropped?.at;
+                typing.lostAt = Math.max(typing.lostAt ?? dropped.at, dropped.at);
+                releaseMarked(typing);
             }
         } catch (error) {
             warn("typed input not remembered:", error);
@@ -982,24 +997,34 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         if (typing.unwritten.length > MAX_PAIRED_ENTRIES) typing.unwritten.shift();
     }
     /**
-     * Pairs as many user entries appended since the last read as the waiting events allow, each
-     * once and with an event not later than the entry: an entry takes an event whose text it
-     * stores where the pairing allows, else the oldest one; an entry whose time does not parse
-     * pairs with no event. An entry no event pairs with offers its record or its stored text, or
-     * nothing where it is stamped at or after a set `lostSince`. Where an entry's offer is not its
-     * stored text, a custom entry beside it records the typed text, or no text where nothing is
-     * offered, so a later read of the record offers the same. Returns the entries paired, in order.
+     * Pairs each user entry appended since the last read once. An entry's candidates are the
+     * waiting events not later than the earlier of its message's stamp, which Pi sets when it
+     * creates or queues the message, and the entry's own time; an entry whose time does not parse
+     * has none and is offered as stored. Each entry first takes its newest candidate whose text
+     * it stores. An entry left over takes its candidate by age only where it has exactly one, that
+     * event was never a candidate of an entry offered nothing, and no loss mark stands; an entry
+     * with no candidate and no loss mark is offered as stored. Any other entry is offered nothing:
+     * Pi makes no entry for some events and appends entries out of their events' order, so no rule
+     * can tell which of its candidates is its own. Its candidates are marked and pair by equal
+     * text alone, until as many entries were offered nothing among them as are left. Where an
+     * entry's offer is not its stored text, a custom entry beside it records the typed text, or no
+     * text where nothing is offered, so a later read of the record offers the same. Returns the
+     * entries paired, in order.
      */
     function pairTyped(sessionId: string, reader: PiBranchReader): SessionEntry[] {
         const typing = typingBySession.get(sessionId);
         if (!typing) return [];
         for (const record of typing.unwritten.splice(0)) writeTypedRecord(typing, record);
         const oldest = typing.waiting[0];
-        if (!oldest && typing.lostSince === undefined) {
+        const lost = typing.lostAt;
+        if (!oldest && lost === undefined) {
             typing.readLeaf = reader.getLeafId() ?? typing.readLeaf;
             return [];
         }
-        const notBefore = typing.lostSince ?? oldest?.at ?? 0;
+        const notBefore = Math.min(
+            lost ?? Number.POSITIVE_INFINITY,
+            oldest?.at ?? Number.POSITIVE_INFINITY,
+        );
         const { entries, leaf } = entriesAfter(sessionId, reader, typing.readLeaf, notBefore);
         const users = entries.filter(
             (entry): entry is SessionMessageEntry =>
@@ -1007,50 +1032,51 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 entry.message.role === "user" &&
                 !typing.paired.has(entry.id),
         );
-        const holder = new Map<TypingEvent, SessionMessageEntry>();
-        // Kuhn's augmenting path: an entry takes a free event, or one whose holder moves to another.
-        // Within each group, choosing a free event preserves existing pairings.
-        const assign = (entry: SessionMessageEntry, seen: Set<TypingEvent>): boolean => {
+        const candidates = (entry: SessionMessageEntry): TypingEvent[] => {
             const appended = Date.parse(entry.timestamp);
-            const stored = piMessageText(entry.message as { content?: unknown });
-            const eligible = typing.waiting.filter((input) => input.at <= appended);
-            const same = eligible.filter((input) => input.text === stored);
-            for (const group of [same, eligible.filter((input) => input.text !== stored)]) {
-                const free = group.find((input) => !holder.has(input) && !seen.has(input));
-                if (free) {
-                    seen.add(free);
-                    holder.set(free, entry);
-                    return true;
-                }
-                for (const input of group) {
-                    if (seen.has(input)) continue;
-                    seen.add(input);
-                    const other = holder.get(input);
-                    if (other && assign(other, seen)) {
-                        holder.set(input, entry);
-                        return true;
-                    }
-                }
-            }
-            return false;
+            const stamp = (entry.message as { timestamp?: unknown }).timestamp;
+            const bound =
+                typeof stamp === "number" && Number.isFinite(stamp)
+                    ? Math.min(stamp, appended)
+                    : appended;
+            return Number.isNaN(bound) ? [] : typing.waiting.filter((input) => input.at <= bound);
         };
-        for (const entry of users) assign(entry, new Set());
-        const pairedTo = new Map([...holder].map(([input, entry]) => [entry, input]));
-        const lost = typing.lostSince;
-        for (const entry of users) {
-            const input = pairedTo.get(entry);
-            if (!input) {
-                if (lost !== undefined && Date.parse(entry.timestamp) >= lost) {
-                    typing.paired.set(entry.id, null);
-                    writeTypedRecord(typing, piTypedRecordData(entry.id, null));
-                }
-                continue;
-            }
-            const offer = input.typed ? input.text : null;
+        const storedText = (entry: SessionMessageEntry) =>
+            piMessageText(entry.message as { content?: unknown });
+        const offers = new Map<SessionMessageEntry, string | null>();
+        const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
+            offers.set(entry, input.typed ? input.text : null);
+        };
+        for (const entry of users) {
+            const text = storedText(entry);
+            const same = candidates(entry)
+                .filter((input) => input.text === text)
+                .at(-1);
+            if (same) take(entry, same);
+        }
+        for (const entry of users) {
+            if (offers.has(entry) || Number.isNaN(Date.parse(entry.timestamp))) continue;
+            const found = candidates(entry);
+            if (lost === undefined) {
+                if (found.length === 0) continue;
+                const only = found.length === 1 ? found[0] : undefined;
+                if (only && !only.marked) {
+                    take(entry, only);
+                    continue;
+                }
+            }
+            offers.set(entry, null);
+            for (const input of found) input.marked = true;
+            if (found.length > 0) typing.silenced += 1;
+        }
+        releaseMarked(typing);
+        for (const entry of users) {
+            const offer = offers.get(entry);
+            if (offer === undefined) continue;
             typing.paired.set(entry.id, offer);
-            const stored = piMessageText(entry.message as { content?: unknown });
-            if (offer !== stored) writeTypedRecord(typing, piTypedRecordData(entry.id, offer));
+            if (offer !== storedText(entry))
+                writeTypedRecord(typing, piTypedRecordData(entry.id, offer));
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
@@ -1076,6 +1102,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * that a run that never ends still has its typed text captured. The offer does not wait for
      * the daemon; the run's end, a switch and the shutdown await it before they read the branch
      * or close the session's routes, and the checkpoint's receipts then skip the same message.
+     * An OMP host remembers no event, so it is sent no early offer.
      */
     function prepareTypedOffer(sessionId: string, ctx: ExtensionContext): (() => void) | undefined {
         const entries = pairTypedSafely(sessionId, ctx.sessionManager);

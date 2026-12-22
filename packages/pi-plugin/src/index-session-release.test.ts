@@ -632,6 +632,621 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     }
 
+    /**
+     * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
+     * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
+     * message's stamp and the entry's own time), a checkpoint (a model call's `context`) or a
+     * run's settle (its `agent_end`, then `agent_settled`).
+     */
+    type PairingStep =
+        | { input: string; at: number; source?: string }
+        | { start: number }
+        | { queued: boolean }
+        | { entry: string; text: string; stamp: number; at: number }
+        | { checkpoint: true }
+        | { settle: true };
+    const typedAt = (at: number, input: string, source?: string): PairingStep => ({
+        input,
+        at,
+        source,
+    });
+    const stored = (entry: string, text: string, stamp: number, at: number): PairingStep => ({
+        entry,
+        text,
+        stamp,
+        at,
+    });
+    const CHECKPOINT: PairingStep = { checkpoint: true };
+    const SETTLE: PairingStep = { settle: true };
+    /** A template's stored body: no typed line is a part of it. */
+    const body = (template: string) => `The body the template ${template} expands to.`;
+    /** The run a plain prompt `Start.` begins at 10 and checkpoints, its entry stamped at 11. */
+    const STARTED: PairingStep[] = [
+        typedAt(10, "Start."),
+        { start: 12 },
+        stored("start", "Start.", 11, 13),
+        CHECKPOINT,
+    ];
+
+    /**
+     * Drives `steps` through the extension's handlers and returns what each user entry was
+     * offered under the role `user` (`null` for nothing) and the data of every record written.
+     * Every offer of one entry must be the same text: the early offer and the run's end send one.
+     */
+    async function pairingOutcome(steps: readonly PairingStep[]) {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            let queued = false;
+            Object.assign(ctx, { hasPendingMessages: () => queued });
+            const base = Date.now() - 60_000;
+            const at = (offset: number) => base + offset;
+            const clocked = async (offset: number, fire: () => Promise<unknown>) => {
+                const clock = spyOn(Date, "now").mockReturnValue(at(offset));
+                try {
+                    await fire();
+                } finally {
+                    clock.mockRestore();
+                }
+            };
+            const users: string[] = [];
+            for (const step of steps) {
+                if ("input" in step) {
+                    const event = {
+                        type: "input",
+                        text: step.input,
+                        source: step.source ?? "interactive",
+                    };
+                    await clocked(step.at, () => handlerOf(registrations, "input")(event, ctx));
+                } else if ("start" in step) {
+                    await clocked(step.start, () =>
+                        handlerOf(registrations, "agent_start")({}, ctx),
+                    );
+                } else if ("queued" in step) {
+                    queued = step.queued;
+                } else if ("entry" in step) {
+                    users.push(step.entry);
+                    branch.push({
+                        type: "message",
+                        id: step.entry,
+                        timestamp: new Date(at(step.at)).toISOString(),
+                        message: {
+                            role: "user",
+                            content: [{ type: "text", text: step.text }],
+                            timestamp: at(step.stamp),
+                        },
+                    });
+                } else if ("checkpoint" in step) {
+                    await handlerOf(registrations, "context")(
+                        { type: "context", messages: [] },
+                        ctx,
+                    );
+                } else {
+                    await handlerOf(registrations, "agent_end")({}, ctx);
+                    await handlerOf(registrations, "agent_settled")({}, ctx);
+                }
+            }
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const offers = new Map<string, string | null>(users.map((id) => [id, null]));
+            for (const { id, role, text } of offered) {
+                if (role !== "user") continue;
+                const earlier = offers.get(id);
+                if (earlier !== null && earlier !== text)
+                    throw new Error(`${id} was offered ${earlier} and ${text}`);
+                offers.set(id, text);
+            }
+            const records = branch.flatMap((entry) =>
+                (entry as { type: string }).type === "custom"
+                    ? [(entry as { data: unknown }).data]
+                    : [],
+            );
+            return { offers: Object.fromEntries(offers), records };
+        } finally {
+            call.mockRestore();
+        }
+    }
+
+    interface PairingRow {
+        row: string;
+        order: string;
+        steps: PairingStep[];
+        /** Each user entry's offer: its typed line, its stored text, or `null` for nothing. */
+        offers: Record<string, string | null>;
+    }
+    /** The records a row's offers call for: one beside each entry not offered its stored text. */
+    function recordsOf({ steps, offers }: PairingRow) {
+        return steps.flatMap((step) => {
+            if (!("entry" in step)) return [];
+            const offer = offers[step.entry] ?? null;
+            if (offer === step.text) return [];
+            return [offer === null ? { entry: step.entry } : { entry: step.entry, text: offer }];
+        });
+    }
+
+    /** Row 4: prompts A (typed at 10) and B (typed at 12) are prepared at once. */
+    function preparedTogether(
+        a: "plain" | "template",
+        b: "plain" | "template",
+        first: "a" | "b",
+        checkpoints: 1 | 2,
+        offers: { a: string | null; b: string | null },
+    ): PairingRow {
+        const prompt = (name: "a" | "b", kind: "plain" | "template") =>
+            kind === "plain"
+                ? { typed: `Prompt ${name}.`, text: `Prompt ${name}.` }
+                : { typed: `/${name}`, text: body(`/${name}`) };
+        const typed = { a: prompt("a", a), b: prompt("b", b) };
+        const second = first === "a" ? "b" : "a";
+        // The first entry starts the run; the other prompt, still in its handlers or its auth
+        // check, finds the run streaming and is queued into it.
+        const steps: PairingStep[] = [
+            typedAt(10, typed.a.typed),
+            typedAt(12, typed.b.typed),
+            { start: 15 },
+            stored(first, typed[first].text, 14, 16),
+            ...(checkpoints === 2 ? [CHECKPOINT] : []),
+            { queued: true },
+            stored(second, typed[second].text, 18, 20),
+            { queued: false },
+            CHECKPOINT,
+            SETTLE,
+        ];
+        return {
+            row: "4",
+            order: `${a} A and ${b} B in their handlers at once, ${first.toUpperCase()}'s entry first, ${checkpoints} checkpoint${checkpoints === 2 ? "s" : ""}`,
+            steps,
+            offers,
+        };
+    }
+
+    /** Row 6: plain steers typed during a run, `texts` in turn from 20 on, each queued at once. */
+    const steers = (texts: readonly string[], from = 20) =>
+        texts.map((text, index) => typedAt(from + index, text));
+    const LINES = Array.from({ length: 65 }, (_, index) => `Line ${index}.`);
+    /** Each line's entry, stamped when it was queued and delivered after the 65 inputs. */
+    const lineEntries = (from: number, to: number, checkpointEach = false) =>
+        LINES.slice(from, to).flatMap((text, offset) => [
+            stored(`line-${from + offset}`, text, 20 + from + offset, 200 + from + offset),
+            ...(checkpointEach ? [CHECKPOINT] : []),
+        ]);
+    const ownLines = (from: number, to: number) =>
+        Object.fromEntries(
+            LINES.slice(from, to).map((text, offset) => [`line-${from + offset}`, text]),
+        );
+
+    const PAIRING_ROWS: PairingRow[] = [
+        {
+            row: "1",
+            order: "a typed prompt",
+            steps: [...STARTED, SETTLE],
+            offers: { start: "Start." },
+        },
+        {
+            row: "2",
+            order: "a template",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                stored("t", body("/release"), 11, 13),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release" },
+        },
+        {
+            row: "8b",
+            order: "a plain line a later input handler transforms",
+            steps: [
+                typedAt(10, "Fix the build."),
+                { start: 12 },
+                stored("p", "Fix the build, and list each failing test.", 11, 13),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { p: "Fix the build." },
+        },
+        {
+            row: "3a",
+            order: "an input another handler consumed, ahead of a template's input",
+            steps: [
+                typedAt(10, "/handled"),
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null },
+        },
+        {
+            row: "3b",
+            order: "an input another handler consumed during a run, ahead of a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/handled"),
+                typedAt(30, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 31, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3c",
+            order: "an input another handler consumed, behind a template's input in its auth check",
+            steps: [
+                typedAt(10, "/release"),
+                typedAt(12, "/handled"),
+                { start: 16 },
+                stored("t", body("/release"), 14, 17),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null },
+        },
+        {
+            row: "3d",
+            order: "an input another handler consumed during a run, behind a steered template's input",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/release"),
+                typedAt(22, "/handled"),
+                { queued: true },
+                stored("t", body("/release"), 24, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3e",
+            order: "a queued plain message cleared from Pi's queue, ahead of a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                { queued: true },
+                { queued: false },
+                typedAt(30, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 31, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null },
+        },
+        {
+            row: "3f",
+            order: "a queued template cleared from Pi's queue, ahead of a plain steer and a steered template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/deploy"),
+                { queued: true },
+                { queued: false },
+                typedAt(30, "Tag it."),
+                typedAt(32, "/release"),
+                { queued: true },
+                stored("tag", "Tag it.", 31, 40),
+                stored("t", body("/release"), 33, 41),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", tag: "Tag it.", t: null },
+        },
+        preparedTogether("plain", "plain", "a", 1, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "b", 1, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "a", 2, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "plain", "b", 2, { a: "Prompt a.", b: "Prompt b." }),
+        preparedTogether("plain", "template", "a", 1, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "b", 1, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "a", 2, { a: "Prompt a.", b: "/b" }),
+        preparedTogether("plain", "template", "b", 2, { a: "Prompt a.", b: null }),
+        preparedTogether("template", "plain", "a", 1, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "plain", "b", 1, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "plain", "a", 2, { a: null, b: "Prompt b." }),
+        preparedTogether("template", "plain", "b", 2, { a: "/a", b: "Prompt b." }),
+        preparedTogether("template", "template", "a", 1, { a: null, b: null }),
+        preparedTogether("template", "template", "b", 1, { a: null, b: null }),
+        preparedTogether("template", "template", "a", 2, { a: null, b: null }),
+        preparedTogether("template", "template", "b", 2, { a: null, b: null }),
+        {
+            row: "4x",
+            order: "a steered template and the next run's prepared at once, then a template steered into that run",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/steer"),
+                typedAt(22, "/next"),
+                { queued: true },
+                stored("steer", body("/steer"), 24, 26),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                { start: 34 },
+                stored("next", body("/next"), 33, 35),
+                CHECKPOINT,
+                typedAt(40, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 41, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: null, next: null, tag: "/tag" },
+        },
+        {
+            row: "4y",
+            order: "a template and a plain prompt prepared at once, then an entry no input preceded",
+            steps: [
+                typedAt(10, "/release"),
+                typedAt(12, "Tag it."),
+                { start: 15 },
+                stored("t", body("/release"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("tag", "Tag it.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                stored("unprompted", "Appended with no input.", 22, 23),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, tag: "Tag it.", unprompted: "Appended with no input." },
+        },
+        {
+            row: "6a",
+            order: "65 plain steers in one run, delivered at once",
+            steps: [
+                ...STARTED,
+                ...steers(LINES),
+                { queued: true },
+                ...lineEntries(0, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", "line-0": null, ...ownLines(1, 65) },
+        },
+        {
+            row: "6b",
+            order: "65 plain steers in one run, delivered one at a time",
+            steps: [
+                ...STARTED,
+                ...steers(LINES),
+                { queued: true },
+                ...lineEntries(0, 65, true),
+                { queued: false },
+                SETTLE,
+            ],
+            offers: { start: "Start.", "line-0": null, ...ownLines(1, 65) },
+        },
+        {
+            row: "6d",
+            order: "a template dropped by the bound, still in its handlers at the settle, behind the next run's template",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(300, "/next"),
+                { start: 302 },
+                stored("next", body("/next"), 301, 303),
+                CHECKPOINT,
+                { queued: true },
+                stored("zero", body("/zero"), 305, 310),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(400, "/after"),
+                { start: 402 },
+                stored("after", body("/after"), 401, 403),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: {
+                start: "Start.",
+                ...ownLines(1, 65),
+                next: null,
+                zero: null,
+                after: "/after",
+            },
+        },
+        {
+            row: "7a",
+            order: "a template typed during a settling run, behind an input that made no entry",
+            steps: [
+                typedAt(5, "/handled"),
+                ...STARTED,
+                typedAt(20, "/steer"),
+                SETTLE,
+                { start: 32 },
+                stored("steer", body("/steer"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", steer: "/steer" },
+        },
+        {
+            row: "7b",
+            order: "a template typed during a settling run that began with no input",
+            steps: [
+                { start: 10 },
+                typedAt(20, "/steer"),
+                SETTLE,
+                { start: 32 },
+                stored("steer", body("/steer"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { steer: "/steer" },
+        },
+        {
+            row: "7c",
+            order: "a template the bound dropped, still in its handlers at a settle while Pi's queue holds a message",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/zero"),
+                ...steers(LINES.slice(1), 21),
+                { queued: true },
+                ...lineEntries(1, 64),
+                CHECKPOINT,
+                SETTLE,
+                { start: 290 },
+                ...lineEntries(64, 65),
+                { queued: false },
+                CHECKPOINT,
+                stored("zero", body("/zero"), 305, 310),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", ...ownLines(1, 65), zero: null },
+        },
+        {
+            row: "8a",
+            order: "a plain message queued while Pi is idle, delivered behind the template that starts the run",
+            steps: [
+                typedAt(10, "Tag it.", "rpc"),
+                { queued: true },
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 10, 30),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, tag: "Tag it." },
+        },
+        {
+            row: "8c",
+            order: "an extension's message prepared beside a typed template that starts the run",
+            steps: [
+                typedAt(10, "Summarize the open issues.", "extension"),
+                typedAt(12, "/review"),
+                { start: 15 },
+                stored("t", body("/review"), 14, 16),
+                CHECKPOINT,
+                { queued: true },
+                stored("extension", "Summarize the open issues.", 18, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, extension: null },
+        },
+        {
+            row: "9b",
+            order: "a steered template delivered past a plain follow-up queued ahead of it",
+            steps: [
+                ...STARTED,
+                typedAt(20, "Tag it."),
+                typedAt(22, "/release"),
+                { queued: true },
+                stored("t", body("/release"), 23, 30),
+                CHECKPOINT,
+                stored("tag", "Tag it.", 20, 40),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", t: null, tag: "Tag it." },
+        },
+        {
+            row: "10a",
+            order: "an extension's event with a typed prompt's text, later than its message and earlier than its entry",
+            steps: [
+                typedAt(10, "Use port 4321."),
+                { start: 12 },
+                typedAt(14, "Use port 4321.", "extension"),
+                { queued: true },
+                stored("typed", "Use port 4321.", 11, 15),
+                CHECKPOINT,
+                stored("sent", "Use port 4321.", 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { typed: "Use port 4321.", sent: null },
+        },
+        {
+            row: "10b",
+            order: "two templates queued in turn, delivered together",
+            steps: [
+                ...STARTED,
+                typedAt(20, "/one"),
+                typedAt(22, "/two"),
+                { queued: true },
+                stored("one", body("/one"), 21, 30),
+                stored("two", body("/two"), 23, 31),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { start: "Start.", one: "/one", two: "/two" },
+        },
+        {
+            row: "10c",
+            order: "a template steer typed once the run's message exists, ahead of its entry",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                typedAt(13, "/tag"),
+                { queued: true },
+                stored("t", body("/release"), 11, 15),
+                CHECKPOINT,
+                stored("tag", body("/tag"), 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release", tag: "/tag" },
+        },
+        {
+            row: "10d",
+            order: "10c behind an input another handler consumed, then the next run's template",
+            steps: [
+                typedAt(5, "/handled"),
+                typedAt(10, "/release"),
+                { start: 12 },
+                typedAt(13, "/tag"),
+                { queued: true },
+                stored("t", body("/release"), 11, 15),
+                CHECKPOINT,
+                stored("tag", body("/tag"), 14, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/next"),
+                { start: 32 },
+                stored("next", body("/next"), 31, 33),
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, tag: null, next: "/next" },
+        },
+    ];
+
+    it("holds 40 rows of the input orders Pi 1.10.0 produces", () => {
+        expect(PAIRING_ROWS).toHaveLength(40);
+    });
+
+    for (const row of PAIRING_ROWS)
+        it(`offers each message of row ${row.row} its own typed line or nothing: ${row.order}`, async () => {
+            const outcome = await pairingOutcome(row.steps);
+            expect(outcome).toEqual({ offers: row.offers, records: recordsOf(row) });
+        });
+
     it("offers no text under the user role that a typing event did not carry, in any order of events", async () => {
         const typed = new Set(["/review crates/upload", "Use port 4321 for staging."]);
         const [a, b, c] = PAIRING_EVENTS as [
@@ -1032,12 +1647,14 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { type: "input", text: typed, source: "interactive" },
                 ctx,
             );
-            // A steer typed ahead of the first model call waits through that call's pairing.
+            // Pi appends the expanded entry ahead of a steer typed before the first model call,
+            // whose event waits through that call's pairing.
+            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
+            await Bun.sleep(2);
             await handlerOf(registrations, "input")(
                 { type: "input", text: "Also tag it.", source: "interactive" },
                 ctx,
             );
-            branch.push(userEntry("expanded", "Cut the release branch from main on Tuesday."));
             await context({ type: "context", messages: [] }, ctx);
             await offeredEarly.promise;
             expect(offered).toEqual([{ id: "expanded", role: "user", text: typed }]);
@@ -1127,7 +1744,8 @@ describe("Pi daemon transport across runtime teardown", () => {
             await Bun.sleep(2);
             await input({ type: "input", text: "/late", source: "interactive" }, ctx);
             await agentEnd({}, ctx);
-            // 66 events wait, `/late` among them; the two oldest are dropped.
+            // 66 events wait, `/late` among them; the two oldest are dropped, and the entry of a
+            // template typed behind them is offered nothing.
             for (let index = 0; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             branch.push(userEntry("bounded", "A template's body."));
@@ -1137,7 +1755,6 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { id: "queued", role: "user", text: "/queued" },
                 { id: "released", role: "user", text: "/release" },
                 { id: "unprompted", role: "user", text: "Appended with no input before it." },
-                { id: "bounded", role: "user", text: "/typed 1" },
             ]);
         } finally {
             call.mockRestore();
@@ -1235,14 +1852,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             const input = handlerOf(registrations, "input");
             const settled = handlerOf(registrations, "agent_settled");
             const agentEnd = handlerOf(registrations, "agent_end");
-            let queued = true;
-            Object.assign(ctx, { hasPendingMessages: () => queued });
-            // The event the bound drops is stamped `droppedAt`.
-            const droppedAt = Date.now();
-            const clock = spyOn(Date, "now").mockReturnValue(droppedAt);
-            await input({ type: "input", text: "/typed 0", source: "interactive" }, ctx);
-            clock.mockRestore();
-            for (let index = 1; index <= 64; index += 1)
+            Object.assign(ctx, { hasPendingMessages: () => false });
+            // The run starts ahead of the 65 templates typed into it; the bound drops the first.
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await Bun.sleep(2);
+            for (let index = 0; index <= 64; index += 1)
                 await input({ type: "input", text: `/typed ${index}`, source: "interactive" }, ctx);
             await Bun.sleep(2);
             for (let index = 0; index <= 64; index += 1)
@@ -1250,49 +1864,37 @@ describe("Pi daemon transport across runtime teardown", () => {
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             const users = () => offered.filter(({ role }) => role === "user");
-            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([]);
-            expect(users().filter(({ id }) => id === "queued-64")).toEqual([]);
-            expect(branch).toContainEqual(
-                expect.objectContaining({
-                    customType: "eidnara-typed",
-                    data: { entry: "queued-64" },
-                }),
-            );
-            // While Pi's queue holds a message the loss stands, from the dropped event's own
-            // millisecond on: an earlier entry is offered as stored.
-            await settled({}, ctx);
-            branch.push(
-                {
-                    ...userEntry("same-instant", "The body of a template the dropped event typed."),
-                    timestamp: new Date(droppedAt).toISOString(),
-                },
-                {
-                    ...userEntry("earlier", "Stamped before the dropped event."),
-                    timestamp: new Date(droppedAt - 1000).toISOString(),
-                },
-            );
-            await agentEnd({}, ctx);
-            await __test.settleMemoryCapture();
-            // A settle that finds Pi's queue empty ends the loss.
-            queued = false;
-            await settled({}, ctx);
-            branch.push(userEntry("afterwards", "Appended with no input once the queue emptied."));
-            await agentEnd({}, ctx);
-            await __test.settleMemoryCapture();
-            expect(users().filter(({ text }) => !text.startsWith("/typed "))).toEqual([
-                { id: "earlier", role: "user", text: "Stamped before the dropped event." },
-                {
-                    id: "afterwards",
-                    role: "user",
-                    text: "Appended with no input once the queue emptied.",
-                },
-            ]);
-            expect(
+            const silenced = () =>
                 branch.flatMap((entry) => {
                     const data = (entry as { data?: { entry: string; text?: string } }).data;
                     return data && data.text === undefined ? [data.entry] : [];
-                }),
-            ).toEqual(["queued-64", "same-instant"]);
+                });
+            // None of the 65 templates is offered: no rule can tell which event each one's is.
+            expect(users()).toEqual([]);
+            expect(silenced()).toEqual(Array.from({ length: 65 }, (_, index) => `queued-${index}`));
+            // The run the dropped event came in settles with Pi's queue empty: the template whose
+            // event it was can still be in its handlers, and its entry follows the settle.
+            await settled({}, ctx);
+            branch.push(userEntry("behind", "The body of the template the dropped event typed."));
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(users()).toEqual([]);
+            expect(silenced().slice(65)).toEqual(["behind"]);
+            // A run that starts after the dropped event settles and ends the loss.
+            await Bun.sleep(2);
+            await handlerOf(registrations, "agent_start")({}, ctx);
+            await settled({}, ctx);
+            branch.push(userEntry("afterwards", "Appended with no input once the loss ended."));
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(users()).toEqual([
+                {
+                    id: "afterwards",
+                    role: "user",
+                    text: "Appended with no input once the loss ended.",
+                },
+            ]);
+            expect(silenced()).toHaveLength(66);
         } finally {
             call.mockRestore();
         }
@@ -1580,12 +2182,12 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
             const input = handlerOf(registrations, "input");
             await input({ type: "input", text: "/release v1", source: "interactive" }, ctx);
+            // Pi creates the first prompt's entry before the second prompt is typed.
+            branch.push(userEntry("first", "The first template's body."));
+            await Bun.sleep(2);
             await input({ type: "input", text: "/release v2", source: "interactive" }, ctx);
             await Bun.sleep(2);
-            branch.push(
-                userEntry("first", "The first template's body."),
-                userEntry("second", "The second template's body."),
-            );
+            branch.push(userEntry("second", "The second template's body."));
             await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
             expect(attempts).toBe(1);
             failing = false;
