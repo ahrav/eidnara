@@ -947,17 +947,17 @@
             "score_threshold": 0.6,
             "min_prompt_chars": 20
           },
-          "description": "Auto-search hint: a search of this session's own folded history on each new user message, which finds nothing before the first fold; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+          "description": "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
           "type": "object",
           "properties": {
             "enabled": {
               "default": true,
-              "description": "Automatically append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+              "description": "Automatically append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
               "type": "boolean"
             },
             "score_threshold": {
               "default": 0.6,
-              "description": "Top hit score must exceed this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
+              "description": "Top hit score must reach this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
               "type": "number",
               "minimum": 0.3,
               "maximum": 0.95

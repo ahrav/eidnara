@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import {
     isCommentJsonObjectRoot,
     parseJsoncTree,
@@ -6,8 +8,6 @@ import {
 } from "@eidnara/opencode/shared/jsonc-parser";
 import { parse as parseCommentJson } from "comment-json";
 import type { Node } from "jsonc-parser";
-
-import { writeFileAtomic } from "./atomic-write";
 
 export type JsoncReadResult =
     | { kind: "missing" }
@@ -228,13 +228,16 @@ export function readJsoncConfigForUpdate(path: string): Record<string, unknown> 
 }
 
 /**
- * Writes the user configuration of a user who has none: the schema line and no setting. A setting
- * that the file does not name follows the default of each later release.
+ * Creates the user configuration of a user who has none: the schema line and no setting. It throws
+ * where anything stands at `path`, a dangling link included, and leaves that as it is: a file that
+ * another process saved since the caller looked is the user's. It does not look for the `.json` file
+ * that the loaders read when there is no `.jsonc`.
  */
 export function writeEmptyUserConfig(path: string): void {
     const $schema =
         "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
-    writeFileAtomic(path, `${JSON.stringify({ $schema }, null, 2)}\n`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify({ $schema }, null, 2)}\n`, { flag: "wx" });
 }
 
 export function assertJsoncConfigsParseable(paths: readonly string[]): void {

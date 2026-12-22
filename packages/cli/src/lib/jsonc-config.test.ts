@@ -1,11 +1,51 @@
 import { describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readlinkSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stringify } from "comment-json";
 
-import { readJsoncConfig, readJsoncConfigForUpdate, readJsoncLenient } from "./jsonc-config";
+import {
+    readJsoncConfig,
+    readJsoncConfigForUpdate,
+    readJsoncLenient,
+    writeEmptyUserConfig,
+} from "./jsonc-config";
+
+describe("writeEmptyUserConfig", () => {
+    it("creates the file and its directory, and leaves whatever stands at the path as it is", () => {
+        const directory = mkdtempSync(join(tmpdir(), "eidnara-cli-jsonc-create-"));
+        const created = join(directory, "config", "eidnara.jsonc");
+        const saved = join(directory, "saved.jsonc");
+        const link = join(directory, "link.jsonc");
+        const target = join(directory, "target.jsonc");
+        const settings = '{ "memory": { "enabled": false } } // mine\n';
+        // An editor saved this one after doctor found no configuration.
+        writeFileSync(saved, settings);
+        symlinkSync(target, link);
+
+        try {
+            writeEmptyUserConfig(created);
+            expect(Object.keys(JSON.parse(readFileSync(created, "utf-8")))).toEqual(["$schema"]);
+            expect(() => writeEmptyUserConfig(saved)).toThrow(saved);
+            expect(readFileSync(saved, "utf-8")).toBe(settings);
+            expect(() => writeEmptyUserConfig(link)).toThrow(link);
+            expect(readlinkSync(link)).toBe(target);
+            expect(existsSync(target)).toBe(false);
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    });
+});
 
 describe("readJsoncConfigForUpdate", () => {
     it("rejects non-object roots, prototype-pollution keys, and a malformed string escape", () => {

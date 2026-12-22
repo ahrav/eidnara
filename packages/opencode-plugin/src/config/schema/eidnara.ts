@@ -358,15 +358,15 @@ export interface EidnaraConfig {
         /** User-only; the daemon reads this key itself. */
         pasted_text?: { enabled: boolean };
         retrieval_count_promotion_threshold: number;
-        /** `auto_search` appends a compact hint to new user messages that match this session's own folded history.
+        /** `auto_search` appends a compact hint to an eligible new user message that matches this session's own folded history, while Eidnara folds the session.
          * `auto_search` injects fragments rather than full content.
-         * Hints direct agents to run `eidnara_search` for full context when relevant.
+         * The hint's footer says that the agent may run `eidnara_search` to search project memory for the fragments' topic.
          * `auto_search` is enabled by default and operates independently of `memory.enabled`.
          * `auto_search` reads no stored memory and no commit, and finds nothing before the session's first fold.
          * */
         auto_search: {
             enabled: boolean;
-            /** Top hit score must exceed this threshold for the hint to fire. */
+            /** The top hit score must reach this threshold for the hint to fire. */
             score_threshold: number;
             /** `auto_search` skips user messages shorter than `min_prompt_chars`. */
             min_prompt_chars: number;
@@ -872,7 +872,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "Automatically append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+                                "Automatically append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -880,7 +880,7 @@ export const EidnaraConfigSchema = z
                             .max(0.95)
                             .default(0.6)
                             .describe(
-                                "Top hit score must exceed this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
+                                "Top hit score must reach this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
                             ),
                         min_prompt_chars: z
                             .number()
@@ -893,7 +893,7 @@ export const EidnaraConfigSchema = z
                     })
                     .default({ enabled: true, score_threshold: 0.6, min_prompt_chars: 20 })
                     .describe(
-                        "Auto-search hint: a search of this session's own folded history on each new user message, which finds nothing before the first fold; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({

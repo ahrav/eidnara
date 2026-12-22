@@ -13,10 +13,12 @@ sessions, and a long session keeps working inside its context window.
   256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
   saved in the background, a later session of the same project may start with those statements, word for word, and a
   list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is over its
-  budget it admits the newest statements first, and those that a model has sorted as remarks about one piece of work
-  last. When it leaves out a standing rule or open work and room remains for a notice, it ends with a notice that
-  `eidnara_search` returns the entries left out. Dropped file and document lines raise no notice, and a budget too small
-  for the notice beside one entry gives none, so a block without the notice can still leave entries out.
+  budget it tries the file and document lines first, then the lasting statements, newest first and with those that a
+  model has sorted as remarks about one piece of work last among them, and then the open work, newest first, in the
+  room that is left, up to a quarter of the budget. When it leaves out a standing rule or open work and room remains
+  for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped file and document
+  lines raise no notice, and a budget too small for the notice beside one entry gives none, so a block without the
+  notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
@@ -133,7 +135,7 @@ export PATH="$PWD/node_modules/.bin:$PATH"
 ```
 
 For Pi, register the installed package by its path and let `doctor` write the user configuration. The file it writes
-names no setting, so each keeps its default:
+names no setting:
 
 ```bash
 pi install "$PWD/node_modules/@eidnara/pi"
@@ -234,9 +236,9 @@ resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA
 
 The user configuration is `$XDG_CONFIG_HOME/eidnara/eidnara.jsonc`; its schema is
 [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The defaults are the measured configuration. A setting that
-the file does not name follows the default of each release. A file that `eidnara doctor --force` of an earlier release
-wrote names every default and holds it there: delete the keys you did not choose. The keys a user is most likely to
-change:
+the file does not name follows the default of each release, unless the project's own configuration sets it. A file
+that `eidnara doctor --force` of an earlier release wrote for Pi or OMP names most settings and holds them at that
+release's defaults: delete the keys you did not choose. The keys a user is most likely to change:
 
 | Key | Default | Effect |
 |---|---|---|
@@ -244,7 +246,7 @@ change:
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
-| `memory.auto_search.enabled` | `true` | a search hint beside a user message that matches this session's own folded history; there is none before the first fold |
+| `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint beside a user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window |
 | `history_summarizer.module_model` | unset | the model the daemon summarizes history with |
 
