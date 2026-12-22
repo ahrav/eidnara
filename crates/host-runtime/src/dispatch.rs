@@ -1659,25 +1659,30 @@ pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
 /// line that finds the queue full behind a stalled stderr is dropped. The caller never blocks.
+/// A line whose writer thread does not start is dropped, and the next line starts the thread again.
 pub fn stderr_line(line: String) {
     use std::sync::{OnceLock, mpsc};
-    static QUEUE: OnceLock<Option<mpsc::SyncSender<String>>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel::<String>(64);
-        std::thread::Builder::new()
-            .name("eidnara-host-stderr".to_owned())
-            .spawn(move || {
-                use std::io::Write;
-                for line in rx {
-                    let _ = writeln!(std::io::stderr().lock(), "{line}");
-                }
-            })
-            .ok()
-            .map(|_| tx)
-    });
-    if let Some(queue) = queue {
-        let _ = queue.try_send(line);
-    }
+    static QUEUE: OnceLock<mpsc::SyncSender<String>> = OnceLock::new();
+    let queue = match QUEUE.get() {
+        Some(queue) => queue,
+        None => {
+            let (tx, rx) = mpsc::sync_channel::<String>(64);
+            let started = std::thread::Builder::new()
+                .name("eidnara-host-stderr".to_owned())
+                .spawn(move || {
+                    use std::io::Write;
+                    for line in rx {
+                        let _ = writeln!(std::io::stderr().lock(), "{line}");
+                    }
+                });
+            if started.is_err() {
+                return;
+            }
+            // Two first lines can each start a writer; the one whose queue is not kept ends with its sender.
+            QUEUE.get_or_init(|| tx)
+        }
+    };
+    let _ = queue.try_send(line);
 }
 
 pub async fn close_generation<H: HostHandler>(
