@@ -1505,13 +1505,6 @@ impl CaptureWork {
         for (targets, contests) in gave_way.iter_mut().zip(settle_batch_contests(&mut settled)) {
             targets.extend(contests);
         }
-        // A class changes nothing on a memory of an assistant source, so
-        // such a memory keeps the class its proposal carried.
-        for ((_, job), (memories, _)) in accepted.iter().zip(&mut settled) {
-            if super::is_user_source(job) {
-                super::class_contesting_work(memories, &plan.existing);
-            }
-        }
         // One read per submission, so every plan it freezes names one HEAD.
         let head = observe_head(self.binding.kernel_project.root());
         // The user's setting as it stands at this submission decides for
@@ -1617,9 +1610,6 @@ impl CaptureWork {
                 let earlier = contested.iter().chain(named[..at].iter().flatten());
                 let earlier: Vec<String> = earlier.cloned().collect();
                 settle_source_contests(&mut memories, &mut flags, &standing, &earlier);
-                if super::is_user_source(&job) {
-                    super::class_contesting_work(&mut memories, &plan.existing);
-                }
                 (memories, flags)
             };
             // A memory that only repeats a row a plan of a later message
@@ -1645,6 +1635,12 @@ impl CaptureWork {
                     flags.next().unwrap_or(false) || (moved_row && memory.duplicate_of.is_some());
                 !(for_contests && memory.contests.is_empty())
             });
+            // Work in progress takes its class from the contests it is frozen
+            // with, behind the last strip. A class changes nothing on a memory
+            // of an assistant source, which keeps the class its proposal carried.
+            if user {
+                super::class_contesting_work(&mut quoted, &plan.existing);
+            }
             let waits = gave_way.iter().any(|target| kept.contains(target));
             // A statement a reading named adds nothing when the row that
             // holds it word for word is one this source or an earlier source's

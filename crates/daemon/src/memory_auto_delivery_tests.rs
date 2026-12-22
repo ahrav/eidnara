@@ -15961,6 +15961,95 @@ async fn a_read_statement_of_a_row_its_source_replaces_adds_no_wait() {
     );
 }
 
+/// Work in progress whose plan is frozen contesting a served statement is an
+/// instruction for one occasion. The release day stands contested by a
+/// doubt. One batch of a message whose work in progress contests the
+/// release day and that asks about the package manager, and a later
+/// correction of the package manager that says the release day again word
+/// for word: proposed by the extractor in the first arm, named by a reading
+/// in the second. The first message gave way on the package manager, and
+/// the later repeat follows its contest of the approved statement: a cycle,
+/// broken at the first message, whose work in progress is frozen with its
+/// contest and stored with the class `request`; the repeat meets that
+/// contest and its source waits to be extracted again.
+#[tokio::test]
+async fn work_in_progress_frozen_with_its_contest_is_a_request() {
+    let yarn = "Use yarn for installs in this repository.";
+    let work = "Next, move this week's release cut off Thursday.";
+    for read_repeat in [false, true] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+        capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+        let doubted = [("m9", "user", DOUBTED_THURSDAY)];
+        capture(&handler, FIRST, "s1", &doubted, |_, existing| {
+            vec![Extracted {
+                contests: ids_of(existing, &[&stated(THURSDAY)]),
+                ..fact(DOUBTED_THURSDAY)
+            }]
+        })
+        .await;
+        let reading = DaemonConfig {
+            statement_reading: crate::config::StatementReadingConfig {
+                enabled: read_repeat,
+                ..Default::default()
+            },
+            ..capture_config()
+        };
+        bind(&handler, SECOND, &project, "s2", reading);
+        let day = memory_id(&handler, &project, &stated(THURSDAY));
+        let (first, second) = (format!("{work} {ASKED_PNPM}"), format!("{yarn} {THURSDAY}"));
+        let messages = [
+            ("m2", "user", first.as_str()),
+            ("m3", "user", second.as_str()),
+        ];
+        let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+        let read = |message: &str| {
+            if message == second {
+                vec![THURSDAY]
+            } else {
+                Vec::new()
+            }
+        };
+        let extract = |text: &str, existing: &[Value]| {
+            let id = |s: &str| ids_of(existing, &[&stated(s)]);
+            if text == second {
+                let repeat = Extracted {
+                    duplicate_of: id(THURSDAY).into_iter().next(),
+                    ..fact(THURSDAY)
+                };
+                let mut memories = vec![replacing(yarn, &id(PNPM)[0])];
+                memories.extend((!read_repeat).then_some(repeat));
+                return memories;
+            }
+            vec![
+                Extracted {
+                    contests: id(THURSDAY),
+                    ..classed(work, "current_work")
+                },
+                Extracted {
+                    contests: id(PNPM),
+                    ..fact(ASKED_PNPM)
+                },
+            ]
+        };
+        drain_read(&handler, SECOND, "s2", &messages, read, extract).await;
+        let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+        assert_eq!(
+            outcomes,
+            [(true, 1, 0, None), waits_again()],
+            "reading: {read_repeat}"
+        );
+        let rows = memory_rows(&handler, &project);
+        let stored = rows.iter().find(|row| row.1 == stated(work));
+        let stored = &stored.expect("the work in progress is stored").3;
+        assert_eq!(
+            (&stored["contests"], &stored["lifetime"]),
+            (&json!([day]), &json!("request")),
+            "reading: {read_repeat}: {stored:?}"
+        );
+    }
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
