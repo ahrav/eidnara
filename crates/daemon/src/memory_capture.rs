@@ -16502,6 +16502,20 @@ mod tests {
         assert!(states_current_work(&decision));
         assert_eq!(stated_commit(&decision), 4);
         assert!(!cited_by_rule_first(&decision));
+        for (rule, first) in [
+            (json!("block"), false),
+            (json!("span"), false),
+            (json!("first"), true),
+        ] {
+            let ruled = kernel::DecisionRow {
+                payload: kernel::DecisionPayload {
+                    rationale: json!({ "citation_block": rule }).to_string(),
+                    ..decision.payload.clone()
+                },
+                ..decision.clone()
+            };
+            assert_eq!(cited_by_rule_first(&ruled), first, "{rule}");
+        }
         // The key is read as JSON reads it, an escaped spelling among them.
         let escaped = kernel::DecisionRow {
             payload: kernel::DecisionPayload {

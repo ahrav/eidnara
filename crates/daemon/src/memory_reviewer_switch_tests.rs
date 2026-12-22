@@ -1129,6 +1129,11 @@ async fn a_commands_body_is_no_evidence_against_the_users_statement() {
 /// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
 const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
 const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
+/// The command as the plugin records and offers it: its name, and the typed line as its arguments.
+const COMMAND_LINE: &str =
+    "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
+/// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
+const PROSE_BODY: &str = "The release of v2 follows these steps.\n\nCut release branches from main every Wednesday from v2 on.\n\nTag the release commit and push the tag.";
 
 /// A rig whose user stated [`THURSDAY`], then sent OpenCode message `cmd-1` of session `s2`, stored as `stored` with the plugin's record `record`, which capture offers as `offered` and makes the user's lasting statement of [`TYPED_LINE`], cited by the rule `rule`.
 async fn a_later_statement_of(
@@ -1195,7 +1200,7 @@ fn reviewed_on_one_later_reference(rig: &Rig) -> Value {
 async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     for proposal in [RETIRE_CITING_LATER, REVISE_CITING_LATER] {
         let rig =
-            a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
         if proposal == REVISE_CITING_LATER {
             // A newer row that cites the claim and shares its words with the earlier statement contests nothing ahead of the statement the review is shown.
             let citing = "Cut release branches from main every Wednesday from v2 on, and tag them.";
@@ -1240,7 +1245,18 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
         }
     }
 
-    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), COMMAND_BODY, "block").await;
+    // Capture approved the statement of the body offered whole, so the rule its citation records is what keeps it from the review.
+    let rig = a_later_statement_of(PROSE_BODY, Some("/release v2"), PROSE_BODY, "block").await;
+    let statement = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let admitted = kernel.preview(deadline, |preview| preview.subject_admission(&statement));
+    assert!(
+        admitted
+            .unwrap()
+            .1
+            .is_some_and(|(_, approval)| approval.is_some())
+    );
     assert_eq!(
         rig.drain().await,
         0,
@@ -1312,19 +1328,18 @@ async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() 
     }
 }
 
-/// Two commands of one body in one window share the body's evidence row, which a reader dates by the first of their descriptors in object id order. A statement captured from either command's typed line is as old as its own command: the later command's line brings the earlier one's statement to review, whichever descriptor stands first.
+/// Two commands of one body in one window share the body's evidence row, which a reader dates by the first of their descriptors in object id order. A statement captured from either command's typed line is as old as its own command: the later command's line brings the earlier one's statement to review, whichever descriptor stands first. The body is the second part of its message, so the statement cites block 1.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equal_body() {
     const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
-    for earlier_ahead in [true, false] {
+    for [earlier, later] in [["x-1", "x-2"], ["x-2", "x-1"]] {
         let rig = Rig::open(ReviewApply::Contest).await;
-        let [ahead, behind] = in_descriptor_order(&rig, ["x-1", "x-2"]);
-        let (earlier, later) = if earlier_ahead {
-            (ahead, behind)
-        } else {
-            (behind, ahead)
+        let command = |id, at_ms, typed| {
+            let mut command = opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
+            let parts = command["parts"].as_array_mut().unwrap();
+            parts.insert(0, json!({ "type": "step-start" }));
+            command
         };
-        let command = |id, at_ms, typed| opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
         let window = vec![
             command(earlier, SAID_AT_MS, "/release v1"),
             command(later, SAID_AT_MS + 1_000, "/release v2"),
@@ -1334,15 +1349,14 @@ async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equa
         let cited = [
             capture_line(&rig, earlier, EARLIER_LINE, EARLIER_LINE, "first").await,
             capture_line(&rig, later, TYPED_LINE, TYPED_LINE, "first").await,
-        ]
-        .map(|rationale| rationale["citation_evidence"].clone());
-        assert_eq!(cited[0], cited[1], "the two bodies share one evidence row");
-        rig.decides(&[KEEP]);
+        ];
         assert_eq!(
-            rig.drain().await,
-            1,
-            "earlier descriptor ahead: {earlier_ahead}"
+            cited[0]["citation_evidence"], cited[1]["citation_evidence"],
+            "the two bodies share one evidence row"
         );
+        assert_eq!(cited[0]["citation_blocks"], json!([1]));
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "earlier command: {earlier}");
         let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
         assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
         assert_eq!(state["later"][0]["text"], stated(TYPED_LINE));
@@ -1418,44 +1432,64 @@ async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
         })
         .unwrap();
     assert_eq!(named(), None);
+
+    // The claim consumer retires the claim's descriptor, and the row's evidence stands.
+    claim_evidence(&rig, &citing).await;
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let tip = kernel.tip().unwrap();
+    assert_eq!(
+        kernel.source_descriptor_citing_evidence(claims, &claim, tip, &budget),
+        Ok(kernel::CitingDescriptor::Retired)
+    );
+    assert_eq!(named(), None);
 }
 
-/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence.
+/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
-    const SUFFIX_LINE: &str = "Name test files with the suffix _test from v2 on.";
-    const HELPER_PREFIX: &str = "Name helper modules with the prefix lib_, never util_.";
-    /// The message is the newer of the two later references.
+    const CLOSER: &str = "Name helper modules with the prefix lib_, never util_.";
+    const FARTHER: &str = "Name test files with the suffix _test from v2 on.";
     const REVISE_CITING_BOTH: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-4"},{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
-    let rig = Rig::open(ReviewApply::Contest).await;
-    rig.state_rules(&[TWO_RULES]).await;
-    let body = format!("Release steps for v2:\n{SUFFIX_LINE}\nTag the release commit.");
-    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, &body, Some("/release v2"));
-    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
-        .await;
-    capture_line(&rig, "cmd-1", SUFFIX_LINE, SUFFIX_LINE, "first").await;
-    rig.user_states_later("later-1", SAID_AT_MS + 100_000, HELPER_PREFIX)
-        .await;
-    rig.flagged(&[REVISE_CITING_BOTH]);
-    assert_eq!(rig.drain().await, 1);
-    let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
-    let later: Vec<&Value> = state["later"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|reference| &reference["text"])
-        .collect();
-    assert_eq!(later, [HELPER_PREFIX, &stated(SUFFIX_LINE)]);
-    let block = rig.block().await;
-    let line = block
-        .lines()
-        .find(|line| line.contains(TWO_RULES))
-        .unwrap_or_default();
-    assert!(line.contains("; contested "), "{block}");
-    assert!(
-        line.contains(&format!("\"{}\"", stated(HELPER_PREFIX))),
-        "{line}"
-    );
+    for closer_is_typed in [true, false] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        rig.state_rules(&[TWO_RULES]).await;
+        // The newer of the two is the first later reference.
+        let mut shown = Vec::new();
+        for (line, at_ms, typed) in [
+            (CLOSER, SAID_AT_MS, closer_is_typed),
+            (FARTHER, SAID_AT_MS + 100_000, !closer_is_typed),
+        ] {
+            if typed {
+                let body = format!("Release steps for v2:\n{line}\nTag the release commit.");
+                let command = opencode_user("s2", "cmd-1", at_ms, &body, Some("/release v2"));
+                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+                    .await;
+                capture_line(&rig, "cmd-1", line, line, "first").await;
+                shown.insert(0, stated(line));
+            } else {
+                rig.user_states_later("later-1", at_ms, line).await;
+                shown.insert(0, line.to_owned());
+            }
+        }
+        rig.flagged(&[REVISE_CITING_BOTH]);
+        assert_eq!(rig.drain().await, 1, "{closer_is_typed}");
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        let later: Vec<&Value> = state["later"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|reference| &reference["text"])
+            .collect();
+        assert_eq!(later, [&shown[0], &shown[1]]);
+        let block = rig.block().await;
+        let line = block
+            .lines()
+            .find(|line| line.contains(TWO_RULES))
+            .unwrap_or_default();
+        assert!(line.contains("; contested "), "{block}");
+        assert!(line.contains(&format!("\"{}\"", stated(CLOSER))), "{line}");
+    }
 }
 
 /// The evidence id of the claim descriptor of the memory explicit search serves with the statement `summary`.
@@ -1491,13 +1525,7 @@ async fn claim_evidence(rig: &Rig, summary: &str) -> String {
 }
 
 /// Commits through the memory route, as a caller that is not capture, the memory row `object` with the statement `summary`, the evidence `evidence` and the rationale `rationale`.
-async fn commit_route_row(
-    rig: &Rig,
-    object: &str,
-    summary: &str,
-    evidence: &str,
-    rationale: &str,
-) -> Value {
+async fn commit_route_row(rig: &Rig, object: &str, summary: &str, evidence: &str, rationale: &str) {
     let spec = json!({
         "decision_id": format!("dec-{object}"), "object_id": object, "domain_id": "memory",
         "decision_kind": "PROJECT_RULES", "evidence_id": evidence,
@@ -1513,7 +1541,6 @@ async fn commit_route_row(
         .await;
     let committed = memory_auto_delivery_tests::body(committed);
     assert_eq!(committed["state"]["kind"], "available", "{committed}");
-    committed
 }
 
 /// A caller's row whose rationale records the rule `first` is dated by the message it names, and that date moves the review of the caller's own row alone. Two commands of one body share the evidence row that the user's earlier statement, another caller's row and the caller's row cite. Whichever message the caller's row names, the user's statement and the other caller's row come to review on the later command's line, with that one reference; the caller's row does unless it names the later command.
@@ -1569,23 +1596,10 @@ async fn a_message_a_callers_row_names_moves_the_review_of_that_row_alone() {
 async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() {
     let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), COMMAND_BODY, "block").await;
     let (_, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
-    let body = rationale["citation_evidence"][0].clone();
-    let spec = json!({
-        "decision_id": "dec-forged", "object_id": "forged", "domain_id": "memory",
-        "decision_kind": "PROJECT_RULES", "evidence_id": body,
-        "payload": { "summary": stated("Cut release branches from main every Friday."),
-                     "rationale": r#"{"citation":"cited","citation_block":"first"}"# },
-        "source_id": "forged", "source_revision": 1,
-    });
-    let operations = vec![json!({ "op": "insert_decision", "spec": spec })];
-    let request =
-        kernel_route_fixtures::commit_request(&rig.project, "s3", "forged", operations, Vec::new());
-    let committed = memory_auto_delivery_tests::body(
-        rig.handler
-            .dispatch_value_for_test(test_route(THIRD), request)
-            .await,
-    );
-    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+    let body = rationale["citation_evidence"][0].as_str().unwrap();
+    let summary = stated("Cut release branches from main every Friday.");
+    let forged = r#"{"citation":"cited","citation_block":"first"}"#;
+    commit_route_row(&rig, "forged", &summary, body, forged).await;
     assert!(
         rig.search()
             .await
