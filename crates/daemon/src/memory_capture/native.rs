@@ -760,9 +760,9 @@ fn claimed_rows(memory: &CapturedMemory) -> Vec<String> {
 /// but such a source follows each waiting source whose links (`claims`)
 /// claim the target, unless both restore it (a source's repeat of a row it
 /// claims is cleared, so the row is then one both restore) or a plan of the
-/// pass committed it (`committed`). The walk reaches every source the
-/// earliest waiting one waits on, through all their claims, and takes the
-/// earliest that waits on none, else the first cycle member its first claims reach.
+/// pass committed it (`committed`). The walk reaches all the earliest
+/// waiting one waits on, through all their claims, and takes the earliest
+/// that waits on none, else the earliest of the cycle its first claims reach.
 fn next_source(
     waiting: &[usize],
     follows: &[Vec<String>],
@@ -793,7 +793,8 @@ fn next_source(
         seen.push(at);
         at = by;
     }
-    at
+    let entered = (seen.iter().position(|&member| member == at)).unwrap_or(seen.len());
+    seen[entered..].iter().copied().min().unwrap_or(at)
 }
 
 /// Whether the dispatch about to be issued is the source's last attempt:

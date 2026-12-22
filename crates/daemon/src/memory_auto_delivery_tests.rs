@@ -14307,6 +14307,59 @@ async fn the_earliest_source_that_waits_on_none_freezes_first() {
     assert_eq!(outcomes, vec![(true, 1, 0, None); 4]);
 }
 
+/// A cycle is broken at its earliest member, wherever the walk enters it. One
+/// batch of a question about the package manager, a correction of the
+/// release day that asks about the package manager, and a correction of the
+/// package manager that repeats the release day word for word. The first
+/// two gave way to the last, which follows the second for its repeat; the
+/// walk from the first enters the cycle at the last, but the second freezes
+/// first, and the later repeat meets its replacement and waits to be
+/// extracted again, as in message order.
+#[tokio::test]
+async fn a_cycle_is_broken_at_its_earliest_member() {
+    let (asked, other, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Is pnpm still the package manager here?",
+        "Use yarn for installs in this repository.",
+    );
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let (a, e, r) = (
+        format!("{asked} {HUGO}"),
+        format!("{TUESDAY} {other}"),
+        format!("{yarn} {THURSDAY}"),
+    );
+    let messages = [
+        ("m2", "user", a.as_str()),
+        ("m3", "user", e.as_str()),
+        ("m4", "user", r.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        let asking = |quote: &str| Extracted {
+            contests: id(PNPM),
+            ..fact(quote)
+        };
+        if text == a {
+            return vec![asking(asked), fact(HUGO)];
+        }
+        if text == e {
+            return vec![replacing(TUESDAY, &id(THURSDAY)[0]), asking(other)];
+        }
+        let repeat = Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            ..fact(THURSDAY)
+        };
+        vec![replacing(yarn, &id(PNPM)[0]), repeat]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    let committed = (true, 1, 0, None);
+    assert_eq!(outcomes, [committed.clone(), committed, waits_again()]);
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its
