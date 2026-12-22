@@ -81,6 +81,7 @@ where it is relative, with and without a leading parent component, each reader s
 ## What the runs do not establish
 
 The trees hold at most ten directories and no name that is not UTF-8, no path near 4,096 bytes and no mount
-point, and no tree changes between the two readings. One Bun and one Node were run; the Bun that OpenCode ships
-was not. The cases' answers come from the plugin's functions with git answered by a stub, as the fixture's test
-answers it.
+point, and no tree changes between the two readings. One Bun and one Node were run: Bun 1.3.14, which the
+repository's README names, and Node 26.15.1, this host's. The Bun that OpenCode ships and Node 24.24.0, which the
+Pi closure pins, were not. The cases' answers come from the plugin's functions with git answered by a stub, as
+the fixture's test answers it.
