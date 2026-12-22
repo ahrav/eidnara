@@ -50,7 +50,7 @@ Memories created here are available through explicit search as labeled model inf
 
 /** Appended to the description when the allowlist admits `dispute`. */
 const EIDNARA_MEMORY_DISPUTE_DESCRIPTION = `
-dispute: objectId + event (mark_disputed or contradict) + evidenceId, or path + gitObjectId, or both. It marks a served memory disputed or contradicted and cites evidence: a live evidence id of this project, which the daemon checks is live, or a relative repository path at a 40- or 64-character lowercase hex git object id, whose form the daemon checks but whose existence it does not. It can only lower the memory's standing; a dispute on an approval also demotes the memories that rest on it. The result names the applied disposition and whether served visibility changed.`;
+dispute: objectId + event (mark_disputed or contradict) + evidenceId, or path + gitObjectId, or both. It marks a served memory disputed or contradicted and cites evidence: a live evidence id of this project, which the daemon checks is live, or a relative repository path at a 40- or 64-character lowercase hex git object id, whose form the daemon checks but whose existence it does not. It can only lower the memory's standing. A memory that rests on the user's own statement or approval, and the record that approves it, takes no dispute from this tool: the daemon refuses it (admission_policy) and writes nothing. A dispute on an approval demotes the memories that rest on it only from the user's command. The result names the applied disposition and whether served visibility changed.`;
 
 /** Appended to the description when the allowlist admits `candidates`. */
 const EIDNARA_MEMORY_CANDIDATES_DESCRIPTION = `

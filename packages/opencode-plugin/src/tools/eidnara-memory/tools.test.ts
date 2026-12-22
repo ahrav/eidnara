@@ -1488,7 +1488,7 @@ describe("eidnara_memory dispute", () => {
         expect(h.kernel.objects.get("mem_labeled")?.disposition).toBe("active");
     });
 
-    test("never relaxes a disposition through the memory's stored approval", async () => {
+    test("is refused on a memory that rests on a stored approval", async () => {
         const h = disputeHarness();
         h.kernel.seedApproval("approval-1");
         const held = h.kernel.seedDecision({
@@ -1499,14 +1499,8 @@ describe("eidnara_memory dispute", () => {
         });
         held.approval_object_id = "approval-1";
         const text = await h.execute({ ...byId, objectId: "mem_held" }, "call-held");
-        expect(JSON.parse(text)).toEqual({
-            action: "dispute",
-            outcome: "denied",
-            objectId: "mem_held",
-            event: "mark_disputed",
-            previousDisposition: "quarantined",
-            disposition: "quarantined",
-        });
+        expect(text).toStartWith("Error: dispute refused at preview: ");
+        expect(text).toEndWith("(invalid:admission_policy)");
         expect(commits(h.transport).filter((body) => body.preview !== true)).toHaveLength(0);
         expect(h.kernel.objects.get("mem_held")?.disposition).toBe("quarantined");
     });
