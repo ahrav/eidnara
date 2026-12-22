@@ -505,10 +505,15 @@ fn gateway_serve(scan_bound: usize) -> i32 {
             return 3;
         }
     };
-    let connection_file = publication_path().unwrap_or_else(|_| {
-        let notice =
-            b"eidnara-host gateway: no data directory, so Bind answers daemon_unreachable\n";
-        let _ = log.write_all(notice);
+    let connection_file = publication_path().unwrap_or_else(|error| {
+        let why = match error {
+            InstanceError::NoDataDir => String::new(),
+            error => format!(" ({error})"),
+        };
+        let notice = format!(
+            "eidnara-host gateway: no data directory{why}, so Bind answers daemon_unreachable\n"
+        );
+        let _ = log.write_all(notice.as_bytes());
         PathBuf::new()
     });
     let config = portable_gateway::GatewayConfig::new(connection_file);
@@ -756,12 +761,15 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 
 // -------------------------------------------------------------------------
 // The process never serializes native error detail.
-// Only closed static reasons leave this process.
+// This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
 // -------------------------------------------------------------------------
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
+    // `eprintln!` would panic on a closed reader and lose the result.
+    let _ = writeln!(std::io::stderr(), "eidnara-host: {error}");
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
+        InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
         InstanceError::Insecure { .. } | InstanceError::NamespaceDrift { .. } => {

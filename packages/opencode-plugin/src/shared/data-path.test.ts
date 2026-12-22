@@ -79,8 +79,8 @@ describe("data-path", () => {
         expect(getCacheDir()).toBe(path.join(os.homedir(), ".cache"));
     });
 
-    test("getDataDir falls back to <homedir>/.local/share for an unset, empty, or relative XDG_DATA_HOME like the daemon does", () => {
-        // The daemon's `default_data_root` treats an empty or relative value as absent; a
+    test("getDataDir falls back to <homedir>/.local/share for an unset, empty, or relative XDG_DATA_HOME", () => {
+        // The fallback is the plugin's own: the daemon refuses an empty or relative value. A
         // verbatim "" would join into a cwd-relative tree the daemon never writes.
         for (const value of [undefined, "", "relative/data"]) {
             if (value === undefined) delete process.env.XDG_DATA_HOME;

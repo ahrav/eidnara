@@ -24,7 +24,7 @@ import {
     sensitiveRootsFor,
 } from "./paths";
 
-describe("data-root resolution (U3 scenario 1, Rust parity)", () => {
+describe("data-root resolution (U3 scenario 1)", () => {
     test("absolute XDG_DATA_HOME wins", () => {
         expect(
             resolveLifecycleDataRoot({ XDG_DATA_HOME: "/xdg-root", HOME: "/home-root" }),
@@ -501,8 +501,8 @@ describe("managed connection-file derivation", () => {
         );
     });
 
-    test("a relative XDG_DATA_HOME falls back to HOME, matching the daemon", () => {
-        // The daemon ignores relative values, so the mount reader must also ignore relative values.
+    test("a relative XDG_DATA_HOME falls back to HOME, matching the lifecycle root", () => {
+        // The launcher hands the daemon the lifecycle root, so the mount reader must resolve the same root.
         expect(
             defaultConnectionFilePath("/legacy-root", {
                 XDG_DATA_HOME: "./relative",

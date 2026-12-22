@@ -1391,6 +1391,144 @@ fn spawn_failures_name_their_cause_on_stderr() {
     );
 }
 
+/// A daemon that runs under the default data root of a new home directory below `root`: the installed product's
+/// stand-in, which a launch whose `XDG_DATA_HOME` is no absolute path must leave alone. The janitor holds that root.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+fn daemon_under_home(root: &Path) -> (PathBuf, DaemonJanitor) {
+    require_debug_build();
+    let home = root.join("home");
+    let payload = root.join("payload");
+    write_payload(&payload);
+    let janitor = DaemonJanitor {
+        root: home.join(".local").join("share"),
+        active: true,
+    };
+    let payload_arg = payload.to_str().expect("payload path");
+    let started = run(&janitor.root, &["start", "--payload-dir", payload_arg]);
+    assert_result(&started.json(), "start", true, "running", "started");
+    (home, janitor)
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory() {
+    use support::gateway_process::{GatewayProcess, bind, gateway_command};
+
+    let root = tempfile::tempdir().expect("root");
+    let (home, _janitor) = daemon_under_home(root.path());
+    let launch = |args: &[&str]| {
+        let mut command = gateway_command(Path::new("pinned-data"), args);
+        command.env("HOME", &home).current_dir(root.path());
+        command
+    };
+
+    let mut gateway = GatewayProcess::spawn(launch(&[]));
+    assert_eq!(
+        gateway.exchange(&bind("b-1", "ws-relative")),
+        serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        "a gateway given the data root `pinned-data` answered through the daemon under the home directory"
+    );
+    let (status, left, log) = gateway.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()), "{log}");
+    assert_eq!(
+        log.lines().next(),
+        Some(
+            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path), so Bind answers daemon_unreachable"#
+        )
+    );
+
+    let statement = support::gateway_process::put("ws-relative", "name", "summary");
+    let seeded = launch(&["--seed", &statement]).output().expect("seeding");
+    assert_eq!(seeded.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&seeded.stderr),
+        "eidnara-host gateway: no data directory\n"
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running() {
+    let root = tempfile::tempdir().expect("root");
+    let (home, janitor) = daemon_under_home(root.path());
+    let incumbent = daemon_id(&janitor.root);
+    let cwd = root.path().join("cwd");
+    std::fs::create_dir(&cwd).expect("working directory");
+
+    for (value, quoted) in [("pinned-data", r#""pinned-data""#), ("", r#""""#)] {
+        for command in ["status", "start", "restart", "stop"] {
+            let out = Command::new(BIN)
+                .arg(command)
+                .env_clear()
+                .env("XDG_DATA_HOME", value)
+                .env("HOME", &home)
+                .current_dir(&cwd)
+                .output()
+                .expect("eidnara-host runs");
+            assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, command, false, "unavailable", "no_data_dir");
+            assert_eq!(answer["remediation"], "set_data_directory");
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr),
+                format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
+                "{command}"
+            );
+        }
+    }
+
+    // The control: with the variable absent, the home directory alone leads to that daemon.
+    let observed = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", &home)
+        .output()
+        .expect("eidnara-host runs");
+    let observed: Value = serde_json::from_slice(&observed.stdout).expect("one result line");
+    assert_result(&observed, "status", true, "running", "healthy");
+    assert_eq!(
+        daemon_id(&janitor.root),
+        incumbent,
+        "the daemon was replaced"
+    );
+    let made = std::fs::read_dir(&cwd).expect("working directory").count();
+    assert_eq!(made, 0, "a refused launch wrote in its working directory");
+}
+
+/// The closed words cannot say which directory a root was refused for, so standard error must.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
+    let root = tempfile::tempdir().expect("root");
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(root.path(), &link).expect("a link to the root");
+
+    let out = run(&link, &["status"]);
+    assert_eq!(out.code, 1);
+    assert_result(&out.json(), "status", false, "wedged", "wedged");
+    assert!(
+        out.stderr.starts_with("eidnara-host: ")
+            && out.stderr.contains(link.to_str().expect("link path")),
+        "standard error names no directory: {:?}",
+        out.stderr
+    );
+
+    let (reader, writer) = std::io::pipe().expect("a pipe");
+    drop(reader);
+    let unread = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("XDG_DATA_HOME", &link)
+        .stderr(writer)
+        .output()
+        .expect("eidnara-host runs");
+    assert_eq!(
+        String::from_utf8_lossy(&unread.stdout),
+        out.stdout,
+        "a closed standard error cost the command its result"
+    );
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn host_reclaimer_preserves_projection_pins_and_skips_unknown_references() {

@@ -289,7 +289,7 @@ export async function runNativeLifecycle(
     if (options.payloadDir !== undefined && !path.isAbsolute(options.payloadDir)) {
         throw new NativeLaunchError("usage_error", "native payload directory is not absolute");
     }
-    // `host_runtime::data_dir_path` ignores a relative `XDG_DATA_HOME` and answers `no_data_dir`.
+    // The host refuses an `XDG_DATA_HOME` that is set and not absolute, and answers `no_data_dir`.
     if (!path.isAbsolute(options.dataRoot)) {
         throw new NativeLaunchError("usage_error", "native lifecycle data root is not absolute");
     }
