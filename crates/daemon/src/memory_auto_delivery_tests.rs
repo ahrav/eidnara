@@ -15097,6 +15097,10 @@ async fn the_first_of_a_cycle_keeps_no_contest_of_a_row_the_other_restores_its_r
         [waits_again(), (true, 1, 0, None), (true, 1, 0, None)],
         "the first correction waits; the two sources of the cycle commit"
     );
+    assert!(
+        committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[2]),
+        "the cycle's earlier member commits first"
+    );
     let rows = memory_rows(&handler, &project);
     let question = rows.iter().find(|row| row.1 == stated(asked_again));
     assert_eq!(
@@ -15115,6 +15119,65 @@ async fn the_first_of_a_cycle_keeps_no_contest_of_a_row_the_other_restores_its_r
             && block.contains(&stated(yarn))
             && !block.contains("contested"),
         "{block}"
+    );
+}
+
+/// A contest that gave way waits for a later source that restores a
+/// retirement of the same row, and is kept when that source is refused too.
+/// Stored: the release day and a second statement of it. One batch of a
+/// correction of the second statement, a question about it, and a correction
+/// of the release day that retires the second statement as a further target;
+/// rows stand at both corrections' derived successor ids. The question gave
+/// way to the first correction, and so did the last correction's retirement,
+/// which it restores. The question freezes behind the last correction, the
+/// Kernel refuses both corrections, and the question keeps its contest.
+#[tokio::test]
+async fn a_contest_that_gave_way_waits_for_a_later_restored_retirement_of_its_row() {
+    let again = "Release branches get cut from main each Thursday.";
+    let mended = "Release branches get cut from main each Wednesday now.";
+    let asked = "Do release branches still get cut from main each Thursday?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", again)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let [day, second] = [THURSDAY, again].map(|text| memory_id(&handler, &project, &stated(text)));
+    let messages = [
+        ("m3", "user", mended),
+        ("m4", "user", asked),
+        ("m5", "user", MOVED),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &second, Occupant::Capture);
+    occupy_derived_id(&handler, &project, &jobs[2], &day, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |needles: &[&str]| ids_of(existing, needles);
+        let (day, restated) = (stated(THURSDAY), stated(again));
+        if text == mended {
+            return vec![replacing(mended, &id(&[&restated])[0])];
+        }
+        if text == asked {
+            return vec![Extracted {
+                contests: id(&[&restated]),
+                ..fact(asked)
+            }];
+        }
+        vec![Extracted {
+            replaces: id(&[&day, &restated]),
+            ..classed(MOVED, "lasting")
+        }]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(
+        outcomes,
+        [waits_again(), (true, 1, 0, None), waits_again()],
+        "both corrections wait; the question commits"
+    );
+    let rows = memory_rows(&handler, &project);
+    let question = rows.iter().find(|row| row.1 == stated(asked));
+    assert_eq!(
+        question.expect("the question is stored").3["contests"],
+        json!([second]),
+        "the question keeps its contest behind the refused retirement"
     );
 }
 
