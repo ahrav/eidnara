@@ -1078,6 +1078,30 @@ impl Declared {
         let list: Vec<&Member<FindCall>> = members().map(|(_, member)| member).collect();
         let asked: BTreeSet<&String> = list.iter().flat_map(|m| &m.call.sources).collect();
         for source in asked {
+            // A Find that reads no record reports `complete` and `current` on the source, and so does each prefix of
+            // it; a longer Find of the component, or a sibling, may report the scan bound beside it (a vouched cut).
+            let reads_none = |class: usize| {
+                (component.iter()).all(|&other| {
+                    let stated = finds.held[other].expect.sources.iter().flatten();
+                    let vouched = other != class && !finds.longer(other).contains(&class);
+                    stated
+                        .filter(|r| r.source == *source)
+                        .all(|r| match r.coverage {
+                            Coverage::Complete { freshness } => freshness == Freshness::Current,
+                            Coverage::Partial { gap, freshness } => {
+                                vouched && gap == Gap::ScanBound && freshness == Freshness::Current
+                            }
+                            _ => true,
+                        })
+                })
+            };
+            let unread = || {
+                members().any(|(class, m)| {
+                    let allowed =
+                        m.call.sources.contains(source) && m.allows(source, Operation::Find);
+                    allowed && self.word(m, source) == Some(Word::Unread) && !reads_none(class)
+                })
+            };
             let words: Vec<Word> = (list.iter())
                 .filter(|m| m.call.sources.contains(source) && m.allows(source, Operation::Find))
                 .filter_map(|m| self.word(m, source))
@@ -1088,17 +1112,16 @@ impl Declared {
                 .map(|r| &r.coverage)
             {
                 Some(Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) => {
-                    if words.contains(&Word::Lost)
-                        || (words.contains(&Word::Unread) && !current_complete(reports, source))
-                    {
+                    if words.contains(&Word::Lost) || unread() {
                         return refuse(LOSS);
                     }
-                    let blank = |m: &&&Member<FindCall>| {
+                    let blank = |(class, m): (usize, &Member<FindCall>)| {
                         m.call.query.is_empty()
                             && m.call.sources.contains(source)
                             && m.allows(source, Operation::Find)
+                            && !reads_none(class)
                     };
-                    if !current_complete(reports, source) && list.iter().any(|m| blank(&m)) {
+                    if members().any(blank) {
                         return refuse(EMPTY);
                     }
                     let read = words.iter().filter(|word| **word != Word::Unread);
@@ -2277,13 +2300,6 @@ enum Word {
     /// `Unread` permits either `unavailable` or `complete` and `current` when the store is lost and `query_terms`
     /// returns no terms.
     Unread,
-}
-
-fn current_complete(reports: &[SourceReport], source: &str) -> bool {
-    let current = Coverage::Complete {
-        freshness: Freshness::Current,
-    };
-    (reports.iter()).any(|report| report.source == source && report.coverage == current)
 }
 
 /// Each Find class requires `lo` to `hi` results, including every memory in `must` and excluding every memory in

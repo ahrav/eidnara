@@ -651,13 +651,14 @@ fn report_rows() -> Vec<Row> {
             ])),
             Loads,
         ),
+        // The longer Find may stop at its scan bound where the empty-query prefix vouches for its cut (F8 of #1464).
         (
             "rule 3 (1342 L6): an empty-query prefix of a Find that states partial",
             behind_bound(
                 none(5, l_with(partial.clone())),
                 find_of("", 1, of_l.clone()),
             ),
-            Refused(EMPTY),
+            Loads,
         ),
         (
             "rule 3 (1342 L6): a prefix that states partial of an empty-query Find",
