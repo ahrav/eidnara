@@ -1726,6 +1726,26 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             offers: { start: "Start.", a: "Prompt a.", b: "/b" },
         },
+        {
+            row: "untyped",
+            order: "an extension's message delivered between the entries of two templates prepared at once",
+            steps: [
+                typedAt(10, "/a"),
+                typedAt(12, "/b"),
+                { start: 15 },
+                stored("a", body("/a"), 14, 16),
+                CHECKPOINT,
+                typedAt(17, "Summarize the open issues.", "extension"),
+                { queued: true },
+                stored("sent", "Summarize the open issues.", 17, 19),
+                CHECKPOINT,
+                stored("b", body("/b"), 20, 21),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { a: null, sent: null, b: null },
+        },
     ];
 
     for (const row of [...PAIRING_ROWS, ...CLAUSE_ROWS])
