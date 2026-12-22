@@ -19,6 +19,9 @@ const REPORTS: usize = 4_096;
 /// One report's length without its line feed.
 const LENGTH: usize = 1_023;
 
+/// The length of a report's place among the others, four digits and a colon, at the report's start.
+const PLACE: usize = 5;
+
 const HANDED_OVER: &str = "every report is handed over";
 const END: &str = "the last report";
 
@@ -29,7 +32,8 @@ const WAIT: Duration = Duration::from_secs(20);
 /// every other report. Where a caller waits on the full queue, or writes the line itself, the child is still at it at
 /// the bound. Once the parent reads again, the reports that waited arrive whole and in front of a later one: the one
 /// the writer held, of 1 MiB, as its first 64 KiB, and the 64 that the queue held, where a queue of another length
-/// would deliver another count.
+/// would deliver another count. Each report names its place among the 4,096, and the 64 are the first 64 in the
+/// order the child made them, where a queue that gives its newest line first delivers them from the last.
 #[test]
 fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     let mut child = Command::new(std::env::current_exe().unwrap())
@@ -92,12 +96,23 @@ fn a_caller_hands_over_its_reports_while_nobody_reads_standard_error() {
     // One byte and 32,767 letters of two bytes are 65,535 bytes, and one letter more would pass 65,536.
     let cut = format!("a{} [cut at 64 KiB]", "é".repeat(32_767));
     assert!(rest[0] == cut, "{} bytes", rest[0].len());
-    assert!(rest[1..].iter().all(|line| *line == "x".repeat(LENGTH)));
+    let places: Vec<usize> = rest[1..]
+        .iter()
+        .map(|line| {
+            let (place, text) = line.split_at(PLACE);
+            assert!(text == "x".repeat(LENGTH - PLACE), "{place}");
+            place.trim_end_matches(':').parse().unwrap()
+        })
+        .collect();
     // The long report and the 64 that waited. Off Linux a pipe can hold the long report and reports behind it.
     if cfg!(target_os = "linux") {
-        assert_eq!(rest.len(), 65);
+        assert_eq!(places, (0..64).collect::<Vec<_>>());
     } else {
         assert!((65..REPORTS / 2).contains(&rest.len()), "{}", rest.len());
+        assert!(
+            places.is_sorted_by(|earlier, later| earlier < later),
+            "{places:?}"
+        );
     }
 }
 
@@ -113,9 +128,9 @@ fn child_hands_over_its_reports() {
     wait();
     host_runtime::reportln!("a{}", "é".repeat(512 * 1024));
     wait();
-    let text = "x".repeat(LENGTH);
-    for _ in 0..REPORTS {
-        host_runtime::reportln!("{text}");
+    let text = "x".repeat(LENGTH - PLACE);
+    for place in 0..REPORTS {
+        host_runtime::reportln!("{place:04}:{text}");
     }
     println!("{HANDED_OVER}");
     // The queue is full until the parent reads on, so the last report is made until the parent ends this process.
