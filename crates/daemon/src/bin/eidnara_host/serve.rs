@@ -1359,7 +1359,11 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        result.map_err(|_| "host runtime exited with an error")
+        result.map_err(|error| {
+            // The static reason names no cause, so the daemon's log takes the runtime's own text ahead of it.
+            eprintln!("eidnara-host serve: {error}");
+            "host runtime exited with an error"
+        })
     })
 }
 
