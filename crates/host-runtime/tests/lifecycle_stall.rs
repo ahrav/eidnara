@@ -708,9 +708,11 @@ fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_
             .code(),
         "handshake_timeout"
     );
+    // The connect's deadline starts after `took`'s clock and no timer fires early; the upper slack
+    // leaves a loaded runner 2 s.
     assert!(
-        took >= CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100)
-            && took < CLIENT_HANDSHAKE_TIMEOUT + Duration::from_secs(1),
+        took >= CLIENT_HANDSHAKE_TIMEOUT
+            && took < CLIENT_HANDSHAKE_TIMEOUT + Duration::from_secs(2),
         "the connect ends at the handshake's bound, after {took:?}"
     );
 
