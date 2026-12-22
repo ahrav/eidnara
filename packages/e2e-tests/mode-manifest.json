@@ -210,6 +210,14 @@
             ]
         },
         {
+            "path": "tests/lift-guard-untyped-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a constraint the user set stands in the served history until the user lifts it: the installed OpenCode with the built plugin stores the lines of a file the prompt names in a text part marked synthetic, the summarizer is shown them in the user's record, and a lift claim that cites them, written by a scripted summarizer, leaves the constraint line in every history that states the lift",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/rust-compaction-timing.test.ts",
             "tier": "rust-only",
             "rationale": "fixed-lead compaction timing arms reach fire, delayed publish, pending wait, Execute activation, emergency wait, and both revert cases, and emit per-run timing measurements",
