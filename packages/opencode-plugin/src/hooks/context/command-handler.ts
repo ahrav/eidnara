@@ -435,6 +435,8 @@ export function createEidnaraCommandHandler(deps: {
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
     isSessionDeleted?: (sessionId: string) => boolean;
     onFlush?: (sessionId: string) => void;
+    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
+    offerCommandLine?: (sessionId: string, line: string) => void;
     sendNotification: (
         sessionId: string,
         text: string,
@@ -509,7 +511,12 @@ export function createEidnaraCommandHandler(deps: {
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
                 // the mark as the message's text.
-                markOpenCodeCommandParts(input.command, input.arguments, output.parts ?? []);
+                const line = markOpenCodeCommandParts(
+                    input.command,
+                    input.arguments,
+                    output.parts ?? [],
+                );
+                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
                 return;
             }
 

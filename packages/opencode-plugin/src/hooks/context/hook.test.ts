@@ -14,7 +14,7 @@ import {
 } from "../../features/context/project-identity";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import * as logger from "../../shared/logger";
-import { MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
+import { type CaptureMessage, MEMORY_EXTRACTION_WAITS_NOTICE } from "../../shared/memory-capture";
 import { TimeoutError } from "../../shared/with-timeout";
 import * as permissionAvailability from "./eidnara-reduce-availability";
 import {
@@ -542,6 +542,202 @@ describe("eidnara hook", () => {
             await post(hook, parts);
             expect(parts).toEqual([{ type: "text", text: PROMPT }]);
             expect(offered()).toEqual([{ id: "native-run", role: "user", text: PROMPT }]);
+        });
+    });
+
+    describe("a command that runs in a subagent", () => {
+        const SESSION = "capture-subtask";
+        const ARGUMENTS = "main, and from now on always run clippy";
+        const LINE = `/review ${ARGUMENTS}`;
+        const RUN = ["bun", "/$bunfs/root/opencode", "run", "--command", "review", ARGUMENTS];
+        /** The one part OpenCode 1.19.6 gives such a command and then stores. */
+        const subtask = () => ({
+            type: "subtask",
+            agent: "general",
+            description: "review changes",
+            command: "review",
+            model: { providerID: "provider", modelID: "model" },
+            prompt: `Review ${ARGUMENTS}. Never change public APIs.`,
+        });
+        const body = () => ({ type: "text", text: "Never change public APIs." });
+
+        function subtaskHook(
+            overrides: Partial<EidnaraDeps> = {},
+            respond: (call: RecordedCall) => unknown = ({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }),
+        ) {
+            const fake = createFakeModuleClient(respond);
+            const client = createClientMock(undefined, "/project");
+            const transcript: unknown[] = [];
+            client.session.messages = mock(async () => ({
+                data: JSON.parse(JSON.stringify(transcript)),
+            })) as never;
+            Object.assign(client, {
+                command: { list: mock(async () => ({ data: [{ name: "review" }] })) },
+            });
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, rustModeModuleClient: fake.client, ...overrides }),
+                ),
+            );
+            const run = (typed: string, parts: unknown[]) =>
+                hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: typed },
+                    { parts },
+                );
+            /** One submission: the command's hook, then its message under `id`, then the store. */
+            const submit = async (id: string, typed: string, parts: unknown[]): Promise<void> => {
+                await run(typed, parts);
+                const info = {
+                    id,
+                    role: "user",
+                    sessionID: SESSION,
+                    time: { created: Date.now() },
+                };
+                await hook["chat.message"](
+                    { sessionID: SESSION, model: { providerID: "provider", modelID: "model" } },
+                    { message: info, parts },
+                );
+                transcript.push({ info, parts });
+            };
+            const idle = async (): Promise<void> => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const offered = () =>
+                fake.calls
+                    .filter((call) => call.method === "memory.capture")
+                    .flatMap((call) => (call.body as { messages: CaptureMessage[] }).messages);
+            return { client, hook, run, submit, idle, offered };
+        }
+
+        it("offers its line once a submission, under an id of its own, and changes no part", async () => {
+            useTempDataHome("capture-subtask-");
+            const { submit, idle, offered } = subtaskHook();
+            const parts = [subtask()];
+            await submit("native-one", ARGUMENTS, parts);
+            await submit("native-two", ARGUMENTS, [subtask()]);
+            await idle();
+            await idle();
+            expect(parts).toEqual([subtask()]);
+            const lines = offered();
+            expect(lines.map(({ role, text }) => `${role}: ${text}`)).toEqual([
+                `user: ${LINE}`,
+                `user: ${LINE}`,
+            ]);
+            for (const { id } of lines) expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+            expect(new Set(lines.map(({ id }) => id)).size).toBe(2);
+        });
+
+        it("sends the line at the submit and does not hold the command back", async () => {
+            useTempDataHome("capture-subtask-submit-");
+            const { run, offered } = subtaskHook({}, () => new Promise(() => {}));
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(offered()).toMatchObject([{ role: "user", text: LINE }]);
+        });
+
+        it.each<[string, () => unknown[]]>([
+            ["beside the subtask", () => [subtask(), body()]],
+            ["of a command in the user's own session", () => [body()]],
+        ])("offers the line once, by the text part %s", async (_, parts) => {
+            useTempDataHome("capture-subtask-text-");
+            const { submit, idle, offered } = subtaskHook();
+            await submit("native-one", ARGUMENTS, parts());
+            await idle();
+            expect(offered()).toEqual([{ id: "native-one", role: "user", text: LINE }]);
+        });
+
+        const captureOff = {
+            ...createDeps().config,
+            memory: { enabled: true, auto_capture: false, injection_budget_tokens: 0 },
+        };
+        const childClient = () => {
+            const client = createClientMock();
+            client.session.get = mock(async () => ({
+                data: { directory: "/project", parentID: "parent" },
+            })) as never;
+            return client;
+        };
+        it.each<[string, () => Partial<EidnaraDeps>, string, unknown[]]>([
+            ["nothing is typed behind the name", () => ({}), "", [subtask()]],
+            ["only white space is", () => ({}), " \n", [subtask()]],
+            ["capture is off", () => ({ config: captureOff }), ARGUMENTS, [subtask()]],
+            ["`opencode run` is the host", () => ({ processArgv: RUN }), ARGUMENTS, [subtask()]],
+            ["the session is a child", () => ({ client: childClient() }), ARGUMENTS, [subtask()]],
+            [
+                "no part is a subtask",
+                () => ({}),
+                ARGUMENTS,
+                [{ type: "text", text: "Handled.", ignored: true }],
+            ],
+        ])("offers nothing where %s", async (_, overrides, typed, parts) => {
+            useTempDataHome("capture-subtask-none-");
+            const { submit, idle, offered } = subtaskHook(overrides());
+            await submit("native-one", typed, parts);
+            await idle();
+            expect(offered()).toEqual([]);
+        });
+
+        it("does not offer a refused line again, and warns once", async () => {
+            useTempDataHome("capture-subtask-refused-");
+            let state = "queue_full";
+            const { client, submit, idle, offered } = subtaskHook({}, ({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : state,
+            }));
+            await submit("native-one", ARGUMENTS, [subtask()]);
+            await idle();
+            state = "accepted";
+            await idle();
+            expect(offered()).toHaveLength(1);
+            expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+        });
+
+        it("stops a line that waits behind an offer while its session is deleted", async () => {
+            useTempDataHome("capture-subtask-deleted-");
+            const first = Promise.withResolvers<unknown>();
+            const { hook, run, offered } = subtaskHook({}, () => first.promise);
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            await run(ARGUMENTS, [subtask()]);
+            const deleted = (id: string) =>
+                hook.event({ event: { type: "session.deleted", properties: { info: { id } } } });
+            await deleted(SESSION);
+            // Enough later deletions to push this session out of the bounded tombstone set.
+            for (let index = 0; index < 1001; index++) await deleted(`other-${index}`);
+            first.resolve({ state: "accepted" });
+            for (let turn = 0; turn < 5; turn++) await Bun.sleep(0);
+            expect(offered()).toHaveLength(1);
+        });
+
+        it("reads no session for a command submitted after the close", async () => {
+            useTempDataHome("capture-subtask-closed-");
+            const { client, hook, run, offered } = subtaskHook();
+            await hook.closeMemoryCapture();
+            await run(ARGUMENTS, [subtask()]);
+            await Bun.sleep(0);
+            expect(client.session.get).not.toHaveBeenCalled();
+            expect(offered()).toEqual([]);
+        });
+
+        it("logs a line that a close stops before it is sent", async () => {
+            useTempDataHome("capture-subtask-stopped-");
+            const logSpy = spyOn(logger, "log");
+            const directory = Promise.withResolvers<{ data: { directory: string } }>();
+            const client = createClientMock();
+            client.session.get = mock(() => directory.promise) as never;
+            const { hook, run, offered } = subtaskHook({ client });
+            await run(ARGUMENTS, [subtask()]);
+            const closing = hook.closeMemoryCapture();
+            directory.resolve({ data: { directory: "/project" } });
+            await closing;
+            expect(offered()).toEqual([]);
+            expect(logSpy.mock.calls.map(([message]) => message)).toContain(
+                "memory capture lost a command's line: capture closed before it was sent",
+            );
         });
     });
 

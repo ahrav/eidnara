@@ -302,13 +302,21 @@ function typedMark(
  * Marks each text part of a command the user typed with the typed line, `/<name>` and, where they
  * are not blank, a space and the arguments; synthetic and ignored parts stay unmarked. OpenCode
  * stores a part's metadata with the part and hands it to no model.
+ *
+ * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
+ * part took the mark beside it and the arguments are not blank, the line is returned: no later read
+ * of the message offers it.
  */
 export function markOpenCodeCommandParts(
     command: string,
     args: string | undefined,
-    parts: Iterable<unknown>,
-): void {
-    markOpenCodeParts(`/${command}${args?.trim() ? ` ${args}` : ""}`, parts);
+    parts: readonly unknown[],
+): string | undefined {
+    const typed = args?.trim() ? ` ${args}` : "";
+    const line = `/${command}${typed}`;
+    const marked = markOpenCodeParts(line, parts);
+    const subtask = parts.some((part) => record(part)?.type === "subtask");
+    return subtask && typed && !marked ? line : undefined;
 }
 
 /**
@@ -319,11 +327,16 @@ export function markOpenCodeUntypedParts(parts: Iterable<unknown>): void {
     markOpenCodeParts(false, parts);
 }
 
-function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): void {
+/** Whether a part took the mark. */
+function markOpenCodeParts(mark: string | false, parts: Iterable<unknown>): boolean {
+    let marked = false;
     for (const value of parts) {
         const part = sourceTextPart(value);
-        if (part) part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        if (!part) continue;
+        part.metadata = { ...record(part.metadata), [TYPED_RECORD]: mark };
+        marked = true;
     }
+    return marked;
 }
 
 /** The id of the last message whose text can no longer change: a user message, or an

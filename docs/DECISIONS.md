@@ -428,3 +428,29 @@ repository, on the evaluation host.
   `a_statement_recorded_between_the_record_read_and_the_commit_is_found` in
   `crates/daemon/src/memory_capture.rs`, and `a_change_named_on_two_rows_of_one_text_changes_both` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`. CI runs them; this host compiled nothing.
+
+### D34. The line of an OpenCode command that runs in a subagent is offered once, at the submit
+
+- State: in force from the pull request that lands owner-queue row 180, part (3).
+- Choice: where such a command has typed arguments, the plugin's `command.execute.before` hook offers
+  `/<name> <arguments>` to memory capture at once, as the user's words, under an id made for that submission. One
+  call of the hook is one command: two equal commands are two messages, and a request that the transport repeats
+  carries the same id. The plugin keeps no copy for a second try, and OpenCode's message stays as it is. Whoever can
+  post to the user's OpenCode server speaks as the user, for a command as for a prompt; README says so.
+- Reason: OpenCode stores the command as one `subtask` part, which takes no metadata, and the subagent's own session is
+  not captured, so a rule typed there reached no memory. The hook is the one event that holds the arguments apart
+  from the command's text, and it comes before the message has an id. No event says who posted.
+- Rejected: to add the line to the message as an ignored text part. OpenCode would then title a session that opens with
+  `/review main` from its own tool sentence, show the line in the terminal, and put it back into the prompt at an undo.
+  Also rejected: to keep the line in the plugin until the message is known, which has to pair the two and loses or
+  repeats lines at a restart, a refusal, and a reused id; and to pass the line to the next hook on the part itself,
+  which holds only while OpenCode copies the part's unknown members.
+- Known limits: a line that is refused or does not reach the daemon is lost, with a log line and the capture warning,
+  and one that waits when the user quits is lost with a log line. The id names no stored message, so an undo of the
+  message cannot lead to the line, and a session review, which reads stored messages, never reads it. Where the hook
+  is called twice for one command, or two copies of the plugin are loaded, the same words are offered twice, and the
+  text check of D25 keeps one statement.
+- Evidence: OpenCode's `SessionPrompt.command` and `createUserMessage`, read on 22 December 2026 in the bundle of 1.19.0
+  and in the source of 1.19.6; the tests under `a command that runs in a subagent` in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts`. No development data holds such a command, so how often a
+  user meets the case is not measured.

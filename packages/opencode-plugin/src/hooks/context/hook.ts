@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { isCompactionEnabled, isContextResearcherRunnable } from "../../config/agent-disable";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
@@ -16,6 +17,7 @@ import type { PluginFoldAuthority } from "../../shared/fold-authority-status";
 import { log, sessionLog } from "../../shared/logger";
 import {
     CAPTURE_MAX_AGE_MS,
+    type CaptureMessage,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
     type MemoryCaptureDrain,
@@ -300,9 +302,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const model = resolveLiveModel(sessionId);
         return model ? `${model.providerID}/${model.modelID}` : undefined;
     };
-    const pendingUserCaptures = new BoundedSessionMap<Promise<void>>(MAX_LIVE_USAGE_SESSIONS);
+    const pendingUserCaptures = new BoundedSessionMap<Promise<unknown>>(MAX_LIVE_USAGE_SESSIONS);
     /** Every user checkpoint still running; the per-session map above evicts, this does not. */
-    const activeUserCaptures = new Set<Promise<void>>();
+    const activeUserCaptures = new Set<Promise<unknown>>();
     /** Per session, `since`: the final message later checkpoints read past, the last one an idle
      * checkpoint offered or, behind a failed listing, the last one ahead of a command it left
      * unknown; and `waits`: how many checkpoints held it so. Once `CAPTURE_WAITS` have, the
@@ -346,6 +348,64 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const markCheckpointsDeleted = (sessionId: string): void => {
         for (const mark of checkpointMarks.get(sessionId) ?? []) mark.deleted = true;
     };
+    /** Offers `messages` detached, behind the session's earlier ones, and answers the outcome. */
+    const offerUserMessages = (
+        sessionId: string,
+        messages: CaptureMessage[],
+    ): ReturnType<typeof captureCheckpoint> => {
+        // Checkpoints for one session run in order, so the newest promise covers every earlier one.
+        const previous = pendingUserCaptures.get(sessionId);
+        const pending = (async () => {
+            // The guard stands before the wait, so a deletion during it stops the offer.
+            const guard = guardCheckpoint(sessionId);
+            try {
+                await previous?.catch(() => undefined);
+                if (guard.stop()) return "stopped";
+                const projectRoot = await sessionDirectoryFor(sessionId);
+                if (guard.stop()) return "stopped";
+                const model = liveModelBySession.get(sessionId);
+                return await captureCheckpoint({
+                    sessionId,
+                    projectRoot,
+                    model: model ? `${model.providerID}/${model.modelID}` : undefined,
+                    messages,
+                    stop: guard.stop,
+                });
+            } finally {
+                guard.release();
+            }
+        })();
+        pendingUserCaptures.set(sessionId, pending);
+        activeUserCaptures.add(pending);
+        void pending
+            .finally(() => {
+                activeUserCaptures.delete(pending);
+                if (pendingUserCaptures.get(sessionId) === pending)
+                    pendingUserCaptures.delete(sessionId);
+            })
+            .catch(() => undefined);
+        return pending;
+    };
+    /**
+     * Offers the typed line of a command that runs in a subagent, as the user submits it. OpenCode
+     * has given the message no id yet, so the line gets one of its own, new for each submission.
+     * It is sent once, with no copy for a second try: one that a failure or a close stops is lost.
+     */
+    const offerCommandLine = (sessionId: string, line: string): void => {
+        if (captureClosed || captureDisabled() || untypedRun) return;
+        const lost = (reason: string) => log(`memory capture lost a command's line: ${reason}`);
+        const id = `opencode-command-${randomUUID()}`;
+        void offerUserMessages(sessionId, [{ id, role: "user", text: line }]).then(
+            (outcome) => {
+                if (outcome === "stopped" && captureClosed)
+                    lost("capture closed before it was sent");
+            },
+            (error) => {
+                lost(error instanceof Error ? error.message : "unknown error");
+                warnCaptureIncomplete(sessionDirectoryBySession.get(sessionId) ?? deps.directory);
+            },
+        );
+    };
     const checkpointUser = (sessionId: string, output: unknown): void => {
         if (captureClosed || captureDisabled()) return;
         try {
@@ -361,39 +421,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 ),
             ];
             if (messages.length === 0) return;
-            // Checkpoints for one session run in order, so the newest promise covers every earlier one.
-            const previous = pendingUserCaptures.get(sessionId);
-            const pending = (async () => {
-                await previous?.catch(() => undefined);
-                const guard = guardCheckpoint(sessionId);
-                try {
-                    const projectRoot = await sessionDirectoryFor(sessionId);
-                    if (guard.stop()) return;
-                    const model = liveModelBySession.get(sessionId);
-                    await captureCheckpoint({
-                        sessionId,
-                        projectRoot,
-                        model: model ? `${model.providerID}/${model.modelID}` : undefined,
-                        messages,
-                        stop: guard.stop,
-                    });
-                } finally {
-                    guard.release();
-                }
-            })();
-            pendingUserCaptures.set(sessionId, pending);
-            activeUserCaptures.add(pending);
-            void pending
-                .finally(() => {
-                    activeUserCaptures.delete(pending);
-                    if (pendingUserCaptures.get(sessionId) === pending)
-                        pendingUserCaptures.delete(sessionId);
-                })
-                .catch((error) =>
-                    log(
-                        `memory capture user checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
-                    ),
-                );
+            void offerUserMessages(sessionId, messages).catch((error) =>
+                log(
+                    `memory capture user checkpoint pending: ${error instanceof Error ? error.message : "unknown error"}`,
+                ),
+            );
         } catch (error) {
             log(
                 `memory capture user snapshot failed: ${error instanceof Error ? error.message : "unknown error"}`,
@@ -692,6 +724,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             systemPromptRefreshSessions.add(sessionId);
             pendingMaterializationSessions.add(sessionId);
         },
+        offerCommandLine,
         sendNotification: async (sessionId, text, params) => {
             const notificationParams = {
                 ...getLiveNotificationParams(

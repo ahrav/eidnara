@@ -926,6 +926,16 @@ Optional `model` is a nonempty provider/model identifier of at most 512 bytes
 without control characters. A checkpoint never invokes a model, with or
 without this hint.
 
+An OpenCode command that runs in a subagent is stored as one `subtask` part,
+which has no place for the typed line. Where the user typed arguments, the
+OpenCode plugin offers that line, `/<name> <arguments>`, once, as the command is
+submitted. OpenCode has given the message no id by then, so the entry's `id` is
+`opencode-command-<UUID>`, new for each submission. No stored message has that
+id: a reader that joins a capture row's message id to the harness's store finds
+none, and an undo of the message does not name the row. The plugin keeps no copy
+for a second try, so a line that is refused, that does not reach the daemon, or
+that waits when the plugin closes is lost.
+
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
 a saved memory. Exact replay is idempotent. `disabled` writes nothing.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
