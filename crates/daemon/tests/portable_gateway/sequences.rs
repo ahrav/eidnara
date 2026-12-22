@@ -52,6 +52,8 @@ pub const SEQUENCES: u64 = 24;
 /// longest and takes the second provider's answer where it is the first's or one the deadline rules allow
 /// ([`relaxed`]).
 pub static RELAX: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// For the outside lane of marks: with this set, the runner passes a caution and a hide.
+pub static MARKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The Finds and the Reads whose second answer was taken under the deadline rules.
 pub static RELAXED: [std::sync::atomic::AtomicUsize; 2] = [
     std::sync::atomic::AtomicUsize::new(0),
@@ -707,8 +709,18 @@ impl Side<'_> {
             Step::Find(find) => self.find(find),
             Step::Read(read) => self.read(read),
             Step::Close(close) => self.close(&close.gateway),
-            Step::Caution(_) | Step::Hide(_) => {
-                unreachable!("the mask holds every caution and hide")
+            Step::Caution(caution) => {
+                let Stored { key, revision } =
+                    self.latest(&caution.memory).expect("a stored memory");
+                self.stated(&Statement::Caution {
+                    key,
+                    revision,
+                    caution: caution.caution,
+                })
+            }
+            Step::Hide(hide) => {
+                let Stored { key, revision } = self.latest(&hide.memory).expect("a stored memory");
+                self.stated(&Statement::Hide { key, revision })
             }
         }
     }
@@ -994,9 +1006,10 @@ pub fn run(
 ) -> Result<Agreed, Box<Difference>> {
     for (at, step) in sequence.steps.iter().enumerate() {
         let relax = RELAX.load(std::sync::atomic::Ordering::Relaxed);
-        if let Some((_, entry)) = (MASK.iter().enumerate())
-            .find(|(at, entry)| (entry.holds)(step) && !(relax && *at == 3))
-        {
+        if let Some((_, entry)) = (MASK.iter().enumerate()).find(|(at, entry)| {
+            let marks = MARKS.load(std::sync::atomic::Ordering::Relaxed);
+            (entry.holds)(step) && !(relax && *at == 3) && !(marks && *at == 2)
+        }) {
             panic!(
                 "step {at} of sequence {seed} is {}, which the lane does not draw ({})",
                 entry.not_drawn, entry.owner

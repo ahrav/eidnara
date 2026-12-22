@@ -336,6 +336,94 @@ impl Provider for Library {
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
+            // For the outside lane of marks: a caution or a hide as a disposition operation of `kernel.commit`, through
+            // a plugin's route at the workspace's root, on the memory's head.
+            Statement::Caution { key, revision, .. } | Statement::Hide { key, revision }
+                if super::sequences::MARKS.load(std::sync::atomic::Ordering::Relaxed) =>
+            {
+                let event = match statement {
+                    Statement::Caution {
+                        caution: portable_conformance::Caution::Outdated,
+                        ..
+                    } => "mark_stale",
+                    Statement::Caution { .. } => "mark_disputed",
+                    _ => "explicit_reject",
+                };
+                store.puts += 1;
+                let statements = store.puts;
+                let kept = store.kept(key, *revision)?;
+                let stated = store.workspaces.get(&kept.workspace).ok_or_else(|| {
+                    ProviderError("a memory of a workspace no statement named".to_owned())
+                })?;
+                let root = match (&stated.directory, stated.existing_project) {
+                    (Some(directory), true) => std::fs::canonicalize(directory)
+                        .map_err(|error| failed("a project root", error))?,
+                    _ => portable_gateway::unmapped_root(&kept.workspace),
+                };
+                let mut operation = serde_json::json!({
+                    "op": "disposition", "object_id": kept.head.object_id, "event": event,
+                });
+                if event == "mark_disputed" {
+                    operation["evidence_ref"] = serde_json::json!({
+                        "path": "src/lib.rs", "git_object_id": "0123456789abcdef0123456789abcdef01234567",
+                    });
+                }
+                // A key of its own for each statement, so that a second mark of one word is no replay of the first.
+                let commit_key = format!("{event}-{}-{statements}", kept.head.object_id);
+                let fixture = &store.fixture;
+                let answer = runtime.block_on(async {
+                    use daemon::kernel_route_fixtures::{
+                        commit_request, route_identity, sha256_hex,
+                    };
+                    use host_runtime::{RouteTarget, TargetKind};
+
+                    use super::support::direct_host::request_json;
+                    // The daemon counts a closed connection for some milliseconds behind its close.
+                    let deadline = Instant::now() + Duration::from_secs(10);
+                    let client = loop {
+                        match host_runtime::Client::connect(fixture.connection_file()).await {
+                            Ok(client) => break client,
+                            Err(error) if Instant::now() >= deadline => {
+                                panic!("no connection: {error:?}")
+                            }
+                            Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+                        }
+                    };
+                    let target = RouteTarget {
+                        module_id: "context".to_owned(),
+                        kind: TargetKind::ToolProvider,
+                    };
+                    let identity = route_identity(&root, "opencode", "plugin-session");
+                    let route = client
+                        .open_route(target, identity)
+                        .await
+                        .expect("route opens");
+                    let operations = vec![operation];
+                    let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+                    let mut request =
+                        commit_request(&root, "plugin-session", &commit_key, operations, vec![]);
+                    request["intent"]["actor"] = serde_json::json!("agent:opencode");
+                    request["intent"]["request_digest"] = serde_json::json!(digest);
+                    let answer = request_json(&client, route, request).await;
+                    client.close_route(route).await.expect("route closes");
+                    answer
+                });
+                // The disposition the daemon reports for the head is the one the statement asks for.
+                let word = match event {
+                    "mark_stale" => "stale",
+                    "mark_disputed" => "disputed",
+                    _ => "rejected",
+                };
+                if answer["state"]["kind"] == "available"
+                    && answer["dispositions"][0]["disposition"] == word
+                {
+                    Ok(None)
+                } else {
+                    Err(ProviderError(format!(
+                        "a mark the daemon did not take: {answer}"
+                    )))
+                }
+            }
             // The daemon serves the disposition operations of `kernel.commit` that make Find and Read answer `outdated`
             // and `disputed`; this provider refuses both statements because it seeds through the library's seeding
             // function alone, so its Bind lists no Find on the cautioned source and no case sends it either statement.

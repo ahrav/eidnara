@@ -13,6 +13,9 @@
 //!   provider's or as one the deadline rules allow (`sequences::relaxed`). This test sets a switch of the whole
 //!   process, so it runs alone.
 //! - Cycles of writes, a Bind, calls and a close, with the daemon ended and started again on its state between them.
+//! - Cautions and hides, which the tree masks for want of a route to a real build: the library takes each as a
+//!   disposition operation of `kernel.commit` through a plugin's route, and the scripted provider through its
+//!   cautioned source. This test sets a switch of the whole process too.
 //!
 //! `outside_race.rs` holds the lane of writes that race the calls.
 
@@ -1037,4 +1040,194 @@ fn walk(seed: u64) -> Sequence {
         scan_bound: None,
         steps,
     }
+}
+
+/// The scripted provider with its cautioned source, whose Bind answers list `memory` alone, as the library's do, so
+/// that it takes a caution and a hide while its Bind answers compare with the library's.
+struct Cautioned(ScriptedProvider);
+
+impl Provider for Cautioned {
+    fn build_identity(&self) -> String {
+        self.0.build_identity()
+    }
+
+    fn open(
+        &mut self,
+        scan_bound: Option<u32>,
+    ) -> Result<portable_conformance::Opened, portable_conformance::ProviderError> {
+        self.0.open(scan_bound)
+    }
+
+    fn seed(
+        &mut self,
+        statement: &portable_conformance::Statement,
+    ) -> Result<Option<portable_conformance::Stored>, portable_conformance::ProviderError> {
+        self.0.seed(statement)
+    }
+
+    fn set_store(
+        &mut self,
+        state: &portable_conformance::StoreState,
+    ) -> Result<(), portable_conformance::ProviderError> {
+        self.0.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &portable_conformance::Sent<portable_contract::BindRequest>,
+    ) -> Result<portable_contract::BindAnswer, portable_conformance::ProviderError> {
+        let mut answer = self.0.bind(gateway, sent)?;
+        if let portable_contract::BindBody::Bound { capabilities, .. } = &mut answer.body {
+            capabilities.retain(|capability| capability.source == "memory");
+        }
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        sent: &portable_conformance::Sent<portable_contract::FindRequest>,
+    ) -> Result<portable_contract::FindAnswer, portable_conformance::ProviderError> {
+        self.0.find(gateway, sent)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        sent: &portable_conformance::Sent<portable_contract::ReadRequest>,
+    ) -> Result<portable_contract::ReadAnswer, portable_conformance::ProviderError> {
+        self.0.read(gateway, sent)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), portable_conformance::ProviderError> {
+        self.0.close(gateway)
+    }
+}
+
+/// Cautions and hides among puts, corrections and retirements of two workspaces, with Finds and Reads between them.
+/// Where `OUTSIDE_MARKS` is `plain`, a memory that holds a caution is not corrected and holds no second caution, so
+/// each label is one the case format fixes; where it is `all`, both happen.
+fn marks(seed: u64) -> Sequence {
+    let mut draw = Draw(Rng(seed ^ 0x6d61_726b));
+    let all = std::env::var("OUTSIDE_MARKS").is_ok_and(|value| value == "all");
+    let mut steps = vec![
+        workspace("a", None, false),
+        workspace("m", Some("d1"), true),
+        bind("g1", "a"),
+        bind("g2", "m"),
+    ];
+    // `OUTSIDE_NO_BOUND` leaves the scan bound out, for a build that counts other rows against it than the scripted
+    // provider does.
+    let bounded = draw.chance(25).then(|| 1 + draw.below(4) as u32);
+    let scan_bound = bounded.filter(|_| std::env::var("OUTSIDE_NO_BOUND").is_err());
+    let mut kept: Vec<(Kept, bool)> = Vec::new();
+    for _ in 0..30 + draw.below(40) {
+        let live: Vec<usize> = (0..kept.len()).filter(|&at| kept[at].0.live).collect();
+        let plain: Vec<usize> = (live.iter().copied())
+            .filter(|&at| all || !kept[at].1)
+            .collect();
+        let roll = draw.below(100);
+        let step = if roll < 25 || kept.is_empty() {
+            let name = format!("k{}", kept.len() + 1);
+            let workspace = draw.pick(&["a", "a", "m"]);
+            let stored = Kept {
+                name: name.clone(),
+                workspace,
+                live: true,
+            };
+            kept.push((stored, false));
+            put(
+                &name,
+                workspace,
+                "DECISION",
+                draw.words(1, 3),
+                draw.words(0, 2),
+            )
+        } else if roll < 35 && !plain.is_empty() {
+            let at = draw.pick(&plain);
+            kept[at].1 = false;
+            correct(&kept[at].0.name, draw.words(1, 3), draw.words(0, 2))
+        } else if roll < 40 && !live.is_empty() {
+            let at = draw.pick(&live);
+            kept[at].0.live = false;
+            retire(&kept[at].0.name)
+        } else if roll < 52 && !plain.is_empty() {
+            let at = draw.pick(&plain);
+            kept[at].1 = true;
+            Step::Caution(portable_conformance::CautionStatement {
+                memory: kept[at].0.name.clone(),
+                caution: draw.pick(&[
+                    portable_conformance::Caution::Outdated,
+                    portable_conformance::Caution::Disputed,
+                ]),
+            })
+        } else if roll < 58 && !live.is_empty() {
+            let at = draw.pick(&live);
+            kept[at].0.live = false;
+            Step::Hide(portable_conformance::HideStatement {
+                memory: kept[at].0.name.clone(),
+            })
+        } else if roll < 82 {
+            let gateway = draw.pick(&["g1", "g1", "g2"]);
+            let limit = if draw.chance(20) {
+                32
+            } else {
+                1 + draw.below(5) as u32
+            };
+            find(
+                gateway,
+                draw.words(1, 3),
+                limit.max(scan_bound.map_or(0, |rows| rows + 1)),
+            )
+        } else {
+            let at = draw.below(kept.len());
+            let gateway = if kept[at].0.workspace == "a" {
+                "g1"
+            } else {
+                "g2"
+            };
+            let name = kept[at].0.name.clone();
+            let key = match draw.below(4) {
+                0 => KeyRef::First(name),
+                1 => KeyRef::Ahead(name),
+                _ => KeyRef::Latest(name),
+            };
+            read(gateway, key)
+        };
+        steps.push(step);
+    }
+    Sequence { scan_bound, steps }
+}
+
+/// The marks lane: cautions and hides on the scripted provider, which takes them through its cautioned source, and
+/// on the library, which takes them as disposition operations of `kernel.commit` through a plugin's route.
+#[test]
+#[ignore = "the outside seat's marks lane; run with OUTSIDE_MARKS, OUTSIDE_SEED_FROM and OUTSIDE_SEED_TO"]
+fn outside_cautions_and_hides_answer_alike_on_the_scripted_provider_and_the_library() {
+    let (from, to) = seeds();
+    sequences::MARKS.store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut library = Library::new();
+    let began = Instant::now();
+    let mut differing = Vec::new();
+    for seed in from..to {
+        let mut scripted = Cautioned(ScriptedProvider::new());
+        if let Err(difference) = sequences::run(seed, marks(seed), &mut scripted, &mut library) {
+            println!(
+                "OUTSIDE-DIFFERENCE marks {}\nOUTSIDE-END",
+                brief(&difference)
+            );
+            if std::env::var("OUTSIDE_FULL").is_ok() {
+                println!("{difference}");
+            }
+            differing.push(seed);
+        }
+    }
+    println!(
+        "OUTSIDE-SUMMARY marks seeds {from}..{to}: {} differ {:?} in {:.1} s",
+        differing.len(),
+        differing,
+        began.elapsed().as_secs_f64()
+    );
+    assert!(differing.is_empty(), "seeds {differing:?} differ");
 }
