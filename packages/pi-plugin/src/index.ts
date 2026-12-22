@@ -908,9 +908,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         answerReviewClassifierFor(ctx);
         if (event.reason !== "fork") return;
         const sessionId = ctx.sessionManager.getSessionId();
-        if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
         const leaf = ctx.sessionManager.getLeafId();
         if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
+        if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
     });
     /**
      * A fork whose point stands between an expanded entry and its record keeps the entry and loses

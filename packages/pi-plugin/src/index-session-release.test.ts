@@ -2182,12 +2182,15 @@ describe("Pi daemon transport across runtime teardown", () => {
         tempRoots.push(dir);
         const { call } = captureCalls();
         const rows: Array<Record<string, unknown>> = [];
+        const offered: Array<{ id: string }> = [];
         call.mockImplementation(async (input) => {
             if (input.method === "transform.boundary") return { anchors: [] };
             if (input.method === "transform") {
                 rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
                 throw new Error("no reply");
             }
+            if (input.method === "memory.capture")
+                offered.push(...JSON.parse(JSON.stringify(input.body)).messages);
             return { state: input.method === "memory.capture" ? "accepted" : "ready" };
         });
         const previousPackageDir = process.env.PI_PACKAGE_DIR;
@@ -2255,7 +2258,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 rows.length = 0;
                 const messages = fork.buildSessionContext().messages;
                 await handlerOf(registrations, "context")({ type: "context", messages }, ctx);
-                return { records, row: rows.find(({ id }) => id === first) };
+                return {
+                    records,
+                    row: rows.find(({ id }) => id === first),
+                    fork,
+                    ctx,
+                    registrations,
+                };
             }
 
             const atEntry = await forkAt(first);
@@ -2264,6 +2273,13 @@ describe("Pi daemon transport across runtime teardown", () => {
                 { entry: first },
             ]);
             expect(atEntry.row?.userTyped).toBe(false);
+            // A step back to the fork point ahead of the first checkpoint offers no inherited entry,
+            // and a message typed there is offered.
+            atEntry.fork.branch(first);
+            const typed = atEntry.fork.appendMessage(user("Ship it on Friday."));
+            await handlerOf(atEntry.registrations, "agent_end")({}, atEntry.ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.map(({ id }) => id)).toEqual([typed]);
             const behindRecord = await forkAt(firstRecord);
             expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
             expect(behindRecord.row?.userTyped).toBe(false);
