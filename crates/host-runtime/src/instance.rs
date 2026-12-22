@@ -43,6 +43,8 @@ impl ConnectionKey {
 pub enum InstanceError {
     UnsupportedPlatform,
     NoDataDir,
+    /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
+    DataHomeNotAbsolute(std::ffi::OsString),
     Io {
         op: &'static str,
         path: PathBuf,
@@ -75,6 +77,9 @@ impl fmt::Display for InstanceError {
                 f,
                 "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
             ),
+            Self::DataHomeNotAbsolute(value) => {
+                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
+            }
             Self::Io { op, path, source } => {
                 write!(f, "instance {op} failed for {}: {source}", path.display())
             }
@@ -140,20 +145,15 @@ struct DataRootEnv {
     home: Option<std::ffi::OsString>,
 }
 
-/// The data root implied by the environment: an absolute `XDG_DATA_HOME` wins, then
-/// `$HOME/.local/share` for an absolute `HOME`. A relative or empty value is ignored rather
-/// than joined to the working directory.
+/// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
+/// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
+/// refused, the empty one included: a fallback would act on the installed product's root.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    fn absolute(value: std::ffi::OsString) -> Option<PathBuf> {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    }
-    match env.xdg_data_home.and_then(absolute) {
-        Some(dir) => Ok(dir),
-        None => match env.home.and_then(absolute) {
-            Some(home) => Ok(home.join(".local").join("share")),
-            None => Err(InstanceError::NoDataDir),
-        },
+    match (env.xdg_data_home, env.home.map(PathBuf::from)) {
+        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
+        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
+        (None, _) => Err(InstanceError::NoDataDir),
     }
 }
 
@@ -1062,13 +1062,17 @@ mod tests {
             PathBuf::from("/xdg-root/eidnara/run")
         );
 
-        // A relative or empty XDG_DATA_HOME must never be joined to cwd.
-        for ignored in ["relative/xdg", "./xdg", ""] {
-            assert_eq!(
-                resolve(os(ignored), os("/home-root")).expect("relative xdg falls back to home"),
-                PathBuf::from("/home-root/.local/share/eidnara/run"),
-                "XDG_DATA_HOME={ignored:?}"
-            );
+        // A set value that is no absolute path is neither joined to cwd nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", ""] {
+            for home in [os("/home-root"), None] {
+                assert!(
+                    matches!(
+                        resolve(os(refused), home),
+                        Err(InstanceError::DataHomeNotAbsolute(value)) if value == refused
+                    ),
+                    "XDG_DATA_HOME={refused:?}"
+                );
+            }
         }
 
         assert_eq!(

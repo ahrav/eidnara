@@ -14,57 +14,81 @@ where the host writes.
 
 ## Evidence trail
 
-All references are at `572315a`.
+References into `instance.rs` and `crates/daemon/` are at the change that
+refuses a set `XDG_DATA_HOME` that is not absolute; all others are at `572315a`.
 
-Entry point. `data_dir_path` (`instance.rs:130-143`) takes an optional
-override. A relative override is refused as `Insecure` (`:133-136`) because
+Entry point. `data_dir_path` (`instance.rs:126-139`) takes an optional
+override. A relative override is refused as `Insecure` (`:129-132`) because
 the setup socket path derives from it and
 `ConnectionInfo::validate` rejects relative socket paths
-(`connection_file.rs:70`). An absolute override is returned as is (`:137`).
-With no override, `data_dir_path` reads `XDG_DATA_HOME` and `HOME` with
-`std::env::var_os` (`:139-140`) and passes them into `default_data_root`
-inside a `DataRootEnv` struct (`:147-150`) whose named fields prevent the
-two values being swapped. A grep for `var_os` and `env::var` across
-`crates/host-runtime/src` finds no other reader of these two variables; the
+(`connection_file.rs:70`). An absolute override is returned as is
+(`instance.rs:133`). With no override, `data_dir_path` reads `XDG_DATA_HOME`
+and `HOME` with `std::env::var_os` (`:135-136`) and passes them into
+`default_data_root` inside a `DataRootEnv` struct (`:143-146`) whose named
+fields prevent the two values being swapped. A grep for `var_os` and
+`env::var` across `crates/host-runtime/src` finds no other reader of these
+two variables; the
 ModelExecution backends set `HOME` in child environments (`model_execution/opencode.rs:179`,
 `model_execution/pi.rs:322`) but do not read it.
 
-Resolver. `default_data_root` (`:155-167`) defines `absolute`, which
-converts a value to a `PathBuf` and keeps it only if `is_absolute()`
-(`:156-159`). It returns an absolute `XDG_DATA_HOME` (`:160-161`), else
-`$HOME/.local/share` for an absolute `HOME` (`:162-163`), else
-`Err(InstanceError::NoDataDir)` (`:164`). An empty string is not absolute,
-so empty and relative values fall through identically. `NoDataDir`'s
-display text at `:78-81` tells the operator to set one of the variables or
-an override.
+Resolver. `default_data_root` (`instance.rs:151-158`) matches the two values
+together. It returns an absolute `XDG_DATA_HOME` (`:153`) and refuses one that
+is set and not absolute with `Err(InstanceError::DataHomeNotAbsolute(value))`
+(`:154`), whatever `HOME` holds. Only for an absent `XDG_DATA_HOME` does it
+return `$HOME/.local/share` for an absolute `HOME` (`:155`), else
+`Err(InstanceError::NoDataDir)` (`:156`). An empty string is not absolute,
+so an empty and a relative `XDG_DATA_HOME` are refused alike. `NoDataDir`'s
+display text at `:76-79` tells the operator to set one of the variables or
+an override; the refusal's text at `:80-82` holds the value.
 
-Layout. `MANAGED_DIR_NAME` is `eidnara` (`:170`) and `RUNTIME_DIR_NAME` is
-`run` (`:174`). `managed_dir_path` joins the first to the data root
-(`:178-180`); `runtime_dir_path` joins the second to that (`:183-185`). The
-only other consumer of `data_dir_path` is `coordination_dir_path`
-(`lifecycle.rs:55`), which joins `.eidnara-coordination` beside the managed
-subtree. The production caller is `InstanceGuard::acquire`
-(`instance.rs:231-245`), which resolves `runtime_dir_path` at `:245` with
+Layout. `MANAGED_DIR_NAME` is `eidnara` (`instance.rs:161`) and
+`RUNTIME_DIR_NAME` is `run` (`:165`). `managed_dir_path` joins the first to
+the data root (`:169-171`); `runtime_dir_path` joins the second to that
+(`:174-176`). The only other consumer of `data_dir_path` in the crate is
+`coordination_dir_path` (`lifecycle.rs:55`), which joins
+`.eidnara-coordination` beside the managed subtree. The default root reaches
+production through the host command, which passes `None` for every
+lifecycle command, both gateway modes, `search` and `install-search-admission`
+(`crates/daemon/src/bin/eidnara-host.rs`). `InstanceGuard::acquire`
+(`instance.rs:229-243`) resolves `runtime_dir_path` at `:243` with
 `config.data_dir.as_deref()` from `runtime.rs:565-568`; `HostConfig::data_dir`
-defaults to `None` (`config.rs:214`, `:230`).
+defaults to `None` (`config.rs:214`, `:230`), and the shipped daemon sets it
+from its startup envelope.
 
-Existing checks, verified, both unit tests in `instance.rs` run under
+Existing checks, verified. Both unit tests in `instance.rs` run under
 `cargo test --workspace --all-targets` (`.github/workflows/ci.yml:118`):
 
-- `explicit_override_resolves_canonical_layout` (`:860-864`) resolves
-  `runtime_dir_path` over a temp root and asserts it equals
-  `<root>/eidnara/run` built from string literals (`:863`).
-- `default_root_follows_xdg_then_home` (`:867-904`) constructs
-  `DataRootEnv` directly (`:868-876`) and asserts against literal
-  `PathBuf`s: `/xdg-root/eidnara/run` when both are absolute (`:878-881`);
-  `/home-root/.local/share/eidnara/run` for `XDG_DATA_HOME` of
-  `relative/xdg`, `./xdg`, and `""` (`:884-890`) and for an absent
-  `XDG_DATA_HOME` (`:892-895`); `NoDataDir` for an absent `XDG_DATA_HOME`
-  with a relative `HOME` (`:898-901`) and for both absent (`:903`). The
+- `explicit_override_resolves_canonical_layout` (`instance.rs:1042-1046`)
+  resolves `runtime_dir_path` over a temp root and asserts it equals
+  `<root>/eidnara/run` built from string literals (`:1045`).
+- `default_root_follows_xdg_then_home` (`instance.rs:1049-1090`) constructs
+  `DataRootEnv` directly (`:1050-1058`) and asserts against literal
+  `PathBuf`s: `/xdg-root/eidnara/run` when both are absolute (`:1060-1063`)
+  and `/home-root/.local/share/eidnara/run` for an absent `XDG_DATA_HOME`
+  (`:1078-1081`). For `XDG_DATA_HOME` of `relative/xdg`, `./xdg`, and `""`
+  beside an absolute and an absent `HOME` it asserts the refusal and its value
+  (`:1065-1076`). It asserts `NoDataDir` for an absent `XDG_DATA_HOME`
+  with a relative `HOME` (`:1083-1087`) and for both absent (`:1089`). The
   `resolve` closure appends `MANAGED_DIR_NAME` and `RUNTIME_DIR_NAME` from
-  the constants (`:875`), so the expected side is literal and the actual
+  the constants (`:1057`), so the expected side is literal and the actual
   side goes through the constants, which is the direction that detects a
   renamed constant.
+
+Two tests in `crates/daemon/tests/lifecycle_cli.rs` run the built host with a
+daemon under a home directory's default root:
+
+- `a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory`
+  asserts the Bind answer `daemon_unreachable`, the value in the log's first
+  line, and that the seeding mode finds no data directory.
+- `a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running`
+  asserts, for a relative and the empty value, that `status`, `start`,
+  `restart` and `stop` answer `unavailable` and `no_data_dir`, that standard
+  error holds the value, that nothing is made in the working directory, and
+  that a `status` launched with `XDG_DATA_HOME` absent and `HOME` set still
+  finds the daemon under the home root, with its identity.
+
+Both fail on the resolver that fell back to `HOME`: the Bind returns a handle,
+and `status` answers `healthy`.
 
 ## Failure scenario
 
@@ -73,8 +97,10 @@ Existing checks, verified, both unit tests in `instance.rs` run under
 2. A resolver that joined the relative value to the working directory would
    open `/srv/a/data/eidnara/run` and `/srv/b/data/eidnara/run`. Neither
    host sees the other's lifetime lock, so both run.
-3. As written, `absolute` drops the relative value and both hosts fall back
-   to `$HOME/.local/share`, sharing one root and one lock.
+3. A resolver that dropped the value would send both hosts to
+   `$HOME/.local/share`, the installed product's root: `stop` would stop that
+   product's daemon, and a gateway would bind to it.
+4. As written, both launches are refused with the value in the error.
 
 The second impact in the record is the attacker-chosen directory: a process
 that can set a relative `HOME` or `XDG_DATA_HOME` for the host could
@@ -91,10 +117,12 @@ no longer needs to.
 
 ## What a test must construct
 
-The record's check is fully constructed. The only combinations the table
-does not include are a relative `XDG_DATA_HOME` with a relative or absent
-`HOME`, and an empty `HOME`; by the code at `:160-164` each falls to
-`NoDataDir`, but no assertion says so. An `is_absolute` value that is not a
+The record's check is fully constructed. The combinations the unit test's
+table does not include are an absolute `XDG_DATA_HOME` beside a `HOME` that is
+absent, relative or empty, a refused `XDG_DATA_HOME` beside a relative or
+empty `HOME`, and an empty `HOME` alone; by the code at `instance.rs:153-156`
+the first resolves, the second is refused, and the third falls to `NoDataDir`.
+An `is_absolute` value that is not a
 canonical path, such as `/xdg-root/../other`, is accepted without
 normalization; the record does not claim normalization, and no test asserts
 either behaviour.
@@ -103,29 +131,30 @@ either behaviour.
 
 ### Q: Does the test still touch the process environment?
 
-- Sources examined: `instance.rs:130-143`, `:867-904`; a grep for
+- Sources examined: `instance.rs:126-139`, `:1049-1090`; a grep for
   `set_var` in `crates/host-runtime`.
-- Findings: the test builds `DataRootEnv` values inline and never calls
+- Findings: the unit test builds `DataRootEnv` values inline and never calls
   `std::env::set_var` or `var_os`. The only `set_var` calls in the crate
   are in the ModelExecution fixture child at `tests/model_execution_subprocess.rs:277-279`,
   which runs in a separate process. `data_dir_path` is the only reader, and
   it is not under test here; it is exercised indirectly by every
   `InstanceGuard::acquire` call with `None`, which the unit tests avoid by
   always passing `Some(root)`.
-- Missing evidence: a test of `data_dir_path(None)` itself. Such a test
-  would need the process environment and is the case the split removed.
+- Missing evidence: none. The two tests in `lifecycle_cli.rs` run
+  `data_dir_path(None)` in a child process with its own environment.
 - Conclusion: resolved. The resolver's branches are covered without
-  environment mutation; the two-line glue at `:139-140` is covered only by
-  reading.
+  environment mutation. The child processes cover the glue at
+  `instance.rs:135-136`: the refusals read `XDG_DATA_HOME`, and the closing
+  `status` reads `HOME`.
 
 ### Q: Does the record's signature match the code?
 
-- Sources examined: `instance.rs:147-150`, `:155`; the catalog record's
+- Sources examined: `instance.rs:143-146`, `:151`; the catalog record's
   `Check` line.
 - Findings: the record writes `default_data_root(xdg, home)`. The function
   takes one `DataRootEnv` argument with fields `xdg_data_home` and `home`
-  (`:147-150`, `:155`). The behaviour is as the record describes; the
-  calling shape differs.
+  (`instance.rs:143-146`, `:151`). The behaviour is as the record describes;
+  the calling shape differs.
 - Missing evidence: none.
 - Conclusion: resolved with a note. The record's shorthand is accurate about
   the two inputs and their precedence; the actual parameter is a named
