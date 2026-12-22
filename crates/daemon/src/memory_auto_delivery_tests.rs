@@ -2270,16 +2270,20 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
     assert_eq!(served().await, served_before);
 }
 
-/// Each event is applied on the user's statement under `user`, the source kind
-/// the user's command sends, and on an agent's note under `assistant`. Behind
-/// the user's own event the statement still takes no dispute and no retirement
-/// from a model.
+/// Each event is applied under `user`, the source kind the user's command
+/// sends, on the user's statement and on the record that approves it, and on an
+/// agent's note under `assistant`, under `memory_classifier` and under `user`
+/// asserting `personal`; the stored row is read, and a recorded identity is
+/// answered from its receipt ahead of the refusal. Behind the user's own event
+/// the statement and the record that approves it still take no dispute and no
+/// retirement from a model.
 #[tokio::test]
 async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note() {
     const ASSISTANT: (&str, Option<&str>) = ("assistant", None);
     for (event, disposition) in DISPOSITIONS {
         let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
         let statement = state_pnpm(&handler, &project).await;
+        let approval = statement.replacen("mem_", "stm_", 1);
         let notes = ["mem-agent", "mem-classifier", "mem-personal"]
             .map(|id| (id, "The repository installs with npm."));
         write_agent_notes(&handler, &project, notes).await;
@@ -2287,6 +2291,7 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
         let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
         for (reporter, subject) in [
             (("user", None), statement.as_str()),
+            (("user", None), approval.as_str()),
             (ASSISTANT, "mem-agent"),
             (("memory_classifier", None), "mem-classifier"),
             (("user", Some("personal")), "mem-personal"),
@@ -2322,18 +2327,22 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
                 "a recorded identity is answered ahead of the refusal: {replayed}"
             );
         }
-        for (key, operation) in [
-            ("dispute", disposition_of(&statement, "mark_disputed")),
-            (
-                "retire",
-                json!({"op": "retire_decision", "object_id": statement}),
-            ),
-        ] {
-            let refused = commit_as(&handler, &project, ASSISTANT, key, operation, false).await;
-            assert_eq!(
-                refused["state"]["reason"], "admission_policy",
-                "{key} behind the user's {event}: {refused}"
-            );
+        for subject in [&statement, &approval] {
+            for (key, operation) in [
+                ("dispute", disposition_of(subject, "mark_disputed")),
+                (
+                    "retire",
+                    json!({"op": "retire_decision", "object_id": subject}),
+                ),
+            ] {
+                let key = format!("{key}-{subject}");
+                let refused =
+                    commit_as(&handler, &project, ASSISTANT, &key, operation, false).await;
+                assert_eq!(
+                    refused["state"]["reason"], "admission_policy",
+                    "{key} behind the user's {event}: {refused}"
+                );
+            }
         }
     }
 }
