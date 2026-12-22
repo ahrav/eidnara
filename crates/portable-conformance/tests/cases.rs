@@ -1862,6 +1862,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
     const TWO: &str = r#"{"count": 2, "includes": ["kept", "other"]}"#;
     const REVISION: &str = "found its memory at another revision";
     const POOLED: &str = "a Find's count passes the memories its pool holds";
+    const RANKED: &str = "no order the answer states ranks the memory past the prefix's cut";
     const FRESH: &str =
         "a report says stale exactly where the copy its source answers from differs";
     const STATED: &str = "is stated where the Find's answer cannot hold it at its latest revision";
@@ -2315,7 +2316,7 @@ fn a_component_of_joined_finds_is_held_to_one_answer_across_its_prefix_edges() {
         (squeezed(r#"["other", "third"]"#), Some(POOLED)),
         (squeezed(r#"["other"]"#), None),
         (twins("other"), Some(REVISION)),
-        (twins("kept"), None),
+        (twins("kept"), Some(RANKED)),
         (hollow(""), Some(EMPTY)),
         (hollow("s"), None),
         // A correction between a prefix and its longer Find, both read from one copy of `memory` that predates it,
@@ -2665,6 +2666,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
     const ACROSS: &str = "found its memory at another revision, label or visibility";
     const UNNAMED: &str = "a memory it may find and does not name";
     const POOLED: &str = "a Find's count passes the memories its pool holds";
+    const RANKED: &str = "no order the answer states ranks the memory past the prefix's cut";
     const LABELLED: &str = "also states the outcome content and its memory";
     const JOINED: &str = "another answer than the earlier one it equals";
     let x = |rest: &str| find(5, &format!(r#""name": "x", "expect": {rest}"#));
@@ -2829,8 +2831,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // The longer end names the memory a caution marks, so its entry differs and it ranks past the prefix's cut,
-        // where the room behind the cut holds it.
+        // The longer end names the memory a caution marks, so its entry differs and it must rank past the prefix's cut;
+        // the contract leaves that order to the provider, so the link is left open.
         (
             steps(&[
                 OTHER,
@@ -2841,7 +2843,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("other", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
-            None,
+            Some(RANKED),
         ),
         // A caution or a hide of a memory neither end names leaves the link as it is where the longer end's count
         // names every memory it finds, which leaves the prefix only those.
@@ -3094,7 +3096,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 &caution_of("third", "disputed"),
                 &find(1, r#""expect": {"prefix_of": "mid"}"#),
             ]),
-            None,
+            Some(RANKED),
         ),
         (
             steps(&[
@@ -3113,8 +3115,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // A retirement or a hide of a memory the prefix excludes counts it past the cut, where the longer answer has
-        // room for it.
+        // A retirement or a hide of a memory the prefix excludes must rank it past the cut, which the longer answer's
+        // order leaves to the provider: left open.
         (
             steps(&[
                 OTHER,
@@ -3128,7 +3130,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                     r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
                 ),
             ]),
-            None,
+            Some(RANKED),
         ),
         (
             steps(&[
@@ -3143,7 +3145,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                     r#""expect": {"prefix_of": "all", "excludes": ["other"]}"#,
                 ),
             ]),
-            None,
+            Some(RANKED),
         ),
         // A hide between two prefixes of one Find lies between the later and that Find, whose counts name all.
         (
@@ -3161,8 +3163,8 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
             ]),
             None,
         ),
-        // A correction of a memory the longer end names, between the ends: the memory it rewrites counts as one the
-        // shorter end cannot hold, and the longer answer has room past the cut for it.
+        // A correction of a memory the longer end names, between the ends: the memory it rewrites must rank past the
+        // cut, which no stated order places, so the link is left open.
         (
             steps(&[
                 OTHER,
@@ -3173,7 +3175,7 @@ fn caution_and_hide_rows() -> [Vec<(String, Option<&'static str>)>; 4] {
                 r#", {"correct": {"memory": "other", "summary": "s2", "rationale": "r2"}}"#,
                 &find(1, r#""expect": {"prefix_of": "all"}"#),
             ]),
-            None,
+            Some(RANKED),
         ),
         // Where the shorter end's count names every memory it finds, a caution or a hide of another between leaves the
         // link as it is.

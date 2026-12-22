@@ -15,7 +15,9 @@ use portable_contract::{
 };
 use serde_json::{Value, json};
 
-use super::{ACROSS, BOUNDED, CLASH, Case, LATER, MEMORY_SOURCE, POOL, POOLED, STALE, UNNAMED};
+use super::{
+    ACROSS, BOUNDED, CLASH, Case, LATER, MEMORY_SOURCE, POOL, POOLED, RANKED, STALE, UNNAMED,
+};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
 };
@@ -263,7 +265,9 @@ fn wrong(name: &str, case: &Value, verdict: &Verdict) -> Option<String> {
     let held = match verdict {
         Verdict::Loads => loaded.is_ok() && run == CaseResult::Pass,
         Verdict::Refused(words) => refused(words) && matches!(run, CaseResult::Fail { .. }),
-        Verdict::Open(twin) => refused(UNNAMED) && judged(twin) == (Ok(()), CaseResult::Pass),
+        Verdict::Open(twin) => {
+            (refused(UNNAMED) || refused(RANKED)) && judged(twin) == (Ok(()), CaseResult::Pass)
+        }
         Verdict::Loaded => {
             let last = case["steps"].as_array().map_or(0, |steps| steps.len() - 1);
             loaded.is_ok()
@@ -777,16 +781,22 @@ fn join_rows() -> Vec<Row> {
             ])),
             Refused(CLASH),
         ),
-        // Rejects a loader that refuses every write of a memory the longer answer names.
+        // Rejects a loader that refuses every write of a memory the longer answer names: the twin, whose longer answer
+        // ranks the cautioned memory behind the other, loads.
         (
-            "rule 4 (F7): a memory the longer answer names, cautioned between, ranks past the prefix's cut",
+            "rule 4 (F7): a memory the longer answer names, cautioned between, ranks past the prefix's cut by its order",
             case(steps(&[
                 put("other", 2),
                 named("l", 5, json!({"count": 2, "includes": ["kept", "other"]})),
                 caution("other", "disputed"),
                 joined(1, prefix.clone()),
             ])),
-            Loads,
+            Verdict::Open(case(steps(&[
+                put("other", 2),
+                named("l", 5, json!({"count": 2, "before": [["kept", "other"]]})),
+                caution("other", "disputed"),
+                joined(1, prefix.clone()),
+            ]))),
         ),
         // Rejects a loader that follows the longer answer's order one step past a memory the prefix cannot hold.
         (
@@ -939,6 +949,75 @@ fn read_rows() -> Vec<Row> {
                 find(5, json!({"expect": {"includes": ["other"]}})),
             ])),
             Refused("passes a bound of the contract"),
+        ),
+    ]
+}
+
+/// A prefix with room behind its cut, across a write of a memory its longer Find names: the contract leaves the order
+/// of two such memories to the provider, so the loader leaves the join open unless the longer Find states an order
+/// that puts the written memory past the cut; and a stated `stale` of a source no step put behind.
+fn ranked_rows() -> Vec<Row> {
+    use Verdict::{Open, Refused};
+    // `older` and `newer` hold one text unless `ahead`, which gives `older` a second term so that it ranks first.
+    let two = |ahead: bool, order: Option<[&str; 2]>, write: Value| {
+        let mut whole = json!({"count": 2, "includes": ["older", "newer"]});
+        if let Some(order) = order {
+            whole["before"] = json!([order]);
+        }
+        let head = [put("older", if ahead { 2 } else { 1 }), put("newer", 1)];
+        let mut all: Vec<Value> = head.into_iter().collect();
+        all.extend([
+            find(5, json!({"name": "whole", "expect": whole})),
+            write,
+            find(1, json!({"expect": {"count": 1, "prefix_of": "whole"}})),
+        ]);
+        let mut steps = steps(&all);
+        steps.remove(1);
+        case(steps)
+    };
+    let named = |ahead, order: [&str; 2], write| two(ahead, Some(order), write);
+    let unranked = |write: fn(&str) -> Value, memory| two(false, None, write(memory));
+    let derived = |puts: &[Value]| {
+        let mut all = puts.to_vec();
+        all.push(json!({"find": {"gateway": "g", "query": QUERY, "sources": [DERIVED_SOURCE], "limit": 5,
+            "deadline_ms": 1000, "expect": {"sources": [{"source": DERIVED_SOURCE, "outcome": "complete",
+            "freshness": "stale"}]}}}));
+        let mut steps = steps(&all);
+        steps[2]["bind"]["sources"] = json!(["memory", DERIVED_SOURCE]);
+        steps[2]["bind"]["operations"] = json!(["find"]);
+        case(steps)
+    };
+    vec![
+        (
+            "rule 4, left open: a hide of the newer of two memories of one text, a prefix of one",
+            unranked(hide, "newer"),
+            Open(named(true, ["older", "newer"], hide("newer"))),
+        ),
+        (
+            "rule 4, left open: the same across a retirement of the newer",
+            unranked(retire, "newer"),
+            Open(named(true, ["older", "newer"], retire("newer"))),
+        ),
+        (
+            "rule 4, left open: the same across a retirement of the older, which the reference ranks second",
+            unranked(retire, "older"),
+            Open(named(false, ["newer", "older"], retire("older"))),
+        ),
+        // Rejects a loader that reads a stated order behind the written memory as placing it past the cut.
+        (
+            "rule 4: an order that ranks the written memory first leaves no room for it",
+            named(false, ["newer", "older"], hide("newer")),
+            Refused(CLASH),
+        ),
+        (
+            "rule 3: stale stated of derived with no copy behind it",
+            derived(&[]),
+            Refused(STALE),
+        ),
+        (
+            "rule 3: the same behind a second put",
+            derived(&[put("other", 2)]),
+            Refused(STALE),
         ),
     ]
 }
@@ -1205,6 +1284,7 @@ fn each_row_has_the_verdict_of_the_rule_on_the_loader_and_on_the_reference_provi
         join_rows(),
         read_rows(),
         open_rows(),
+        ranked_rows(),
         seat_rows(),
     ]
     .into_iter()
@@ -1371,8 +1451,8 @@ fn generated(seeded: &mut Seeded) -> Vec<Event> {
 }
 
 /// The texts a generated case may take: how many terms of the query each memory's every text holds, so that one of
-/// two found memories ranks first, or one is found alone, or none is.
-const TEXTS: [[usize; 2]; 5] = [[2, 1], [1, 2], [1, 0], [0, 1], [0, 0]];
+/// two found memories ranks first by its terms, or both rank by their recency alone, or one is found alone, or none is.
+const TEXTS: [[usize; 2]; 6] = [[2, 1], [1, 2], [1, 1], [1, 0], [0, 1], [0, 0]];
 
 /// The case of the events with the texts `TEXTS[texts]`. `expect` holds what the longer and the joined Find expect
 /// beside their join; with none, the Finds expect nothing and are not joined.
@@ -1590,7 +1670,11 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
         let write = |event: &Event| {
             matches!(
                 event,
-                Event::Correct(_) | Event::Caution(_) | Event::Retire(_) | Event::Hide(_)
+                Event::Correct(_)
+                    | Event::Caution(_)
+                    | Event::Retire(_)
+                    | Event::Hide(_)
+                    | Event::Behind
             )
         };
         let held = match &verdict {
@@ -1598,7 +1682,7 @@ fn a_seeded_run_of_generated_cases_holds_the_loader_to_the_reference_provider() 
                 loaded += 1;
                 answers.iter().any(passes)
             }
-            Err(reason) if reason.contains(UNNAMED) => {
+            Err(reason) if reason.contains(UNNAMED) || reason.contains(RANKED) => {
                 open += 1;
                 events[longer.expect("a longer Find")..].iter().any(write)
             }

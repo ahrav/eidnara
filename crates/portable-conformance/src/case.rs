@@ -53,6 +53,11 @@ const ACROSS: &str = "a Find equals or is a prefix of an answer that found its m
 const UNNAMED: &str = "a Find equals or is a prefix of an answer across a caution, a hide, a retirement or a correction of a \
                        memory it may find and does not name, unless its count names every memory it finds";
 
+/// The refusal, left open, of a prefix whose longer answer names a memory the prefix cannot hold at its entry and
+/// leaves its rank to the provider.
+const RANKED: &str = "a prefix's longer answer names a memory the prefix cannot hold as that answer holds it, and no \
+                      order the answer states ranks the memory past the prefix's cut";
+
 /// A hide, a retirement or a correction can change which rows a bounded scan reaches.
 const BOUNDED: &str = "a Find equals or is a prefix of an answer across a hide, a retirement or a correction under a \
                        scan bound";
@@ -1153,6 +1158,43 @@ impl Declared {
             let unplaced = &out | &past;
             if !past.is_empty() && drawn(&[prefix, of], &unplaced).is_some_and(window) {
                 return refuse(CLASH);
+            }
+            // Left open: a memory whose entry differs between the ends ranks past the cut only where the longer answer's
+            // order puts at least the prefix's limit of memories ahead of it; the contract leaves other order to the
+            // provider.
+            let placed = |memory: &String| {
+                let (mut ahead, mut open) = (BTreeSet::new(), vec![memory]);
+                while let Some(at) = open.pop() {
+                    let firsts = (long.before.iter()).filter(|(_, second)| second == at);
+                    open.extend(
+                        firsts
+                            .map(|(first, _)| first)
+                            .filter(|first| ahead.insert(*first)),
+                    );
+                }
+                ahead.len() >= limit
+            };
+            let differs = |memory: &&&String| {
+                let held = short
+                    .only
+                    .as_ref()
+                    .is_none_or(|only| only.contains(*memory));
+                held && !one(&[prefix, of], MEMORY_SOURCE, memory)
+            };
+            // The rules of the loss judge a link one of whose Finds stands behind it.
+            let calls = || {
+                [prefix, of]
+                    .into_iter()
+                    .flat_map(|c| finds.held[c].calls.iter())
+            };
+            if !calls().any(|m| m.lost)
+                && long
+                    .must
+                    .iter()
+                    .filter(differs)
+                    .any(|memory| !placed(memory))
+            {
+                return refuse(RANKED);
             }
         }
         // Left open: a write between two joined Finds that read a row, of a memory a joined binding reaches, may change
@@ -2277,9 +2319,9 @@ impl Declared {
 
     /// The word a Find's report gives a source it searches where the case decides it: `current` for the empty query,
     /// which reads no record, none for another query with no term by the contract crate's `query_terms`, since which
-    /// parts of a query count as terms is a provider's, the loss of the store, and else, on `memory` or on a source the
-    /// case has put behind, `stale` exactly where the copy differs from the records the binding sees. A caution changes
-    /// no key or revision, and a write to a memory that neither state shows changes no record of them.
+    /// parts of a query count as terms is a provider's, the loss of the store, and else `stale` exactly where the source
+    /// answers from a copy that differs from the records the binding sees, so `current` for a source no step put behind.
+    /// A caution changes no key or revision, and a write to a memory that neither state shows changes no record of them.
     fn word(&self, member: &Member<FindCall>, source: &str) -> Option<Word> {
         if member.call.query.is_empty() {
             return Some(Word::Fresh(Freshness::Current));
@@ -2287,10 +2329,9 @@ impl Declared {
             return None;
         }
         let view = self.view(source, member.step);
-        if view == member.step && source != MEMORY_SOURCE {
-            return None;
-        } else if member.lost {
-            return Some(Word::Lost);
+        if member.lost {
+            // Another source than `memory` that no step put behind may answer apart from the store.
+            return (view < member.step || source == MEMORY_SOURCE).then_some(Word::Lost);
         }
         let grant = member.grant.as_ref();
         let stale = self.records(grant, view) != self.records(grant, member.step);
