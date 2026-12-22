@@ -5209,7 +5209,7 @@ pub(crate) struct ReviewedSentence<'a> {
     pub(crate) session: &'a str,
     /// The native id of the message.
     pub(crate) message: &'a str,
-    /// The message's whole text, which holds `sentence` word for word.
+    /// The message's text as the pass read it (its head where the pass cut it), which holds `sentence` word for word.
     pub(crate) text: &'a str,
     pub(crate) sentence: &'a str,
     /// The category of the statement the sentence changes.

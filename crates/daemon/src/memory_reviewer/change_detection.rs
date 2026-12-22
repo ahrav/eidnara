@@ -366,10 +366,11 @@ pub struct SessionMessage {
     pub written_ms: i64,
     /// The commit that published the message's last text block.
     pub published_seq: i64,
+    /// The text the model is shown and a finding's words must stand in: the joined text of the message's blocks, or its head of at most [`MAX_ONE_MESSAGE_BYTES`] where the message was cut.
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
-    /// The text before its cut, where it was cut. It is held for the read and never sent: [`action`] reads it to ask whose words a sentence is, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
+    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: [`action`] asks whose words a sentence is in it as well as in the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
     pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
