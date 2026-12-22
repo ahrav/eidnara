@@ -983,6 +983,29 @@ async fn a_publication_replaced_behind_the_judgment_does_not_lead_the_dial() {
     assert_eq!(other.tip().await, other_tip, "the other daemon was written");
 }
 
+/// A gateway serves the daemon of its own data root. A publication under that root that names another root's setup
+/// socket, as a copy of a data root holds one while the copied root's daemon runs, is refused by the seeding mode
+/// with `seeding_publication_foreign`. The serving mode's Bind must refuse it too, with `daemon_unreachable`: a
+/// Bind that dials what the publication names is bound to the other root's daemon and serves that root's memory.
+#[tokio::test]
+async fn a_publication_of_another_data_root_binds_no_gateway() {
+    let (own, other) = (Daemon::start().await, Daemon::start().await);
+    std::fs::copy(
+        other.fixture.connection_file(),
+        own.fixture.connection_file(),
+    )
+    .expect("the other daemon's publication replaces the root's own");
+    let line = format!("{}\n", bind("b-1", "ws-foreign"));
+    let output = run(own.fixture.root(), &[], line.as_bytes());
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let answer: Value = serde_json::from_slice(&output.stdout).expect("one answer line");
+    assert_eq!(
+        answer,
+        json!({"request_id": "b-1", "refusal": "daemon_unreachable"}),
+        "a gateway under one data root answered through another root's daemon"
+    );
+}
+
 /// ID4: of the workspace's packages, the gateway crate and the daemon alone reach the internal client through
 /// normal dependencies; the contract and the conformance crates do not.
 #[test]
