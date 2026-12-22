@@ -15774,6 +15774,9 @@ async fn restated_day_batch(
             }]
         })
         .await;
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+        let line = line_of(&block, &stated(THURSDAY));
+        assert!(line.contains("; contested "), "the doubt stands: {block}");
     }
     let reading = DaemonConfig {
         statement_reading: crate::config::StatementReadingConfig {
