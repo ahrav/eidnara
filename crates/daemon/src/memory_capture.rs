@@ -2752,7 +2752,8 @@ struct ProseLayout {
     /// The runs of lines a fence or a pair of tag lines encloses, with
     /// their fence and tag lines (a fence or a tag line no line closes runs
     /// to the message's end, and a line that joins a wrapper to a run or a
-    /// tag line closing it ends it, as `prose_paragraphs` reads them), the
+    /// tag line closing it ends it, a pair only where nothing below closes it
+    /// past the wrapper's block, as `prose_paragraphs` reads them), the
     /// runs from the first `<` at which a line opens like a tag
     /// ([`opening_like`]) for a name a later line closes, inside a fence or
     /// a pair the first such `<` behind other text, through the last line
@@ -3776,8 +3777,9 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
     // from its first such `<` behind the run, whatever stands between, as on
     // the default branch. A line below the opening line whose text ahead of
     // that `<` is a run that would close the fence standing alone, or a tag
-    // line closing the pair's name, ends the fence or the pair there; else it
-    // runs to its own end all the same.
+    // line closing the pair's name, ends the fence there, and the pair there
+    // where the blocks left out reach its last closing line or no line closes
+    // it; else each runs to its own end all the same.
     let wrapper = |index: usize, from: usize| {
         let mut opens = opening_like(lines[index].1)
             .skip_while(|&(at, _)| at < from)
@@ -16121,6 +16123,11 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
+            (
+                "<context_researcher-augmentation>\nNotes.\n</context_researcher-augmentation><x>\n</x>\n\nAlways rebase before merging.\n\n</context_researcher-augmentation>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
             // An opener at the start of a line inside a tag pair opens
             // nothing, and white space between a closing run and a wrapper
             // joins them all the same.
@@ -16198,7 +16205,8 @@ mod tests {
     /// pair's name, with a wrapper joined behind it ends the fence or the
     /// pair, so the lines behind that wrapper's closing line through the
     /// block's end as the earlier rule reads it are excused; a pair that a
-    /// line below closes runs on as before and excuses none.
+    /// line below closes excuses none, since the gate ends it at the joined
+    /// line only where the wrapper's block covers that closing line.
     #[test]
     fn an_opening_like_line_leaves_out_no_line_less_than_before() {
         fn left_out_before(lines: &[&str]) -> Vec<(bool, bool)> {
