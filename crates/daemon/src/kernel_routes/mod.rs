@@ -460,8 +460,7 @@ impl HandlerCore {
                 "{operation} requires project_root"
             )));
         };
-        let project = binding.kernel_project;
-        if !project.accepts(Path::new(requested_root)) {
+        if !binding.accepts_project_root(requested_root) {
             return Err(state_only(KernelOutcome::invalid(
                 InvalidReason::ProjectMismatch,
             )));
@@ -469,7 +468,7 @@ impl HandlerCore {
         let store = self.kernel.kernel_store().map_err(state_only)?;
         Ok(RouteScope {
             store,
-            project,
+            project: binding.kernel_project,
             project_root: binding.project_root,
             harness: binding.harness,
             context_capabilities: binding.context_capabilities,

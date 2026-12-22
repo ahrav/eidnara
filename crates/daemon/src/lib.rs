@@ -156,6 +156,8 @@ use host_runtime::{
 use lease::LeaseError;
 #[cfg(test)]
 use memory_store::TagNumberRow;
+#[cfg(test)]
+use memory_store::canonical_root;
 use memory_store::memory_classifier_ledger::{
     MemoryClassifierAttemptSpec, MemoryClassifierBeginOutcome, MemoryClassifierReceiptBinding,
     MemoryClassifierReceiptKey, MemoryClassifierReceiptState, MemoryClassifierTerminalKind,
@@ -171,7 +173,7 @@ use memory_store::{
     NoteEvalRenewOutcome, NoteEvalSelection, NoteInput, NoteNudgeAnchorSeed, NoteWriteInput,
     PendingAgentDrop, PendingAgentDropSeedRow, PendingCompactionMarkerState,
     RecordWrapupCommandOutcome, StoredHistorySegment, StoredNote, TodoStateSetOutcome,
-    UserHintSeedRow, WrapupCommandRecord, canonical_root,
+    UserHintSeedRow, WrapupCommandRecord,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -262,7 +264,7 @@ use transform::{
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionBinding {
     pub project_root: PathBuf,
-    /// The project the `kernel.*` routes work against, canonicalized at bind.
+    /// The project the route serves until it closes, its root resolved once, at the bind. The route's requests, passes and close read the resolved root from here; `project_root` is the spelling the route was opened with.
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
@@ -280,6 +282,13 @@ impl SessionBinding {
     /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`].
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
+    }
+
+    /// Whether a request's `project_root` names this binding's project: its bytes are the root the route was opened with or that root's resolved form. Both are held since the open, so the file system is not asked.
+    pub(crate) fn accepts_project_root(&self, requested: &str) -> bool {
+        [self.project_root.as_path(), self.kernel_project.root()]
+            .iter()
+            .any(|held| held.as_os_str() == requested)
     }
 }
 
@@ -2958,7 +2967,8 @@ pub struct HandlerCore {
     /// Where review runs park classifier requests for the harness; the worker and the `memory.review.classify` handlers share it.
     review_classifiers: Arc<memory_reviewer::classifier::ClassifierExchange>,
     /// The host state-sync payload carries the legacy per-project evaluator flag for wire compatibility; conditioned-write gating reads live protocol-v2 registrations because state sync is not a liveness signal.
-    note_evaluation_capabilities: Mutex<HashMap<String, bool>>,
+    /// Keyed by the resolved root the binding holds.
+    note_evaluation_capabilities: Mutex<HashMap<PathBuf, bool>>,
     /// Evaluator registrations exist only in memory and are keyed by notes-authority project.
     /// Because evaluator registrations exist only in memory, restart exposes zero evaluator capacity until a fresh route registers.
     note_evaluator_registrations: Mutex<HashMap<String, Vec<NoteEvaluatorRegistration>>>,
@@ -4699,7 +4709,7 @@ impl HandlerCore {
             })
         };
         if let Some(previous) = replacement.as_ref() {
-            self.clear_note_evaluation_capability_if_unbound(&previous.project_root);
+            self.clear_note_evaluation_capability_if_unbound(previous.kernel_project.root());
         }
         let replacement_session = replacement.map(|previous| previous.session);
         if let Some(session_id) = replacement_session {
@@ -4735,33 +4745,25 @@ impl HandlerCore {
         }
     }
 
-    fn note_evaluation_capability_key(project_root: &Path) -> String {
-        canonical_root(project_root).to_string_lossy().into_owned()
-    }
-
-    fn set_note_evaluation_capability(&self, project_root: &Path, available: bool) {
+    fn set_note_evaluation_capability(&self, resolved_root: &Path, available: bool) {
         self.note_evaluation_capabilities
             .lock()
             .expect("note evaluation capability mutex")
-            .insert(
-                Self::note_evaluation_capability_key(project_root),
-                available,
-            );
+            .insert(resolved_root.to_path_buf(), available);
     }
 
-    fn clear_note_evaluation_capability_if_unbound(&self, project_root: &Path) {
-        let key = Self::note_evaluation_capability_key(project_root);
+    fn clear_note_evaluation_capability_if_unbound(&self, resolved_root: &Path) {
         let still_bound = self
             .bindings
             .lock()
             .expect("bindings mutex")
             .values()
-            .any(|binding| Self::note_evaluation_capability_key(&binding.project_root) == key);
+            .any(|binding| binding.kernel_project.root() == resolved_root);
         if !still_bound {
             self.note_evaluation_capabilities
                 .lock()
                 .expect("note evaluation capability mutex")
-                .remove(&key);
+                .remove(resolved_root);
         }
     }
 
@@ -4951,7 +4953,7 @@ impl HandlerCore {
             .lock()
             .expect("transform route channels mutex")
             .remove(&channel);
-        let (removed_root, last_session_route) = {
+        let (removed, last_session_route) = {
             let mut bindings = self.bindings.lock().expect("bindings mutex");
             let removed = bindings.remove(&channel);
             let last_session_route = removed.as_ref().and_then(|binding| {
@@ -4960,13 +4962,10 @@ impl HandlerCore {
                     .any(|candidate| candidate.session == binding.session);
                 (!still_bound).then_some(binding.session.clone())
             });
-            (
-                removed.map(|binding| binding.project_root),
-                last_session_route,
-            )
+            (removed, last_session_route)
         };
-        if let Some(root) = removed_root {
-            self.clear_note_evaluation_capability_if_unbound(&root);
+        if let Some(binding) = removed {
+            self.clear_note_evaluation_capability_if_unbound(binding.kernel_project.root());
         }
         if let Some(session) = last_session_route {
             if session.starts_with("eidnara-memory_classifier:") {
@@ -5103,27 +5102,23 @@ impl HandlerCore {
             .ok_or(BindingError::Unbound)
     }
 
-    /// Whether `session_id` is proven on `project_root`: an in-process root observation, a
+    /// Whether `session_id` is proven on `resolved_root`: an in-process root observation, a
     /// durable root plus cache state, or a live transform route on that root. Root-scoped
     /// counterpart of `session_has_transform_lineage`; both walk the same three sources and
     /// must change together when a lineage source is added or removed.
-    fn module_knows_transform_session(&self, session_id: &str, project_root: &Path) -> bool {
-        let canonical_project_root = canonical_root(project_root);
+    /// `resolved_root`, like every root this process records, is in the form its bind resolved.
+    fn module_knows_transform_session(&self, session_id: &str, resolved_root: &Path) -> bool {
         let root_observed = self
             .transform_session_roots
             .lock()
             .expect("transform session roots mutex")
             .get(session_id)
-            .is_some_and(|roots| {
-                roots
-                    .iter()
-                    .any(|root| canonical_root(root) == canonical_project_root)
-            });
+            .is_some_and(|roots| roots.contains(resolved_root));
         if !root_observed {
             let Some(store) = self.store() else {
                 return false;
             };
-            let durable_root_observed = canonical_project_root.to_str().is_some_and(|root| {
+            let durable_root_observed = resolved_root.to_str().is_some_and(|root| {
                 store
                     .knows_transform_session_root(session_id, root)
                     .unwrap_or(false)
@@ -5138,7 +5133,7 @@ impl HandlerCore {
                 .expect("transform session roots mutex")
                 .entry(session_id.to_string())
                 .or_default()
-                .insert(canonical_project_root.clone());
+                .insert(resolved_root.to_path_buf());
             return true;
         }
         if self
@@ -5151,14 +5146,11 @@ impl HandlerCore {
             .lock()
             .expect("transform route channels mutex")
             .values()
-            .any(|(session, root)| {
-                session == session_id && canonical_root(root) == canonical_project_root
-            })
+            .any(|(session, root)| session == session_id && root == resolved_root)
     }
 
-    fn session_lineage_on_another_root(&self, session_id: &str, project_root: &Path) -> bool {
-        let canonical_project_root = canonical_root(project_root);
-        let other = |root: &PathBuf| canonical_root(root) != canonical_project_root;
+    fn session_lineage_on_another_root(&self, session_id: &str, resolved_root: &Path) -> bool {
+        let other = |root: &PathBuf| root != resolved_root;
         if self
             .transform_session_roots
             .lock()
@@ -5182,7 +5174,7 @@ impl HandlerCore {
         };
         store.has_cache_state(session_id).unwrap_or(false)
             && store
-                .knows_transform_session_root_other_than(session_id, &canonical_project_root)
+                .knows_transform_session_root_other_than(session_id, resolved_root)
                 .unwrap_or(false)
     }
 
@@ -9452,7 +9444,7 @@ impl HandlerCore {
         parsed.prompt_surface_guidance_override = frozen_prompt_surface.guidance_override;
         parsed.prompt_surface_tool_descriptions = frozen_prompt_surface.tool_descriptions;
 
-        let lineage_root = canonical_root(&binding.project_root);
+        let lineage_root = binding.kernel_project.root().to_path_buf();
         self.transform_route_channels
             .lock()
             .expect("transform route channels mutex")
@@ -11385,7 +11377,7 @@ impl HandlerCore {
         }) {
             Ok(result) => {
                 self.set_note_evaluation_capability(
-                    &binding.project_root,
+                    binding.kernel_project.root(),
                     note_evaluation_available,
                 );
                 respond(json!({
@@ -12562,10 +12554,10 @@ impl HandlerCore {
         // both harnesses: `harness` is a client claim, not authority (§7.2).
         let harness_session_is_conversation = match binding.harness.as_str() {
             OPENCODE_HARNESS | PI_HARNESS => {
-                if self.module_knows_transform_session(bound_session, &binding.project_root) {
+                let resolved_root = binding.kernel_project.root();
+                if self.module_knows_transform_session(bound_session, resolved_root) {
                     true
-                } else if self.session_lineage_on_another_root(bound_session, &binding.project_root)
-                {
+                } else if self.session_lineage_on_another_root(bound_session, resolved_root) {
                     return Err(cross_root_lineage_error());
                 } else {
                     !self.session_has_transform_lineage(bound_session)
@@ -27811,6 +27803,52 @@ mod tests {
         );
     }
 
+    /// Behind the swap of a bound link the route's bodies in the bound spelling are accepted, and a capture's source is queued for the project the bind resolved.
+    #[tokio::test]
+    async fn a_retargeted_link_leaves_capture_and_classifier_bodies_on_the_bound_project() {
+        const CLASSIFIER: &str = "typesafe/classifier";
+        let (handler, store, dir, project) =
+            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let mut binding = capture_binding(&link, "pi");
+        binding.config.memory_reviewer = crate::config::MemoryReviewerConfig {
+            enabled: true,
+            model: Some("test/reviewer".to_owned()),
+            classifier: Some(CLASSIFIER.to_owned()),
+            ..Default::default()
+        };
+        handler.bind_route(test_route(7), binding);
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+
+        let capture = json!({"method":"memory.capture","session_id":"ses","project_root":link,"messages":[{"id":"u1","role":"user","text":"Use port 4321 for staging."}]});
+        assert_eq!(
+            call_dispatch_request(&handler, capture).await["state"],
+            "accepted"
+        );
+        let pending = |root: &Path| {
+            store
+                .memory_capture_status(&capture_key(root))
+                .unwrap()
+                .pending
+        };
+        assert_eq!((pending(&project), pending(&other)), (1, 0));
+        let next = json!({"method":"memory.review.classify.next","session_id":"ses","project_root":link,"classifier":CLASSIFIER});
+        assert_eq!(
+            call_dispatch_request(&handler, next).await["state"],
+            "ready"
+        );
+        let present = |root: &Path| {
+            handler
+                .review_classifiers
+                .present(&capture_key(root), CLASSIFIER)
+        };
+        assert_eq!((present(&project), present(&other)), (true, false));
+    }
+
     #[tokio::test]
     async fn a_batch_failure_backs_off_each_source_by_its_own_dispatch_count() {
         let state = Arc::new(ProducerState::default());
@@ -33987,6 +34025,94 @@ mod tests {
             .await;
             assert!(!tool_is_error(outcome), "{transform_binds_link}");
         }
+    }
+
+    /// Behind the swap of a bound link a memory tool call of a session that committed a pass is served, a new open of the link is another root ahead of any further pass, a pass records the root the bind resolved, and a note-evaluation entry stands until the last route of its resolved root closes or is replaced.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_retargeted_link_leaves_a_sessions_lineage_and_capability_on_the_bound_root() {
+        let (handler, _store, dir, project) = handler_with_store_and_resolver(
+            Arc::new(ProducerState::default()),
+            default_test_config(),
+            Arc::new(MissingSessionResolver),
+        );
+        let link = dir.path().join("project-link");
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let bind_link = |channel| {
+            handler.bind_route(
+                test_route(channel),
+                binding_with_harness(link.to_str().unwrap(), OPENCODE_HARNESS, "ses"),
+            );
+        };
+        bind_link(7);
+        let state_sync = json!({
+            "method": "state_sync",
+            "session_id": "ses",
+            "shadow_generation": 0,
+            "expected_shadow_seq": 0,
+            "acked_watermarks": {},
+            "note_evaluation_available": true,
+        });
+        assert_eq!(
+            call_dispatch_request(&handler, state_sync).await["ok"],
+            json!(true)
+        );
+        let first =
+            call_transform_request_on_channel(&handler, 7, request(vec![ck("m0", 0, "a")])).await;
+        assert_eq!(first["committed"], json!(true), "{first}");
+
+        let other = dir.path().join("other-project");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let write = json!({"action": "write", "content": "the bound project's note"});
+        assert!(!tool_is_error(
+            call_facade(&handler, "eidnara_note", write.clone()).await
+        ));
+        bind_link(8);
+        assert_eq!(
+            error_frame(call_facade_on_channel(&handler, 8, "eidnara_note", write).await),
+            (
+                "session_unresolved".to_string(),
+                CROSS_ROOT_LINEAGE_MESSAGE.to_string()
+            )
+        );
+
+        let mut changed = request(vec![ck("m0", 0, "a"), ck("m1", 1, "b")]);
+        changed["render_config"] = json!("cfg1");
+        let second = call_transform_request_on_channel(&handler, 7, changed).await;
+        assert_eq!(second["committed"], json!(true), "{second}");
+        let bound = canonical_root(&project);
+        assert_eq!(
+            handler.transform_route_channels.lock().unwrap()[&test_route(7)],
+            ("ses".to_string(), bound.clone())
+        );
+        assert_eq!(
+            handler.transform_session_roots.lock().unwrap()["ses"],
+            HashSet::from([bound])
+        );
+
+        let capabilities = || handler.note_evaluation_capabilities.lock().unwrap().len();
+        let direct = binding_with_harness(project.to_str().unwrap(), OPENCODE_HARNESS, "ses");
+        handler.bind_route(test_route(9), direct.clone());
+        handler.unbind_route(test_route(9));
+        assert_eq!(capabilities(), 1, "the bound project still has a route");
+        handler.unbind_route(test_route(7));
+        assert_eq!(
+            capabilities(),
+            0,
+            "the link's other route is no route of it"
+        );
+
+        handler.set_note_evaluation_capability(&canonical_root(&other), true);
+        let replacing = SessionBinding {
+            session: "next".to_string(),
+            ..direct
+        };
+        // With the link gone, a second resolution of the replaced binding's root names no entry.
+        std::fs::remove_file(&link).unwrap();
+        handler.bind_route(test_route(8), replacing);
+        assert_eq!(capabilities(), 0, "the replaced binding was the last");
     }
 
     #[tokio::test(flavor = "current_thread")]

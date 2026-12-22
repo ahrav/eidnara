@@ -13,7 +13,7 @@ Repository: `eidnara`; base `rp27/u2-weighted-rrf` at
 
 - `crates/daemon/src/kernel_routes/mod.rs` `kernel_request` runs
   `kernel_route_scope` (session binding, `project_root`,
-  `ProjectBinding::accepts`) before `parse_request_body`, and carries the
+  `SessionBinding::accepts_project_root`) before `parse_request_body`, and carries the
   bound `SessionBinding::harness` into `RouteScope::harness`.
 - `crates/daemon/src/query_route.rs` `handle_retrieval_query` calls
   `kernel_request::<QueryRequest>`, then compares the optional `harness` claim

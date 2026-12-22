@@ -393,6 +393,60 @@ async fn a_published_proposal_reads_from_every_root_after_a_newer_root_binds() {
     }
 }
 
+/// A route opened through a link reads the ledger of the project it was opened for once the link names another directory. The ledger is the one of the authority the bound spelling holds, which nothing changes here.
+#[tokio::test]
+async fn a_review_read_keeps_to_the_bound_projects_ledger_behind_a_retargeted_link() {
+    let daemon = KernelDaemon::start().await;
+    let store = daemon
+        .memory_store()
+        .expect("the daemon installed its store");
+    let kernel = daemon.store();
+    let link = daemon.data_home().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let route = daemon.bind_root(8, &link).await;
+    let generation = activate_module_authority(&store, &link);
+    commit_memory_domain(&kernel);
+    let kernel_incarnation = kernel_incarnation(&kernel);
+    let now = now_ms();
+    let digest = daemon.project_digest();
+    let published = begin_job(
+        &kernel,
+        &store,
+        &digest,
+        &kernel_incarnation,
+        generation,
+        1,
+        now,
+    );
+    publish(
+        &kernel,
+        &store,
+        &digest,
+        &kernel_incarnation,
+        &published,
+        now,
+    );
+    let identity = &published.job.causal_identity;
+    let requests = [
+        envelope("review.read", &link, json!({ "causal_identity": identity })),
+        envelope("review.list", &link, json!({})),
+    ];
+    let mut before = Vec::new();
+    for request in &requests {
+        before.push(daemon.call_on(route, request.clone()).await);
+    }
+    assert_eq!(before[0]["kind"], json!("proposal"), "{}", before[0]);
+    assert_eq!(before[1]["items"][0]["causal_identity"], json!(identity));
+
+    let other = daemon.data_home().join("project-other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    for (request, before) in requests.into_iter().zip(before) {
+        assert_eq!(daemon.call_on(route, request).await, before);
+    }
+}
+
 /// Writes `name` under the owner-only activation directory of `home`, as the deployment owner does.
 fn write_owner_record(home: &std::path::Path, name: &str, value: &Value) {
     use std::os::unix::fs::PermissionsExt;

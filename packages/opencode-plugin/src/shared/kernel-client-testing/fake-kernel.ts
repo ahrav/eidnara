@@ -1020,7 +1020,7 @@ export class FakeKernel {
 
     reply(call: KernelTransportCall): WireReply {
         const body = call.body as Record<string, unknown>;
-        // The route is bound to the transport call's root; a body root that names another project is refused before any work. The daemon canonicalizes both roots first; the fake compares the strings.
+        // The route is bound to the transport call's root; a body root that names another project is refused before any work. The daemon accepts the bytes of the root the route was opened with or of its resolved form, both held since the open; the fake compares with the transport call's root alone.
         if (typeof body.project_root === "string" && body.project_root !== call.projectRoot) {
             return invalid("project_mismatch");
         }

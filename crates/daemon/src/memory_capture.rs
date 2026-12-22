@@ -2284,10 +2284,9 @@ impl HandlerCore {
             )));
         }
         if let Some(root) = request.get("project_root") {
-            let valid = root.as_str().is_some_and(|root| {
-                let path = std::path::Path::new(root);
-                path.is_absolute() && bound.1.kernel_project.accepts(path)
-            });
+            let valid = root
+                .as_str()
+                .is_some_and(|root| bound.1.accepts_project_root(root));
             if !valid {
                 return Err(invalid_params_error(format!(
                     "{subject} project does not match the route"
