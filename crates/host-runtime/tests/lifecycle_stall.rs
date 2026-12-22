@@ -654,14 +654,14 @@ fn connect_once(
         .expect("client runtime");
     let started = std::time::Instant::now();
     // The test's own bound: a connect that never returns fails here, and the host is resumed and
-    // reaped by `HostProcess`'s Drop.
-    let result = runtime
-        .block_on(async {
-            tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
-        })
-        .expect("the connect returns within the test's budget");
+    // reaped by `HostProcess`'s Drop. The runtime is shut down within its own bound first: its
+    // drop in the panic's unwinding would wait without one for a blocking task still at work.
+    let result = runtime.block_on(async {
+        tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
+    });
     let took = started.elapsed();
     runtime.shutdown_timeout(Duration::from_secs(1));
+    let result = result.expect("the connect returns within the test's budget");
     (result, took)
 }
 
