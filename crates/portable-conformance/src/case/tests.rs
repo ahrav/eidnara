@@ -2152,7 +2152,10 @@ fn answered(events: &[Event], texts: usize) -> ([Facts; 2], bool) {
                 sources: reports,
             },
             true,
-        ) => *first == results[..results.len().min(limit as usize)] && sources == reports,
+        ) => {
+            *first == results[..results.len().min(limit as usize)]
+                && super::one_report(reports, sources, false)
+        }
         (longer, joined, _) => longer == joined,
     };
     ([facts(longer), facts(joined)], met)

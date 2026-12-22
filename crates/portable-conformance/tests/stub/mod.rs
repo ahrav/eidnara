@@ -157,6 +157,10 @@ pub enum Fault {
     CandidateAhead,
     /// Each result of a source that takes candidates on `memory`, at its candidate's key and revision.
     CandidateOnMemory,
+    /// Each result of a source that takes candidates under another key than its candidate's.
+    CandidateRekeyed,
+    /// Each result of a bounded or unbounded scan at the revision its row's put returned.
+    ResultsAtPut,
 }
 
 pub struct Stub {
@@ -597,6 +601,11 @@ impl Provider for Stub {
                         let matches =
                             |term: &&&str| entry.fields.iter().any(|f| f.contains(**term));
                         let (key, revision) = (entry.key.clone(), entry.revision);
+                        let key = if self.is(Fault::CandidateRekeyed) {
+                            format!("{key}-moved")
+                        } else {
+                            key
+                        };
                         let revision = revision + u64::from(self.is(Fault::CandidateAhead));
                         let source = if self.is(Fault::CandidateOnMemory) {
                             "memory".into()
@@ -791,6 +800,11 @@ impl Stub {
         terms: &[&str],
         limit: usize,
     ) -> bool {
+        if self.is(Fault::VouchesAboveBound) {
+            return limit > bound;
+        } else if !self.is(Fault::VouchesAtLimit) {
+            return false;
+        }
         let (read, unread) = visible.split_at(bound);
         let whole =
             |row: &Row| (terms.iter()).all(|term| row.memory.content.summary.contains(*term));
@@ -798,10 +812,7 @@ impl Stub {
             .filter(|(_, row)| whole(row))
             .map(|(n, _)| *n)
             .collect();
-        self.is(Fault::VouchesAboveBound) && limit > bound
-            || self.is(Fault::VouchesAtLimit)
-                && held.len() >= limit
-                && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
+        held.len() >= limit && (unread.iter()).all(|(n, _)| held.iter().all(|held| n < held))
     }
 
     fn changed(&self, row: &Row) -> ReadOutcome {
@@ -908,7 +919,11 @@ impl Stub {
                 let result = FindResult {
                     source: source.into(),
                     key: row.key.clone(),
-                    revision: row.revision + u64::from(ahead),
+                    revision: if self.is(Fault::ResultsAtPut) {
+                        row.put_revision
+                    } else {
+                        row.revision + u64::from(ahead)
+                    },
                     label: self.label(row),
                 };
                 ranked.push((matched, number, result));

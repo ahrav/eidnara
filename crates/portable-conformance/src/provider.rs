@@ -42,7 +42,9 @@ pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_B
 ///
 /// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
 /// whose sources keep keys of their own maps them to that key in its adapter: the run fails a result under a key no
-/// put returned on a source that takes no candidates, and holds a hidden memory out of every source by that key.
+/// put returned, and holds a hidden memory out of every source by that key. A result equal to a candidate the request
+/// supplied, in its source, key and revision, is the host's own record, and a source that takes candidates returns
+/// nothing else.
 pub trait Provider {
     /// The identity of the build behind this provider, which the report names.
     fn build_identity(&self) -> String;
@@ -61,7 +63,8 @@ pub trait Provider {
     /// Puts the store into a state a case asks for.
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
 
-    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding.
+    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
+    /// of a run issues a handle no earlier Bind of the run issued.
     fn bind(
         &mut self,
         gateway: &str,

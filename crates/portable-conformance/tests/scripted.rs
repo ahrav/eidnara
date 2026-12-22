@@ -1153,11 +1153,13 @@ enum Rule {
     FindsHiddenUnder(&'static str),
     /// Each result of this source under a key of the source's own, which the adapter does not map.
     OwnKeysOn(&'static str),
+    /// Each result of this source in place of the binding's own memory the pair of a memory of another workspace.
+    ForeignOn(&'static str),
     /// No label on a Read's content alone.
     NoReadLabel,
     /// A copy behind that returns a retired record it copied, where its text holds a term of the query: in the place
-    /// of the answer's last result, or alone where the answer holds none.
-    CopyKeepsRetired,
+    /// of the answer's last result, or, with `true`, alone where the answer holds none and nowhere else.
+    CopyKeepsRetired(bool),
     /// A Read of a hidden key at a revision below the hidden one, which the memory held before a correction, answers
     /// `changed`; at any other revision it reads as an unwritten key.
     ChangedBelowHidden,
@@ -1208,6 +1210,8 @@ struct Broken {
     first: HashMap<String, BindRequest>,
     /// Each memory a put stored, by key, and the revision of each key a hide named.
     memories: HashMap<String, Memory>,
+    /// The workspace each put named, by the key it returned.
+    homes: HashMap<String, String>,
     hidden: HashMap<String, u64>,
     /// The number of each gateway's latest Bind, counted over the store's Binds.
     bindings: HashMap<String, usize>,
@@ -1228,6 +1232,7 @@ impl Broken {
             latest: None,
             first: HashMap::new(),
             memories: HashMap::new(),
+            homes: HashMap::new(),
             hidden: HashMap::new(),
             bindings: HashMap::new(),
             marked_for: HashMap::new(),
@@ -1303,8 +1308,9 @@ impl Provider for Broken {
                 .push(*revision);
         }
         match (statement, &stored) {
-            (Statement::Put { memory, .. }, Some(Stored { key, .. })) => {
+            (Statement::Put { memory, workspace }, Some(Stored { key, .. })) => {
                 self.memories.insert(key.clone(), memory.clone());
+                self.homes.insert(key.clone(), workspace.clone());
             }
             (Statement::Hide { key, revision }, _) => {
                 self.hidden.insert(key.clone(), *revision);
@@ -1373,31 +1379,40 @@ impl Provider for Broken {
             if let (Rule::FirstResultInferred, Some(first)) = (self.rule, results.first_mut()) {
                 first.label = Some(Label::Inferred);
             }
-            if let Rule::FindsHiddenOn(source) = self.rule
+            let injected = match self.rule {
+                Rule::FindsHiddenOn(source) => Some((source, false)),
+                Rule::FindsHiddenUnder(source) => Some((source, true)),
+                _ => None,
+            };
+            if let Some((source, own)) = injected
                 && (sent.request.sources.iter()).any(|asked| asked == source)
             {
                 results.extend(self.hidden.iter().map(|(key, revision)| FindResult {
                     source: source.to_owned(),
-                    key: key.clone(),
+                    key: if own {
+                        format!("{source}-{key}")
+                    } else {
+                        key.clone()
+                    },
                     revision: *revision,
                     label: Some(Label::Inferred),
                 }));
             }
-            if let Rule::FindsHiddenUnder(source) = self.rule
-                && (sent.request.sources.iter()).any(|asked| asked == source)
-            {
-                results.extend(self.hidden.iter().map(|(key, revision)| FindResult {
-                    source: source.to_owned(),
-                    key: format!("{source}-{key}"),
-                    revision: *revision,
-                    label: Some(Label::Inferred),
-                }));
+            if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
+                let foreign = (self.homes.iter()).find(|(_, home)| **home != first.workspace);
+                let own = results.iter_mut().filter(|result| result.source == source);
+                if let Some((key, _)) = foreign {
+                    for result in own {
+                        result.key.clone_from(key);
+                        result.revision = *self.revisions[key].last().expect("a put returned it");
+                    }
+                }
             }
             if let Rule::OwnKeysOn(source) = self.rule {
                 let own = results.iter_mut().filter(|result| result.source == source);
                 own.for_each(|result| result.key = format!("{source}-{}", result.key));
             }
-            if self.rule == Rule::CopyKeepsRetired && self.behind {
+            if let (Rule::CopyKeepsRetired(inserts), true) = (self.rule, self.behind) {
                 let terms = query_terms(&sent.request.query);
                 for key in &self.retired {
                     let content = &self.memories[key].content;
@@ -1417,8 +1432,9 @@ impl Provider for Broken {
                         label,
                     };
                     match results.last_mut() {
-                        Some(last) => *last = kept,
-                        None => results.push(kept),
+                        Some(last) if !inserts => *last = kept,
+                        None if inserts => results.push(kept),
+                        _ => {}
                     }
                 }
             }
@@ -1524,10 +1540,18 @@ fn a_provider_that_breaks_a_rule_fails_the_case_file_that_holds_it_at_the_step_t
             11,
             "a key no put of the case returned",
         ),
+        // A copy that puts a retired record in a survivor's place fails the Find that pins the survivor, and one that
+        // returns it where nothing survives fails the last Find.
         (
-            Rule::CopyKeepsRetired,
+            Rule::CopyKeepsRetired(false),
             "find-stale-scan-bound.json",
             14,
+            "differs from the answer of",
+        ),
+        (
+            Rule::CopyKeepsRetired(true),
+            "find-stale-scan-bound.json",
+            15,
             "holds 1 results, not 0",
         ),
         (Rule::FindsHidden, "hide.json", 9, "a result is hidden"),
@@ -1778,8 +1802,6 @@ fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider
     hide.steps.retain(|step| {
         !matches!(step, Step::Find(find) if find.sources.iter().any(|source| source == CAUTIONED_SOURCE))
     });
-    hide.check()
-        .expect("the hide file without its Find of the cautioned source loads");
     let caution = (fixtures().into_iter())
         .find(|case| case.name == named_in("label-cautioned.json"))
         .expect("the cautions file loads");
@@ -1797,4 +1819,36 @@ fn a_hide_alone_and_a_caution_alone_each_leave_their_case_unserved_on_a_provider
             case.name
         );
     }
+}
+
+/// A record of a workspace the binding does not reach fails on a second source as on `memory`: a copy that answers
+/// the other workspace's pair in place of the binding's own keeps the count and the report, so a run that holds reach
+/// on `memory` alone passes it.
+#[test]
+fn a_second_source_that_answers_another_workspace_s_pair_in_place_of_the_binding_s_own_fails() {
+    let text = r#"{"name": "t", "capability": {"source": "derived", "operation": "find"}, "steps": [
+      {"workspace": {"name": "a"}}, {"workspace": {"name": "b"}},
+      {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "kept"}},
+      {"put": {"memory": "far", "workspace": "b", "category": "DECISION", "summary": "yankee", "rationale": "r",
+        "writer": "assistant", "lineage": "far"}},
+      {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        "sources": ["memory", "derived"], "operations": ["find"], "expect": {"bound": {}}}},
+      {"find": {"gateway": "g", "query": "yankee", "sources": ["derived"], "limit": 5, "deadline_ms": 1000,
+        "expect": {"count": 1, "sources": [{"source": "derived", "outcome": "complete", "freshness": "current"}]}}}]}"#;
+    let case: Case = serde_json::from_str(text).expect("the case decodes");
+    let cases = std::slice::from_ref(&case);
+    let report = run(&mut ScriptedProvider::new(), cases, HOST_REVISION);
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let result = &run(
+        &mut Broken::new(Rule::ForeignOn(DERIVED_SOURCE)),
+        cases,
+        HOST_REVISION,
+    )
+    .cases[0]
+        .result;
+    assert!(
+        matches!(result, CaseResult::Fail { step: Some(5), reason } if reason.contains("does not reach")),
+        "{result:?}"
+    );
 }

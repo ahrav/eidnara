@@ -42,7 +42,8 @@ pub(crate) const MEMORY_SOURCE: &str = "memory";
 /// both statements.
 pub const CAUTIONED_SOURCE: &str = "cautioned";
 
-/// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's.
+/// The refusal of a prefix whose answer cannot hold the first results and the reports of its longer Find's, where a
+/// prefix may vouch for its cut beside a longer Find's `scan_bound` (`one_report`).
 const CLASH: &str = "a prefix expects another answer than the Find it is a prefix of";
 
 /// The refusal of Finds joined across a write of a memory they find, which changes its entry.
@@ -328,7 +329,10 @@ pub struct FindExpect {
     pub equal_to: Option<String>,
     /// An earlier Find with a larger limit, whose first `limit` results and whose reports this answer holds, but
     /// that this answer may report `complete` where the longer one reports `partial` with `scan_bound`, at one
-    /// freshness: a scan stopped by its bound may vouch for a short cut and not for a longer one.
+    /// freshness: a scan stopped by its bound may vouch for a short cut and not for a longer one. A link whose
+    /// longer answer names a memory the prefix cannot hold as that answer holds it, and whose stated order does not
+    /// rank that memory past the prefix's cut, is refused as left open, though the contract leaves that order to the
+    /// provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix_of: Option<String>,
 }
@@ -771,6 +775,8 @@ impl Declared {
                     return Err(CLASH.into());
                 }
             }
+            // The first stated report speaks for the component where it reads a source shut or a freshness: joined
+            // classes state the same `denied`, `unavailable` and freshness, and differ at most by a vouched cut.
             let reports = stated.first().map_or(&[][..], |reports| reports);
             let refused = members().any(|member| member.call.reply() == Some(true))
                 || classes().any(|class| class.expect.refused.is_some());
@@ -1085,53 +1091,58 @@ impl Declared {
         // from differs from the binding's visible records in a key or a revision, and joined Finds report one word.
         let list: Vec<&Member<FindCall>> = members().map(|(_, member)| member).collect();
         let asked: BTreeSet<&String> = list.iter().flat_map(|m| &m.call.sources).collect();
+        // The classes each class of the component is a prefix of, walked once and only for a class whose stated report
+        // a vouched cut may meet.
+        let longer: HashMap<usize, std::cell::OnceCell<BTreeSet<usize>>> = (component.iter())
+            .map(|&class| (class, std::cell::OnceCell::new()))
+            .collect();
+        let current = Coverage::Complete {
+            freshness: Freshness::Current,
+        };
         for source in asked {
             // A Find that reads no record reports `complete` and `current` on the source, and so does each prefix of
             // it; a longer Find of the component, or a sibling, may report the scan bound beside it (a vouched cut).
             let reads_none = |class: usize| {
                 (component.iter()).all(|&other| {
                     let stated = finds.held[other].expect.sources.iter().flatten();
-                    let vouched = || other != class && !finds.longer(other).contains(&class);
-                    stated
-                        .filter(|r| r.source == *source)
-                        .all(|r| match r.coverage {
-                            Coverage::Complete { freshness } => freshness == Freshness::Current,
-                            Coverage::Partial { gap, freshness } => {
-                                gap == Gap::ScanBound
-                                    && freshness == Freshness::Current
-                                    && vouched()
-                            }
-                            _ => true,
-                        })
+                    let beside = || {
+                        let above = longer[&other].get_or_init(|| finds.longer(other));
+                        other != class && !above.contains(&class)
+                    };
+                    stated.filter(|r| r.source == *source).all(|r| {
+                        r.coverage == current
+                            || vouched_cut(&current, &r.coverage) && beside()
+                            || !matches!(
+                                r.coverage,
+                                Coverage::Complete { .. } | Coverage::Partial { .. }
+                            )
+                    })
                 })
             };
-            let unread = || {
-                members().any(|(class, m)| {
-                    let allowed =
-                        m.call.sources.contains(source) && m.allows(source, Operation::Find);
-                    allowed && self.word(m, source) == Some(Word::Unread) && !reads_none(class)
+            let searching = || {
+                members().filter(|(_, m)| {
+                    m.call.sources.contains(source) && m.allows(source, Operation::Find)
                 })
             };
-            let words: Vec<Word> = (list.iter())
-                .filter(|m| m.call.sources.contains(source) && m.allows(source, Operation::Find))
-                .filter_map(|m| self.word(m, source))
+            let worded: Vec<(usize, Word)> = searching()
+                .filter_map(|(class, m)| Some((class, self.word(m, source)?)))
                 .collect();
+            let words: Vec<Word> = worded.iter().map(|&(_, word)| word).collect();
             let held = match reports
                 .iter()
                 .find(|r| r.source == *source)
                 .map(|r| &r.coverage)
             {
                 Some(Coverage::Complete { freshness } | Coverage::Partial { freshness, .. }) => {
-                    if words.contains(&Word::Lost) || unread() {
+                    let unread =
+                        |&(class, word): &(usize, Word)| word == Word::Unread && !reads_none(class);
+                    if words.contains(&Word::Lost) || worded.iter().any(unread) {
                         return refuse(LOSS);
                     }
                     let blank = |(class, m): (usize, &Member<FindCall>)| {
-                        m.call.query.is_empty()
-                            && m.call.sources.contains(source)
-                            && m.allows(source, Operation::Find)
-                            && !reads_none(class)
+                        m.call.query.is_empty() && !reads_none(class)
                     };
-                    if members().any(blank) {
+                    if searching().any(blank) {
                         return refuse(EMPTY);
                     }
                     let read = words.iter().filter(|word| **word != Word::Unread);
@@ -2092,8 +2103,8 @@ impl Equal<Class<FindExpect, FindCall>> {
     }
 
     /// Refuses a prefix, a call of the class at `index`, that no answer can meet against the class of the longer
-    /// Find it names: it holds the first results of the longer answer, up to its own limit, and the same reports
-    /// but for a vouched cut (`one_report`).
+    /// Find it names: it holds the first results of the longer answer, up to its own limit. Its reports are held to
+    /// the longer Find's in `gather` (`one_report`).
     fn prefix(&self, index: usize, member: &Member<FindCall>, name: &String) -> Result<(), String> {
         let (class, of) = (&self.held[index], self.class[name]);
         let (find, longer) = (&member.call, &self.held[of]);
@@ -2249,16 +2260,19 @@ fn clash<T: PartialEq>(one: &Option<T>, other: &Option<T>) -> bool {
 /// and the exception holds in both orders. How a provider vouches for a cut is its own under the contract's coverage
 /// rule, so a scan stopped by its bound may vouch for a short cut and not for a longer one.
 pub(crate) fn one_report(prefix: &[SourceReport], longer: &[SourceReport], either: bool) -> bool {
-    let holds = |short: &Coverage, long: &Coverage| {
-        let vouched = matches!((short, long), (Coverage::Complete { freshness: one },
-            Coverage::Partial { gap: Gap::ScanBound, freshness: other }) if one == other);
-        short == long || vouched
-    };
+    let holds = |short: &Coverage, long: &Coverage| short == long || vouched_cut(short, long);
     prefix.len() == longer.len()
         && (prefix.iter().zip(longer)).all(|(short, long)| {
             let (one, other) = (&short.coverage, &long.coverage);
             short.source == long.source && (holds(one, other) || either && holds(other, one))
         })
+}
+
+/// Whether a short answer's `complete` stands beside a longer answer's `partial` with `scan_bound` at one freshness:
+/// a vouched cut.
+fn vouched_cut(short: &Coverage, long: &Coverage) -> bool {
+    matches!((short, long), (Coverage::Complete { freshness: one },
+        Coverage::Partial { gap: Gap::ScanBound, freshness: other }) if one == other)
 }
 
 /// Appends each entry of `from` that `into` does not hold yet.
