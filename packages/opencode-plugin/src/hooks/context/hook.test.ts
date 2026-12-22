@@ -776,10 +776,10 @@ describe("eidnara hook", () => {
                 ["native-ahead", "native-plain", "native-last", "native-command", "native-second"],
             ],
             [
-                "another directory's listing answered first",
+                "another directory's listing answers between",
                 [commandMessage("native-command"), plainMessage("native-plain")],
                 2,
-                ["elsewhere-m", "native-plain", "native-command"],
+                ["native-plain", "elsewhere-m", "native-command"],
             ],
         ])("offers each stored command's typed line once where the listing answers at the next checkpoint and %s", async (name, transcript, whole, offered) => {
             useTempDataHome("capture-command-late-listing-");
@@ -790,7 +790,7 @@ describe("eidnara hook", () => {
             const reads = storedTranscripts(client, { [SESSION]: transcript });
             const list = listing(client, 1);
             if (name.startsWith("another")) {
-                // A session in another directory, whose listing answers, checkpoints first.
+                // A session in another directory, whose listing answers, checkpoints between.
                 client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
                     data: { directory: path.id === "elsewhere" ? "/elsewhere" : "/project" },
                 })) as never;
@@ -802,9 +802,10 @@ describe("eidnara hook", () => {
                         data: [{ name: query.directory === "/project" ? "release" : "other" }],
                     };
                 }) as never);
-                await hook.event(idleOf("elsewhere"));
             }
             await hook.event(idleOf(SESSION));
+            // Between the failure and the retry.
+            if (name.startsWith("another")) await hook.event(idleOf("elsewhere"));
             await hook.event(idleOf(SESSION));
             await hook.memoryCaptureDrain.settle();
             // The plugin on the default branch passes the commands at the first checkpoint and
