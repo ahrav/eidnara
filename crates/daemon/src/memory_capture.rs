@@ -1285,8 +1285,16 @@ fn is_another_approved_text(
     lead: Option<&str>,
 ) -> bool {
     previous.automatic
-        && (statement_text(&previous.content) != statement_text(content)
-            || lead.is_some_and(|lead| previous.lead.as_deref() != Some(lead)))
+        && !is_same_statement((&previous.content, previous.lead.as_deref()), content, lead)
+}
+
+fn is_same_statement(
+    (stored, stored_lead): (&str, Option<&str>),
+    content: &str,
+    lead: Option<&str>,
+) -> bool {
+    statement_text(stored) == statement_text(content)
+        && lead.is_none_or(|lead| stored_lead == Some(lead))
 }
 
 /// The approved memory that holds `content` word for word: the one
@@ -5504,6 +5512,245 @@ fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
             .is_ok_and(|stored| stored.quote == quote)
 }
 
+fn is_checked_statement(memory: &CapturedMemory) -> bool {
+    memory.replaces.is_none()
+        && memory.also_replaces.is_empty()
+        && memory.category != PASTED_TEXT_CATEGORY
+}
+
+#[derive(Default)]
+struct Recorded {
+    memories: Vec<String>,
+    /// A record of this text whose `rationale.memory` did not decode.
+    unreadable: bool,
+}
+
+struct StatementRecords {
+    by_key: HashMap<String, Recorded>,
+    /// The read stopped at its row or byte cap.
+    truncated: bool,
+    /// The commit the read saw and the store incarnation of that commit.
+    snapshot: Option<(i64, kernel::CommitReadIncarnation)>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static STATEMENT_READ_ROWS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(kernel_routes::read::MAX_READ_ROWS) };
+    static LOGGED_NOTES: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    static AFTER_STATEMENT_READ: std::cell::Cell<Option<StatementReadHook>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+type StatementReadHook = Box<dyn FnOnce(&kernel::KernelStore)>;
+
+fn statement_read_caps() -> (usize, usize) {
+    #[cfg(test)]
+    let rows = STATEMENT_READ_ROWS.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let rows = kernel_routes::read::MAX_READ_ROWS;
+    (rows, kernel_routes::read::MAX_READ_ROW_BYTES)
+}
+
+/// `recorded_statements` maps each checked statement's [`statement_text`]
+/// to the memory ids of visible statement records with that text. Each id
+/// is the record's `rationale.memory` field, whatever the memory's current
+/// disposition. The read sees commit `as_of`, or the committed tip when
+/// `as_of` is `None`.
+fn recorded_statements(
+    kernel: &kernel::KernelStore,
+    project: &ProjectBinding,
+    output: &PreparedCapture,
+    deadline: Instant,
+    as_of: Option<i64>,
+) -> Result<StatementRecords, kernel::KernelError> {
+    let mut records = StatementRecords {
+        by_key: HashMap::new(),
+        truncated: false,
+        snapshot: None,
+    };
+    let keys: HashSet<&str> = output
+        .memories
+        .iter()
+        .filter(|memory| is_checked_statement(memory))
+        .map(|memory| statement_text(&memory.content))
+        .collect();
+    if keys.is_empty() || output.version != CAPTURE_PLAN_VERSION {
+        return Ok(records);
+    }
+    let budget = kernel::applicability::EvalBudget::new(Some(deadline), Arc::default());
+    let target = kernel.capture_commit_read_target_within_budget(&budget)?;
+    let as_of = as_of.unwrap_or(target.through_commit);
+    records.snapshot = Some((as_of, target.incarnation));
+    let read = kernel_routes::read::read_visible_page(
+        kernel,
+        project,
+        kernel::Surface::ExplicitSearch,
+        Some(as_of),
+        kernel_routes::read::RowSelection::DomainDecisions(STATEMENT_DOMAIN_ID),
+        None,
+        statement_read_caps(),
+        false,
+        Some(&budget),
+    )?;
+    records.truncated = read.truncated;
+    for row in read
+        .rows
+        .iter()
+        .filter(|row| is_statement_record(&row.object))
+    {
+        let Some(decision) = read.decisions.get(&row.object.object_id) else {
+            continue;
+        };
+        let key = statement_text(&decision.payload.summary);
+        if !keys.contains(key) {
+            continue;
+        }
+        let recorded = records.by_key.entry(key.to_owned()).or_default();
+        let memory = serde_json::from_str::<Value>(&decision.payload.rationale)
+            .ok()
+            .and_then(|rationale| rationale.get("memory")?.as_str().map(str::to_owned));
+        match memory {
+            Some(memory) => recorded.memories.push(memory),
+            None => recorded.unreadable = true,
+        }
+    }
+    Ok(records)
+}
+
+enum Restated {
+    /// The head identifying an approved row that matches the statement and
+    /// delivery class.
+    Approved(String),
+    Rejected(String),
+    /// The lookup could not finish: the read was truncated, a record did
+    /// not decode, a walk reached its bound, or an admission was unreadable.
+    Unknown,
+}
+
+/// The lookup returns `Approved(head)` as soon as it finds an approved
+/// match.
+fn restated(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    records: &StatementRecords,
+    memory: &CapturedMemory,
+    attributed: bool,
+) -> Result<Option<Restated>, kernel::KernelError> {
+    let recorded = records.by_key.get(statement_text(&memory.content));
+    let mut incomplete = records.truncated || recorded.is_some_and(|recorded| recorded.unreadable);
+    let work = attributed.then_some(memory.lifetime == Some(Lifetime::CurrentWork));
+    let mut rejected = None;
+    for stored in recorded.iter().flat_map(|recorded| &recorded.memories) {
+        let head = match live_successor(envelope, project, stored)? {
+            Successor::Live(head) => head,
+            Successor::Absent => continue,
+            Successor::Exhausted => {
+                incomplete = true;
+                continue;
+            }
+        };
+        let served = envelope.served_rows_for(&[head.as_str()], None)?;
+        let Some(row) = served.get(head.as_str()) else {
+            incomplete = true;
+            continue;
+        };
+        let Some(decision) = envelope
+            .decisions_for_objects(std::slice::from_ref(&head))?
+            .pop()
+        else {
+            incomplete = true;
+            continue;
+        };
+        if statement_text(&decision.payload.summary) != statement_text(&memory.content) {
+            continue;
+        }
+        let (lead, current_work) = if is_capture_memory(&row.object) {
+            let Ok(rationale) =
+                serde_json::from_str::<CaptureRationale>(&decision.payload.rationale)
+            else {
+                incomplete = true;
+                continue;
+            };
+            (
+                rationale.lead,
+                rationale.lifetime == Some(Lifetime::CurrentWork),
+            )
+        } else {
+            (None, false)
+        };
+        if !is_same_statement(
+            (&decision.payload.summary, lead.as_deref()),
+            &memory.content,
+            memory.lead.as_deref(),
+        ) || !native::matches_delivery_class(work, current_work)
+        {
+            continue;
+        }
+        if is_approved(row) {
+            return Ok(Some(Restated::Approved(head)));
+        }
+        if rejected.is_some() {
+            continue;
+        }
+        let disposition = match envelope.subject_admission(&head) {
+            Ok(own) => own.map(|(own, _)| own.disposition),
+            Err(kernel::KernelError::AdmissionPolicy) => {
+                incomplete = true;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if disposition == Some(kernel::Disposition::Rejected) {
+            rejected = Some(head);
+        }
+    }
+    Ok(match rejected {
+        Some(row) => Some(Restated::Rejected(row)),
+        None if incomplete => Some(Restated::Unknown),
+        None => None,
+    })
+}
+
+const MAX_STATEMENT_REWRITES: usize = 16;
+
+enum Successor {
+    Live(String),
+    Absent,
+    /// `superseded_by` still named a row after [`MAX_STATEMENT_REWRITES`].
+    Exhausted,
+}
+
+fn live_successor(
+    envelope: &kernel::Envelope<'_>,
+    project: &ProjectBinding,
+    memory: &str,
+) -> Result<Successor, kernel::KernelError> {
+    let mut filter = kernel_routes::project::ScopeFilter::new(project);
+    let mut id = memory.to_owned();
+    for _ in 0..=MAX_STATEMENT_REWRITES {
+        let state = match kernel_routes::commit::scoped_object_state(envelope, &mut filter, &id) {
+            Ok(state) => state,
+            Err(kernel::KernelError::NotFound) => return Ok(Successor::Absent),
+            Err(error) => return Err(error),
+        };
+        if state.object.invalidated_commit_seq.is_none() {
+            return Ok(if is_memory_decision(&state.object) {
+                Successor::Live(id)
+            } else {
+                Successor::Absent
+            });
+        }
+        let Some(next) = state.object.superseded_by else {
+            return Ok(Successor::Absent);
+        };
+        id = next;
+    }
+    Ok(Successor::Exhausted)
+}
+
 /// Commits one source's frozen plan. `reasons` receives one citation reason
 /// and one anchor reason per capture decision the commit writes; a statement
 /// record has its own lineage and no anchor and adds neither. A replayed
@@ -5571,12 +5818,19 @@ fn publish_captured_memories(
             earlier.extend(rows(&restated)?);
         }
     }
+    let recorded = recorded_statements(kernel, project, output, deadline, None)?;
+    #[cfg(test)]
+    if let Some(hook) = AFTER_STATEMENT_READ.with(std::cell::Cell::take) {
+        hook(kernel);
+    }
     // The job's text is parsed once, before either commit takes the writer.
     let stated = statements(job, &output.memories);
     let approval_refused = std::cell::Cell::new(false);
+    let notes = std::cell::RefCell::new(Vec::new());
     let commit = |approval: Approval, reasons: &mut Vec<crate::source_capture::Count>| {
         reasons.clear();
         approval_refused.set(false);
+        notes.borrow_mut().clear();
         let intent = kernel::CommitIntent {
             producer: "memory_capture".into(),
             operation_key: project
@@ -5586,22 +5840,38 @@ fn publish_captured_memories(
             actor: "agent:memory_capture".into(),
             cause: "automatic project memory capture".into(),
         };
-        let plan = Publication {
-            project,
-            job,
-            output,
-            settlement,
-            pasted_text,
-            stated: &stated,
-            approval,
-            approval_refused: &approval_refused,
-            earlier: &earlier,
-        };
         kernel.commit_before(deadline, intent, |envelope| {
+            // The commit uses its predecessor sequence as the snapshot for a
+            // reread.
+            let reread;
+            let recorded = match recorded.snapshot {
+                Some((as_of, incarnation))
+                    if as_of.checked_add(1) != Some(envelope.commit_seq())
+                        || kernel.require_incarnation(incarnation).is_err() =>
+                {
+                    let tip = envelope.commit_seq() - 1;
+                    reread = recorded_statements(kernel, project, output, deadline, Some(tip))?;
+                    &reread
+                }
+                _ => &recorded,
+            };
+            let plan = Publication {
+                project,
+                job,
+                output,
+                settlement,
+                pasted_text,
+                stated: &stated,
+                approval,
+                approval_refused: &approval_refused,
+                earlier: &earlier,
+                recorded,
+                notes: &notes,
+            };
             write_captured_memories(envelope, &plan, reasons)
         })
     };
-    match commit(Approval::Record, reasons) {
+    let outcome = match commit(Approval::Record, reasons) {
         Err(kernel::KernelError::AdmissionPolicy) if approval_refused.get() => {
             let receipt = commit(Approval::Refused, reasons)?;
             eprintln!(
@@ -5610,7 +5880,15 @@ fn publish_captured_memories(
             Ok(receipt)
         }
         outcome => outcome,
+    };
+    if outcome.as_ref().is_ok_and(|receipt| !receipt.replayed) {
+        for note in notes.borrow().iter() {
+            eprintln!("daemon: memory capture {note}");
+            #[cfg(test)]
+            LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note.clone()));
+        }
     }
+    outcome
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -5641,6 +5919,9 @@ struct Publication<'a> {
     /// targets, and of the notes the replaced statements were recorded
     /// beside.
     earlier: &'a HashMap<String, kernel::DecisionRow>,
+    /// See [`recorded_statements`].
+    recorded: &'a StatementRecords,
+    notes: &'a std::cell::RefCell<Vec<String>>,
 }
 
 /// Writes the plan's decisions inside one commit and returns how many it
@@ -5661,6 +5942,8 @@ fn write_captured_memories(
         approval,
         approval_refused,
         earlier,
+        recorded,
+        notes,
     } = plan;
     // The version is judged inside the commit, so a plan of another
     // version that an earlier build committed replays its receipt and
@@ -5683,10 +5966,21 @@ fn write_captured_memories(
     let mut removed: HashSet<String> = HashSet::new();
     // The statements this plan's replacements remove that were recorded
     // beside a note, and the contested statements the user states again.
-    let mut restated: Vec<(&kernel::DecisionRow, String)> = Vec::new();
+    let mut restated_notes: Vec<(&kernel::DecisionRow, String)> = Vec::new();
     let mut reaffirmed: Vec<(&String, &str)> = Vec::new();
     let user_source = is_user_source(job);
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
+    // Each restatement decision uses the committed state before the plan
+    // writes, regardless of memory order.
+    let mut restatements = Vec::with_capacity(output.memories.len());
+    for (index, memory) in output.memories.iter().enumerate() {
+        let attributed = stated[index].stated && has_eligible_lifetime(memory);
+        restatements.push(if is_checked_statement(memory) {
+            restated(envelope, project, recorded, memory, attributed)
+        } else {
+            Ok(None)
+        });
+    }
     // A plan that replaces or retires anything keeps no user quotation beside
     // an agent's note: the commit may retire that note after the loop, and a
     // kept row would then hold the value the correction replaces.
@@ -5766,6 +6060,22 @@ fn write_captured_memories(
                 }
                 continue;
             }
+        }
+        let mut rejected = None;
+        let mut unchecked = false;
+        match std::mem::replace(&mut restatements[index], Ok(None))? {
+            Some(Restated::Approved(head)) => {
+                for target in memory.contests.iter().filter(|target| **target != head) {
+                    pending.push(PendingContest {
+                        targets: std::slice::from_ref(target),
+                        observation: head.clone(),
+                    });
+                }
+                continue;
+            }
+            Some(Restated::Rejected(row)) => rejected = Some(row),
+            Some(Restated::Unknown) => unchecked = true,
+            None => {}
         }
         // Each target with the live work in progress it names, which a
         // whole statement of any class may end. Every target is judged
@@ -5859,7 +6169,7 @@ fn write_captured_memories(
         if stated && let Some(restated) = &memory.duplicate_of {
             rationale.insert("restates".to_owned(), json!(restated));
         }
-        if !memory.contests.is_empty() {
+        if !memory.contests.is_empty() && rejected.is_none() {
             rationale.insert("contests".to_owned(), json!(memory.contests));
         }
         if let Some(lifetime) = memory.lifetime {
@@ -5942,13 +6252,15 @@ fn write_captured_memories(
             if let Some(statement) = earlier.get(target)
                 && let Some(note) = capture_rationale(statement).restates
             {
-                restated.push((statement, note));
+                restated_notes.push((statement, note));
             }
         }
-        pending.push(PendingContest {
-            targets: &memory.contests,
-            observation: id.to_owned(),
-        });
+        if rejected.is_none() {
+            pending.push(PendingContest {
+                targets: &memory.contests,
+                observation: id.to_owned(),
+            });
+        }
         for target in kept {
             pending.push(PendingContest {
                 targets: std::slice::from_ref(target),
@@ -5962,13 +6274,14 @@ fn write_captured_memories(
             approval_refused.set(error == kernel::KernelError::AdmissionPolicy);
             error
         };
-        let statement = if attributed && approval == Approval::Record {
+        let approves = attributed && rejected.is_none();
+        let statement = if approves && approval == Approval::Record {
             Some(
                 record_statement(envelope, project, job, memory, id, &mut domains)
                     .map_err(on_approval)?,
             )
         } else {
-            if attributed {
+            if approves {
                 reasons.push(crate::source_capture::Count::DecisionsApprovalRefused);
             }
             None
@@ -5980,9 +6293,20 @@ fn write_captured_memories(
             }
             None => kernel_routes::commit::admit_capture(envelope, id, None)?,
         }
+        if let Some(row) = &rejected {
+            kernel_routes::commit::reject_capture(envelope, id)?;
+            notes.borrow_mut().push(format!(
+                "stored {id} rejected: it repeats rejected memory {row}"
+            ));
+        }
+        if unchecked {
+            notes.borrow_mut().push(format!(
+                "wrote {id} unchecked: the stored statements of its text were not read in full"
+            ));
+        }
         written += 1;
     }
-    for (statement, note) in restated {
+    for (statement, note) in restated_notes {
         if !removed.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
             removed.insert(note);
@@ -13391,7 +13715,12 @@ mod tests {
         );
 
         // A full lineage refuses the approving commit, and the plan commits labeled.
-        let (source, output) = stated_job("job-refused", &statements[..2]);
+        // `job-refused` uses statements distinct from those the first
+        // publication approved.
+        let refused: Vec<String> = (0..2)
+            .map(|index| format!("Worker {index} listens on port {}.", 5000 + index))
+            .collect();
+        let (source, output) = stated_job("job-refused", &refused);
         let lineage = statement_source_id(&source);
         kernel
             .commit_before(
@@ -13452,6 +13781,741 @@ mod tests {
                 .count(),
             2,
             "both statements of the refused plan are counted"
+        );
+    }
+
+    fn published_id(job: &CaptureJob, index: usize) -> String {
+        use sha2::{Digest, Sha256};
+        let id = format!(
+            "mem_{:x}",
+            Sha256::digest(format!("{}:{index}", job.job_id).as_bytes())
+        );
+        id[..36].to_owned()
+    }
+
+    fn surface_rows(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        surface: kernel::Surface,
+    ) -> Vec<(String, kernel::SurfaceVisibility)> {
+        let read = kernel_routes::read::read_visible(
+            kernel,
+            project,
+            surface,
+            None,
+            kernel_routes::read::RowSelection::DomainDecisions("memory"),
+        )
+        .unwrap();
+        read.rows
+            .iter()
+            .map(|row| {
+                (
+                    read.decisions[&row.object.object_id]
+                        .payload
+                        .summary
+                        .clone(),
+                    row.visibility,
+                )
+            })
+            .collect()
+    }
+
+    fn searched_rows(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+    ) -> Vec<(String, kernel::SurfaceVisibility)> {
+        surface_rows(kernel, project, kernel::Surface::ExplicitSearch)
+    }
+
+    fn delivered_rows(kernel: &kernel::KernelStore, project: &ProjectBinding) -> Vec<String> {
+        surface_rows(kernel, project, kernel::Surface::AutoInject)
+            .into_iter()
+            .map(|(summary, _)| summary)
+            .collect()
+    }
+
+    fn publish_plan(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        source: &CaptureJob,
+        output: &PreparedCapture,
+    ) -> kernel::CommitReceipt {
+        publish_now(
+            kernel,
+            project,
+            source,
+            output,
+            &serde_json::to_string(output).unwrap(),
+            SettlementOutcome::Settled,
+            &mut Vec::new(),
+        )
+        .unwrap()
+    }
+
+    /// Records `kind` on memory `id` under the classes of the memory's own
+    /// latest admission, as the disposition route does.
+    fn dispose(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        id: &str,
+        key: &str,
+        kind: kernel::EventKind,
+    ) {
+        kernel
+            .commit_before(
+                Instant::now() + COMMIT_WAIT,
+                kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: project.operation_key("test", key).unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "the user marks a memory".into(),
+                },
+                |envelope| {
+                    let (own, _) = envelope.subject_admission(id)?.unwrap();
+                    envelope.record_admission(kernel::AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some(id.to_owned()),
+                        source_class: Some(own.source_class),
+                        taint_class: Some(own.taint_class),
+                        event: kernel::AdmissionEvent {
+                            kind,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "test".into(),
+                        },
+                    })?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+    }
+
+    fn dispositions(
+        kernel: &kernel::KernelStore,
+        ids: &[&String],
+    ) -> Vec<Option<kernel::Disposition>> {
+        let (_, dispositions) = kernel
+            .preview(Instant::now() + COMMIT_WAIT, |preview| {
+                ids.iter()
+                    .map(|id| {
+                        Ok(preview
+                            .subject_admission(id)?
+                            .map(|(own, _)| own.disposition))
+                    })
+                    .collect::<Result<Vec<_>, kernel::KernelError>>()
+            })
+            .unwrap();
+        dispositions
+    }
+
+    fn object_state(kernel: &kernel::KernelStore, id: &str) -> Option<kernel::ObjectState> {
+        let (_, mut states) = kernel.object_states(&[id.to_owned()]).unwrap();
+        states.remove(0)
+    }
+
+    fn unchecked_note(id: &str) -> String {
+        format!("wrote {id} unchecked: the stored statements of its text were not read in full")
+    }
+
+    #[test]
+    fn a_statement_committed_after_the_plan_was_frozen_is_stored_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Release builds run on the arm64 runners.";
+        let (first, first_plan) = stated_job("job-first", &[rule.to_string()]);
+        let (mut second, second_plan) = stated_job("job-second", &[rule.to_string()]);
+        second.session_id = "another-session".into();
+        assert!(second_plan.existing.is_empty() && first_plan.existing.is_empty());
+        publish_plan(&kernel, &project, &first, &first_plan);
+        let objects = || {
+            kernel
+                .known_as_of(kernel.tip().unwrap())
+                .unwrap()
+                .objects
+                .len()
+        };
+        let before = objects();
+        let unmarked = "Release builds run on the arm64 runners";
+        let (mut third, third_plan) = stated_job("job-unmarked", &[unmarked.to_string()]);
+        third.session_id = "third-session".into();
+        for (source, plan) in [(&second, &second_plan), (&third, &third_plan)] {
+            let receipt = publish_plan(&kernel, &project, source, plan);
+            assert!(!receipt.replayed, "{}", source.job_id);
+            assert_eq!(
+                receipt.result, "0",
+                "{}: no memory is written",
+                source.job_id
+            );
+            assert_eq!(objects(), before, "{}: no object is written", source.job_id);
+        }
+        assert_eq!(
+            searched_rows(&kernel, &project),
+            [(stated(rule), kernel::SurfaceVisibility::Visible)],
+            "one row holds the rule"
+        );
+
+        let other = "Nightly builds run on the x86 runners.";
+        let reworded = "Release builds use the arm64 runners.";
+        let (source, plan) = stated_job("job-other", &[other.to_string(), reworded.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let lowercase = "release builds run on the arm64 runners.";
+        let (source, plan) = stated_job("job-lowercase", &[lowercase.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rows = searched_rows(&kernel, &project);
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        for statement in [rule, other, reworded] {
+            assert!(
+                rows.contains(&(stated(statement), kernel::SurfaceVisibility::Visible)),
+                "{statement}: {rows:?}"
+            );
+        }
+        assert!(
+            rows.iter()
+                .any(|(summary, _)| *summary == stated(lowercase)),
+            "{rows:?}"
+        );
+    }
+
+    #[test]
+    fn a_statement_the_user_rejected_is_stored_rejected_when_stated_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Deploys go out on Thursdays.";
+        let (first, plan) = stated_job("job-first", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let rejected = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &rejected,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        assert!(
+            delivered_rows(&kernel, &project).is_empty(),
+            "the rejected statement is delivered to no one"
+        );
+
+        let other = "Hotfixes go out on any weekday.";
+        let (mut second, plan) = stated_job("job-second", &[rule.to_string(), other.to_string()]);
+        second.session_id = "another-session".into();
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        publish_plan(&kernel, &project, &second, &plan);
+        let (restated, approved) = (published_id(&second, 0), published_id(&second, 1));
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [format!(
+                "stored {restated} rejected: it repeats rejected memory {rejected}"
+            )]
+        );
+        assert_eq!(
+            delivered_rows(&kernel, &project),
+            [stated(other)],
+            "the block holds the other statement alone"
+        );
+        assert_eq!(
+            dispositions(&kernel, &[&rejected, &restated, &approved]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active),
+            ]
+        );
+        assert!(
+            object_state(&kernel, &restated)
+                .is_some_and(|state| state.object.invalidated_commit_seq.is_none()),
+            "the restatement is stored"
+        );
+        assert!(
+            object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none(),
+            "the restatement holds no statement record"
+        );
+        let tip = kernel.tip().unwrap();
+        let stored = kernel
+            .decisions_for_objects_as_of(std::slice::from_ref(&restated), tip)
+            .unwrap();
+        assert_eq!(stored[0].payload.summary, stated(rule));
+    }
+
+    /// A stale memory is no rejected one, and a rejected memory of one
+    /// delivery class leaves a statement of the other class approved.
+    #[test]
+    fn a_restatement_of_a_stale_memory_or_one_of_another_class_is_approved() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let rule = "Deploys go out on Thursdays.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let stale = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &stale,
+            "stale",
+            kernel::EventKind::MarkStale,
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+        let (mut second, plan) = stated_job("job-rule-again", &[rule.to_string()]);
+        second.session_id = "another-session".into();
+        publish_plan(&kernel, &project, &second, &plan);
+        let restated = published_id(&second, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&stale, &restated]),
+            [
+                Some(kernel::Disposition::Stale),
+                Some(kernel::Disposition::Active)
+            ]
+        );
+        assert!(
+            object_state(&kernel, &format!("stm_{}", &restated[4..])).is_some(),
+            "the restatement holds its own statement record"
+        );
+        assert_eq!(delivered_rows(&kernel, &project), [stated(rule)]);
+
+        let work = "Next, move the deploys to Fridays.";
+        let classed = |key: &str, lifetime: Lifetime| {
+            let (mut source, mut output) = stated_job(key, &[work.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].lifetime = Some(lifetime);
+            (source, output)
+        };
+        let (source, plan) = classed("job-work", Lifetime::CurrentWork);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rejected_work = published_id(&source, 0);
+        dispose(
+            &kernel,
+            &project,
+            &rejected_work,
+            "reject-work",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (source, plan) = classed("job-work-rule", Lifetime::Lasting);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rule_of_work = published_id(&source, 0);
+        let (source, plan) = classed("job-work-again", Lifetime::CurrentWork);
+        publish_plan(&kernel, &project, &source, &plan);
+        let work_again = published_id(&source, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&rejected_work, &rule_of_work, &work_again]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active),
+                Some(kernel::Disposition::Rejected),
+            ],
+            "the rule of the same words is approved, and the plan of them is stored rejected"
+        );
+        let mut delivered = delivered_rows(&kernel, &project);
+        delivered.sort();
+        assert_eq!(delivered, [stated(rule), stated(work)]);
+    }
+
+    /// A user's statement that names an unapproved row under `duplicate_of`
+    /// and is written beside it takes the stored-statement checks.
+    #[test]
+    fn a_statement_beside_an_unapproved_row_takes_the_stored_statement_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let ttl = "The cache TTL is ten minutes.";
+        let mut reporting = job("job-report");
+        reporting.role = "assistant".into();
+        reporting.text = ttl.into();
+        let report_plan = PreparedCapture {
+            version: CAPTURE_PLAN_VERSION,
+            model: "test/model".into(),
+            existing: vec![],
+            memories: vec![memory(ttl)],
+            head: FrozenHead::HeadUnavailable,
+        };
+        publish_plan(&kernel, &project, &reporting, &report_plan);
+        let report = published_id(&reporting, 0);
+        let state = object_state(&kernel, &report).unwrap();
+        let note: ExistingCaptureMemory = serde_json::from_value(json!({
+            "id": report,
+            "category": "CONFIG_VALUES",
+            "content": ttl,
+            "can_replace": true,
+            "source_revision": state.object.source_revision,
+            "created_commit_seq": state.object.created_commit_seq,
+            "user_statement": false,
+        }))
+        .unwrap();
+        let beside = |key: &str| {
+            let (mut source, mut output) = stated_job(key, &[ttl.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].duplicate_of = Some(note.id.clone());
+            output.existing = vec![note.clone()];
+            (source, output)
+        };
+        let (first, first_plan) = beside("job-beside-first");
+        let (second, second_plan) = beside("job-beside-second");
+        publish_plan(&kernel, &project, &first, &first_plan);
+        assert_eq!(
+            publish_plan(&kernel, &project, &second, &second_plan).result,
+            "0",
+            "the second plan finds the first statement's record"
+        );
+        let rows = searched_rows(&kernel, &project);
+        assert_eq!(
+            rows.iter()
+                .filter(|row| **row == (stated(ttl), kernel::SurfaceVisibility::Visible))
+                .count(),
+            1,
+            "{rows:?}"
+        );
+        assert!(
+            rows.contains(&(ttl.to_string(), kernel::SurfaceVisibility::Labeled)),
+            "the report stays labeled: {rows:?}"
+        );
+
+        let statement = published_id(&first, 0);
+        dispose(
+            &kernel,
+            &project,
+            &statement,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let (third, third_plan) = beside("job-beside-third");
+        publish_plan(&kernel, &project, &third, &third_plan);
+        let restated = published_id(&third, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&statement, &restated]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Rejected)
+            ]
+        );
+        assert!(object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none());
+        assert!(
+            !delivered_rows(&kernel, &project).contains(&stated(ttl)),
+            "the rejected statement is delivered to no one"
+        );
+    }
+
+    /// A read cut at its row cap proves no absence. A statement whose
+    /// record lies past the cut is written as it was before the check, and
+    /// the commit logs one line; an approved copy inside the cut still
+    /// makes its repeat write nothing.
+    #[test]
+    fn a_truncated_statement_read_writes_an_unmatched_statement_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let older = "Logs rotate every night.";
+        let newer = "Traces stay for a week.";
+        let (source, plan) = stated_job("job-older", &[older.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        let rejected = published_id(&source, 0);
+        let (source, plan) = stated_job("job-newer", &[newer.to_string()]);
+        publish_plan(&kernel, &project, &source, &plan);
+        dispose(
+            &kernel,
+            &project,
+            &rejected,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        STATEMENT_READ_ROWS.with(|rows| rows.set(1));
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+
+        let (mut again, plan) = stated_job("job-newer-again", &[newer.to_string()]);
+        again.session_id = "another-session".into();
+        assert_eq!(publish_plan(&kernel, &project, &again, &plan).result, "0");
+        let (mut repeat, plan) = stated_job("job-older-again", &[older.to_string()]);
+        repeat.session_id = "third-session".into();
+        publish_plan(&kernel, &project, &repeat, &plan);
+        STATEMENT_READ_ROWS.with(|rows| rows.set(kernel_routes::read::MAX_READ_ROWS));
+        let unchecked = published_id(&repeat, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&rejected, &unchecked]),
+            [
+                Some(kernel::Disposition::Rejected),
+                Some(kernel::Disposition::Active)
+            ]
+        );
+        assert!(delivered_rows(&kernel, &project).contains(&stated(older)));
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    /// A statement record names the row first written, and each contest
+    /// rewrite supersedes the statement with a row of the same text. The
+    /// commit finds the live row 16 rewrites on; one rewrite more ends the
+    /// walk unfinished, so the repeat is written as before and logged.
+    #[test]
+    fn a_statement_is_found_through_sixteen_rewrites_and_a_longer_chain_is_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "The nightly build starts at two.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let original = published_id(&first, 0);
+        let rewrite = |head: &str, index: usize| -> String {
+            let tip = kernel.tip().unwrap();
+            let row = kernel
+                .decisions_for_objects_as_of(&[head.to_owned()], tip)
+                .unwrap()
+                .pop()
+                .unwrap();
+            let mut next = None;
+            kernel
+                .commit_before(
+                    Instant::now() + COMMIT_WAIT,
+                    kernel::CommitIntent {
+                        producer: "test".into(),
+                        operation_key: project
+                            .operation_key("test", &format!("contest-{index}"))
+                            .unwrap(),
+                        request_digest: "0".repeat(64),
+                        actor: "test".into(),
+                        cause: "an observation contests the statement".into(),
+                    },
+                    |envelope| {
+                        next = contest_statement_unchecked(
+                            envelope,
+                            &project,
+                            &row,
+                            &format!("mem_observation{index}"),
+                            0,
+                        )?;
+                        Ok(String::new())
+                    },
+                )
+                .unwrap();
+            next.expect("the contest rewrites the statement")
+        };
+        let mut head = original.clone();
+        for index in 0..16 {
+            head = rewrite(&head, index);
+        }
+        let predecessor = object_state(&kernel, &original).unwrap().object;
+        assert!(predecessor.invalidated_commit_seq.is_some());
+        assert!(predecessor.superseded_by.is_some());
+        let repeat = |key: &str| {
+            let (mut source, plan) = stated_job(key, &[rule.to_string()]);
+            source.session_id = key.into();
+            let receipt = publish_plan(&kernel, &project, &source, &plan);
+            (published_id(&source, 0), receipt)
+        };
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (_, receipt) = repeat("job-repeat-sixteen");
+        assert_eq!(receipt.result, "0", "the live row 16 rewrites on is found");
+
+        rewrite(&head, 16);
+        let (unchecked, receipt) = repeat("job-repeat-seventeen");
+        assert_eq!(receipt.result, "1");
+        assert_eq!(
+            dispositions(&kernel, &[&unchecked]),
+            [Some(kernel::Disposition::Active)]
+        );
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    #[test]
+    fn a_statement_that_contests_another_takes_the_stored_statement_checks() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Staging uses port 5000.";
+        let (first, plan) = stated_job("job-rule", &[rule.to_string()]);
+        publish_plan(&kernel, &project, &first, &plan);
+        let copy = published_id(&first, 0);
+        let approved_statement = |key: &str, statement: &str| {
+            let (mut source, plan) = stated_job(key, &[statement.to_string()]);
+            source.session_id = key.into();
+            publish_plan(&kernel, &project, &source, &plan);
+            let id = published_id(&source, 0);
+            let state = object_state(&kernel, &id).unwrap();
+            ExistingCaptureMemory {
+                id,
+                category: "CONFIG_VALUES".into(),
+                content: format!("{USER_STATED}: {statement}"),
+                can_replace: true,
+                source_revision: state.object.source_revision,
+                created_commit_seq: state.object.created_commit_seq,
+                automatic: true,
+                contested: false,
+                current_work: false,
+                lead: None,
+            }
+        };
+        let contesting = |key: &str, contested: &ExistingCaptureMemory| {
+            let (mut source, mut output) = stated_job(key, &[rule.to_string()]);
+            source.session_id = key.into();
+            output.memories[0].contests = vec![contested.id.clone()];
+            output.existing = vec![contested.clone()];
+            (source, output)
+        };
+
+        let older = approved_statement("job-older", "Staging uses port 4000.");
+        let (source, plan) = contesting("job-contest", &older);
+        assert_eq!(
+            publish_plan(&kernel, &project, &source, &plan).result,
+            "0",
+            "the approved copy holds the words"
+        );
+        let successor = object_state(&kernel, &older.id)
+            .unwrap()
+            .object
+            .superseded_by
+            .expect("the contest rewrites the older statement");
+        let contested = kernel
+            .decisions_for_objects_as_of(&[successor], kernel.tip().unwrap())
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert_eq!(
+            capture_rationale(&contested)
+                .contested_by
+                .map(|contest| contest.memory),
+            Some(copy.clone()),
+            "the copy contests the older statement"
+        );
+
+        dispose(
+            &kernel,
+            &project,
+            &copy,
+            "reject",
+            kernel::EventKind::ExplicitReject,
+        );
+        let other = approved_statement("job-other", "Staging uses port 6000.");
+        let (source, plan) = contesting("job-contest-again", &other);
+        assert_eq!(publish_plan(&kernel, &project, &source, &plan).result, "1");
+        let restated = published_id(&source, 0);
+        assert_eq!(
+            dispositions(&kernel, &[&restated]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+        assert!(object_state(&kernel, &format!("stm_{}", &restated[4..])).is_none());
+        let kept = object_state(&kernel, &other.id).unwrap().object;
+        assert!(
+            kept.invalidated_commit_seq.is_none() && kept.superseded_by.is_none(),
+            "the statement the rejected words name keeps its row"
+        );
+    }
+
+    #[test]
+    fn a_stored_statement_whose_rationale_does_not_decode_leaves_its_repeat_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let work = "Next, move the deploys to Fridays.";
+        let (source, plan) = stated_job("job-damaged", &[work.to_string()]);
+        let damaged = published_id(&source, 0);
+        kernel
+            .commit_before(
+                Instant::now() + COMMIT_WAIT,
+                kernel::CommitIntent {
+                    producer: "test".into(),
+                    operation_key: project.operation_key("test", "damaged").unwrap(),
+                    request_digest: "0".repeat(64),
+                    actor: "test".into(),
+                    cause: "a stored row with a mistyped lead".into(),
+                },
+                |envelope| {
+                    let (mut domains, mut ready, mut refusal) = (HashSet::new(), false, None);
+                    kernel_routes::commit::ensure_domain(envelope, "memory", &mut domains)?;
+                    kernel_routes::commit::ensure_scope(
+                        envelope,
+                        &project,
+                        &mut ready,
+                        &mut domains,
+                        &mut refusal,
+                    )?;
+                    envelope.insert_decision(kernel::DecisionSpec {
+                        decision_id: format!("dec_{}", &damaged[4..]),
+                        object_id: damaged.clone(),
+                        domain_id: "memory".into(),
+                        proposition_id: None,
+                        scope_id: Some(project.scope_id()),
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "CONFIG_VALUES".into(),
+                        payload: kernel::DecisionPayload {
+                            summary: plan.memories[0].content.clone(),
+                            rationale: json!({
+                                "source": CAPTURE_SOURCE_ID,
+                                "lifetime": "current_work",
+                                "lead": 5,
+                            })
+                            .to_string(),
+                        },
+                        source_kind: CAPTURE_SOURCE_KIND.into(),
+                        source_id: CAPTURE_SOURCE_ID.into(),
+                        source_revision: 1,
+                        sensitivity: kernel::Sensitivity::Normal,
+                    })?;
+                    let statement = record_statement(
+                        envelope,
+                        &project,
+                        &source,
+                        &plan.memories[0],
+                        &damaged,
+                        &mut domains,
+                    )?;
+                    kernel_routes::commit::admit_capture(envelope, &damaged, Some(&statement))?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (mut repeat, plan) = stated_job("job-lasting", &[work.to_string()]);
+        repeat.session_id = "another-session".into();
+        assert_eq!(publish_plan(&kernel, &project, &repeat, &plan).result, "1");
+        let unchecked = published_id(&repeat, 0);
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked)]
+        );
+    }
+
+    #[test]
+    fn a_statement_recorded_between_the_record_read_and_the_commit_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let rule = "Release notes list every breaking change.";
+        let (repeat, plan) = stated_job("job-repeat", &[rule.to_string()]);
+        let racing = project.clone();
+        let text = rule.to_string();
+        AFTER_STATEMENT_READ.with(|hook| {
+            hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
+                let (mut first, plan) = stated_job("job-first", &[text]);
+                first.session_id = "another-session".into();
+                publish_plan(kernel, &racing, &first, &plan);
+            })));
+        });
+        let receipt = publish_plan(&kernel, &project, &repeat, &plan);
+        assert!(
+            AFTER_STATEMENT_READ.with(|hook| hook.take().is_none()),
+            "the other session's statement committed between the read and the commit"
+        );
+        assert_eq!(receipt.result, "0");
+        assert_eq!(
+            searched_rows(&kernel, &project),
+            [(
+                format!("{USER_STATED}: {rule}"),
+                kernel::SurfaceVisibility::Visible
+            )],
+            "one row holds the rule"
         );
     }
 
