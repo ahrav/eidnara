@@ -3837,8 +3837,18 @@ fn prose_paragraphs(text: &str) -> ProseLayout {
                         opened_to = closer + 1;
                     }
                     if at > index && joined {
-                        end = at;
-                        break;
+                        // A pair ends at a joined closing line only where the
+                        // blocks left out reach its last closing line, or no
+                        // line closes it, so text inside it ends it no earlier;
+                        // a fence ends there always.
+                        let reaches = tag
+                            .and_then(|(name, _)| last_closer.get(name).copied())
+                            .filter(|&last| last > index)
+                            .is_none_or(|last| last < opened_to);
+                        if reaches {
+                            end = at;
+                            break;
+                        }
                     }
                 }
                 at += 1;
@@ -16088,6 +16098,20 @@ mod tests {
                 "Always rebase before merging.",
                 false,
             ),
+            // A pair ends at a joined closing line of its own name only, and
+            // there only where no line below closes it or the wrapper's
+            // block reaches that line: a closing line inside a file's own
+            // text ends no pair above its last closing line.
+            (
+                "<note>\nexport failed\n</other><file name=\"/work/notes.md\">\nNotes.\n</file>\nok go",
+                "ok go",
+                false,
+            ),
+            (
+                "<file name=\"/work/notes.md\">\nNotes.\n</file><x>\n</x>\n\nAlways rebase before merging.\n\n</file>\nok go",
+                "Always rebase before merging.",
+                false,
+            ),
             // An opener at the start of a line inside a tag pair opens
             // nothing, and white space between a closing run and a wrapper
             // joins them all the same.
@@ -16164,7 +16188,8 @@ mod tests {
     /// is read now. A run that would close a fence, or a line closing a tag
     /// pair's name, with a wrapper joined behind it ends the fence or the
     /// pair, so the lines behind that wrapper's closing line through the
-    /// block's end as the earlier rule reads it are excused.
+    /// block's end as the earlier rule reads it are excused; a pair that a
+    /// line below closes runs on as before and excuses none.
     #[test]
     fn an_opening_like_line_leaves_out_no_line_less_than_before() {
         fn left_out_before(lines: &[&str]) -> Vec<(bool, bool)> {
@@ -16222,6 +16247,11 @@ mod tests {
                 };
                 let excused = (index + 1..=end)
                     .find_map(|at| joined(at).filter(|&(ahead, _)| closes(ahead)))
+                    // A pair that a line closes runs on as before.
+                    .filter(|_| {
+                        tag.and_then(|(name, _)| last_closer.get(name))
+                            .is_none_or(|&closer| closer <= index)
+                    })
                     .map_or(end + 1, |(_, closer)| closer + 1);
                 for (at, line) in left_out.iter_mut().enumerate().take(end + 1).skip(index) {
                     *line = (true, at >= excused);
