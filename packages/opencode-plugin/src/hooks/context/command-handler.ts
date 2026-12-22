@@ -293,7 +293,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
 }
 
 /**
- * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part.
+ * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text.
  */
 async function executeAugmentation(
     deps: {

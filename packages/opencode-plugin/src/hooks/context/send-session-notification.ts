@@ -432,9 +432,11 @@ export function dropQueuedIgnoredMessages(sessionId: string, prefixes: readonly 
 }
 
 /**
- * Propagates session prompt failures so callers replacing user input can report the loss. An
- * `augmentation` goes in a second text part marked `synthetic`: the model receives it, and neither
- * capture reader counts it as the user's text.
+ * Propagates session prompt failures, an HTTP error answer among them, so callers replacing user
+ * input can report the loss. An `augmentation` goes in a second text part marked `synthetic`:
+ * OpenCode 1.19.6 sends it to the model and hides it in the TUI transcript and in the input undo
+ * restores; the plugin's `sourceTextPart` (`shared/memory-capture.ts`) and the daemon's `own_text`
+ * (`harness_sources.rs`) leave it out of the user's text.
  */
 export async function sendUserPrompt(
     client: unknown,
