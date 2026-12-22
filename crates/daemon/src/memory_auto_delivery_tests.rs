@@ -13865,6 +13865,72 @@ async fn a_repeat_of_a_row_only_an_earlier_message_moved_meets_the_move() {
     assert_eq!(job_outcome(&store, &jobs[1]), waits_again());
 }
 
+/// The fix check of round 1's C11: a contest moves a row only where it
+/// rewrites an approved statement. A question about the package manager
+/// whose user also states an agent's note in its words, and a later
+/// correction of the package manager that asks about the note. The question
+/// freezes after the correction, whose contest leaves the note as it is, so
+/// the user's words are stored beside the note.
+#[tokio::test]
+async fn a_repeat_of_a_note_a_later_contest_left_unchanged_is_kept() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Does the integration suite still take four minutes on CI?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "assistant", ASSISTANT_NOTE), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let (first, second) = (
+        format!("{asked} {ASSISTANT_NOTE}"),
+        format!("{yarn} {doubt}"),
+    );
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let (note, manager) = (
+            ids_of(existing, &[ASSISTANT_NOTE]),
+            ids_of(existing, &[&stated(PNPM)]),
+        );
+        let (replacing, asking) = if text == second {
+            (
+                Extracted {
+                    replaces: manager,
+                    ..classed(yarn, "lasting")
+                },
+                Extracted {
+                    contests: note,
+                    ..fact(doubt)
+                },
+            )
+        } else {
+            let repeat = note.into_iter().next();
+            (
+                Extracted {
+                    contests: manager,
+                    ..fact(asked)
+                },
+                Extracted {
+                    duplicate_of: repeat,
+                    ..classed(ASSISTANT_NOTE, "lasting")
+                },
+            )
+        };
+        vec![replacing, asking]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+    let rows = memory_rows(&handler, &project);
+    assert!(
+        rows.iter().any(|row| row.1 == stated(ASSISTANT_NOTE)),
+        "{rows:?}"
+    );
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

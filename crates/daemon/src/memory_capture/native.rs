@@ -1757,7 +1757,12 @@ impl CaptureWork {
                 let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed => {
+                        // A contest moves only an approved statement.
+                        let approved = |row: &String| {
+                            (plan.existing.iter()).any(|known| known.id == *row && known.automatic)
+                        };
                         let contests = held.iter().flat_map(|memory| memory.contests.clone());
+                        let contests = contests.filter(approved);
                         moved.extend(rows.clone().chain(contests).map(|row| (at, row)));
                         committed.extend(rows);
                     }
