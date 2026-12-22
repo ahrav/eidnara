@@ -673,7 +673,9 @@ describe("Pi daemon transport across runtime teardown", () => {
      * Drives `steps` through the extension's handlers, then ends the run once more so that a row
      * with no settle reaches capture, and returns what each user entry was offered under the
      * role `user` (`null` for nothing) and the data of every record written. Every offer of one
-     * entry must be the same text: the early offer and the run's end send one.
+     * entry must be the same text: the early offer and the run's end send one. `checkpoints`
+     * holds, for each checkpoint in turn, the records on the branch as its handler returned, and
+     * what it then offered under the role `user`: a run that stops there sends and writes no more.
      */
     async function pairingOutcome(steps: readonly PairingStep[]) {
         const { offered, call } = captureCalls();
@@ -693,6 +695,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                     clock.mockRestore();
                 }
             };
+            const records = () =>
+                branch.flatMap((entry) => {
+                    const { type, customType, data } = entry as {
+                        type: string;
+                        customType?: unknown;
+                        data?: unknown;
+                    };
+                    return type === "custom" ? [{ customType, data }] : [];
+                });
+            const checkpoints: Array<{ offered: Record<string, string>; records: unknown[] }> = [];
             const users: string[] = [];
             for (const step of steps) {
                 if ("input" in step) {
@@ -723,10 +735,20 @@ describe("Pi daemon transport across runtime teardown", () => {
                         },
                     });
                 } else if ("checkpoint" in step) {
+                    const sent = offered.length;
                     await handlerOf(registrations, "context")(
                         { type: "context", messages: [] },
                         ctx,
                     );
+                    const written = structuredClone(records());
+                    // The early offer starts as the handler returns and awaits no timer, so
+                    // one turn of the event loop sends it.
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                    const early = offered.slice(sent).filter(({ role }) => role === "user");
+                    checkpoints.push({
+                        offered: Object.fromEntries(early.map(({ id, text }) => [id, text])),
+                        records: written,
+                    });
                 } else {
                     await handlerOf(registrations, "agent_end")({}, ctx);
                     await handlerOf(registrations, "agent_settled")({}, ctx);
@@ -742,15 +764,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                     throw new Error(`${id} was offered ${earlier} and ${text}`);
                 offers.set(id, text);
             }
-            const records = branch.flatMap((entry) => {
-                const { type, customType, data } = entry as {
-                    type: string;
-                    customType?: unknown;
-                    data?: unknown;
-                };
-                return type === "custom" ? [{ customType, data }] : [];
-            });
-            return { offers: Object.fromEntries(offers), records };
+            return { offers: Object.fromEntries(offers), records: records(), checkpoints };
         } finally {
             call.mockRestore();
         }
@@ -762,9 +776,11 @@ describe("Pi daemon transport across runtime teardown", () => {
         steps: PairingStep[];
         /** Each user entry's offer: its typed line, its stored text, or `null` for nothing. */
         offers: Record<string, string | null>;
+        /** The entries no pairing takes: each is offered as stored, at the run's end alone. */
+        unpaired?: readonly string[];
     }
     /** The records a row's offers call for: one beside each entry not offered its stored text. */
-    function recordsOf({ steps, offers }: PairingRow) {
+    function recordsOf({ steps, offers }: Pick<PairingRow, "steps" | "offers">) {
         return steps.flatMap((step) => {
             if (!("entry" in step)) return [];
             const offer = offers[step.entry] ?? null;
@@ -772,6 +788,31 @@ describe("Pi daemon transport across runtime teardown", () => {
             const data =
                 offer === null ? { entry: step.entry } : { entry: step.entry, text: offer };
             return [{ customType: "eidnara-typed", data }];
+        });
+    }
+    /**
+     * What each checkpoint of a row sends and leaves: the line of each entry appended since the
+     * row's last checkpoint or settle, an entry that no pairing takes left out, and on the branch
+     * the record of every entry so far.
+     */
+    function checkpointsOf({ steps, offers, unpaired = [] }: PairingRow) {
+        let read = 0;
+        return steps.flatMap((step, index) => {
+            if (!("checkpoint" in step || "settle" in step)) return [];
+            const unread = steps.slice(read, index);
+            read = index;
+            if ("settle" in step) return [];
+            const offered = unread.flatMap((earlier) => {
+                if (!("entry" in earlier) || unpaired.includes(earlier.entry)) return [];
+                const offer = offers[earlier.entry] ?? null;
+                return offer === null ? [] : [[earlier.entry, offer]];
+            });
+            return [
+                {
+                    offered: Object.fromEntries(offered),
+                    records: recordsOf({ steps: steps.slice(0, index), offers }),
+                },
+            ];
         });
     }
 
@@ -1007,6 +1048,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { t: null, tag: "Tag it.", unprompted: "Appended with no input." },
+            unpaired: ["unprompted"],
         },
         {
             row: "6a",
@@ -1581,6 +1623,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { zero: null, ...ownLines(1, 65) },
+            unpaired: ["line-1"],
         },
         {
             row: "covered",
@@ -1690,6 +1733,7 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(await pairingOutcome(row.steps)).toEqual({
                 offers: row.offers,
                 records: recordsOf(row),
+                checkpoints: checkpointsOf(row),
             });
         });
 
