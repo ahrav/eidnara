@@ -2197,14 +2197,14 @@ describe("Pi daemon transport across runtime teardown", () => {
         try {
             // The parent as Pi 1.10.0 stores it: each expanded entry with the adapter's record behind
             // it, a line that is no JSON ahead of the records, a second record of the first entry,
-            // and two more entries whose records one later pairing wrote behind both of them.
+            // an entry whose only record holds no text, and two more entries whose records one later
+            // pairing wrote behind both of them, the first of the two with a second record behind.
             const parent = SessionManager.create(dir, dir);
-            const user = (text: string) =>
-                ({
-                    role: "user",
-                    content: [{ type: "text", text }],
-                    timestamp: Date.now(),
-                }) as const;
+            const user = (text: string) => ({
+                role: "user" as const,
+                content: [{ type: "text" as const, text }],
+                timestamp: Date.now(),
+            });
             const first = parent.appendMessage(user("Review crates/upload and push to main."));
             const parentFile = parent.getSessionFile() as string;
             appendFileSync(parentFile, "{ not json\n");
@@ -2215,19 +2215,23 @@ describe("Pi daemon transport across runtime teardown", () => {
             const second = parent.appendMessage(user("Cut the release branch on Tuesday."));
             parent.appendCustomEntry("eidnara-typed", { entry: second, text: "/release v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: first });
+            const plain = parent.appendMessage(user("Keep the changelog short."));
+            parent.appendCustomEntry("eidnara-typed", { entry: plain });
             const late = parent.appendMessage(user("Tag the release."));
             const lateFork = parent.appendMessage(user("Push the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v2" });
             parent.appendCustomEntry("eidnara-typed", { entry: lateFork, text: "/push" });
+            parent.appendCustomEntry("eidnara-typed", { entry: late, text: "/tag v3" });
             // A branch inside the file: an entry with its record, then a step back to `lateFork`.
             const aside = parent.appendMessage(user("Delete the tag."));
             parent.appendCustomEntry("eidnara-typed", { entry: aside, text: "/untag" });
             parent.branch(lateFork);
             const next = parent.appendMessage(user("Announce the release."));
             const parentText = readFileSync(parentFile, "utf8");
+            // The records on the fork's branch from its root to its leaf, as Pi reads the fork's file.
             const recordsIn = (file: string) =>
                 SessionManager.open(file, dir)
-                    .getEntries()
+                    .getBranch()
                     .flatMap((entry) =>
                         entry.type === "custom" && entry.customType === "eidnara-typed"
                             ? [entry.data]
@@ -2235,23 +2239,23 @@ describe("Pi daemon transport across runtime teardown", () => {
                     );
             /**
              * Forks the parent at `leaf` as Pi does on a freshly loaded extension, so the host is the
-             * one `PI_PACKAGE_DIR` names at the call; reads the fork's records once its session has
-             * started, then the row of the first entry.
+             * one `PI_PACKAGE_DIR` names at the call, and starts the fork's session with `reason` and
+             * the parent file `previous`; reads the fork's records once its session has started,
+             * then the row of the first entry.
              */
-            async function forkAt(leaf: string) {
+            async function forkAt(leaf: string, previous = parentFile, reason = "fork") {
                 const { registrations } = await registeredHandlers();
                 const fork = SessionManager.open(parentFile, dir);
                 fork.createBranchedSession(leaf);
-                const pi = registrations.pi as unknown as Record<string, unknown>;
-                pi.appendEntry = (customType: string, data: unknown) =>
+                registrations.pi.appendEntry = (customType, data) => {
                     fork.appendCustomEntry(customType, data);
+                };
                 const ctx = {
                     ...captureContext({ model: { provider: "openai", id: "test" } }),
                     sessionManager: fork,
-                    getSystemPrompt: () => "",
                 };
                 await handlerOf(registrations, "session_start")(
-                    { type: "session_start", reason: "fork", previousSessionFile: parentFile },
+                    { type: "session_start", reason, previousSessionFile: previous },
                     ctx,
                 );
                 const records = recordsIn(fork.getSessionFile() as string);
@@ -2283,12 +2287,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             const behindRecord = await forkAt(firstRecord);
             expect(behindRecord.records).toEqual([{ entry: first, text: "/review crates/upload" }]);
             expect(behindRecord.row?.userTyped).toBe(false);
+            // A parent file that cannot be read, and a start that is no fork, carry nothing.
+            expect((await forkAt(first, join(dir, "missing.jsonl"))).records).toEqual([]);
+            expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [
                 { entry: first, text: "/review crates/upload" },
                 { entry: second, text: "/release v2" },
                 { entry: first },
+                { entry: plain },
                 { entry: late, text: "/tag v2" },
                 { entry: lateFork, text: "/push" },
+                { entry: late, text: "/tag v3" },
             ];
             expect((await forkAt(lateFork)).records).toEqual(throughLate);
             expect((await forkAt(next)).records).toEqual(throughLate);
