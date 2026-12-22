@@ -663,7 +663,9 @@ async fn an_unmapped_workspace_writes_under_the_hand_computed_root() {
 #[tokio::test]
 async fn a_mapped_bind_leaves_no_byte_of_its_directory_in_the_daemons_log() {
     let daemon = Daemon::start().await;
-    let sent = daemon.scratch.path().join("directory-the-caller-sent");
+    let sent = std::fs::canonicalize(daemon.scratch.path())
+        .unwrap()
+        .join("directory-the-caller-sent");
     let malformed = sent.join("directory-the-caller-sent-malformed");
     let unreadable = sent.join("directory-the-caller-sent-unreadable");
     let plugins = sent.join("directory-the-caller-sent-plugin");
