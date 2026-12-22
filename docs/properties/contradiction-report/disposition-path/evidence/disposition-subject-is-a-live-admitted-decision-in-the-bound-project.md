@@ -28,19 +28,19 @@ and what each failure answers.
      `approval_chain_members` entry pass `scoped_object_state`
      (`:713-717`); the chain reader refuses above
      `MAX_AUTHORITY_CHAIN_DEPTH` with `AdmissionPolicy`
-     (`admission.rs:1066-1087`).
+     (`admission.rs:1070-1091`).
 - Mapping: `NotFound -> invalid/not_found`, `AdmissionPolicy ->
   invalid/admission_policy` (`kernel_routes/state.rs:275-276`).
 - Both preview and commit call the same function (`commit.rs:796` in
   `record_disposition`, `:851` in `PreviewRun::disposition`), so a refusal is identical in both modes
-  (`kernel_routes.rs:5355`).
+  (`kernel_routes.rs:5357`).
 - Tests: retired subject and unadmitted subject (`kernel_routes.rs:4888-
   4941`); missing id (`:5078-5086`); foreign approval chains of three
   shapes (`:4568-4577`, `:4635`); chain depth (`:4579`).
 - An in-scope `observation` object has `scope_id` and is live, so step 1
   passes and step 2 refuses it; no test drives this.
 - `load_subject_facts` in the Kernel filters `invalidated_commit_seq IS
-  NULL` again (`admission.rs:2219`), a second liveness gate.
+  NULL` again (`admission.rs:2223`), a second liveness gate.
 
 ## Failure scenario
 

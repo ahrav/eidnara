@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`supersede_decision` (`crates/kernel/src/admission.rs:1368`) validates the successor and invalidates the predecessor in the same envelope. `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` (`crates/kernel/tests/kernel_slice.rs:1096`) and `replacement_preserves_predecessor_history_and_leaves_successor_unadmitted` (`crates/kernel/tests/kernel_admission.rs:393`) cover it.
+`supersede_decision` (`crates/kernel/src/admission.rs:1436`) validates the successor and invalidates the predecessor in the same envelope. `supersede_decision_replaces_a_live_predecessor_and_folds_merges_into_a_survivor` (`crates/kernel/tests/kernel_slice.rs:1272`) and `replacement_preserves_predecessor_history_and_leaves_successor_unadmitted` (`crates/kernel/tests/kernel_admission.rs:393`) cover it.
 
 ## Failure scenario
 

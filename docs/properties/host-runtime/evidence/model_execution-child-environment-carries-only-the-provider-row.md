@@ -158,10 +158,10 @@ control channel and the test would still pass.
 
 Dated note, 2026-11-25, #1240: at this head the daemon's host binary captures
 its startup environment with `EnvSnapshot::capture_from`
-(`crates/daemon/src/bin/eidnara_host/serve.rs:1226`) and constructs the
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1241`) and constructs the
 component with `new_with_credentials` when its startup envelope carries
 credentials or an AWS source
-(`crates/daemon/src/bin/eidnara_host/serve.rs:1043-1045`, `:1250-1259`). Every
+(`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1265-1274`). Every
 clause in this record that says these calls have no caller outside tests, or
 that the daemon is scheduled for U4, is invalidated. The catalog's `test-only`
 label stays under the catalog's definition of `default-production` until the

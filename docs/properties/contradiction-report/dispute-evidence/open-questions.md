@@ -158,7 +158,7 @@ Plan R1 distinguishes plugin callers. Evidence: every `kernel.commit`
 request arrives through a bound plugin connection (dispatch
 `crates/daemon/src/lib.rs:14686`; the daemon has no internal caller of the
 route). The only non-plugin writer of disposition events is the Kernel API
-`Envelope::record_admission` (`admission.rs:998`), used by Kernel tests.
+`Envelope::record_admission` (`admission.rs:1002`), used by Kernel tests.
 Consequence: at the route the qualifier is vacuous; the real question is
 whether the Kernel API path must also require and validate evidence. See
 Q5.
@@ -198,7 +198,7 @@ Options:
 - (a) Identity = (session, event, subject, canonical evidence key). Two
   pieces of evidence are two disputes; each lands as its own admission row
   (the Kernel accepts a repeat `mark_disputed` on a `Disputed` decision as
-  `outcome=deny`, disposition unchanged, `admission.rs:337-383`). Repeats
+  `outcome=deny`, disposition unchanged, `admission.rs:341-387`). Repeats
   of the same evidence replay.
 - (b) Identity = (session, event, subject) as today. One dispute per
   session per finding; a second evidence is refused `operation_key_reused`
@@ -261,7 +261,7 @@ Options:
   tests and future daemon code bypass the check.
 - (b) Kernel `write_admission` (or `prepare_with_facts`) requires a live
   evidence row for any `evidence_id` on any event, using
-  `require_optional_live(tx, "evidence_meta", ..)` (`write.rs:1107`)
+  `require_optional_live(tx, "evidence_meta", ..)` (`write.rs:1126`)
   which already exists for inserts. Closes the writer inventory; widens the
   change into `crates/kernel` and may affect existing Kernel tests that
   write admission events with arbitrary evidence ids.
@@ -315,7 +315,7 @@ Fact: a replayed preview returns `previews: []` with the receipt
 receipt and returns its `dispositions` (`commit.rs:1224-1240`), and
 `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`
 asserts the replayed list equals the first response
-(`kernel_routes.rs:6114-6121`). The TS command therefore reports the
+(`kernel_routes.rs:6116-6123`). The TS command therefore reports the
 stored verdict with `replayed: true`; its `outcome_unknown` branch
 (`memory-mark-command.ts:299-300`) covers a commit response that omits
 the verdict.
@@ -328,7 +328,7 @@ change needed.
 Fact: `mark_disputed` on a `Rejected`, `Contradicted`, or `Quarantined`
 decision is a relaxation (`disposition_restrictiveness`, `admission.rs:
 4168-4175`); without approval it is recorded with `denied=true`, outcome
-`deny`, disposition unchanged (`admission.rs:346-350`), and the row is
+`deny`, disposition unchanged (`admission.rs:350-354`), and the row is
 written with its evidence.
 
 Options:
@@ -391,8 +391,8 @@ No human input needed; record the choice in the route header.
   `docs/host-wire-protocol.md` lists no `kernel.*` method (`:768`), so the
   route doc is the module header plus the `docs/properties` catalogs.
 - KTD4 and R4: `MarkDisputed` and `Contradict` request `Deny` with a more
-  restrictive disposition (`admission.rs:4843-4844`); support is withdrawn
-  to `Candidate` (`:361-367`); `has_evidence` gates only `Enforce`
+  restrictive disposition (`admission.rs:5222-5223`); support is withdrawn
+  to `Candidate` (`:365-371`); `has_evidence` gates only `Enforce`
   (`:291-293`).
 - Non-goal `ExplicitUser`: `derive_classes` maps every `source_kind` to
   `ModelInference` (`commit.rs:370-380`).

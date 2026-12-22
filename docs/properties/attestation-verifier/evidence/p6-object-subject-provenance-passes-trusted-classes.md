@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`validate_provenance` (`crates/kernel/src/admission.rs:2650`) accepts `None` unconditionally, refuses explicit-user classes for `repository` provenance, and refuses explicit-user and trusted classes for `unclassified` provenance. `record_admission` calls it at `:1622`.
+`validate_provenance` (`crates/kernel/src/admission.rs:2654`) accepts `None` unconditionally, refuses explicit-user classes for `repository` provenance, and refuses explicit-user and trusted classes for `unclassified` provenance. `record_admission` calls it at `:1626`.
 
 ## Failure scenario
 

@@ -147,11 +147,11 @@ Status: active
 Exercised: partial - route tests land all five events under
 `source_kind: "assistant"` on a route-written (`ModelInference`,
 `AssistantInference`) subject and quarantine an `ExplicitUser` approval
-(`kernel_routes.rs:4418`, `:5513`). PR A adds two route tests that read
+(`kernel_routes.rs:4420`, `:5515`). PR A adds two route tests that read
 the written row's `(source_class, taint_class)` after a dispute whose
 reporter classes differ from the subject's and assert them equal to the
-prior row's: `kernel_routes.rs:5743` (route-written subjects disputed
-under `source_kind: "user"` and `"assistant"`) and `:6204` (an
+prior row's: `kernel_routes.rs:5745` (route-written subjects disputed
+under `source_kind: "user"` and `"assistant"`) and `:6206` (an
 `ExplicitUser`/`UserExplicit` approval disputed under `assistant`). The
 other three events are not driven against a subject with differing
 classes.
@@ -170,18 +170,18 @@ derived classes (an `ExplicitUser`/`UserExplicit` approval, a
 `TrustedLocalCode` observation-promoted decision) disputed by an
 `assistant` or `user` source kind; a prior whose own row is inconsistent
 (`effective_maturity > historical_maturity`) is refused instead
-(`admission.rs:348-353`).
+(`admission.rs:352-357`).
 Required faults and enabling state: a live admitted decision in the bound
 project whose prior `(source_class, taint_class)` is not the caller's
 derived pair; a disposition request from a plugin `source_kind`.
 Confidence: high - [evidence](evidence/disposition-admission-copies-the-subjects-prior-classes.md).
 Read `disposition_request` (`commit.rs:700-743`), the class-equality
-refusal (`admission.rs:348-353`), and `write_admission` column binding
-(`admission.rs:1903-1904`).
-Existing check: `crates/daemon/tests/kernel_routes.rs:4418`
+refusal (`admission.rs:352-357`), and `write_admission` column binding
+(`admission.rs:1907-1908`).
+Existing check: `crates/daemon/tests/kernel_routes.rs:4420`
 (`disposition_events_apply_the_fixed_table_and_report_outcome_and_disposition`)
-asserts disposition and outcome only; `kernel_routes.rs:5743` and `:6219`
-assert the row's classes for disputes; `admission.rs:5618`
+asserts disposition and outcome only; `kernel_routes.rs:5745` and `:6221`
+assert the row's classes for disputes; `admission.rs:5997`
 (`restrictive_disposition_and_origin_classification_are_sticky`) asserts
 the class-mismatch refusal at the evaluator. Status unaudited.
 Impact: if the caller's class were written, a model-filed dispute would
@@ -201,16 +201,16 @@ Open questions:
 Type: safety
 Reachability: default-production - `lib.rs:15043`; every disposition event
 reaches `evaluate_admission` through `record_admission`
-(`admission.rs:1062-1067`).
+(`admission.rs:1066-1071`).
 Status: active
 Exercised: partial - evaluator unit tests cover the withdrawal
-(`admission.rs:6438`, `:6019`); kernel integration tests cover
+(`admission.rs:6817`, `:6398`); kernel integration tests cover
 `MarkStale` on a `CodeObserved` subject (`kernel_admission.rs:2735`).
 PR A route tests read `maturity` and `effective_maturity` after a dispute:
-`kernel_routes.rs:5743` (historical kept, effective `candidate`) and
-`:6204` (an approval above Candidate keeps its historical maturity and
+`kernel_routes.rs:5745` (historical kept, effective `candidate`) and
+`:6206` (an approval above Candidate keeps its historical maturity and
 falls to effective `candidate`); the evaluator grid
-`admission.rs:5214` covers both dispute events over every maturity pair.
+`admission.rs:5593` covers both dispute events over every maturity pair.
 No route test reads the maturity columns after `mark_stale`,
 `explicit_reject`, or `quarantine`.
 Guarantee: A disposition event never raises `maturity` or
@@ -220,8 +220,8 @@ Check: `always` - for each disposition row written at `commit_seq = c`
 with prior row `p`: `maturity == p.maturity`, `rank(effective_maturity) <=
 rank(p.effective_maturity)`, and `disposition != 'active' implies
 effective_maturity == 'candidate'`. Derived from `event_effect` returning
-`current` for all five events (`admission.rs:4827-4848`), `historical =
-current.max(target)` (`:417`), and the Candidate forcing (`:426-430`).
+`current` for all five events (`admission.rs:5206-5227`), `historical =
+current.max(target)` (`:421`), and the Candidate forcing (`:430-434`).
 Holds on every write, so `always`.
 Fault/timing angle: a subject at `Verified`, `Approved`, or `Enforced`
 effective maturity with a valid supporting approval; a subject whose
@@ -231,10 +231,10 @@ Required faults and enabling state: a live admitted decision above
 approval, both store-API only in tests) followed by any of the five events
 from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
-Read `evaluate_admission` lines `:344-468` and `event_can_raise_support`
-(`:4871-4882`), which lists no disposition event.
-Existing check: `admission.rs:6438`
-(`non_active_dispositions_withdraw_effective_support`), `:6019`
+Read `evaluate_admission` lines `:348-472` and `event_can_raise_support`
+(`:4919-4930`), which lists no disposition event.
+Existing check: `admission.rs:6817`
+(`non_active_dispositions_withdraw_effective_support`), `:6398`
 (`an_event_that_names_a_disposition_keeps_its_own_outcome`),
 `kernel_admission.rs:2735` (`dispositions_and_sensitivity_only_reduce_
 visibility`). Status unaudited.
@@ -253,11 +253,11 @@ Reachability: default-production - `lib.rs:15043`; `approval_object_id` is
 an optional request field (`commit.rs:155-159`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
-(`kernel_routes.rs:4418`), Quarantined to Stale denied and then permitted
-with a scoped approval (`:4478`), Stale to Stale admitted (`:4571-4585`);
+(`kernel_routes.rs:4420`), Quarantined to Stale denied and then permitted
+with a scoped approval (`:4480`), Stale to Stale admitted (`:4573-4587`);
 evaluator tests cover Rejected/Contradicted/Quarantined to Stale/Disputed
-(`admission.rs:5914`, `:6113`). PR A drives Stale to Disputed through the
-route (`kernel_routes.rs:6166`) and Rejected, Contradicted, and
+(`admission.rs:6293`, `:6492`). PR A drives Stale to Disputed through the
+route (`kernel_routes.rs:6168`) and Rejected, Contradicted, and
 Quarantined to Disputed denied without approval (same test). Disputed to
 Stale and Disputed to Contradicted are not driven by any test.
 Guarantee: A disposition transition lands without approval exactly when
@@ -271,21 +271,21 @@ Check: `always` - for each disposition result `r` with prior `p`: if
 cited or stored approval is invalid then `r.disposition == p.disposition
 && r.outcome == "deny" && r.denied == true` and one new
 `admission_decisions` row exists; else `r.disposition ==
-requested(event)`. Table at `admission.rs:4850-4857`, rule at `:400-409`,
+requested(event)`. Table at `admission.rs:5229-5236`, rule at `:404-413`,
 `denied` derivation at `commit.rs:767-787`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
-(`kernel_routes.rs:5513`); lateral moves at equal rank.
+(`kernel_routes.rs:5515`); lateral moves at equal rank.
 Required faults and enabling state: subjects in each of the six non-Active
 dispositions; an approval object both valid and invalid (revoked,
 out-of-scope, non-`adr_accepted`); every ordered pair of events.
 Confidence: high - [evidence](evidence/disposition-approval-requirement-follows-the-restrictiveness-order.md).
 Read the restrictiveness table, `relaxes_disposition`, and both route and
 evaluator tests.
-Existing check: `kernel_routes.rs:4478`
+Existing check: `kernel_routes.rs:4480`
 (`a_relaxation_is_denied_without_a_valid_approval_and_permitted_with_one`),
-`admission.rs:5914` (`leaving_a_restricted_disposition_requires_authority`),
-`admission.rs:6113` (`relaxing_a_restrictive_disposition_requires_approval`).
+`admission.rs:6293` (`leaving_a_restricted_disposition_requires_authority`),
+`admission.rs:6492` (`relaxing_a_restrictive_disposition_requires_approval`).
 Status unaudited.
 Impact: a relaxation that landed without approval would let a plugin undo
 a quarantine; a tightening that required approval would block the P4
@@ -380,7 +380,7 @@ if `e` has a secret-like substring then `InvalidInput`; else if no
 route would report as `invalid/already_exists` (`commit.rs:1084-1092`); else
 the row is written with `evidence_id = e` whether or not
 `invalidated_commit_seq IS NULL`. No liveness predicate exists between
-`admission.rs:1817-1822` and the INSERT at `:1883-1926`. Holds on every
+`admission.rs:1821-1826` and the INSERT at `:1887-1930`. Holds on every
 write, so `always`.
 Fault/timing angle: an evidence row retired by the retention sweep between
 the caller's read and the commit; a dangling id the FK rejects after the
@@ -388,14 +388,14 @@ subject's facts were loaded, inside one transaction.
 Required faults and enabling state: a retired `evidence_meta` row; a never-
 existing id; a Kernel API writer that passes `Some(evidence_id)`. The
 route refuses both rows before the write (`not_found`,
-`crates/daemon/tests/kernel_routes.rs:5821`), so a route test cannot
+`crates/daemon/tests/kernel_routes.rs:5823`), so a route test cannot
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
-(`schema.rs:250`, `open.rs:1220`), and `map_sqlite`.
+(`schema.rs:250`, `open.rs:1227`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
-query (`validate_trigger`, `admission.rs:2871`), a different path. Status
+query (`validate_trigger`, `admission.rs:2875`), a different path. Status
 unaudited.
 Impact: PR A places the liveness check in the daemon (KTD2), so any other
 writer can still record a dispute citing retired evidence, and a reader of
@@ -414,8 +414,8 @@ Open questions:
 Type: safety
 Reachability: default-production - `kernel.commit` `insert_decision` and
 `insert_observation` accept `evidence_id` (`commit.rs:276`, `:316`) and
-reach `require_parents` (`write.rs:1095-1108`); decision events reach
-`require_live_evidence` (`write.rs:1151-1178`).
+reach `require_parents` (`write.rs:1114-1127`); decision events reach
+`require_live_evidence` (`write.rs:1170-1197`).
 Status: active
 Exercised: partial - `kernel_admission.rs:4211` covers a trigger whose
 evidence is gone; no route test inserts a decision citing a retired
@@ -425,13 +425,13 @@ row has `invalidated_commit_seq IS NULL` at commit time; otherwise the
 write returns `NotFound` and nothing in the envelope lands.
 Check: `always` - for every `insert_decision` and `insert_observation`
 call (route-reachable through `require_parents`) and every
-`append_decision_citations` call (`write.rs:240`, `pub(crate)`, reached
-only from `review_acceptance.rs:1088`, not from `kernel_routes`;
+`append_decision_citations` call (`write.rs:251`, `pub(crate)`, reached
+only from `review_acceptance.rs:1093`, not from `kernel_routes`;
 portfolio refinement R2) with cited ids `E`: the call returns `Ok`
 only if `COUNT(*) FROM evidence_meta WHERE evidence_id IN E AND
 invalidated_commit_seq IS NULL == |E|`; otherwise `Err(NotFound)` and the
-transaction rolls back (`require_live`, `write.rs:1138-1149`;
-`require_live_evidence`, `:1151-1178`). Every write, so `always`.
+transaction rolls back (`require_live`, `write.rs:1157-1168`;
+`require_live_evidence`, `:1170-1197`). Every write, so `always`.
 Fault/timing angle: an evidence row retired by the `harness_capture` or
 `curator_capture` sweep between the client's read and the commit; a
 citation of an id that never existed (same `NotFound`).
@@ -452,7 +452,7 @@ Open questions:
   helpers give (`cited-evidence-live-at-dispute-commit` in
   [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md)).
 - Resolved (portfolio gap G4): `append_decision_citations` has one caller,
-  `admit` in `review_acceptance.rs:1088`, which deduplicates its support
+  `admit` in `review_acceptance.rs:1093`, which deduplicates its support
   list first (`review_acceptance.rs:628-629`); the inventory is in the
   evidence file. The callers were read, not changed.
 
@@ -511,8 +511,8 @@ runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
 (`admission_policy`), missing (`not_found`), foreign-project approval
-chains of three shapes (`kernel_routes.rs:4908`, `:5002`, `:4588`,
-`:4655`); no test targets a live, admitted object of kind `observation`
+chains of three shapes (`kernel_routes.rs:4910`, `:5004`, `:4590`,
+`:4657`); no test targets a live, admitted object of kind `observation`
 in scope, nor a subject whose stored approval (none cited) is out of
 scope.
 Guarantee: A disposition is judged only against an object that is live,
@@ -536,8 +536,8 @@ in-scope live observation object; a stored approval retired or moved out
 of scope after the subject's last admission.
 Confidence: high - [evidence](evidence/disposition-subject-is-a-live-admitted-decision-in-the-bound-project.md).
 Read `disposition_request` and `scoped_object_state`.
-Existing check: `kernel_routes.rs:4908`
-(`a_disposition_needs_a_live_admitted_decision`), `:5002` (missing id),
+Existing check: `kernel_routes.rs:4910`
+(`a_disposition_needs_a_live_admitted_decision`), `:5004` (missing id),
 `:4588`/`:4655` (`disposition_approval_chains_of_every_kind_are_project_
 scoped`). Status unaudited.
 Impact: a disposition landing on a foreign project's decision, or on an
@@ -557,7 +557,7 @@ Reachability: default-production - `preview: true` is a request field
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
-authority refusal (`kernel_routes.rs:5140`, `:5297`, `:5375`, `:5513`);
+authority refusal (`kernel_routes.rs:5142`, `:5299`, `:5377`, `:5515`);
 no test runs preview and commit from the same store snapshot across all
 five events and all seven prior dispositions and diffs the verdicts.
 Guarantee: A preview leaves `commit_log`, `admission_decisions`, and
@@ -569,7 +569,7 @@ their values before it; and for a preview `P` and a commit `C` of the same
 operations against the same tip with no intervening commit, each
 `P.previews[i]` restricted to `DispositionResult` fields equals
 `C.dispositions[i]`. Preview and commit share `disposition_request` and
-`prepare_admission` (`commit.rs:843-881`; `admission.rs:1999-2011`).
+`prepare_admission` (`commit.rs:841-891`; `admission.rs:2003-2015`).
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
@@ -593,12 +593,12 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 command callers pass it in (`command-handler.ts:415`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:61`).
 Status: active
-Exercised: partial - `kernel_routes.rs:5002` covers replay, reused key,
+Exercised: partial - `kernel_routes.rs:5004` covers replay, reused key,
 and token abort; TypeScript tests cover replay through the command
 (`memory-mark-command.test.ts:424`, `:435`). PR A adds a route test of
 two dispute identities, replay, and reuse
 (`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`,
-`kernel_routes.rs:6100`) and a command test of two evidence keys in one
+`kernel_routes.rs:6102`) and a command test of two evidence keys in one
 session (`memory-mark-command.test.ts:212`). No test replays after the
 subject moved and asserts the replayed `dispositions` still equal the
 original while the stored disposition differs.
@@ -622,9 +622,9 @@ Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
 response.
 Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-without-a-second-write.md).
-Existing check: `kernel_routes.rs:5002`
+Existing check: `kernel_routes.rs:5004`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
-`kernel_routes.rs:936`, `:6100`, `memory-mark-command.test.ts:424`,
+`kernel_routes.rs:938`, `:6102`, `memory-mark-command.test.ts:424`,
 `:435`, `:212`. Status unaudited.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
@@ -695,14 +695,14 @@ Open questions: None.
 Type: safety
 Reachability: default-production - the route accepts any live admitted
 decision in scope as a subject, including an `adr_accepted` approval
-(`kernel_routes.rs:5513` quarantines `approval-1` through the route).
+(`kernel_routes.rs:5515` quarantines `approval-1` through the route).
 Status: active
 Exercised: partial - `kernel_admission.rs:1503` covers `Quarantine` on an
 approval through the store API and asserts dependents demote;
-`kernel_routes.rs:5513` quarantines an approval through the route and
+`kernel_routes.rs:5515` quarantines an approval through the route and
 observes a later relaxation denied. PR A's
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-(`kernel_routes.rs:6219`) files `mark_disputed` with evidence on an
+(`kernel_routes.rs:6221`) files `mark_disputed` with evidence on an
 `ExplicitUser` approval through the route under `source_kind:
 "assistant"` and reads the dependent's row: `approval_revoked` at the
 dispute's `commit_seq`, with the dispute's reason; it does not read the
@@ -723,14 +723,14 @@ prior row cited `s` as `approval_object_id`, either a row
 exists with `rank(effective_maturity) <=
 rank(automatic_ceiling(d.source_class, d.taint_class))`, or `d` is counted
 in the walk's `deferred` total once `MAX_AUTHORITY_DEMOTIONS` (4,096) rows
-have been written (`with_authority_cascade`, `admission.rs:1174-1196`;
-`demote_authority_dependents`, `:1567-1606`; `approval_row_fields`
-requires `disposition='active'`, `:930`). Every qualifying write, so
+have been written (`with_authority_cascade`, `admission.rs:1178-1200`;
+`demote_authority_dependents`, `:1571-1610`; `approval_row_fields`
+requires `disposition='active'`, `:934`). Every qualifying write, so
 `always`.
 Fault/timing angle: the cascade runs after the subject's row is written,
 inside one transaction; `MAX_APPROVAL_DEPENDENTS` (1,024) bounds grants
 per approval and `MAX_AUTHORITY_DEMOTIONS` (4,096) bounds demotions per
-walk, with the remainder deferred (`:745-750`).
+walk, with the remainder deferred (`:749`, `:754`).
 Required faults and enabling state: an `adr_accepted` decision admitted
 under `ExplicitUser`/`UserExplicit` with `Approved` maturity, in scope; at
 least one dependent promoted by citing it; a `mark_disputed` from a
@@ -738,7 +738,7 @@ plugin `source_kind`.
 Confidence: high - [evidence](evidence/disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit.md).
 Existing check: `kernel_admission.rs:1503`
 (`quarantining_an_approval_demotes_its_dependents_and_ends_its_authority`),
-`kernel_routes.rs:5513`, `:6219`. Status unaudited.
+`kernel_routes.rs:5515`, `:6221`. Status unaudited.
 Impact: a model-filed `mark_disputed` on a user's approval object
 withdraws authority from everything it supported. Index D3 covers
 raising authority; withdrawal by a model-class caller is implemented and
@@ -759,7 +759,7 @@ Open questions:
   state that the preview reports the named memory's visibility only. The
   preview still does not report the cascade.
 - How does a deferred dependent (past `MAX_AUTHORITY_DEMOTIONS`) get its
-  visibility repaired? The code comment at `admission.rs:1560-1566` calls
+  visibility repaired? The code comment at `admission.rs:1564-1570` calls
   chunking "the remaining work". (partial: validity is already withdrawn
   by `validate_approval`; the served row is not)
 
@@ -769,7 +769,7 @@ Type: safety
 Reachability: default-production - every non-replayed `kernel.commit`
 inserts one `commit_log` row (`envelope.rs:1618-1633`).
 Status: active
-Exercised: partial - PR A's `kernel_routes.rs:5743` reads the `commit_log`
+Exercised: partial - PR A's `kernel_routes.rs:5745` reads the `commit_log`
 row of two dispute commits and asserts `actor` and `cause` equal the
 request's (`user:opencode` with a command-shaped cause, `agent:opencode`
 with a tool-shaped cause). No test asserts the column set or a redacted
@@ -795,7 +795,7 @@ present, `memory-mark-command.ts:165-167`, `:260`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.
-Existing check: `kernel_routes.rs:5743` for `actor` and `cause`. Status
+Existing check: `kernel_routes.rs:5745` for `actor` and `cause`. Status
 unaudited.
 Impact: P4 R3 states the event row joins to a commit-log entry carrying
 `session_id` and `source_kind`; at the PR A tip it carries neither, so the
@@ -815,7 +815,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every admission row passes
-`write_admission` (`admission.rs:1793`); the route's reason is the
+`write_admission` (`admission.rs:1797`); the route's reason is the
 constant `"kernel.commit"` (`commit.rs:100`) for every event except the two
 disputes, which carry the `v=1` structured reason the route composes and
 caps at 4096 bytes (`commit.rs:223-229`;
@@ -830,11 +830,11 @@ Guarantee: The stored `reason` is `redact(reason).text`; a reason longer
 than 512 KiB is refused with `InvalidInput`; a blank reason is refused with
 `AdmissionPolicy`; a redaction is recorded beside the row.
 Check: `always` - for every `AdmissionRequest`: `reason.trim().is_empty()
-implies Err(AdmissionPolicy)` (`admission.rs:1683-1685`);
+implies Err(AdmissionPolicy)` (`admission.rs:1687-1689`);
 `reason.len() > MAX_REDACTABLE_BYTES implies Err(InvalidInput)`
 (`redaction.rs:72-77`); otherwise the row's `reason` equals
 `redact_lossy(reason).text` and a `durable_text_redactions` row exists for
-each detection (`record(.., "reason", ..)`, `admission.rs:1927-1934`). Every
+each detection (`record(.., "reason", ..)`, `admission.rs:1931-1938`). Every
 write, so `always`.
 Fault/timing angle: none in time; the bound is per request.
 Required faults and enabling state: a store-API caller with a long or
@@ -871,7 +871,7 @@ intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
 and a `source_kind` (`CommitRequest`, `commit.rs:108-127`); `lib.rs:15043`
 dispatches the route. Portfolio gap G1.
 Status: active
-Exercised: partial - PR A's `kernel_routes.rs:5743` sends `actor`
+Exercised: partial - PR A's `kernel_routes.rs:5745` sends `actor`
 `user:opencode` and `agent:opencode` with free-text causes, and
 `source_kind` `user` and `assistant`, on a route bound under harness
 `test` (`route_identity(&project, "test", "session-a")`,
@@ -904,7 +904,7 @@ Read `IntentRequest::into_intent` (`project.rs:148-165`),
 `kernel_route_scope` (`mod.rs:441-467`), the envelope keys stripped before
 body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
 scope in `handle_kernel_commit` (`commit.rs:1152`, `:1175`, `:1178`).
-Existing check: `kernel_routes.rs:5743` for `actor` and `cause` stored as
+Existing check: `kernel_routes.rs:5745` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:
 "user:opencode"` and `source_kind: "user"`; the stored record names a
@@ -929,11 +929,11 @@ Shared mechanisms:
   bound-project`, and `disposition-preview-writes-nothing-and-reports-
   the-commit-verdict` all read it, and so do the dispute-evidence records
   for liveness and visibility.
-- `evaluate_admission` (`admission.rs:287-411`) decides records
+- `evaluate_admission` (`admission.rs:291-415`) decides records
   `disposition-never-raises-maturity-and-withdraws-effective-support` and
   `disposition-approval-requirement-follows-the-restrictiveness-order`;
   both are pure-function checks over `EvaluationInputs`.
-- `write_admission` (`admission.rs:1736-1936`) is shared by
+- `write_admission` (`admission.rs:1740-1940`) is shared by
   `admission-evidence-citation-is-existence-checked-only`,
   `admission-reason-is-redacted-bounded-and-non-blank`, and the column
   assertions in the first two records.
@@ -980,16 +980,16 @@ Suspected dominance (not proven):
 
 | Slug | Handoff | Why |
 |---|---|---|
-| `disposition-admission-copies-the-subjects-prior-classes` | `/testing:test-strategy` (route integration test reading the row for the three non-dispute events) | disputes covered by `kernel_routes.rs:5743`, `:6219` |
+| `disposition-admission-copies-the-subjects-prior-classes` | `/testing:test-strategy` (route integration test reading the row for the three non-dispute events) | disputes covered by `kernel_routes.rs:5745`, `:6221` |
 | `disposition-never-raises-maturity-and-withdraws-effective-support` | `/testing:test-strategy` (evaluator property test over all events and priors) | pure function; `proptest` over `EvaluationInputs` fits |
-| `disposition-approval-requirement-follows-the-restrictiveness-order` | `/testing:test-strategy` (evaluator property test plus route cases for lateral moves) | pure table; route coverage for Disputed to Stale and Disputed to Contradicted missing (Stale to Disputed covered by `kernel_routes.rs:6166`) |
+| `disposition-approval-requirement-follows-the-restrictiveness-order` | `/testing:test-strategy` (evaluator property test plus route cases for lateral moves) | pure table; route coverage for Disputed to Stale and Disputed to Contradicted missing (Stale to Disputed covered by `kernel_routes.rs:6168`) |
 | `disposition-operation-carries-no-evidence-and-refuses-unknown-fields` | none (invalidated by PR A) | replaced by dispute-evidence records |
 | `admission-evidence-citation-is-existence-checked-only` | `/testing:test-strategy` (kernel integration test) then `/low-level-systems:defensive-assertions-and-invariant-guards` | decides where the liveness guard belongs |
 | `slice-write-refuses-non-live-evidence-citations` | `/testing:test-strategy` (route test with a retired evidence row) | primitive P4 reuses |
 | `evidence-objects-carry-no-scope-and-fail-scoped-lookup` | `/testing:test-strategy` (route test naming an evidence object id) and human decision on R2 | structural gap |
-| `disposition-subject-is-a-live-admitted-decision-in-the-bound-project` | `/testing:invariant-test-review` for `:4908`, `:4655`; `/testing:test-strategy` for the observation-subject case | mostly covered |
+| `disposition-subject-is-a-live-admitted-decision-in-the-bound-project` | `/testing:invariant-test-review` for `:4910`, `:4657`; `/testing:test-strategy` for the observation-subject case | mostly covered |
 | `disposition-preview-writes-nothing-and-reports-the-commit-verdict` | `/testing:test-strategy` (route-level grid test over subject states, preview then commit; portfolio refinement R10) | differential oracle across states, no simulator needed |
-| `disposition-envelope-identity-replays-without-a-second-write` | `/testing:invariant-test-review` for `:5002`; `/testing:stateful-workload-design` for replay-after-move | per-identity accounting |
+| `disposition-envelope-identity-replays-without-a-second-write` | `/testing:invariant-test-review` for `:5004`; `/testing:stateful-workload-design` for replay-after-move | per-identity accounting |
 | `memory-mark-command-commits-only-the-previewed-operation` | `/testing:invariant-test-review` for the TS suite; `/testing:test-strategy` for body-equality assertion | FakeKernel exists |
 | `disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit` | human decision first, then `/testing:test-strategy` (route test on an approval subject) | intended-behavior question |
 | `disposition-commit-log-row-carries-actor-and-cause-only` | `/testing:test-strategy` (column-set and redacted-cause assertions) | pin until PR B |

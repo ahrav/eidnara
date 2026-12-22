@@ -35,19 +35,19 @@ revision.
   `a_discarded_attempt_leaves_no_serve_and_the_retry_records_one`
   (`crates/daemon/src/use_outcome_writer_tests.rs:343`);
   `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:764`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:769`);
   `a_recorded_served_set_replays_while_another_writer_holds_the_writer`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:864`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:869`);
   `every_kernel_error_maps_to_a_closed_outcome`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:992`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:997`);
   `an_emergency_pass_that_reruns_records_one_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1011`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:1016`);
   `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1039`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:1044`);
   `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1126`);
+  (`crates/daemon/src/use_outcome_writer_tests.rs:1131`);
   `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
-  (`crates/daemon/src/use_outcome_writer_tests.rs:1162`); Kernel half:
+  (`crates/daemon/src/use_outcome_writer_tests.rs:1167`); Kernel half:
   `duplicate_and_malformed_serves_are_refused_without_rows`
   (`crates/kernel/tests/kernel_use_outcome.rs:215`),
   `a_repeated_serve_intent_replays_and_a_rebound_key_conflicts`

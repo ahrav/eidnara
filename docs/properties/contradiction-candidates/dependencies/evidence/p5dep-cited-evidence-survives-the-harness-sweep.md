@@ -18,10 +18,10 @@ to the evidence it cites. Lenses: data integrity; wildcard.
   de JOIN decisions d ON d.decision_id = de.decision_id WHERE de.evidence_id
   = ... AND d.invalidated_commit_seq IS NULL` OR `EXISTS asserted_edges a ...
   live`.
-- `write.rs:579-585` `retire_evidence` doc: "Rejects retirement while a live
+- `write.rs:592-598` `retire_evidence` doc: "Rejects retirement while a live
   observation, decision (including its events), or asserted edge cites the
-  evidence." `:589-608`: reads `cited` with that SQL; `if cited { return
-  Err(Conflict) }` (`:606-608`).
+  evidence." `:602-621`: reads `cited` with that SQL; `if cited { return
+  Err(Conflict) }` (`:619-621`).
 - `crates/kernel/src/local_file.rs:487-501` `retire_capture`: retires the
   capture's own `source_descriptor` observations first, then `if
   cited_elsewhere(envelope, evidence_id)? { return Ok("retained") }`, else
@@ -37,7 +37,7 @@ to the evidence it cites. Lenses: data integrity; wildcard.
   owning observations because another live row still cites the evidence."
 - P4 spec (`/tmp/p5-spec/spec-p4-1159.md`, D8, C6, C7): `dispute` commits a
   `MarkDisputed` or `Contradict` event with `evidence_id` on the target
-  decision; `crates/kernel/src/admission.rs:4338`: `MarkDisputed =>
+  decision; `crates/kernel/src/admission.rs:4717`: `MarkDisputed =>
   Disposition::Disputed, Outcome::Deny`. The event row carries the evidence
   id (the `AdmissionEvent.evidence_id` field, `kernel_scope.rs:302` shows the
   shape).

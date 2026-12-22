@@ -42,7 +42,7 @@ edited. Existing tests and guards remain unaudited.
 | Older claim | Current evidence | Handoff interpretation |
 | --- | --- | --- |
 | The tokenizer has no production caller. | `crates/daemon/Cargo.toml:32` depends on tokenizer; the production cache miss path calls `tokenizer::estimate_tokens` at `crates/daemon/src/token_cache.rs:127-141`. | Claude counting has production callers. Its vocabulary still cannot certify EmbedTokens. |
-| LocalEmbeddings is composed only in tests/examples. | `crates/daemon/src/bin/eidnara_host/serve.rs:1097-1127` constructs and composes LocalEmbeddings. `:1027-1065` selects configured verified artifacts or an unsupported/disabled fallback. | Composition/fallback is default-production. Certified inference and live jobs are explicit-config-only, not blanket test-only. |
+| LocalEmbeddings is composed only in tests/examples. | `crates/daemon/src/bin/eidnara_host/serve.rs:1109-1139` constructs and composes LocalEmbeddings. `:1039-1077` selects configured verified artifacts or an unsupported/disabled fallback. | Composition/fallback is default-production. Certified inference and live jobs are explicit-config-only, not blanket test-only. |
 | Completed jobs always evict by oldest completion time. | `crates/host-runtime/src/local_embeddings/jobs.rs:156-158` ranks `(last_polled_at.or(completed_at), completed_at)`; `:773-797` and `:840-851` use that rank for eligible victims. | Unpolled jobs can exhibit oldest-completion order. Do not generalize that test to polled jobs or ignore victim eligibility. |
 | ORT tests pass by returning early when the library is absent. | `crates/host-runtime/tests/local_embeddings_bundle.rs:579-581` explicitly ignores the certified-vector test pending the documented opt-in. | Source presence and optional execution are not acceptance witnesses. |
 
@@ -90,7 +90,7 @@ branch; it is not a proposed RP2.1 error vocabulary.
 | `crates/host-runtime/src/local_embeddings/mod.rs:663-738`, `:741-783` | Query deadline gates admission, native start, result receipt, and output construction. Worker owns query permit and text charge through the native call. | unaudited |
 | `crates/host-runtime/src/local_embeddings/mod.rs:1164-1177` | Shutdown closes admission, joins tracked work, clears jobs, and waits for an in-process CPU holder. There is no finite native-call deadline here. | unaudited |
 | `crates/kernel/src/applicability/checkout.rs:170-203` | Cancellation is sticky; crossing the deadline raises the shared interrupt and `check` returns BudgetExhausted. | unaudited |
-| `crates/kernel/src/open.rs:1783-1806` | SQLite progress calls the shared stop predicate, but the installer is crate-private. | unaudited |
+| `crates/kernel/src/open.rs:1790-1813` | SQLite progress calls the shared stop predicate, but the installer is crate-private. | unaudited |
 | `crates/daemon/src/memory_classifier_scheduler.rs:163-220` | Cancellation can drop an in-flight tick; failed store work waits the idle poll. This is not an embedding sweep. | unaudited |
 
 ## Claim-bearing tests at current coordinates
