@@ -1292,6 +1292,40 @@ async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
     }
 }
 
+/// A typed line's statement is linked once, by its claim, and its cited block is not linked beside it. Work the user left in progress takes evidence from any writer, so its review would be shown a command's body were the block linked. The body shares too few words with the work for a candidate row of its own: the review holds the claim as its one later reference and no line of the body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn work_in_progress_is_shown_a_typed_lines_claim_and_not_the_body_it_cites() {
+    const OPEN: &str = "Next session, finish migrating the billing export to the new queue.";
+    const DONE: &str = "The billing export migration to the new queue is finished.";
+    const BODY: &str = "Summarize the open pull requests.\nList what each one waits for.";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.publish("s1", "w0", "user", STATED_AT_MS, OPEN).await;
+    rig.settle_capture().await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        FIRST,
+        "s1",
+        &[("w0", "user", OPEN)],
+        |text, _| vec![memory_auto_delivery_tests::classed(text, "current_work")],
+    )
+    .await;
+    let before = rig.candidate_rows();
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, BODY, Some("/status"));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    capture_line(&rig, "cmd-1", DONE, DONE, "first").await;
+    assert_eq!(rig.candidate_rows(), before, "the body is no candidate");
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(attempts.len(), 1, "{attempts:?}");
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(state["memory"]["work_in_progress"], true, "{state}");
+    let later = json!([{"id": "ref-3", "writer": "user", "time": null, "text": stated(DONE)}]);
+    assert_eq!(state["later"], later, "{state}");
+    assert!(!attempts[0].prompt.contains("pull requests"), "{state}");
+}
+
 /// A note the agent stores during a command's turn is as old as the commit that recorded it. The command's typed line, written before that commit and captured after it, is the note's origin and starts no review of it; the line of a command sent after the note is later evidence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() {
