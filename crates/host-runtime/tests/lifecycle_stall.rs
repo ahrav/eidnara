@@ -457,7 +457,8 @@ fn stall_role_host() {
         return;
     };
     let data_root = tempfile::tempdir().expect("temp data root");
-    announce(&format!("ROOT {}", data_root.path().display()));
+    // A line of its own: libtest on one thread writes `test stall_role_host ... ` with no newline first.
+    announce(&format!("\nROOT {}", data_root.path().display()));
     let hung_at = Arc::new(std::sync::OnceLock::new());
     let handler = TimedHealthHandler {
         inner: TestHandler::new(),
