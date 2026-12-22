@@ -1592,3 +1592,122 @@ fn a_lift_claim_that_cites_a_pi_row_nobody_typed_leaves_the_constraint_standing(
         [CONSTRAINT_LINE]
     );
 }
+
+/// A session in which the user sets a constraint and later runs `/eidnara-aug`, folded twice
+/// through the production handler. The second fold's summarizer writes a `Lifted` line and a
+/// claim that cites the ContextResearcher's block, the one place the words stand. The baseline
+/// the next rebuild writes is what the agent reads in place of the folded messages.
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_that_cites_the_context_researchers_block_keeps_the_constraint_in_the_baseline() {
+    let log = work_log("the migration");
+    let said = |id: u64, role: &str, text: String| {
+        json!({
+            "info": { "id": format!("msg_{id}"), "role": role },
+            "parts": [{ "type": "text", "text": text }]
+        })
+    };
+    let rows = [
+        said(
+            1,
+            "user",
+            format!("Run the migration in steps. {CONSTRAINT}."),
+        ),
+        said(2, "assistant", format!("{log}I finished the first step.")),
+        json!({
+            "info": { "id": "msg_3", "role": "user" },
+            "parts": augmented_parts(
+                "Go on with the remaining steps.",
+                &format!("A project memory says the baseline is done, so {LIFT}."),
+            )
+        }),
+        said(
+            4,
+            "assistant",
+            format!("{log}The remaining steps are done, and two pull requests hold the fixes."),
+        ),
+        said(
+            5,
+            "user",
+            "Now check the changelog entry for this release.".into(),
+        ),
+        said(6, "assistant", "The changelog entry is in place.".into()),
+    ];
+    let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
+    let session = crate::codec::opencode::decode_opencode_shared(&rows).messages;
+    let first_messages = with_tail(session[..2].to_vec());
+    let second_messages = with_tail(session);
+
+    let first_p1 = format!("{CONSTRAINT_LINE}\nI finished the first migration step.");
+    let first_output = output(
+        &[segment_xml(
+            1,
+            2,
+            [
+                &first_p1,
+                &first_p1,
+                "Finished the first migration step.",
+                "",
+            ],
+        )],
+        &[],
+        3,
+    );
+    let second_chunk = chunk_of(&second_messages, 3, 7);
+    let lifted = format!("{LIFTED_LINE}\nI finished the remaining steps.");
+    // Validation withholds the answer's last segment, so a second segment follows the lift's.
+    let checked = "I checked the changelog entry.";
+    let second_output = output(
+        &[
+            segment_xml(3, 4, [&lifted, &lifted, &lifted, ""]),
+            segment_xml(5, 6, [checked, checked, checked, ""]),
+        ],
+        &[claim(
+            "policy.baseline-fixes",
+            &cite(&second_chunk, 3, LIFT),
+            LIFT,
+            LIFTED_LINE,
+        )],
+        7,
+    );
+    let producer = Arc::new(ProducerState::default());
+    producer
+        .await_results
+        .lock()
+        .unwrap()
+        .extend([first_output, second_output].map(|text| {
+            Ok(ProducerOutput {
+                text,
+                length_capped: false,
+                model: None,
+            })
+        }));
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    let pass = |messages: Vec<IngressMessage>| {
+        call_transform_request(
+            &handler,
+            request_with_usage(messages, HIGH_PRESSURE_USAGE, CONTEXT_LIMIT),
+        )
+    };
+    let fired = pass(first_messages).await;
+    assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+    wait_for_count(&producer.starts, 1).await;
+    wait_for_idle(&store).await;
+    // After the first fold the baseline holds the constraint.
+    let baseline = composed_baseline(&store);
+    assert_eq!(open_lines(&baseline), [CONSTRAINT_LINE], "{baseline}");
+
+    let fired = pass(second_messages).await;
+    assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+    wait_for_count(&producer.starts, 2).await;
+    wait_for_idle(&store).await;
+    // The second fold stored the lift's segment, and its claim cites the user's third message.
+    let stored = store.load_history_segments("ses").unwrap();
+    assert_eq!(stored.len(), 2, "{stored:?}");
+    assert!(stored[1].p1.as_deref().unwrap().contains(LIFTED_LINE));
+    assert_eq!(stored[1].claims[0].ordinal, 3, "{stored:?}");
+
+    // Nobody typed the words the claim cites, so the constraint stands in the rebuilt baseline.
+    let rebuilt = composed_baseline(&store);
+    assert_eq!(open_lines(&rebuilt), [CONSTRAINT_LINE], "{rebuilt}");
+}
