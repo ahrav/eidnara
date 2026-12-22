@@ -394,6 +394,36 @@ async fn the_scan_bound_counts_the_memories_that_hold_a_term() {
 #[tokio::test]
 async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
     let daemon = Daemon::start().await;
+    hidden_candidates(&daemon).await;
+
+    let result =
+        |key: &str| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
+    let expected = json!({
+        "request_id": "f-1",
+        "results": [result("alpha-old-19"), result("alpha-new-00")],
+        "sources": [scan_bound()],
+    });
+    let whole = Asker::bound(&daemon, false, 60).await;
+    assert_eq!(
+        whole.find("halfterm rareterm", 2).await,
+        (expected.clone(), (2, 0))
+    );
+    // The scan of ranked pages tells each page its room before the bound. The first page's 60 candidates fit a room
+    // of 60, so it takes no count of them; the second page's 30 do not fit the room of none that is left, so it
+    // counts, and the bound would stop the scan on a count that is not exact. The scan starts again and asks each
+    // page for its count: 40 of the first, and the 30 of the second pass the bound, so it reads that page again
+    // whole and stops at the row where the scan of whole pages stops. Five pages in all.
+    let ranked = Asker::ranked(&daemon, 60).await;
+    assert_eq!(
+        ranked.find("halfterm rareterm", 2).await,
+        (expected, (5, 0))
+    );
+}
+
+/// The store of the test above: 30 memories of `halfterm` in the oldest commit, of which the memories 19 and 20 hold
+/// `rareterm` too, 8,192 memories of neither word in 32 commits, and 60 memories of `halfterm` in the newest commit,
+/// each third of them secret.
+async fn hidden_candidates(daemon: &Daemon) {
     let alpha = Path::new(ALPHA_ROOT);
     let old = (0..30)
         .map(|index| {
@@ -429,27 +459,98 @@ async fn hidden_candidates_of_a_ranked_page_move_no_stop_at_the_scan_bound() {
         })
         .collect();
     daemon.commit(alpha, "new", new).await;
+}
 
+/// The fixture daemon's seam, which commits `operations` in `ws-alpha` once, ahead of the read `at` of a scan's
+/// pages, counted from one.
+struct Planting<'a> {
+    wire: Wire,
+    daemon: &'a Daemon,
+    at: usize,
+    reads: AtomicUsize,
+    operations: Mutex<Option<Vec<Value>>>,
+}
+
+impl Seam for Planting<'_> {
+    type Route = Route;
+
+    async fn open(&self, root: &Path, session: &str) -> Result<Route, Unreachable> {
+        self.wire.open(root, session).await
+    }
+
+    async fn read(
+        &self,
+        route: &Route,
+        rows: Rows<'_>,
+        _limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        let page = !matches!(rows, Rows::Objects { .. });
+        if page && self.reads.fetch_add(1, Ordering::Relaxed) + 1 == self.at {
+            let operations = self.operations.lock().unwrap().take();
+            if let Some(operations) = operations {
+                let alpha = Path::new(ALPHA_ROOT);
+                self.daemon.commit(alpha, "planted", operations).await;
+            }
+        }
+        self.wire.read(route, rows, CALL_LIMIT).await
+    }
+
+    async fn chain(
+        &self,
+        route: &Route,
+        ids: &[&str],
+        _limit: Duration,
+    ) -> Result<Vec<u8>, CallFailed> {
+        self.wire.chain(route, ids, CALL_LIMIT).await
+    }
+}
+
+/// Prototype (outside seat h75). A scan that starts again for its count stays at the state of its first pass. On
+/// the store of the test above, under the bound of 60, the scan of ranked pages starts again ahead of its third
+/// read. A memory of both terms written there, the newest of the store, would lead the answer of a scan that read
+/// the tip again; a record written during the scan is no result, so the answer is the one of the test above. The
+/// Find behind it counts the written memory, stops one row sooner, at the memory 19 of the oldest commit, and
+/// answers the written memory and then the newest served memory of one term.
+#[tokio::test]
+async fn a_scan_that_starts_again_for_its_count_reads_the_state_of_its_first_pass() {
+    let daemon = Daemon::start().await;
+    hidden_candidates(&daemon).await;
+    let planted = insert_decision("alpha-planted", "planted halfterm rareterm", json!({}));
+    let seam = Planting {
+        wire: Wire::at(&daemon.fixture.connection_file()),
+        daemon: &daemon,
+        at: 3,
+        reads: AtomicUsize::new(0),
+        operations: Mutex::new(Some(vec![planted])),
+    };
+    let mut gateway = Gateway::with_daemon(daemon.config(), seam)
+        .with_scan_bound(60)
+        .with_clock(start);
+    let handle = handle_of(
+        &gateway
+            .bind(&bind_request("b-1", &[1], "ws-alpha", "p-1"))
+            .await,
+    );
+    let request = FindRequest {
+        request_id: "f-1".to_owned(),
+        handle,
+        query: "halfterm rareterm".to_owned(),
+        sources: vec!["memory".to_owned()],
+        limit: 2,
+        deadline_ms: 5_000,
+        candidates: None,
+    };
     let result =
         |key: &str| json!({"source": "memory", "key": key, "revision": 1, "label": "inferred"});
-    let expected = json!({
-        "request_id": "f-1",
-        "results": [result("alpha-old-19"), result("alpha-new-00")],
-        "sources": [scan_bound()],
-    });
-    let whole = Asker::bound(&daemon, false, 60).await;
-    assert_eq!(
-        whole.find("halfterm rareterm", 2).await,
-        (expected.clone(), (2, 0))
-    );
-    // The scan of ranked pages tells each page its room before the bound. The first page's 60 candidates fit a room
-    // of 60, so it takes no count of them; the second page's 30 do not fit the room of none that is left, so it
-    // counts, and the bound would stop the scan on a count that is not exact. The scan starts again and asks each
-    // page for its count: 40 of the first, and the 30 of the second pass the bound, so it reads that page again
-    // whole and stops at the row where the scan of whole pages stops. Five pages in all.
-    let ranked = Asker::ranked(&daemon, 60).await;
-    assert_eq!(
-        ranked.find("halfterm rareterm", 2).await,
-        (expected, (5, 0))
-    );
+    let answer = |keys: [&str; 2]| {
+        json!({
+            "request_id": "f-1",
+            "results": [result(keys[0]), result(keys[1])],
+            "sources": [scan_bound()],
+        })
+    };
+    let found = decoded(&find(&gateway, &request).await);
+    assert_eq!(found, answer(["alpha-old-19", "alpha-new-00"]));
+    let behind = decoded(&find(&gateway, &request).await);
+    assert_eq!(behind, answer(["alpha-planted", "alpha-new-00"]));
 }
