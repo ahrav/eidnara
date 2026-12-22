@@ -3957,7 +3957,7 @@ Fixtures MUST use committed literal bytes and an independent decoder/oracle; imp
 
 | Consumer | Required contract | Verification owner |
 | --- | --- | --- |
-| `HostModuleTransport` | strict discovery, mandatory ring attachment, generation and epoch route cache, opaque bodies, close races, outcome-safe retry | direct host-client tests |
+| `HostModuleTransport` | strict discovery, mandatory ring attachment, generation and epoch route cache, opaque bodies but for a `project_root` in the caller's spelling of the root, sent as the root the route was opened with unless that root holds U+FFFD, close races, outcome-safe retry | direct host-client tests |
 | LocalEmbeddings and wake-plane callers | managed calls, typed send outcomes, truthful catalog, and absent `wake.create` fail-open behavior | direct TypeScript caller tests |
 | `HistorySummarizerProducer` | `host_runtime::Client`, mandatory ring attachment, full route handles, streaming, Ping/Pong, same-incarnation exact-byte replay fence, and both-route cleanup | module history_summarizer and managed-client tests |
 | session resolver | local typed `session_unresolved` absence with zero resolver route attempts when no session is proven | module resolver tests |
