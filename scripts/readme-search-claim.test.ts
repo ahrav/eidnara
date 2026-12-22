@@ -33,8 +33,10 @@ function bullet(readme: string, label: string): string {
 // worktree root of the session's directory (`resolveProjectRootDirectory` in
 // `packages/opencode-plugin/src/tools/eidnara-search/execute.ts`), while the block and capture bind the
 // directory OpenCode reports; on Pi every surface binds the Git worktree root of the working directory. The
-// wire contract keeps the named-file records out of the search projection, and a stale mark makes a rule
-// labeled on explicit search and hidden from the block.
+// wire contract keeps the named-file records out of the search projection. Ranked search permits a rule only
+// while its state is current (`judge_selected_for_surface` in `crates/retrieval/src/claims.rs`), so a stale
+// mark takes a rule out of the tool's results as well as the block. Pi's recorder bounds what it records by the
+// constants of `crates/daemon/src/named_files.rs`.
 describe("README search claim", () => {
     test("the wire contract keeps named-file records out of search", () => {
         expect(joined(read("docs/host-wire-protocol.md"))).toContain(
@@ -59,9 +61,12 @@ describe("README search claim", () => {
         expect(search).toContain("which binds the same project as `eidnara_search`.");
     });
 
-    test("the Search bullet says what search returns for a stale rule", () => {
-        expect(bullet(read("README.md"), "Search")).toContain(
-            "A rule marked stale leaves the block, and `eidnara_search` still returns it, marked `trust=[labeled]`.",
+    test("the Search bullet says a stale rule leaves search as ranked search drops it", () => {
+        const search = bullet(read("README.md"), "Search");
+        expect(search).toContain("A rule marked stale leaves both the block and the tool's results.");
+        expect(search).not.toContain("still returns it");
+        expect(read("crates/retrieval/src/claims.rs")).toContain(
+            "CandidateState::Current => UseVerdict::Permitted(judged.visibility),",
         );
     });
 
@@ -70,8 +75,13 @@ describe("README search claim", () => {
         expect(memory).toContain("extract what the user stated: standing rules and open work.");
         expect(memory).not.toContain("the documents the user named");
         expect(memory).toContain(
-            "In a Pi session working in the project's root, the daemon also records each project file that a user message named and the agent then opened with `read` or named in a `bash` command.",
+            "In a Pi session working in the project's root, the daemon also records the project files that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most 256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session.",
         );
+        const recorder = read("crates/daemon/src/named_files.rs");
+        expect(recorder).toContain("const MAX_PASS_FILES: usize = 8;");
+        expect(recorder).toContain("const MAX_SESSION_FILES: usize = 64;");
+        expect(recorder).toContain("const MAX_PATH_BYTES: usize = 256;");
+        expect(recorder).toContain("ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-' | '/' | '+' | '@')");
     });
 
     test("a bullet is read under its heading, up to the next bullet", () => {
