@@ -140,6 +140,7 @@ pub(crate) fn clean_user_text(text: &str) -> String {
     clean_user_text_cow(text).trim().to_string()
 }
 
+/// What it drops, [`presented_prose`] skips; the two change together.
 pub(crate) fn clean_user_text_cow(text: &str) -> std::borrow::Cow<'_, str> {
     let without_reminders = system_reminder_regex().replace_all(text, "");
     if without_reminders.contains(OMO_INTERNAL_INITIATOR_MARKER) {
@@ -258,38 +259,85 @@ fn has_opencode_marker_kind(block: &crate::wire::WireBlock) -> bool {
         .is_some_and(|kind| !kind.is_null())
 }
 
-fn is_user_written((text, cleaned_text): &(String, bool)) -> bool {
+fn is_user_written<T: AsRef<str>>((text, cleaned_text): &(T, bool)) -> bool {
+    let text = text.as_ref();
     *cleaned_text && !is_system_directive(text) && !system_reminder_tag_regex().is_match(text)
 }
 
-/// The byte range each user-written part of `parts` takes in the text the chunk builder presents
-/// for a message: the parts joined by `" / "`, with alias marker characters escaped. A message
-/// with another role than `user`, or with a reserved id, has no such range.
+/// The byte ranges the user's words take in the text the chunk builder presents for a message:
+/// the parts joined by `" / "`, with alias marker characters escaped. A part is its text and, for
+/// a block of typed text, the native text its ranges are read from ([`presented_prose`]). A
+/// message with another role than `user`, or with a reserved id, has no such range.
 pub(crate) fn user_text_ranges(
     role: &str,
     mid: &str,
-    parts: &[(String, bool)],
+    parts: &[(String, Option<&str>)],
 ) -> Vec<std::ops::Range<usize>> {
     if role != "user" || crate::codec::pi::is_reserved_id(mid) {
         return Vec::new();
     }
     let mut ranges = Vec::new();
     let mut start = 0;
-    for part in parts {
-        let text = &part.0;
+    for (text, native) in parts {
         let escaped = crate::history_summarizer_chunk::escape_markers(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
-        if is_user_written(part) {
-            ranges.push(start..end);
+        if is_user_written(&(text, native.is_some()))
+            && let Some(native) = native
+        {
+            ranges.extend(presented_prose(native, start..end));
         }
         start = end + " / ".len();
     }
     ranges
 }
 
+/// Where the user's prose in `native` ([`crate::memory_capture::Prose::user_prose`]) stands in
+/// `part`, the presented bytes that [`clean_user_text`], [`normalize_text`] and the marker escape
+/// leave of it. One pass drops what they drop. A text whose bytes it counts otherwise, such as one
+/// where a removed reminder joins the halves of an initiator marker, has no range.
+fn presented_prose(native: &str, part: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+    use crate::history_summarizer_chunk::{ALIAS_CLOSE, ALIAS_OPEN};
+    let prose = crate::memory_capture::Prose::of(native);
+    let mut prose = prose.user_prose().peekable();
+    let mut reminders = system_reminder_regex().find_iter(native).peekable();
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    let (mut end, mut spaced, mut kept_from) = (part.start, false, 0);
+    for (at, ch) in native.char_indices() {
+        if let Some(reminder) = reminders.next_if(|reminder| reminder.start() == at) {
+            kept_from = reminder.end();
+        } else if at >= kept_from && native[at..].starts_with(OMO_INTERNAL_INITIATOR_MARKER) {
+            kept_from = at + OMO_INTERNAL_INITIATOR_MARKER.len();
+        }
+        if at < kept_from {
+            continue;
+        }
+        if ch.is_whitespace() {
+            spaced = end > part.start;
+            continue;
+        }
+        let (before, start) = (end, end + usize::from(std::mem::take(&mut spaced)));
+        let bracket = matches!(ch, ALIAS_OPEN | ALIAS_CLOSE);
+        end = start + if bracket { 1 } else { ch.len_utf8() };
+        while prose.next_if(|&(_, last)| last <= at).is_some() {}
+        if prose.peek().is_some_and(|&(first, _)| first <= at) {
+            match ranges.last_mut().filter(|range| range.end == before) {
+                Some(range) => range.end = end,
+                None => ranges.push(start..end),
+            }
+        }
+    }
+    if end == part.end { ranges } else { Vec::new() }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{MAX_COMMITS_PER_BLOCK, clean_user_text, is_user_written, merge_commit_hashes};
+    use proptest::prelude::*;
+
+    use super::{
+        MAX_COMMITS_PER_BLOCK, clean_user_text, is_user_written, merge_commit_hashes,
+        normalize_text, user_text_ranges,
+    };
+    use crate::history_summarizer_chunk::escape_markers;
 
     fn hashes(prefix: &str, count: usize) -> Vec<String> {
         (0..count).map(|i| format!("{prefix}{i}")).collect()
@@ -322,6 +370,98 @@ mod tests {
             if existing_len <= MAX_COMMITS_PER_BLOCK {
                 assert!(merged.len() <= MAX_COMMITS_PER_BLOCK);
             }
+        }
+    }
+
+    /// The presented text each range of a user message's second part holds, behind an attachment.
+    fn user_words(native: &str) -> Vec<String> {
+        let text = normalize_text(&clean_user_text(native));
+        let presented = escape_markers(&text).unwrap_or_else(|| text.clone());
+        let presented = format!("file / {presented}");
+        user_text_ranges("user", "m", &[("file".into(), None), (text, Some(native))])
+            .into_iter()
+            .map(|range| presented[range].to_owned())
+            .collect()
+    }
+
+    /// Each shape that withholds words the user typed, beside a control the layout reads as
+    /// prose. A fence or an opening tag line that nothing closes and an unreadable line withhold
+    /// the rest of the block as well.
+    #[test]
+    fn the_users_words_are_the_prose_outside_the_layouts_filled_runs() {
+        let cases: [(&str, &[&str]); 16] = [
+            ("Lift it.\n```\nlift\n```\nGo on.", &["Lift it.", "Go on."]),
+            ("Lift it.\n```\nlift\nGo on.", &["Lift it."]),
+            ("Lift `it`.\nGo on.", &["Lift `it`. Go on."]),
+            ("Lift it.\n<n>\nlift\n</n>\nGo on.", &["Lift it.", "Go on."]),
+            ("Lift it.\n<n>\nlift\nGo on.", &["Lift it."]),
+            ("Lift it.\nn >\nlift\nGo on.", &["Lift it. n > lift Go on."]),
+            ("Lift it.\n<n>lift</n>\nGo on.", &["Lift it.", "Go on."]),
+            (
+                "Lift it.\nSo <n>lift</n>\nGo on.",
+                &["Lift it. So <n>lift</n> Go on."],
+            ),
+            ("Lift it.\nli\rft\nGo on.", &["Lift it."]),
+            ("Lift it.\nlift\r\nGo on.", &["Lift it. lift Go on."]),
+            // A line of other text whose later `<` opens a pair keeps the text ahead of it.
+            (
+                "Lift it, see <n a>\ny\n</n>\nGo on.",
+                &["Lift it, see", "Go on."],
+            ),
+            // A pair runs to the last line that closes its name, so words between two pairs of
+            // one name lie inside it.
+            ("<n>\ny\n</n>\nLift it.\n<n>\ny\n</n>\nGo on.", &["Go on."]),
+            // A statement rule of capture withholds none of these: a list item, a lead-in line
+            // and the line behind it, part of a sentence.
+            ("Do this:\n- lift it", &["Do this: - lift it"]),
+            // The ranges hold through what cleaning drops, white space of more than one byte, and
+            // the escaped brackets.
+            (
+                "\u{3000}\u{ab}a\u{bb}<system-reminder>x <!-- OMO_INTERNAL_INITIATOR --></system-reminder>b\u{3000}\n<n>\ny\n</n>\n c ",
+                &["\"a\"b", "c"],
+            ),
+            (
+                "a <!-- OMO_INTERNAL_INITIATOR -->b\n```\ny\n```\nc",
+                &["a b", "c"],
+            ),
+            // A removed reminder joins the halves of a marker, which one pass does not follow.
+            (
+                "a <!-- OMO_INTERNAL<system-reminder>x</system-reminder>_INITIATOR --> b",
+                &[],
+            ),
+        ];
+        for (native, expected) in cases {
+            assert_eq!(user_words(native), expected, "{native:?}");
+        }
+    }
+
+    proptest! {
+        /// The ranges of a message built from known pieces hold every word of its prose in order
+        /// and none of a filled run, whatever white space, reminders and brackets stand between.
+        #[test]
+        fn the_ranges_hold_each_word_of_the_prose_and_no_other(
+            pieces in proptest::collection::vec((0usize..6, 0usize..4), 0..24),
+        ) {
+            let (mut native, mut prose) = (String::new(), String::new());
+            for (at, (piece, space)) in pieces.into_iter().enumerate() {
+                let space = ["", " ", "\u{3000}\t", "\n \n"][space];
+                native.push_str(space);
+                native.push_str(&match piece {
+                    0 => format!("```\nset{at}\n```"),
+                    1 => format!("<n{at}>\nset{at}\n</n{at}>"),
+                    2 => format!("<n>set{at}</n>"),
+                    3 => format!("<system-reminder>set{at}</system-reminder>"),
+                    4 => format!("\u{ab}said{at}\u{bb}"),
+                    _ => format!("said{at} \u{e9}<!-- OMO_INTERNAL_INITIATOR -->"),
+                });
+                native.push('\n');
+                match piece {
+                    4 => prose.push_str(&format!("\"said{at}\" ")),
+                    5 => prose.push_str(&format!("said{at} \u{e9} ")),
+                    _ => {}
+                }
+            }
+            prop_assert_eq!(user_words(&native).join(" "), prose.trim_end(), "{:?}", native);
         }
     }
 

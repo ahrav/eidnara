@@ -34,12 +34,14 @@ segment is truncated to `CLAIMS_PER_SEGMENT`. The position in the vector is
 the index.
 
 `crates/daemon/src/chunk_text.rs::user_text_ranges` computes the ranges for
-`crates/daemon/src/history_summarizer_chunk.rs::message_part`: one byte
-range of the presented part per text block of a user-role message outside
-the reserved `eidnara:` id space whose cleaned text passes
+`crates/daemon/src/history_summarizer_chunk.rs::message_part`: the byte
+ranges the presented part gives the prose of each text block of a user-role
+message outside the reserved `eidnara:` id space whose cleaned text passes
 `is_user_written`. Attachment placeholders and tool-result digests lie
-outside every range. `text_parts` flags a text block through
-`chunk_text::is_typed_text`, which leaves out two forms of native text. The
+outside every range. `text_parts` gives no native text, and so no range, for
+a block that carries the mark `WireBlock::not_typed` or that
+`chunk_text::is_typed_text` rejects; the block's presented text stays.
+`is_typed_text` rejects two forms of native text. The
 first is the form `crates/daemon/src/codec/pi.rs::bash_execution_text`
 writes, read by
 `crates/daemon/src/memory_capture.rs::is_pi_bash_execution_text`; a Pi
@@ -55,9 +57,29 @@ own words keeps its range. `is_typed_text` also leaves out a block whose
 part's `metadata` into that namespace, and the plugin's
 `isMachineAuthoredPart`
 (`packages/opencode-plugin/src/hooks/context/read-session-formatting.ts`)
-reads such a part as machine-authored. The codec does not copy the part's
-`synthetic` flag, so a part marked `synthetic` alone keeps its range; the
-catalog record holds that as an open question.
+reads such a part as machine-authored.
+
+The codec that derives the window sets `not_typed` on a decoded block whose
+native part or row carries one of the marks memory capture's source adapters
+read, through the helpers of `crates/daemon/src/harness_sources.rs` those
+adapters call: `own_text` and `opencode_not_typed` for OpenCode,
+`pi_not_typed` for Pi. A Pi row without `userTyped` is unmarked; that holds
+for an `{id, message}` row too, which gives capture no source for want of a
+`type`, so its text may lift. The member is `#[serde(skip)]` and the block's
+equality leaves it out, so its JSON, hashes, and stored fingerprints stay,
+and a block decoded from JSON is unmarked.
+
+`crates/daemon/src/memory_capture.rs::Prose::user_prose` gives the prose
+ranges of the native text, and capture's `quotes_user_written_text` reads
+the same function. `chunk_text::presented_prose` maps them through the
+cleaning, the normalization, and the marker escape in one pass, and gives no
+range for a text whose presented length it does not reproduce. The fold
+applies none of capture's rules for a statement. The reading has a limit of
+the layout: in the one text Pi sends for `/eidnara-aug`, where the typed
+prompt opens a code fence and never closes it, a bare fence line inside the
+block ends that fence, so a lift's words behind it read as prose and lift the
+constraint, and capture's `quotes_user_written_text` reads the layout the same
+way.
 
 `crates/daemon/src/history_summarizer_validate.rs::parse_claims` unescapes
 each child element before the checks, so the bounds count unescaped bytes.
@@ -72,7 +94,14 @@ exercises this.
 Tests for the `Lifted` anchor rule:
 `crates/daemon/src/history_open_items_tests.rs::{a_lift_takes_effect_only_as_a_whole_line_whose_claim_cites_a_user_message,
 a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing,
-a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_text}`
+a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_other_text,
+a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing,
+a_part_no_mark_withholds_lifts_the_constraint,
+a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing,
+a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline}`,
+`crates/daemon/src/codec/mod.rs::tests::a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash`,
+`crates/daemon/src/chunk_text.rs::tests::{the_users_words_are_the_prose_outside_the_layouts_filled_runs,
+the_ranges_hold_each_word_of_the_prose_and_no_other}`,
 and `crates/daemon/src/history_summarizer_chunk.rs::digest_chunk_tests::{a_part_is_marked_user_only_when_it_renders_a_user_messages_text,
 a_pi_row_is_marked_user_only_when_it_is_a_user_message,
 an_opencode_part_with_a_marker_kind_is_not_user_text}`.
@@ -115,6 +144,24 @@ eight distinct keys in one segment. A value whose escaped form exceeds 128
 bytes but whose unescaped form does not.
 
 ## Investigation log
+
+### Q: Should the codec carry OpenCode's per-part `synthetic` flag?
+
+- Sources examined: `codec/opencode.rs::decode_rows`, `codec/pi.rs::decode_rows`,
+  `harness_sources.rs::{own_text, untyped_mark, pi_units_within}`,
+  `lib.rs::TransformRequest::ready_snapshot`, ticket #1528.
+- Findings: at `42fe8162` a lift claim that cites the `/eidnara-aug` block, a
+  file the harness inlined or wrapped, a command's body, or a row marked as
+  typed by nobody retires the constraint. The snapshot `session.wrapup` folds
+  from drops the native rows and keeps the decoded messages, which it shares,
+  so the mark is still on them.
+- Missing evidence: no live run in which a model wrote such a claim (0 of 16).
+- Conclusion: resolved with answer: no for the CK form. The codec carries no
+  per-block flag in the serialized CK block; it sets a mark on the daemon's
+  decoded block, from capture's own test of a part, that is never serialized
+  and takes no part in equality, and the chunk builder leaves such a part out.
+  The CK bytes, the plugins' encoders and the stored block fingerprints are
+  unchanged.
 
 ### Q: Does the implemented order match D-4?
 

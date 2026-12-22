@@ -1231,7 +1231,7 @@ fn last_block_id(message: &FlatMessage<'_>) -> Option<String> {
     message.blocks.last().map(|block| block.id.clone())
 }
 
-fn text_parts(message: &FlatMessage<'_>) -> Vec<(String, bool)> {
+fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<&'a str>)> {
     message
         .blocks
         .iter()
@@ -1244,9 +1244,9 @@ fn text_parts(message: &FlatMessage<'_>) -> Vec<(String, bool)> {
                 };
                 let normalized = normalize_text(&cleaned);
                 let typed = !block.wire.not_typed && is_typed_text(&block.wire, text);
-                (!normalized.is_empty()).then_some((normalized, typed))
+                (!normalized.is_empty()).then_some((normalized, typed.then_some(text.as_str())))
             }
-            BlockKind::Media(media) => Some((media_placeholder(media), false)),
+            BlockKind::Media(media) => Some((media_placeholder(media), None)),
             _ => None,
         })
         .collect()

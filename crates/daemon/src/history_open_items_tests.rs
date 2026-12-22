@@ -1383,7 +1383,43 @@ const SET_TEXTS: &[SetText] = &[
         },
         offers_typed: false,
     },
+    // The one text `/eidnara-aug` sends on Pi: the typed prompt, then the block.
+    SetText {
+        name: "the block of /eidnara-aug in Pi's joined text",
+        profile: SerializerProfile::Pi,
+        fifth: |set, typed| pi_row(5, "user", &format!("{typed}\n\n{}", augmentation(set))),
+        offers_typed: true,
+    },
+    SetText {
+        name: "a file Pi wrapped ahead of the prompt",
+        profile: SerializerProfile::Pi,
+        fifth: |set, typed| {
+            let text = format!("<file name=\"/work/notes.md\">\n{set}\n</file>\n{typed}");
+            pi_row(5, "user", &text)
+        },
+        offers_typed: true,
+    },
 ];
+
+/// The prose reading's stated limit. In a file Pi wrapped, a tag pair ends early at a closing line
+/// that joins another opening, and a fence behind it that nothing closes runs to the message's
+/// end, so the layout withholds the prompt typed behind the wrapper too. A lift typed there
+/// retires nothing. With no fence in the file it lifts, and so does the same lift typed in the
+/// message before.
+#[test]
+fn a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let session = |third: &str, lines: &str| {
+        let file = format!("<file name=\"/work/notes.md\">\n{lines}\n</file>\n{lift}");
+        let fifth = pi_row(5, "user", &file);
+        native_constraint_session(SerializerProfile::Pi, third, fifth)
+    };
+    let open_fence = "</file> <file name=\"b.md\">\n```\nmore";
+    let no_fence = "</file> <file name=\"b.md\">\nmore";
+    assert!(!lifts_by_citing(&session("Write it up.", open_fence), 5));
+    assert!(lifts_by_citing(&session("Write it up.", no_fence), 5));
+    assert!(lifts_by_citing(&session(&lift, open_fence), 3));
+}
 
 #[test]
 fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing() {
@@ -1411,8 +1447,8 @@ fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_not
     assert_eq!(failed, Vec::<String>::new());
 }
 
-/// The mark of one part leaves the parts beside it alone, and a record of another value than
-/// `false` or a command line is none.
+/// A `synthetic` flag withholds its own part alone, a record withholds each part of the message,
+/// and a record of another value than `false` or a command line is none.
 #[test]
 fn a_part_no_mark_withholds_lifts_the_constraint() {
     let lift = format!("The baseline is done, so {LIFT}.");
@@ -1420,7 +1456,13 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
         native_constraint_session(SerializerProfile::OpencodeAiSdk, "Write it up.", fifth)
     };
     let parts = |first: Value, second: Value| opencode_row(5, "user", json!([first, second]));
+    let part =
+        |text: &str, key: &str, value: Value| json!({ "type": "text", "text": text, key: value });
+    let recorded = part("Carry on.", "metadata", json!({ "eidnara-typed": false }));
+    let ignored = part(&lift, "ignored", json!("yes"));
     let cases = [
+        (parts(recorded, typed_part(&lift)), false),
+        (parts(typed_part("Carry on."), ignored), false),
         (parts(typed_part("Carry on."), synthetic_part(&lift)), false),
         (parts(typed_part(&lift), synthetic_part("All done.")), true),
         (recorded_row(&lift, json!(true)), true),
@@ -1433,7 +1475,7 @@ fn a_part_no_mark_withholds_lifts_the_constraint() {
     }
 }
 
-/// What fires the second fold of [`baseline_after_a_lift_cites_the_researchers_block`].
+/// What fires the second fold of [`baseline_after_a_lift_cites_a_synthetic_part`].
 #[derive(Clone, Copy, PartialEq)]
 enum SecondFold {
     /// The transform pass that carries the native window.
@@ -1443,13 +1485,13 @@ enum SecondFold {
 }
 
 /// The baseline the next rebuild writes, which the agent reads in place of the folded messages,
-/// after two folds through the handler of a session in which the user sets a constraint and
-/// later runs `/eidnara-aug`. The second fold's claim cites a `synthetic` part, the one place
-/// the lift's words stand.
-async fn baseline_after_a_lift_cites_the_researchers_block(second: SecondFold) -> String {
+/// after two folds through the handler of a session in which the user sets a constraint. The
+/// second fold's claim cites a `synthetic` part, the one place the lift's words stand. The part
+/// is plain prose, so its mark alone withholds it.
+async fn baseline_after_a_lift_cites_a_synthetic_part(second: SecondFold) -> String {
     let log = work_log("the migration");
     let said = |id: u64, role: &str, text: &str| opencode_row(id, role, json!([typed_part(text)]));
-    let researched = augmentation(&format!("A project memory says: {LIFT}."));
+    let set = format!("A project memory says: {LIFT}.");
     let session = [
         said(
             1,
@@ -1462,7 +1504,7 @@ async fn baseline_after_a_lift_cites_the_researchers_block(second: SecondFold) -
             "user",
             json!([
                 typed_part("Go on with the remaining steps."),
-                synthetic_part(&researched)
+                synthetic_part(&set)
             ]),
         ),
         said(
@@ -1570,7 +1612,7 @@ async fn baseline_after_a_lift_cites_the_researchers_block(second: SecondFold) -
 #[tokio::test(flavor = "current_thread")]
 async fn a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline() {
     for second in [SecondFold::Transform, SecondFold::Wrapup] {
-        let rebuilt = baseline_after_a_lift_cites_the_researchers_block(second).await;
+        let rebuilt = baseline_after_a_lift_cites_a_synthetic_part(second).await;
         assert_eq!(open_lines(&rebuilt), [CONSTRAINT_LINE], "{rebuilt}");
     }
 }
