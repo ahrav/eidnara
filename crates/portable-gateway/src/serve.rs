@@ -664,6 +664,37 @@ mod tests {
         assert_eq!(lengths, [super::INGRESS_BYTES + 1, 0, 4095]);
     }
 
+    /// G3: a line that waits for room is let in only once it fits beside the lines still held, and the bound is 1 MiB
+    /// to the byte. 256 lines of 4,096 bytes fill the bound exactly, so the line of 8,192 bytes behind them is read,
+    /// the 257th stamp, and waits. One line taken leaves it 4,096 bytes short of room, so it waits on and the thread
+    /// reads no further. A second line taken leaves room for exactly it: the thread lets it in and reads the empty
+    /// line behind it, the 258th stamp, which counts one byte and waits in its turn, with the last line unread. A
+    /// thread that let the waiting line in at the first hand-over, or whose hand-over gave back more than the line
+    /// taken, would read on at the first point; one whose bound were a byte more than 1 MiB would read on at the
+    /// second. Then every line arrives whole and in order.
+    #[test]
+    fn an_ingress_lets_a_waiting_line_in_only_once_it_fits() {
+        let mut line = vec![b'a'; 4096];
+        line.push(b'\n');
+        let mut input = line.repeat(256);
+        input.extend(vec![b'w'; 8192]);
+        input.extend_from_slice(b"\n\nlast\n");
+        let mut ingress = Ingress::start(std::io::Cursor::new(input)).unwrap();
+        assert_eq!(settled(&ingress.room.stamped, 257), 257);
+        let first = ingress.next().unwrap().unwrap();
+        assert_eq!(settled(&ingress.room.stamped, 257), 257);
+        let second = ingress.next().unwrap().unwrap();
+        assert_eq!(settled(&ingress.room.stamped, 258), 258);
+        let lengths: Vec<usize> = [first, second]
+            .into_iter()
+            .chain(drained(ingress))
+            .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
+            .collect();
+        let mut expected = vec![4096; 256];
+        expected.extend([8192, 0, 4]);
+        assert_eq!(lengths, expected);
+    }
+
     /// A reader that hands out `first` and then panics.
     struct Panicking(Option<&'static [u8]>);
 
@@ -684,6 +715,19 @@ mod tests {
         assert_eq!(first.line.as_deref(), Some(b"first".as_slice()));
         let error = ingress.next().unwrap().expect_err("the panic is an error");
         assert_eq!(error.to_string(), "the input's reader panicked");
+        assert!(ingress.next().is_none());
+    }
+
+    /// An ingress whose read fails hands the line before the failure on, then the failure, once, and then nothing:
+    /// its thread ended at the failed read. A thread that read on behind the failure would hand on a second one.
+    #[test]
+    fn an_ingress_whose_read_fails_hands_the_error_on_once_and_ends() {
+        let input = BufReader::new(b"first\n".as_slice().chain(Failing));
+        let mut ingress = Ingress::start(input).unwrap();
+        let first = ingress.next().unwrap().unwrap();
+        assert_eq!(first.line.as_deref(), Some(b"first".as_slice()));
+        let error = ingress.next().unwrap().expect_err("the failed read");
+        assert_eq!(error.to_string(), "the input is gone");
         assert!(ingress.next().is_none());
     }
 
