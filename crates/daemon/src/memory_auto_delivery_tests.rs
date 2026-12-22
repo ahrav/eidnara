@@ -14643,3 +14643,158 @@ async fn a_correction_that_opens_with_the_relayed_labels_words_keeps_its_replace
         [(stated(CORRECTION), "visible".to_string())]
     );
 }
+
+/// A relayed sentence that a build before the `Relayed text` label stored under `User stated:` is
+/// served and quoted as stored. The row is written here as that build wrote it: a plan frozen
+/// with the earlier label, published as frozen, with the speaker `other` in its rationale.
+/// Explicit search and the contested line of the rule it contests carry the row's own words. A
+/// reader that chooses the label again from the recorded speaker when it serves or quotes the
+/// row fails.
+#[tokio::test]
+async fn a_relayed_row_stored_before_the_relayed_label_is_served_and_quoted_as_stored() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    // With no time to commit, the submission freezes its plan and publishes none.
+    waits(&handler, Duration::ZERO, Duration::from_secs(2));
+    let relaying = format!("This is from the contractor's notes. {TUESDAY}");
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", &relaying)],
+        |_, existing| {
+            vec![Extracted {
+                contests: ids_containing(existing, "Thursday"),
+                ..relayed(TUESDAY)
+            }]
+        },
+    )
+    .await;
+    // The plan as the earlier build froze it.
+    store
+        .execute_tag_sql_for_test(
+            "UPDATE memory_capture_jobs
+             SET prepared_json = replace(prepared_json, 'Relayed text: ', 'User stated: '),
+                 retry_at_ms = 0
+             WHERE prepared_json IS NOT NULL",
+        )
+        .unwrap();
+    production_waits(&handler);
+    let next = json!({"method": "memory.capture.next", "session_id": "s2", "model": "custom-native/model"});
+    let published = body(
+        handler
+            .handle_native_capture_next(test_route(SECOND), &next)
+            .await,
+    );
+    assert_eq!(published["state"], "ready", "{published}");
+    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            (stated(THURSDAY), "visible".to_string()),
+            (stated(TUESDAY), "labeled".to_string()),
+        ]
+    );
+    let stored = memory_rows(&handler, &project);
+    let earlier = stored.iter().find(|row| row.1 == stated(TUESDAY)).unwrap();
+    assert_eq!(earlier.3["speaker"], "other", "{:?}", earlier.3);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await)
+        .expect("the approved statement is delivered");
+    let lines: Vec<&str> = block
+        .lines()
+        .filter(|line| line.contains("Thursday") || line.contains("Tuesday"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{block}");
+    assert!(
+        lines[0].contains(&stated(THURSDAY))
+            && lines[0].contains("; contested ")
+            && lines[0].ends_with(&format!(" by {}: \"{}\")", earlier.0, stated(TUESDAY))),
+        "{block}"
+    );
+}
+
+/// A fragment of a long user message is a user source: its quotation takes the label of its
+/// settled speaker, as a whole message's does, and is stored for search unapproved. A writer
+/// that labels a fragment's quotation by the source's role alone fails for the two relayed rows,
+/// and one that labels by the approval fails for the user's own words.
+#[tokio::test]
+async fn a_fragment_of_a_long_user_message_labels_its_quotation_by_the_speaker() {
+    for (speaker, label) in [
+        (Voice::User, "User stated"),
+        (Voice::Other, "Relayed text"),
+        (Voice::Absent, "Relayed text"),
+    ] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let fragment = format!("{}:0", "c".repeat(64));
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[(fragment.as_str(), "user", TUESDAY)],
+            |_, _| {
+                vec![Extracted {
+                    speaker,
+                    ..fact(TUESDAY)
+                }]
+            },
+        )
+        .await;
+        assert_eq!(
+            explicit_search(&handler, (SECOND, "s2"), &project).await,
+            [(format!("{label}: {TUESDAY}"), "labeled".to_string())]
+        );
+    }
+}
+
+/// A question the user opens with the words `Relayed text: ` keeps them when capture compares
+/// its quotation with the rule it contests, in the release of unsupported links and in the
+/// validation of the plan alike: capture never labeled the quotation, so the words are the
+/// user's. Here they are the only words the two share. The source completes and the rule records
+/// the question as its contest. A validation that strips the words from the raw quotation
+/// refuses the source, and a release that strips them drops the contest.
+#[tokio::test]
+async fn a_sentence_that_opens_with_the_relayed_labels_words_keeps_its_contest() {
+    const RULE: &str = "Keep relayed text verbatim in the changelog.";
+    const SENTENCE: &str = "Relayed text: is it redacted before it is stored?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(&handler, FIRST, "s1", &[("m1", "user", RULE)], |_, _| {
+        vec![fact(RULE)]
+    })
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", SENTENCE)],
+        |_, existing| {
+            vec![Extracted {
+                contests: ids_containing(existing, "verbatim"),
+                ..fact(SENTENCE)
+            }]
+        },
+    )
+    .await;
+    let status = store
+        .memory_capture_status(kernel_routes::ProjectBinding::new(&project).digest())
+        .unwrap();
+    assert_eq!((status.completed, status.pending, status.failed), (2, 0, 0));
+    let rows = memory_rows(&handler, &project);
+    let contesting = rows
+        .iter()
+        .find(|row| row.1 == stated(SENTENCE))
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    let rule = rows.iter().find(|row| row.1 == stated(RULE)).unwrap();
+    assert_eq!(
+        rule.3["contested_by"]["memory"], contesting.0,
+        "{:?}",
+        rule.3
+    );
+}
