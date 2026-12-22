@@ -373,8 +373,7 @@ const server: Plugin = async (ctx) => {
                 eidnara == null &&
                 input.command in getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig))
             ) {
-                const message =
-                    "Eidnara is off in this directory, so this command does not run.";
+                const message = "Eidnara is off in this directory, so this command does not run.";
                 log.warn(`[eidnara] ${message}`);
                 showHostToast(ctx.client, {
                     title: "⚠️ Eidnara is off",

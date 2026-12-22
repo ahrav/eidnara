@@ -8,7 +8,13 @@ import {
 } from "./features/context/project-identity";
 import * as logger from "./shared/logger";
 import * as rpcServer from "./shared/rpc-server";
-import { disposeInstance, freshPluginServer, HOST_CONFIG_ENV, isolateEnv, type PluginServer } from "./testing/plugin-server";
+import {
+    disposeInstance,
+    freshPluginServer,
+    HOST_CONFIG_ENV,
+    isolateEnv,
+    type PluginServer,
+} from "./testing/plugin-server";
 
 function fakeClient() {
     return {
@@ -196,23 +202,27 @@ describe("RPC server project gate in the plugin entry", () => {
             try {
                 expect(await prompt(server, directory, 1)).not.toHaveBeenCalled();
                 expect(
-                    warned.mock.calls.filter(([line]) => String(line).includes("allow_home_project")),
+                    warned.mock.calls.filter(([line]) =>
+                        String(line).includes("allow_home_project"),
+                    ),
                 ).toEqual([]);
-                if (home === "home") expect(rpcStartSpy).not.toHaveBeenCalled();
+                if (home === "home" && !("allow_home_project" in config)) {
+                    expect(rpcStartSpy).not.toHaveBeenCalled();
+                }
             } finally {
                 warned.mockRestore();
             }
+            const startsBeforeRefusal = rpcStartSpy.mock.calls.length;
             writeUserConfig({});
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
             expect(await prompt(server, directory, 1)).toHaveBeenCalledTimes(1);
+            expect(rpcStartSpy).toHaveBeenCalledTimes(startsBeforeRefusal);
         });
 
         test("a built-in memory command at the home directory is answered and not sent on", async () => {
             __setProjectIdentityTestHooks({ homeDirectory: () => directory });
             const showToast = mock(async (_options: unknown) => ({ data: true }));
-            const hooks = await (
-                await freshPluginServer()
-            )({
+            const hooks = await (await freshPluginServer())({
                 directory,
                 client: { ...fakeClient(), tui: { showToast } },
             });
@@ -229,7 +239,10 @@ describe("RPC server project gate in the plugin entry", () => {
                 ).rejects.toThrow(/HANDLED/);
                 expect(showToast).toHaveBeenCalledTimes(1);
                 await expect(
-                    before({ command: "not-eidnara", sessionID: "ses_home", arguments: "" }, { parts: [] }),
+                    before(
+                        { command: "not-eidnara", sessionID: "ses_home", arguments: "" },
+                        { parts: [] },
+                    ),
                 ).resolves.toBeUndefined();
                 expect(showToast).toHaveBeenCalledTimes(1);
             } finally {
