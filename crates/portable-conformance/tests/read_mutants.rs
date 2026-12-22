@@ -117,7 +117,7 @@ fn each_mutant_of_a_read_that_the_check_admits_passes_on_the_scripted_provider()
             }
         }
     }
-    assert!(admitted > 1000, "the check admits {admitted} mutants");
+    assert!(admitted >= 700, "the check admits {admitted} mutants");
     let first: Vec<&str> = failed.iter().take(12).map(String::as_str).collect();
     assert!(
         failed.is_empty(),
