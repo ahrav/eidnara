@@ -483,6 +483,9 @@ mod tests {
         assert!(here.join("src").is_dir(), "{here:?} holds no src");
         let (working, climbing) = (here.join("setup.sock"), here.join("src/../src/setup.sock"));
         let (working, climbing) = (working.to_str().unwrap(), climbing.to_str().unwrap());
+        // The socket beside the working directory itself, which an empty path joined to that directory would name.
+        let beside = here.with_file_name("setup.sock");
+        let beside = beside.to_str().unwrap();
         let cases = [
             ("/a/run/connection.json", "/a/run/setup.sock", true),
             ("/a/run/connection.json", "/a//run/./setup.sock", true),
@@ -493,6 +496,7 @@ mod tests {
             ("src/connection.json", climbing, false),
             ("connection.json", working, true),
             ("", working, false),
+            ("", beside, false),
         ];
         for (connection_file, setup_socket, taken) in cases {
             let publication = ConnectionInfo {
