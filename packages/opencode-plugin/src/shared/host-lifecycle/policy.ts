@@ -283,7 +283,7 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
     doctor: "native_probe_unavailable",
 };
 
-/** `shutdown_timeout` permits only `stopping`; other timeout reasons use the root classifier's state. */
+/** A synthesized `shutdown_timeout` takes `stopping`, the state that asserts no daemon observation; other timeout reasons use the root classifier's state. */
 function timeoutResult(
     command: LifecycleCommand,
     root: string,

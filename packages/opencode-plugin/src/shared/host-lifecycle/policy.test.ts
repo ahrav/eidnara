@@ -2894,7 +2894,7 @@ describe("native result labeling and indeterminate effects", () => {
             const expected = {
                 start: { reason: "startup_timeout", state: "stopped" },
                 restart: { reason: "startup_timeout", state: "stopped" },
-                // `shutdown_timeout` requires `stopping`; `stopped` fails parser validation.
+                // A synthesized `shutdown_timeout` takes `stopping`, which asserts no daemon observation; `stopped` fails parser validation.
                 stop: { reason: "shutdown_timeout", state: "stopping" },
                 // A read-only probe ran out of time; no startup was attempted.
                 status: { reason: "native_probe_unavailable", state: "stopped" },

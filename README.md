@@ -10,13 +10,24 @@ sessions, and a long session keeps working inside its context window.
 - **Project memory.** After each turn the plugin has the summarizer model extract what the user stated: standing
   rules and open work. In a Pi session working in the project's root, the daemon also records the project files
   that a user message named and the agent then opened with `read` or named in a `bash` command: paths of at most
-  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. A later
-  session of the same project starts with those statements, word for word, and a list of those files in a
-  `<project-memory>` block of at most 4,000 tokens by default. When the block is over its budget it admits standing
-  rules ahead of remarks about one piece of work. When it leaves out a standing rule or open work and room remains
-  for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped file and document
-  lines raise no notice, and a budget too small for the notice beside one entry gives none, so a block without the
-  notice can still leave entries out.
+  256 bytes of ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is
+  saved in the background, a later session of the same project may start with those statements, word for word, and a
+  list of those files, in a `<project-memory>` block of at most 4,000 tokens by default. When the block is over its
+  budget it admits standing rules ahead of remarks about one piece of work. When it leaves out a standing rule or open
+  work and room remains for a notice, it ends with a notice that `eidnara_search` returns the entries left out. Dropped
+  file and document lines raise no notice, and a budget too small for the notice beside one entry gives none, so a
+  block without the notice can still leave entries out.
+- **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
+  set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
+  line, a rule that comes after a line of yours ending in a colon, or a rule typed directly behind a file as in
+  `pi @notes.txt "..."`. So does any rule in a message of more than 16 KiB, such as one with a pasted log. When you
+  accept the agent's proposal in a word, memory may keep your reply, but not the convention you agreed to. The cure is
+  the same each time: state the rule in a message of its own, as a plain sentence that starts with an ordinary word and
+  holds no question mark. `memory.statement_reading.enabled` in the user configuration can bring a rule into the block
+  from a list, after a colon or behind a file, where the reading finds it to be your statement. It normally adds one
+  model request for each whole message it reads, and a failure or a restart can lead to another. It is off by default:
+  when we compared the capture readings together, the agent followed 66 % of the rules typed in long projects with them
+  on and 74 % with them off, and a review of their code left findings open (`docs/DECISIONS.md`, D11).
 - **Scope and lifetime.** Statements are kept per project. A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory
   OpenCode reports for it. A preference stated in one project, such as "no red or green in charts", reaches the
@@ -144,15 +155,16 @@ stopped; this is how the current release behaves.
 
 What a fresh install does:
 
-- Memory is on. A statement made in one session is delivered at the start of the next.
+- Memory is on. A later session can receive a statement once background capture has saved it, if its block
+  [takes it](#what-it-does). Capture waits for a summarizer model.
 - A Pi session whose project root, as Pi resolves it from the working directory, is the home directory has a
   project only when the user configuration sets `"allow_home_project": true`; a project configuration cannot set
   it. Without a project, Pi skips its own turn checkpoint and memory extraction for the session, and its
   `eidnara_search`, `eidnara_memory`, and `eidnara_note` tools refuse to run. When Eidnara compaction is on, its
   passes still reach the daemon. While memory is on, Pi with a UI shows a warning about it once per process.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, and the plugin's status names `eidnara setup`.
-- Context management starts once a summarizer model is configured (`history_summarizer.module_model`, which
+  wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
+- Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
   must resolve from the same `HOME`. When it does not, the daemon stays off and `eidnara daemon start` reports
@@ -177,8 +189,9 @@ What a fresh install does:
 3. Restore the native settings you want back, as described below.
 4. Start the harness processes again and check what each host resolves.
 
-Turning Eidnara off leaves the changes that Eidnara's setup, `eidnara doctor --force`, or the OpenCode conflict
-dialog made:
+Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction, and on OMP its own
+memory, can stay off until you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor
+--force`, or the OpenCode conflict dialog made these changes:
 
 - OpenCode: `compaction.auto` and `compaction.prune` set to `false` while Eidnara compaction was on;
   `compaction.auto` set to `true` while Eidnara was on with its compaction off; and, while Eidnara was on, a
@@ -187,11 +200,10 @@ dialog made:
 - OMP: `compaction.enabled` set to `false` while Eidnara compaction was on, and `memory.backend` set to `off` while
   Eidnara memory was on.
 
-To get a setting back, restore the value you had before Eidnara in the config layer that sets it. Check what the
-host resolves with `opencode debug config` or `omp config get <key> --json`, run in the directory and environment
-the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE` apply. Other layers a host
-supports, such as managed, organization, remote, or launch-flag configs, can set the same keys. The oh-my-opencode
-hooks live in oh-my-opencode's own config files, which those checks do not read.
+Then check the host's effective configuration with `opencode debug config` or `omp config get <key> --json`, run in
+the directory and environment the harness starts with, since environment overrides such as `OPENCODE_DISABLE_PRUNE`
+apply. Other layers a host supports, such as managed, organization, remote, or launch-flag configs, can set the same
+keys. The oh-my-opencode hooks live in oh-my-opencode's own config files, which those checks do not read.
 
 `enabled: false` leaves a running daemon up. `eidnara daemon stop` stops the managed daemon of the data root it
 resolves from its environment, so run it with the harness's `HOME` and `XDG_DATA_HOME`; a daemon reached through
@@ -222,10 +234,11 @@ instructions carry no authority from the user. Each file's text is normalized (a
 `\r\n` folded to `\n`, each line's trailing spaces and tabs and the file's trailing newlines trimmed) and then
 XML-escaped. A top-level entry is read on every supported kernel, and an entry with a directory component is read
 where the `openat2` call succeeds. A file over 256 KiB is skipped, and so is a file that would take the block past
-128 KiB; later files in the list are still tried. A user config `"project_docs": { "files": [] }` leaves the block
-out. An existing session gets the frame line at its next composition of the session-start message: the start of a
-new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so an
-edited or emptied list reaches an open session after its harness process restarts, at its next composition.
+128 KiB; later files in the list are still tried. That cap counts the rendered block's bytes and not model tokens, so
+a long file can cost more input than the whole memory budget. A user config `"project_docs": { "files": [] }` leaves
+the block out. An existing session gets the frame line at its next composition of the session-start message: the start
+of a new session or a session's next HARD fold. The daemon reads `project_docs.files` when a session's route binds, so
+an edited or emptied list reaches an open session after its harness process restarts, at its next composition.
 
 ## Model calls Eidnara adds
 
