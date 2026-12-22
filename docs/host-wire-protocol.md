@@ -3608,6 +3608,75 @@ read that fails, on any id, fails the request, a stored value of that
 admission that does not decode among them: the answer is that failure's state
 alone, with no `chains` member.
 
+### 7.13 `kernel.read` matching pages
+
+`kernel.read` is the Context route's read of one surface. Its body and answer
+are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
+routes' shared envelope, as Section 7.12 says of that envelope. This section is
+normative for the three request members and the one answer member a matching
+page adds, and for what fails a matching page; it does not restate the route.
+
+The request members stand together:
+
+| Member | Value |
+| --- | --- |
+| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those `query_terms` of `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
+| `decisions_of` | A string: the domain whose decisions the page serves. |
+| `max_rows` | An integer from 1 to 8,192, the most rows the page serves; absent, 8,192. |
+
+A body is refused with `invalid_params`, before any row is read, where it holds
+`matching` without `decisions_of`; `decisions_of` or `max_rows` without
+`matching`; any of the three beside `object_ids` or `gated: true`; a member out
+of its bound or of another type; or a query with no term. A member that is
+`null` reads as absent, as the route's other optional members do. A body
+without the members is served byte for byte as it was before them.
+
+Read at one snapshot (`as_of`) from the first page to the one that says
+`truncated: false`, each page sending the `next` of the page before it as
+`before`, the matching pages hold exactly the rows that the plain pages of that
+snapshot hold, that are decision objects of the domain `decisions_of`, and
+whose summary, a line feed and rationale, as the page serves them, hold a term
+of the query: the same JSON values in the same order, with equal `known_as_of`
+and `tip`. A matching page answers `gated: false`.
+
+A page reads its candidates by id through the route's served read, so each row
+it serves passes every check a plain page's row passes. The page ends at
+`max_rows` rows; where that read cuts it on the decisions' payload sizes, with
+the page's first row kept whatever it weighs; where the encoder cuts it at the
+page's serialized bytes, the plain page's budget, also with the first row
+kept; behind the last commit its walk tested, where the walk's bound ended it;
+or at the end of the rows. One page tests at most 8,192 decisions, whole
+commits newest first, and its walk ends between two commits; a first commit
+that alone holds more is tested whole. The walk tests a decision only where
+its scope's project term can match the route's project, and passes over every
+other decision before its text is read. A page can hold no row.
+
+Every matching page with `truncated: true` answers `next`, an object of the
+form of `before`, and a page with `truncated: false` carries none, as no plain
+page does. Where the page's rows ended it (its `max_rows`, the payload sizes or
+the bytes), `next` is the position of its last row. Where its walk's bound
+ended it, `next` names the newest commit the walk did not test, with an empty
+`object_id`. So `next` stands behind every row of its page and behind the
+request's `before` in serving order, and never names an object the route's
+project may not see. A page whose walk passed only over another writer's
+decisions answers:
+
+```json
+{"gated":false,"known_as_of":40,"next":{"created_commit_seq":31,"object_id":""},"rows":[],"state":{"kind":"available"},"tip":40,"truncated":true}
+```
+
+A matching page fails, as a plain page does, where the terms of the project's
+own scope, or of the scope of a decision its walk tests, do not load, whatever
+that decision's text holds. It checks no decision for its registry row: a
+decision object without its decision row fails a plain page, is on no matching
+page and fails none. A failure is answered as that failure's state alone, with
+no `rows` member.
+
+A peer written against the route as it stood before these members observes no
+change unless it sends one: with `matching`, it reads truncated pages that can
+hold no row. The TypeScript client sends none of the members, and the
+TypeScript fake kernel refuses each of them with `invalid_params`.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness
@@ -3980,7 +4049,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of` and `max_rows`, its answer member `next`, and what fails a matching page are normative in Section 7.13; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract.
 
 ## 18. Provenance ledger
 

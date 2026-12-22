@@ -260,6 +260,9 @@ function checkQueryRequest(body: Record<string, unknown>): void {
 }
 
 const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** The members of a matching `kernel.read` page (`docs/host-wire-protocol.md`, Section 7.13). */
+const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows"] as const;
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/;
 /** `confined_path::MAX_COMPONENTS` in the daemon. */
 const MAX_PATH_COMPONENTS = 16;
@@ -575,6 +578,10 @@ export class FakeKernel {
     }
 
     private readReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
+        // The daemon serves a matching page, which no TypeScript caller asks for; the fake refuses each of its members, as the daemon refuses a member it does not know.
+        for (const key of MATCHING_READ_FIELDS) {
+            if (key in body) throw invalidParams(`invalid kernel.read: \`${key}\` is not served`);
+        }
         const surface = body.surface;
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
         const forced =

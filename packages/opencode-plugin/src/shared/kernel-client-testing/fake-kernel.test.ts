@@ -193,6 +193,23 @@ function seedThree(kernel: FakeKernel): void {
 }
 
 describe("FakeKernel read filtering and row cap", () => {
+    it("refuses each member of a matching page with invalid_params, as the daemon answers a body it does not serve", () => {
+        const kernel = new FakeKernel();
+        seedThree(kernel);
+        for (const members of [
+            { matching: "oldest" },
+            { decisions_of: "memory" },
+            { max_rows: 2 },
+            { matching: "oldest", decisions_of: "memory", max_rows: 2 },
+        ]) {
+            expect(() => kernel.reply(readCall(members))).toThrow(
+                expect.objectContaining({ kind: "terminal", code: "invalid_params" }),
+            );
+        }
+        const plain = kernel.reply(readCall({})) as ReadReply;
+        expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
+    });
+
     it("scopes rows to the object_ids filter", () => {
         const kernel = new FakeKernel();
         seedThree(kernel);
