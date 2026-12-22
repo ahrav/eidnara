@@ -1,8 +1,13 @@
-//! The outside seat's race lane: writes of one workspace's memory run on one task while Finds and Reads of it run
-//! on another, on the gateway library over the fixture daemon, and each answer is held to the scripted provider's
-//! answer at one of the states the call could have read, or to a form the contract allows a call that a write
-//! crossed: a Find that leaves out results a later write changed, with `partial` and `read_interrupted`, and a Read
-//! that answers `unavailable`.
+//! An outside seat's race lane (h76, attack, review): writes of one workspace's memory run on one task while Finds
+//! and Reads of it run on `OUTSIDE_READERS` others (one unless set), each through a gateway of its own on the
+//! gateway library over the fixture daemon, and each answer is held to the scripted provider's answer at one of
+//! the states the call could have read, or to a form the contract allows a call that a write crossed: a Find that
+//! leaves out results a later write changed, with `partial` and `read_interrupted`, and a Read that answers
+//! `unavailable`. `OUTSIDE_RACE_BASE` and `OUTSIDE_RACE_BYTES` set the memories the race begins with and the bytes
+//! each holds, so a scan reads more than one page.
+//!
+//! The lane cannot tell a Find that returns a result corrected or retired before its answer was made from one that
+//! read the earlier state, since both equal a state the call could have read; the tree's seam tests hold that rule.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -111,8 +116,25 @@ struct Plan {
 
 fn plan(seed: u64) -> Plan {
     let mut rng = Rng(seed ^ 0x7261_6365);
-    let base: Vec<String> = (0..4 + below(&mut rng, 8))
-        .map(|_| words(&mut rng, 1, 3))
+    // With `OUTSIDE_RACE_BYTES` set, each memory of the race, and half of its later texts, holds that many bytes
+    // of filler behind its words, and the race begins with `OUTSIDE_RACE_BASE` memories, so a scan reads more
+    // than one page.
+    let read = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+    };
+    let pad = read("OUTSIDE_RACE_BYTES").unwrap_or(0);
+    let most = read("OUTSIDE_RACE_BASE").unwrap_or(4 + below(&mut rng, 8));
+    let base: Vec<String> = (0..most)
+        .map(|_| {
+            let text = words(&mut rng, 1, 3);
+            if pad > 0 {
+                format!("{text} {}", "~".repeat(pad))
+            } else {
+                text
+            }
+        })
         .collect();
     let mut live: Vec<usize> = (0..base.len()).collect();
     let mut count = base.len();
@@ -129,7 +151,7 @@ fn plan(seed: u64) -> Plan {
         if roll < 70 && !live.is_empty() {
             let at = pick(&mut rng, &live);
             if live.contains(&at) {
-                writes.push(Write::Correct(at, words(&mut rng, 1, 3)));
+                writes.push(Write::Correct(at, padded(&mut rng, pad)));
                 continue;
             }
         }
@@ -141,11 +163,12 @@ fn plan(seed: u64) -> Plan {
                 continue;
             }
         }
-        writes.push(Write::Put(words(&mut rng, 1, 3)));
+        writes.push(Write::Put(padded(&mut rng, pad)));
         live.push(count);
         count += 1;
     }
-    let mut probes: Vec<Probe> = (0..base.len()).map(Probe::Read).collect();
+    // The first pairs of at most twelve memories are read, so a race over a large store still turns to its Finds.
+    let mut probes: Vec<Probe> = (0..base.len().min(12)).map(Probe::Read).collect();
     for _ in 0..6 {
         let limit = if below(&mut rng, 4) == 0 {
             32
@@ -367,13 +390,22 @@ async fn race(seed: u64) -> Vec<String> {
         }]);
         heads.push(head);
     }
-    let mut gateway = Gateway::new(config.clone());
-    let bound = gateway
-        .bind(&bind_request("b", &[1], &workspace, "p-1"))
-        .await;
-    let BindBody::Bound { handle, .. } = bound.body else {
-        panic!("the library refused the Bind: {:?}", bound.body);
-    };
+    // One gateway for each reader, each under a principal of its own, so each holds a session of its own.
+    let readers = std::env::var("OUTSIDE_READERS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1usize);
+    let mut gateways = Vec::new();
+    for reader in 0..readers {
+        let mut gateway = Gateway::new(config.clone());
+        let bound = gateway
+            .bind(&bind_request("b", &[1], &workspace, &format!("p-{reader}")))
+            .await;
+        let BindBody::Bound { handle, .. } = bound.body else {
+            panic!("the library refused the Bind: {:?}", bound.body);
+        };
+        gateways.push((gateway, handle));
+    }
     let firsts: Vec<Stored> = names.pairs.iter().map(|pairs| pairs[0].clone()).collect();
     let (begun, ended, done) = (
         Arc::new(AtomicUsize::new(0)),
@@ -450,30 +482,44 @@ async fn race(seed: u64) -> Vec<String> {
             pairs
         })
     };
-    let mut calls: Vec<(usize, usize, usize, Raw)> = Vec::new();
-    let mut last_round = false;
-    while !last_round {
-        last_round = done.load(Ordering::SeqCst);
-        for (number, probe) in plan.probes.iter().enumerate() {
-            let began = ended.load(Ordering::SeqCst);
-            let raw = match probe {
-                Probe::Find(query, limit) => Raw::Find(
-                    gateway
-                        .find(&find_request(&handle, query, *limit), Received::now())
-                        .await,
-                ),
-                Probe::Read(at) => {
-                    let answer = gateway
-                        .read(&read_request(&handle, &firsts[*at]), Instant::now())
-                        .await;
-                    Raw::Read(firsts[*at].key.clone(), answer)
+    let plan = Arc::new(plan);
+    let firsts = Arc::new(firsts);
+    let mut tasks = Vec::new();
+    for (gateway, handle) in gateways {
+        let (plan, firsts) = (Arc::clone(&plan), Arc::clone(&firsts));
+        let (begun, ended, done) = (Arc::clone(&begun), Arc::clone(&ended), Arc::clone(&done));
+        tasks.push(tokio::spawn(async move {
+            let mut calls: Vec<(usize, usize, usize, Raw)> = Vec::new();
+            let mut last_round = false;
+            while !last_round {
+                last_round = done.load(Ordering::SeqCst);
+                for (number, probe) in plan.probes.iter().enumerate() {
+                    let began = ended.load(Ordering::SeqCst);
+                    let raw = match probe {
+                        Probe::Find(query, limit) => Raw::Find(
+                            gateway
+                                .find(&find_request(&handle, query, *limit), Received::now())
+                                .await,
+                        ),
+                        Probe::Read(at) => {
+                            let answer = gateway
+                                .read(&read_request(&handle, &firsts[*at]), Instant::now())
+                                .await;
+                            Raw::Read(firsts[*at].key.clone(), answer)
+                        }
+                    };
+                    calls.push((number, began, begun.load(Ordering::SeqCst), raw));
                 }
-            };
-            calls.push((number, began, begun.load(Ordering::SeqCst), raw));
-        }
+            }
+            gateway.close().await;
+            calls
+        }));
+    }
+    let mut calls: Vec<(usize, usize, usize, Raw)> = Vec::new();
+    for task in tasks {
+        calls.extend(task.await.expect("a reader ends"));
     }
     names.pairs = writer.await.expect("the writer ends");
-    gateway.close().await;
     let mut faults = Vec::new();
     let (mut crossed, mut later, mut interrupted, mut unavailable) = (0, 0, 0, 0);
     for (number, began, ended, raw) in &calls {
@@ -539,4 +585,14 @@ fn outside_writes_racing_calls_answer_from_one_state() {
         began.elapsed().as_secs_f64()
     );
     assert!(differing.is_empty(), "seeds {differing:?} differ");
+}
+
+/// One to three words, and behind them, in half of the draws, `pad` bytes that hold no word.
+fn padded(rng: &mut Rng, pad: usize) -> String {
+    let text = words(rng, 1, 3);
+    if pad > 0 && below(rng, 2) == 0 {
+        format!("{text} {}", "~".repeat(pad))
+    } else {
+        text
+    }
 }
