@@ -19,13 +19,13 @@
 //! of an unrelated workspace that waits behind that mutex, and on the daemon that ends itself for every workspace
 //! when the callback passes its bound of 30 s.
 //!
-//! The third test delays the `readlink` of the project's root again, and sends nothing on the mapped workspace:
+//! The fourth test delays the `readlink` of the project's root again, and sends nothing on the mapped workspace:
 //! its gateway stays bound and idle. The gateway of a third workspace ends, as a host ends one it no longer needs.
 //! The daemon's route-gone callback asks, under the mutex of its bindings, whether any bound route still names the
 //! closed route's project, and resolves the root of every bound route for that. The test fails on the Find of the
 //! other, unmapped workspace, whose request waits for that mutex, and on a Bind sent behind the close.
 //!
-//! The fourth test delays the same `readlink` and ends the mapped workspace's own gateway, as the contract's
+//! The third test delays the same `readlink` and ends the mapped workspace's own gateway, as the contract's
 //! client rules tell a host that cannot wait for it. The route-gone callback resolves the closed route's root
 //! first, ahead of that mutex, so the other workspace is served until the callback passes its bound of 30 s. The
 //! test fails on the daemon that then ends itself for every workspace.
@@ -38,7 +38,7 @@
 //!
 //! The tests need `strace` on the `PATH` and leave to attach to a process of the same user that is no child of
 //! the tracer (`kernel.yama.ptrace_scope` 0, or the capability); where either is missing they fail and say so.
-//! The second and the fourth test take about 70 s each, since each of their two runs watches past the 30 s
+//! The second and the third test take about 70 s each, since each of their two runs watches past the 30 s
 //! bound. Found by the outside seat `outside-attack-faults` (h63) of the portable memory interface campaign; its
 //! commands and figures stand in its findings `OUTSIDE-attack-hung-project-freezes-daemon`,
 //! `OUTSIDE-attack-hung-route-open-ends-daemon`, `OUTSIDE-attack-route-close-holds-bindings` and
@@ -467,7 +467,7 @@ fn another_workspace_is_served_while_the_lookups_of_one_projects_root_do_not_ret
     }
 }
 
-/// How long the second and the fourth test watch behind their event: past the 30 s that the host runtime gives a
+/// How long the second and the third test watch behind their event: past the 30 s that the host runtime gives a
 /// bind callback and a route-gone callback.
 const WATCH: Duration = Duration::from_secs(34);
 
