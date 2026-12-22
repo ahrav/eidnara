@@ -5587,4 +5587,108 @@ mod interleaved_loads {
         assert_eq!(config.model_chain, ["model-a"]);
         assert!(!config.memory_enabled);
     }
+
+    /// The first load waits for its project tier while the second, which began later, reads and admits the old document. The first then reads the edit that turns memory off and answers its caller with it. The file breaks ahead of any further load of the root, and the edit still stands: it is the last document the file held and the last one a load answered with. A cache that orders admissions by the number a load took when it began keeps the second load's document, and memory is back on.
+    #[test]
+    fn a_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
+        let fixture = Fixture::new();
+        let first = fixture.load_around(
+            &fixture.root,
+            |fixture| {
+                assert!(fixture.load(&fixture.root).memory_enabled);
+                write_project(&fixture.root, MEMORY_OFF);
+            },
+            |_| {},
+        );
+        assert!(!first.memory_enabled, "a load answers what it read");
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(
+            !config.memory_enabled,
+            "the broken file recovered to the document the edit replaced"
+        );
+    }
+
+    /// The same for the user tier: the first load waits for its user file while the second reads and admits the old one, then reads the edit that turns memory off and answers with it, and the user file breaks ahead of any further load.
+    #[test]
+    fn a_user_document_a_load_answered_with_stands_when_its_file_breaks_ahead_of_the_next_load() {
+        let fixture = Fixture::new();
+        let nested = fixture.clone();
+        let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+            if project_root.is_some() {
+                return read_tier(project_root, held);
+            }
+            assert!(nested.load(&nested.root).memory_enabled);
+            std::fs::write(&nested.user, MEMORY_OFF).unwrap();
+            Some(read_source(SourceIdentity::of(&nested.user), held))
+        };
+        let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        assert!(!first.memory_enabled, "a load answers what it read");
+
+        std::fs::write(&fixture.user, BROKEN).unwrap();
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(
+            !config.memory_enabled,
+            "the broken file recovered to the document the edit replaced"
+        );
+    }
+
+    /// Two loads on two threads, in an order the channels fix. The first begins; the second begins, reads the project file and waits; the edit that turns memory off lands; the first reads the edit, merges and admits it; the second merges last. The second began later and read earlier, so its document is the one the edit replaced. When the file then breaks, the edit still stands. A cache that orders admissions by the number a load took when it began puts the second load's document back.
+    #[test]
+    fn a_load_that_began_later_and_read_earlier_puts_back_no_replaced_document() {
+        use std::sync::mpsc::channel;
+
+        let fixture = Fixture::new();
+        let (first_began, second_may_begin) = channel::<()>();
+        let (second_read, first_may_read) = channel::<()>();
+        let (first_merged, second_may_merge) = channel::<()>();
+        let first_may_read = Mutex::new(first_may_read);
+        let second_may_merge = Mutex::new(second_may_merge);
+
+        let second = std::thread::spawn({
+            let fixture = fixture.clone();
+            move || {
+                second_may_begin.recv().unwrap();
+                let user = fixture.user.clone();
+                let reader = move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                    if project_root.is_none() {
+                        return Some(read_source(SourceIdentity::of(&user), held));
+                    }
+                    let read = read_tier(project_root, held);
+                    second_read.send(()).unwrap();
+                    second_may_merge.lock().unwrap().recv().unwrap();
+                    read
+                };
+                ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root)
+            }
+        });
+        let reader = {
+            let fixture = fixture.clone();
+            move |project_root: Option<&Path>, held: &Arc<TierConfig>| {
+                if project_root.is_none() {
+                    first_began.send(()).unwrap();
+                    return Some(read_source(SourceIdentity::of(&fixture.user), held));
+                }
+                first_may_read.lock().unwrap().recv().unwrap();
+                write_project(&fixture.root, MEMORY_OFF);
+                read_tier(project_root, held)
+            }
+        };
+        let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
+        assert!(!first.memory_enabled, "the first load read the edit");
+        first_merged.send(()).unwrap();
+        let second = second.join().unwrap();
+        assert!(second.memory_enabled, "a load answers what it read");
+
+        write_project(&fixture.root, BROKEN);
+        let config = fixture.load(&fixture.root);
+        assert_unresolved(&config);
+        assert!(
+            !config.memory_enabled,
+            "the broken file recovered to the document the edit replaced"
+        );
+    }
 }
