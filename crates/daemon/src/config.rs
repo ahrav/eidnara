@@ -5239,6 +5239,23 @@ mod interleaved_loads {
         std::thread::sleep(RECENT_CHANGE_MARGIN + std::time::Duration::from_millis(100));
     }
 
+    /// Writes `text` to the file at `path` as an edit by a person lands: at a later change time than the file it replaces. A file system stamps times from a coarse clock, so the write is made again until the time has moved.
+    fn edit(path: &Path, text: &str) {
+        use std::os::unix::fs::MetadataExt;
+        let changed = || {
+            let metadata = std::fs::metadata(path).unwrap();
+            (metadata.ctime(), metadata.ctime_nsec())
+        };
+        let replaced = changed();
+        loop {
+            std::fs::write(path, text).unwrap();
+            if changed() != replaced {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     fn assert_unresolved(config: &DaemonConfig) {
         assert!(matches!(
             config.admission,
@@ -5596,7 +5613,7 @@ mod interleaved_loads {
             &fixture.root,
             |fixture| {
                 assert!(fixture.load(&fixture.root).memory_enabled);
-                write_project(&fixture.root, MEMORY_OFF);
+                edit(&fixture.root.join(".eidnara/eidnara.jsonc"), MEMORY_OFF);
             },
             |_| {},
         );
@@ -5621,7 +5638,7 @@ mod interleaved_loads {
                 return read_tier(project_root, held);
             }
             assert!(nested.load(&nested.root).memory_enabled);
-            std::fs::write(&nested.user, MEMORY_OFF).unwrap();
+            edit(&nested.user, MEMORY_OFF);
             Some(read_source(SourceIdentity::of(&nested.user), held))
         };
         let first = ConfigCache::effective_for_project(&fixture.cache, &reader, &fixture.root);
@@ -5673,7 +5690,7 @@ mod interleaved_loads {
                     return Some(read_source(SourceIdentity::of(&fixture.user), held));
                 }
                 first_may_read.lock().unwrap().recv().unwrap();
-                write_project(&fixture.root, MEMORY_OFF);
+                edit(&fixture.root.join(".eidnara/eidnara.jsonc"), MEMORY_OFF);
                 read_tier(project_root, held)
             }
         };
