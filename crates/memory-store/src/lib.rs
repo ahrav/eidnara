@@ -6482,6 +6482,16 @@ pub fn synthetic_todo_pair_within_bounds(pair: &FrozenSyntheticTodoPair) -> bool
         .is_some_and(|stored| stored <= MAX_SYNTHETIC_TODO_PAIR_BYTES)
 }
 
+/// `pair` in the redacted form the metadata scan stores it in, or `None` when that scan refuses it.
+pub fn stored_synthetic_todo_pair(
+    pair: &FrozenSyntheticTodoPair,
+) -> Option<FrozenSyntheticTodoPair> {
+    let json = serde_json::to_string(pair).ok()?;
+    let stored =
+        prepare_json_content_with(&json, JsonScanPolicy::DurablePreserveIdentities).ok()?;
+    serde_json::from_str(&stored).ok()
+}
+
 /// The longer of the forms the durable and transaction metadata scans store `json` as.
 fn stored_json_len(json: &str) -> Result<usize, MemoryStoreError> {
     let durable = prepare_json_content_with(json, JsonScanPolicy::DurablePreserveIdentities)?;

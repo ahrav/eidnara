@@ -3266,6 +3266,7 @@ fn apply_additive_only(
     timings.compose_m0m1 = elapsed_ms(compose_started_at);
 
     let build_started_at = Instant::now();
+    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
     let m0 = core
         .frozen_units
         .iter()
@@ -3306,6 +3307,7 @@ fn apply_additive_only(
     timings.build_output = elapsed_ms(build_started_at);
     timings.tail_messages_emitted = req.messages.len();
     timings.frozen_units = core.frozen_units.len();
+    put_back_payloads(&mut core, composed);
 
     let action = action_str(&plan).to_string();
     let materialize_reason = match plan {
@@ -5211,6 +5213,9 @@ fn apply_once(
         TagOverlayState::default()
     };
 
+    // From here to the end of the answer the units hold what the commit will store: the hygiene walk
+    // measures what is served, and the next pass finds the same text.
+    let composed = swap_in_stored_payloads(&mut core, &loaded.core);
     let hygiene_tag_rows =
         tag_rows_for_hygiene(&projection, &tag_rows, &tag_overlay, !tagging_active);
     let tail_hygiene_started_at = Instant::now();
@@ -5297,13 +5302,24 @@ fn apply_once(
 
     timings.state_evolution = elapsed_ms(state_evolution_started_at);
     let build_output_started_at = Instant::now();
-    let mut no_trim_meta = None;
+    let mut served_meta = None;
     if lineage_anchor_failure {
         let mut output_meta = meta.clone();
         output_meta.coverage_ordinal = None;
-        no_trim_meta = Some(output_meta);
+        served_meta = Some(output_meta);
     }
-    let output_meta = no_trim_meta.as_ref().unwrap_or(&meta);
+    // The todo pair is served on the pass that freezes it as the commit will store it, too. The
+    // commit gets the composed one.
+    if meta.synthetic_todo != loaded.meta.synthetic_todo
+        && let Some(pair) = &meta.synthetic_todo
+        && let Some(stored) = memory_store::stored_synthetic_todo_pair(pair)
+        && stored != *pair
+    {
+        served_meta
+            .get_or_insert_with(|| meta.clone())
+            .synthetic_todo = Some(stored);
+    }
+    let output_meta = served_meta.as_ref().unwrap_or(&meta);
     let mut built_output = build_output_with_tags(
         &core,
         output_meta,
@@ -5369,6 +5385,7 @@ fn apply_once(
         messages: wire_messages,
         timings: build_timings,
     } = built_output;
+    put_back_payloads(&mut core, composed);
     #[cfg(test)]
     assert_no_orphaned_tool_arcs(&wire_messages);
     timings.build_output = elapsed_ms(build_output_started_at);
@@ -6097,6 +6114,48 @@ fn scheduler_config(execute_threshold_percentage: f64) -> SchedulerConfig {
             execute_threshold_percentage,
         ),
         execute_threshold_tokens: None,
+    }
+}
+
+/// Gives the units that this pass froze the payloads the commit will store, and returns what they
+/// held. The commit redacts each frozen payload in a copy of its own and every later pass serves
+/// the stored bytes, while the answer of this pass is built from `core` before that copy is made.
+/// [`put_back_payloads`] undoes the swap once the answer is built, so the commit redacts the text
+/// itself and records what it found.
+///
+/// A payload past the store's bound stays: the redactor would replace it whole, and the commit
+/// refuses it.
+fn swap_in_stored_payloads(core: &mut CoreState, loaded: &CoreState) -> Vec<(String, String)> {
+    // A pass that froze text stepped the version.
+    if core.version == loaded.version {
+        return Vec::new();
+    }
+    let loaded = loaded
+        .frozen_units
+        .iter()
+        .map(|unit| (unit.key.as_str(), unit.frozen_payload.as_str()))
+        .collect::<HashMap<_, _>>();
+    let mut composed = Vec::new();
+    for unit in &mut core.frozen_units {
+        if loaded.get(unit.key.as_str()) == Some(&unit.frozen_payload.as_str())
+            || unit.frozen_payload.len() > memory_store::MAX_DURABLE_TEXT_BYTES
+        {
+            continue;
+        }
+        let stored = context_core::redaction::redact_durable_text(&unit.frozen_payload).text;
+        if stored != unit.frozen_payload {
+            let payload = std::mem::replace(&mut unit.frozen_payload, stored);
+            composed.push((unit.key.clone(), payload));
+        }
+    }
+    composed
+}
+
+fn put_back_payloads(core: &mut CoreState, composed: Vec<(String, String)>) {
+    for (key, payload) in composed {
+        if let Some(unit) = core.frozen_units.iter_mut().find(|unit| unit.key == key) {
+            unit.frozen_payload = payload;
+        }
     }
 }
 
@@ -28198,6 +28257,317 @@ pub(crate) mod tests {
             serde_json::to_vec(&defer_one.messages).unwrap(),
             "second defer is byte-identical to the first defer"
         );
+    }
+
+    /// The commit redacts each frozen payload in a copy of its own, and the answer of the pass that
+    /// freezes a unit is built before that. Every kind of unit that carries text a pass was sent
+    /// has to be served on that pass as it is served on every later one, or the prompt prefix
+    /// changes after it. The commit still redacts the text itself, so the store records what it
+    /// found.
+    #[test]
+    fn a_unit_is_served_on_the_pass_that_freezes_it_as_on_every_later_pass() {
+        struct Case {
+            name: &'static str,
+            messages: Vec<IngressMessage>,
+            covered_through: Option<(i64, &'static str)>,
+            eidnara_folds: bool,
+            opencode: bool,
+            reductions: Vec<ReductionDecision>,
+        }
+        // The redactor would rewrite this as well. No unit holds it, so it is served as written.
+        const LIVE: &str = "go on: api_key=second-value";
+        let cases = |line: &str| {
+            let case = |name, messages| Case {
+                name,
+                messages,
+                covered_through: None,
+                eidnara_folds: true,
+                opencode: false,
+                reductions: Vec::new(),
+            };
+            let tail = || item("tail", 9, LIVE);
+            let arc = || {
+                vec![
+                    item("a", 1, "raw"),
+                    assistant_tool_call("call", 2, "call_old"),
+                    tool_result("result", 3, "call_old", "old output"),
+                    tail(),
+                ]
+            };
+            let input = json!({ "command": line }).to_string();
+            vec![
+                case("document in m0", vec![tail()]),
+                Case {
+                    eidnara_folds: false,
+                    ..case("document in the additive m0", vec![tail()])
+                },
+                // This profile decides on the reply's trailing blank and builds the answer once more.
+                Case {
+                    opencode: true,
+                    ..case(
+                        "document in an m0 that is built again",
+                        vec![assistant_form("reply", 2, &["done"]), tail()],
+                    )
+                },
+                Case {
+                    covered_through: Some((2, "covered")),
+                    ..case(
+                        "covered system message in m0",
+                        vec![system_item("sys", 1, line), item("covered", 2, "x"), tail()],
+                    )
+                },
+                case(
+                    "user text less a system reminder",
+                    vec![
+                        item(
+                            "mixed",
+                            1,
+                            &format!("{line}\n\n<system-reminder>hidden</system-reminder>"),
+                        ),
+                        tail(),
+                    ],
+                ),
+                // A pass that has only a reduction to freeze needs a boundary, which a covered
+                // segment makes.
+                Case {
+                    covered_through: Some((1, "a")),
+                    reductions: vec![reduce("call", "skeleton", &input)],
+                    ..case("tool call kept as a skeleton", arc())
+                },
+                Case {
+                    covered_through: Some((1, "a")),
+                    reductions: vec![reduce("call", "edit_marker", &input)],
+                    ..case("tool call kept as an edit marker", arc())
+                },
+            ]
+        };
+
+        // The first line is no secret and shows that nothing else differs between the two passes.
+        for (line, stored) in [
+            ("passage=hunter-two", "passage=hunter-two"),
+            ("password=hunter-two", "password=<REDACTED:password>"),
+        ] {
+            let mut differing = Vec::new();
+            for case in cases(line) {
+                let dir = tempfile::tempdir().unwrap();
+                let store = store(dir.path());
+                let project = dir.path().join("project");
+                std::fs::create_dir(&project).unwrap();
+                if case.name.starts_with("document") {
+                    std::fs::write(
+                        project.join("ARCHITECTURE.md"),
+                        format!("# Setup\n\n{line}\n"),
+                    )
+                    .unwrap();
+                }
+                if let Some((end, mid)) = case.covered_through {
+                    store
+                        .replace_history_segments("ses", &[comp(1, 1, end, mid, "SUMMARY")])
+                        .unwrap();
+                }
+                let mut ctx = pctx("git:proj", project.to_str().unwrap(), 0);
+                ctx.fold_authority.eidnara_folds = case.eidnara_folds;
+                // The Claude Code profile is the one that takes a covered system message into m0.
+                let mut request = if case.messages[0].ck.role == "system" {
+                    cc_req("ses", "cfg0", case.messages)
+                } else if case.opencode {
+                    opencode_req("ses", "cfg0", case.messages)
+                } else {
+                    req("ses", "cfg0", case.messages)
+                };
+                if case.opencode {
+                    request.provider_id = Some("anthropic".to_string());
+                }
+                request.protected_tags = 0;
+                if !case.reductions.is_empty() {
+                    // The baseline is frozen first, so the reduction is all the next pass freezes.
+                    transform(&store, &request, &ctx).unwrap();
+                    ctx.injected_reductions = case.reductions;
+                }
+                let freezing = transform(&store, &request, &ctx).unwrap();
+                assert_ne!(freezing.action, "SOFT+", "{}", case.name);
+                let units = store.load("ses").unwrap().core.frozen_units;
+                assert_eq!(
+                    units
+                        .iter()
+                        .any(|unit| unit.key == "strip:trailing_blank_strip:reply"),
+                    case.opencode,
+                    "{}",
+                    case.name
+                );
+                let found: i64 = store
+                    .with_conn_for_test(|conn| {
+                        conn.query_row(
+                            "SELECT COUNT(*) FROM scan_detections JOIN scan_owner_copies USING (scan_id)
+                              WHERE field_id = 'frozen_payload' AND action = 'substitute'",
+                            [],
+                            |row| row.get(0),
+                        )
+                    })
+                    .unwrap();
+                assert_eq!(found > 0, line != stored, "{}: {found}", case.name);
+                ctx.injected_reductions = Vec::new();
+                let replay = transform(&store, &request, &ctx).unwrap();
+                assert_eq!(replay.action, "SOFT+", "{}", case.name);
+                for response in [&freezing, &replay] {
+                    let live = &response.messages()[message_index(response, "tail")];
+                    assert_eq!(
+                        first_block_text(&live.content()[0]),
+                        Some(LIVE),
+                        "{}",
+                        case.name
+                    );
+                }
+                let later = served_bytes(&replay);
+                assert!(later.contains(stored), "{}: {later}", case.name);
+                if served_bytes(&freezing) != later {
+                    differing.push(case.name);
+                }
+            }
+            assert_eq!(differing, Vec::<&str>::new(), "{line}");
+        }
+    }
+
+    /// A later fold renders m0 anew under the key that the store has already.
+    #[test]
+    fn an_m0_that_is_rendered_again_is_served_as_the_store_keeps_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let document = dir.path().join("ARCHITECTURE.md");
+        let ctx = pctx("git:proj", dir.path().to_str().unwrap(), 0);
+        let request = |cfg: &str| req("ses", cfg, vec![item("tail", 1, "go on")]);
+        std::fs::write(&document, "# Setup\n\nplain\n").unwrap();
+        assert_eq!(
+            transform(&store, &request("cfg0"), &ctx).unwrap().action,
+            "HARD"
+        );
+
+        std::fs::write(&document, "# Setup\n\npassword=hunter-two\n").unwrap();
+        let again = transform(&store, &request("cfg1"), &ctx).unwrap();
+        assert_eq!((again.action.as_str(), again.committed), ("HARD", true));
+        let served = served_bytes(&again);
+        assert!(served.contains("password=<REDACTED:password>"), "{served}");
+        let replay = transform(&store, &request("cfg1"), &ctx).unwrap();
+        assert_eq!(replay.action, "SOFT+");
+        assert_eq!(served_bytes(&replay), served);
+    }
+
+    /// The todo pair is frozen in the metadata and in no unit, and the commit redacts it there.
+    #[test]
+    fn a_todo_pair_is_served_on_the_pass_that_freezes_it_as_the_store_keeps_it() {
+        for (task, stored) in [
+            ("passage=hunter-two", "passage=hunter-two"),
+            ("password=hunter-two", "password=<REDACTED:password>"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 1, "a", "SUMMARY")])
+                .unwrap();
+            let todos = json!([{ "content": task, "status": "pending", "priority": "high" }]);
+            let request = req(
+                "ses",
+                "cfg0",
+                vec![item("a", 1, "raw"), todowrite_call("todo", 2, todos)],
+            );
+            let freezing = run(&store, &request, &spine());
+            assert_eq!(freezing.action, "HARD", "{task}");
+            let replay = run(&store, &request, &spine());
+            assert_eq!(replay.action, "SOFT+", "{task}");
+
+            let pair = synthetic_todo_pair_bytes(&freezing);
+            assert_eq!(pair, synthetic_todo_pair_bytes(&replay), "{task}");
+            for message in [&pair.0, &pair.1] {
+                let text = String::from_utf8_lossy(message);
+                assert!(text.contains(stored), "{task}: {text}");
+                assert_eq!(text.contains("hunter-two"), task == stored, "{text}");
+            }
+        }
+    }
+
+    /// A text that is tagged and compressed on the pass that folds is raw until the commit. The
+    /// measurement of that pass is the one the next pass compares its own with, so it has to be of
+    /// the text that is served.
+    #[test]
+    fn the_hygiene_baseline_measures_a_compressed_text_as_it_is_served() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let session = "hygiene-served-text";
+        // The compression keeps a line that begins with `U: ` as it is.
+        let old = format!(
+            "U: password=hunter-two\n{}",
+            terse_text_compression_test_source("old")
+        );
+        let mut messages = vec![item("anchor", 1, "covered"), item("old", 2, &old)];
+        messages.extend((3..=11).map(|ordinal| {
+            let mid = format!("later-{ordinal}");
+            item(&mid, ordinal, &terse_text_compression_test_source(&mid))
+        }));
+        let mut request = req(session, "cfg0", messages);
+        request.terse_text_compression_enabled = true;
+        request.terse_text_compression_min_chars = 1;
+        request.protected_tags = 0;
+        store
+            .replace_history_segments(session, &[comp(1, 1, 1, "anchor", "covered")])
+            .unwrap();
+        assert_eq!(run(&store, &request, &spine()).action, "HARD");
+
+        let units = stored_terse_text_compression_units(&store, session);
+        let unit = units
+            .iter()
+            .find(|unit| unit.key == "cav:old#0")
+            .expect("the fold compresses the text it has just tagged");
+        assert!(
+            unit.frozen_payload
+                .starts_with("U: password=<REDACTED:password>\n"),
+            "{}",
+            unit.frozen_payload
+        );
+        let loaded = store.load(session).unwrap();
+        let served = measure_tail_hygiene(
+            &project_messages(&request.messages).unwrap(),
+            &loaded.core,
+            loaded.meta.coverage_ordinal,
+            std::iter::empty::<&TagRow>(),
+            0,
+            &HashSet::new(),
+            &mut crate::tail_hygiene::TailHygieneMemo::default(),
+        );
+        let baseline = loaded.meta.tail_hygiene_baseline.expect("a fold measures");
+        assert_eq!(baseline.content_signature, served.content_signature);
+        assert_eq!(run(&store, &request, &spine()).action, "SOFT+");
+    }
+
+    #[test]
+    fn the_commit_gets_the_composed_payloads_and_one_past_its_bound_is_never_swapped() {
+        let line = "password=hunter-two ";
+        // The value is no shorter than its marker, so the longest text the store takes still fits.
+        let mut exact = "password=hunter-two-hunter-two ".to_string();
+        exact.push_str(&"a ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2));
+        exact.truncate(memory_store::MAX_DURABLE_TEXT_BYTES);
+        let over = format!("{exact}a");
+        let frozen = CoreState {
+            version: 1,
+            frozen_units: vec![
+                red_unit("a#0", "skeleton", line),
+                red_unit("b#0", "skeleton", &over),
+                red_unit("c#0", "skeleton", &exact),
+            ],
+            ..CoreState::empty()
+        };
+
+        let mut core = frozen.clone();
+        let composed = swap_in_stored_payloads(&mut core, &CoreState::empty());
+        assert_eq!(
+            core.frozen_units[0].frozen_payload,
+            "password=<REDACTED:password> "
+        );
+        assert_eq!(core.frozen_units[1].frozen_payload, over);
+        let swapped = &core.frozen_units[2].frozen_payload;
+        assert!(swapped.starts_with("password=<REDACTED:password> a a "));
+        assert_eq!(swapped.len(), exact.len() - 2, "the filler stays");
+        put_back_payloads(&mut core, composed);
+        assert_eq!(core, frozen);
     }
 
     #[test]
