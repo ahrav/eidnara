@@ -61,7 +61,7 @@ Three things make this mostly safe:
    fresh correlation at `:1177`. So the watermark stays satisfied; see
    `client-a-no-request-frame-carries-a-non-increasing-correlation`.
 3. The absolute deadline at `:458` is checked at `:520` and clamps the sleep at
-   `:523`, so the loop terminates. `docs/host-wire-protocol.md:775` requires
+   `:523`, so the loop terminates. `docs/host-wire-protocol.md:785` requires
    exactly this: "Backoff counts the first attempt, and retry delay or a later stage
    never resets the owning deadline."
 
@@ -158,7 +158,7 @@ most of the fixture for steps 1 through 3.
 
 ### Q: Is `module_timeout` emitted only after the host proves no bind occurred?
 
-- Sources examined: `docs/host-wire-protocol.md:658` (the `server_busy` versus
+- Sources examined: `docs/host-wire-protocol.md:668` (the `server_busy` versus
   `target_unavailable` split and the claim that "each code keeps exactly one recovery
   rule in Section 10.2"), `client.rs:511-525`, `:1572-1590`, and the retry
   allowlist's four members.

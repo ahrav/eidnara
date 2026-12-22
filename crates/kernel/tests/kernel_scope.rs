@@ -681,12 +681,13 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         sorted(walked.map(str::to_string).to_vec())
     );
     // Seven candidate rows match the `one` scope lookup, so `min_rows >= 7` selects the commit read, also when a
-    // payload budget of one byte ends each chunk at a commit; `min_rows` of six or fewer walks.
+    // budget of one byte ends each chunk at a commit; `min_rows` of six or fewer walks.
     assert_eq!(ids(&read(tip, "one", 100)), by_commits);
     let (budgeted, chunks) = read_within(tip, "one", 100, 1);
-    // A chunk ends at each commit that holds a decision: those of `d-one-2`, of `o-one-1` and `d-ranged-1`, of
-    // `d-redacted-1`, and of `d-either-1`, the last commit with a row the statement returns, which ends the read.
-    assert_eq!(chunks, 4);
+    // A chunk ends at each commit that holds a row, whose text passes the budget: those of `d-one-2`, of
+    // `o-one-1`, of `d-ranged-1`, of `d-redacted-1`, and of `d-either-1`, the last commit with a row the statement
+    // returns, which ends the read.
+    assert_eq!(chunks, 5);
     assert_eq!(
         ids(&budgeted
             .into_iter()
@@ -1093,7 +1094,7 @@ fn a_chunk_by_scope_commits_serves_every_row_whose_scope_can_match() {
         )
         .unwrap();
     assert_eq!(ids(&read(tip, "one", 9)), by_commits);
-    assert_eq!(read_within(tip, "one", 9, 1).1, 4);
+    assert_eq!(read_within(tip, "one", 9, 1).1, 5);
 }
 
 /// A chunk checks the own scope it is passed, in its own read transaction: that scope with a stored `branch` set

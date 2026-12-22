@@ -190,10 +190,10 @@ pub enum StoreState {
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
     /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
     /// gap; Find matches corrected records by their copied text and returns each match with the label the store
-    /// assigns at response time. Freshness is a comparison made at
-    /// each Find whose query holds a term: the answer says `stale` where the binding's own visible records differ
-    /// from the copy at that Find, and `current` where they are equal. A Find with no term reads no record and
-    /// answers `current`.
+    /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
+    /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records
+    /// differ from the copy's at that Find, and `current` where they are equal, so a caution, which changes neither,
+    /// leaves a copy current. A Find with no term reads no record and answers `current`.
     Behind { source: String },
 }
 

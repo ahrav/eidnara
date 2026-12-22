@@ -779,9 +779,10 @@ async fn a_key_of_a_chain_of_1026_links_answers_changed() {
     gateway.close().await;
 }
 
-/// KR1: the head's own object id is no key, so its length is not held to a key's bounds. A visible memory under a
-/// short key corrected under an id of 513 bytes answers `changed` naming the new revision for the old pair and
-/// content for the new pair, as one corrected under an id of 512 bytes does.
+/// KR1 at the commit's bound: a visible memory under a short key corrected under an id of 512 bytes answers `changed`
+/// naming the new revision for the old pair and content for the new pair. A successor id of 513 bytes passes the bound
+/// a decision's commit holds, so that correction answers `invalid` with `invalid_input` and the key keeps its first
+/// revision; a head past that bound, which only an earlier build's store holds, is read in the scripted tests.
 #[tokio::test]
 async fn a_correction_under_a_long_id_is_read_under_its_key() {
     let daemon = Daemon::start().await;
@@ -789,24 +790,49 @@ async fn a_correction_under_a_long_id_is_read_under_its_key() {
     for length in [512, 513] {
         let key = format!("short-{length}");
         let successor = "s".repeat(length);
-        let operations = [
-            insert(&key, "before the correction", 1, json!({})),
-            supersede(&key, &successor, "after the correction", 2),
-        ];
-        for (index, operation) in operations.into_iter().enumerate() {
-            let commit = format!("long-id-{length}-{index}");
-            daemon.commit(alpha, &commit, vec![operation]).await;
-        }
+        daemon
+            .commit(
+                alpha,
+                &format!("long-id-{length}-0"),
+                vec![insert(&key, "before the correction", 1, json!({}))],
+            )
+            .await;
+        let route = daemon.route(alpha, "opencode", "plugin-session").await;
+        let corrected = daemon
+            .commit_answer(
+                route,
+                alpha,
+                "plugin-session",
+                &format!("long-id-{length}-1"),
+                vec![supersede(&key, &successor, "after the correction", 2)],
+            )
+            .await;
+        daemon
+            .client
+            .close_route(route)
+            .await
+            .expect("route closes");
+        let expected = if length == 512 {
+            (json!("available"), Value::Null)
+        } else {
+            (json!("invalid"), json!("invalid_input"))
+        };
+        let state = &corrected["state"];
+        assert_eq!(
+            (state["kind"].clone(), state["reason"].clone()),
+            expected,
+            "{length}: {corrected}"
+        );
     }
     let (gateway, handle) = bound(&daemon, "ws-alpha").await;
-    for length in [512, 513] {
-        let key = format!("short-{length}");
-        let answer = read_at(&gateway, &handle, &key, 1).await;
-        assert_eq!(answer, changed(&key, 2), "a successor id of {length} bytes");
-        let content = read_at(&gateway, &handle, &key, 2).await;
-        assert_eq!(content["outcome"], "content", "{length}: {content}");
-        assert_eq!(content["content"]["summary"], "after the correction");
-    }
+    let key = "short-512";
+    assert_eq!(read_at(&gateway, &handle, key, 1).await, changed(key, 2));
+    let content = read_at(&gateway, &handle, key, 2).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], "after the correction");
+    let content = read_at(&gateway, &handle, "short-513", 1).await;
+    assert_eq!(content["outcome"], "content", "{content}");
+    assert_eq!(content["content"]["summary"], "before the correction");
     gateway.close().await;
 }
 

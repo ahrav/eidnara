@@ -50,8 +50,8 @@ Actors and decision authority:
   snapshot like `/source_capture/enabled`, `config.rs:102,154,993`).
 
 Crossings: daemon -> Kernel reads (`visible_domain_decisions_as_of_in_scope`,
-`admission.rs:3409-3415`; `decisions_for_objects_as_of_within_budget`,
-`slice/read.rs:236-241`; `decision_payload_sizes_as_of`, `slice/read.rs:330`);
+`admission.rs:3442-3448`; `decisions_for_objects_as_of_within_budget`,
+`slice/read.rs:237-242`; `decision_payload_sizes_as_of`, `slice/read.rs:357`);
 daemon -> memory-store writes (`PreparedWrite` family, precedent
 `memory_capture.rs:484-491`); daemon -> plugin wire (routed read, tool action);
 plugin -> daemon `kernel.commit` `disposition` with `evidence_id` (P4).
@@ -158,7 +158,7 @@ and counted, never queued without bound. Kind: state predicate on runtime
 (current authoritative runtime state). Validity: offer. Proposed (R1 implies).
 
 R-C1 Candidate set bounded. The id read uses the project scope term prefilter
-(`admission.rs:3220-3225`, `project.rs:106-111`) and the `ScopeFilter` judge,
+(`admission.rs:3235-3240`, `project.rs:106-111`) and the `ScopeFilter` judge,
 then keeps at most N decisions by a deterministic newest-first order
 (`read.rs:457-489` pattern), counting a truncation when more were eligible;
 summary bytes are bounded by `decision_payload_sizes_as_of` before any payload
@@ -190,7 +190,7 @@ text-source obligation added.
 
 R-E1 Sweep drops only dead targets. A row is dropped when, at the sweep's
 Kernel snapshot, its decision object is invalidated, or its current disposition
-is `Superseded` or `Contradicted` (`admission.rs:4833-4834, 4843`), or its
+is `Superseded` or `Contradicted` (`admission.rs:5212-5213, 4892`), or its
 descriptor object or evidence row is invalidated; every other row is kept.
 Kind: transition safety (what a sweep step may remove). Observation: derived
 observation of the Kernel at a snapshot. Validity: sweep commit. Settled (R4)
@@ -213,7 +213,7 @@ R-F2 Unavailable is distinct from empty. Flag off -> `disabled`; memory-store
 unreadable -> `store_unavailable`; Kernel not Ready -> the kernel routes' state;
 no rows for an eligible decision -> an empty page. Kind: state predicate on the
 answer. Validity: response. Settled by the `review.*` family contract
-(`host-wire-protocol.md:818-822`).
+(`host-wire-protocol.md:828-832`).
 
 R-G1 Flag off means no pass, no write, no table read. With the route's frozen
 `contradiction_candidates.enabled` false, no pass is offered, no row is written,
@@ -607,14 +607,14 @@ HANDOFF
    facts, served standing, occurrences, and causality (`claim_facts.rs:146-156`,
    `ClaimDecisionFacts` `:90-97`) and no payload text. Summary text is
    `DecisionRow.payload.summary` (`slice/read.rs:11-22`), reachable through
-   `decisions_for_objects_as_of_within_budget` (`:236-241`) after
+   `decisions_for_objects_as_of_within_budget` (`:237-242`) after
    `decision_payload_sizes_as_of` (`:330`), or through
    `decision_page_within_budget` (`:126-133`). `claim_facts` remains useful only
    if its `ServedStanding` is preferred over `VisibleRow.visibility`
    (`admission.rs:209-216`) for eligibility; the plan's `TooManyClaims` bound
    then does not bound the summary read and R-C1 must bound it another way.
 2. Unbounded id read. `visible_domain_decisions_as_of_in_scope` has no budget
-   and no row limit (`admission.rs:3409-3415`). The plan's "bounded work per
+   and no row limit (`admission.rs:3442-3448`). The plan's "bounded work per
    pass regardless of project size" is satisfiable only by a caller-side heap
    (memory) plus either a budgeted Kernel variant or acceptance that the SQL
    walk scales with the project's `memory` decisions (OQ5-1, OQ-D).

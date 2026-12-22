@@ -52,7 +52,7 @@ All constructed:
 - Valid paths with `;`, `=`, `%`, `@`, spaces, and non-ASCII bytes at 40-
   and 64-hex oids, stored byte for byte:
   `a_dispute_citing_a_repository_file_records_it_in_the_reason`
-  (`crates/daemon/tests/kernel_routes.rs:5880`).
+  (`crates/daemon/tests/kernel_routes.rs:5882`).
 - Refusals with `invalid_input` from preview and commit, nothing written:
   uppercase oid, 39- and 63-byte oids, `src/../a.rs`, `.git/config`, NUL,
   a path over 1024 bytes, a path holding the test token (same test).
@@ -63,7 +63,7 @@ All constructed:
   reference beside an id that would answer `not_found` answers
   `invalid_input`, so the form check runs before the visibility check
   (`a_dispute_judges_every_citer_and_both_evidence_fields_together`,
-  `kernel_routes.rs:6291`).
+  `kernel_routes.rs:6293`).
 - Every accepted path renders and parses back to itself (proptest
   `every_accepted_reference_parses_back_to_its_inputs`, `dispute.rs:305`);
   `encode` on reserved and multi-byte input has a fixed witness
@@ -110,7 +110,7 @@ All constructed:
 
 - Sources examined: `parseMemoryMarkArgs`
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts:94-97`),
-  the usage text (`memory-mark-command.ts:52`), `kernel_routes.rs:5880`.
+  the usage text (`memory-mark-command.ts:52`), `kernel_routes.rs:5882`.
 - Findings: no. The parser splits its arguments on `/\s+/`, so a path
   with a space becomes two words. The route accepts such paths. At
   `511cd6d73` the usage names the limit ("a relative repository path

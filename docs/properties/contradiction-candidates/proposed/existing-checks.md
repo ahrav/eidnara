@@ -115,7 +115,7 @@ refuses a store at the prior baseline untouched (`:496`).
 Also: `crates/daemon/src/config.rs:3076` and `:3294` (default, tier, and
 resolved-config freezing; current-tree lines, corrected by symbol from 2826 and
 3044), `crates/daemon/src/lib.rs:21707` (bound route and
-status block), `crates/host-runtime/src/control.rs:2017` (host forwarding
+status block), `crates/host-runtime/src/control.rs:2022` (host forwarding
 allowlist against `docs/host-wire-protocol.md`), and
 `a_delete_as_read_spares_a_row_rewritten_since_the_read`
 (`crates/memory-store/tests/contradiction_candidates.rs:791`).

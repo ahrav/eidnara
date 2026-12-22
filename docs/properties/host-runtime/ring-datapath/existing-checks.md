@@ -445,7 +445,7 @@ Status unaudited for all three.
 production encoder output back through `decode_header` plus
 `validate_inbound_header` (`frame_channel.rs:58`). Verified by grepping every
 `encode_owned_frame` and `encode_split_frame` call site
-(`dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:779`, `:866`,
+(`dispatch.rs:292`, `:329`, `:723`, `:802`, `:1458`, `connection.rs:811`, `:898`,
 `client.rs:1329`, `:2092`, plus `wire.rs:615`) and every `decode_header` call site
 (`ring_transport.rs:503`, `:730`, the test-only-hook site `:593`, `client.rs:1978`, plus the test-side
 `raw_client.rs:286` and `:556`): no test composes one with the other. This is the

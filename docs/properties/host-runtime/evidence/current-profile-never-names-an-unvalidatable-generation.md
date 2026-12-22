@@ -116,21 +116,21 @@ inertness of residue, not crash recovery.
   `:1048-1092` (`validate` and `validate_in_dir`), `store_fs.rs:112-120`
   (`exchange_dirs`), `:53-79` (`rename_no_replace`); every `GenerationStore`
   construction site
-  (`crates/daemon/src/bin/eidnara-host.rs:845`, `:966`, `:1001`;
+  (`crates/daemon/src/bin/eidnara-host.rs:855`, `eidnara-host.rs:1001`, `:1093`;
   `crates/daemon/src/bin/eidnara_host/serve.rs:544`); `preflight_generation`
-  (`eidnara-host.rs:813-847`), `resolve_generation` (`:952-1010`),
+  (`eidnara-host.rs:823-857`), `resolve_generation` (`:987-1102`),
   `serve::run` (`serve.rs:538-547`).
 - Findings: the crash outcome itself is decidable and safe, for the reason given
   above - same digest string, exchanged content, temp removed by prune. The
   observability half is not. `read_current` and `validate` take no lock
   internally, so exclusion is the caller's. Both launcher readers are under the
-  held lock: `preflight_generation`'s comment at `eidnara-host.rs:830` says the
+  held lock: `preflight_generation`'s comment at `eidnara-host.rs:840` says the
   store state "is observable under the lock we already hold", and
   `resolve_generation` is reached inside the serialized transaction (`:1268`,
   `:1510`). The one reader that takes no transaction lock is the spawned
   daemon's own revalidation, `serve::run` at `serve.rs:544-547`, in a different
   process. `GenerationStore::prune` has exactly one production caller,
-  `eidnara-host.rs:975`, under the lock.
+  `eidnara-host.rs:1015`, under the lock.
 - Missing evidence: whether the launcher's lock hold extends across the child's
   revalidation, and therefore whether `serve::run` can ever run concurrently
   with another process inside `promote_temp`. The daemon takes `lifetime.lock`,

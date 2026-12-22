@@ -220,12 +220,26 @@ pub struct ProjectionProgress {
     pub rebuilds_completed: u64,
     /// Renewals of a rebuild whose deadline lapsed.
     pub rebuilds_renewed: u64,
-    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not.
+    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not. The status reports it behind the claim-source slice's reason, through [`Self::blocked_text`].
     pub blocked: Option<String>,
     /// Why the last observation of the selected family failed; `None` after an observation that succeeded or expected no selected family, and after a slice that found the record disabled. Any other slice that ends before its observation keeps the value, as it keeps `checkpoint`.
     unobserved: Option<String>,
+    /// The blocked end of the claim-source runner's last change page, or else of its last reconcile or scan page, as the log line `claim sources <reason>` names it; `None` once the last page of each kind ended otherwise, and after a slice of a paused runner. A slice that failed and lifecycle slices leave it alone.
+    pub(crate) claim_sources: Option<String>,
     /// The attempt this process's slice loop last recorded or renewed, and when, on the monotonic clock.
     building: Option<(String, Instant)>,
+}
+
+impl ProjectionProgress {
+    /// The status's `blocked`: the last claim-source slice's blocked end, ahead of [`Self::blocked`] where both stand, so
+    /// a bound on the text's length cuts the lifecycle's reason before the claim sources'.
+    pub fn blocked_text(&self) -> Option<String> {
+        match (&self.claim_sources, &self.blocked) {
+            (Some(claims), Some(lifecycle)) => Some(format!("claim sources {claims}; {lifecycle}")),
+            (Some(claims), None) => Some(format!("claim sources {claims}")),
+            (None, lifecycle) => lifecycle.clone(),
+        }
+    }
 }
 
 #[cfg(feature = "test-support")]
@@ -2480,6 +2494,8 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     let mut reporter = SliceReporter::default();
     let mut registration_reporter = SliceReporter::default();
     let mut claim_report = None;
+    // The blocked end of the last change page and of the last reconcile or scan page, which alternate while the runner reconciles and scans. A page replaces its own kind's reason alone, a slice that failed (it has its detail) none, and a paused runner's slice, which reports nothing, clears both.
+    let mut claim_blocked = [None, None];
     let mut renewals = RenewalSchedule::new(Instant::now());
     loop {
         // One claim-source slice runs before each lifecycle slice, so a large source backlog advances a bounded page at a time and every lifecycle slice still runs.
@@ -2497,18 +2513,31 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 claims.await
             }
         };
-        let (claims_continue, detail) = match claimed {
-            Ok(Ok(None)) => (false, None),
-            Ok(Ok(Some(report))) => (
-                report.advanced(),
-                match &report.end {
-                    MaterializationEnd::Blocked(blocked) => Some(format!("blocked: {blocked:?}")),
+        let mut page = None;
+        let (claims_continue, detail, blocked) = match claimed {
+            Ok(Ok(None)) => (false, None, None),
+            Ok(Ok(Some(report))) => {
+                page = Some(usize::from(report.scan));
+                // A blocked end names the first storage failure, where the store's own mapping latched it.
+                let texts = match &report.end {
+                    MaterializationEnd::Blocked(end) => Some(claim_blocked_texts(
+                        end,
+                        owner.kernel.artifact_latch_cause(),
+                    )),
                     _ => None,
-                },
-            ),
-            Ok(Err(error)) => (false, Some(format!("failed: {error}"))),
-            Err(join) => (false, Some(format!("slice ended abnormally: {join}"))),
+                };
+                let (detail, blocked) = texts.unzip();
+                (report.advanced(), detail, blocked)
+            }
+            Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
+            Err(join) => (false, Some(format!("slice ended abnormally: {join}")), None),
         };
+        if let Some(page) = page {
+            claim_blocked[page] = blocked;
+        } else if detail.is_none() {
+            claim_blocked = [None, None];
+        }
+        owner.lock_progress().claim_sources = claim_blocked.iter().flatten().next().cloned();
         // A repeated report is printed once, so a runner held at one commit does not flood the log.
         if detail != claim_report {
             if let Some(detail) = &detail {
@@ -2620,6 +2649,26 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             () = owner.requested.notified() => {}
         }
     }
+}
+
+/// A blocked claim-source end as the log line and as the status carry it: `blocked: <end>`, and behind it, where the
+/// store recorded its first failure, `; the artifact store latched at <cause>`. The log's text holds the end whole.
+/// The status's holds the end cut to the characters that leave room for its own prefix and for the latch clause
+/// inside the wire's bound on `progress.blocked`, so a long object id shortens the end and not the first failure;
+/// a cause longer than the bound is still cut by the wire.
+pub(crate) fn claim_blocked_texts(
+    end: &dyn std::fmt::Debug,
+    cause: Option<&str>,
+) -> (String, String) {
+    let end = format!("blocked: {end:?}");
+    let latch = cause
+        .map(|cause| format!("; the artifact store latched at {cause}"))
+        .unwrap_or_default();
+    // `ProjectionProgress::blocked_text` puts `claim sources ` ahead of the text.
+    let taken = "claim sources ".len() + latch.chars().count();
+    let room = crate::search_lifecycle_wire::REASON_CHARS.saturating_sub(taken);
+    let kept: String = end.chars().take(room).collect();
+    (format!("{end}{latch}"), format!("{kept}{latch}"))
 }
 
 /// What the slice loop records after a slice.
@@ -2777,6 +2826,7 @@ mod tests {
             replayed: 0,
             retired: 0,
             exclusions: Vec::new(),
+            scan: false,
             end,
         }
     }

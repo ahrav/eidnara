@@ -20,7 +20,7 @@ pub(crate) const RECOVER: &str = "search.lifecycle.recover";
 pub(crate) const ABANDON: &str = "search.lifecycle.abandon";
 
 const OPERATION_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
-const REASON_CHARS: usize = 512;
+pub(crate) const REASON_CHARS: usize = 512;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,7 +161,7 @@ impl HandlerCore {
                     "completed": progress.rebuilds_completed,
                     "renewed": progress.rebuilds_renewed,
                 },
-                "blocked": progress.blocked.as_deref().map(bounded),
+                "blocked": progress.blocked_text().as_deref().map(bounded),
             },
         }))
     }
@@ -273,5 +273,88 @@ impl HandlerCore {
             Ok(Err(error)) => refused(error),
             Err(_) => terminal("unavailable"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{REASON_CHARS, bounded};
+    use crate::claim_sources::ClaimBlocked;
+    use crate::search_lifecycle_owner::{ProjectionProgress, claim_blocked_texts};
+
+    /// The status's `blocked` is the claim-source slice's reason alone, that reason ahead of the lifecycle slice's
+    /// where both stand, and `null` where neither does; cut at 512 characters, the claim-source reason and the first
+    /// failure it names stand whole ahead of a long lifecycle reason.
+    #[test]
+    fn blocked_puts_the_claim_source_reason_ahead_of_a_long_lifecycle_reason() {
+        let claims = "blocked: Publish { object_id: \"mem_1\", error: Artifact(IngestionFailClosed) }; the \
+                      artifact store latched at crates/kernel/src/cas/ingest.rs:421: Input/output error (os error 5)";
+        let lifecycle = format!("did not advance: {}", "x".repeat(600));
+        let mut progress = ProjectionProgress::default();
+        assert_eq!(progress.blocked_text(), None);
+        progress.blocked = Some(lifecycle.clone());
+        assert_eq!(progress.blocked_text(), Some(lifecycle.clone()));
+        progress.claim_sources = Some(claims.to_owned());
+        let joined = progress.blocked_text().unwrap();
+        let reported = bounded(&joined);
+        assert_eq!(reported.chars().count(), REASON_CHARS);
+        assert!(reported.starts_with(&format!("claim sources {claims}; did not advance: ")));
+        progress.blocked = None;
+        assert_eq!(
+            progress.blocked_text(),
+            Some(format!("claim sources {claims}"))
+        );
+    }
+
+    /// A blocked end that holds an object id of 512 characters is cut in the status ahead of the first failure, which
+    /// stands whole at the end of the 512 characters the wire keeps, with and without a lifecycle reason behind it;
+    /// the log's text holds the end whole. Characters are counted, not bytes. An implementation that appends the
+    /// latch clause to the whole end loses the failure to the wire's cut.
+    #[test]
+    fn a_long_blocked_end_is_cut_ahead_of_the_first_failure() {
+        let cause = "crates/kernel/src/cas/ingest.rs:422: Input/output error (os error 5)";
+        let latch = format!("; the artifact store latched at {cause}");
+        for id in ["m".repeat(512), "\u{e9}".repeat(512)] {
+            let end = ClaimBlocked::DecisionUnreadable {
+                object_id: id.clone(),
+                commit_seq: 7,
+            };
+            let (log, status) = claim_blocked_texts(&end, Some(cause));
+            assert_eq!(
+                log,
+                format!(
+                    "blocked: DecisionUnreadable {{ object_id: \"{id}\", commit_seq: 7 }}{latch}"
+                )
+            );
+            let mut progress = ProjectionProgress::default();
+            progress.claim_sources = Some(status);
+            for lifecycle in [None, Some(format!("did not advance: {}", "x".repeat(600)))] {
+                progress.blocked = lifecycle;
+                let joined = progress.blocked_text().unwrap();
+                let reported = bounded(&joined);
+                assert_eq!(reported.chars().count(), REASON_CHARS);
+                let head: String = id.chars().take(8).collect();
+                assert!(reported.starts_with(&format!(
+                    "claim sources blocked: DecisionUnreadable {{ object_id: \"{head}"
+                )));
+                assert!(reported.ends_with(&latch), "{reported}");
+            }
+        }
+        // A latch with no recorded cause, and a store with no latch, add no clause: the end alone is cut.
+        let end = ClaimBlocked::DecisionUnreadable {
+            object_id: "m".repeat(512),
+            commit_seq: 7,
+        };
+        let (log, status) = claim_blocked_texts(&end, None);
+        assert!(log.ends_with("\", commit_seq: 7 }") && !log.contains("latched"));
+        assert_eq!(
+            status.chars().count(),
+            REASON_CHARS - "claim sources ".len()
+        );
+        assert!(log.starts_with(&status));
+        // A short end is the same text in the log and in the status.
+        let (log, status) = claim_blocked_texts(&ClaimBlocked::UnknownConsumer, Some(cause));
+        assert_eq!(log, format!("blocked: UnknownConsumer{latch}"));
+        assert_eq!(status, log);
     }
 }

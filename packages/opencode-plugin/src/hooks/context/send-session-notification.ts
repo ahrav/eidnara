@@ -1,5 +1,6 @@
 import { getErrorMessage } from "../../shared/error-message";
 import { sessionLog } from "../../shared/logger";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
     broadcastLiveNotification,
     isTuiConnected,
@@ -430,12 +431,19 @@ export function dropQueuedIgnoredMessages(sessionId: string, prefixes: readonly 
     else queuedIgnoredNotifications.set(sessionId, kept);
 }
 
-/** Propagates session prompt failures so callers replacing user input can report the loss. */
+/**
+ * Propagates session prompt failures, an HTTP error answer among them, so callers replacing user
+ * input can report the loss. An `augmentation` goes in a second text part marked `synthetic`:
+ * OpenCode 1.19.6 sends it to the model and hides it in the TUI transcript and in the input undo
+ * restores; the plugin's `sourceTextPart` (`shared/memory-capture.ts`) and the daemon's `own_text`
+ * (`harness_sources.rs`) leave it out of the user's text.
+ */
 export async function sendUserPrompt(
     client: unknown,
     sessionId: string,
     text: string,
     promptContext: NotificationParams = {},
+    augmentation?: string,
 ): Promise<void> {
     if (!hasNotificationSessionClient(client)) {
         throw new Error("session prompt API unavailable for user prompt");
@@ -452,15 +460,19 @@ export async function sendUserPrompt(
             ...(promptContext.agent ? { agent: promptContext.agent } : {}),
             ...(model ? { model } : {}),
             ...(promptContext.variant ? { variant: promptContext.variant } : {}),
-            parts: [{ type: "text", text }],
+            parts: [
+                { type: "text", text },
+                ...(augmentation ? [{ type: "text", text: augmentation, synthetic: true }] : []),
+            ],
         },
     };
 
+    let result: unknown;
     if (typeof c.session?.promptAsync === "function") {
         // `promptAsync` only enqueues the turn, so a call still pending after the deadline is a stuck endpoint, not a long turn.
         const controller = new AbortController();
         try {
-            await withTimeout(
+            result = await withTimeout(
                 c.session.promptAsync({ ...input, signal: controller.signal }),
                 notificationSendTimeoutMs,
                 "user prompt delivery timed out",
@@ -471,8 +483,11 @@ export async function sendUserPrompt(
         }
     } else if (typeof c.session?.prompt === "function") {
         // `prompt` returns after the model turn completes; a deadline here would report a slow turn as an undelivered prompt.
-        await Promise.resolve(c.session.prompt(input));
+        result = await Promise.resolve(c.session.prompt(input));
     } else {
         throw new Error("session prompt API unavailable for user prompt");
     }
+    // Without `throwOnError` the SDK resolves an HTTP error as `{ error }`; a turn's own error sits under `data`.
+    const rejected = resolvedSdkError(result);
+    if (rejected) throw new Error(`session prompt rejected: ${JSON.stringify(rejected)}`);
 }

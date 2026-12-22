@@ -4294,4 +4294,34 @@ mod tests {
             2 * ring_profile().mapping_bytes_per_direction()
         );
     }
+
+    /// A channel-0 `Response` that carries a terminal credit, as a `host.status` answer does, is published from
+    /// ordinary inventory and keeps the credit as a terminal does: through publication and the peer's receipt, until
+    /// the peer returns the block. A publisher that drops the credit of a frame outside the terminal class at
+    /// publication fails at the first count.
+    #[test]
+    fn a_credited_response_keeps_its_credit_until_its_block_returns() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let credits = Arc::new(tokio::sync::Semaphore::new(1));
+        let mut publisher = Publisher::new(
+            &rings.first,
+            4,
+            Duration::from_secs(5),
+            PublishObservers::default(),
+        );
+        let mut answer = frame(FrameType::Response, 0, 9, br#"{"health":"ok"}"#);
+        answer.credit = Some(credits.clone().try_acquire_owned().unwrap());
+        publisher.push(answer);
+        publisher.pump(&rings.first).expect("publish");
+        assert_eq!(credits.available_permits(), 0, "published, still held");
+        let lease = consumer.try_receive().unwrap().expect("the answer");
+        let header = decode_header(&lease.wire_header()).expect("the answer's header");
+        assert_eq!((header.ty, header.corr), (FrameType::Response, 9));
+        publisher.pump(&rings.first).expect("pump while held");
+        assert_eq!(credits.available_permits(), 0, "received, not returned");
+        lease.release().unwrap();
+        publisher.pump(&rings.first).expect("pump after return");
+        assert_eq!(credits.available_permits(), 1, "the block returned");
+    }
 }

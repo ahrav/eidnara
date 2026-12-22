@@ -51,6 +51,23 @@ Each lifecycle slice:
 A slice ends within the manifest's `supervisor_slice_ms`, within the caller's
 budget, and for an Intent within the record's own deadline.
 
+A storage failure other than a full device or an exhausted quota that the store's own mapping meets
+latches the kernel's artifact store (Section 7.6 of `docs/host-wire-protocol.md`
+names the other latch sites), and each new artifact ingest is refused until the
+store is opened again, which today is a restart of the daemon. A claim-source
+slice that reaches a memory whose publication needs a new ingest while the store is latched ends blocked
+at that memory and stays blocked until then, and the fused search ranks without
+that memory and every later one. Until a slice reaches such a memory,
+`progress.blocked` carries no claim-source reason, while `host.status` carries
+the latch once the kernel's next sample (taken every 30 s) has ended, failed or not, and the host's next health poll (every 30 s by default) has read it; a status request forces neither. Where a search lifecycle owner runs the claim consumer, a gated `kernel.read` answers `stale` for an explicit
+search and `abstained` for automatic injection once that consumer's oldest unconsumed row
+is 60 s old or it trails by 10,000 published rows: about a minute behind the first memory whose row it left unconsumed, and for a memory at or before its checkpoint not at all.
+The fused search keeps answering `fused` meanwhile, and a fused answer triggers no further read; the explicit search's legacy fallback reads past a `stale` answer in the open, by an ungated read of the canonical tip that says a consumer is behind. The status's `progress.blocked`
+names the slice and, where the store's own mapping latched it, the first
+failure (Admission status), and `host.status` carries
+`artifact_ingestion_fail_closed` in its kernel block
+(`docs/host-wire-protocol.md`, Section 7.6).
+
 ### Lifecycle work past the freshness limit
 
 The gate refuses a hook when the family's coverage observation trails the
@@ -405,7 +422,7 @@ and its rebuild outcomes without parsing the log:
 | `rebuilds.recorded` | First builds and rebuilds the slice loop recorded since the daemon started. |
 | `rebuilds.completed` | Builds that reached Current since the daemon started, whoever recorded them. |
 | `rebuilds.renewed` | Renewals of a lapsed rebuild since the daemon started. |
-| `blocked` | The reason the last slice gave for leaving the record or its Current family where it was: a record that did not advance, closed admission, a blocked catch-up episode, a required rebuild, or an expired rebuild, with `; coverage: <reason>` appended when the last observation of the selected family failed, or the refusal of the recording that slice asked for. The text before `; coverage:` is the text the log line `search lifecycle <reason>` carries, and the status value is bounded to 512 characters. It is `null` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports `did not advance: maintenance did not drain: <reason>` when it does not. |
+| `blocked` | When the claim-source runner's last change page, or its last reconcile or scan page, ended blocked, the value starts with `claim sources <reason>`, the text of that slice's log line `claim sources <reason>`; behind an artifact store that the store's own storage-error mapping latched it ends `; the artifact store latched at <place>: <error>`, the kernel's first storage failure, the line of its source that mapped the failure (one line for the steps of a batch ingest) and the system's words; a latch that the store's mapping did not set adds no such ending, also behind a later mapped failure (Section 7.6 of `docs/host-wire-protocol.md` names those sites). Where the blocked end is too long for the bound, the status shortens the end so that the first failure stands whole; the log's line holds the end whole. The lifecycle slice's reason, where one stands, follows it after `; `, so the 512-character bound cuts the lifecycle's reason first. Lifecycle slices leave the claim-source reason alone. A page that does not end blocked clears the reason of its own kind alone, since a change page alternates with each page while the runner reconciles and scans; a slice that fails clears none, and a paused runner's slice clears both. The lifecycle slice's reason is the reason the last slice gave for leaving the record or its Current family where it was: a record that did not advance, closed admission, a blocked catch-up episode, a required rebuild, or an expired rebuild, with `; coverage: <reason>` appended when the last observation of the selected family failed, or the refusal of the recording that slice asked for. The lifecycle slice's reason before `; coverage:` is the text the log line `search lifecycle <reason>` carries, and the status value is bounded to 512 characters. The lifecycle slice's reason clears after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports `did not advance: maintenance did not drain: <reason>` when it does not. The value is `null` when neither reason stands. |
 
 The counters and the observation live in the daemon process and start from
 zero at each start. The slice loop logs `search lifecycle rebuild completed:
@@ -416,7 +433,7 @@ the loop of this process did not record or renew.
 
 A disable wakes the slice loop once its record is persisted. The loop runs
 its claim-source slice and then the lifecycle slice that clears `checkpoint`
-and `blocked`; a status answered before that slice ends still carries the
+and the lifecycle's own reason in `blocked` (a claim-source reason stands until a page of its kind ends other than blocked); a status answered before that slice ends still carries the
 earlier values beside the `disabled` record
 (`a_disable_wakes_an_idle_slice_loop`).
 

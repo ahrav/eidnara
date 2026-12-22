@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`validate_successor` (`crates/kernel/src/slice/write.rs:1271`) returns `InvalidInput` when domain, source kind, or source id differ and `Conflict` when the revision does not advance. `corrections_reject_cross_domain_replacements` (`crates/kernel/tests/kernel_slice.rs:1003`) covers the first; `corrections_preserve_old_rows_and_reauthor_observation_dependencies` (`:607`) asserts `Conflict` for the unbumped replacement at `:701` to `:712`.
+`validate_successor` (`crates/kernel/src/slice/write.rs:1290`) returns `InvalidInput` when domain, source kind, or source id differ and `Conflict` when the revision does not advance. `corrections_reject_cross_domain_replacements` (`crates/kernel/tests/kernel_slice.rs:1179`) covers the first; `corrections_preserve_old_rows_and_reauthor_observation_dependencies` (`:607`) asserts `Conflict` for the unbumped replacement at `:701` to `:712`.
 
 ## Failure scenario
 

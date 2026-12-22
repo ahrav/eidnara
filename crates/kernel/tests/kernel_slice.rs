@@ -933,6 +933,181 @@ fn a_secret_bearing_slice_identifier_is_refused_rather_than_redacted() {
     );
 }
 
+/// A decision's commit admits an object id of 512 bytes and a lineage of 8,192 bytes, and refuses one byte more
+/// of either with the invalid-input error, writing nothing; a correction's replacement meets the id's bound too.
+/// The bounds count bytes, so an id of 512 bytes in two-byte characters is admitted.
+#[test]
+fn a_decision_commit_bounds_its_object_id_and_its_lineage() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let decisions = || {
+        inspect_i64(
+            directory.path(),
+            "SELECT COUNT(*) FROM object_registry WHERE object_kind='decision'",
+        )
+    };
+    let sized = |object_id: String, source_id: String| DecisionSpec {
+        object_id,
+        source_id,
+        ..decision(1)
+    };
+    let id_at_bound = "é".repeat(256);
+    // Two-byte characters, so a bound counted in characters admits the lineage one byte past it.
+    let lineage_at_bound = "é".repeat(4096);
+    let mut written = 0;
+    for (index, (object_id, source_id)) in [
+        (id_at_bound.clone(), "decision".to_string()),
+        ("at-bound-lineage".to_string(), lineage_at_bound.clone()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        store
+            .commit(intent(&format!("at-bound-{index}"), '1'), |envelope| {
+                envelope.insert_decision(DecisionSpec {
+                    decision_id: format!("at-bound-decision-{index}"),
+                    ..sized(object_id, source_id)
+                })?;
+                Ok(String::new())
+            })
+            .unwrap();
+        written += 1;
+        assert_eq!(decisions(), written);
+    }
+    let tip = store.tip().unwrap();
+    for (label, object_id, source_id) in [
+        (
+            "object id",
+            format!("{id_at_bound}x"),
+            "decision".to_string(),
+        ),
+        (
+            "lineage",
+            "past-bound".to_string(),
+            format!("{lineage_at_bound}x"),
+        ),
+    ] {
+        let inserted = store.commit(intent(&format!("past-{label}"), '2'), |envelope| {
+            envelope.insert_decision(DecisionSpec {
+                decision_id: "past-bound-decision".to_string(),
+                ..sized(object_id, source_id)
+            })?;
+            Ok(String::new())
+        });
+        assert_eq!(inserted.unwrap_err(), KernelError::InvalidInput, "{label}");
+    }
+    // A correction keeps its predecessor's lineage, which the predecessor's commit bounded, so its object id is the
+    // bound a correction meets here.
+    let corrected = store.commit(intent("correct-object-id", '3'), |envelope| {
+        envelope.correct_decision(
+            "at-bound-lineage",
+            DecisionSpec {
+                decision_id: "past-bound-replacement".to_string(),
+                source_revision: 2,
+                ..sized(format!("{id_at_bound}x"), lineage_at_bound.clone())
+            },
+        )?;
+        Ok(String::new())
+    });
+    assert_eq!(corrected.unwrap_err(), KernelError::InvalidInput);
+    assert_eq!((store.tip().unwrap(), decisions()), (tip, written));
+    // The same correction within both bounds is admitted.
+    store
+        .commit(intent("correct-within", '4'), |envelope| {
+            envelope.correct_decision(
+                "at-bound-lineage",
+                DecisionSpec {
+                    decision_id: "within-bound-replacement".to_string(),
+                    source_revision: 2,
+                    ..sized("within-bound".to_string(), lineage_at_bound.clone())
+                },
+            )?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// A fact an earlier build stored past a bound, with a lineage of 8,193 bytes or an object id of 513, keeps it: a
+/// replacement that names the stored long lineage is refused, as a successor and as a fold, and so is a fold whose
+/// replacement names the stored long id; the fact of the long lineage still folds into a live fact of that lineage
+/// when the request names a lineage within the bound; and both retire. A bound checked on the insert alone lets the
+/// three refused corrections through, one checked only where no survivor stands lets the refused folds through, and
+/// one that also judges a stored lineage refuses the fold that commits.
+#[test]
+fn a_fact_an_earlier_build_stored_past_a_bound_takes_no_successor_and_retires() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    seed_domain(&store);
+    let long_lineage = "l".repeat(8193);
+    let long_id = "i".repeat(513);
+    let spec = |decision_id: &str, object_id: &str, source_id: &str, revision: i64| DecisionSpec {
+        decision_id: decision_id.to_string(),
+        object_id: object_id.to_string(),
+        source_id: source_id.to_string(),
+        source_revision: revision,
+        ..decision(1)
+    };
+    kernel::earlier_build_ids::admit(|| {
+        store.commit(intent("earlier-build", '1'), |envelope| {
+            envelope.insert_decision(spec("d-lineage", "long-lineage", &long_lineage, 1))?;
+            envelope.insert_decision(spec("d-lineage-2", "long-lineage-2", &long_lineage, 2))?;
+            envelope.insert_decision(spec("d-short", "short", "shared", 1))?;
+            envelope.insert_decision(spec("d-long-id", &long_id, "shared", 2))?;
+            Ok(String::new())
+        })
+    })
+    .unwrap();
+    let tip = store.tip().unwrap();
+    for (label, replaced, replacement) in [
+        (
+            "a successor on the long lineage",
+            "long-lineage",
+            spec("d-successor", "successor", &long_lineage, 3),
+        ),
+        (
+            "a fold into the long id",
+            "short",
+            spec("d-fold", &long_id, "shared", 3),
+        ),
+        (
+            "a fold that names the long lineage",
+            "long-lineage",
+            spec("d-fold-3", "long-lineage-2", &long_lineage, 3),
+        ),
+    ] {
+        let corrected = store.commit(intent(label, '2'), |envelope| {
+            envelope.correct_decision(replaced, replacement)?;
+            Ok(String::new())
+        });
+        assert_eq!(corrected.unwrap_err(), KernelError::InvalidInput, "{label}");
+    }
+    assert_eq!(store.tip().unwrap(), tip);
+    store
+        .commit(intent("fold-on-the-long-lineage", '3'), |envelope| {
+            envelope.correct_decision(
+                "long-lineage",
+                spec("d-fold-2", "long-lineage-2", "within-the-bound", 3),
+            )?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("retire", '4'), |envelope| {
+            envelope.retire_decision("long-lineage-2")?;
+            envelope.retire_decision(&long_id)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    // The fold linked the long lineage's fact to its survivor; both survivors retired; the short fact stands.
+    let effects = format!(
+        "SELECT COUNT(*) FROM object_registry WHERE (object_id='long-lineage' AND superseded_by='long-lineage-2')
+         OR (object_id IN ('long-lineage-2','{long_id}') AND superseded_by IS NULL AND invalidated_commit_seq > 0)
+         OR (object_id='short' AND invalidated_commit_seq IS NULL)"
+    );
+    assert_eq!(inspect_i64(directory.path(), &effects), 4);
+}
+
 #[test]
 fn a_secret_bearing_selector_cannot_reach_another_decision() {
     let directory = tempfile::tempdir().unwrap();

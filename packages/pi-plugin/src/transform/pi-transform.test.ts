@@ -1,11 +1,20 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { type SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
+import { buildPagedModuleTransformPayloads } from "@eidnara/opencode/hooks/context/module-wire";
 import {
+    captureHistory,
+    inspectReferenceableMessages,
     ReferenceableAllowance,
     TransformCaptureAdmission,
 } from "@eidnara/opencode/hooks/context/transform-capture";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { HALF_CAP_BLOCKS } from "@eidnara/opencode/hooks/context/window-cap";
+import {
+    piCaptureMessages,
+    piMessageText,
+    piTypedRecordData,
+    TYPED_RECORD,
+} from "@eidnara/opencode/shared/memory-capture";
 
 import { PiBranchIndex, type PiBranchReader } from "./pi-branch";
 import { type PiRow, piRowSize } from "./pi-ck";
@@ -1380,5 +1389,206 @@ describe("Pi eviction past entries the context event omits", () => {
         manager.appendContextEdit(head, { content: "head again" });
         expect(transform.eviction("ses", manager, 42)?.firstKeptEntryId).toBe(head);
         expect(new PiAlignment(agentMessages(manager), branch, manager).holds(head)).toBe(true);
+    });
+});
+
+describe("Pi user rows carry the plugin's record that the user did not type them", () => {
+    const BODY =
+        "Prepare the release notes for v2.\n\nCut release branches from main every Tuesday.\n";
+    /** Pi's stored form: an expanded template beside its record, an extension's message beside a record with no text, and a typed message with none. */
+    function session() {
+        const manager = SessionManager.inMemory("/project");
+        const expanded = manager.appendMessage(user(BODY));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, "/release v2"));
+        const drafted = manager.appendMessage(assistant("drafted"));
+        // A record that names an assistant entry, as another extension could write, marks nothing.
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(drafted, "not typed"));
+        const extension = manager.appendMessage(user("an extension's message"));
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(extension, null));
+        manager.appendMessage(assistant("noted"));
+        const typed = manager.appendMessage(user("please update the changelog"));
+        return { manager, expanded, drafted, extension, typed };
+    }
+    type Typed = (entryId: string) => string | null | undefined;
+    async function sent(manager: SessionManager, typed?: Typed, branch = new PiBranchIndex()) {
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [rawReply],
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        await createPiTransform({
+            moduleClient: transport.client,
+            branchOf: () => branch,
+            captureAdmission: new TransformCaptureAdmission(),
+            ...(typed ? { typedFor: () => typed } : {}),
+        }).run(pass);
+        const body = transport.calls.find((call) => call.method === "transform")?.body ?? {};
+        return { rows: body.native_messages as PiRow[], wire: JSON.stringify(body) };
+    }
+    /** The user entries whose row carries the member, and those whose checkpoint offer is not the stored text. */
+    async function marks(manager: SessionManager, typed?: Typed, branch?: PiBranchIndex) {
+        const { rows } = await sent(manager, typed, branch);
+        const offers = new Map(
+            [...piCaptureMessages(manager.getBranch(), typed ? { typed } : {})].map((message) => [
+                message.id,
+                message.text,
+            ]),
+        );
+        const users = rows.filter((row) => row.message.role === "user");
+        return {
+            marked: users.filter((row) => row.userTyped === false).map((row) => row.id),
+            offered: users
+                .filter((row) => offers.get(row.id) !== piMessageText(row.message))
+                .map((row) => row.id),
+        };
+    }
+
+    it("marks the rows of an expanded entry and an extension's entry from the records a new adapter reads on the branch", async () => {
+        const { manager, expanded, drafted, extension, typed } = session();
+        const { rows, wire } = await sent(manager);
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        expect([expanded, extension, typed, drafted].map((id) => byId.get(id)?.userTyped)).toEqual([
+            false,
+            false,
+            undefined,
+            undefined,
+        ]);
+        expect("userTyped" in (byId.get(typed) as PiRow)).toBe(false);
+        expect("userTyped" in (byId.get(drafted) as PiRow)).toBe(false);
+        for (const id of [expanded, extension, typed]) {
+            const stored = (manager.getEntry(id) as unknown as { message: Json }).message;
+            expect(byId.get(id)?.message).toEqual(stored);
+            expect("userTyped" in (byId.get(id)?.message ?? {})).toBe(false);
+        }
+        // The member is the one value `false`; the typed line never reaches the daemon.
+        expect(wire).not.toContain("/release v2");
+        expect(wire).not.toContain('"userTyped":true');
+        // A message another context handler changed matches no entry, so its row keeps its id and message alone, also where the entry offers nothing.
+        const changed = user("another handler's text");
+        expect(
+            entryRow(expanded, changed, manager, new ReferenceableAllowance(), () => null),
+        ).toEqual({ id: expanded, message: changed });
+    });
+
+    it("reads the pairing this process kept ahead of a record, as the checkpoint does", async () => {
+        const { manager, expanded, extension, typed } = session();
+        // A typed message beside a pasted image, stored as blocks: its text is the blocks' texts joined by a newline.
+        const pasted = manager.appendMessage({
+            role: "user",
+            content: [
+                { type: "text", text: "see the screenshot" },
+                { type: "image", data: "aGk=", mimeType: "image/png" },
+                { type: "text", text: "and fix the header" },
+            ],
+            timestamp: clock++,
+        });
+        // The expanded entry paired with its stored text; the typed one with nothing to offer.
+        const pairing = new Map<string, string | null>([
+            [expanded, BODY],
+            [typed, null],
+            [pasted, "see the screenshot\nand fix the header"],
+        ]);
+        const { marked, offered } = await marks(manager, (id) => pairing.get(id));
+        expect(marked).toEqual([extension, typed]);
+        expect(offered).toEqual(marked);
+        expect((await marks(manager)).offered).toEqual([expanded, extension]);
+    });
+
+    it("puts the member into the client's whole-row history digest and page digest, as it does type and parentId", () => {
+        const row: PiRow = { id: "e1", type: "message", parentId: null, message: user(BODY) };
+        const marked: PiRow = { ...row, userTyped: false };
+        const admitted = new TransformCaptureAdmission().admit("ses");
+        if (!("lease" in admitted)) throw new Error("no lease");
+        const history = (rows: PiRow[]) => {
+            const inspection = inspectReferenceableMessages(rows, admitted.lease.remainingBytes);
+            if (!inspection.ok || !admitted.lease.reserve(inspection.estimatedBytes))
+                throw new Error("no reservation");
+            return captureHistory(rows, admitted.lease).history.digest;
+        };
+        const tail: PiRow = { id: "e2", type: "message", parentId: "e1", message: user("next") };
+        const page = (rows: PiRow[]) =>
+            buildPagedModuleTransformPayloads(
+                { method: "transform", session_id: "ses", native_messages: rows },
+                1,
+            )[0]?.page.transform_page_digest;
+        // Both digests hash whole rows; the history holds every row before the window's last.
+        expect(history([marked, tail])).not.toBe(history([row, tail]));
+        expect(history([row, tail])).toBe(history([structuredClone(row), tail]));
+        expect(page([marked])).not.toBe(page([row]));
+        expect(page([row])).toBe(page([structuredClone(row)]));
+    });
+
+    it("leaves the pass's lease free when the session's pairing lookup throws", async () => {
+        const { manager } = session();
+        // One process-wide slot, so a lease the throw left held would hold out every session.
+        const admission = new TransformCaptureAdmission({
+            maxPasses: 1,
+            maxBytes: 64 * 1024 * 1024,
+        });
+        const transport = fakeTransport({
+            "transform.boundary": [
+                () => ({ anchors: [] }),
+                () => ({ anchors: [] }),
+                () => ({ anchors: [] }),
+            ],
+            transform: [rawReply, rawReply, rawReply],
+        });
+        let throws = true;
+        const branch = new PiBranchIndex();
+        const transform = createPiTransform({
+            moduleClient: transport.client,
+            branchOf: () => branch,
+            captureAdmission: admission,
+            typedFor: () => {
+                if (throws) throw new Error("pairing unavailable");
+                return () => undefined;
+            },
+        });
+        const pass = passOver(manager, agentMessages(manager), branch);
+        await expect(transform.run(pass)).rejects.toThrow("pairing unavailable");
+        expect(transport.calls).toEqual([]);
+        expect([admission.activePasses, admission.chargedBytes]).toEqual([0, 0]);
+        throws = false;
+        // The slot is live again: while a pass of the session is in flight another session is held out.
+        const inFlight = transform.run(pass);
+        const busy = await transform.run({ ...pass, sessionId: "other" });
+        await inFlight;
+        expect(busy.outcome).toBeUndefined();
+        // Once it settles, the same session and another are each admitted and applied.
+        const same = await transform.run(pass);
+        const other = await transform.run({ ...pass, sessionId: "other" });
+        expect([same.outcome?.kind, other.outcome?.kind]).toEqual(["applied", "applied"]);
+        expect(admission.activePasses).toBe(0);
+    });
+
+    it("keeps an entry a record took out of the user's words, and drops a record a switch leaves behind", async () => {
+        const { manager, expanded, typed } = session();
+        const first = manager.getLeafId() as string;
+        const branch = new PiBranchIndex();
+        // The index reads the branch before the records below are appended to it.
+        expect((await marks(manager, undefined, branch)).marked).not.toContain(typed);
+        // A later record that holds the stored text puts nothing back: the newest record does not decide.
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(expanded, BODY));
+        // A record that holds the typed entry's stored text takes nothing out, alone or ahead of another text.
+        manager.appendCustomEntry(
+            TYPED_RECORD,
+            piTypedRecordData(typed, "please update the changelog"),
+        );
+        let read = await marks(manager, undefined, branch);
+        expect(read.marked).not.toContain(typed);
+        expect(read.offered).toEqual(read.marked);
+        // A record that names the typed entry takes it out, on this branch alone.
+        manager.appendCustomEntry(TYPED_RECORD, piTypedRecordData(typed, "/other"));
+        manager.appendMessage(user("next"));
+        read = await marks(manager, undefined, branch);
+        expect(read.marked).toContain(expanded);
+        expect(read.marked).toContain(typed);
+        expect(read.offered).toEqual(read.marked);
+        manager.branch(first);
+        manager.appendMessage(user("elsewhere"));
+        read = await marks(manager, undefined, branch);
+        expect(read.marked).toContain(expanded);
+        expect(read.marked).not.toContain(typed);
+        expect(read.offered).toEqual(read.marked);
     });
 });

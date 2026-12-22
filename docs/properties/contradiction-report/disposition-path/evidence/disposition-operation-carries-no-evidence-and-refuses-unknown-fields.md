@@ -33,7 +33,7 @@ the change is measured against.
   composed `reason` (`:738-739`); `admit` sets `None` and the constant
   `"kernel.commit"` for inserts (`:595-600`, constant at `:100`).
 - `write_admission` writes those `None`s into `evidence_id` and
-  `trigger_object_id` (`admission.rs:1850`, `:1855`).
+  `trigger_object_id` (`admission.rs:1854`, `:1859`).
 - Receipt shape: `CommitResult.dispositions` is `#[serde(default,
   skip_serializing_if = "Vec::is_empty")]` (`commit.rs:506-508`), so
   receipts recorded before the field existed still decode; the unit test
@@ -89,11 +89,11 @@ binary is the enabling condition.
 ### Q: Does the guarantee hold at the PR A tip?
 
 - Sources examined: `commit.rs:155-172`, `:208-236`, `:729-741`; the
-  dispute-evidence route tests (`crates/daemon/tests/kernel_routes.rs:5723`,
-  `:5971`).
+  dispute-evidence route tests (`crates/daemon/tests/kernel_routes.rs:5725`,
+  `:5973`).
 - Findings: no. A dispute row now carries the cited `evidence_id`, and
   the two new keys parse. The other events still write `evidence_id IS
-  NULL` with `reason = "kernel.commit"` (asserted at `kernel_routes.rs:5971`),
+  NULL` with `reason = "kernel.commit"` (asserted at `kernel_routes.rs:5973`),
   `trigger_object_id` stays `None` for every disposition, and any key
   outside the six named fields is still refused by `deny_unknown_fields`.
 - Missing evidence: none.

@@ -1069,7 +1069,7 @@ fn sha256(path: &Path) -> Result<String, ProviderError> {
     Ok(String::from_utf8_lossy(digest).to_ascii_lowercase())
 }
 
-fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
+pub(crate) fn usable_root(root: &Path, user: u32, what: &str) -> Result<PathBuf, ProviderError> {
     let shown = root.display();
     let unusable = |why: String| error(format!("{what} {shown} is unusable: {why}"));
     let resolved = std::fs::canonicalize(root).map_err(|cause| unusable(cause.to_string()))?;

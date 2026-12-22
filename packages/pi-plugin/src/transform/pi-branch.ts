@@ -7,6 +7,7 @@
  */
 
 import type { ContextEditEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { piTypedRecord } from "@eidnara/opencode/shared/memory-capture";
 
 type Replacement = ContextEditEntry["replacement"];
 
@@ -15,15 +16,51 @@ export interface PiBranchReader {
     getEntry(id: string): SessionEntry | undefined;
 }
 
+/**
+ * What entries on the branch record about other entries: per entry id, a stack of the values in
+ * branch order, which a truncation of the branch pops back to the entries it keeps.
+ */
+class EntryRecords<T> {
+    /** The branch index of each value and the entry it names, ascending. */
+    private order: { index: number; id: string }[] = [];
+    private readonly values = new Map<string, T[]>();
+
+    push(index: number, id: string, value: T): void {
+        this.order.push({ index, id });
+        const named = this.values.get(id);
+        if (named) named.push(value);
+        else this.values.set(id, [value]);
+    }
+
+    /** The latest value on the branch naming `id`, `undefined` where none names it. */
+    latest(id: string): T | undefined {
+        return this.values.get(id)?.at(-1);
+    }
+
+    /** Every value on the branch naming `id`, in branch order. */
+    all(id: string): readonly T[] {
+        return this.values.get(id) ?? [];
+    }
+
+    truncate(length: number): void {
+        while ((this.order.at(-1)?.index ?? -1) >= length) {
+            const { id } = this.order.pop() as { id: string };
+            const named = this.values.get(id);
+            named?.pop();
+            if (named?.length === 0) this.values.delete(id);
+        }
+    }
+}
+
 export class PiBranchIndex {
     private ids: string[] = [];
     private readonly positions = new Map<string, number>();
     /** Indexes of compaction entries in `ids`, ascending. */
     private compactions: number[] = [];
-    /** Context edits on the branch, ascending by index in `ids`. */
-    private edits: { index: number; targetId: string }[] = [];
-    /** Per target entry id, the replacements of the edits naming it, in branch order. */
-    private readonly replacements = new Map<string, Replacement[]>();
+    /** Per target entry id, the replacements of the context edits naming it. */
+    private readonly replacements = new EntryRecords<Replacement>();
+    /** Per user entry id, the typed texts of the product's records naming it, `null` for none. */
+    private readonly typed = new EntryRecords<string | null>();
 
     private promptRevision = Symbol();
 
@@ -52,7 +89,10 @@ export class PiBranchIndex {
             const entry = fresh[index] as SessionEntry;
             this.positions.set(entry.id, this.ids.length);
             if (entry.type === "compaction") this.compactions.push(this.ids.length);
-            if (entry.type === "context_edit") this.recordEdit(entry);
+            if (entry.type === "context_edit")
+                this.replacements.push(this.ids.length, entry.targetId, entry.replacement);
+            const typed = piTypedRecord(entry);
+            if (typed) this.typed.push(this.ids.length, typed.entry, typed.text);
             if (
                 entry.type === "compaction" ||
                 entry.type === "context_edit" ||
@@ -86,7 +126,15 @@ export class PiBranchIndex {
      * which removes the entry's message from Pi's context.
      */
     omits(id: string): boolean {
-        return this.replacements.get(id)?.at(-1) === null;
+        return this.replacements.latest(id) === null;
+    }
+
+    /**
+     * The typed texts of the records on the branch naming user entry `id`, in branch order, as the
+     * checkpoint reads the records among its entries: a string, or `null` for no text.
+     */
+    recordedTexts(id: string): readonly (string | null)[] {
+        return this.typed.all(id);
     }
 
     /**
@@ -96,17 +144,10 @@ export class PiBranchIndex {
      * stored one instead.
      */
     projected(entry: SessionEntry): SessionEntry | undefined {
-        const latest = this.replacements.get(entry.id)?.at(-1);
+        const latest = this.replacements.latest(entry.id);
         if (latest === null) return undefined;
         if (latest === undefined || entry.type !== "custom_message") return entry;
         return { ...entry, content: latest.content as typeof entry.content };
-    }
-
-    private recordEdit(entry: SessionEntry & { type: "context_edit" }): void {
-        this.edits.push({ index: this.ids.length, targetId: entry.targetId });
-        const named = this.replacements.get(entry.targetId);
-        if (named) named.push(entry.replacement);
-        else this.replacements.set(entry.targetId, [entry.replacement]);
     }
 
     private truncate(length: number): void {
@@ -114,11 +155,7 @@ export class PiBranchIndex {
             this.positions.delete(this.ids[index] as string);
         this.ids.length = length;
         while ((this.compactions.at(-1) ?? -1) >= length) this.compactions.pop();
-        while ((this.edits.at(-1)?.index ?? -1) >= length) {
-            const edit = this.edits.pop() as { targetId: string };
-            const named = this.replacements.get(edit.targetId);
-            named?.pop();
-            if (named?.length === 0) this.replacements.delete(edit.targetId);
-        }
+        this.replacements.truncate(length);
+        this.typed.truncate(length);
     }
 }

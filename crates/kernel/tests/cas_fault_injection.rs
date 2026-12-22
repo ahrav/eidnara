@@ -1158,3 +1158,118 @@ impl Drop for ChildGuard {
         }
     }
 }
+
+/// The public read of the latch: false before any fault, at the capacity warning and behind a full device, which
+/// recovers by itself; true behind one failed file sync, with that first failure kept as its place and its errno;
+/// false on the store opened again. A wrong reading that the capacity warning or a capacity refusal sets, or that a
+/// later mapped failure clears or renames, fails here.
+#[test]
+fn the_latch_read_names_the_first_failed_sync_until_the_store_is_opened_again() {
+    // A store at 80 percent of its artifact cap warns, and the warning is not the latch.
+    let warned_root = tempfile::tempdir().unwrap();
+    let warned = KernelStore::open_with_artifact_cap_for_test(warned_root.path(), 10).unwrap();
+    seed_domain(&warned);
+    warned
+        .ingest_artifact(ingest_request("at-the-warning", b"12345678"))
+        .unwrap();
+    let facts = warned.facts(1).unwrap();
+    assert!(
+        facts.artifact_budget.warn,
+        "the store is at the capacity warning"
+    );
+    assert!(!facts.artifact_ingestion_fail_closed);
+    assert!(!warned.artifact_ingestion_fail_closed());
+    drop(warned);
+
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let latched = |store: &KernelStore| {
+        let sampled = store.facts(1).unwrap().artifact_ingestion_fail_closed;
+        assert_eq!(sampled, store.artifact_ingestion_fail_closed());
+        sampled
+    };
+    assert!(!latched(&store));
+    assert_eq!(store.artifact_latch_cause(), None);
+
+    let handle = store
+        .ingest_artifact(ingest_request("before-full", b"full device"))
+        .unwrap();
+    let full = store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-full", &handle.digest),
+            ArtifactDeletionFault::IntentStorageExhausted,
+        )
+        .unwrap_err();
+    assert_eq!(full.kind(), ArtifactErrorKind::StorageExhausted);
+    assert!(!latched(&store), "a full device latches nothing");
+    assert_eq!(store.artifact_latch_cause(), None);
+
+    let failed = store
+        .ingest_artifact_with_fault_for_test(
+            ingest_request("failed-sync", b"failed sync"),
+            ArtifactIngestFault::FileSync,
+        )
+        .unwrap_err();
+    assert_eq!(failed.kind(), ArtifactErrorKind::IngestionFailClosed);
+    assert!(latched(&store));
+    let cause = store.artifact_latch_cause().unwrap().to_owned();
+    assert!(
+        cause.starts_with("crates/kernel/src/cas/ingest.rs:") && cause.ends_with("(os error 5)"),
+        "{cause}"
+    );
+    // A later failed call the store maps: a purge, which the latch does not gate, failing at its intent append.
+    let purge = store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-after-latch", &handle.digest),
+            ArtifactDeletionFault::IntentAppend,
+        )
+        .unwrap_err();
+    assert_eq!(
+        purge.kind(),
+        ArtifactErrorKind::PurgeIntent,
+        "the purge reached the mapping"
+    );
+    assert_eq!(store.artifact_latch_cause(), Some(cause.as_str()));
+    assert!(latched(&store));
+    drop(store);
+
+    let reopened = KernelStore::open(root.path()).unwrap();
+    assert!(!latched(&reopened));
+    assert_eq!(reopened.artifact_latch_cause(), None);
+}
+
+/// A latch that no mapped failure set names no cause, also once a later failure passes the store's mapping: here the
+/// store latches behind the after-directory-sync test fault, which latches with no mapped failure, and a purge then
+/// fails at its intent append.
+/// A cause recorded whenever none is held, latched or not, fails here.
+#[test]
+fn a_latch_set_with_no_mapped_failure_names_none_behind_a_later_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let handle = store
+        .ingest_artifact(ingest_request("kept", b"kept object"))
+        .unwrap();
+    store
+        .ingest_artifact_with_fault_for_test(
+            ingest_request("after-sync", b"after directory sync"),
+            ArtifactIngestFault::AfterDirectorySync,
+        )
+        .unwrap_err();
+    assert!(store.artifact_ingestion_fail_closed());
+    assert_eq!(store.artifact_latch_cause(), None);
+    let purge = store
+        .delete_artifact_with_fault_for_test(
+            purge_request("purge-after-latch", &handle.digest),
+            ArtifactDeletionFault::IntentAppend,
+        )
+        .unwrap_err();
+    assert_eq!(
+        purge.kind(),
+        ArtifactErrorKind::PurgeIntent,
+        "the purge reached the mapping"
+    );
+    assert!(store.artifact_ingestion_fail_closed());
+    assert_eq!(store.artifact_latch_cause(), None);
+}

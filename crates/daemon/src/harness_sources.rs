@@ -97,7 +97,7 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
-    /// The harness's record inside the message says nobody typed its text ([`opencode_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    /// The harness's record says nobody typed the message's text ([`opencode_units`], [`pi_units`]), so a `user` unit is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
     pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
@@ -429,11 +429,11 @@ pub fn opencode_units_within(
     Ok(Some(kept.units))
 }
 
-/// Units of one Pi transform row, which carries its session entry's `type` and `parentId` beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
+/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`]. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
 ///
 /// # Errors
 ///
-/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
+/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
 pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
@@ -480,6 +480,12 @@ pub fn pi_units_within(
     if !matches!(role, "user" | "assistant" | "toolResult") {
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
+    // The adapter's record about a user entry, beside its message: `false` says the user did not type the text; absent, the adapter holds no record.
+    let not_typed = match entry.get("userTyped") {
+        None => false,
+        Some(Value::Bool(false)) if role == "user" => true,
+        Some(_) => return Err(AdapterRefusal::UnsupportedShape("userTyped")),
+    };
     let stamp = revision(message.timestamp, "timestamp")?;
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
@@ -506,8 +512,6 @@ pub fn pi_units_within(
         }
         return Ok(Some(kept.units));
     }
-    // Pi's record of a typed line is a session entry that no member of the wire carries, so a Pi message's text is admitted by its role (#1389).
-    let not_typed = false;
     match message.content {
         Some(Value::String(text)) => {
             if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, not_typed, text)) {
@@ -693,16 +697,16 @@ pub const MAX_SOURCE_BATCH_BYTES: usize = crate::memory_capture::MAX_CAPTURE_INP
 /// How long `publish` waits for a kernel reader to consult the stored receipt before offering bytes to the store.
 const RECEIPT_WAIT: Duration = Duration::from_secs(30);
 
-/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// A hook a test installs with [`set_before_descriptor_commit_for_test`].
 #[cfg(feature = "test-support")]
-static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>> =
-    std::sync::Mutex::new(None);
+type DescriptorCommitHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// Installs or clears the hook `publish_within` runs before its descriptor commit.
+/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// Each hook runs only for the kernel it was installed for; its `Weak` keeps that kernel's address from naming a later kernel while the hook is installed.
 #[cfg(feature = "test-support")]
-pub fn set_before_descriptor_commit_for_test(hook: Option<std::sync::Arc<dyn Fn() + Send + Sync>>) {
-    *BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex") = hook;
-}
+static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<
+    Vec<(std::sync::Weak<KernelStore>, DescriptorCommitHook)>,
+> = std::sync::Mutex::new(Vec::new());
 
 /// The deadline a batch's receipt preview waits until: the receipt wait, or `budget`'s deadline when that is sooner.
 fn preview_deadline(budget: Option<&kernel::applicability::EvalBudget>) -> Instant {
@@ -819,7 +823,7 @@ impl SourcePublisher<'_> {
         };
         #[cfg(feature = "test-support")]
         {
-            let hook = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex").clone();
+            let hook = before_descriptor_commit_hook(self.kernel);
             if let Some(hook) = hook {
                 hook();
             }
@@ -2281,6 +2285,28 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
         (_, "user") => ProvenanceRule::Fixed(SourceClass::ExplicitUser, TaintClass::UserExplicit),
         _ => ProvenanceRule::Fixed(SourceClass::ModelInference, TaintClass::AssistantInference),
     }
+}
+
+/// Installs `hook` for the kernel behind `kernel`, in place of the hook installed for that `Arc` allocation, or clears it with `None` through any clone of the `Arc`; a store reopened in another `Arc` is another kernel.
+/// The registry holds the kernel weakly and the hook, with what it captures, until it is cleared or replaced. [`SourcePublisher::publish_within`] on that kernel runs it each time it reaches its descriptor commit, with the registry unlocked, so a hook may call this function; a publication that returns earlier leaves it installed, and a clear does not stop a run already begun.
+#[cfg(feature = "test-support")]
+pub fn set_before_descriptor_commit_for_test(
+    kernel: &std::sync::Arc<KernelStore>,
+    hook: Option<DescriptorCommitHook>,
+) {
+    let kernel = std::sync::Arc::downgrade(kernel);
+    let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    hooks.retain(|(installed, _)| !installed.ptr_eq(&kernel));
+    hooks.extend(hook.map(|hook| (kernel, hook)));
+}
+
+/// The hook installed for `kernel`, cloned out of the registry: the lock is released before the hook runs, because a hook may call [`set_before_descriptor_commit_for_test`].
+#[cfg(feature = "test-support")]
+fn before_descriptor_commit_hook(kernel: &KernelStore) -> Option<DescriptorCommitHook> {
+    let hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    let mut installed = hooks.iter();
+    let (_, hook) = installed.find(|(installed, _)| std::ptr::eq(installed.as_ptr(), kernel))?;
+    Some(std::sync::Arc::clone(hook))
 }
 
 /// `INVENTORY_PAGE_ROWS`, for tests that span an inventory page.

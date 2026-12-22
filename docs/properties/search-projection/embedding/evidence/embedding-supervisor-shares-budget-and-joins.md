@@ -18,7 +18,7 @@ slice or shared LocalEmbeddings EvalBudget bridge exists at the pinned revision.
 - `memory_classifier_scheduler.rs:334-371` uses one review-user-memories task identity.
 - `crates/kernel/src/applicability/checkout.rs:146-203` defines cloneable
   EvalBudget, sticky cancellation, absolute deadline, and BudgetExhausted.
-- `crates/kernel/src/open.rs:1783-1796` installs SQLite progress privately;
+- `crates/kernel/src/open.rs:1790-1803` installs SQLite progress privately;
   retrieval cannot simply call that installer from another crate.
 - `crates/host-runtime/src/handler.rs:450-455` exposes request cancellation.
 - `crates/host-runtime/src/local_embeddings/mod.rs:685-738` retains a query permit and

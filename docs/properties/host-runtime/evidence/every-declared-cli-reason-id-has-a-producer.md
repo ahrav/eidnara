@@ -6,7 +6,7 @@ payload generation, not the connection generation of `connection.rs`.
 
 ## Discovery trigger
 
-`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:86-118`) is pinned to
+`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:89-121`) is pinned to
 the release contract by a test, so every declared id has a remediation. Reading
 the table for what emits each id, rather than what maps it, separates the two
 questions.
@@ -20,12 +20,12 @@ itself, splits them cleanly.
 
 Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
 `unsupported_platform`, `unsupported_state_schema`, `lifecycle_busy`, and `wedged`
-come from `instance_failure` (`eidnara-host.rs:330-342`), with
-`unsupported_platform` also at `:823` and `:962`. `insufficient_storage`,
+come from `instance_failure` (`eidnara-host.rs:336-348`), with
+`unsupported_platform` also at `:833` and `:997`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
 `generation_failure` (`:344-350`), with `native_payload_invalid` also at `:899`
 and `:902`. `native_payload_missing` is at `:1003` and `:1024`;
-`startup_timeout` at `:714` and `:793`; `incompatible_daemon` at `:764` and
+`startup_timeout` at `:717` and `:796`; `incompatible_daemon` at `:774` and
 `:1309`; `not_running` at `:602`; `authentication_failed` at `:500`, `:1303`,
 `:1404` and in `crates/host-runtime/src/client.rs:383`; `shutdown_timeout` in
 `client.rs:683-722` and `:1389`; `harness_unavailable` in
@@ -49,7 +49,7 @@ corrects the catalog. A producer does exist, in TypeScript:
 `:386-390`, for a non-absolute root, an unresolvable root, a mount in
 `UNSUPPORTED_FS_TYPES` (`:183` onward) or matching the `nfs`/`fuse` prefix tests
 (`:424-430`), a non-local non-APFS mount on darwin (`:433`), or a `noexec` mount
-(`:435-436`). `managed-policy.ts:189-202` runs it before anything is prepared, and
+(`:435-436`). `managed-policy.ts:194-207` runs it before anything is prepared, and
 its comment says `preflight()` re-runs admission so "the caller still sees
 `unsupported_filesystem` rather than a substitute". So the accurate statement is
 that no *Rust* site produces the id, not that nothing in the workspace does.
@@ -82,7 +82,7 @@ raw (`:77`), and the caller at `generation.rs:1320-1321` maps it through
 preceding `statat` failure at `store_fs.rs:72` takes the same path.
 
 All of these capability failures are `GenerationError::NativePayloadInvalid`, which
-`generation_failure` maps at `eidnara-host.rs:347` to
+`generation_failure` maps at `eidnara-host.rs:353` to
 `("stopped", "native_payload_invalid")`. Its remediation, per both the contract
 and `remediation_for` at `:93`, is **`reinstall_eidnara`**. A user whose
 payload bytes are entirely intact, and whose only problem is a data root on a
@@ -109,7 +109,7 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:1753-1785`), pins
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2742-2841`), pins
 reason to remediation in both directions and skips `harness_unavailable`
 explicitly; it proves the table matches the contract and says nothing about
 whether any id can be emitted.
@@ -119,11 +119,11 @@ whether any id can be emitted.
 ### Q: None recorded in the catalog. Verified here instead: does every declared id have a producer, and what do the conditions for `unsupported_filesystem` actually map to?
 
 - Sources examined: `release/host-release.json:71` onward, all 31 entries;
-  a per-id grep of `crates/` for each; `eidnara-host.rs:86-118`, `:330-350`,
-  `:1753-1785`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
+  a per-id grep of `crates/` for each; `eidnara-host.rs:89-121`, `:336-356`,
+  `:1866-1898`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
-  `managed-policy.ts:185-202`.
+  `managed-policy.ts:190-207`.
 - Findings: 17 ids have Rust producers, 14 do not. `unsupported_filesystem` has a
   TypeScript producer at `paths.ts:388`, so the catalog's "nothing in the
   workspace produces it" is an overstatement of a true narrower claim. The

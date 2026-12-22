@@ -113,7 +113,7 @@ host checks the token once before the handler starts
 (`crates/host-runtime/src/dispatch.rs:888`) and otherwise aborts the task
 (`:937-941`), which a synchronous transform does not observe. The wire
 contract makes cancellation best effort with `outcome_unknown`
-(`docs/host-wire-protocol.md:796`), and the catalog keeps that normative
+(`docs/host-wire-protocol.md:806`), and the catalog keeps that normative
 (`catalog.md:534-536`). So lead (1), phrased as "a cancelled request does not
 commit its transform", describes a property HEAD does not have and is
 refuted as phrased. The real exposure is different and is not covered: see
@@ -244,7 +244,7 @@ K3 needs more than 8192 admitted visible candidates; K4 needs more than 8 MiB
 of stored payload before a target. Both are seed-size questions, not
 mechanism questions. K1's owner gate is resolved: the domain read matches
 domain and kind in the served-row query before any row is decoded
-(`crates/kernel/src/admission.rs:3406-3408`, `:4020-4024`), so a corrupt row
+(`crates/kernel/src/admission.rs:3424-3426`, `:4162-4166`), so a corrupt row
 outside the domain does not fail the read. The owner approved that
 suppression during #443, and the catalog records it (`catalog.md:114-116`).
 
@@ -267,7 +267,7 @@ detaches a blocking task. The double has that pattern only on the bind path,
 (`crates/host-runtime/tests/support/mod.rs:416-420`), not on `handle`. Route
 close with a non-yielding handler waits `route_close_budget` twice and trips
 the fatal latch (`crates/host-runtime/src/dispatch.rs:1239-1259`; the budget
-is five seconds at `crates/host-runtime/src/config.rs:185`). No test
+is five seconds at `crates/host-runtime/src/config.rs:188`). No test
 exercises that branch in the inspected scope. E1's "independent ledger" of
 live request-owned work does not exist as an observable; the `TaskTracker`
 is internal. E2's byte classes need an allocation observer the harness does
@@ -291,10 +291,10 @@ were read at HEAD.
 | `crates/daemon/src/lib.rs:11830-11851` (parse admission) | verified | `_parse_charge` at 11813; only `ctx.route` forwarded at 11824. |
 | `crates/daemon/src/lib.rs:15442-15488` (footprint) | verified | Doc at 15408, `VALUE_ENVELOPE_BYTES` at 15454. |
 | `crates/daemon/src/canonical_memory.rs:141-212` | verified | `read_project_memory` 141-175, `injectable_snapshot` 184-212. |
-| `crates/daemon/src/kernel_routes/read.rs:27-31`, `:412-610` | verified | Caps at 28 and 31; `read_visible` 412-427, `read_visible_within` 464-473, and `read_visible_page` 479-610; cutoff loop 564-580. |
-| `crates/kernel/src/admission.rs:3958-4304` | verified | SQL 3958-4123; the sort by `object_id` is in Rust at 3456; decode 4219-4304. |
-| `crates/kernel/src/admission.rs:3733-3745` | verified | `visible_row`, which `visible_as_of_in_scope` applies through `visible_selected_as_of` at 3274. |
-| `crates/kernel/src/slice/read.rs:140-158` | verified | Payload-size query doc and return. |
+| `crates/daemon/src/kernel_routes/read.rs:27-31`, `:433-641` | verified | Caps at 28 and 31; `read_visible` 433-448, `read_visible_within` 485-496, and `read_visible_page` 504-641; cutoff loop 590-611. |
+| `crates/kernel/src/admission.rs:4080-4683` | verified | SQL 4080-4274; the sort by `object_id` is in Rust at 3509; decode 4688-4703. |
+| `crates/kernel/src/admission.rs:3786-3798` | verified | `visible_row`, which `visible_as_of_in_scope` applies through `visible_selected_as_of` at 3289. |
+| `crates/kernel/src/slice/read.rs:354-364` | verified | Payload-size query doc and return. |
 | `crates/daemon/src/config.rs:304` | verified | `memory_enabled: true`, read in the current tree by #1308 (corrected by symbol from line 151). |
 | `crates/host-runtime/src/dispatch.rs:823-855`, `:857-934`, `:937-954`, `:1226-1268` | verified | Permits, tracked spawn, cancel arm, close gate. |
 | `crates/host-runtime/tests/dispatch.rs:832-887` | verified | `closing_a_route_settles_its_admitted_work`. |
@@ -401,7 +401,7 @@ would report as an improvement rather than as a difference to adjudicate.
 | 9 | Commit-versus-bookkeeping separation is a new failure class under relocation; lead (1) refuted as phrased. | gap | E group | Targeted discovery: "a committed transform's derived in-memory state (`transform_session_roots`, projection cache, `guidance_dates`, serialized-output cache) is applied or recomputed on the next pass"; use the `between_transform_and_prepare` seam. |
 | 10 | SOFT-path pressure-refold predicate tokenizes m0 and m1 every pass and is unconstrained. | gap | H group | Targeted discovery: freeze the predicate at `crates/daemon/src/transform.rs:4298-4316` (constants 40, 0.20, 0.15, 500; uncached `tokenizer::estimate_tokens` on frozen m0 and m1 body) as a classification-preservation record, plus a `sometimes` witness that a pass crossed each threshold. |
 | 11 | No `sometimes` witness that a campaign produced a HARD pass, a pressure refold, or a pure Defer/SoftPlus pass. | gap | H2 | Targeted discovery for three transform-level witnesses so H2's SOFT, refold, and replay clauses cannot pass vacuously. |
-| 12 | E3 lacks the "cancel while queued" schedule that a worker makes possible. | refinement | E3 | Add to Required faults: "include a cancel that arrives after admission and before the worker dequeues the work; the contract permits either outcome (`docs/host-wire-protocol.md:796`), and the witness records which occurred." |
+| 12 | E3 lacks the "cancel while queued" schedule that a worker makes possible. | refinement | E3 | Add to Required faults: "include a cancel that arrives after admission and before the worker dequeues the work; the contract permits either outcome (`docs/host-wire-protocol.md:806`), and the witness records which occurred." |
 | 13 | Host test double has no non-yielding or detached handler mode, so E1/E3's named fault is not constructible. | refinement | E1, E3 | Add to Required faults: "a handler mode that blocks its thread or detaches a `spawn_blocking` task past cancellation, analogous to `BindPolicy::BlockThread` (`crates/host-runtime/tests/support/mod.rs:416-420`); `hang` yields and does not construct this fault (`:528-531`)." |
 | 14 | E1 does not state the baseline route-close observable (fatal trip after two budgets) that relocation trades away. | refinement | E1 | Add to Fault/timing angle: "At HEAD a non-yielding transform makes route close wait two `route_close_budget` intervals and trip fatal (`crates/host-runtime/src/dispatch.rs:1239-1259`); a relocation that instead empties the tracker while work continues changes this observable and must be adjudicated, not silently accepted." |
 | 15 | E2's ledger does not name the uncharged request-body clone as the concrete loss mechanism under relocation. | refinement | E2 | Add to Fault/timing angle: "a `'static` clone of `parsed` or `project_memory` for a blocking worker is an uncharged copy unless `_parse_charge` moves with it (`crates/daemon/src/lib.rs:11838`)." |

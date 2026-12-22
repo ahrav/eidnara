@@ -55,7 +55,7 @@ for a successful write followed by a hang, not for a write that never landed.
 5. A probe in that window reaches `classify`, finds `lock_free == false`, falls
    through to the running arm, and returns `Wedged` with reason `"running record
    without a publication"`.
-6. The CLI's `settle_probe` (`crates/daemon/src/bin/eidnara-host.rs:408-418`)
+6. The CLI's `settle_probe` (`crates/daemon/src/bin/eidnara-host.rs:414-424`)
    re-probes only while the state is `Starting` or `Stopping`; `Wedged` returns
    immediately at `:415`. The operator sees a fault for an orderly stop.
 

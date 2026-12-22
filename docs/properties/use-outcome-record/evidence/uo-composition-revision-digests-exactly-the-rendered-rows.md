@@ -26,13 +26,13 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   (`crates/daemon/src/canonical_memory.rs:105-113`, read at the numbered
   block's own head, not at the gate run above; regressions
   `a_block_of_ids_keeps_the_revision_of_its_literal_fields`
-  (`crates/daemon/src/canonical_memory.rs:1513`),
+  (`crates/daemon/src/canonical_memory.rs:1514`),
   `a_numbered_revision_tells_an_id_from_the_text_after_it`
-  (`crates/daemon/src/canonical_memory.rs:1553`),
+  (`crates/daemon/src/canonical_memory.rs:1554`),
   `each_input_of_a_numbered_revision_moves_it`
-  (`crates/daemon/src/canonical_memory.rs:1583`) and
+  (`crates/daemon/src/canonical_memory.rs:1584`) and
   `a_numbered_read_serves_the_same_objects_under_another_revision`
-  (`crates/daemon/src/canonical_memory.rs:1648`)), in the digest's own order: the `NAMED_FILES` rows in the
+  (`crates/daemon/src/canonical_memory.rs:1649`)), in the digest's own order: the `NAMED_FILES` rows in the
   supplied order, each line up to its last-change clause
   (`named_files::revised_part`), the positive-category rows in object-id
   order across their categories, rows of one id in category order, then the
@@ -57,23 +57,23 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-  (`crates/daemon/src/canonical_memory.rs:2155`);
+  (`crates/daemon/src/canonical_memory.rs:2156`);
   `rows_the_renderer_drops_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2480`);
+  (`crates/daemon/src/canonical_memory.rs:2481`);
   `bytes_past_the_render_cap_do_not_move_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2497`);
+  (`crates/daemon/src/canonical_memory.rs:2498`);
   `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-  (`crates/daemon/src/canonical_memory.rs:2518-2519`);
+  (`crates/daemon/src/canonical_memory.rs:2519-2520`);
   `the_revision_reads_the_current_work_section_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:2446`);
+  (`crates/daemon/src/canonical_memory.rs:2447`);
   `the_revision_reads_the_named_files_in_the_supplied_order`
-  (`crates/daemon/src/canonical_memory.rs:2385`);
+  (`crates/daemon/src/canonical_memory.rs:2386`);
   `the_revision_leaves_out_a_named_files_last_change`
-  (`crates/daemon/src/canonical_memory.rs:2600`);
+  (`crates/daemon/src/canonical_memory.rs:2601`);
   `rows_of_one_id_enter_the_revision_in_category_order`
-  (`crates/daemon/src/canonical_memory.rs:2647`);
+  (`crates/daemon/src/canonical_memory.rs:2648`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2980`). Status: unaudited.
+  (`crates/daemon/src/canonical_memory.rs:2981`). Status: unaudited.
 
 ## Failure scenario
 

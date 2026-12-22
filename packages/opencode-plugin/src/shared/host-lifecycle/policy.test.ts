@@ -3,13 +3,19 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
+import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
 import type { CatalogEntry } from "../host-client";
 import type { PlatformReaders } from "./bootstrap";
 import { parseDaemonResult } from "./contract";
 import * as hostLifecycle from "./index";
-import { buildManagedCredentialEnvelope, managedStartupDefaults } from "./managed-policy";
+import {
+    buildManagedCredentialEnvelope,
+    kernelReadiness,
+    managedProbes,
+    managedStartupDefaults,
+} from "./managed-policy";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
@@ -634,6 +640,55 @@ describe("native invocation mapping", () => {
             } finally {
                 rmSync(root, { recursive: true, force: true });
             }
+        }
+    });
+
+    test("a latched artifact store fails status and doctor with its reason and the remedy of a restart", async () => {
+        const latchedMetrics = {
+            components: {
+                context: {
+                    metrics: {
+                        storage_state: "ready",
+                        kernel: kernelHealthBlocks.kernel_ingestion_fail_closed,
+                    },
+                },
+            },
+        };
+        const root = tempDir("eidnara-policy-kernel-latched-");
+        const { binary } = fakeBinary(root);
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        // A failing reason that ranks behind the latch leaves the latch the result's reason.
+                        local_embeddings: {
+                            state: "degraded",
+                            reason: "local_embeddings_degraded",
+                        },
+                        kernel: kernelReadiness(latchedMetrics),
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(false);
+                expect(result.state).toBe("running");
+                expect(result.reason).toBe("kernel_ingestion_fail_closed");
+                expect(result.remediation).toBe("run_daemon_restart");
+                expect(result.checks.find((check) => check.id === "readiness.kernel")).toEqual({
+                    id: "readiness.kernel",
+                    status: "fail",
+                    reason: "kernel_ingestion_fail_closed",
+                    remediation: "run_daemon_restart",
+                });
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
@@ -1338,6 +1393,66 @@ describe("native invocation mapping", () => {
 });
 
 describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
+    test("a latched artifact store starts nothing more: one start, no stop, restart, or second start", async () => {
+        const root = tempDir("eidnara-policy-demand-latched-");
+        const { binary, invocationLog } = fakeBinary(root);
+        let storagePolls = 0;
+        try {
+            // The shared probes the Pi adapter and the OpenCode plugin both build, over a daemon whose status
+            // carries the latch: its demand start reads storage readiness alone.
+            const probes = managedProbes({
+                compatibility: async () => ({
+                    snapshot: compatibleObservation(),
+                    status: {
+                        health: "ok",
+                        metrics: {
+                            components: {
+                                context: {
+                                    metrics: {
+                                        storage_state: "ready",
+                                        kernel: kernelHealthBlocks.kernel_ingestion_fail_closed,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                }),
+                storage: async () => {
+                    storagePolls += 1;
+                    return "ready";
+                },
+            });
+            let readinessProbes = 0;
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                compatibilityProbe: probes.compatibilityProbe,
+                storageProbe: probes.storageProbe,
+                readinessProbe: async () => {
+                    readinessProbes += 1;
+                    throw new Error("a demand start reads no kernel readiness");
+                },
+            });
+            const outcomes = await Promise.all(
+                (["context", "local_embeddings"] as const).map((capability) =>
+                    policy.demandStart({ origin: "managed-default", capability }),
+                ),
+            );
+            for (const outcome of outcomes) {
+                expect(outcome.result.ok).toBe(true);
+                expect(outcome.result.reason).toBe("started");
+            }
+            // The context demand reads storage ready, so neither integration refuses its start on the latch.
+            expect(outcomes.map((outcome) => outcome.storage)).toEqual(["ready", null]);
+            expect(invocations(invocationLog).filter((command) => command !== "probe")).toEqual([
+                "start",
+            ]);
+            expect(storagePolls).toBe(0);
+            expect(readinessProbes).toBe(0);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
     test("compatibility mismatch blocks readiness without stop, restart, or a second start", async () => {
         const cases = [
             {

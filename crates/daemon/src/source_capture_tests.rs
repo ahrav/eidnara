@@ -1350,6 +1350,109 @@ async fn pi_entry_identity_on_the_row_decides_capture_and_never_the_response() {
     assert_eq!(responses[0], responses[1]);
 }
 
+/// I1 and I4: a Pi user row that reaches the daemon first without the plugin's record, from an older plugin or a pass whose pairing failed, and then with `userTyped: false`, or first with it and then without it, is served both times; the memo skips the unit offered again, with no replay and no identity conflict, and the Kernel's row keeps the class of its first admission. A first pass with the record admits the unit as untrusted repository text and answers as a first pass without it, and a kept row comes back as submitted. A member of another value is one adapter refusal and no unit.
+#[tokio::test]
+async fn a_pi_rows_record_decides_a_new_units_class_and_not_the_rest_of_the_response() {
+    let rows = |member: Option<Value>| {
+        let mut row = pi_row(
+            "pi-tpl",
+            None,
+            json!({ "role": "user", "content": "Cut release branches from main every Tuesday.",
+                    "timestamp": 1_700_000_000_000u64 }),
+        );
+        if let Some(member) = member {
+            row["userTyped"] = member;
+        }
+        vec![row]
+    };
+    let admitted = |project: &std::path::Path, handler: &Handler| -> Vec<String> {
+        let kernel = rusqlite::Connection::open_with_flags(
+            project
+                .parent()
+                .unwrap()
+                .join("kernel")
+                .join("kernel.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        live(&kernel_store(handler), OccurrenceClass::Messages)
+            .iter()
+            .map(|row| {
+                kernel
+                    .query_row(
+                        "SELECT source_class FROM admission_decisions WHERE subject_object_id=?1",
+                        [&row.object_id],
+                        |row| row.get(0),
+                    )
+                    .unwrap()
+            })
+            .collect()
+    };
+    let mut responses = Vec::new();
+    for first in [None, Some(json!(false))] {
+        let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = capture_config(true);
+        handler.bind_route(test_route(7), bound);
+        let class = if first.is_none() {
+            SourceClass::ExplicitUser
+        } else {
+            SourceClass::UntrustedRepoText
+        };
+        responses.push(pass(&handler, pi_request(&rows(first.clone()), "base-1")).await);
+        settle(&handler).await;
+        assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        // The same entry again, its row now carrying the record, or no longer: served, and the unit keeps its class.
+        let tip = kernel_store(&handler).tip().unwrap();
+        let second = if first.is_none() {
+            Some(json!(false))
+        } else {
+            None
+        };
+        responses.push(pass(&handler, pi_request(&rows(second), "base-2")).await);
+        settle(&handler).await;
+        assert_eq!(
+            kernel_store(&handler).tip().unwrap(),
+            tip,
+            "nothing new commits"
+        );
+        assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        assert_eq!(report(&handler)["adapter_refused"], 0);
+        // The member enters neither the request digest nor the unit's identity, which keys the memo: the memo knows the unit of the second pass and skips it, the Kernel is not asked, and no identity conflicts.
+        let count = |name: &str| report(&handler)[name].as_u64().unwrap();
+        assert_eq!(count("units_identity_conflict"), 0);
+        assert_eq!(count("units_memo_skipped"), 1);
+        assert_eq!(count("units_replayed"), 0);
+        if first.is_none() {
+            for member in [json!(true), json!("/release v2"), Value::Null] {
+                // An entry the store has not seen: a unit read from the refused row would be admitted, and the memo could not skip it.
+                let mut refused = rows(Some(member));
+                refused[0]["id"] = json!("pi-refused");
+                pass(&handler, pi_request(&refused, "base-3")).await;
+                settle(&handler).await;
+            }
+            assert_eq!(report(&handler)["adapter_refused"], 3);
+            assert_eq!(admitted(&project, &handler), [class.as_str()]);
+        }
+    }
+    // The client applies the recipe to its own rows, so a kept row is the row it submitted, also in a second pass, which holds a first pass's output whose row differs in the member alone; the wire answer is the rest.
+    let applied =
+        |response: &mut Value| response.as_object_mut().unwrap().remove("native_messages");
+    for (index, member) in [(1, Some(json!(false))), (2, Some(json!(false))), (3, None)] {
+        let kept = applied(&mut responses[index]).unwrap();
+        assert_eq!(
+            kept[2],
+            rows(member)[0],
+            "a kept row is the submitted row, pass {index}"
+        );
+    }
+    applied(&mut responses[0]);
+    assert_eq!(
+        responses[0], responses[2],
+        "the record changes nothing outside the kept rows"
+    );
+}
+
 /// C2: the memo keys and digests a job builds are copies the budget charges. A window whose adapter copies fit the remaining budget but whose keys do not ends resident short and publishes nothing.
 #[tokio::test]
 async fn identity_keys_past_the_remaining_budget_end_resident_short() {

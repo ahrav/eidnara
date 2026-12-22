@@ -88,7 +88,7 @@ not be worth a record on its own.
 
 The consequence is transitive. Each entry corresponds to a host-side route binding
 and a global channel permit, which
-`docs/host-wire-protocol.md:658` describes as finite and whose exhaustion it
+`docs/host-wire-protocol.md:668` describes as finite and whose exhaustion it
 says returns `target_unavailable`: "`target_unavailable` is reserved for route
 admission - `route.open` failures such as channel exhaustion (Section 8.2)". So the
 looping caller exhausts the host rather than itself, and the client has no local
@@ -130,7 +130,7 @@ admission discipline.
 
 ### Q: Does the host cap concurrent routes per generation?
 
-- Sources examined: `docs/host-wire-protocol.md:658`, which requires finite
+- Sources examined: `docs/host-wire-protocol.md:668`, which requires finite
   limits for "live connections, routes, pending correlations, handler tasks, queued
   requests, and aggregate buffered bodies" and reserves `target_unavailable` for
   route-admission failures including channel exhaustion.

@@ -555,10 +555,31 @@ fn position(row: &VisibleRow) -> ServingPosition<'_> {
     }
 }
 
-fn payload_bytes(rows: &[ChunkRow]) -> u64 {
+/// The bytes of row text a chunk counts for `rows`, from the rows' own fields: each object's id, kind, domain, source
+/// kind and lineage, its scope, and each decision's kind and payload. Every decision of `rows` holds its
+/// content, as the rows of an unbounded read do.
+fn text_bytes(rows: &[ChunkRow]) -> u64 {
     rows.iter()
-        .filter_map(|entry| entry.decision.as_ref())
-        .map(|decision| decision.payload_bytes)
+        .map(|entry| {
+            let object = &entry.row.object;
+            let registry = [
+                Some(&object.object_id),
+                Some(&object.object_kind),
+                Some(&object.domain_id),
+                Some(&object.source_kind),
+                Some(&object.source_id),
+                entry.row.scope_id.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|text| text.len() as u64)
+            .sum::<u64>();
+            registry
+                + entry.decision.as_ref().map_or(0, |decision| {
+                    let content = decision.content.as_ref().expect("a held decision");
+                    decision.payload_bytes + content.decision_kind.len() as u64
+                })
+        })
         .sum()
 }
 
@@ -877,8 +898,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
     );
 }
 
-/// A payload budget ends the chunk at the first commit boundary where the rows' payload bytes pass it. The
-/// payloads the chunk holds stay within the budget, and every decision keeps its payload size.
+/// A budget ends the chunk at the first commit boundary where the rows' text passes it. The payloads the chunk
+/// holds stay within the budget, and every decision keeps its payload size.
 #[test]
 fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_it_holds() {
     let directory = tempfile::tempdir().unwrap();
@@ -899,7 +920,7 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             .unwrap()
     };
     let all = read(None, u64::MAX);
-    let total = payload_bytes(&all.rows);
+    let total = text_bytes(&all.rows);
     let commit_of = |entry: &ChunkRow| entry.row.object.created_commit_seq;
     for budget in [0, 1, total / 7, total / 2] {
         let chunk = read(None, budget);
@@ -910,7 +931,10 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             "budget {budget}"
         );
         let last_commit = commit_of(chunk.rows.last().unwrap());
-        assert!(payload_bytes(&chunk.rows) > budget, "budget {budget}");
+        assert!(
+            text_bytes(&all.rows[..chunk.rows.len()]) > budget,
+            "budget {budget}"
+        );
         let before_last_commit: Vec<ChunkRow> = chunk
             .rows
             .iter()
@@ -918,7 +942,7 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             .cloned()
             .collect();
         assert!(
-            payload_bytes(&before_last_commit) <= budget,
+            text_bytes(&all.rows[..before_last_commit.len()]) <= budget,
             "budget {budget}: the chunk read past the commit that passed the budget"
         );
         assert!(
@@ -970,12 +994,34 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
     assert_eq!(read(None, total).rows, all.rows);
 }
 
-/// A chunk after a position inside a commit spends its payload budget on the rows it returns: with a budget of
-/// exactly their payload bytes it holds every one of their payloads, as the unbounded read does.
+/// A chunk after a position inside a commit spends its budget on the rows it returns: with a budget of exactly
+/// their text bytes it holds every one of their payloads, as the unbounded read does.
 #[test]
 fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
     let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 40, 300, 4);
+    let store = KernelStore::open(directory.path()).unwrap();
+    // An older commit holds `a`; a newer one holds `b-1` and `b-2`, which the statement reads in that commit ahead of
+    // `a`. The payload of `b-1` fits the budget below beside the payload of `b-2`, but passes the row text of `b-2`
+    // and `a` beside their payloads, so a chunk that spent its budget on the position's own payload would leave the
+    // payload of `a` unheld.
+    for (key, objects) in [("older", &["a"][..]), ("newer", &["b-1", "b-2"][..])] {
+        store
+            .commit(intent(key), |envelope| {
+                if key == "older" {
+                    envelope.insert_domain(domain(MEMORY))?;
+                }
+                for object in objects {
+                    let mut spec = decision(object, MEMORY, "preference");
+                    if *object == "b-1" {
+                        spec.payload.summary = "s".repeat(60);
+                    }
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(explicit(object))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
     let tip = store.tip().unwrap();
     let read = |after: Option<ServingPosition<'_>>, budget: u64| {
         store
@@ -992,23 +1038,24 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
             .unwrap()
     };
     let all = read(None, u64::MAX).rows;
-    let inside_a_commit = all
-        .windows(2)
-        .position(|pair| {
-            pair[0].row.object.created_commit_seq == pair[1].row.object.created_commit_seq
-                && pair[0].decision.is_some()
-        })
-        .expect("a commit holds a decision ahead of another row");
-    let rest = &all[inside_a_commit + 1..];
-    let budget = payload_bytes(rest);
-    assert!(budget > 0);
-    let chunk = read(Some(position(&all[inside_a_commit].row)), budget);
+    let ids: Vec<&str> = all
+        .iter()
+        .map(|entry| entry.row.object.object_id.as_str())
+        .collect();
+    assert_eq!(ids, ["b-1", "b-2", "a"]);
+    let rest = &all[1..];
+    let budget = text_bytes(rest);
+    let payload = |entry: &ChunkRow| entry.decision.as_ref().unwrap().payload_bytes;
+    let slack = budget - payload(&all[1]) - payload(&all[2]);
+    assert!(payload(&all[0]) > slack && payload(&all[0]) + payload(&all[1]) <= budget);
+    let chunk = read(Some(position(&all[0].row)), budget);
     assert!(chunk.exhausted);
     assert_eq!(chunk.rows, rest);
 }
 
 /// The page statement returns a payload with its row up to 64 KiB. A chunk carries a larger decision by its
-/// size alone under any budget, and holds the decisions at or under the limit against the budget.
+/// size alone under any budget, and holds the decisions at or under the limit against the budget, which counts a
+/// held decision's kind with its payload.
 #[test]
 fn a_chunk_holds_a_payload_up_to_the_inline_size() {
     const INLINE_BYTES: u64 = 64 * 1024;
@@ -1035,7 +1082,7 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
         })
         .unwrap();
     let tip = store.tip().unwrap();
-    for budget in [u64::MAX, INLINE_BYTES] {
+    for budget in [u64::MAX, INLINE_BYTES + "preference".len() as u64] {
         let chunk = store
             .visible_chunk_as_of_in_scope(
                 Surface::ExplicitSearch,
@@ -1121,7 +1168,8 @@ use wal_recovery_lock::WalRecoveryLock;
 /// R4: a live read on the limited reader is not refused at a transient SQLite lock. The limited reader's busy
 /// timeout is zero, so its snapshot's first statement, the one that takes the read lock, is tried again under the
 /// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot, the budgeted
-/// outbox lag, the snapshot's tip and a scope's terms each answer what they answer alone once the lock goes; each,
+/// outbox lag, the snapshot's tip, a scope's terms, and the decisions' payload sizes and the decisions each answer
+/// what they answer alone once the lock goes; each,
 /// with its budget raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy
 /// timeout of five seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first
 /// statement once answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its
@@ -1213,6 +1261,16 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             .scope_terms_within_budget("scope", budget)
             .map(|terms| vec![format!("{terms:?}")])
     };
+    let sizes = |budget: &EvalBudget| {
+        store
+            .decision_payload_sizes_as_of_limited(&named, tip, budget)
+            .map(|sizes| vec![format!("{sizes:?}")])
+    };
+    let decisions = |budget: &EvalBudget| {
+        store
+            .decisions_for_objects_as_of_limited(&named, tip, budget)
+            .map(|rows| vec![format!("{rows:?}")])
+    };
     let plain_chunk = store
         .visible_chunk_as_of_in_scope(surface, tip, None, ROWS, u64::MAX, None, None, None)
         .unwrap();
@@ -1226,8 +1284,11 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
     let plain_lag = store.outbox_lag_excluding(1, &[]).unwrap();
     assert_eq!(plain_lag.consumer_count, 1);
     let plain_scope_terms = Some(store.scope_terms("scope").unwrap());
+    let plain_sizes = store.decision_payload_sizes_as_of(&named, tip).unwrap();
+    let plain_decisions = store.decisions_for_objects_as_of(&named, tip).unwrap();
+    assert_eq!((plain_sizes.len(), plain_decisions.len()), (ROWS, ROWS));
     type Read<'a> = &'a dyn Fn(&EvalBudget) -> Result<Vec<String>, KernelError>;
-    let reads: [(&str, Read<'_>, Vec<String>); 6] = [
+    let reads: [(&str, Read<'_>, Vec<String>); 8] = [
         ("chunk", &chunk, object_ids(visible_rows(&plain_chunk.rows))),
         ("by ids", &by_ids, object_ids(plain_by_ids.rows)),
         ("lookup", &lookup, plain_lookup),
@@ -1237,6 +1298,12 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
             "scope terms",
             &scope_terms,
             vec![format!("{plain_scope_terms:?}")],
+        ),
+        ("sizes", &sizes, vec![format!("{plain_sizes:?}")]),
+        (
+            "decisions",
+            &decisions,
+            vec![format!("{plain_decisions:?}")],
         ),
     ];
     for (name, _, alone) in &reads[..3] {
@@ -1289,6 +1356,10 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
         let waited = started.elapsed();
         assert_eq!(stopped, Err(KernelError::Deadline), "{name}");
         assert!(
+            store.readers_are_free_for_test(),
+            "{name}: a stopped read gives its reader back"
+        );
+        assert!(
             waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
             "{name}: stopped after {waited:?}"
         );
@@ -1308,6 +1379,7 @@ fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budge
 
     // Both pooled readers serve again, and the index was recovered.
     lock.release();
+    assert!(store.readers_are_free_for_test(), "both readers are free");
     for (name, read, alone) in &reads {
         for reader in 0..2 {
             assert_eq!(

@@ -28,7 +28,7 @@ messages bytes. That historical report is not a simultaneous full-path bound.
    block producer uses this serializer; its temporary overlap matters.
 6. `crates/daemon/src/lib.rs:2874-2892` computes retained cache charge from
    an already built snapshot. Cache admission is not a preallocation proof.
-7. `crates/host-runtime/src/config.rs:15-41,481-502` defines and tests separate
+7. `crates/host-runtime/src/config.rs:15-44,484-505` defines and tests separate
    ingress, egress, and scratch slices. Ring accounting is separate again.
 
 The same configuration contract at `:65-72` explicitly covers named logical
@@ -107,7 +107,7 @@ local alias accounting; introduce no new global deduplication or RSS policy.
 
 ### Q: Does the refinement require a new exact RSS bound?
 
-- Sources examined: `crates/host-runtime/src/config.rs:65-72`; independent finding 8.
+- Sources examined: `crates/host-runtime/src/config.rs:68-75`; independent finding 8.
 - Findings: The original wording could be read as a new physical-memory model.
 - Missing evidence: Candidate logical-pool and requested-layout observations only.
 - Conclusion: resolved. R4 uses the existing declared logical budget and keeps

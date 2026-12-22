@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "60941ba583aba1fac941a3f2ad7f9a02b47a518a4e69bdaa504c0cbcc079d7a4";
+    "2a74cf25fc7963006e7ef29c31b3a4c46fe8a1fb246c0e1c9cd1b922e1863996";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -264,6 +264,10 @@ pub struct ChunkRow {
     /// The decision of a decision object as the snapshot holds it; `None` for any other object and for a decision
     /// object whose decision row the snapshot lacks.
     pub decision: Option<ChunkDecision>,
+    /// The bytes of row text the chunk counts against its budget for this row, as stored: the object's id, kind,
+    /// domain, source kind and lineage, its scope, and a decision's kind and payload, whether the chunk holds that
+    /// payload or not.
+    pub text_bytes: u64,
 }
 
 /// The decision of one [`ChunkRow`].
@@ -271,8 +275,8 @@ pub struct ChunkRow {
 pub struct ChunkDecision {
     /// `length(decision_payload)` in bytes.
     pub payload_bytes: u64,
-    /// The decision's kind and stored payload, held while the payload bytes the chunk holds stay within the
-    /// caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
+    /// The decision's kind and stored payload, held while the kind and payload bytes the chunk holds stay within
+    /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
 }
@@ -3286,9 +3290,10 @@ impl KernelStore {
     }
 
     /// A chunk of the rows that follow `after` in serving order, newest first, each decision object with its
-    /// decision. The read stops at the end of the commit that brings the chunk to `min_rows` rows or its decision
-    /// payloads past `payload_budget` bytes. A `min_rows` of zero reads as one, so a chunk that leaves rows
-    /// unread holds a row to continue from. Read on from each chunk's last row until `exhausted`.
+    /// decision. The read stops at the end of the commit that brings the chunk to `min_rows` rows or its row
+    /// text past `text_budget` bytes, each row counted as [`ChunkRow::text_bytes`]. A `min_rows` of zero reads as
+    /// one, so a chunk that leaves rows unread holds a row to continue from. Read on from each chunk's last row
+    /// until `exhausted`.
     ///
     /// With no `scope`, the chunks hold every row [`Self::visible_as_of_in_scope`] serves after `after`, read by
     /// a walk of the commits from the newest.
@@ -3318,7 +3323,7 @@ impl KernelStore {
         requested: i64,
         after: Option<ServingPosition<'_>>,
         min_rows: usize,
-        payload_budget: u64,
+        text_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
         scope_commits: Option<bool>,
         own_scope: Option<&str>,
@@ -3329,7 +3334,7 @@ impl KernelStore {
             requested,
             after,
             min_rows,
-            payload_budget,
+            text_budget,
             scope,
             scope_commits,
             own_scope,
@@ -3347,7 +3352,7 @@ impl KernelStore {
         requested: i64,
         after: Option<ServingPosition<'_>>,
         min_rows: usize,
-        payload_budget: u64,
+        text_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
         scope_commits: Option<bool>,
         own_scope: Option<&str>,
@@ -3359,7 +3364,7 @@ impl KernelStore {
             requested,
             after,
             min_rows,
-            payload_budget,
+            text_budget,
             scope,
             scope_commits,
             own_scope,
@@ -3375,7 +3380,7 @@ impl KernelStore {
         requested: i64,
         after: Option<ServingPosition<'_>>,
         min_rows: usize,
-        payload_budget: u64,
+        text_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
         scope_commits: Option<bool>,
         own_scope: Option<&str>,
@@ -3403,15 +3408,8 @@ impl KernelStore {
                     }
                     _ => ChunkScope::Walk(scope),
                 };
-                let chunk = served_chunk(
-                    tx,
-                    surface,
-                    requested,
-                    after,
-                    min_rows,
-                    payload_budget,
-                    scope,
-                )?;
+                let chunk =
+                    served_chunk(tx, surface, requested, after, min_rows, text_budget, scope)?;
                 Ok((matches!(scope, ChunkScope::Commits(..)), chunk))
             })?;
         Ok(VisibleChunk {
@@ -3813,15 +3811,15 @@ enum ChunkScope<'a> {
 /// keeps them, and whether those commits hold no more such rows after them. Commits are read whole from the
 /// newest one at or before `after`: the page
 /// statement orders objects by commit, so the rows of each commit are sorted by `object_id` here. Reading stops
-/// at the first commit boundary with `min_rows` rows gathered or with their decision payloads past
-/// `payload_budget` bytes.
+/// at the first commit boundary with `min_rows` rows gathered or with their row text, each row counted as
+/// [`ChunkRow::text_bytes`], past `text_budget` bytes.
 fn served_chunk(
     tx: &Transaction<'_>,
     surface: Surface,
     requested: i64,
     after: Option<ServingPosition<'_>>,
     min_rows: usize,
-    payload_budget: u64,
+    text_budget: u64,
     scope: ChunkScope<'_>,
 ) -> Result<(Vec<ChunkRow>, bool), KernelError> {
     let newest = after.map_or(requested, |after| after.created_commit_seq);
@@ -3830,9 +3828,9 @@ fn served_chunk(
         ChunkScope::Commits(term, list) => (ServedSelection::ScopedPage(newest, list), Some(term)),
     };
     // Drafts are finished in batches so that one approval lookup covers every commit of a batch. Returns the
-    // payload bytes of the rows the batch adds.
+    // row text bytes of the rows the batch adds.
     let finish = |drafts: &mut Vec<Draft>,
-                  decisions: &mut Vec<Option<ChunkDecision>>,
+                  decisions: &mut Vec<(u64, Option<ChunkDecision>)>,
                   visible: &mut Vec<ChunkRow>| {
         let approvals = draft_approvals(tx, requested, drafts)?;
         let finished = visible.len();
@@ -3840,11 +3838,15 @@ fn served_chunk(
             drafts
                 .drain(..)
                 .zip(decisions.drain(..))
-                .filter_map(|(draft, decision)| {
+                .filter_map(|(draft, (text_bytes, decision))| {
                     let row = draft.finish(&approvals)?;
                     let visibility = row.visibility(surface);
                     let row = visible_row((row.object, visibility, row.scope_id))?;
-                    Some(ChunkRow { row, decision })
+                    Some(ChunkRow {
+                        row,
+                        decision,
+                        text_bytes,
+                    })
                 })
                 .filter(|entry| after.is_none_or(|after| after.precedes(&entry.row.object))),
         );
@@ -3867,10 +3869,7 @@ fn served_chunk(
         Ok::<u64, KernelError>(
             visible[finished..]
                 .iter()
-                .filter_map(|entry| entry.decision.as_ref())
-                .fold(0, |bytes, decision| {
-                    bytes.saturating_add(decision.payload_bytes)
-                }),
+                .fold(0, |bytes, entry| bytes.saturating_add(entry.text_bytes)),
         )
     };
     served_query(tx, requested, selection, term, |rows| {
@@ -3878,8 +3877,9 @@ fn served_chunk(
         let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
         let mut visible_bytes: u64 = 0;
         let mut drafts: Vec<Draft> = Vec::with_capacity(reserved);
-        // One entry per draft: the decision of an object the surface can serve.
-        let mut decisions: Vec<Option<ChunkDecision>> = Vec::with_capacity(reserved);
+        // One entry per draft: the row text bytes the chunk counts for it, and the decision of an object the
+        // surface can serve.
+        let mut decisions: Vec<(u64, Option<ChunkDecision>)> = Vec::with_capacity(reserved);
         let mut draft_bytes: u64 = 0;
         let mut held_bytes: u64 = 0;
         let mut commit = None;
@@ -3887,32 +3887,39 @@ fn served_chunk(
             let created: i64 = row.get(CREATED_COMMIT_SEQ_COLUMN).map_err(map_sqlite)?;
             if commit != Some(created) {
                 if visible.len() + drafts.len() >= min_rows
-                    || visible_bytes.saturating_add(draft_bytes) > payload_budget
+                    || visible_bytes.saturating_add(draft_bytes) > text_budget
                 {
                     let added = finish(&mut drafts, &mut decisions, &mut visible)?;
                     visible_bytes = visible_bytes.saturating_add(added);
                     draft_bytes = 0;
-                    if visible.len() >= min_rows || visible_bytes > payload_budget {
+                    if visible.len() >= min_rows || visible_bytes > text_budget {
                         return Ok((visible, false));
                     }
                 }
                 commit = Some(created);
             }
             fold_history_row(&mut drafts, row, Some(surface))?;
-            if decisions.len() < drafts.len() {
-                decisions.push(None);
+            if let Some(draft) = drafts.last()
+                && decisions.len() < drafts.len()
+            {
+                // Every row of an object carries the same registry texts, so its first row counts them.
+                let registry_bytes = registry_text_bytes(row, &draft.latest).map_err(map_sqlite)?;
+                draft_bytes = draft_bytes.saturating_add(registry_bytes);
+                decisions.push((registry_bytes, None));
             }
             // The decision is read from the first row that leaves the object servable after `after`; every
             // row of an object carries the same decision columns.
-            if let (Some(draft), Some(decision @ None)) = (drafts.last(), decisions.last_mut())
+            if let (Some(draft), Some((text_bytes, decision @ None))) =
+                (drafts.last(), decisions.last_mut())
                 && let Some(object) = &draft.latest.object
                 && after.is_none_or(|after| after.precedes(object))
+                && let Some((read, decision_bytes)) =
+                    chunk_decision(row, requested, &mut held_bytes, text_budget)
+                        .map_err(map_sqlite)?
             {
-                *decision = chunk_decision(row, requested, &mut held_bytes, payload_budget)
-                    .map_err(map_sqlite)?;
-                if let Some(decision) = decision {
-                    draft_bytes = draft_bytes.saturating_add(decision.payload_bytes);
-                }
+                *text_bytes = text_bytes.saturating_add(decision_bytes);
+                draft_bytes = draft_bytes.saturating_add(decision_bytes);
+                *decision = Some(read);
             }
         }
         finish(&mut drafts, &mut decisions, &mut visible)?;
@@ -3921,15 +3928,16 @@ fn served_chunk(
 }
 
 /// The decision the page statement joined to a decision object, when the snapshot holds one. `held_bytes` counts
-/// the payload bytes of the decisions held so far; a decision's payload is held while that count stays within
-/// `payload_budget`, which bounds the payloads a chunk holds to the budget. The payload stays as stored, so a
-/// caller that serves the stored text of a row reads each payload once.
+/// the kind and payload bytes of the decisions held so far; a decision's kind and payload are held while that count
+/// stays within `payload_budget`, which bounds what a chunk holds of its decisions to the budget. The payload stays
+/// as stored, so a caller that serves the stored text of a row reads each payload once. Beside the decision, the row
+/// text bytes the chunk counts for it: its payload's and its kind's, as stored.
 fn chunk_decision(
     row: &rusqlite::Row<'_>,
     requested: i64,
     held_bytes: &mut u64,
     payload_budget: u64,
-) -> rusqlite::Result<Option<ChunkDecision>> {
+) -> rusqlite::Result<Option<(ChunkDecision, u64)>> {
     if text_column(row, OBJECT_KIND_COLUMN)? != Some("decision") {
         return Ok(None);
     }
@@ -3942,20 +3950,57 @@ fn chunk_decision(
         return Ok(None);
     }
     let payload_bytes = row.get::<_, i64>(first + 2)?.max(0) as u64;
+    let decision_bytes = payload_bytes.saturating_add(column_bytes(row, first + 4)?);
     let mut content = None;
-    if held_bytes.saturating_add(payload_bytes) <= payload_budget
+    if held_bytes.saturating_add(decision_bytes) <= payload_budget
         && let Some(payload) = bytes_column(row, first + 3)?
     {
-        *held_bytes = held_bytes.saturating_add(payload_bytes);
+        *held_bytes = held_bytes.saturating_add(decision_bytes);
         content = Some(DecisionContent {
             decision_kind: row.get(first + 4)?,
             stored_payload: payload.to_vec(),
         });
     }
-    Ok(Some(ChunkDecision {
-        payload_bytes,
-        content,
-    }))
+    Ok(Some((
+        ChunkDecision {
+            payload_bytes,
+            content,
+        },
+        decision_bytes,
+    )))
+}
+
+/// The registry texts of an object in the page statement's row: its id, kind, domain, source kind and lineage
+/// ([`object_row_from`]'s columns), and its scope. The statement selects no successor.
+const REGISTRY_TEXT_COLUMNS: [usize; 6] = [0, OBJECT_KIND_COLUMN, 2, 3, 4, SCOPE_ID_COLUMN];
+
+/// The stored bytes of a text column, zero for SQL NULL.
+fn column_bytes(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    Ok(bytes_column(row, index)?.map_or(0, |text| text.len() as u64))
+}
+
+/// The stored bytes of the registry texts the page statement's row carries for its object: from the texts `latest`
+/// decoded from the row, or from the row's columns where it decoded none (a row whose own decision the surface
+/// hides; a later row of the object can still make it served, so every object counts its texts).
+fn registry_text_bytes(row: &rusqlite::Row<'_>, latest: &LatestRow) -> rusqlite::Result<u64> {
+    let Some(object) = &latest.object else {
+        return REGISTRY_TEXT_COLUMNS
+            .iter()
+            .try_fold(0u64, |bytes, &column| {
+                Ok(bytes.saturating_add(column_bytes(row, column)?))
+            });
+    };
+    Ok([
+        Some(&object.object_id),
+        Some(&object.object_kind),
+        Some(&object.domain_id),
+        Some(&object.source_kind),
+        Some(&object.source_id),
+        latest.scope_id.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(0u64, |bytes, text| bytes.saturating_add(text.len() as u64)))
 }
 
 /// The objects a served-class read returns, with the value its statement binds. Each variant is its own

@@ -143,7 +143,7 @@ narrow — it is as long as ingress is saturated, bounded by `frame_deadline`. T
 custody-bool window is a single call at close. Configuration dependencies: none for
 the drop path itself, but the *reachability* of step 2 depends on ingress budget
 sizing and `frame_deadline`; and `HostConfig.liveness = None` by default
-(`crates/host-runtime/src/config.rs:239`, `:251`) keeps the endpoint waiting on the
+(`crates/host-runtime/src/config.rs:242`, `:254`) keeps the endpoint waiting on the
 data doorbell rather than
 failing, which lengthens the window in practice. No platform gating. This record is
 the reason the other three charge-conservation properties would go unnoticed:

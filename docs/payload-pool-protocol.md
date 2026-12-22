@@ -363,6 +363,8 @@ Each connection holds 63 terminal credits. A request takes one before dispatch.
 The credit returns when the terminal's block physically returns. Admitted
 requests cannot exceed the terminal inventory, and one block stays free for
 a pre-admission rejection.
+A `host.status` answer takes one too, before its task is spawned, and returns it
+with its block; with none left the request receives `server_busy`.
 
 The managed Rust client (`crates/host-runtime/src/client.rs`) and the native
 addon behind the TypeScript client (`packages/shm-native`) use the same rule.

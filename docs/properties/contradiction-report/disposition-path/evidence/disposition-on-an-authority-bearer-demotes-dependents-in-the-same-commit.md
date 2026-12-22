@@ -17,13 +17,13 @@ subject, and an `adr_accepted` approval is one.
 - Route reachability: `disposition_request` requires only kind
   `decision`, live, in scope, with a prior admission
   (`crates/daemon/src/kernel_routes/commit.rs:713-719`). Route test
-  `kernel_routes.rs:5493` quarantines `approval-1` (seeded by `seed_approval`,
-  `kernel_routes.rs:4362-4393`, an `adr_accepted` decision admitted under
+  `kernel_routes.rs:5495` quarantines `approval-1` (seeded by `seed_approval`,
+  `kernel_routes.rs:4364-4395`, an `adr_accepted` decision admitted under
   `ExplicitUser`/`UserExplicit`) through the route and the commit is
   `available` (`:5558-5559`).
 - `record_admission_inner` wraps the write in `with_authority_cascade`
-  (`crates/kernel/src/admission.rs:1090-1105`); the bearer list is
-  `[subject]` when `subject_grants_authority(subject)` (`:1121-1123`);
+  (`crates/kernel/src/admission.rs:1094-1109`); the bearer list is
+  `[subject]` when `subject_grants_authority(subject)` (`:1125-1127`);
   after the write, `demote_dependents_if_authority_lost(bearer, reason)`
   runs (`:1129-1131`).
 - `subject_grants_authority` is `subject_is_accepted_decision &&
@@ -75,7 +75,7 @@ of the preview (`PreviewRun` reads served rows for the targets only,
 ## What a test must construct
 
 - `seed_approval` in scope; a dependent decision promoted to `Verified` by
-  `Verify` citing it (`kernel_routes.rs:4747-4757` shows the shape).
+  `Verify` citing it (`kernel_routes.rs:4749-4759` shows the shape).
 - `kernel.commit` `mark_disputed` on the approval under `source_kind:
   "assistant"` and under `"user"`.
 - Read the dependent's latest row: `event_kind = approval_revoked`,
@@ -89,7 +89,7 @@ PR A constructs the first, second, and third items under `source_kind:
 through the store API, a route dispute with evidence, the dependent's
 `approval_revoked` row at the dispute's `commit_seq`) in
 `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-(`crates/daemon/tests/kernel_routes.rs:6199`). It does not dispute under
+(`crates/daemon/tests/kernel_routes.rs:6201`). It does not dispute under
 `"user"`, does not read the dependent's `effective_maturity` after the
 demotion, and does not read `kernel.read`.
 
@@ -98,7 +98,7 @@ demotion, and does not read `kernel.read`.
 ### Q: Is a plugin-filed dispute of an approval, and its cascade, intended behavior under "the report adds data, not authority"?
 
 - Sources examined: P4 KTD4, R4; index D3 and D7; `admission.rs:1041-
-  1139`, `:859-872`; route test `kernel_routes.rs:5493`.
+  1139`, `:859-872`; route test `kernel_routes.rs:5495`.
 - Findings: the code admits it and the route test exercises the quarantine
   variant without commenting on intent. The plan's authority invariants
   speak to promotion only.
@@ -109,7 +109,7 @@ demotion, and does not read `kernel.read`.
 
 ### Q: How is a deferred dependent's served visibility repaired?
 
-- Sources examined: `admission.rs:1496-1502`, `:1503-1541`.
+- Sources examined: `admission.rs:1500-1506`, `:1507-1545`.
 - Findings: validity is already withdrawn through the chain read; the
   served row is not rewritten; the comment names chunked repair as
   remaining work. No repair job was found in this pass.
@@ -125,7 +125,7 @@ demotion, and does not read `kernel.read`.
   usage (`packages/opencode-plugin/src/shared/memory-mark-command.ts:54`)
   and its test (`memory-mark-command.test.ts:167`), and PR A's
   `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents`
-  (`crates/daemon/tests/kernel_routes.rs:6199`).
+  (`crates/daemon/tests/kernel_routes.rs:6201`).
 - Findings: the preview computes `current` and `projected` for the
   subject only and sets `visibility_changes` from that pair; dependents the
   commit demotes in the same `commit_seq` (asserted by the PR A route test)

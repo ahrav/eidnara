@@ -45,39 +45,39 @@ folds case and diacritics. The daemon depends on `retrieval` at
 `crates/daemon/Cargo.toml:45` (plan cited `:41`; drifted).
 
 S2 scope-filtered Kernel read. `KernelStore::visible_domain_decisions_as_of_in_scope`
-(`crates/kernel/src/admission.rs:3409-3423`) calls `visible_selected_as_of`
-(`:3443-3465`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
+(`crates/kernel/src/admission.rs:3442-3456`) calls `visible_selected_as_of`
+(`:3476-3518`) with `ServedSelection::DomainDecisions(domain_id)`. That reads
 one snapshot through `served_rows` (`:3589-3605`), which runs
 `served_classes_selected` (`:3979-3998`) over the SQL in `served_classes_sql`
 (`:3818-3955`). The domain/kind predicate is `o.domain_id=:domain_id AND
 o.object_kind='decision'` (`:3852-3856`). The scope prefilter is the `WHERE`
 tail at `:3934-3952`. Rows are then sorted by `object_id` (`:3328`). No row
 limit and no budget parameter exist on this API. The bounded daemon consumer is
-`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:479-610`: SQL
-prefilter with `project.scope_term()` (`:469`,
+`read_visible_page` in `crates/daemon/src/kernel_routes/read.rs:504-641`; a SQL
+prefilter with `project.scope_term()` (`:524`,
 `crates/daemon/src/kernel_routes/project.rs:106-111`), then `ScopeFilter`
 (`project.rs:186-222`) judges each kept row, then `NewestRows` heap of
-`MAX_READ_ROWS = 8192` (`read.rs:27`, `:148-181`, `:480-488`), then payload
-sizes before payloads (`:490-526`), then `decisions_for_objects_as_of` for the
-retained ids (`:527-542`). `domain_decisions_in_serving_order`
-(`read.rs:404-432`) is the second consumer: it applies the same prefilter and
+`MAX_READ_ROWS = 8192` (`read.rs:27`, `:153-186`, `:499-508`), then payload
+sizes before payloads (`:510-546`), then `decisions_for_objects_as_of` for the
+retained ids (`:601-622`). `domain_decisions_in_serving_order`
+(`read.rs:419-447`) is the second consumer: it applies the same prefilter and
 `ScopeFilter`, sorts every kept row in serving order, and applies no row cap,
 for the canonical-memory delivery walk (`crates/daemon/src/canonical_memory.rs:334`).
 `kernel.read` does not use this API: a request
 with `object_ids` reads `visible_as_of_in_scope_within_budget` through the same
-`read_visible_page` (`read.rs:506-512`), and a request with none reads, in
-`newest_page` (`read.rs:291-410`), `visible_chunk_as_of_in_scope_within_budget`
-(`crates/kernel/src/admission.rs:3333-3356`), which takes a row count and a
-payload budget and has no domain selection.
+`read_visible_page` (`read.rs:526-532`), and a request with none reads, in
+`newest_page` (`read.rs:297-425`), `visible_chunk_as_of_in_scope_within_budget`
+(`crates/kernel/src/admission.rs:3349-3372`), which takes a row count and a
+budget of row text and has no domain selection.
 
 S3 budgeted Kernel reads. `decision_page_within_budget`
 (`crates/kernel/src/slice/read.rs:126-220`): keyset page over the whole
 `decisions` table (`:139-146`, no domain or scope predicate), `max_rows`
 examined live or invalidated, byte cut that never stops before the first live
 row (`:161-170`), `lock_reader_within(&budget.acquire_limit())` (`:134`).
-`decisions_for_objects_as_of_within_budget` (`:236-243`) is the same acquire
-plus `decisions_for_objects_on`. `decision_payload_sizes_as_of` (`:330-366`)
-reads `length(decision_payload)` only, no budget. `claim_facts_at_within_budget`
+`decisions_for_objects_as_of_within_budget` (`crates/kernel/src/slice/read.rs:237-245`) is the same acquire
+plus `decisions_for_objects_on`. `decision_payload_sizes_as_of` (`crates/kernel/src/slice/read.rs:357-364`,
+`crates/kernel/src/slice/read.rs:401-418`) reads `length(decision_payload)` only, no budget. `claim_facts_at_within_budget`
 (`crates/kernel/src/claim_facts.rs:240-257`): `limit.run(..)` then
 `claim_facts_inner` (`:301-333`), which calls `check_claim_bounds` (`:336-358`)
 before `reader_with_limit`. `ClaimFactBounds` (`:41-44`), `TooManyClaims`
@@ -103,7 +103,7 @@ kernel store, budget, units, memo, commit gate mutex (`:811`),
 (`crates/daemon/src/lib.rs:9271-9288`). The request owner runs the
 `AfterResponse` after `settle_prepared` (`lib.rs:13660-13664`;
 `crates/daemon/src/dispatch.rs:24-35`, `:422-437`). `publish_batch`
-(`crates/daemon/src/harness_sources.rs:1337-1343`), `Published` (`:594-607`),
+(`crates/daemon/src/harness_sources.rs:1341-1347`), `Published` (`:598-611`),
 `MAX_SOURCE_UNIT_BYTES`/`MAX_SOURCE_BATCH_UNITS`/`MAX_SOURCE_BATCH_BYTES`
 (`:614-618`, resolving to 64 KiB, 32, 64 KiB through
 `crates/memory-store/src/memory_capture.rs:19` and
@@ -122,7 +122,7 @@ differing term; the live value is `memory_store::baseline_digest()`
 (`worker.rs:175`).
 
 S6 harness-capture retention. `HARNESS_CAPTURE_RETENTION_CLASS =
-"harness_capture"` (`crates/kernel/src/cas/mod.rs:155`); evidence ingest sets
+"harness_capture"` (`crates/kernel/src/cas/mod.rs:154`); evidence ingest sets
 `retain_until = observed_at + HARNESS_CAPTURE_RETENTION_MS` (30 days,
 `harness_sources.rs:607-608`, `:991`). Sweep:
 `KernelStore::expire_harness_captures` (`crates/kernel/src/local_file.rs:245-247`)
@@ -133,15 +133,15 @@ owners first via `live_capture_observations`, then `cited_elsewhere`, then
 (`:549-565`); `EVIDENCE_CITED_SQL` (`crates/kernel/src/slice/write.rs:42-54`:
 live observations, decisions, decision_events of live decisions, asserted
 edges). Descriptor retirement is `retire_capture_observation`
-(`write.rs:569-577`) -> `retire_slice_object` (`:627-666`) which sets
+(`write.rs:582-590`) -> `retire_slice_object` (`:640-679`) which sets
 `invalidated_commit_seq`. Caller: `kernel_slice` in
 `crates/daemon/src/memory_reviewer/lifecycle.rs:313-338`, from
 `sweep_and_sample` (`:363`), from `run` (`:471-539`), spawned once the store
 is installed (`lib.rs:4000-4008`), with `SAMPLE_INTERVAL = 30 s` and
 `SAMPLE_RETRY_INTERVAL = 5 s` (`lifecycle.rs:16-18`).
 
-S7 routed reads. `docs/host-wire-protocol.md:824-828` and `:848-856`
-(`:855` is `review.use_outcome`, added by #1157).
+S7 routed reads. `docs/host-wire-protocol.md:834-838` and `:858-866`
+(`:865` is `review.use_outcome`, added by #1157).
 `crates/daemon/src/memory_reviewer/wire.rs:1-26`; strict request structs
 (`:33-60`, `deny_unknown_fields`); `bind_review` (`:203-220`) calls
 `kernel_request` (`crates/daemon/src/kernel_routes/mod.rs:472-481`) which
@@ -195,9 +195,9 @@ exclusion of the context_researcher is by registration
 - The lifecycle loop is one task; `kernel_slice` runs on `spawn_blocking`
   and checks `cancelled()` between sweeps.
 - Kernel reader pool: `lock_reader_within` polls `try_lock` across readers
-  under an `AcquireLimit` (`crates/kernel/src/open.rs:742-771`);
+  under an `AcquireLimit` (`crates/kernel/src/open.rs:749-778`);
   `LimitedConnection` installs a SQLite progress handler and zero busy
-  timeout only when the limit has control (`:1900-1942`).
+  timeout only when the limit has control (`:1915-1957`).
 - `EvalBudget::linked` gives a child a private interrupt the parent still
   raises (`checkout.rs:162-168`).
 
@@ -209,12 +209,12 @@ C2 `analysis.rs:6`: "Parts keep their original bytes; the engine folds case
 and diacritics."
 C3 `crates/retrieval/AGENTS.md`: a change to any analysis rule needs a new
 epoch and an updated pinned digest; mutations pure; every bound caller-supplied.
-C4 `admission.rs:3406-3408`: domain and kind matched in SQL before any row is
+C4 `admission.rs:3424-3426`: domain and kind matched in SQL before any row is
 read; a corrupt row outside the domain never fails this read.
-C5 `admission.rs:3220-3225`: the scope restriction is a superset of the
+C5 `admission.rs:3235-3240`: the scope restriction is a superset of the
 algebra's verdict.
-C6 `read.rs:27`, `:302`, `:479-480`: the row bound applies after the filter
-on both read paths; `:490`: `read_visible_page` reads payload sizes before
+C6 `read.rs:27`, `:308`, `:498-499`: the row bound applies after the filter
+on both read paths; `:510`: `read_visible_page` reads payload sizes before
 any payload.
 C7 `slice/read.rs:121`: a single decision larger than the bound is returned
 alone; the wait for a pooled reader stops at the budget.
@@ -228,7 +228,7 @@ C11 `storage/AGENTS.md`: single baseline; reject mismatches.
 baseline refuses to open; the activation gate binds `memstore_baseline_digest`.
 C12 `local_file.rs:240`: owners first, evidence second; cited evidence kept;
 descriptors retired.
-C13 `host-wire-protocol.md:827`, `:847`: strict bodies, project checked before
+C13 `host-wire-protocol.md:837`, `:857`: strict bodies, project checked before
 the body is read, `disabled`/`store_unavailable` terminals.
 C14 `types.ts:6-33`, `tools.ts:122-125`: closed action list; `get` and
 `candidates` are the reads; an omitted allowlist admits the default actions (all but
@@ -268,7 +268,7 @@ D1 Plan R2 says decision summaries come "through `claim_facts_at_within_budget`"
 `ClaimFacts` (`claim_facts.rs:146-156`) and `ClaimDecisionFacts` (`:90-97`)
 carry no `summary` or `rationale`. Summary text at HEAD comes only from
 `DecisionRow.payload` via `decisions_for_objects_as_of[_within_budget]`
-(`slice/read.rs:221-243`) or `decision_page_within_budget`
+(`slice/read.rs:221-244`) or `decision_page_within_budget`
 (`:126`, `PagedDecision.decision`). Plan versus code; the code is the fact.
 
 D2 Plan OQ5-1 treats `decision_page_within_budget` as a budgeted
@@ -299,12 +299,12 @@ this is deliberate. A P5 consumer that pins the epoch string alone pins less
 than the identity does.
 
 D5 The Kernel scope prefilter keeps rows whose `scope_id` is NULL
-(`admission.rs:4057`), and the daemon `ScopeFilter::matches` returns `false`
+(`admission.rs:4210`), and the daemon `ScopeFilter::matches` returns `false`
 for `None` (`project.rs:212-214`). The superset claim holds; a P5 consumer
 that uses the Kernel API without the daemon filter would see unscoped rows
 the daemon never serves.
 
-D6 `host-wire-protocol.md:825` names the envelope as `method`, `session_id`,
+D6 `host-wire-protocol.md:835` names the envelope as `method`, `session_id`,
 `project_root`; `ENVELOPE_KEYS` (`kernel_routes/mod.rs:487`) also strips
 `kind`. A body field named `kind` is therefore not `invalid_params`. The doc
 is silent on `kind`; recorded as a lead, not a defect.

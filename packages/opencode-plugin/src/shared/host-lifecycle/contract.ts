@@ -298,7 +298,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
         kernel: {
             ready: ["healthy", "kernel_lagging", "kernel_capacity_warn", "no_required_consumer"],
             starting: ["kernel_starting", "starting"],
-            unavailable: ["kernel_unavailable"],
+            unavailable: ["kernel_unavailable", "kernel_ingestion_fail_closed"],
         },
     } as const;
     const componentAllowed = allowed[component as keyof typeof allowed] as

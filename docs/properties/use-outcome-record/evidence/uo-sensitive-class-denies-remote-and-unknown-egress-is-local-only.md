@@ -13,7 +13,7 @@ References are verified at the #1157 branch tip, the commit that carries this
 revision.
 
 - Class rule: `denies_destination` (`crates/kernel/src/envelope.rs:71`).
-- Egress read-back: `crates/kernel/src/cas/mod.rs:109`.
+- Egress read-back: `crates/kernel/src/cas/mod.rs:108`.
 - Correction: `kernel_cas.rs:452` tests an unknown artifact, not unknown stored
   egress text; the direct proof is the `cas/mod.rs` unit test.
 
@@ -24,7 +24,7 @@ revision.
   `egress_facts_carry_the_eligibility_verdict_and_the_stored_class`
   (`crates/kernel/tests/kernel_cas.rs:545`);
   `unrecognized_stored_classes_read_back_restrictive`
-  (`crates/kernel/src/cas/mod.rs:797`);
+  (`crates/kernel/src/cas/mod.rs:814`);
   `a_serve_creates_no_registry_or_evidence_row_and_its_class_denies_remote`
   (`crates/kernel/tests/kernel_use_outcome.rs:382`). Status: unaudited.
 

@@ -193,6 +193,10 @@
           "remediation": "inspect_storage"
         },
         {
+          "id": "kernel_ingestion_fail_closed",
+          "remediation": "run_daemon_restart"
+        },
+        {
           "id": "storage_starting",
           "remediation": "wait_and_retry"
         },
@@ -230,6 +234,7 @@
         "already_running",
         "already_stopped",
         "healthy",
+        "host_status_unobserved",
         "kernel_capacity_warn",
         "kernel_lagging",
         "no_required_consumer",
@@ -238,6 +243,7 @@
         "local_embeddings_unsupported"
       ],
       "warn_remediations": {
+        "host_status_unobserved": "inspect_daemon_process",
         "kernel_capacity_warn": "inspect_storage",
         "kernel_lagging": "inspect_kernel_projector"
       }

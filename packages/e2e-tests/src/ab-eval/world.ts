@@ -986,8 +986,9 @@ export function initRepo(dir: string): void {
         { cwd: dir, encoding: "utf8" },
     );
     if (init.status !== 0) {
+        // An `sh` that did not start leaves `stderr` null, whatever its type says.
         throw new Error(
-            `git setup of ${dir} failed (${init.status ?? init.error?.message}): ${init.stderr.trim()}`,
+            `git setup of ${dir} failed (${init.status ?? init.error?.message}): ${init.stderr?.trim() ?? ""}`,
         );
     }
 }

@@ -177,7 +177,7 @@ workflow files returns nothing.
 - `tests/activation.rs` holds the startup-order claim, four tests at `:144`,
   `:236`, `:274`, and `:378`
   `bootstrap_precedes_publication_and_activation_follows_it`, against the
-  normative seven-step order at `docs/host-wire-protocol.md:586-593`.
+  normative seven-step order at `docs/host-wire-protocol.md:595-602`.
 
 Three further binaries touch the setup socket without asserting its contract:
 `tests/perf_measurement.rs` (23), `tests/ipc_budget_evidence.rs` (14), and the
@@ -280,7 +280,7 @@ rather than unreachable by construction.
 **`.unwrap()`: none found** in any production half.
 
 **`catch_unwind`: none found.** This sub-part has no panic boundary of its own.
-`connection.rs:942` wraps `activation_token_with` under `catch_unwind` in a test,
+`connection.rs:985` wraps `activation_token_with` under `catch_unwind` in a test,
 which is Part 2a scope.
 
 **Constant-time comparisons: five, and they are the sub-part's real guards.**
@@ -555,7 +555,7 @@ claim. Each is `unaudited`.
   `auth.rs` or `setup_socket.rs` narrows a key holder's authority, which is what
   makes it true. **None found, and none is possible as written**; it is a
   documentation-only obligation on deployers.
-- **Host-side profile acceptance.** `docs/host-wire-protocol.md:563` says
+- **Host-side profile acceptance.** `docs/host-wire-protocol.md:572` says
   "Setup accepts only the release's current wire version, descriptor schema, and
   ring profile." `activate_server` (`setup_socket.rs:261-284`) validates wire
   version, schema, and the token, and **never the profile**. The profile is
@@ -570,7 +570,7 @@ claim. Each is `unaudited`.
   `client_nonce` (`auth.rs:244-252`), so the peer's half is unenforceable by the
   host.
 - **The two-second budgets stated as coupled.**
-  `docs/host-wire-protocol.md:776` states the client's whole-handshake deadline
+  `docs/host-wire-protocol.md:786` states the client's whole-handshake deadline
   and the host's authentication deadline are "not independent". In code they are
   two separate fields with the same default, `auth_deadline` (`config.rs:223`) and
   `transport_setup_deadline` (`:227`), consumed in sequence, so a peer's single

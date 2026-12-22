@@ -1634,7 +1634,9 @@ impl super::KernelStore {
     /// from. The incarnation is compared under the reader guard, so a restore
     /// between capturing the target and this read answers
     /// [`ScopeTermsError::IncarnationMismatch`] in place of the restored
-    /// history's terms.
+    /// history's terms. Its first statement is tried once, where
+    /// [`Self::scope_terms_within_budget`] tries it again under the budget, so a
+    /// busy SQLite lock answers `Kernel(Busy)` at once.
     ///
     /// # Errors
     ///

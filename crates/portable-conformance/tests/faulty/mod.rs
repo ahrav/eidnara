@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use portable_conformance::{
-    Case, CaseClient, CaseResult, Provider, Report, ThroughClient, comparison, run,
+    Case, CaseClient, CaseResult, Provider, Report, ThroughClient, comparison, fixtures_dir, run,
 };
 use portable_contract::{
     BindBody, BindReply, BindRequest, Client, Coverage, FindAnswer, FindBody, FindRequest,
@@ -319,4 +319,19 @@ pub fn lists(at_interface: &Report, reports: &[(Fault, Report)]) -> (Vec<Fault>,
         }
     }
     (uncaught, passing)
+}
+
+/// The names of the cases whose results differ between `at_interface` and the run of `fault` among `reports`.
+pub fn caught_by(at_interface: &Report, reports: &[(Fault, Report)], fault: Fault) -> Vec<String> {
+    let (_, report) = (reports.iter())
+        .find(|(ran, _)| *ran == fault)
+        .expect("the fault ran");
+    comparison(at_interface, report)
+}
+
+/// The name of the release's case in its file `file`.
+pub fn case_name(file: &str) -> String {
+    let text = std::fs::read_to_string(fixtures_dir().join(file)).expect("the case file");
+    let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
+    case["name"].as_str().expect("a case name").to_owned()
 }

@@ -190,23 +190,23 @@ read at `crates/daemon/src/canonical_memory.rs:61-134`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:2155`);
+(`crates/daemon/src/canonical_memory.rs:2156`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2480`);
+(`crates/daemon/src/canonical_memory.rs:2481`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2497`);
+(`crates/daemon/src/canonical_memory.rs:2498`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs:2519-2520`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2446`);
+(`crates/daemon/src/canonical_memory.rs:2447`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2385`);
+(`crates/daemon/src/canonical_memory.rs:2386`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2600`);
+(`crates/daemon/src/canonical_memory.rs:2601`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2647`);
+(`crates/daemon/src/canonical_memory.rs:2648`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs:2981`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -322,7 +322,7 @@ Confidence: high -
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
 (`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:573`).
+(`crates/daemon/src/kernel_routes/read.rs:635`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
 (`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions
@@ -415,10 +415,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs:4930`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs:4639`).
+(`crates/kernel/src/admission.rs:5309`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:5018`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs:5525`);
+(`crates/kernel/src/admission.rs:5904`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -443,8 +443,8 @@ SQL.
 Confidence: high -
 [evidence](evidence/uo-admission-reads-require-a-non-null-commit-seq.md). the
 predicates filter `commit_seq IS NOT NULL`
-(`crates/kernel/src/admission.rs:748`); the production writer binds the envelope
-sequence at `crates/kernel/src/admission.rs:1910`. The use-outcome dispute join
+(`crates/kernel/src/admission.rs:752`); the production writer binds the envelope
+sequence at `crates/kernel/src/admission.rs:1914`. The use-outcome dispute join
 and citation predicate filter the same way
 (`crates/kernel/src/use_outcome.rs:180`).
 Existing check:
@@ -471,12 +471,12 @@ Required faults and enabling state: A `mark_stale` and a `mark_disputed`
 committed together.
 Confidence: high -
 [evidence](evidence/uo-disposition-events-append-rows-and-newest-by-commit-seq-wins.md).
-`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:748`) and
+`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:752`) and
 its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs:5855`). Status: unaudited.
+(`crates/kernel/src/admission.rs:6234`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -506,9 +506,9 @@ Confidence: high -
 (`crates/kernel/src/local_file.rs:476`).
 Existing check:
 `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3559`);
+(`crates/daemon/tests/harness_sources.rs:3636`);
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3703`);
+(`crates/daemon/tests/harness_sources.rs:3780`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
 (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
@@ -534,7 +534,7 @@ Confidence: high -
 `crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3703`);
+(`crates/daemon/tests/harness_sources.rs:3780`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
@@ -573,11 +573,11 @@ handler `handle_session_delete_value` (`crates/daemon/src/lib.rs:7121`); gate
 `crates/daemon/src/lib.rs:7174`.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-(`crates/daemon/src/source_capture_tests.rs:1575`);
+(`crates/daemon/src/source_capture_tests.rs:1678`);
 `session_delete_with_the_kernel_starting_deletes_nothing`
-(`crates/daemon/src/source_capture_tests.rs:1645`);
+(`crates/daemon/src/source_capture_tests.rs:1748`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
-(`crates/daemon/src/source_capture_tests.rs:1717`);
+(`crates/daemon/src/source_capture_tests.rs:1820`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs:28018`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
@@ -609,7 +609,7 @@ Confidence: high -
 Existing check: `route_teardown_keeps_an_admitted_checkpoint_alive`
 (`crates/daemon/src/lib.rs:26856`);
 `route_teardown_releases_the_staged_upload_while_the_session_stays_bound`
-(`crates/daemon/tests/kernel_routes.rs:3862`);
+(`crates/daemon/tests/kernel_routes.rs:3864`);
 `a_route_torn_down_after_a_hard_fold_leaves_its_records_live`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:215`). Status: unaudited.
 Impact: A teardown that wrote `deleted_at` would mark a live session deleted
@@ -661,8 +661,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:981`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:1037`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:988`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1044`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`
@@ -722,13 +722,13 @@ out-of-vocabulary egress string by SQL.
 Confidence: high -
 [evidence](evidence/uo-sensitive-class-denies-remote-and-unknown-egress-is-local-only.md).
 `denies_destination` (`crates/kernel/src/envelope.rs:71`);
-`crates/kernel/src/cas/mod.rs:109`.
+`crates/kernel/src/cas/mod.rs:108`.
 Existing check: `eligibility_matrix_includes_secret_unknown_and_tombstone`
 (`crates/kernel/tests/kernel_cas.rs:452`);
 `egress_facts_carry_the_eligibility_verdict_and_the_stored_class`
 (`crates/kernel/tests/kernel_cas.rs:545`);
 `unrecognized_stored_classes_read_back_restrictive`
-(`crates/kernel/src/cas/mod.rs:797`);
+(`crates/kernel/src/cas/mod.rs:814`);
 `a_serve_creates_no_registry_or_evidence_row_and_its_class_denies_remote`
 (`crates/kernel/tests/kernel_use_outcome.rs:382`). Status: unaudited.
 Impact: A use-outcome row presented to egress would leave the host.
@@ -928,7 +928,7 @@ and before n; a null row and another lineage by SQL.
 Confidence: high -
 [evidence](evidence/uo-p-disputed-after-serve-from-committed-events-only.md).
 the join is `crates/kernel/src/use_outcome.rs:198-236`, using the admission
-lineage text through `crates/kernel/src/admission.rs:983`.
+lineage text through `crates/kernel/src/admission.rs:987`.
 Existing check:
 `disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage`
 (`crates/kernel/tests/kernel_use_outcome.rs:401`);
@@ -1070,19 +1070,19 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `a_discarded_attempt_leaves_no_serve_and_the_retry_records_one`
 (`crates/daemon/src/use_outcome_writer_tests.rs:343`);
 `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:824`);
 `a_recorded_served_set_replays_while_another_writer_holds_the_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:919`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:924`);
 `every_kernel_error_maps_to_a_closed_outcome`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1047`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1052`);
 `an_emergency_pass_that_reruns_records_one_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1066`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1071`);
 `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1094`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1099`);
 `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1181`);
+(`crates/daemon/src/use_outcome_writer_tests.rs:1186`);
 `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1217`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:1222`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `a_repeated_serve_intent_replays_and_a_rebound_key_conflicts`
@@ -1142,13 +1142,13 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `a_dispute_between_folds_records_the_next_served_set_without_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:528`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:2117`);
+(`crates/daemon/src/canonical_memory.rs:2118`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs:2519-2520`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`);
+(`crates/daemon/src/canonical_memory.rs:2981`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1246`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:1251`); Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `session_roles_round_trip_and_the_served_set_digest_is_order_free`
@@ -1215,7 +1215,7 @@ Existing check: `only_an_available_composition_is_recorded`
 `a_withheld_read_then_an_available_read_of_the_same_rows_records_once`
 (`crates/daemon/src/use_outcome_writer_tests.rs:565`);
 `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs:824`); Kernel half:
 `served_set_answers_records_and_distinguishes_no_record_from_an_empty_serve`
 (`crates/kernel/tests/kernel_use_outcome.rs:164`). Status: unaudited.
 Impact: A record claiming a serve that did not render.
