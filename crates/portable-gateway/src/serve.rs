@@ -170,8 +170,8 @@ impl fmt::Debug for Arrival {
 /// The most lines an [`Ingress`] holds ahead of the gateway.
 const INGRESS_LINES: usize = 1024;
 
-/// The most bytes of lines an [`Ingress`] holds ahead of the gateway. A longer line counts as the whole bound, so it
-/// waits until no line that counts bytes is held, and no line that counts bytes joins it.
+/// The byte budget of an [`Ingress`] ahead of the gateway. A line's charge is its length clamped to
+/// `1..=INGRESS_BYTES`, so a longer line waits for an empty queue and then holds the whole budget alone.
 const INGRESS_BYTES: usize = 1 << 20;
 
 /// The lines of an input, read by a thread of their own as they arrive and stamped with [`Instant::now`] when their
@@ -251,11 +251,8 @@ impl Iterator for Ingress {
                 .is_some_and(|reader| reader.join().is_err());
             return panicked.then(|| Err(io::Error::other("the input's reader panicked")));
         };
-        if let Ok(Arrival {
-            line: Some(line), ..
-        }) = &arrival
-        {
-            self.room.give(line.len());
+        if let Ok(arrival) = &arrival {
+            self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
         }
         Some(arrival)
     }
@@ -280,14 +277,14 @@ struct Held {
     closed: bool,
 }
 
-/// What a line of `bytes` counts against [`INGRESS_BYTES`]: a longer line counts as the whole bound.
+/// The one-byte minimum makes empty lines consume queue capacity.
 fn charge(bytes: usize) -> usize {
-    bytes.min(INGRESS_BYTES)
+    bytes.clamp(1, INGRESS_BYTES)
 }
 
 impl Room {
-    /// Waits until a line of `bytes` fits beside the lines held, a line longer than [`INGRESS_BYTES`] until no line
-    /// that counts bytes is held, and counts it; `false` once the `Ingress` is dropped.
+    /// `take` waits for room and reserves `charge(bytes)`. A line longer than [`INGRESS_BYTES`] requires the full byte
+    /// budget.
     fn take(&self, bytes: usize) -> bool {
         let bytes = charge(bytes);
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -546,18 +543,20 @@ mod tests {
     fn an_ingress_hands_over_each_line_in_order_with_its_arrival() {
         let mut input = b"first\n".to_vec();
         input.extend(vec![b'x'; MAX_LINE_BYTES]);
-        input.extend_from_slice(b"\n\nlast");
+        input.extend_from_slice(b"\n\n");
+        let long = vec![b'z'; super::INGRESS_BYTES + 1];
+        input.extend_from_slice(&long);
+        input.extend_from_slice(b"\nlast");
         let started = std::time::Instant::now();
-        let arrivals: Vec<Arrival> = Ingress::start(std::io::Cursor::new(input))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
+        let arrivals = drained(Ingress::start(std::io::Cursor::new(input)).unwrap());
         let lines: Vec<Option<&[u8]>> = arrivals
             .iter()
             .map(|arrival| arrival.line.as_deref())
             .collect();
-        let expected: [Option<&[u8]>; 4] = [Some(b"first"), None, Some(b""), Some(b"last")];
-        assert_eq!(lines, expected);
+        let expected: [Option<&[u8]>; 5] =
+            [Some(b"first"), None, Some(b""), Some(&long), Some(b"last")];
+        let lengths: Vec<Option<usize>> = lines.iter().map(|line| line.map(<[u8]>::len)).collect();
+        assert!(lines == expected, "the lines' lengths: {lengths:?}");
         let mut previous = started;
         for arrival in &arrivals {
             assert!(arrival.at >= previous);
@@ -601,9 +600,7 @@ mod tests {
         assert_eq!(read.load(Ordering::SeqCst), 1024 * 4113);
     }
 
-    /// G3: empty lines, which count no bytes, are held to 1,024: of 4,096 of them, read a byte at a time, the ingress
-    /// holds 1,024 and reads one more, which waits; an ingress with no line bound, or a looser one, would read more,
-    /// and then every one arrives.
+    /// The line bound applies to empty lines.
     #[test]
     fn an_ingress_holds_no_more_than_1024_lines_ahead_of_the_gateway() {
         let input = std::io::Cursor::new(vec![b'\n'; 4096]);
@@ -640,6 +637,24 @@ mod tests {
             .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
             .collect();
         assert_eq!(lengths, [(2 << 20) - 3, 4095, 4]);
+    }
+
+    /// The oversized line holds the full `INGRESS_BYTES` budget, so even an empty line waits for admission.
+    #[test]
+    fn an_empty_line_waits_behind_a_line_longer_than_the_bound() {
+        let mut input = vec![b'x'; super::INGRESS_BYTES + 1];
+        input.extend_from_slice(b"\n\n");
+        input.extend(vec![b'y'; 4095]);
+        input.push(b'\n');
+        let read = Arc::new(AtomicUsize::new(0));
+        let counted = Counted(std::io::Cursor::new(input), Arc::clone(&read));
+        let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
+        assert_eq!(settled(&read, 257 * 4096), 257 * 4096);
+        let lengths: Vec<usize> = drained(ingress)
+            .iter()
+            .map(|arrival| arrival.line.as_ref().map_or(0, Vec::len))
+            .collect();
+        assert_eq!(lengths, [super::INGRESS_BYTES + 1, 0, 4095]);
     }
 
     /// A reader that hands out `first` and then panics.
