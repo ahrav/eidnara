@@ -516,6 +516,7 @@ impl Matching {
         else {
             return true;
         };
+        summary.reserve(rationale.len() + 1);
         summary.push('\n');
         summary.push_str(&rationale);
         self.terms.matched(&summary) > 0
@@ -531,7 +532,7 @@ impl Matching {
 /// holds, and ends between two commits. The candidates it keeps are read by id through [`read_visible_page`], so
 /// each row served passes every check a plain page's row passes, at the page's snapshot; a candidate of another
 /// domain is left out there. The reads by id count the candidates' stored payload sizes as one read of them all
-/// would, so the page ends where one such read would: past `max_rows` served rows, where the payload sizes pass the
+/// would, so the page ends where one such read would: at `max_rows` served rows, where the payload sizes pass the
 /// budget with the page's first row kept, behind the walk's last commit where its bound ended it, or at the end of
 /// the rows. Each end is decided by served rows alone, so a candidate the surface does not serve shapes no page.
 /// The next position is the page's last row where a served row stands behind it, and the newest commit the walk
@@ -963,7 +964,7 @@ fn encode(page: &Page, pager: Pager<'_>) -> Result<Vec<u8>, serde_json::Error> {
                 push_json_string(&mut body, next.object_id);
                 body.push(b'}');
             }
-            body.reserve(rows.len() + 2);
+            body.reserve(rows.len() + 128);
             body.extend_from_slice(b",\"rows\":[");
             body.extend_from_slice(&rows);
             next.is_some()

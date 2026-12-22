@@ -878,6 +878,63 @@ async fn a_scope_whose_terms_do_not_load_fails_each_matching_page_that_tests_its
     daemon.handler.shutdown().await.unwrap();
 }
 
+/// A kept scope whose terms do not load fails the matching page whose walk meets its decision also where the
+/// surface hides that decision, which the plain page passes over: a decision with no admission under another
+/// writer's range scope, behind the project's served rows.
+#[tokio::test]
+async fn a_kept_scope_that_does_not_load_fails_a_matching_page_on_a_hidden_decision() {
+    let (daemon, value, scope_id) = project_store().await;
+    let store = daemon.store();
+    commit_range_scope(&store, &value);
+    store
+        .commit(intent("hidden-elsewhere"), |envelope| {
+            envelope.insert_decision(decision(
+                "hidden-elsewhere",
+                DOMAIN,
+                "scope-elsewhere",
+                "no term",
+                "",
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_rows(&daemon, &scope_id, "rows", 4);
+    add_undecodable_branch_term(&daemon, "scope-elsewhere");
+    let plain = daemon.read("explicit_search", None).await;
+    assert_state(&plain, "available", None);
+    let request = matching_request(&daemon.project, "needle", daemon.tip(), None, None);
+    let page = daemon.call(daemon.route, request).await;
+    assert_ne!(page["state"]["kind"], "available", "{page}");
+    assert!(page.get("rows").is_none(), "{page}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// With `max_rows` absent a page holds 8,192 rows: one commit of 8,193 served rows that hold the needle is read in
+/// two pages, the first of 8,192.
+#[tokio::test]
+async fn an_absent_max_rows_asks_for_8192_rows() {
+    let (daemon, _, scope_id) = project_store().await;
+    let rows = (0..8_193)
+        .map(|index| {
+            decision(
+                &format!("row-{index:05}"),
+                DOMAIN,
+                &scope_id,
+                "a needle",
+                "",
+            )
+        })
+        .collect();
+    commit_admitted(&daemon.store(), "rows", rows);
+    let tip = daemon.tip();
+    let (plain, _) = plain_rows(&daemon, tip).await;
+    let pages = matching_pages(&daemon, "needle", tip, tip, ASKINGS[1]).await;
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["rows"].as_array().unwrap().len(), 8_192);
+    assert_eq!(rows_of(&pages), holding_a_term(&plain, "needle"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
 /// The project's own scope is checked by every matching page, as by every plain page, also where the page's walk
 /// meets no decision: behind the first commit, a page of a project whose own scope does not load fails.
 #[tokio::test]
@@ -896,10 +953,11 @@ async fn a_project_whose_own_scope_does_not_load_fails_its_matching_pages() {
     daemon.handler.shutdown().await.unwrap();
 }
 
-/// A stored payload that is no decision payload fails the plain page that reaches its row and every matching page
-/// whose walk tests it, whatever the query, though it holds no term: the walk keeps it for the read by id.
+/// A stored payload that is no decision payload fails the plain page that reaches its row and, whatever the
+/// query, though it holds no term, the matching page that reaches its row: the walk keeps it for the read by id.
+/// One row to a page, the page ahead of it is served and the page that reaches it fails.
 #[tokio::test]
-async fn a_payload_that_does_not_decode_fails_each_matching_page_that_tests_it() {
+async fn a_payload_that_does_not_decode_fails_the_matching_page_that_reaches_its_row() {
     let (daemon, _, scope_id) = project_store().await;
     commit_rows(&daemon, &scope_id, "rows", 4);
     let changed = core_connection(&daemon)
@@ -916,6 +974,20 @@ async fn a_payload_that_does_not_decode_fails_each_matching_page_that_tests_it()
         let page = daemon.call(daemon.route, request).await;
         assert_eq!(page["state"], plain["state"], "{query}");
     }
+    let tip = daemon.tip();
+    let first = matching_request(&daemon.project, "needle", tip, None, Some(1));
+    let first = daemon.call(daemon.route, first).await;
+    assert_state(&first, "available", None);
+    assert_eq!(served_order(&first), ["rows-00000"]);
+    let second = matching_request(
+        &daemon.project,
+        "needle",
+        tip,
+        Some(&first["next"]),
+        Some(1),
+    );
+    let second = daemon.call(daemon.route, second).await;
+    assert_eq!(second["state"], plain["state"]);
     daemon.handler.shutdown().await.unwrap();
 }
 

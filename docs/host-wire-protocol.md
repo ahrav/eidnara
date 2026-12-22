@@ -3642,15 +3642,17 @@ of the query: the same JSON values in the same order, with equal `known_as_of`,
 and with equal `tip` where no commit lands between the reads. A matching page
 answers `gated: false`.
 
-A page's walk tests at most 8,192 decisions of the project's scopes, of every
-domain and every visibility, whole commits newest first, and ends between two
-commits; a first commit that alone holds more is tested
-whole. It tests a decision only under a scope that names the route's project
-as the route's scope filter judges it: of the scopes whose project term the
-Kernel's scope-term statement keeps for the project (an exact or set value
-that names it, a redacted value, or any other operator), it loads each one's
-terms and judges them, and it passes over every other decision before its text
-is read. A decision it passes over counts toward no bound.
+A page's walk tests at most 8,192 of the decisions that the snapshot holds
+behind `before` under the project's scopes, of every domain and every
+visibility, whole commits newest first, and ends between two commits; a first
+commit that alone holds more is tested whole. It tests a decision only under a
+scope that names the route's project as the route's scope filter judges it: of
+the scopes whose project term the Kernel's scope-term statement keeps for the
+project (an exact or set value that names it, a redacted value, or any other
+operator), it loads the terms of each such scope it meets and judges them, and
+it passes over every other decision, and each decision whose scope id is not
+UTF-8, before its text is read. A decision it passes over counts toward no
+bound.
 
 A page reads the decisions its walk kept by id through the route's served
 read, so each row it serves passes every check a plain page's row passes, and
@@ -3668,8 +3670,8 @@ Every matching page with `truncated: true` answers `next`, an object of the
 form of `before`, and a page with `truncated: false` carries none, as no plain
 page does. Where the page's rows ended it (its `max_rows`, the payload sizes or
 the bytes), `next` is the position of its last row. Where its walk's bound
-ended it, `next` names the newest commit the walk did not test, with an empty
-`object_id`. So `next` stands behind every row of its page and behind the
+ended it, `next` names the newest commit that holds a decision the walk would
+test and did not, with an empty `object_id`. So `next` stands behind every row of its page and behind the
 request's `before` in serving order, and never names an object the route's
 project may not see. A page whose walk's bound ended it, having tested only
 decisions that the project's surface does not serve, answers:

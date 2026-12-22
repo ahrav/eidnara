@@ -238,9 +238,11 @@ impl ServingPosition<'_> {
     }
 }
 
-/// The decisions [`KernelStore::matching_decisions_within_budget`] tested, and those its test kept.
+/// The candidates a [`KernelStore::matching_decisions_within_budget`] walk's test kept, the commit its bound ended
+/// it before, and the form it took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchingDecisions {
+    /// The tip of the walk's read.
     pub tip: i64,
     /// Each decision the test kept, in serving order.
     pub candidates: Vec<MatchingCandidate>,
@@ -3562,7 +3564,7 @@ impl KernelStore {
     /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
     /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
     /// order there it walks the commit index instead. Otherwise the walk reads the commit index and passes over
-    /// each decision of another scope, and each scope id that is no text, before its payload is read.
+    /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
@@ -3948,7 +3950,7 @@ fn walk_commits(
         if !walk.enters(created) {
             return Ok(());
         }
-        // A scope id that is no text names no scope the walk can judge, so its decision is passed over.
+        // A scope id that is not UTF-8 names no scope the walk can judge, so its decision is passed over.
         let Ok(Some(scope_id)) = row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() else {
             continue;
         };

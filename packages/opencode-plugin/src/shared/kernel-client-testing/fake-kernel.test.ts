@@ -214,6 +214,7 @@ describe("FakeKernel read filtering and row cap", () => {
         expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
         const nulls = { matching: null, decisions_of: null, max_rows: null };
         expect(kernel.reply(readCall(nulls))).toEqual(plain);
+        expect(kernel.reply(readCall({ matching: undefined }))).toEqual(plain);
     });
 
     it("scopes rows to the object_ids filter", () => {

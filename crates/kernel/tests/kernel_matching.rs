@@ -699,8 +699,8 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
 }
 
 /// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
-/// `beta` scope whose terms do not load, and a `beta` decision whose scope id is no text, leave the walk's
-/// candidates as they are.
+/// `beta` scope whose terms do not load, a `beta` decision whose scope id is not UTF-8, and another whose object
+/// id is not UTF-8, leave the walk's candidates as they are.
 #[test]
 fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
     let root = tempfile::tempdir().unwrap();
@@ -719,6 +719,13 @@ fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
     let changed = connection
         .execute(
             "UPDATE decisions SET scope_id=CAST(x'ff62' AS TEXT) WHERE object_id='beta-01-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let changed = connection
+        .execute(
+            "UPDATE decisions SET object_id=CAST(x'ff63' AS TEXT) WHERE object_id='beta-04-0'",
             [],
         )
         .unwrap();
