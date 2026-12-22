@@ -13430,6 +13430,87 @@ fn waits_again() -> (bool, u32, u32, Option<String>) {
     (false, 1, 0, Some("reconciliation_conflict".to_owned()))
 }
 
+/// B1 and B2 of #1458 for the one record where a later source is settled
+/// again. Stored statements of the release day, of the package manager and
+/// of the integration rule; one batch of a correction of the release day, a
+/// question about the package manager and the rule, and a message that
+/// corrects the rule and asks about the package manager and the release
+/// day. A row stands at the successor id the release day's correction
+/// derives, so the Kernel refuses that correction. The last message is
+/// settled again from its own links and freezes ahead of the question,
+/// which gave way to its correction of the rule. It keeps its contest of
+/// the release day, whose claim did not commit, and leaves the package
+/// manager's statement to the question, the first source of the batch that
+/// names it: one record stands on each statement.
+#[tokio::test]
+async fn a_source_settled_again_leaves_an_earlier_messages_contest_the_one_record() {
+    let asked =
+        "Do we still use pnpm for installs and run the integration suite before every merge?";
+    let rule = "Run the integration suite before every release, not before every merge.";
+    let asked_again = "Do we still use pnpm for installs and cut release branches on Thursday?";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m9", "user", INTEGRATION_RULE),
+    ];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let day = memory_id(&handler, &project, &stated(THURSDAY));
+    let last = format!("{rule} {asked_again}");
+    let messages = [
+        ("m2", "user", TUESDAY),
+        ("m3", "user", asked),
+        ("m4", "user", last.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    occupy_derived_id(&handler, &project, &jobs[0], &day, Occupant::Capture);
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let (day, manager, merge) = (stated(THURSDAY), stated(PNPM), stated(INTEGRATION_RULE));
+        let asks = |quote: &str, about: [&str; 2]| Extracted {
+            contests: ids_of(existing, &about),
+            ..fact(quote)
+        };
+        if text == TUESDAY {
+            return vec![replacing(TUESDAY, &ids_of(existing, &[&day])[0])];
+        }
+        if text == asked {
+            return vec![asks(asked, [&manager, &merge])];
+        }
+        vec![
+            replacing(rule, &ids_of(existing, &[&merge])[0]),
+            asks(asked_again, [&manager, &day]),
+        ]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(
+        outcomes,
+        [waits_again(), (true, 1, 0, None), (true, 1, 0, None)],
+        "the release day's correction waits; the two later messages commit"
+    );
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let contested_by = |statement: &str| {
+        let line = line_of(&block, &stated(statement));
+        assert!(line.contains("; contested "), "{statement}: {block}");
+        let (_, by) = line.rsplit_once(": \"").unwrap();
+        by.to_owned()
+    };
+    assert_eq!(
+        contested_by(PNPM),
+        format!("{}\")", stated(asked)),
+        "the earlier question is the one record on the package manager's statement: {block}"
+    );
+    assert_eq!(
+        contested_by(THURSDAY),
+        format!("{}\")", stated(asked_again)),
+        "the last message keeps its contest of the release day: {block}"
+    );
+    assert!(
+        block.contains(&stated(rule)) && !block.contains(&stated(INTEGRATION_RULE)),
+        "the rule is replaced: {block}"
+    );
+}
+
 /// The line of `block` that delivers `statement`.
 fn line_of<'a>(block: &'a str, statement: &str) -> &'a str {
     block
@@ -13672,6 +13753,70 @@ async fn the_first_of_two_sources_that_restore_one_retirement_keeps_it() {
     assert_eq!(outcomes, [waits_again(), (true, 1, 0, None), waits_again()]);
     let served = explicit_search(&handler, (THIRD, "s3"), &project).await;
     assert!(served.iter().all(|row| !row.0.contains(ECHO)), "{served:?}");
+}
+
+/// B1 of #1458 for which memory carries a restored retirement. A stored
+/// statement, the package manager's statement and the assistant's echo of
+/// the first; one batch of a correction of the echo and a message that
+/// corrects the package manager and then the statement, naming the echo as
+/// a further target beside the statement. The release of unsupported
+/// targets drops the further target, which the first correction claims.
+/// The commit budget is spent, so no plan of the pass commits that claim,
+/// and the second message freezes with the retirement restored to the
+/// memory that replaces the statement, the target the echo was named
+/// beside, and not to its correction of the package manager.
+#[tokio::test]
+async fn a_restored_retirement_stands_on_the_memory_that_replaces_the_target_it_was_named_beside() {
+    let yarn = "Use yarn for installs in this repository.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let stored = [
+        ("m0", "user", THURSDAY),
+        ("m1", "user", PNPM),
+        ("m2", "assistant", ECHO),
+    ];
+    capture(&handler, FIRST, "s1", &stored[..2], |text, _| {
+        vec![fact(text)]
+    })
+    .await;
+    capture(&handler, FIRST, "s1", &stored[2..], |_, _| vec![fact(ECHO)]).await;
+    let rows = memory_rows(&handler, &project);
+    let echo = &rows.iter().find(|row| row.1.contains(ECHO)).unwrap().0;
+    let (statement, manager) = (
+        memory_id(&handler, &project, &stated(THURSDAY)),
+        memory_id(&handler, &project, &stated(PNPM)),
+    );
+    let both = format!("{yarn} {MOVED}");
+    let messages = [("m3", "user", MENDED), ("m4", "user", both.as_str())];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    waits(&handler, Duration::ZERO, Duration::from_secs(5));
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let corrects = |quote: &str, targets: &[&str]| Extracted {
+            replaces: ids_of(existing, targets),
+            ..classed(quote, "lasting")
+        };
+        if text == MENDED {
+            return vec![corrects(MENDED, &[ECHO])];
+        }
+        vec![
+            corrects(yarn, &[&stated(PNPM)]),
+            corrects(MOVED, &[&stated(THURSDAY), ECHO]),
+        ]
+    })
+    .await;
+    let frozen = queue_row(&store, &jobs[1]).5;
+    let frozen = frozen.expect("the second message's plan is frozen");
+    let plan: Value = serde_json::from_str(&frozen).unwrap();
+    let links: Vec<_> = (plan["memories"].as_array().unwrap().iter())
+        .map(|memory| (&memory["replaces"], &memory["also_replaces"]))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            (&json!(manager), &Value::Null),
+            (&json!(statement), &json!([echo]))
+        ],
+        "the memory that replaces the statement retires the echo"
+    );
 }
 
 /// B2 of #1458 for a source that gave way and an unrelated later source.
