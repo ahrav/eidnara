@@ -572,11 +572,24 @@ pub(crate) async fn search<D: Daemon>(
             stopped_inexact = past_bound.is_some() && !exact;
         }
         if stopped_inexact {
+            // The scan starts again in the state of its first pass: behind a position ahead of every row of that
+            // state, the commit behind its snapshot with no object id. A record written since is no result.
+            let ahead = snapshot.and_then(|as_of: u64| {
+                let created_commit_seq = as_of.checked_add(1)?;
+                i64::try_from(created_commit_seq).ok()?;
+                Some(NextPage {
+                    as_of,
+                    created_commit_seq,
+                    object_id: String::new(),
+                })
+            });
+            let Some(ahead) = ahead else {
+                break Some(Gap::ReadInterrupted);
+            };
             kept.clear();
             read_ids.clear();
             memories_read = 0;
-            cursor = None;
-            snapshot = None;
+            cursor = Some(ahead);
             max_rows = FIRST_PAGE_ROWS;
             whole = false;
             exact = true;
