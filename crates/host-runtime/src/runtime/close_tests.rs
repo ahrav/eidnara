@@ -1396,3 +1396,78 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
     let (ty, _answer) = ask(4).await;
     assert_eq!(ty, crate::wire::FrameType::Response);
 }
+
+/// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
+/// connection stands for its other calls. A wait that cancels the connection with the request fails here.
+#[tokio::test]
+async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let request = CancellationToken::new();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        Some(&request),
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    request.cancel();
+    assert!(charge.await.is_none());
+    assert!(!generation.token.is_cancelled());
+}
+
+/// Each `host.shutdown` answer, the owner's and that of a request that finds the stop committed, holds its 42 bytes of
+/// the terminal reserve until its frame is written, and the egress budget does not move. An answer charged to no budget,
+/// or to another one, fails here.
+#[tokio::test]
+async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_written() {
+    let CloseFixture {
+        shared,
+        generation,
+        mut queue,
+        ..
+    } = fixture();
+    let free = || {
+        (
+            shared.terminal_budget.available(),
+            shared.egress_budget.available(),
+        )
+    };
+    let (terminal, egress) = free();
+    for (corr, requester) in [(1, "owner"), (2, "committed contender")] {
+        let answered = tokio::spawn({
+            let (shared, generation) = (shared.clone(), generation.clone());
+            async move { crate::dispatch::handle_host_shutdown(&shared, &generation, corr).await }
+        });
+        let mut frame = tokio::time::timeout(Duration::from_secs(20), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        assert_eq!(crate::wire::decode_header(&frame.bytes).unwrap().corr, corr);
+        assert_eq!(
+            free(),
+            (terminal - 42, egress),
+            "the {requester}'s unwritten answer holds the terminal reserve"
+        );
+        frame.written.take().expect("a write hook")(Instant::now());
+        drop(frame);
+        answered.await.unwrap();
+        assert_eq!(
+            free(),
+            (terminal, egress),
+            "the {requester}'s written answer holds nothing"
+        );
+        assert!(
+            shared.shutdown.is_cancelled(),
+            "the owner's write commits the stop, so the next request finds it committed"
+        );
+    }
+}

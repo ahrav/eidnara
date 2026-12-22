@@ -2935,6 +2935,18 @@ mod tests {
         tokio::io::unix::AsyncFd::new(rings.first.duplicate_capacity_ready().unwrap()).unwrap()
     }
 
+    /// Returns one of the peer's blocks and drains the return's doorbell, as where a return's bit
+    /// is published and its doorbell not yet rung. No await can stand between the two here, so the
+    /// endpoint's reactor reads no doorbell.
+    fn return_unseen(rings: &DuplexRing, held: &mut Vec<shm_transport::lease::PayloadLease>) {
+        let returned = held.pop().unwrap();
+        std::thread::spawn(move || drop(returned)).join().unwrap();
+        rings
+            .first
+            .complete_capacity_wait()
+            .expect("the return's doorbell drains");
+    }
+
     /// Holds every terminal-class block on the consumer side so an eligible terminal frame
     /// blocks on its own inventory.
     fn exhaust_terminal_class(
@@ -3389,13 +3401,7 @@ mod tests {
                 tokio::time::timeout(bound * 2, &mut receive).await.is_err(),
                 "with nobody waiting the frame stands past the bound"
             );
-            let returned = held.pop().unwrap();
-            std::thread::spawn(move || drop(returned)).join().unwrap();
-            // No await stands between the return and this drain, so the reactor reads no doorbell.
-            rings
-                .first
-                .complete_capacity_wait()
-                .expect("the return's doorbell drains");
+            return_unseen(&rings, &mut held);
             let waiter = tokio::spawn({
                 let egress = egress.clone();
                 async move { egress.charge_for(1, u64::MAX).await }
@@ -3411,6 +3417,141 @@ mod tests {
         assert!(
             matches!(granted, Ok(Ok(Some(_)))),
             "the published frame's bytes reach the waiter"
+        );
+        drop(held);
+    }
+
+    /// The same at the endpoint's own park, on its loop: a block comes back unseen while the writer
+    /// is parked past the bound, another connection's wait begins, and the stall wake's pass
+    /// publishes the frame, whose bytes the waiter is granted while the endpoint runs on. A park
+    /// that retired on the age it read before it slept ends the endpoint first and fails here.
+    #[tokio::test]
+    async fn a_parked_writer_publishes_into_returned_room_before_it_reads_the_rule() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let mut held = exhaust_smallest_class(&rings.first, &consumer);
+        let egress = ByteBudget::new(2);
+        let bound = Duration::from_millis(100);
+        let watch = StallWatch {
+            begun: egress.wait_begun(),
+            writer: 0,
+            egress: egress.clone(),
+            bound,
+        };
+        let root = CancellationToken::new();
+        let (sender, queue) = frame_sender(1, root.clone(), Duration::from_secs(30));
+        let mut blocked = frame(FrameType::StreamData, 7, 1, b"blocked");
+        blocked.charge = egress.try_charge(2).expect("the budget's bytes");
+        sender.send(blocked).await.expect("the frame admits");
+        let (events, _received) = mpsc::channel(1);
+        let inbound = Inbound {
+            terminal: events.clone().try_reserve_owned().unwrap(),
+            sender: events,
+        };
+        let endpoint = run_endpoint(
+            &rings,
+            queue,
+            8,
+            inbound,
+            ByteBudget::new(1024),
+            Duration::from_secs(30),
+            Some(watch),
+            root.clone(),
+            root.child_token(),
+            PublishObservers::default(),
+        );
+        tokio::pin!(endpoint);
+        assert!(
+            tokio::time::timeout(bound * 2, &mut endpoint)
+                .await
+                .is_err(),
+            "with nobody waiting the writer is parked past the bound"
+        );
+        return_unseen(&rings, &mut held);
+        let waiter = tokio::spawn(async move { egress.charge_for(1, u64::MAX).await });
+        tokio::select! {
+            biased;
+            () = &mut endpoint => panic!("the endpoint ended before the waiter was granted"),
+            granted = waiter => assert!(matches!(granted, Ok(Some(_)))),
+        }
+        drop(held);
+    }
+
+    /// The stall wake stays pending past its frame's bound while nobody waits, and ahead of the
+    /// bound beside another connection's wait; it resolves once both hold. A wake that resolved
+    /// with one of the two alone retires nobody, since the loop reads the rule again, but spins its
+    /// writer. The clock is paused, so no pause of the machine reaches the test.
+    #[tokio::test(start_paused = true)]
+    async fn the_stall_wake_waits_for_the_bound_and_for_another_connections_wait() {
+        let bound = Duration::from_secs(2);
+        let egress = ByteBudget::new(1);
+        let _spent = egress.try_charge(1).expect("the budget's byte");
+        let mut watch = StallWatch {
+            begun: egress.wait_begun(),
+            writer: 0,
+            egress: egress.clone(),
+            bound,
+        };
+        let oldest = Some(Instant::now().into_std());
+        let wake = held_beside_waiters(Some(&mut watch), oldest);
+        assert!(
+            tokio::time::timeout(bound * 4, wake).await.is_err(),
+            "past the bound with nobody waiting the wake stays pending"
+        );
+        let _waiter = tokio::spawn(async move { egress.charge_for(1, u64::MAX).await });
+        tokio::task::yield_now().await;
+        let oldest = Some(Instant::now().into_std());
+        let mut wake = Box::pin(held_beside_waiters(Some(&mut watch), oldest));
+        assert!(
+            tokio::time::timeout(bound - Duration::from_millis(10), &mut wake)
+                .await
+                .is_err(),
+            "ahead of the bound beside a wait the wake stays pending"
+        );
+        tokio::time::timeout(Duration::from_millis(20), wake)
+            .await
+            .expect("at the bound beside a wait the wake resolves");
+    }
+
+    /// Once the peer takes a blocked head, the oldest frame that draws on the egress budget is the
+    /// one behind it, by the instant that frame entered the pending set. A clock kept from the
+    /// backlog's first frame, or started again as the head is taken, fails here.
+    #[test]
+    fn the_frame_behind_a_taken_head_is_aged_by_its_own_entry() {
+        let rings = DuplexRing::create(&ring_profile()).unwrap();
+        let consumer = rings.first.attachment().unwrap().attach().unwrap();
+        let mut held = exhaust_smallest_class(&rings.first, &consumer);
+        let egress = ByteBudget::new(2);
+        let mut publisher = Publisher::new(
+            &rings.first,
+            8,
+            Duration::from_secs(30),
+            PublishObservers::default(),
+        );
+        let charged = |corr| {
+            let mut charged = frame(FrameType::StreamData, 7, corr, b"held");
+            charged.charge = egress.try_charge(1).expect("a byte for the frame");
+            charged
+        };
+        publisher.push(charged(1));
+        publisher.pump(&rings.first).expect("blocked pump");
+        let between = StdInstant::now();
+        let oldest = publisher.oldest_drawing_on(&egress);
+        assert!(
+            oldest.is_some_and(|oldest| oldest < between),
+            "the blocked head is the oldest"
+        );
+        publisher.push(charged(2));
+        let behind = StdInstant::now();
+        held.pop().unwrap().release().unwrap();
+        publisher
+            .pump(&rings.first)
+            .expect("the returned block takes the head");
+        assert_eq!(publisher.pending.len(), 1);
+        let oldest = publisher.oldest_drawing_on(&egress);
+        assert!(
+            oldest.is_some_and(|oldest| (between..=behind).contains(&oldest)),
+            "the frame behind the taken head has the clock of its own entry"
         );
         drop(held);
     }
