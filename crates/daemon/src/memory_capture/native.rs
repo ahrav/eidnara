@@ -1514,9 +1514,16 @@ impl CaptureWork {
             };
             settlements.iter().map(of_source).collect()
         };
-        // A source's restored claims order it, and only its batch claims
-        // stand for the sources that freeze before it.
-        let order = freeze_order(&gave_way, &rows(&own, claimed_rows));
+        // A source's restored claims and its repeats of rows earlier sources claim order it,
+        // and only its batch claims stand for the sources that freeze before it.
+        let claims = rows(&own, claimed_rows);
+        let mut follows = gave_way.clone();
+        for (at, (memories, _)) in settled.iter().enumerate() {
+            let earlier = |row: &&String| claims[..at].iter().any(|rows| rows.contains(row));
+            let repeats = memories.iter().flat_map(|memory| &memory.duplicate_of);
+            follows[at].extend(repeats.filter(earlier).cloned());
+        }
+        let order = freeze_order(&follows, &claims);
         let (claimed, named) = (
             rows(&settled, claimed_rows),
             rows(&settled, |memory| memory.contests.clone()),
