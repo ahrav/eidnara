@@ -47,6 +47,11 @@ sessions, and a long session keeps working inside its context window.
   drops spent tool output with `eidnara_reduce`. Setting `compaction.enabled` to `false` stops Eidnara's folding and
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
+  While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
+  instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
+  modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
+  where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
+  Eidnara could not fold.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
@@ -162,7 +167,7 @@ What a fresh install does:
   its tools refuse to run. At the first message the OpenCode TUI shows a warning that names the setting and its
   file, once per process; a host with no TUI has the warning in the plugin log alone, and a memory command typed there is answered the same way. A headless run of one of those commands prints why it did not run and exits 1.
 - Memory extraction reads captured turns with the summarizer model alone. Until one is configured, captured turns
-  wait in the queue, and the plugin's status names `eidnara setup`.
+  wait in the queue, where a later turn can drop one that waited over seven days; the status names `eidnara setup`.
 - Context management starts once a summarizer model is configured (`history_summarizer.model`, which
   `eidnara setup` asks for). Until then the harness keeps its own compaction.
 - The daemon takes model credentials from the environment the harness runs in. With `AWS_PROFILE` set, the profile
