@@ -412,10 +412,10 @@ fn outcome_of(answer: Result<Value, Failure>, object_id: &str) -> Result<(), See
     }
 }
 
-/// `text` where it is a word: at most 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
+/// `text` where it is a word: 1 to 64 bytes of ASCII lower-case letters, digits, `_`, `.` and `-`. Any other text,
 /// which the daemon may have written free-form, is `reason_withheld`, so a seeding outcome prints none of it.
 fn worded(text: &str) -> String {
-    let word = text.len() <= 64
+    let word = (1..=64).contains(&text.len())
         && text
             .bytes()
             .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
@@ -551,14 +551,25 @@ mod tests {
                 );
             }
         }
-        // So is an `unavailable` reason and a failed call's code: a word is at most 64 bytes of ASCII lower-case
+        // So is an `unavailable` reason and a failed call's code: a word is 1 to 64 bytes of ASCII lower-case
         // letters, digits, `_`, `.` and `-`.
-        let sentence = json!({"state": {"kind": "unavailable", "reason": "the store said no"}});
         let unavailable = Err(SeedError::Unknown(
             "unavailable: reason_withheld".to_owned(),
         ));
-        assert_eq!(outcome_of(Ok(sentence)), unavailable);
+        for reason in ["the store said no", ""] {
+            let answer = json!({"state": {"kind": "unavailable", "reason": reason}});
+            assert_eq!(outcome_of(Ok(answer)), unavailable, "{reason:?}");
+        }
+        // One byte is a word, in a reason as in a code below.
+        let one = json!({"state": {"kind": "unavailable", "reason": "x"}});
+        assert_eq!(
+            outcome_of(Ok(one)),
+            Err(SeedError::Unknown("unavailable: x".to_owned()))
+        );
         for code in [
+            // Synthetic: the host client replaces an empty code with `remote_error` or `host.remote_error` ahead of
+            // this mapper.
+            String::new(),
             "é".to_owned(),
             "٣".to_owned(),
             "a b".to_owned(),
@@ -569,14 +580,14 @@ mod tests {
             assert_eq!(
                 outcome_of(Err(Failure::Unknown(code.clone()))),
                 Err(SeedError::Unknown("reason_withheld".to_owned())),
-                "{code}"
+                "{code:?}"
             );
         }
         assert_eq!(
             outcome_of(Err(Failure::NoEffect("a b".to_owned()))),
             Err(SeedError::Rejected("reason_withheld".to_owned()))
         );
-        for code in ["b".repeat(64), "e2-big".to_owned()] {
+        for code in ["b".repeat(64), "e2-big".to_owned(), "x".to_owned()] {
             let kept = Err(SeedError::Rejected(code.clone()));
             assert_eq!(outcome_of(Err(Failure::NoEffect(code))), kept);
         }

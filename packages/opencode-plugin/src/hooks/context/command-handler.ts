@@ -293,7 +293,7 @@ function formatRustStatusText(value: Record<string, unknown>): string {
 }
 
 /**
- * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the result as a user message.
+ * /eidnara-aug uses ContextResearcher to augment the user's prompt and sends the prompt as a user message, with the researcher's block, when it returns one, in a second, synthetic text part that the model receives and that the capture readers named at `sendUserPrompt` leave out of the user's text.
  */
 async function executeAugmentation(
     deps: {
@@ -351,15 +351,15 @@ async function executeAugmentation(
         language: deps.context_researcher.language,
     });
 
-    let augmentedPrompt: string;
+    const augmentation = context_researcherResult
+        ? `<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`
+        : undefined;
     if (context_researcherResult) {
-        augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherResult}\n</context_researcher-augmentation>`;
         sessionLog(
             sessionId,
             `/eidnara-aug: context_researcher returned ${context_researcherResult.length} chars`,
         );
     } else {
-        augmentedPrompt = prompt;
         sessionLog(
             sessionId,
             "/eidnara-aug: context_researcher returned no result, sending prompt as-is",
@@ -371,8 +371,9 @@ async function executeAugmentation(
         await sendUserPrompt(
             deps.context_researcher.client,
             sessionId,
-            augmentedPrompt,
+            prompt,
             promptContext,
+            augmentation,
         );
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

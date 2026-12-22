@@ -640,6 +640,11 @@ jobs:
       - name: check-doc-anchors unit tests
         run: bun test scripts/check-doc-anchors.test.ts
 
+      - name: README search claim
+        # The test reads README.md and the wire document, which no path filter
+        # of the TypeScript jobs lists, so it runs here on every change.
+        run: bun test scripts/readme-search-claim.test.ts
+
       - name: Line anchors in changed Markdown cite current lines
         # The pull-request checkout is a merge of the head onto the base
         # branch's current tip, and `fetch-depth: 0` supplies that history.

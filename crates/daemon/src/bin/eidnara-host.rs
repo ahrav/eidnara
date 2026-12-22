@@ -7,8 +7,8 @@
 //! Exit 0 means `ok:true`; exit 1 indicates an operational failure.
 //! Exit 2 indicates a usage error and makes no lifecycle call.
 //! `gateway` serves the portable contract on standard input and output, or writes one seeding statement. Its exit
-//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime
-//! or its log's writer thread, read input, or write output.
+//! status is 1 after a lost daemon or a failed seeding statement, and 3 if `gateway_serve` cannot start its runtime,
+//! its log's writer thread or the thread that reads its input, read input, or write output.
 
 #![deny(unsafe_code)]
 
@@ -149,6 +149,8 @@ fn publication_deadline(outer: Instant, cap: Duration, stop_committed: bool) -> 
 const SCHEMA: &str = "eidnara.daemon/v1";
 /// Reason for a running incarnation whose credential did not authenticate; `finish` also fails the publication check on it.
 const AUTHENTICATION_FAILED: &str = "authentication_failed";
+/// Reason of a command whose stop did not complete; with no stop committed it names a daemon that gave the handshake no answer, so no shutdown request was sent.
+const SHUTDOWN_TIMEOUT: &str = "shutdown_timeout";
 
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
@@ -238,6 +240,9 @@ struct DaemonResult {
     effects: Option<Effects>,
     checks: Vec<Check>,
     versions: Versions,
+    /// A running daemon gave the handshake no answer inside its bound; `finish` fails the publication check on it.
+    #[serde(skip)]
+    unanswered: bool,
 }
 
 impl DaemonResult {
@@ -252,7 +257,27 @@ impl DaemonResult {
             effects: None,
             checks: Vec::new(),
             versions: Versions::local(),
+            unanswered: false,
         }
+    }
+
+    /// A running daemon that gave the handshake no answer, answered with `reason`, the command's timeout.
+    fn unanswered(command: &'static str, reason: &'static str) -> Self {
+        let mut result = Self::new(command, false, "running", reason);
+        result.unanswered = true;
+        result
+    }
+
+    /// A failed stop phase; `shutdown_timeout` with no stop committed is the stop that got no answer.
+    fn stop_failed(
+        command: &'static str,
+        stop_committed: bool,
+        state: &'static str,
+        reason: &'static str,
+    ) -> Self {
+        let mut result = Self::new(command, false, state, reason);
+        result.unanswered = !stop_committed && reason == SHUTDOWN_TIMEOUT;
+        result
     }
 
     fn with_effects(mut self, effects: Effects) -> Self {
@@ -263,7 +288,7 @@ impl DaemonResult {
     fn finish(mut self) -> Self {
         // Applicable checks derive from the final verdict.
         // The lifecycle check reports lock coherence.
-        // The publication check reports whether a running incarnation's credential was observed, so a running incarnation whose credential failed authentication fails it.
+        // The publication check reports whether a running incarnation's credential was observed, so a running incarnation whose credential failed authentication fails it, and so does one that gave the handshake no answer.
         // lexicographically sorted.
         let fences = match self.state {
             "wedged" => ("fail", "wedged"),
@@ -272,6 +297,7 @@ impl DaemonResult {
         };
         let publication = match (self.state, self.reason) {
             ("running", AUTHENTICATION_FAILED) => ("fail", AUTHENTICATION_FAILED),
+            ("running", reason) if self.unanswered => ("fail", reason),
             ("running", _) => ("pass", "healthy"),
             ("wedged", _) => ("fail", "wedged"),
             _ => ("skip", "healthy"),
@@ -493,7 +519,9 @@ fn search_lifecycle(operation: &SearchOperation) -> i32 {
 
 /// Serves the portable contract on standard input and output through the gateway library: status 0 at the end of
 /// the input, 1 once it answered a request during which the daemon was lost, and 3 where it cannot serve: its
-/// runtime or its log's writer thread does not start, or a read of its input or a write of its output fails. It reaches the daemon whose
+/// runtime, its log's writer thread or the thread that reads its input does not start, or a read of its input or a
+/// write or a flush of its output fails. A thread of its own reads the input's lines as they arrive, so the gateway
+/// sheds a line whose client gave it up, as `portable_gateway::serve_arrivals` states. It reaches the daemon whose
 /// connection file the default data root names, and never starts one; with no data root, Bind answers
 /// `daemon_unreachable`, and the log says so as its first line.
 fn gateway_serve(scan_bound: usize) -> i32 {
@@ -513,9 +541,18 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     });
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    let input = std::io::BufReader::new(std::io::stdin());
+    let Ok(arrivals) = portable_gateway::Ingress::start(input) else {
+        runtime.shutdown_background();
+        let _ =
+            log.write_all(b"eidnara-host gateway: the thread that reads its input did not start\n");
+        log.finish();
+        return 3;
+    };
     let served = runtime.block_on(async {
-        let (input, output) = (std::io::stdin().lock(), std::io::stdout().lock());
-        let served = portable_gateway::serve(&mut gateway, input, output, &mut log).await;
+        let output = std::io::stdout().lock();
+        let served =
+            portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log).await;
         gateway.close().await;
         served
     });
@@ -828,8 +865,29 @@ fn daemon_log_path() -> Result<PathBuf, InstanceError> {
 
 /// `Runtime::shutdown` outcomes; `stop_phase` matches these to decide whether a commit probe is required.
 const SHUTDOWN_AUTHENTICATION_FAILED: &str = "authentication_failed";
+/// The connect got no answer inside its bound, so no request was sent.
+const SHUTDOWN_UNANSWERED: &str = "shutdown_unanswered";
 const SHUTDOWN_OUTCOME_UNKNOWN: &str = "shutdown_outcome_unknown";
 const SHUTDOWN_FAILED: &str = "shutdown_failed";
+
+/// Connects to and authenticates against `path` before `deadline`. `Err(true)` where the connect got no answer inside
+/// its bound, the client's single handshake deadline or the caller's own; `Err(false)` for every other failed connect.
+async fn connect_by(path: &Path, deadline: Instant) -> Result<Client, bool> {
+    let deadline = tokio::time::Instant::from_std(deadline);
+    match tokio::time::timeout_at(deadline, Client::connect(path)).await {
+        Ok(Ok(client)) => Ok(client),
+        Ok(Err(error)) => Err(error.code() == "handshake_timeout"),
+        Err(_) => Err(true),
+    }
+}
+
+/// A test's gate: where the environment variable `name` names a FIFO, the caller reads it to its end before it goes on.
+#[cfg(feature = "test-support")]
+fn test_gate(name: &str) {
+    if let Some(gate) = std::env::var_os(name) {
+        let _ = std::fs::read(gate);
+    }
+}
 
 struct Runtime {
     inner: tokio::runtime::Runtime,
@@ -867,23 +925,18 @@ impl Runtime {
         }
     }
 
-    fn authenticate(&self, publication: &Path, deadline: Instant) -> Option<String> {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return None;
+    /// Authenticates against `publication` before `deadline`, with [`connect_by`]'s error and `Err(false)` for a spent budget.
+    fn authenticate(&self, publication: &Path, deadline: Instant) -> Result<String, bool> {
+        if deadline <= Instant::now() {
+            return Err(false);
         }
         let path = publication.to_path_buf();
         self.inner.block_on(async move {
-            // Only `Client::connect` uses `remaining`; `client.close()` uses `CLOSE_GRACE`.
-            // `client.close()` runs after `daemon_ver` is saved and cannot change the returned value.
-            match tokio::time::timeout(remaining, Client::connect(&path)).await {
-                Ok(Ok(client)) => {
-                    let daemon_ver = client.daemon_ver().to_owned();
-                    let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
-                    Some(daemon_ver)
-                }
-                _ => None,
-            }
+            // `client.close()` uses `CLOSE_GRACE`, runs after `daemon_ver` is saved and cannot change the returned value.
+            let client = connect_by(&path, deadline).await?;
+            let daemon_ver = client.daemon_ver().to_owned();
+            let _ = tokio::time::timeout(CLOSE_GRACE, client.close()).await;
+            Ok(daemon_ver)
         })
     }
 
@@ -896,14 +949,23 @@ impl Runtime {
             return Err(SHUTDOWN_FAILED);
         }
         let path = publication.to_path_buf();
+        // A test's gates ahead of the connect and, below, between the connect and the call.
+        #[cfg(feature = "test-support")]
+        test_gate("EIDNARA_SHUTDOWN_CONNECT_GATE");
         self.inner.block_on(async move {
-            // The caller's deadline bounds each attempt in addition to the client's timeouts.
-            // An unreachable or stalled peer cannot let an attempt exceed the caller's reserved budget.
-            // A timeout reports an unknown outcome because the request may already have been written.
+            // The connect and the call each run under the caller's deadline, in addition to the client's timeouts, so a stalled peer cannot let an attempt exceed the caller's reserved budget.
+            // A connect that got no answer sent no request; a timeout of the call reports an unknown outcome because the request may already have been written.
+            let client = connect_by(&path, deadline).await.map_err(|unanswered| {
+                if unanswered {
+                    SHUTDOWN_UNANSWERED
+                } else {
+                    SHUTDOWN_AUTHENTICATION_FAILED
+                }
+            })?;
+            #[cfg(feature = "test-support")]
+            test_gate("EIDNARA_SHUTDOWN_CALL_GATE");
+            let remaining = deadline.saturating_duration_since(Instant::now());
             match tokio::time::timeout(remaining, async {
-                let client = Client::connect(&path)
-                    .await
-                    .map_err(|_| SHUTDOWN_AUTHENTICATION_FAILED)?;
                 let result = client.host_shutdown().await;
                 let _ = client.close().await;
                 result.map_err(|error| match error.outcome() {
@@ -1057,11 +1119,9 @@ fn cmd_status() -> DaemonResult {
     if !result.ok || result.state != "running" {
         return result;
     }
-    // A test's gate between the probe and the query: a FIFO that this variable names is read to its end first.
+    // A test's gate between the probe and the query.
     #[cfg(feature = "test-support")]
-    if let Some(gate) = std::env::var_os("EIDNARA_STATUS_QUERY_GATE") {
-        let _ = std::fs::read(gate);
-    }
+    test_gate("EIDNARA_STATUS_QUERY_GATE");
     let observed = publication_path().ok().and_then(|publication| {
         let id = u128::from_str_radix(&id?, 16).ok()?;
         let runtime = Runtime::for_gateway().ok()?;
@@ -1202,7 +1262,7 @@ fn start_phase(
         // The daemon publishes only after taking its fences.
         if let Some(daemon_ver) = publication
             .exists()
-            .then(|| runtime.authenticate(&publication, deadline))
+            .then(|| runtime.authenticate(&publication, deadline).ok())
             .flatten()
             && let Ok(observed) = probe()
             && observed.state == LifecycleState::Running
@@ -1279,7 +1339,12 @@ fn start_phase(
                 generation_check: Some(("pass", "healthy")),
             };
         }
-        if Instant::now() >= deadline {
+        // A child that has ended at a root that reads stopped will publish nothing, so the wait leaves by the deadline's way out at once. Another launcher's child may still hold the root, so any other observation waits on.
+        let ended = || {
+            child.has_exited()
+                && probe().is_ok_and(|observed| observed.state == LifecycleState::Stopped)
+        };
+        if Instant::now() >= deadline || ended() {
             // A child still initializing past the cap could publish after this result is emitted, so `startup_timeout` terminates it first and reports the state observed afterward.
             child.terminate(phase_cap(STOP_TEARDOWN));
             // A child that exits before publishing leaves a coherent `stopped` observation.
@@ -1953,13 +2018,19 @@ fn cmd_start(
                 Err(_) => return DaemonResult::new(command, false, "running", "internal_error"),
             };
             let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
-            let Some(daemon_ver) = runtime.authenticate(&publication, auth_deadline) else {
-                return match probe() {
-                    Ok(fresh) if fresh.state == LifecycleState::Stopped => {
-                        start_from_stopped(launcher_envelope)
-                    }
-                    _ => DaemonResult::new(command, false, "running", "authentication_failed"),
-                };
+            let daemon_ver = match runtime.authenticate(&publication, auth_deadline) {
+                Ok(daemon_ver) => daemon_ver,
+                Err(unanswered) => {
+                    return match probe() {
+                        Ok(fresh) if fresh.state == LifecycleState::Stopped => {
+                            start_from_stopped(launcher_envelope)
+                        }
+                        Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
+                            DaemonResult::unanswered(command, "startup_timeout")
+                        }
+                        _ => DaemonResult::new(command, false, "running", "authentication_failed"),
+                    };
+                }
             };
             if !daemon_version_compatible(&daemon_ver) {
                 let mut result =
@@ -2052,7 +2123,8 @@ fn start_outcome_result(
 /// `stop` and `restart` share this committed-stop phase after the caller acquires the transaction lock and observes `Running`.
 /// The function returns `(stop_committed, terminal)`, where `terminal` is `Ok(())` after teardown or a `(state, reason)` failure.
 ///
-/// After a shutdown timeout, the function probes because the host may have committed at full-frame write completion.
+/// After the call's timeout, the function probes because the host may have committed at full-frame write completion.
+/// `shutdown_timeout` with no stop committed is returned only where the handshake got no answer; [`DaemonResult::stop_failed`] reads that pair.
 fn stop_phase(
     runtime: &Runtime,
     outer: Instant,
@@ -2068,6 +2140,16 @@ fn stop_phase(
         Err(SHUTDOWN_AUTHENTICATION_FAILED) => {
             return match probe() {
                 Ok(observed) if observed.state == LifecycleState::Stopped => (true, Ok(())),
+                _ => (false, Err(("running", "authentication_failed"))),
+            };
+        }
+        // A daemon that gave the handshake no answer got no request: nothing is committed.
+        Err(SHUTDOWN_UNANSWERED) => {
+            return match probe() {
+                Ok(observed) if observed.state == LifecycleState::Stopped => (true, Ok(())),
+                Ok(observed) if observed.state == LifecycleState::Running => {
+                    (false, Err(("running", SHUTDOWN_TIMEOUT)))
+                }
                 _ => (false, Err(("running", "authentication_failed"))),
             };
         }
@@ -2099,7 +2181,7 @@ fn stop_phase(
                 Ok(LifecycleState::Running) if commit_uncertain => "running",
                 _ => "stopping",
             };
-            return (true, Err((state, "shutdown_timeout")));
+            return (true, Err((state, SHUTDOWN_TIMEOUT)));
         }
         std::thread::sleep(REPROBE_INTERVAL);
     }
@@ -2144,7 +2226,9 @@ fn cmd_stop() -> DaemonResult {
                 let _ = serve::clear_active_selection();
                 DaemonResult::new(command, true, "stopped", "stopped")
             }
-            (_, Err((state, reason))) => DaemonResult::new(command, false, state, reason),
+            (committed, Err((state, reason))) => {
+                DaemonResult::stop_failed(command, committed, state, reason)
+            }
         },
     }
 }
@@ -2242,7 +2326,7 @@ fn cmd_restart(
         };
         let auth_deadline = phase_deadline(outer, phase_cap(SPAWN_PUBLICATION_AUTH));
         match runtime.authenticate(&publication, auth_deadline) {
-            Some(_) => match serve::credential_identity_key(&publication) {
+            Ok(_) => match serve::credential_identity_key(&publication) {
                 Ok(key) => Some(key),
                 Err(_) => {
                     return DaemonResult::new(command, false, "running", "authentication_failed")
@@ -2250,10 +2334,14 @@ fn cmd_restart(
                 }
             },
             // The incumbent can exit between the settle probe and this attempt; a stopped observation continues on the stopped path so the command restores service instead of reporting a daemon that is gone.
-            None => match probe() {
+            Err(unanswered) => match probe() {
                 Ok(fresh) if fresh.state == LifecycleState::Stopped => {
                     observed = fresh;
                     None
+                }
+                Ok(fresh) if unanswered && fresh.state == LifecycleState::Running => {
+                    return DaemonResult::unanswered(command, SHUTDOWN_TIMEOUT)
+                        .with_effects(effects(false, false));
                 }
                 _ => {
                     return DaemonResult::new(command, false, "running", "authentication_failed")
@@ -2306,7 +2394,7 @@ fn cmd_restart(
                 (_, Ok(())) => true,
                 // A pre-acknowledgement failure does not attempt a start and leaves both effects false.
                 (false, Err((state, reason))) => {
-                    return DaemonResult::new(command, false, state, reason)
+                    return DaemonResult::stop_failed(command, false, state, reason)
                         .with_effects(effects(false, false));
                 }
                 // If acknowledged teardown misses its deadline, the stop remains committed and no start is attempted.
@@ -3403,6 +3491,115 @@ mod tests {
             ("fail", "wedged", Some("inspect_daemon_process"))
         );
         assert_eq!(check("stopped", "not_running"), ("skip", "healthy", None));
+        // A daemon that gave the handshake no answer fails the check with the command's timeout; an authenticated stop
+        // whose commit is uncertain answers the same pair and passes it.
+        let publication_verdict = |result: DaemonResult| {
+            let result = result.finish();
+            let publication = result
+                .checks
+                .iter()
+                .find(|check| check.id == "lifecycle.publication")
+                .expect("publication check");
+            (result.state, publication.status, publication.reason)
+        };
+        for (command, reason) in [
+            ("start", "startup_timeout"),
+            ("restart", "shutdown_timeout"),
+        ] {
+            assert_eq!(
+                publication_verdict(DaemonResult::unanswered(command, reason)),
+                ("running", "fail", reason)
+            );
+        }
+        assert_eq!(
+            publication_verdict(DaemonResult::stop_failed(
+                "stop",
+                false,
+                "running",
+                "shutdown_timeout"
+            )),
+            ("running", "fail", "shutdown_timeout")
+        );
+        assert_eq!(
+            publication_verdict(DaemonResult::stop_failed(
+                "stop",
+                true,
+                "running",
+                "shutdown_timeout"
+            )),
+            ("running", "pass", "healthy")
+        );
+        // Other stop failures with no stop committed keep the check passing.
+        for reason in ["lifecycle_busy", "internal_error"] {
+            assert_eq!(
+                publication_verdict(DaemonResult::stop_failed("stop", false, "running", reason)),
+                ("running", "pass", "healthy")
+            );
+        }
+    }
+
+    /// The two connect helpers at a publication whose setup socket takes the dial and answers nothing. A connect that
+    /// the command's own deadline cuts short, ahead of the client's 2 s handshake bound, reads as no answer in both;
+    /// a budget already spent and a dial that fails read as they did before this change. A helper that reads only the
+    /// client's `handshake_timeout` as no answer, or a spent budget or a failed dial as one, fails here.
+    #[test]
+    fn a_connect_that_the_commands_own_deadline_cuts_short_reads_as_no_answer() {
+        use std::os::unix::fs::DirBuilderExt;
+        let root = tempfile::tempdir().expect("root");
+        // Discovery reads a publication only from a directory that is its owner's alone.
+        let dir = root.path().join("run");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .expect("dir");
+        let socket = dir.join("setup.sock");
+        let silent = std::os::unix::net::UnixListener::bind(&socket).expect("listener");
+        let publication = dir.join("connection.json");
+        let info = ConnectionInfo {
+            setup_socket: socket.to_str().expect("socket path").to_owned(),
+            key: vec![7; host_runtime::KEY_LEN],
+            daemon_id: [7; host_runtime::DAEMON_ID_LEN],
+            pid: std::process::id(),
+            daemon_ver: release_contract::DAEMON_VERSION.to_owned(),
+        };
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&publication)
+            .and_then(|mut file| file.write_all(&serde_json::to_vec(&info).expect("JSON")))
+            .expect("the publication is written");
+        let runtime = Runtime::new().expect("runtime");
+        let own = Duration::from_millis(200);
+
+        let asked = Instant::now();
+        assert_eq!(runtime.authenticate(&publication, asked + own), Err(true));
+        assert_eq!(
+            runtime.shutdown(&publication, Instant::now() + own),
+            Err(SHUTDOWN_UNANSWERED)
+        );
+        let waited = asked.elapsed();
+        assert!(
+            waited >= 2 * own && waited < host_runtime::CLIENT_HANDSHAKE_TIMEOUT,
+            "the command's deadline ended neither connect: {waited:?}"
+        );
+
+        assert_eq!(
+            runtime.authenticate(&publication, Instant::now()),
+            Err(false)
+        );
+        assert_eq!(
+            runtime.shutdown(&publication, Instant::now()),
+            Err(SHUTDOWN_FAILED)
+        );
+        drop(silent);
+        std::fs::remove_file(&socket).expect("the setup socket is removed");
+        let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
+        assert_eq!(runtime.authenticate(&publication, ample()), Err(false));
+        assert_eq!(
+            runtime.shutdown(&publication, ample()),
+            Err(SHUTDOWN_AUTHENTICATION_FAILED)
+        );
     }
 
     #[test]

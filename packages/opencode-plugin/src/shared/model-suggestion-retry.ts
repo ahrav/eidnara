@@ -187,7 +187,7 @@ function parseModelSuggestion(
 }
 
 // Without `throwOnError`, the SDK client resolves HTTP errors as `{ error }` instead of rejecting.
-function resolvedSdkError(result: unknown): unknown {
+export function resolvedSdkError(result: unknown): unknown {
     if (result && typeof result === "object" && "error" in result) {
         return (result as { error?: unknown }).error;
     }

@@ -37442,8 +37442,7 @@ mod tests {
             }
         }
 
-        /// Rebinds the route under a user-tier schedule, the way a bound
-        /// session presents once its user enabled the task.
+        /// Sets the schedule on the bound route in process. No tier file does this.
         fn schedule(&self, schedule: Option<&str>) {
             let mut route_binding = binding_with_harness(&self.route_root, "pi", "ses");
             route_binding
@@ -37496,9 +37495,10 @@ mod tests {
             .unwrap()
     }
 
-    /// Only a user-tier schedule on a bound route whose memories authority is
-    /// `MODULE` puts a project on the scheduler; without one nothing is
-    /// scheduled, and a task with no Rust-owned inputs leases nothing to run.
+    /// Tier files cannot schedule the review task. The schedule, user-memory, and
+    /// document-injection keys are not read, so a user file and a project file that
+    /// set them leave the scheduler empty. An in-process schedule still binds a
+    /// project, and a task with no Rust-owned inputs leases nothing to run.
     #[tokio::test(flavor = "current_thread")]
     async fn memory_classifier_scheduler_sees_only_user_scheduled_module_projects() {
         use memory_classifier_scheduler::SchedulerHost;
@@ -37510,14 +37510,11 @@ mod tests {
             "disabled by default"
         );
 
-        // The route is bound under the configuration the loader produces from
-        // the tier files. A project tier that sets every MemoryClassifier key, with a
-        // valid cron, is dropped with a warning per key before it reaches the
-        // binding, so the bridge schedules nothing; the same schedule at the
-        // user tier puts the project on the scheduler.
+        // The old keys are not configuration keys. A user file and a project file
+        // that set them schedule nothing and add no warning.
         let project_config = Path::new(&harness.route_root).join(".eidnara");
         std::fs::create_dir_all(&project_config).unwrap();
-        let hostile = json!({
+        let old_keys = json!({
             "memory_classifier": {
                 "inject_docs": true,
                 "tasks": { "review-user-memories": { "schedule": "*/15 * * * *" } }
@@ -37526,58 +37523,39 @@ mod tests {
         });
         std::fs::write(
             project_config.join("eidnara.jsonc"),
-            serde_json::to_string(&hostile).unwrap(),
+            serde_json::to_string(&old_keys).unwrap(),
         )
         .unwrap();
         let user_path = harness._dir.path().join("user.jsonc");
-        std::fs::write(&user_path, "{}").unwrap();
-        let (_, warnings) = config::merge_tiers_with_warnings(Some(&json!({})), Some(&hostile));
-        assert_eq!(
-            warnings.len(),
-            3,
-            "one warning per ignored key: {warnings:?}"
+        std::fs::write(&user_path, serde_json::to_string(&old_keys).unwrap()).unwrap();
+        let (from_tiers, warnings) =
+            config::merge_tiers_with_warnings(Some(&old_keys), Some(&old_keys));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            from_tiers
+                .memory_classifier_review_user_memories_schedule
+                .is_none()
         );
-        for pointer in [
-            "/memory_classifier/inject_docs",
-            "/memory_classifier/tasks/review-user-memories/schedule",
-            "/user_memories/enabled",
-        ] {
-            assert!(
-                warnings.iter().any(|warning| warning.contains(pointer)),
-                "{pointer}: {warnings:?}"
-            );
-        }
+        assert!(!from_tiers.user_memory_collection_enabled);
+        assert!(from_tiers.inject_docs);
         let mut cache = config::ConfigCache::default();
-        let from_project_tier =
-            cache.effective_for_paths(&user_path, Path::new(&harness.route_root));
-        assert_eq!(
-            from_project_tier.memory_classifier_review_user_memories_schedule,
-            None
+        let loaded = cache.effective_for_paths(&user_path, Path::new(&harness.route_root));
+        assert!(
+            loaded
+                .memory_classifier_review_user_memories_schedule
+                .is_none()
         );
         let mut route_binding = binding_with_harness(&harness.route_root, "pi", "ses");
-        route_binding.config = from_project_tier;
+        route_binding.config = loaded;
         harness.handler.bind_route(test_route(7), route_binding);
         assert!(
             bridge.scheduled_projects().unwrap().is_empty(),
-            "a project tier cannot put a task on the scheduler"
+            "tier files that set the old keys schedule nothing"
         );
 
-        std::fs::write(
-            &user_path,
-            r#"{ "memory_classifier": { "tasks": { "review-user-memories": { "schedule": "*/15 * * * *" } } } }"#,
-        )
-        .unwrap();
-        let from_user_tier = config::ConfigCache::default()
-            .effective_for_paths(&user_path, Path::new(&harness.route_root));
-        assert_eq!(
-            from_user_tier
-                .memory_classifier_review_user_memories_schedule
-                .as_deref(),
-            Some("*/15 * * * *")
-        );
-        let mut route_binding = binding_with_harness(&harness.route_root, "pi", "ses");
-        route_binding.config = from_user_tier;
-        harness.handler.bind_route(test_route(7), route_binding);
+        // The scheduler still binds a project when the route's schedule is set
+        // in process, which no tier file can do.
+        harness.schedule(Some("*/15 * * * *"));
         let projects = bridge.scheduled_projects().unwrap();
         assert_eq!(projects.len(), 1);
         assert_eq!(projects[0].project, "git:identity");
