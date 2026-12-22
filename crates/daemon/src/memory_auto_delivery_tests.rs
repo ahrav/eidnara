@@ -2275,7 +2275,8 @@ async fn a_models_disposition_is_refused_on_a_user_statement_and_on_the_record_t
 }
 
 /// Each event is applied under `user`, the source kind the user's command
-/// sends, on the user's statement and on the record that approves it, and on an
+/// sends, on the user's statement, on the record that approves it under `user`
+/// asserting `user_inferred`, the class that kind derives, and on an
 /// agent's note under `assistant`, under `memory_classifier` and under `user`
 /// asserting `personal`; the stored row is read, and a recorded identity is
 /// answered from its receipt ahead of the refusal. Behind the user's own event
@@ -2295,7 +2296,7 @@ async fn a_disposition_is_applied_for_the_user_and_for_a_model_on_an_agents_note
         let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
         for (reporter, subject) in [
             (("user", None), statement.as_str()),
-            (("user", None), approval.as_str()),
+            (("user", Some("user_inferred")), approval.as_str()),
             (ASSISTANT, "mem-agent"),
             (("memory_classifier", None), "mem-classifier"),
             (("user", Some("personal")), "mem-personal"),
