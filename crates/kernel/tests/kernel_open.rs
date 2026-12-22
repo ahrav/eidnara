@@ -389,6 +389,77 @@ fn kernel_with_uncheckpointed_wal_opens_and_preserves_rows() {
     );
 }
 
+/// A commit whose pages stand in the write-ahead log alone is the store's commit, and SQLite reads a WAL-mode
+/// main file whose log is gone, holds no header or ends inside a frame as the older checkpointed state, with no
+/// error. So an open behind such a log refuses the family or still holds the row; it never hands out the store
+/// without the row. The restore path refuses the same state of a source (`assert_self_contained`), and the open
+/// refuses an empty main file beside a log (`classify_empty_family`).
+///
+/// The writer below sets SQLite's no-checkpoint-on-close, so its close leaves the log as a writer that ended
+/// with no close leaves it, with no connection of this process left on the family.
+#[test]
+fn a_kernel_whose_wal_is_gone_or_cut_is_not_opened_as_the_older_checkpointed_state() {
+    let mut lost = Vec::new();
+    for damage in ["absent", "empty", "cut in half"] {
+        let dir = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(dir.path()).unwrap());
+
+        let conn = Connection::open(core_path(dir.path())).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        conn.pragma_update(None, "synchronous", "FULL").unwrap();
+        conn.set_db_config(
+            rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+            true,
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO commit_log(
+                 transaction_id,writer_epoch,producer,operation_key,request_digest,
+                 recorded_at,actor,cause
+             ) VALUES('t1',1,'fixture','t1','',1,'actor','cause')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let wal = wal_path(dir.path());
+        let length = fs::metadata(&wal)
+            .expect("the committed row stands in the WAL")
+            .len();
+        assert!(length > 0, "the committed row stands in the WAL");
+
+        match damage {
+            "absent" => fs::remove_file(&wal).unwrap(),
+            "empty" => fs::File::create(&wal).unwrap().set_len(0).unwrap(),
+            _ => fs::OpenOptions::new()
+                .write(true)
+                .open(&wal)
+                .unwrap()
+                .set_len(length / 2)
+                .unwrap(),
+        }
+        // The wal-index holds nothing durable, and a crash leaves none that a later process trusts.
+        let _ = fs::remove_file(format!("{}-shm", core_path(dir.path()).display()));
+
+        let Ok(_store) = KernelStore::open(dir.path()) else {
+            continue;
+        };
+        let rows = inspect(dir.path(), |conn| {
+            conn.query_row("SELECT COUNT(*) FROM commit_log", [], |row| {
+                row.get::<_, i64>(0)
+            })
+        })
+        .unwrap();
+        if rows != 1 {
+            lost.push(damage);
+        }
+    }
+    assert_eq!(
+        lost,
+        Vec::<&str>::new(),
+        "the open handed out a store without the committed row behind each of these states of its WAL"
+    );
+}
+
 #[cfg(unix)]
 fn assert_owner_only(path: &Path, expected: u32) {
     use std::os::unix::fs::PermissionsExt;
