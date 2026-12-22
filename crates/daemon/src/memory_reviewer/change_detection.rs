@@ -716,17 +716,20 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of the message before its cut or end where the message was cut.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. The text the model was shown is asked first, so a finding it holds to a contest parses no uncut text, and neither does one that narrows.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
-    let uncut = message.uncut.as_deref().unwrap_or(&message.text);
-    let whole = memory_capture::states_whole_sentences(uncut, &finding.sentence)
-        && !(message.cut && ends_at_cut(&message.text, &finding.sentence));
+    let states = |text: &str| memory_capture::states_whole_sentences(text, &finding.sentence);
+    let whole = || {
+        states(&message.text)
+            && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
+            && message.uncut.as_deref().is_none_or(states)
+    };
     match finding.effect {
         Effect::Narrowed => Action::Contest,
-        _ if !whole => Action::Contest,
+        _ if !whole() => Action::Contest,
         Effect::Moot => Action::Retire,
         Effect::Ended => Action::End,
         Effect::Replaced => Action::Replace,
@@ -2758,6 +2761,44 @@ mod tests {
                 own,
                 "{effect:?} on the user's sentence"
             );
+        }
+    }
+
+    /// The words must read as the user's in the text the model was shown as well: words that stand in the cut text only inside a closed file are held to a contest, although the uncut text repeats them as a paragraph of prose past the cut.
+    #[test]
+    fn words_shown_inside_a_file_are_a_contest_though_prose_past_the_cut_repeats_them() {
+        let head = "<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>\n\nSee the notes.";
+        let mut cut = message("n2", head, 1);
+        cut.cut = true;
+        cut.uncut = Some(format!("{head}\n\nDeploy from tags.\n\nok go"));
+        for effect in [Effect::Replaced, Effect::Moot, Effect::Ended] {
+            assert_eq!(
+                action(&finding(0, effect, 0, "Deploy from tags."), &cut),
+                Action::Contest,
+                "{effect:?}"
+            );
+        }
+    }
+
+    /// What the uncut text costs the user, as the same message under 6 KiB does: a sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The cut text alone reads the sentence as the user's in both.
+    #[test]
+    fn text_past_the_cut_holds_a_sentence_typed_at_the_head_to_a_contest() {
+        for (head, rest) in [
+            (
+                "Deploy from tags.\nThe steps follow",
+                ".\n- tag the release\n",
+            ),
+            (
+                "Deploy from tags.\nApply the fix.<file name=\"/work/a.md\">\nNotes.",
+                "\n</file>\nok go",
+            ),
+        ] {
+            let mut cut = message("n2", head, 1);
+            cut.cut = true;
+            let replaced = finding(0, Effect::Replaced, 0, "Deploy from tags.");
+            assert_eq!(action(&replaced, &cut), Action::Replace, "{head}");
+            cut.uncut = Some(format!("{head}{rest}"));
+            assert_eq!(action(&replaced, &cut), Action::Contest, "{rest}");
         }
     }
 
