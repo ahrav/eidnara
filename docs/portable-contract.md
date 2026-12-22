@@ -827,8 +827,9 @@ Release 1 pins one build of this product. That build's gateway serves:
   result at all. A query that is a record's key finds the record only where the record's text holds it; the way
   from a key to its record is Read;
 - a scan that tests the visible records newest first for the query's terms and reads, page by page, the records that
-  hold one. It stops once it has read as many of them as its scan bound; a record it tested and did not read is not
-  counted. It reads no further page once it holds `limit` records that each match every term of the query and the
+  hold one. It ranks at most as many of them as its scan bound and stops at the first one the bound leaves unranked;
+  looking for that one, it may read further pages once it has ranked that many. A record it tested and did not read
+  is not counted. It reads no further page once it holds `limit` records that each match every term of the query and the
   position its last page answers to read on from is of an older commit than each of them; where its scan bound stops
   it inside a page, the record it compares is the first one the bound leaves unranked. No record it has not ranked
   can then change the ranked cut, so it vouches for that cut under the coverage rule, also where records lie past its
