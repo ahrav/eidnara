@@ -6419,9 +6419,9 @@ mod tests {
         many.push(json!({"category":"PROJECT_RULES","content":"Staging runs on port 4321.","quote":"Use port 4321 for staging.","speaker":"other"}));
         many.push(json!({"category":"CONSTRAINTS","content":"The test needs a fix.","quote":"Now fix the test.","speaker":"user"}));
         let unknown = [
-            json!({"message_id":"invented-1","memories":[]}),
-            json!({"message_id":"invented-2","memories":{"a":1}}),
-            json!({"message_id":"invented-3","memories":many}),
+            json!({"message_id":"","memories":[]}),
+            json!({"message_id":"native-10","memories":{"a":1}}),
+            json!({"message_id":"NATIVE-1","memories":many}),
         ];
         let with = |mut rows: Vec<serde_json::Value>| {
             rows.insert(0, unknown[0].clone());
@@ -6447,19 +6447,19 @@ mod tests {
         let local = with(local).unwrap();
         assert_eq!(local[0].as_ref().unwrap().memories.len(), 1);
         assert!(local[1].is_err());
-
         let plus = |row| [rows(output()), vec![row]].concat();
-        let mut left_out = rows(output());
-        left_out.remove(0);
+        let left_out = |at: usize| [&rows(output())[..at], &rows(output())[at + 1..]].concat();
         let mut over = rows(output());
         over[1]["memories"] = json!(vec![memory; 65]);
         for (case, refused) in [
             ("twice", plus(rows(output())[0].clone())),
-            ("left out", left_out),
+            ("first left out", left_out(1)),
+            ("second left out", left_out(0)),
             ("no id", plus(json!({"memories":[]}))),
             ("number id", plus(json!({"message_id":7,"memories":[]}))),
             ("no object", plus(json!("native-1"))),
             ("over", over),
+            ("bytes", plus(json!({"message_id":"m".repeat(131_072)}))),
         ] {
             assert!(with(refused).is_err(), "{case}");
         }
