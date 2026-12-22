@@ -74,7 +74,7 @@ portfolio evaluation under its own directory; every per-record evidence file liv
   composed component (ModelExecution, LocalEmbeddings, the reserved route class), on the host's own `Client`, or
   on the daemon's probe and CLI paths are `test-only` here and say which caller reclassifies
   them. Whether the `run`-default records should also move until the daemon lands is bias B1 in
-  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1365`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1247`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1271-1280`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
+  [discovered-at-u3/portfolio-evaluation.md](discovered-at-u3/portfolio-evaluation.md). Dated note, 2026-11-25, #1240: at this head the daemon's host binary calls `host_runtime::run` (`crates/daemon/src/bin/eidnara_host/serve.rs:1369`), opens the harness closure store (`crates/daemon/src/bin/eidnara_host/serve.rs:262`, `:872`, `:965`), captures its startup environment (`crates/daemon/src/bin/eidnara_host/serve.rs:1251`), and composes `ModelExecutionComponent` with a credential verifier when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1275-1284`), so every clause in this catalog, and in this part's evidence, existing-check, fault-map, and portfolio files, that says the daemon is scheduled for U4, that `run` is reached only from examples and a bench, that the closure store, the environment capture, or the credential verifier has no caller outside tests, or that names other `serve.rs` lines for those calls, is invalidated. The labels keep the definition in this bullet until the composed-component and daemon-path records are reclassified together.
 - Discovery at U3 for code the source catalogs did not cover (`model_execution/`, `local_embeddings/`, `harness_closure.rs`, `wire.rs`)
   is in the trailing "Discovered at U3" section; those records carry the status observed at discovery.
 
@@ -1167,8 +1167,8 @@ observable outside the process.
 Check: `always` - for every one of the thirteen reasons `classify` (`crates/host-runtime/src/lifecycle.rs:917`) distinguishes, the operator-visible output produced from that reason differs from the output produced from every other reason. This is a value-mapping assertion over the whole reason set, not location coverage: reaching the renderer once proves nothing when twelve reasons collapse to the same `wedged` output, which is the predicted violation at HEAD.
 Fault/timing angle: none. The classifier computes thirteen distinct reasons; the
 sole production consumer forwards one and collapses the rest to a bare "wedged".
-Two probe *errors*, `InstanceError::Insecure` and `InstanceError::NamespaceDrift`,
-also render as "wedged", erasing the distinction between fence incoherence and
+Two probe *errors*, `InstanceError::NamespaceDrift` and `InstanceError::Insecure`
+for what lies beneath the data root, also render as "wedged", erasing the distinction between fence incoherence and
 those failures; `InstanceError::Io` is distinguishable, rendering as
 `internal_error` (evidence, `:338-340`). Verified: the crate has no tracing or log
 dependency, so there is no second channel.
@@ -1371,9 +1371,11 @@ Impact: an operator-facing diagnosis exists but the native layer cannot emit it,
 the same root cause produces different advice depending on which layer noticed.
 Open questions:
 
-- For the 13 declared ids with no Rust producer, is the intent that the
-  TypeScript policy layer owns them entirely? A partial survey found producers for
-  some; no count is asserted. (needs human input)
+- 16 of the 36 declared ids have no Rust producer. Three of them have a verified
+  TypeScript producer: `unsupported_filesystem`, `kernel_starting` and
+  `kernel_unavailable`. For the other 13, is the intent that the TypeScript policy
+  layer owns them entirely? A partial survey found producers for some; no count is
+  asserted. (needs human input)
 
 ---
 
@@ -3517,8 +3519,8 @@ points to reach, and there never were: the terminal report is synthesized
 **client-side**. `classifySharedMemoryFailure`
 (`packages/plugin/src/shared/host-client/shared-memory-failure.ts:10-30`) maps
 an observed error into `SharedMemoryTerminalClass` (`types.ts:68-73`), and
-`policy.ts:648-672` feeds that into `terminalSharedMemoryDiagnostics`
-(`policy.ts:854-872`), which builds the entire terminal object including
+`policy.ts:649-673` feeds that into `terminalSharedMemoryDiagnostics`
+(`policy.ts:855-873`), which builds the entire terminal object including
 `error_class`, `bounds`, `peer_death`, and `exhaustion` without consulting the
 host at all. Exactly one of the five literals exists in Rust, `"setup_failure"`
 at `ring_transport.rs:173`, and it is the host's own poisoned-mutex arm rather
@@ -3552,9 +3554,9 @@ reading the client path end to end for this disposition: `"setup_failure"`
 appears in Rust only at `ring_transport.rs:176`; the other four appear only in
 TypeScript, at
 `packages/plugin/src/shared/host-client/types.ts:68-73` and
-`shared-memory-failure.ts:14-30`. `policy.ts:669-671` calls
+`shared-memory-failure.ts:14-30`. `policy.ts:670-672` calls
 `terminalSharedMemoryDiagnostics(classifySharedMemoryFailure(error))`, and
-`terminalSharedMemoryDiagnostics` (`policy.ts:854-872`) hard-codes `state:
+`terminalSharedMemoryDiagnostics` (`policy.ts:855-873`) hard-codes `state:
 "terminal"`, zeroes `bounds`, sets `accounting: null`, and derives
 `peer_death.observed` and `exhaustion.observed` from the class it was handed. So
 the terminal shape is not a host projection at all. `peer_death` and
@@ -9138,10 +9140,10 @@ The three adjacency cases are the ones that bite, and lens B gave each a verdict
 divergences are not a systematic offset. `HostConfig::validate` (`:300-379`)
 checks each duration for zero and for `MAX_CONFIG_DURATION` and **never compares
 a host key against a client key**, and it performs no cross-field check of any
-kind. Two further unenforced bounds belong with it: `data_dir` has no length or
-shape validation at all, its practical bound being `AF_UNIX` `sun_path` enforced
-only by `bind_owner_only` failing at `runtime.rs:836` *after* validation passed
-and *after* the instance lock was taken; and only two of the eight startup gates
+kind. Two further gates belong with it, outside `validate`: the length of
+`data_dir` is refused by `instance::data_dir_path`, which `InstanceGuard::acquire`
+calls after validation passed and before it takes a lock, where the setup socket
+under that root would not fit `AF_UNIX` `sun_path`; and only two of the eight startup gates
 live in `validate`, because the reservation feasibility gates (`:693`, `:698`,
 `:708`) and the resident floor (`:736`) are handler-dependent. So "the config
 validated" never implies "this host can start."
@@ -10198,12 +10200,12 @@ Type: safety
 Reachability: default-production - every host start without a data-directory override resolves the root this way.
 Status: active
 Exercised: yes - every branch of the resolver is exercised without touching process environment.
-Guarantee: The default data root is an absolute `XDG_DATA_HOME`; where that variable is absent, `$HOME/.local/share` for an absolute `HOME`, else `NoDataDir`. An `XDG_DATA_HOME` that is set and is not an absolute path, the empty value included, is refused with its value in the error, neither joined to the working directory nor replaced by the home root; a relative or empty `HOME` is ignored. The runtime directory is `<root>/eidnara/run`.
-Check: `always` - `default_data_root(xdg, home)` returns the documented root for absolute values, `Err(DataHomeNotAbsolute(xdg))` for every set `xdg` that is not absolute whatever `home` holds, and `Err(NoDataDir)` when `xdg` is absent and `home` is not absolute; `runtime_dir_path` appends `eidnara/run`.
+Guarantee: The default data root is an absolute `XDG_DATA_HOME`; where that variable is absent, `$HOME/.local/share` for an absolute `HOME`, else `NoDataDir`. An `XDG_DATA_HOME` that is set and is not an absolute path, the empty value included, is refused with its value in the error, neither joined to the working directory nor replaced by the home root; a relative or empty `HOME` is ignored. A root of either source, or an override, under which `<root>/eidnara/run/setup.sock` fits no Unix socket address is refused with `DataDirTooLong`: on Linux one of more than 84 bytes without a trailing separator. The runtime directory is `<root>/eidnara/run`.
+Check: `always` - `default_data_root(xdg, home)` returns the documented root for absolute values, `Err(DataHomeNotAbsolute(xdg))` for every set `xdg` that is not absolute whatever `home` holds, and `Err(NoDataDir)` when `xdg` is absent and `home` is not absolute; `data_dir_path` accepts the longest root whose setup socket path has an address and refuses one byte more; `runtime_dir_path` appends `eidnara/run`.
 Fault/timing angle: A relative `XDG_DATA_HOME` joined to the working directory would scatter data roots by launch directory; one replaced by the home root would act on the installed product's daemon.
-Required faults and enabling state: Relative, empty, and absent values for both variables.
+Required faults and enabling state: Relative, empty, and absent values for both variables; a root at the length bound and one a byte past it.
 Confidence: high - [evidence](evidence/data-root-resolves-under-the-managed-directory.md). At U3 the resolver was split so the environment values are arguments; the test no longer calls `set_var`, which Rust 2024 makes unsafe.
-Existing check: `default_root_follows_xdg_then_home` and `explicit_override_resolves_canonical_layout` (`crates/host-runtime/src/instance.rs`), audited at U3; `a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory` and `a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running` (`crates/daemon/tests/lifecycle_cli.rs`), which run the built host.
+Existing check: `default_root_follows_xdg_then_home` and `explicit_override_resolves_canonical_layout` (`crates/host-runtime/src/instance.rs`), audited at U3; `a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory` and `a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running` (`crates/daemon/tests/lifecycle_cli.rs`), which run the built host. The length bound: `the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address` (`crates/host-runtime/src/instance.rs`), and `a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written` and `a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root` (`crates/daemon/tests/lifecycle_cli.rs`), which run the built host at 85 and at 84 bytes.
 Impact: Two hosts on one machine open different roots for the same user, or one host opens a root under an attacker-chosen directory, or a launch that names a wrong root stops or binds another root's daemon.
 Open questions: None.
 
@@ -10263,7 +10265,7 @@ Open questions: None.
 ### credential-fingerprint-derives-from-the-product-domain
 
 Type: safety
-Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1271-1280`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3370`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
+Reachability: test-only - the fingerprint comparison runs only when a verifier is installed, and only `ModelExecutionComponent::new_with_credentials` (`crates/host-runtime/src/model_execution/mod.rs:142`) installs one. The daemon's host binary calls it when its startup envelope carries credentials or an AWS source (`crates/daemon/src/bin/eidnara_host/serve.rs:1055-1057`, `:1275-1284`), and its first test caller is `tests/model_execution_protocol.rs:477`. `ModelExecutionComponent::new` (`crates/host-runtime/src/model_execution/mod.rs:129-139`) sets no verifier, so a host started with neither skips the check (`crates/host-runtime/src/model_execution/mod.rs:357-369`). The label is retained under this catalog's definition of `default-production` (Provenance and scope) until the ModelExecution records are reclassified together. The vector the code pins for this record's documented row is `c399334c...f651` (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3370`), under the claim domain and canonicalization the #989 note above names; the `ecac831b...7e80` literal in the Guarantee is invalidated with the version-named clauses that note covers.
 Status: active
 Exercised: yes - the committed vector is asserted, an independent HMAC oracle reproduced it, and a campaign over generated keys, every harness-and-provider pair including both Pi aliases, and value shapes including a multibyte value and two non-UTF-8 byte values agrees with an in-test implementation of the documented derivation and yields distinct fingerprints for distinct rows; field-boundary pairs, including an empty name and an empty harness, are encoded apart by the pure encoder.
 Guarantee: The credential fingerprint is `HMAC(derive(connection_key, "eidnara-model-execution-credential-v3"), canonical_row)` where the canonical row is length-prefixed fields under canonicalization `harness-provider-name-length-value/1`; the committed vector for the documented inputs is `ecac831b...7e80`.

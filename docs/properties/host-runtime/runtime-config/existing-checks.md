@@ -343,11 +343,12 @@ One further unasserted margin, recorded by lens A as an observation rather than
 promoted to a record. `config.rs:325` sizes the published connection file using a
 **placeholder** socket path, `setup_socket: "/tmp/eidnara-host.sock"`, 17 bytes, while
 the real value is `guard.dir_path().join("setup.sock")` (`runtime.rs:834`),
-derived from an operator-settable and unvalidated `data_dir`. It is currently
+derived from an operator-settable `data_dir`, of which `instance::data_dir_path`
+checks that it is absolute and not too long. It is currently
 safe for two independent reasons - `MAX_AUTH_MESSAGE_LEN` is 4,096 and binds long
 before `MAX_CONNECTION_FILE_LEN`'s 65,536 (`connection_file.rs:30`), and the
-socket path is bounded by `AF_UNIX` `sun_path` at roughly 108 bytes, enforced by
-`bind_owner_only` failing - and neither reason is stated at `config.rs:322-332`.
+socket path is bounded by `AF_UNIX` `sun_path` at 107 bytes, enforced by
+`instance::data_dir_path` refusing a longer data root - and neither reason is stated at `config.rs:322-332`.
 `MAX_CONNECTION_FILE_LEN` is enforced only on the read path
 (`connection_file.rs:187-197`), never on the write.
 

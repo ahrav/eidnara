@@ -142,6 +142,7 @@ const DAEMON_AS_FOUND_REASONS: ReadonlySet<DaemonReason> = new Set([
     "already_stopped",
     "lifecycle_busy",
     "harness_unavailable",
+    "data_dir_insecure",
 ]);
 
 /** A restart that reports both effects uncommitted also left the daemon as found, whatever its reason. */

@@ -1578,12 +1578,39 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
     ] {
         let asked = Instant::now();
         let refused = run(&too_long, args);
-        assert!(asked.elapsed() < Duration::from_secs(1), "{args:?} waited");
+        let took = asked.elapsed();
+        assert!(took < Duration::from_secs(1), "{args:?} took {took:?}");
         assert_eq!(refused.code, 1, "{args:?}");
         let answer = refused.json();
         assert_result(&answer, args[0], false, "unavailable", "data_dir_too_long");
         assert_eq!(answer["remediation"], "set_data_directory");
+        if args[0] == "restart" {
+            assert_eq!(effects(&answer), (false, false));
+        }
         assert_eq!(refused.stderr, format!("eidnara-host: {cause}"), "{args:?}");
+    }
+
+    // A caller that keeps its end of standard input open gets the same answer: no launcher envelope is waited for.
+    for command in ["start", "restart"] {
+        let asked = Instant::now();
+        let mut child = Command::new(BIN)
+            .arg(command)
+            .env_clear()
+            .env("XDG_DATA_HOME", &too_long)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("eidnara-host spawns");
+        let held = child.stdin.take();
+        let output = child.wait_with_output().expect("eidnara-host exits");
+        let took = asked.elapsed();
+        drop(held);
+        assert!(took < Duration::from_secs(1), "{command} took {took:?}");
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let answer: Value = serde_json::from_slice(&output.stdout).expect("one result line");
+        assert_result(&answer, command, false, "unavailable", "data_dir_too_long");
+        assert_eq!(answer["remediation"], "set_data_directory");
     }
 
     let served = serve(&too_long, &"a".repeat(64));
@@ -1635,12 +1662,36 @@ fn assert_insecure_root(refused: &CliOutput, command: &str, directory: &Path) {
     let answer = refused.json();
     assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
     assert_eq!(answer["remediation"], "secure_data_directory");
+    if command == "restart" {
+        assert_eq!(effects(&answer), (false, false));
+    }
     let named = format!(" at {}: ", directory.display());
     assert!(
         refused.stderr.contains(&named),
         "{command} names no refused directory: {:?}",
         refused.stderr
     );
+}
+
+/// A directory that its group may write, until the value is dropped: ahead of a janitor declared before it, whose `stop`
+/// would be refused under that directory.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+struct GroupWrites<'a>(&'a Path);
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+impl<'a> GroupWrites<'a> {
+    fn start(directory: &'a Path) -> Self {
+        let mode = std::fs::Permissions::from_mode(0o775);
+        std::fs::set_permissions(directory, mode).expect("the directory's mode");
+        Self(directory)
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+impl Drop for GroupWrites<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o700));
+    }
 }
 
 /// A daemon under the longest data root there is. A second `serve` loses the instance lock to it and leaves the
@@ -1681,24 +1732,16 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
          eidnara-host serve: host runtime exited with an error\n"
     );
 
-    let set_parent = |mode| {
-        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(mode))
-            .expect("the parent's mode");
-    };
-    // The mode is put back ahead of every check, since the janitor of a failed one could not stop the daemon.
-    set_parent(0o775);
-    let refused =
-        ["status", "stop", "start", "restart"].map(|command| (command, run(&data, &[command])));
-    let mut gateway = GatewayProcess::start(&data, &[]);
-    let unreachable = gateway.exchange(&bind("b-1", "ws-refused"));
-    set_parent(0o700);
-    for (command, refused) in &refused {
-        assert_insecure_root(refused, command, root.path());
+    let group_writes = GroupWrites::start(root.path());
+    for command in ["status", "stop", "start", "restart"] {
+        assert_insecure_root(&run(&data, &[command]), command, root.path());
     }
+    let mut gateway = GatewayProcess::start(&data, &[]);
     assert_eq!(
-        unreachable,
+        gateway.exchange(&bind("b-1", "ws-refused")),
         serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
     );
+    drop(group_writes);
     handle_of(&gateway.exchange(&bind("b-2", "ws-refused")), "b-2");
     let (status, _, log) = gateway.finish();
     assert_eq!(status, 0, "{log}");
@@ -1710,7 +1753,7 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
 
 /// A data root its group may write is refused with words of its own, and nothing is written there. Insecure evidence
 /// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
-/// cause of each.
+/// path that each was refused for.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {

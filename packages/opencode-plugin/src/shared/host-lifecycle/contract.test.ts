@@ -645,6 +645,7 @@ describe("parseDaemonResult", () => {
             const parsed = parseDaemonResult(withReason(reason, remediation));
             expect(parsed.state).toBe("unavailable");
             expect(parsed.reason).toBe(reason);
+            expect(parsed.remediation).toBe(remediation);
         }
         for (const [reason, remediation] of [
             ["data_dir_too_long", "set_data_directory"],
@@ -657,6 +658,10 @@ describe("parseDaemonResult", () => {
         expect(() => parseDaemonResult(withReason("not_running", "run_daemon_start"))).toThrow(
             ContractViolation,
         );
+        // This reason pins no state of its own, so the list of `unavailable` alone refuses it.
+        expect(() =>
+            parseDaemonResult(withReason("native_payload_missing", "install_native_payload")),
+        ).toThrow(/unavailable is legal only with/);
     });
 
     test("a successful verdict must be one its command can produce", () => {

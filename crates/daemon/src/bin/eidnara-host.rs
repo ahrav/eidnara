@@ -153,9 +153,8 @@ const AUTHENTICATION_FAILED: &str = "authentication_failed";
 fn remediation_for(reason: &'static str) -> Option<&'static str> {
     match reason {
         "internal_error" => Some("report_bug"),
-        "no_data_dir" | "data_dir_too_long" | "unsupported_filesystem" => {
-            Some("set_data_directory")
-        }
+        "no_data_dir" | "unsupported_filesystem" => Some("set_data_directory"),
+        "data_dir_too_long" => Some("set_data_directory"),
         "data_dir_insecure" => Some("secure_data_directory"),
         "unsupported_platform" => Some("use_supported_platform"),
         "unsupported_install_layout" => Some("use_supported_install_layout"),
@@ -245,6 +244,12 @@ struct DaemonResult {
 
 impl DaemonResult {
     fn new(command: &'static str, ok: bool, state: &'static str, reason: &'static str) -> Self {
+        // What is refused late in a command outdates the state that the command saw before.
+        let state = match reason {
+            "data_dir_insecure" => "unavailable",
+            "wedged" => "wedged",
+            _ => state,
+        };
         DaemonResult {
             schema: SCHEMA,
             command,
@@ -510,14 +515,9 @@ fn gateway_serve(scan_bound: usize) -> i32 {
     };
     let (connection_file, error) = match publication_path() {
         // A refused root is told as a missing one is; its path stays, so a Bind serves once the root is made safe.
-        // A stalled file system holds the look at the directories no longer than it holds a client's discovery.
         Ok(path) => {
             let look = || NamespaceAnchor::capture(None).err();
-            let looked = runtime.block_on(async {
-                let look = tokio::task::spawn_blocking(look);
-                tokio::time::timeout(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look).await
-            });
-            let refused = looked.ok().and_then(Result::ok).flatten();
+            let refused = look_within(host_runtime::CLIENT_HANDSHAKE_TIMEOUT, look);
             (path, refused.filter(refuses_data_root))
         }
         Err(error) => (PathBuf::new(), Some(error)),
@@ -781,6 +781,17 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 // The process never serializes native error detail.
 // This covers results, which carry only closed static reasons; `instance_failure` writes its error's text to standard error.
 // -------------------------------------------------------------------------
+
+/// What `look` finds, or nothing where it gets no thread or takes longer than `bound`. Nothing joins its thread, so the
+/// end of a runtime does not wait for a file system that stalled it.
+fn look_within(
+    bound: Duration,
+    look: impl FnOnce() -> Option<InstanceError> + Send + 'static,
+) -> Option<InstanceError> {
+    let (found, looked) = std::sync::mpsc::channel();
+    let _ = std::thread::Builder::new().spawn(move || found.send(look()));
+    looked.recv_timeout(bound).ok().flatten()
+}
 
 /// Whether the rule of owner, mode and link refused the data root itself or a directory on the way to it, and not
 /// what lies beneath the root.
@@ -2879,6 +2890,49 @@ mod tests {
             "the set of remediated reasons must match the contract exactly"
         );
         assert_eq!(remediation_for("harness_unavailable"), None);
+    }
+
+    /// A look that a file system stalls ends at its bound with nothing found, and the runtime that it was started under
+    /// ends while the look is still held: a look on that runtime's own threads would hold the drop.
+    #[test]
+    fn a_stalled_look_ends_at_its_bound_and_holds_no_runtime() {
+        let found = || Some(InstanceError::NoDataDir);
+        let long = Duration::from_secs(30);
+        assert!(look_within(long, found).is_some(), "the control");
+
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let runtime = Runtime::for_gateway().expect("a runtime").inner;
+        let entered = runtime.enter();
+        let (start, started) = std::sync::mpsc::channel();
+        let stalled = move || {
+            let _ = start.send(());
+            let _ = held.recv_timeout(2 * long);
+            found()
+        };
+        assert!(look_within(Duration::from_millis(50), stalled).is_none());
+        started.recv_timeout(long).expect("the look has started");
+        drop(entered);
+        let (ended, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            drop(runtime);
+            let _ = ended.send(());
+        });
+        let dropped = end.recv_timeout(long);
+        drop(release);
+        assert!(dropped.is_ok(), "the runtime waited for the stalled look");
+    }
+
+    /// What turns insecure behind a command's first look is refused by a later one, which knows the reason alone; the
+    /// plugin's parser takes each of these reasons with one state and no other.
+    #[test]
+    fn a_root_refused_late_hides_the_state_seen_before() {
+        let late = DaemonResult::new("restart", false, "running", "data_dir_insecure");
+        assert_eq!(late.state, "unavailable");
+        assert_eq!(late.remediation, Some("secure_data_directory"));
+        let evidence = DaemonResult::new("restart", false, "running", "wedged");
+        assert_eq!(evidence.state, "wedged");
+        let other = DaemonResult::new("restart", false, "running", "native_payload_invalid");
+        assert_eq!(other.state, "running");
     }
 
     #[test]

@@ -1068,6 +1068,26 @@ mod tests {
         assert_eq!(dir, root.path().join("eidnara").join("run"));
     }
 
+    /// The standard library's own address of a socket path is the oracle: the longest accepted root fits it, and one
+    /// byte more does not. The longer root has as many characters as the bound has bytes.
+    #[test]
+    fn the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address() {
+        use std::os::unix::net::SocketAddr;
+
+        let socket = |root: &Path| root.join("eidnara/run/setup.sock");
+        let longest = PathBuf::from(format!("/{}", "x".repeat(MAX_DATA_DIR_LEN - 1)));
+        for root in [longest.clone(), longest.join("")] {
+            assert_eq!(data_dir_path(Some(&root)).expect("an accepted root"), root);
+            assert!(SocketAddr::from_pathname(socket(&root)).is_ok());
+        }
+        let longer = PathBuf::from(format!("/{}é", "x".repeat(MAX_DATA_DIR_LEN - 2)));
+        assert!(SocketAddr::from_pathname(socket(&longer)).is_err());
+        assert!(matches!(
+            data_dir_path(Some(&longer)),
+            Err(InstanceError::DataDirTooLong(root)) if root == longer
+        ));
+    }
+
     #[test]
     fn default_root_follows_xdg_then_home() {
         let os = |value: &str| Some(std::ffi::OsString::from(value));

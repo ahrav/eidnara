@@ -1125,6 +1125,10 @@ pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeErro
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         return Ok(LauncherEnvelope::empty());
     }
+    // A command whose data root does not resolve refuses that root, so it waits for no envelope.
+    if host_runtime::data_dir_path(None).is_err() {
+        return Ok(LauncherEnvelope::empty());
+    }
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("launcher-envelope".to_owned())
@@ -1365,9 +1369,8 @@ pub fn run() -> Result<(), &'static str> {
         let result = host_runtime::run(composite, config, shutdown.clone()).await;
         signal_task.abort();
         let _ = signal_task.await;
-        result
-            .inspect_err(log_cause)
-            .map_err(|_| "host runtime exited with an error")
+        let result = result.inspect_err(log_cause);
+        result.map_err(|_| "host runtime exited with an error")
     })
 }
 
