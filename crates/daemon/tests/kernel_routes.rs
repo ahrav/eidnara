@@ -1904,6 +1904,12 @@ async fn a_third_spelling_of_the_bound_root_is_refused() {
     ] {
         let route = RouteHandle { channel, epoch: 1 };
         assert!(matches!(
+        (
+            15,
+            &with_separator(&link),
+            vec![with_separator(&link), real.clone()],
+            vec![link.clone(), with_separator(&real)],
+        ),
             daemon
                 .handler
                 .bind(route, route_identity(opened, "test", "session-c"))
