@@ -1399,7 +1399,7 @@ async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer(
 
 /// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
 /// connection stands for its other calls. A wait that cancels the connection with the request fails here.
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
     let CloseFixture {
         shared, generation, ..
@@ -1418,6 +1418,11 @@ async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing(
             .await
             .is_err(),
         "the charge waits on the spent budget"
+    );
+    let other = generation.writer.id().wrapping_add(1);
+    assert!(
+        shared.egress_budget.waits_beside(other),
+        "the wait is recorded"
     );
     request.cancel();
     assert!(charge.await.is_none());

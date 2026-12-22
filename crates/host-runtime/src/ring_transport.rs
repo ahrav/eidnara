@@ -2939,12 +2939,23 @@ mod tests {
     /// is published and its doorbell not yet rung. No await can stand between the two here, so the
     /// endpoint's reactor reads no doorbell.
     fn return_unseen(rings: &DuplexRing, held: &mut Vec<shm_transport::lease::PayloadLease>) {
-        let returned = held.pop().unwrap();
-        std::thread::spawn(move || drop(returned)).join().unwrap();
+        held.pop().unwrap().release().expect("the block returns");
         rings
             .first
             .complete_capacity_wait()
             .expect("the return's doorbell drains");
+    }
+
+    /// The next frame at the consumer is the stream frame `corr` with `body`. A frame dropped
+    /// unpublished frees its bytes as a published one does, so the budget alone does not tell.
+    fn assert_published(consumer: &Ring, corr: u64, body: &[u8]) {
+        let lease = consumer
+            .try_receive()
+            .unwrap()
+            .expect("the frame reached the ring");
+        let header = decode_header(&lease.wire_header()).unwrap();
+        assert_eq!((header.ty, header.corr), (FrameType::StreamData, corr));
+        assert_eq!(lease.to_vec().unwrap(), body);
     }
 
     /// Holds every terminal-class block on the consumer side so an eligible terminal frame
@@ -3401,6 +3412,7 @@ mod tests {
                 tokio::time::timeout(bound * 2, &mut receive).await.is_err(),
                 "with nobody waiting the frame stands past the bound"
             );
+            assert_eq!(egress.available(), 0, "the frame still holds its bytes");
             return_unseen(&rings, &mut held);
             let waiter = tokio::spawn({
                 let egress = egress.clone();
@@ -3418,6 +3430,7 @@ mod tests {
             matches!(granted, Ok(Ok(Some(_)))),
             "the published frame's bytes reach the waiter"
         );
+        assert_published(&consumer, 1, b"blocked");
         drop(held);
     }
 
@@ -3467,20 +3480,26 @@ mod tests {
                 .is_err(),
             "with nobody waiting the writer is parked past the bound"
         );
+        assert_eq!(egress.available(), 0, "the frame still holds its bytes");
         return_unseen(&rings, &mut held);
         let waiter = tokio::spawn(async move { egress.charge_for(1, u64::MAX).await });
         tokio::select! {
             biased;
             () = &mut endpoint => panic!("the endpoint ended before the waiter was granted"),
-            granted = waiter => assert!(matches!(granted, Ok(Some(_)))),
+            granted = tokio::time::timeout(Duration::from_secs(20), waiter) => assert!(
+                matches!(granted, Ok(Ok(Some(_)))),
+                "the frame's bytes reach the waiter"
+            ),
         }
+        assert_published(&consumer, 1, b"blocked");
         drop(held);
     }
 
-    /// The stall wake stays pending past its frame's bound while nobody waits, and ahead of the
-    /// bound beside another connection's wait; it resolves once both hold. A wake that resolved
-    /// with one of the two alone retires nobody, since the loop reads the rule again, but spins its
-    /// writer. The clock is paused, so no pause of the machine reaches the test.
+    /// The stall wake stays pending past its frame's bound while nobody waits or its own
+    /// connection's charge waits alone, and ahead of the bound beside another connection's wait; it
+    /// resolves once both hold. A wake that resolved earlier retires nobody, since the loop reads the
+    /// rule again, but spins its writer. The clock is paused, so no pause of the machine reaches the
+    /// test.
     #[tokio::test(start_paused = true)]
     async fn the_stall_wake_waits_for_the_bound_and_for_another_connections_wait() {
         let bound = Duration::from_secs(2);
@@ -3498,12 +3517,25 @@ mod tests {
             tokio::time::timeout(bound * 4, wake).await.is_err(),
             "past the bound with nobody waiting the wake stays pending"
         );
-        let _waiter = tokio::spawn(async move { egress.charge_for(1, u64::MAX).await });
+        let wait_of = |writer| {
+            let egress = egress.clone();
+            tokio::spawn(async move { egress.charge_for(1, writer).await })
+        };
+        let _own = wait_of(0);
         tokio::task::yield_now().await;
+        assert!(egress.waits_beside(u64::MAX), "the own wait is recorded");
+        let wake = held_beside_waiters(Some(&mut watch), oldest);
+        assert!(
+            tokio::time::timeout(bound * 4, wake).await.is_err(),
+            "past the bound beside its own connection's wait the wake stays pending"
+        );
+        let _waiter = wait_of(u64::MAX);
+        tokio::task::yield_now().await;
+        assert!(egress.waits_beside(0), "the other wait is recorded");
         let oldest = Some(Instant::now().into_std());
         let mut wake = Box::pin(held_beside_waiters(Some(&mut watch), oldest));
         assert!(
-            tokio::time::timeout(bound - Duration::from_millis(10), &mut wake)
+            tokio::time::timeout(bound - Duration::from_millis(1), &mut wake)
                 .await
                 .is_err(),
             "ahead of the bound beside a wait the wake stays pending"
@@ -3513,11 +3545,11 @@ mod tests {
             .expect("at the bound beside a wait the wake resolves");
     }
 
-    /// Once the peer takes a blocked head, the oldest frame that draws on the egress budget is the
-    /// one behind it, by the instant that frame entered the pending set. A clock kept from the
-    /// backlog's first frame, or started again as the head is taken, fails here.
+    /// Once a blocked head publishes into a returned block, the oldest frame that draws on the egress
+    /// budget is the one behind it, by the instant that frame entered the pending set. A clock kept
+    /// from the backlog's first frame, or started again as the head publishes, fails here.
     #[test]
-    fn the_frame_behind_a_taken_head_is_aged_by_its_own_entry() {
+    fn the_frame_behind_a_published_head_is_aged_by_its_own_entry() {
         let rings = DuplexRing::create(&ring_profile()).unwrap();
         let consumer = rings.first.attachment().unwrap().attach().unwrap();
         let mut held = exhaust_smallest_class(&rings.first, &consumer);
@@ -3548,10 +3580,11 @@ mod tests {
             .pump(&rings.first)
             .expect("the returned block takes the head");
         assert_eq!(publisher.pending.len(), 1);
+        assert_published(&consumer, 1, b"held");
         let oldest = publisher.oldest_drawing_on(&egress);
         assert!(
             oldest.is_some_and(|oldest| (between..=behind).contains(&oldest)),
-            "the frame behind the taken head has the clock of its own entry"
+            "the frame behind the published head has the clock of its own entry"
         );
         drop(held);
     }

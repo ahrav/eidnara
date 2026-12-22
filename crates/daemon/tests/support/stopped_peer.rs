@@ -25,7 +25,7 @@ pub const SMALL: &str = "ws-small";
 /// The rows of the large workspace, each of one 480 KiB text: 17 of them pass a page's 8 MiB.
 const LARGE_ROWS: usize = 40;
 
-/// The first pages the peer has asked for at any time while it runs: 16 answers of about 8 MiB each.
+/// The most first pages the peer has asked for at once while it runs: 16 answers of about 8 MiB each.
 const PEER_REQUESTS: usize = 16;
 
 /// How long the peer waits for its first answer before its process ends, which loses that start.
@@ -117,9 +117,9 @@ pub async fn fill_workspaces(client: &Client) {
     .await;
 }
 
-/// The child process's work: a plugin's client that keeps [`PEER_REQUESTS`] first pages of [`LARGE`] asked for, one
-/// request behind each answer, and prints a line once it has read its first answer. [`StoppedPeer`] then stops the
-/// process, which leaves that many answers unread. Without [`PEER_CONNECTION_FILE`] it does nothing.
+/// The child process's work: a plugin's client that keeps up to [`PEER_REQUESTS`] first pages of [`LARGE`] asked for,
+/// one request behind each answer, and prints a line once it has read its first answer. [`StoppedPeer`] then stops the
+/// process, which leaves up to that many answers unread. Without [`PEER_CONNECTION_FILE`] it does nothing.
 pub async fn ask_and_stop() {
     let Some(connection_file) = std::env::var_os(PEER_CONNECTION_FILE) else {
         return;

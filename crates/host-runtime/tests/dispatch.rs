@@ -1117,11 +1117,12 @@ const OWED_ANSWER_BYTES: u64 = 6 * 1024 * 1024;
 const OWED_ANSWERS: usize = 16;
 
 /// Opens a route on `client` and asks for [`OWED_ANSWERS`] answers of [`OWED_ANSWER_BYTES`]
-/// without reading them, then lets the handlers send. Returns once two answers have landed in
-/// the client's ring, ten more hold the egress budget, and every handler has asked for its
-/// reservation while fewer are granted, so the rest of the client's charges wait on the budget
-/// ahead of any later charge: the calls' correlations, and the instant the handlers were let
-/// send, before which no answer stood unwritten.
+/// without reading them, then lets the handlers send. On a host with no reservation before it,
+/// returns once at least two answers have landed in the client's ring, others hold the egress
+/// budget, and every handler has asked for its reservation while fewer are granted, so the rest of
+/// the client's charges wait on the budget ahead of any later charge. Returned are the calls'
+/// correlations, and the instant the handlers were let send, before which no answer stood
+/// unwritten.
 async fn owe_answers_unread(
     host: &TestHost,
     client: &mut RawClient,
@@ -1196,6 +1197,9 @@ async fn hold_egress_budget(
     client: &mut RawClient,
     (channel, epoch): (u16, u32),
 ) -> u64 {
+    // Read ahead of the request: the count is the host's, and its next rise is this reservation's,
+    // since no other waits.
+    let granted = host.handler.output_reservation_count();
     let corr = client.next_corr();
     client
         .send_frame(
@@ -1212,7 +1216,7 @@ async fn hold_egress_budget(
         .await
         .expect("send maximum response request");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
-    while host.handler.output_reservation_count() < 1 {
+    while host.handler.output_reservation_count() <= granted {
         assert!(
             tokio::time::Instant::now() < deadline,
             "the maximum reservation never landed"
@@ -1363,6 +1367,16 @@ async fn an_unsent_reservation_past_the_stall_bound_retires_nobody() {
     let held = hold_egress_budget(&host, &mut holder, route).await;
 
     let corr = send_echo(&mut other, beside).await;
+    // The echo's handler counts itself and asks for its bytes in one poll on this one-thread
+    // runtime, so its charge waits once it is counted.
+    let deadline = tokio::time::Instant::now() + within;
+    while host.handler.dispatch_count() < 2 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the other client's handler asks"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let early = other.frame_within(bound * 4).await;
     assert!(
         matches!(&early, Err(error) if error.starts_with("timed out")),
