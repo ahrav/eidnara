@@ -475,9 +475,15 @@ pub struct ConfigCache {
     admitted_user: Option<Option<Value>>,
     admitted_projects: std::collections::VecDeque<(PathBuf, Option<Value>)>,
     merged: Option<MergedConfig>,
+    /// The sets of warnings that loads last wrote to the log, newest last, at most
+    /// [`REPORTED_WARNING_SETS`] of them.
+    reported: std::collections::VecDeque<Vec<String>>,
 }
 
 const ADMITTED_PROJECT_CAPACITY: usize = 8;
+
+/// How many distinct sets of warnings a cache remembers having written.
+const REPORTED_WARNING_SETS: usize = 8;
 
 /// Upper bound on the bytes the merged-config memo retains: two tiers and one
 /// guidance override at their read limits, with room for the derived strings.
@@ -693,15 +699,34 @@ impl MergedConfig {
 
 impl ConfigCache {
     /// Loads user config from the platform path and project config below `project_root`.
-    /// Warnings go to stderr.
+    /// Warnings go to stderr where the load is the first to find them: a load that finds a
+    /// set of warnings one of the last [`REPORTED_WARNING_SETS`] distinct sets written holds
+    /// writes nothing, so a refused file costs the log its lines once and not at every
+    /// route's open and every pass. A refusal that leaves and comes back with the same words
+    /// while its set is still held is not written again.
     pub fn effective_for_project(&mut self, project_root: &Path) -> Arc<DaemonConfig> {
         let (effective, warnings) = self.effective_for_env(
             std::env::var("XDG_CONFIG_HOME").ok().as_deref(),
             std::env::var("HOME").ok().as_deref(),
             project_root,
         );
-        emit_warnings(warnings);
+        if self.first_report(&warnings) {
+            emit_warnings(warnings);
+        }
         effective
+    }
+
+    /// Whether `warnings` holds a warning and is none of the sets held as written; it is then
+    /// held, in place of the oldest set where the cache holds [`REPORTED_WARNING_SETS`].
+    fn first_report(&mut self, warnings: &[String]) -> bool {
+        if warnings.is_empty() || self.reported.iter().any(|set| set == warnings) {
+            return false;
+        }
+        if self.reported.len() == REPORTED_WARNING_SETS {
+            self.reported.pop_front();
+        }
+        self.reported.push_back(warnings.to_vec());
+        true
     }
 
     /// The key is user-tier only, so the merge names the filesystem root as its project and its
@@ -4705,6 +4730,26 @@ mod fold_authority_parity {
             "the plugin cannot see the daemon's retained documents, so an unresolved \
              configuration leaves folding to the host on both sides"
         );
+    }
+
+    #[test]
+    fn a_set_of_warnings_is_reported_once_while_the_cache_holds_it() {
+        let set = |name: &str| vec![format!("warning {name}")];
+        let mut cache = ConfigCache::default();
+        assert!(!cache.first_report(&[]), "no warning is no report");
+        assert!(cache.first_report(&set("a")));
+        assert!(!cache.first_report(&set("a")), "the same set again");
+        // Eight further sets push the first out, and it is then reported again.
+        for index in 0..REPORTED_WARNING_SETS {
+            assert!(cache.first_report(&set(&index.to_string())));
+            assert_eq!(
+                cache.first_report(&set("a")),
+                index + 1 == REPORTED_WARNING_SETS,
+                "behind {} further sets",
+                index + 1
+            );
+        }
+        assert_eq!(cache.reported.len(), REPORTED_WARNING_SETS);
     }
 
     #[test]
