@@ -3180,43 +3180,75 @@ describe("Pi daemon transport across runtime teardown", () => {
     }
 
     it.each([
-        ["augmented", { ok: true, assistantText: "Memory context.", durationMs: 1 }, true],
         [
-            "as typed after the researcher failed",
+            "the researcher answered",
+            { ok: true, assistantText: "Memory context.", durationMs: 1 },
+            true,
+        ],
+        [
+            "the researcher failed",
             { ok: false, reason: "error", error: "no model answered", durationMs: 1 },
             false,
         ],
         [
-            "as typed after the researcher found nothing",
+            "the researcher found nothing",
             { ok: true, assistantText: "No relevant memories found.", durationMs: 1 },
             false,
         ],
-    ] as const)("offers the prompt /eidnara-aug sends as the user's, as before: %s", async (_name, result, augmented) => {
+    ] as const)("offers the prompt the user gave /eidnara-aug, not the researcher's text beside it: %s", async (_name, result, augmented) => {
         const { offered, call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
         const { registrations, branch, ctx, aug, records, runner } = await augExtension(
             result,
             true,
         );
         try {
-            const prompt = await aug("tidy the README");
-            if (augmented) expect(prompt).toContain("<context_researcher-augmentation>");
-            else expect(prompt).toBe("tidy the README");
-            branch.push(userEntry("sent", prompt));
+            Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [] }) });
+            Object.assign(ctx, { getSystemPrompt: () => "" });
+            // The prompt quotes an earlier message's block, whose tag lines the adapter does not
+            // read, and an input that becomes no entry waits, so only the sent text tells the event.
+            const given =
+                "tidy the README\n\n<context_researcher-augmentation>\nas pasted\n</context_researcher-augmentation>";
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "/consumed", source: "interactive" },
+                ctx,
+            );
+            const text = await aug(given);
+            if (augmented) expect(text).toContain("Memory context.");
+            else expect(text).toBe(given);
+            const sent = userEntry("sent", text);
+            branch.push(sent);
+            await handlerOf(registrations, "context")(
+                { type: "context", messages: [structuredClone(sent.message)] },
+                ctx,
+            );
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
-            expect(branch).toHaveLength(1);
+            const offer = { id: "sent", role: "user", text: given };
+            expect(offered).toEqual([offer]);
+            const record = augmented ? [{ entry: "sent", text: given }] : [];
+            expect(records()).toEqual(record);
+            expect(rows.map(({ id, userTyped }) => ({ id, userTyped }))).toEqual([
+                { id: "sent", userTyped: augmented ? false : undefined },
+            ]);
             // The command's own event spent the name: another extension's message of the same
             // text types nothing.
             await handlerOf(registrations, "input")(
-                { type: "input", text: prompt, source: "extension" },
+                { type: "input", text, source: "extension" },
                 ctx,
             );
-            branch.push(userEntry("repeated", prompt));
+            branch.push(userEntry("repeated", text));
             await handlerOf(registrations, "agent_end")({}, ctx);
             await __test.settleMemoryCapture();
-            expect(offered).toEqual([{ id: "sent", role: "user", text: prompt }]);
-            expect(records()).toEqual([{ entry: "repeated" }]);
+            expect(offered).toEqual([offer]);
+            expect(records()).toEqual([...record, { entry: "repeated" }]);
         } finally {
             call.mockRestore();
             runner.mockRestore();
