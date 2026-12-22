@@ -6360,6 +6360,39 @@ mod tests {
         assert_eq!(inner.queue_budget.used(), 0);
     }
 
+    /// A full queue refuses one call and leaves the connection usable: once a slot frees, the next
+    /// call is queued under the correlation the refusal gave back.
+    #[tokio::test]
+    async fn a_full_writer_queue_leaves_the_connection_usable() {
+        let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut receivers = Vec::new();
+        for _ in 0..WRITER_QUEUE_FRAMES {
+            let (kind, rx) = unary_sender();
+            inner
+                .admit(route(1), Vec::new(), false, kind, deadline)
+                .expect("data slot");
+            receivers.push(rx);
+        }
+        let refused = lock_unpoisoned(&inner.correlations)
+            .next
+            .expect("a correlation");
+        let (kind, _rx) = unary_sender();
+        let error = inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a frame past the queue depth is refused");
+        assert_eq!(error.code(), "writer_queue_full");
+        drop(data_rx.try_recv().expect("a queued frame"));
+
+        let (kind, _rx) = unary_sender();
+        let (key, _publish) = inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the freed slot takes the next call");
+        assert_eq!(key.corr, refused);
+        assert!(!inner.closed.load(Ordering::Acquire));
+        assert!(!inner.retired.load(Ordering::Acquire));
+    }
+
     #[tokio::test]
     async fn control_exhaustion_retires_and_releases_all_queued_bytes() {
         let (inner, data_rx, control_rx) = test_inner(CLIENT_QUEUED_BYTES);
