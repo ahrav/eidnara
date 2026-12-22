@@ -17580,6 +17580,7 @@ mod tests {
     #[test]
     fn a_decision_left_out_of_a_reply_reaches_no_check_and_no_log_but_its_count() {
         const CHILD: &str = "EIDNARA_CAPTURE_LEFT_OUT_TEST_CHILD";
+        const END: &str = "end of the child's reports";
         if std::env::var_os(CHILD).is_some() {
             // Ids near the batch's own, one of them twice. No member of
             // these rows passes the checks a batch row's members meet.
@@ -17597,13 +17598,22 @@ mod tests {
                 assert_eq!(kept[0].as_ref().unwrap().memories.len(), 1);
                 assert!(kept[1].as_ref().unwrap().memories.is_empty());
             }
+            // The writer's queue keeps order, so every line stands ahead of this one. The process
+            // stays until the parent has read it: an exit drops what is still queued. Where it does
+            // not arrive, the child's own bound fails the test.
+            reportln!("{END}");
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+                std::process::exit(1);
+            });
+            std::io::stdin().read_line(&mut String::new()).unwrap();
             return;
         }
         // libtest names tests without the crate segment that `module_path!` includes.
         let module = module_path!()
             .split_once("::")
             .map_or(module_path!(), |(_, rest)| rest);
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
             .arg("--exact")
             .arg(format!(
                 "{module}::{}",
@@ -17613,10 +17623,21 @@ mod tests {
             ))
             .arg("--nocapture")
             .env(CHILD, "1")
-            .output()
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .unwrap();
+        let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.ends_with(&format!("{END}\n")) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait_with_output` closes the child's standard input first.
+        let child = child.wait_with_output().unwrap();
         let stdout = String::from_utf8_lossy(&child.stdout);
-        let logged = String::from_utf8_lossy(&child.stderr);
         assert!(child.status.success(), "{stdout}\n{logged}");
         assert!(
             stdout.contains("1 passed"),

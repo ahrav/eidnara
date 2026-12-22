@@ -2048,10 +2048,10 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records() {
     assert!(stored_records(&full, &project).is_empty());
 }
 
-/// The parent closes the read end of the child's stderr pipe, so reporting the commit
-/// failure panics after `write` releases `capture_commit_gate`. The gate stays unpoisoned.
+/// The parent closes the read end of the child's stderr pipe, so the report of the commit
+/// failure is refused. `write` still answers, and `capture_commit_gate` stays unpoisoned.
 #[tokio::test]
-async fn a_failed_write_reports_after_it_releases_the_gate() {
+async fn a_failed_write_answers_where_its_report_is_refused() {
     const CHILD: &str = "EIDNARA_NAMED_FILE_REPORT_TEST_CHILD";
     if std::env::var_os(CHILD).is_none() {
         // libtest's exact test name starts at the first module after the crate name in `module_path!()`.
@@ -2062,7 +2062,7 @@ async fn a_failed_write_reports_after_it_releases_the_gate() {
             .arg("--exact")
             .arg(format!(
                 "{module}::{}",
-                stringify!(a_failed_write_reports_after_it_releases_the_gate)
+                stringify!(a_failed_write_answers_where_its_report_is_refused)
             ))
             .arg("--nocapture")
             .env(CHILD, "1")
@@ -2101,8 +2101,7 @@ async fn a_failed_write_reports_after_it_releases_the_gate() {
             now_ms(),
         )
         .expect("the file exists");
-    let written = std::thread::scope(|scope| scope.spawn(|| write(&full, record)).join());
-    assert!(written.is_err(), "the report panics on the closed stream");
+    assert_eq!(write(&full, record), 0);
     assert!(full.capture_commit_gate.lock().is_ok());
 }
 

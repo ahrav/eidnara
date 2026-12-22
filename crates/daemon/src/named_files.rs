@@ -577,8 +577,8 @@ impl NamedFileRecord {
                 }
             }
         }
-        // The job releases `gate` before reporting failures, so other jobs can
-        // acquire `gate` even if the write to standard error blocks.
+        // The job reports failures after it releases `gate`, so `gate` covers
+        // the commits alone.
         if failed > 0 {
             reportln!("daemon: named file records: {failed} writes failed");
         }
