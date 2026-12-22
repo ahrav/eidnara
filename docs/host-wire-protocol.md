@@ -1378,9 +1378,12 @@ completion. Other submission states include `stale`, `pending`, `disabled`,
 and `store_failed`; mismatched models and malformed envelopes are errors.
 
 Before freezing, each memory's text begins with its exact supporting quotation,
-prefixed with `User stated:` for a user source and `Assistant reported:` for
-any other; a Pi row under the reserved `eidnara:` id space is an assistant
-source whatever role it carries.
+prefixed with `User stated:` for a user source whose quotation's speaker, once
+the message's speakers are settled, is the user (`speaker`, below),
+`Relayed text:` for a user source whose settled speaker is another source or
+absent, and `Assistant reported:` for any other; the label follows the
+speaker alone, never the approval. A Pi row under the reserved `eidnara:` id
+space is an assistant source whatever role it carries.
 The model's paraphrase is not published. A cut quotation of a user source that
 reaches capture under its own message id, carries `speaker` `user` (below), and lies inside one plain-prose
 paragraph is first widened to the whole sentence of that paragraph that
@@ -2063,8 +2066,8 @@ an assistant's report or a memory the host memory tool wrote, is recorded as
 its own fact with its statement record, subject to the refusal rule above, or as a labeled fact when it is not eligible for approval, the duplicated memory stays, and the
 new fact's rationale names it under `restates`; a statement whose `lifetime`
 is `current_work`, `request`, or `status` settles no contest, and a statement its frozen plan classes `request` or `status` writes no fact when the memory it duplicates
-is a fact capture wrote under the `User stated` label whose rationale holds
-the same `quote`, so a repeat of such a statement leaves one fact on
+is a fact capture wrote under the `User stated` or the `Relayed text` label whose
+rationale holds the same `quote`, so a repeat of such a statement leaves one fact on
 explicit search. A second exception keeps a user's words that an agent's note
 already holds: a quotation of a user source that is not a statement, whose
 `speaker` is `user`, whose `lifetime` is `lasting` or absent, which is not a
@@ -2709,8 +2712,8 @@ user's statement, its stored text being the label and the quotation alone,
 holds `replaces_observation` in its rationale when it names at least one
 fact under `replaces` or `also_replaces` and every fact the plan's facts of
 its quotation name there is an observation: a fact the Kernel serves as
-unapproved that is no quotation capture stored under the `User stated: `
-label, which an assistant's report and a memory the host memory tool wrote
+unapproved that is no quotation capture stored under the `User stated: ` or the
+`Relayed text: ` label, which an assistant's report and a memory the host memory tool wrote
 are. Two facts share a quotation when their quotations are equal once edge
 whitespace and one closing `.` or `!` are dropped. The named facts of a
 quotation are judged together before the plan writes any fact, so one
@@ -2793,7 +2796,9 @@ review finds replaced, made moot, or ended is ended instead, with `ended_by`
 as above. A sentence the review records is a fact whose id is `mem_` followed by the
 first 32 lowercase hexadecimal digits of SHA-256 over the UTF-8 fields
 `change-detection`, the project digest, the session, the native message id, the
-sentence, and its approval (`true` or `false`), joined by U+001F. Only an
+sentence, and its approval (`true` or `false`), joined by U+001F. Its text is the sentence behind
+`User stated: ` where the review read it as the user's own words and behind
+`Relayed text: ` otherwise, whatever its approval. Only an
 approved sentence also carries a statement record, with source kind `user`,
 revision 1, and `source_id` `memory_capture_statement:` followed by the same
 digits of the `true` digest, so each approved sentence holds an authority

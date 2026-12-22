@@ -1374,7 +1374,7 @@ fn release_unsupported_targets(
     let provided = |target: &str| existing.iter().find(|previous| previous.id == target);
     let approved = |target: &String| provided(target).is_some_and(|previous| previous.automatic);
     let same_fact = |quote: &str, previous: &ExistingCaptureMemory| {
-        content_words(quote)
+        quoted_words(quote)
             .intersection(&content_words(&previous.content))
             .next()
             .is_some()
@@ -1553,7 +1553,7 @@ fn validate_capture_memories(
                 .duplicate_of
                 .as_ref()
                 .and_then(|target| existing.iter().find(|previous| previous.id == *target))
-            && content_words(&memory.quote)
+            && quoted_words(&memory.quote)
                 .intersection(&content_words(&held.content))
                 .next()
                 .is_none()
@@ -1567,7 +1567,7 @@ fn validate_capture_memories(
             if memory.replaces.as_ref() == Some(target)
                 || memory.duplicate_of.as_ref() == Some(target)
                 || memory.also_replaces.contains(target)
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&previous.content))
                     .next()
                     .is_none()
@@ -1594,7 +1594,7 @@ fn validate_capture_memories(
             .and_then(|target| existing.iter().find(|previous| previous.id == *target))
         {
             if memory.category != primary.category
-                || content_words(&memory.quote)
+                || quoted_words(&memory.quote)
                     .intersection(&content_words(&primary.content))
                     .next()
                     .is_none()
@@ -1623,7 +1623,7 @@ const FUNCTION_WORDS: [&str; 24] = [
 
 /// Stored text after the attribution label capture gives a quotation.
 pub(crate) fn unattributed(content: &str) -> &str {
-    [USER_STATED, ASSISTANT_REPORTED]
+    [USER_STATED, RELAYED_TEXT, ASSISTANT_REPORTED]
         .iter()
         .find_map(|attribution| after_label(content, attribution))
         .unwrap_or(content)
@@ -1634,8 +1634,22 @@ pub(crate) fn unattributed(content: &str) -> &str {
 /// of `1.22` and a port such as `80` count. A single character, such as the
 /// `1` many versions share, and a short word such as `is` or `Go` do not.
 fn content_words(content: &str) -> BTreeSet<String> {
-    unattributed(content)
-        .split(|ch: char| !ch.is_alphanumeric())
+    words(unattributed(content))
+}
+
+/// The words of text capture did not label, a quotation or a whole message,
+/// after the two labels capture wrote before `Relayed text`.
+fn quoted_words(text: &str) -> BTreeSet<String> {
+    let [user, assistant] = STATEMENT_WRITERS;
+    words(
+        after_label(text, user)
+            .or_else(|| after_label(text, assistant))
+            .unwrap_or(text),
+    )
+}
+
+fn words(text: &str) -> BTreeSet<String> {
+    text.split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             let length = word.chars().count();
             length >= 3 || (length == 2 && word.chars().any(char::is_numeric))
@@ -2761,13 +2775,46 @@ pub(crate) fn is_pasted_text(decision: &kernel::DecisionRow) -> bool {
     decision.decision_kind == PASTED_TEXT_CATEGORY
 }
 
-/// The attribution native capture prefixes to a user message's quotation.
+/// The attribution native capture prefixes to a user message's quotation
+/// whose settled speaker is the user.
 pub(crate) const USER_STATED: &str = "User stated";
+/// The attribution native capture prefixes to a quotation of a user
+/// message that holds words the user passes on from another source, or
+/// that no speaker is settled for ([`quotation_attribution`]).
+const RELAYED_TEXT: &str = "Relayed text";
 /// The attribution native capture prefixes to an assistant message's
 /// quotation.
 const ASSISTANT_REPORTED: &str = "Assistant reported";
-/// The attributions a stored statement opens with, the user's first.
+/// The attributions a stored statement opens with, the user's first. A
+/// user message's quotation whose speaker is another source or unsettled
+/// opens with [`RELAYED_TEXT`] instead, which the readers that judge a row by
+/// its writer take as the user's label ([`USER_MESSAGE_LABELS`]); approval and
+/// [`with_lead`] read [`USER_STATED`] alone.
 pub(crate) const STATEMENT_WRITERS: [&str; 2] = [USER_STATED, ASSISTANT_REPORTED];
+/// The attributions of a quotation of a user message, the user's own words
+/// first. The readers that judge a stored row by its writer read the two
+/// alike.
+pub(crate) const USER_MESSAGE_LABELS: [&str; 2] = [USER_STATED, RELAYED_TEXT];
+
+/// The attribution a quotation is stored under: [`ASSISTANT_REPORTED`] for
+/// an assistant source, and for a user source [`USER_STATED`] when the
+/// settled speaker is the user and [`RELAYED_TEXT`] otherwise. The words
+/// follow the speaker alone, never the approval: the user's own words that
+/// stay unapproved keep [`USER_STATED`].
+pub(super) fn quotation_attribution(user_source: bool, speaker: Option<Speaker>) -> &'static str {
+    match (user_source, speaker) {
+        (false, _) => ASSISTANT_REPORTED,
+        (true, Some(Speaker::User)) => USER_STATED,
+        (true, _) => RELAYED_TEXT,
+    }
+}
+
+/// Whether `summary` opens with one of the [`USER_MESSAGE_LABELS`] and `: `.
+pub(crate) fn quotes_a_user_message(summary: &str) -> bool {
+    USER_MESSAGE_LABELS
+        .iter()
+        .any(|label| after_label(summary, label).is_some())
+}
 
 /// The plain-prose paragraphs of one message, parsed when first needed, so
 /// every check of one job's memories shares a single parse.
@@ -2931,7 +2978,7 @@ fn after_user_label(summary: &str) -> Option<&str> {
     after_label(summary, USER_STATED)
 }
 
-/// Whether the memory's stored text is the attribution label and its
+/// Whether the memory's stored text is the `User stated` label and its
 /// quotation, with no line appended.
 fn stores_the_quotation_alone(memory: &CapturedMemory) -> bool {
     after_user_label(&memory.content) == Some(memory.quote.as_str())
@@ -4364,7 +4411,7 @@ fn select_existing_memories(
     // messages, one bit each.
     let mut asked_by: Vec<u32> = Vec::new();
     for (message, source) in messages.iter().enumerate() {
-        for word in content_words(&source.text) {
+        for word in quoted_words(&source.text) {
             let next = asked_by.len();
             let term = *batch.entry(word).or_default().term.get_or_insert(next);
             if term == asked_by.len() {
@@ -4671,7 +4718,8 @@ fn quotation_key(quote: &str) -> &str {
 /// replaced. A fact holds one when it is the user's statement, names a
 /// replaced target, and every target the facts of its quotation name is an
 /// observation: a fact the Kernel serves as unapproved that is no quotation
-/// capture stored under the `User stated: ` label, such as an assistant's
+/// capture stored under the `User stated: ` or the `Relayed text: ` label
+/// ([`quotes_a_user_message`]), such as an assistant's
 /// report or an agent's note. The record names the commit of the earliest of
 /// those observations. Facts share a quotation when their quotations have
 /// one [`quotation_key`], and the targets of a quotation are judged together
@@ -4699,7 +4747,7 @@ fn replaced_observations(
             let held = earlier.get(target);
             let users_words = is_approved(row)
                 || (is_capture_memory(&row.object)
-                    && held.is_some_and(|held| after_user_label(&held.payload.summary).is_some()));
+                    && held.is_some_and(|held| quotes_a_user_message(&held.payload.summary)));
             match (users_words, held) {
                 (true, _) => {
                     earliest.insert(quotation, None);
@@ -5319,8 +5367,9 @@ pub(crate) fn states_whole_sentences(text: &str, sentence: &str) -> bool {
 /// that [`states_whole_sentences`] of the message and that the pass read as
 /// the user's own words is approved. Without `approve` the row is labeled
 /// and serves explicit search and the contested line of a statement it
-/// contests. The id digests the message and the sentence, so a replay finds
-/// the row it wrote and writes nothing.
+/// contests. The stored text opens with the label of the sentence's speaker
+/// ([`quotation_attribution`]). The id digests the message and the
+/// sentence, so a replay finds the row it wrote and writes nothing.
 pub(crate) fn record_reviewed_sentence(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -5384,7 +5433,11 @@ pub(crate) fn record_reviewed_sentence(
     if let Some(speaker) = sentence.speaker {
         rationale["speaker"] = json!(speaker);
     }
-    let summary = format!("{USER_STATED}: {}", sentence.sentence.trim());
+    let summary = format!(
+        "{}: {}",
+        quotation_attribution(true, sentence.speaker),
+        sentence.sentence.trim()
+    );
     envelope.insert_decision(kernel::DecisionSpec {
         decision_id: format!("dec_{hex}"),
         object_id: id.clone(),
@@ -5576,14 +5629,15 @@ fn is_approved(row: &kernel::ServedRow) -> bool {
 }
 
 /// The rationale's `quote` field identifies the quotation even when capture
-/// appends lines to the summary.
+/// appends lines to the summary. A quotation stored under `Relayed text: `
+/// counts as one stored under `User stated: ` ([`quotes_a_user_message`]).
 fn holds_user_quotation(held: &kernel::DecisionRow, quote: &str) -> bool {
     #[derive(Deserialize)]
     struct Quoted<'a> {
         #[serde(borrow)]
         quote: std::borrow::Cow<'a, str>,
     }
-    after_user_label(&held.payload.summary).is_some()
+    quotes_a_user_message(&held.payload.summary)
         && serde_json::from_str::<Quoted<'_>>(&held.payload.rationale)
             .is_ok_and(|stored| stored.quote == quote)
 }
@@ -6525,6 +6579,7 @@ mod tests {
         for text in [
             "User stated: The limit is 300.",
             "User stated:  The limit is 300. ",
+            "Relayed text: The limit is 300.",
             "The limit is 300!",
             " The limit is 300",
         ] {
@@ -12935,6 +12990,15 @@ mod tests {
         );
         assert_eq!(words("It is up to us."), Vec::<String>::new());
         assert_eq!(words("Use port 80 for staging."), ["80", "port", "staging"]);
+        // A stored relayed row is compared without its label; a quotation the
+        // user opens with the label's words keeps them.
+        assert_eq!(words("Relayed text: Use port 80."), ["80", "port"]);
+        assert_eq!(
+            quoted_words("Relayed text: Use port 80.")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            ["80", "port", "relayed", "text"]
+        );
     }
 
     #[test]
@@ -13426,6 +13490,28 @@ mod tests {
                     joined[0].lifetime
                 ),
                 (true, lead(), lasting)
+            );
+        }
+
+        // A memory whose speaker is another source or nobody keeps the label of
+        // the speaker the join freezes, whatever speaker the statement names.
+        for speaker in [Some(Speaker::Other), None] {
+            let mut relayed = extracted("use tabs", Lifetime::Request);
+            relayed.speaker = speaker;
+            let joined = native::join_read_statements(
+                text,
+                true,
+                &prose,
+                vec![relayed],
+                vec![read("use tabs")],
+                [&[], &[]],
+                &[],
+            );
+            assert_eq!(joined.len(), 1, "{speaker:?}");
+            assert_eq!(
+                (joined[0].content.as_str(), joined[0].speaker),
+                ("Relayed text: use tabs", Some(Speaker::Other)),
+                "{speaker:?}"
             );
         }
 
