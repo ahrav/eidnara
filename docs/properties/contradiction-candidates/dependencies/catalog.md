@@ -290,7 +290,7 @@ the filtered read; equivalently the filtered set is a superset of the
 algebra's match set. `always` because a dropped matching row is a silent
 cross-project omission on every read.
 Fault/timing angle: redaction placeholders decode to `Uncertain`; the filter
-must keep them (`admission.rs:4427-4442`).
+must keep them (`admission.rs:4680-4702`).
 Required faults and enabling state: scopes with no term, with a non-exact
 operator, with a redacted value; a redacted filter value; a NULL scope row.
 Confidence: high - [evidence](evidence/p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict.md).
@@ -357,7 +357,7 @@ set; and the cut's measure (payload sizes, or row text on `newest_page`) of the 
 `MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`. `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
-runs after SQL (`read.rs:374`, `:757`); a bound applied before the filter would
+runs after SQL (`read.rs:373-374`, `:755-760`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
 filter beyond the cap, the byte cut applies, or a chunk reports the
 surface exhausted (`read.rs:414-465`).
@@ -389,7 +389,7 @@ after the scope filter; the test at
 `crates/daemon/src/candidate_pass_tests.rs:665` cuts the two oldest at a
 reduced cap.
 Impact: a P5 pass that copies the `read_visible_page` pattern (plan U1 "patterns to follow",
-cited there as line 185 and now at `read.rs:687-689`) inherits a bound that is applied after full materialization of
+cited there as line 185 and now at `read.rs:752-753`) inherits a bound that is applied after full materialization of
 the Kernel rows; see the next record.
 Open questions: None.
 
@@ -397,7 +397,7 @@ Open questions: None.
 
 Type: reachability
 Reachability: default-production - any in-process `DomainDecisions` read
-through `read_visible` (`read.rs:687-696`), such as the canonical memory
+through `read_visible` (`read.rs:633-648`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
 Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1463` puts
@@ -408,12 +408,12 @@ value is not asserted.
 Guarantee: the situation "the Kernel returned more rows than the daemon
 keeps" is reachable at HEAD: `visible_domain_decisions_as_of_in_scope` has
 no `max_rows`, `max_bytes`, or `EvalBudget` parameter and materializes every
-matching row (`admission.rs:3448-3468`); the only bounds are the daemon's,
+matching row (`admission.rs:3466-3480`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
 inside the over-cap fixture (`kernel_routes.rs:1960`), calling the Kernel
-API directly rather than probing `read.rs:700`, so that the daemon-side
+API directly rather than probing `read.rs:752-753`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
 "Kernel returned more rows than the daemon will keep"; it is not a code
