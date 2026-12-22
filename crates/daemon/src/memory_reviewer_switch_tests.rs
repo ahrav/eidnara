@@ -4381,11 +4381,12 @@ async fn a_later_message_that_narrows_a_statement_marks_it_contested() {
     );
 }
 
-/// The words a replacement cites must be the user's own. A sentence the model reads as passed on from another source, or one cut out of the user's sentence, is not delivered as the user's statement: the old statement stays delivered and its line names the sentence as contesting it.
+/// The words a replacement cites must be the user's own. A sentence the model reads as passed on from another source, or reads with no speaker, or one cut out of the user's sentence, is not delivered as the user's statement: the old statement stays delivered and its line names the sentence as contesting it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement() {
     for (speaker, sentence) in [
         ("other", "Branches are cut on Tuesdays from now on."),
+        ("absent", "Branches are cut on Tuesdays from now on."),
         ("user", "cut on Tuesdays"),
     ] {
         let rig = thursday_stated().await;
@@ -4393,7 +4394,16 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
         let later = "The platform team wrote a note. Branches are cut on Tuesdays from now on.";
         rig.publish_later("later-1", 1_700_000_000_000, later).await;
         rig.settle_capture().await;
-        rig.answers(&[&change("s1", "replaced", "m1", sentence, speaker, "high")]);
+        let answer = if speaker == "absent" {
+            json!({"changes": [{
+                "statement": "s1", "effect": "replaced", "message": "m1", "sentence": sentence,
+                "confidence": "high",
+            }]})
+            .to_string()
+        } else {
+            change("s1", "replaced", "m1", sentence, speaker, "high")
+        };
+        rig.answers(&[&answer]);
         rig.drain().await;
         let block = rig.block().await;
         let line = block
@@ -4405,10 +4415,10 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             "{speaker}: {line}"
         );
         // The line quotes the stored sentence under the label of its speaker, whatever its approval.
-        let label = if speaker == "other" {
-            "Relayed text"
-        } else {
+        let label = if speaker == "user" {
             "User stated"
+        } else {
+            "Relayed text"
         };
         assert!(
             line.contains(&format!("\"{label}: {sentence}\"")),
