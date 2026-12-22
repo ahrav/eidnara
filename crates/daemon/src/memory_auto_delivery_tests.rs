@@ -14360,6 +14360,49 @@ async fn a_cycle_is_broken_at_its_earliest_member() {
     assert_eq!(outcomes, [committed.clone(), committed, waits_again()]);
 }
 
+/// A repeat of an approved statement follows an earlier source that contests
+/// it. One batch of a question about the package manager that asks about
+/// the release day, and a correction of the package manager that repeats the
+/// release day word for word. The question gave way to the correction, and
+/// the repeat follows the question's contest, so the question freezes first,
+/// its contest moves the statement, and the later repeat meets the move and
+/// waits to be extracted again, as in message order.
+#[tokio::test]
+async fn a_repeat_follows_an_earlier_contest_of_the_statement() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let (first, second) = (format!("{asked} {doubt}"), format!("{yarn} {THURSDAY}"));
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            let repeat = Extracted {
+                duplicate_of: id(THURSDAY).into_iter().next(),
+                ..fact(THURSDAY)
+            };
+            return vec![replacing(yarn, &id(PNPM)[0]), repeat];
+        }
+        let asking = |quote: &str, target: &str| Extracted {
+            contests: id(target),
+            ..fact(quote)
+        };
+        vec![asking(asked, PNPM), asking(doubt, THURSDAY)]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, [(true, 1, 0, None), waits_again()]);
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

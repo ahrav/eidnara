@@ -1530,19 +1530,25 @@ impl CaptureWork {
             };
             settlements.iter().map(of_source).collect()
         };
-        // A source's restored claims and its repeats of rows earlier sources claim order it,
-        // and only its batch claims stand for the sources that freeze before it.
-        let claims = rows(&own, claimed_rows);
+        // A source's restored claims and its repeats of rows earlier sources claim, or contest
+        // where the row is an approved statement, order it, and only its batch claims stand for
+        // the sources that freeze before it.
+        let approved =
+            |row: &String| (plan.existing.iter()).any(|known| known.id == *row && known.automatic);
+        let (claimed, named) = (
+            rows(&settled, claimed_rows),
+            rows(&settled, |memory| memory.contests.clone()),
+        );
+        let mut claims = rows(&own, claimed_rows);
+        for (rows, contests) in claims.iter_mut().zip(&named) {
+            rows.extend(contests.iter().filter(|row| approved(row)).cloned());
+        }
         let mut follows = gave_way.clone();
         for (at, (memories, _)) in settled.iter().enumerate() {
             let earlier = |row: &&String| claims[..at].iter().any(|rows| rows.contains(row));
             let repeats = memories.iter().flat_map(|memory| &memory.duplicate_of);
             follows[at].extend(repeats.filter(earlier).cloned());
         }
-        let (claimed, named) = (
-            rows(&settled, claimed_rows),
-            rows(&settled, |memory| memory.contests.clone()),
-        );
         let mut sources: Vec<_> = (accepted.into_iter().zip(settled).zip(reads))
             .zip(own.into_iter().zip(gave_way))
             .map(Some)
@@ -1580,9 +1586,6 @@ impl CaptureWork {
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
             // contest moves no other row. One that also contests keeps its link.
-            let approved = |row: &String| {
-                (plan.existing.iter()).any(|known| known.id == *row && known.automatic)
-            };
             quoted.retain(|memory| {
                 let repeats = (memory.duplicate_of.as_ref()).is_some_and(|row| {
                     approved(row)
