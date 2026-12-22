@@ -560,7 +560,15 @@ mod tests {
             let answer = json!({"state": {"kind": "unavailable", "reason": reason}});
             assert_eq!(outcome_of(Ok(answer)), unavailable, "{reason:?}");
         }
+        // One byte is a word, in a reason as in a code below.
+        let one = json!({"state": {"kind": "unavailable", "reason": "x"}});
+        assert_eq!(
+            outcome_of(Ok(one)),
+            Err(SeedError::Unknown("unavailable: x".to_owned()))
+        );
         for code in [
+            // Synthetic: the host client replaces an empty code with `remote_error` or `host.remote_error` ahead of
+            // this mapper.
             String::new(),
             "é".to_owned(),
             "٣".to_owned(),
@@ -579,7 +587,7 @@ mod tests {
             outcome_of(Err(Failure::NoEffect("a b".to_owned()))),
             Err(SeedError::Rejected("reason_withheld".to_owned()))
         );
-        for code in ["b".repeat(64), "e2-big".to_owned()] {
+        for code in ["b".repeat(64), "e2-big".to_owned(), "x".to_owned()] {
             let kept = Err(SeedError::Rejected(code.clone()));
             assert_eq!(outcome_of(Err(Failure::NoEffect(code))), kept);
         }
