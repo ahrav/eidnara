@@ -680,10 +680,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          * text keeps the count. An entry offered nothing because no rule tells its event counts
          * where it has a candidate, whether or not its own event is among them; one with no
          * candidate counts nothing, and so do one that takes an event of no typing source and one
-         * whose candidates each came behind those of the taker of a kept event of its text. The
+         * whose candidates each came behind those of every taker of a kept event of its text. The
          * count's known limit: an entry that counts and owns none of the marked events can let the
          * event of a template still in its handlers go, and that template, where a later read
-         * finds its entry, is then offered its body.
+         * finds its entry, is then offered its body, or the line of a lone event that waits.
          */
         silenced: number;
         /**
@@ -1124,7 +1124,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * takes no event by its text may be one whose event the bound dropped, its stored text a
      * template's body. Only such an entry marks its candidates and, where it has one, counts,
      * and one that stores a kept event's text does neither where each of its candidates came
-     * behind the candidates of that event's taker. The marked pair by equal text alone, until the
+     * behind the candidates of every such taker. The marked pair by equal text alone, until the
      * count reaches their number. Where an entry's offer is not its stored text, a custom entry
      * beside it records the typed text, or no text where nothing is offered, so a later read of
      * the record offers the same. Returns the entries paired, in order.
@@ -1190,8 +1190,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // candidates. An entry of this read whose candidates went that way is not left unpaired.
         const gone: TypingEvent[] = [];
         const release = () => {
-            if (typing.silenced < typing.waiting.filter((input) => input.marked).length) return;
-            gone.push(...typing.waiting.filter((input) => input.marked));
+            const marked = typing.waiting.filter((input) => input.marked);
+            if (typing.silenced < marked.length) return;
+            gone.push(...marked);
             typing.waiting = typing.waiting.filter((input) => !input.marked);
             typing.silenced = 0;
         };
@@ -1201,8 +1202,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const found = candidates(entry);
             // A kept event of the text the entry stores, not later than the entry, may have
             // been the entry's own: the adapter cannot tell, so the entry is offered nothing. So
-            // is an entry with no candidate behind a kept event that was taken by age, or one
-            // that the count let go in this read.
+            // is an entry with no candidate behind a kept event that was taken by age, or behind
+            // an event that the count let go in this read.
             const text = storedText(entry);
             const kept = candidates(entry, typing.spent);
             const aged = kept.some((input) => input.takenSeq === undefined);
