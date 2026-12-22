@@ -15464,7 +15464,9 @@ mod tests {
     /// beside a contest of a row that shares no word with the quotation,
     /// which the release drops, the target stays whatever row it names. A
     /// build that drops it there stores a row the same message did not store
-    /// before.
+    /// before. One contest that shares a word is enough, wherever it stands
+    /// in the list: a build that asks every contest, or the first or the
+    /// last alone, keeps the unrelated target of a row that names two.
     #[test]
     fn a_quotation_without_standing_duplicates_no_row_of_another_fact() {
         let note = |id: &str, content: &str| ExistingCaptureMemory {
@@ -15504,6 +15506,8 @@ mod tests {
                 (&["mem_rule"][..], "mem_linter", None),
                 (&[][..], "mem_linter", Some("mem_linter")),
                 (&["mem_tabs"][..], "mem_linter", Some("mem_linter")),
+                (&["mem_tabs", "mem_rule"][..], "mem_linter", None),
+                (&["mem_rule", "mem_tabs"][..], "mem_linter", None),
             ] {
                 let reply = json!({"version": 1, "decisions": [{"message_id": "m", "memories": [{
                     "category": "PROJECT_RULES", "content": "Deploys moved.", "quote": quote,
@@ -15512,11 +15516,13 @@ mod tests {
                 let parsed = parse_batch(&reply.to_string(), &messages, &existing).unwrap();
                 let memory = &parsed[0].as_ref().unwrap().memories[0];
                 let case = format!("{contests:?} {held} {text:?} {speaker}");
-                let contested: &[&str] = if stands && contests == ["mem_rule"] {
-                    contests
-                } else {
-                    &[]
-                };
+                // The standing source keeps the contest of the row that
+                // shares a word, and the release drops the other.
+                let contested: Vec<&str> = contests
+                    .iter()
+                    .copied()
+                    .filter(|id| stands && *id == "mem_rule")
+                    .collect();
                 assert_eq!(memory.contests, contested, "{case}");
                 assert_eq!(memory.duplicate_of.as_deref(), kept, "{case}");
             }
