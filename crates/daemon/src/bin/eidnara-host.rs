@@ -838,6 +838,16 @@ fn refuses_data_root(error: &InstanceError) -> bool {
         if host_runtime::data_dir_path(None).is_ok_and(|root| root.starts_with(path)))
 }
 
+/// The words for a namespace that is no longer the one `anchor` saw, with the cause on standard error: the root's
+/// refusal where the rule now refuses the root, `wedged` for a drift or for what lies beneath the root, and
+/// `internal_error` where a directory does not open. Its callers have committed nothing; the start phase's two
+/// checks keep `wedged`, since the plugin takes the root's refusal as a daemon left as it was found.
+fn unverified(anchor: &NamespaceAnchor) -> Option<(&'static str, &'static str)> {
+    #[cfg(feature = "test-support")]
+    test_gate("EIDNARA_NAMESPACE_CHECK_GATE");
+    anchor.verify().err().map(|error| instance_failure(&error))
+}
+
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     // `eprintln!` would panic on a closed reader and lose the result.
     let _ = writeln!(std::io::stderr(), "eidnara-host: {error}");
@@ -2124,8 +2134,8 @@ fn cmd_start(
                 return DaemonResult::new(command, false, "running", "harness_unavailable");
             }
             // The named publication path must still resolve to the namespace this command observed; a replaced managed subtree would make `already_running` name a daemon clients cannot reach.
-            if anchor.verify().is_err() {
-                return DaemonResult::new(command, false, "wedged", "wedged");
+            if let Some((state, reason)) = unverified(&anchor) {
+                return DaemonResult::new(command, false, state, reason);
             }
             let mut result = DaemonResult::new(command, true, "running", "already_running");
             result.versions.daemon = Some(daemon_ver);
@@ -2437,8 +2447,8 @@ fn cmd_restart(
                 }
             };
             // Staging and harness preparation ran since the anchor was captured; a replaced managed subtree would make the shutdown request reach whatever now sits at the publication path, not the incumbent observed above.
-            if anchor.verify().is_err() {
-                return DaemonResult::new(command, false, "wedged", "wedged")
+            if let Some((state, reason)) = unverified(&anchor) {
+                return DaemonResult::new(command, false, state, reason)
                     .with_effects(effects(false, false));
             }
             match stop_phase(&runtime, stop_deadline) {
