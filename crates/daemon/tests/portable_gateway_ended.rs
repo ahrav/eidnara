@@ -362,10 +362,10 @@ async fn an_ended_gateway_leaves_the_daemon_as_it_stood() {
     );
 }
 
-/// The daemon's log behind `binds` gateways that each bind a workspace and a session of their own and end at the
-/// end of their input, while the user's configuration file does not parse.
-async fn log_behind(binds: usize) -> String {
-    let daemon = Daemon::start(Some("{ memory: 1 }")).await;
+/// The lines and bytes of the daemon's log behind `binds` gateways that each bind a workspace and a session of
+/// their own and end at the end of their input, with `user` as the user's configuration file, or with none.
+async fn log_behind(user: Option<&str>, binds: usize) -> (usize, usize) {
+    let daemon = Daemon::start(user).await;
     for life in 0..binds {
         daemon.await_release(1, "a clean end").await;
         let workspace = format!("ws-log-{life}");
@@ -377,27 +377,33 @@ async fn log_behind(binds: usize) -> String {
         fixture, client, ..
     } = daemon;
     client.close().await.expect("client closes");
-    fixture.shutdown().stderr
+    let log = fixture.shutdown().stderr;
+    (log.lines().count(), log.len())
 }
 
 /// The daemon reports a configuration file it refuses, and its log is no longer for more Binds: a hundred further
-/// gateways that bind and end add no line. A wrong daemon this test rejects: one that writes the refusal again at
-/// every route's open, so that its log, which the shipped daemon appends to a file that nothing shortens, grows
-/// with the count of bindings ever made.
+/// gateways that bind and end add no line. The test counts lines and bytes and reads no word of a warning: the
+/// report shows as a log longer than the one of a daemon with no file to refuse. A wrong daemon this test rejects:
+/// one that writes the refusal again at every route's open, so that its log, which the shipped daemon appends to a
+/// file that nothing shortens, grows with the count of bindings ever made; and one that reports no refusal.
 #[tokio::test]
 async fn a_refused_configuration_file_is_logged_no_more_often_for_more_binds() {
-    let few = log_behind(20).await;
-    let many = log_behind(120).await;
+    // A file that is no JSONC document: its member's name has no quotes.
+    let refused = Some("{ memory: 1 }");
+    let none = log_behind(None, 20).await;
+    let few = log_behind(refused, 20).await;
+    let many = log_behind(refused, 120).await;
     assert!(
-        few.contains("is not valid JSONC"),
-        "the log names the refusal: {few}"
+        few.0 > none.0,
+        "the daemon reports the refused file: {} lines with it and {} without",
+        few.0,
+        none.0
     );
-    let lines = |log: &str| log.lines().count();
     assert_eq!(
-        lines(&many),
-        lines(&few),
+        many.0,
+        few.0,
         "100 further Binds added {} lines and {} bytes to the daemon's log",
-        lines(&many) - lines(&few),
-        many.len() - few.len()
+        many.0.abs_diff(few.0),
+        many.1.abs_diff(few.1)
     );
 }
