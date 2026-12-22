@@ -4114,6 +4114,14 @@ mod tests {
         inner
             .admit(route(1), Vec::new(), false, pending_kind, deadline)
             .expect("the first call is queued");
+        let (claimed_kind, mut claimed_rx) = unary_sender();
+        let (_, claimed) = inner
+            .admit(route(1), Vec::new(), false, claimed_kind, deadline)
+            .expect("the second call is queued");
+        assert!(
+            bridge_claims(&claimed),
+            "the bridge starts the second call's write"
+        );
         drop(data_rx);
 
         let (kind, _rx) = unary_sender();
@@ -4129,6 +4137,14 @@ mod tests {
             .expect("the pending call is settled at once")
             .expect_err("with an error");
         assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        let settled = claimed_rx
+            .try_recv()
+            .expect("the claimed call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::OutcomeUnknown);
+        assert_eq!(inner.queue_budget.used(), 0);
     }
 
     /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
