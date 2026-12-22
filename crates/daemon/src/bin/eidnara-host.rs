@@ -3516,6 +3516,66 @@ mod tests {
         }
     }
 
+    /// The two connect helpers at a publication whose setup socket takes the dial and answers nothing. A connect that
+    /// the command's own deadline cuts short, ahead of the client's 2 s handshake bound, reads as no answer in both;
+    /// a budget already spent and a dial that fails read as every other failed connect. A helper that reads only the
+    /// client's `handshake_timeout` as no answer, or a spent budget or a failed dial as one, fails here.
+    #[test]
+    fn a_connect_that_the_commands_own_deadline_cuts_short_reads_as_no_answer() {
+        use std::os::unix::fs::DirBuilderExt;
+        let root = tempfile::tempdir().expect("root");
+        // Discovery reads a publication only from a directory that is its owner's alone.
+        let dir = root.path().join("run");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .expect("dir");
+        let socket = dir.join("setup.sock");
+        let silent = std::os::unix::net::UnixListener::bind(&socket).expect("listener");
+        let publication = dir.join("connection.json");
+        let info = ConnectionInfo {
+            setup_socket: socket.to_str().expect("socket path").to_owned(),
+            key: vec![7; host_runtime::KEY_LEN],
+            daemon_id: [7; host_runtime::DAEMON_ID_LEN],
+            pid: std::process::id(),
+            daemon_ver: release_contract::DAEMON_VERSION.to_owned(),
+        };
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&publication)
+            .and_then(|mut file| file.write_all(&serde_json::to_vec(&info).expect("JSON")))
+            .expect("the publication is written");
+        let runtime = Runtime::new().expect("runtime");
+        let own = Duration::from_millis(200);
+
+        let asked = Instant::now();
+        assert_eq!(runtime.authenticate(&publication, asked + own), Err(true));
+        assert_eq!(
+            runtime.shutdown(&publication, Instant::now() + own),
+            Err(SHUTDOWN_UNANSWERED)
+        );
+        let waited = asked.elapsed();
+        assert!(
+            waited >= 2 * own && waited < host_runtime::CLIENT_HANDSHAKE_TIMEOUT,
+            "the command's deadline ended neither connect: {waited:?}"
+        );
+
+        assert_eq!(
+            runtime.authenticate(&publication, Instant::now()),
+            Err(false)
+        );
+        drop(silent);
+        std::fs::remove_file(&socket).expect("the setup socket is removed");
+        let ample = || Instant::now() + SPAWN_PUBLICATION_AUTH;
+        assert_eq!(runtime.authenticate(&publication, ample()), Err(false));
+        assert_eq!(
+            runtime.shutdown(&publication, ample()),
+            Err(SHUTDOWN_AUTHENTICATION_FAILED)
+        );
+    }
+
     #[test]
     fn version_floor_compares_the_leading_major_minor() {
         assert_eq!(

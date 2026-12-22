@@ -1,6 +1,6 @@
 //! `eidnara-host status` asks a running daemon's `host.status` once, and `probe` asks nothing; `start`, `stop` and
-//! `restart` tell a daemon that gives the handshake no answer from a connect that fails for another reason, and a
-//! `start` whose own child has ended answers at once.
+//! `restart` tell a daemon that gives the handshake no answer from a connect that fails for another reason and from
+//! a call that got no outcome, and a `start` whose own child has ended answers at once where nobody holds the root.
 //!
 //! The daemon here is a test host: this binary, re-executed as a child, runs a `host-runtime` host at a private data
 //! root whose health carries one recorded kernel block of `tests/fixtures/kernel-health-blocks.json`. A host stopped
@@ -32,6 +32,20 @@ const HOST_READY: Duration = Duration::from_secs(30);
 const HOLDS_STATUS: &str = "holds-host-status";
 /// The key of a test host that reports the latched block under a daemon version outside the supported range.
 const UNSUPPORTED_AND_LATCHED: &str = "unsupported-version-and-latched";
+/// The key of a test host that reports the healthy block and holds its root for [`SLOW_START`] before it publishes.
+const STARTS_SLOWLY: &str = "starts-slowly";
+const SLOW_START: Duration = Duration::from_secs(2);
+/// The arguments under which this binary runs as a test host.
+const HOST_ARGS: [&str; 4] = [
+    "--exact",
+    "status_query_test_host_reexecuted_by_the_parent",
+    "--nocapture",
+    "--test-threads=1",
+];
+/// The file in the home directory of a `start` that makes this binary, run as its payload's launcher, the launcher
+/// of another child: it holds the data root, and the launcher writes that child's process id beside it.
+const LAUNCHER_ROLE: &str = "launcher-of-another-child";
+const OTHER_CHILD_PID: &str = "other-child-pid";
 
 /// The recorded block keyed `key`; `healthy-before-the-member` is the healthy block with the latch's member removed, as
 /// a daemon of an earlier version reports it, the host that holds its status reports the healthy block, and the host
@@ -41,7 +55,7 @@ fn fixture_block(key: &str) -> Value {
     if let Ok(block @ Value::Object(_)) = serde_json::from_str(key) {
         return block;
     }
-    if key == HOLDS_STATUS {
+    if key == HOLDS_STATUS || key == STARTS_SLOWLY {
         return fixture_block("healthy");
     }
     if key == UNSUPPORTED_AND_LATCHED {
@@ -66,9 +80,11 @@ fn fixture_block(key: &str) -> Value {
     block
 }
 
-/// A host whose only work is to report one kernel block as the `context` component's health.
+/// A host whose only work is to report one kernel block as the `context` component's health, `start_delay` behind
+/// taking its root.
 struct BlockHost {
     block: Value,
+    start_delay: Duration,
 }
 
 impl HostHandler for BlockHost {
@@ -89,6 +105,7 @@ impl HostHandler for BlockHost {
     }
 
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        tokio::time::sleep(self.start_delay).await;
         Ok(())
     }
 
@@ -133,6 +150,11 @@ fn status_query_test_host_reexecuted_by_the_parent() {
     }
     let handler = BlockHost {
         block: fixture_block(&key),
+        start_delay: if key == STARTS_SLOWLY {
+            SLOW_START
+        } else {
+            Duration::ZERO
+        },
     };
     let daemon_ver = if key == UNSUPPORTED_AND_LATCHED {
         "eidnara-host/0.0.9"
@@ -148,6 +170,44 @@ fn status_query_test_host_reexecuted_by_the_parent() {
         .expect("runtime")
         .block_on(host_runtime::run(handler, config, CancellationToken::new()))
         .expect("the test host runs until it is killed");
+}
+
+/// Re-executed by `start` as the launcher of a payload, under the one argument `serve`, which selects this test by
+/// its name; a direct run, whose home directory holds no role file, returns at once. As another launcher would, it
+/// reads the startup envelope to its end, starts a test host that starts slowly at the data root the role file names,
+/// and ends once that host holds the root.
+// The launcher ends ahead of the child it starts, as the launcher this stands for does; the test that runs it ends that child.
+#[expect(clippy::zombie_processes)]
+#[test]
+fn launcher_that_start_runs_under_the_argument_serve() {
+    let role = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(LAUNCHER_ROLE));
+    let Some(root) = role.as_ref().and_then(|role| std::fs::read(role).ok()) else {
+        return;
+    };
+    let root = PathBuf::from(String::from_utf8(root).expect("a UTF-8 data root"));
+    std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).expect("the startup envelope");
+    let other = Command::new(std::env::current_exe().expect("test binary"))
+        .args(HOST_ARGS)
+        .env(CHILD_BLOCK, STARTS_SLOWLY)
+        .env(CHILD_ROOT, &root)
+        .stdin(Stdio::null())
+        .spawn()
+        .expect("the other child spawns");
+    let pid = role.expect("the role file").with_file_name(OTHER_CHILD_PID);
+    std::fs::write(pid, other.id().to_string()).expect("the other child's process id");
+    let started = Instant::now();
+    let freshness = host_runtime::ProbeFreshness::default();
+    while host_runtime::probe_lifecycle(Some(&root), &freshness)
+        .expect("probe")
+        .state
+        == host_runtime::LifecycleState::Stopped
+    {
+        assert!(
+            started.elapsed() < HOST_READY,
+            "the other child never took the root"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// A test host in a child process at its own data root; dropped, it is killed, stopped or not, and reaped.
@@ -173,12 +233,7 @@ impl TestHost {
 
     async fn start_at(key: &str, root: tempfile::TempDir) -> Self {
         let child = Command::new(std::env::current_exe().expect("test binary"))
-            .args([
-                "--exact",
-                "status_query_test_host_reexecuted_by_the_parent",
-                "--nocapture",
-                "--test-threads=1",
-            ])
+            .args(HOST_ARGS)
             .env(CHILD_BLOCK, key)
             .env(CHILD_ROOT, root.path())
             .stdout(Stdio::null())
@@ -214,28 +269,12 @@ impl TestHost {
     }
 
     fn signal(&self, signal: rustix::process::Signal) {
-        let pid = rustix::process::Pid::from_raw(i32::try_from(self.child.id()).expect("pid"))
-            .expect("nonzero pid");
-        rustix::process::kill_process(pid, signal).expect("signal reaches the test host");
+        signal_process(self.child.id(), signal);
     }
 
     /// Stops this host by `SIGSTOP` and returns once the kernel reports it stopped.
     fn suspend(&self) {
-        self.signal(rustix::process::Signal::STOP);
-        let stat = format!("/proc/{}/stat", self.child.id());
-        let started = Instant::now();
-        // The state is the first field behind the command's closing parenthesis.
-        while !std::fs::read_to_string(&stat)
-            .expect("the host's stat")
-            .rsplit_once(") ")
-            .is_some_and(|(_, rest)| rest.starts_with('T'))
-        {
-            assert!(
-                started.elapsed() < HOST_READY,
-                "the test host never stopped"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        suspend_process(self.child.id());
     }
 
     /// Runs one command of the shipped binary against this host's data root: its exit code, its one JSON line, and
@@ -252,19 +291,48 @@ impl Drop for TestHost {
     }
 }
 
+fn signal_process(pid: u32, signal: rustix::process::Signal) {
+    let pid =
+        rustix::process::Pid::from_raw(i32::try_from(pid).expect("pid")).expect("nonzero pid");
+    rustix::process::kill_process(pid, signal).expect("signal reaches the host");
+}
+
+/// Stops the process `pid` by `SIGSTOP` and returns once the kernel reports it stopped.
+fn suspend_process(pid: u32) {
+    signal_process(pid, rustix::process::Signal::STOP);
+    let stat = format!("/proc/{pid}/stat");
+    let started = Instant::now();
+    // The state is the first field behind the command's closing parenthesis.
+    while !std::fs::read_to_string(&stat)
+        .expect("the host's stat")
+        .rsplit_once(") ")
+        .is_some_and(|(_, rest)| rest.starts_with('T'))
+    {
+        assert!(started.elapsed() < HOST_READY, "the host never stopped");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 fn run_at(root: &Path, command: &str) -> (i32, Value, Duration) {
     run_with(root, &[command], &[])
+}
+
+/// The shipped binary's command at the data root `root`, with arguments and environment variables of its own.
+fn host_command(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
+    let mut command = Command::new(BIN);
+    command
+        .args(args)
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .envs(env.iter().copied())
+        .stdin(Stdio::null());
+    command
 }
 
 /// [`run_at`] with arguments and environment variables of the command's own.
 fn run_with(root: &Path, args: &[&str], env: &[(&str, &str)]) -> (i32, Value, Duration) {
     let started = Instant::now();
-    let output = Command::new(BIN)
-        .args(args)
-        .env_clear()
-        .env("XDG_DATA_HOME", root)
-        .envs(env.iter().copied())
-        .stdin(Stdio::null())
+    let output = host_command(root, args, env)
         .output()
         .expect("eidnara-host runs");
     let elapsed = started.elapsed();
@@ -638,33 +706,65 @@ fn assert_standing(host: &mut TestHost) {
 
 /// Removes the setup socket the host's publication names, so a connect fails for another reason than time.
 fn remove_setup_socket(host: &TestHost) {
-    let publication = host_runtime::runtime_dir_path(Some(host.root.path()))
-        .expect("runtime dir")
-        .join(host_runtime::CONNECTION_FILE_NAME);
-    let info = host_runtime::read_connection_file(&publication).expect("the publication");
+    let info = host_runtime::read_connection_file(publication_at(host.root.path()))
+        .expect("the publication");
     std::fs::remove_file(&info.setup_socket).expect("the setup socket is removed");
 }
 
-/// `restart` with a development payload that it stages ahead of its handshake.
+/// Changes the key in the host's publication, so the daemon answers a connect and refuses its credential.
+fn replace_connection_key(host: &TestHost) {
+    let publication = publication_at(host.root.path());
+    let bytes = std::fs::read(&publication).expect("the publication");
+    let mut info: Value = serde_json::from_slice(&bytes).expect("a JSON publication");
+    let first = info["key"][0].as_u64().expect("a key byte");
+    info["key"][0] = Value::from((first + 1) % 256);
+    std::fs::write(&publication, info.to_string()).expect("the publication is rewritten");
+}
+
+fn publication_at(root: &Path) -> PathBuf {
+    host_runtime::runtime_dir_path(Some(root))
+        .expect("runtime dir")
+        .join(host_runtime::CONNECTION_FILE_NAME)
+}
+
+/// The exit code and the one JSON line of a command that was spawned with its output piped.
+fn answer_of(command: Child) -> (i32, Value) {
+    let output = command.wait_with_output().expect("the command ends");
+    let result = serde_json::from_slice(&output.stdout).expect("one JSON line");
+    (output.status.code().expect("exit code"), result)
+}
+
+/// A development payload, which `restart` stages as its successor ahead of its handshake.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+struct DevPayload(tempfile::TempDir);
+
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+impl DevPayload {
+    /// The environment that admits the payload's launcher.
+    const ENV: (&str, &str) = ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1");
+
+    fn new() -> Self {
+        if !cfg!(debug_assertions) {
+            panic!("the development payload needs a debug build");
+        }
+        let payload = tempfile::tempdir().expect("payload");
+        std::fs::create_dir_all(payload.path().join("bin")).expect("payload bin dir");
+        std::fs::write(payload.path().join("bin/tool"), b"#dev-binary-bytes")
+            .expect("payload tool");
+        Self(payload)
+    }
+
+    fn restart(&self) -> [&str; 3] {
+        let payload = self.0.path().to_str().expect("payload path");
+        ["restart", "--payload-dir", payload]
+    }
+}
+
+/// `restart` with a development payload.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 fn restart_with_dev_payload(host: &TestHost) -> (i32, Value, Duration) {
-    if !cfg!(debug_assertions) {
-        panic!("the development payload needs a debug build");
-    }
-    let payload = tempfile::tempdir().expect("payload");
-    let payload = payload.path();
-    std::fs::create_dir_all(payload.join("bin")).expect("payload bin dir");
-    std::fs::write(payload.join("bin/tool"), b"#dev-binary-bytes").expect("payload tool");
-    let restart = [
-        "restart",
-        "--payload-dir",
-        payload.to_str().expect("payload path"),
-    ];
-    run_with(
-        host.root.path(),
-        &restart,
-        &[("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")],
-    )
+    let payload = DevPayload::new();
+    run_with(host.root.path(), &payload.restart(), &[DevPayload::ENV])
 }
 
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
@@ -687,6 +787,34 @@ async fn stop_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout()
     assert_resumed_and_running(&mut host);
 }
 
+/// Runs a lifecycle command against a host stopped by a signal and removes the host's lifecycle record while the
+/// command waits on its handshake, so that the probe behind the handshake reads wedged. The command's exit code and
+/// result, once its wait covered the handshake.
+fn answer_with_the_record_removed_behind_the_handshake(
+    host: &TestHost,
+    args: &[&str],
+    env: &[(&str, &str)],
+) -> (i32, Value) {
+    let record = host_runtime::runtime_dir_path(Some(host.root.path()))
+        .expect("runtime dir")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    assert!(record.exists(), "the host holds its lifecycle record");
+    let asked = Instant::now();
+    let command = host_command(host.root.path(), args, env)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the command starts");
+    // The settle probe runs at once; the handshake then waits its 2 s bound.
+    std::thread::sleep(Duration::from_millis(800));
+    std::fs::remove_file(&record).expect("the lifecycle record is removed");
+    let (code, result) = answer_of(command);
+    let elapsed = asked.elapsed();
+    // The wait covers the handshake, so the answer comes from the probe behind it, not from the settle probe.
+    let waited = host_runtime::CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100);
+    assert!(elapsed >= waited, "{elapsed:?}: {result}");
+    (code, result)
+}
+
 /// Z1's bound: the timeout is the answer only where the probe behind the handshake still reads running. Here the
 /// stopped host's lifecycle record is removed while `stop` waits on the handshake, so that probe reads wedged, and the
 /// answer is no timeout. A no-answer arm that answers the timeout for every probe but a stopped one fails here.
@@ -694,55 +822,64 @@ async fn stop_answers_a_daemon_that_gives_the_handshake_no_answer_as_a_timeout()
 async fn stop_answers_no_timeout_where_the_probe_behind_the_handshake_reads_another_state() {
     let host = TestHost::start("healthy").await;
     host.suspend();
-    let record = host_runtime::runtime_dir_path(Some(host.root.path()))
-        .expect("runtime dir")
-        .join(host_runtime::LIFECYCLE_RECORD_NAME);
-    assert!(record.exists(), "the host holds its lifecycle record");
-    let asked = Instant::now();
-    let stop = Command::new(BIN)
-        .arg("stop")
-        .env_clear()
-        .env("XDG_DATA_HOME", host.root.path())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("stop starts");
-    // The settle probe runs at once; the handshake then waits its 2 s bound.
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    std::fs::remove_file(&record).expect("the lifecycle record is removed");
-    let output = stop.wait_with_output().expect("stop ends");
-    let elapsed = asked.elapsed();
-    let result: Value = serde_json::from_slice(&output.stdout).expect("one JSON line");
-    // The wait covers the handshake, so the answer comes from the probe behind it, not from the settle probe.
-    let waited = host_runtime::CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100);
-    assert!(elapsed >= waited, "{elapsed:?}: {result}");
-    assert_eq!(output.status.code(), Some(1), "{result}");
+    let (code, result) = answer_with_the_record_removed_behind_the_handshake(&host, &["stop"], &[]);
+    assert_eq!(code, 1, "{result}");
     // The answer such a probe had before this change, which the ticket keeps for every probe but a running one.
     assert_eq!(result["reason"], "authentication_failed", "{result}");
 }
 
-/// Z2, the control: a connect that fails for another reason than time, here at a daemon whose setup socket is gone,
-/// keeps `authentication_failed`. A `stop` that renames every failed connect a timeout fails here.
+/// Z1's bound for `start` and `restart`, gated as their Z1 rows: each keeps the answer it had where the probe behind
+/// its handshake reads wedged, `restart` with both effects false. A command whose own no-answer arm answers the
+/// timeout for every probe but a stopped one fails here.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn start_and_restart_answer_no_timeout_where_the_probe_behind_the_handshake_reads_another_state()
+ {
+    let payload = DevPayload::new();
+    let restart = payload.restart();
+    for (args, env) in [
+        (&["start"][..], &[][..]),
+        (&restart[..], &[DevPayload::ENV][..]),
+    ] {
+        let host = TestHost::start("healthy").await;
+        host.suspend();
+        let (code, result) = answer_with_the_record_removed_behind_the_handshake(&host, args, env);
+        assert_eq!(code, 1, "{result}");
+        assert_eq!(result["reason"], "authentication_failed", "{result}");
+        if args[0] == "restart" {
+            assert_no_effects(&result);
+        }
+    }
+}
+
+/// Z2, the control: a connect that fails for another reason than time keeps `authentication_failed`, at a daemon
+/// whose setup socket is gone and at one that answers and refuses the credential its publication carries. A `stop`
+/// that renames every failed connect a timeout, or every one but a failed dial, fails here.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn stop_keeps_authentication_failed_for_a_connect_that_fails_for_another_reason() {
-    let mut host = TestHost::start("healthy").await;
-    remove_setup_socket(&host);
-    assert_running_and_failed(host.run("stop"), "authentication_failed");
-    assert_standing(&mut host);
+    for fail_the_connect in [remove_setup_socket, replace_connection_key] {
+        let mut host = TestHost::start("healthy").await;
+        fail_the_connect(&host);
+        assert_running_and_failed(host.run("stop"), "authentication_failed");
+        assert_standing(&mut host);
+    }
 }
 
 /// Z2 for `start` and `restart`, gated as their Z1 rows: each keeps `authentication_failed` at a daemon whose setup
-/// socket is gone, `restart` with both effects false. A command that renames its own failed connect a timeout fails
-/// here.
+/// socket is gone and at one that refuses the credential, `restart` with both effects false. A command that renames
+/// its own failed connect a timeout fails here.
 #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn start_and_restart_keep_authentication_failed_for_a_connect_that_fails_for_another_reason()
 {
-    let host = TestHost::start("healthy").await;
-    remove_setup_socket(&host);
-    assert_running_and_failed(host.run("start"), "authentication_failed");
-    let result =
-        assert_running_and_failed(restart_with_dev_payload(&host), "authentication_failed");
-    assert_no_effects(&result);
+    for fail_the_connect in [remove_setup_socket, replace_connection_key] {
+        let host = TestHost::start("healthy").await;
+        fail_the_connect(&host);
+        assert_running_and_failed(host.run("start"), "authentication_failed");
+        let result =
+            assert_running_and_failed(restart_with_dev_payload(&host), "authentication_failed");
+        assert_no_effects(&result);
+    }
 }
 
 /// Z1 for `start`, at the release's target as the other start tests: against a daemon stopped by a signal `start`
@@ -837,5 +974,52 @@ fn a_start_whose_own_child_has_ended_answers_at_once() {
     assert_eq!(
         (stop_code, &stopped["reason"]),
         (0, &Value::from("stopped"))
+    );
+}
+
+/// Kills, when dropped, the process whose id the closure reads: a daemon that is no child of this test, wherever
+/// the test ends.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+struct Killed<F: Fn() -> Option<u32>>(F);
+
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+impl<F: Fn() -> Option<u32>> Drop for Killed<F> {
+    fn drop(&mut self) {
+        let pid = (self.0)().and_then(|pid| i32::try_from(pid).ok());
+        if let Some(pid) = pid.and_then(rustix::process::Pid::from_raw) {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        }
+    }
+}
+
+/// Z3's guard, gated as its row: the wait leaves early only where the root reads stopped. Here the command's own
+/// child is this binary as a launcher that starts another child, a test host that starts slowly, and ends once that
+/// host holds the root, as the child of a launcher that died would hold it. `start` waits on and answers
+/// `lifecycle_busy` with the state `running` once the other host has published. A wait that leaves wherever its own
+/// child has ended answers `startup_timeout` while the other host is still starting, and fails here.
+#[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_start_whose_own_child_has_ended_waits_on_where_another_child_holds_the_root() {
+    if !cfg!(debug_assertions) {
+        panic!("a payload unbound by a manifest stages in a debug build alone");
+    }
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    let home = root.path().join("home");
+    std::fs::create_dir(&home).expect("home");
+    std::fs::write(home.join(LAUNCHER_ROLE), data.to_str().expect("data root")).expect("role");
+    let launcher = std::env::current_exe().expect("test binary");
+    let payload = payload_with_launcher(&root.path().join("launcher"), &launcher);
+    let pid = home.join(OTHER_CHILD_PID);
+    let _other = Killed(|| std::fs::read_to_string(&pid).ok()?.parse().ok());
+    let env = [
+        ("HOME", home.to_str().expect("home")),
+        ("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000"),
+    ];
+    let (code, result, _) = run_with(&data, &["start", "--payload-dir", &payload], &env);
+    assert_eq!(
+        (code, &result["state"], &result["reason"]),
+        (1, &Value::from("running"), &Value::from("lifecycle_busy")),
+        "{result}"
     );
 }
