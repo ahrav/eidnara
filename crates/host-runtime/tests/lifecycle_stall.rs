@@ -457,7 +457,8 @@ fn stall_role_host() {
         return;
     };
     let data_root = tempfile::tempdir().expect("temp data root");
-    announce(&format!("ROOT {}", data_root.path().display()));
+    // A line of its own: libtest on one thread writes `test stall_role_host ... ` with no newline first.
+    announce(&format!("\nROOT {}", data_root.path().display()));
     let hung_at = Arc::new(std::sync::OnceLock::new());
     let handler = TimedHealthHandler {
         inner: TestHandler::new(),
@@ -601,6 +602,12 @@ impl HostProcess {
 
 impl Drop for HostProcess {
     fn drop(&mut self) {
+        // Resumed first, so a test that panics with the host stopped leaves no stopped process; a
+        // reaped child's process id is not signalled.
+        if let Ok(None) = self.child.try_wait() {
+            let pid = rustix::process::Pid::from_child(&self.child);
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::CONT);
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -646,8 +653,16 @@ fn connect_once(
         .build()
         .expect("client runtime");
     let started = std::time::Instant::now();
-    let result = runtime.block_on(host_runtime::Client::connect(publication));
-    (result, started.elapsed())
+    // The test's own bound: a connect that never returns fails here, and the host is resumed and
+    // reaped by `HostProcess`'s Drop.
+    let result = runtime
+        .block_on(async {
+            tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
+        })
+        .expect("the connect returns within the test's budget");
+    let took = started.elapsed();
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    (result, took)
 }
 
 /// A daemon that gives no answer is told from one whose proof is wrong. A connect to a host process stopped by
@@ -655,15 +670,12 @@ fn connect_once(
 /// `handshake_timeout`; the control, a publication whose key differs in one byte, answers `authentication_failed`.
 #[test]
 fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_the_bound() {
+    // The wire document's Section 11 row: one 2 s absolute handshake deadline.
+    assert_eq!(CLIENT_HANDSHAKE_TIMEOUT, Duration::from_secs(2));
     let mut host = HostProcess::spawn(ROLE_SLOW_PROBE);
     let root = host.expect_line("ROOT ");
     let publication = connection_file(std::path::Path::new(&root["ROOT ".len()..]));
     host.expect_line("PROBE 1");
-    let waited = std::time::Instant::now();
-    while !publication.exists() {
-        assert!(waited.elapsed() < BUDGET, "the host never published");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 
     let mut wrong =
         host_runtime::read_connection_file(&publication).expect("publication validates");
@@ -698,9 +710,11 @@ fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_
             .code(),
         "handshake_timeout"
     );
+    // The connect's deadline starts after `took`'s clock and no timer fires early; the upper slack
+    // leaves a loaded runner 2 s.
     assert!(
-        took >= CLIENT_HANDSHAKE_TIMEOUT - Duration::from_millis(100)
-            && took < CLIENT_HANDSHAKE_TIMEOUT + Duration::from_secs(1),
+        took >= CLIENT_HANDSHAKE_TIMEOUT
+            && took < CLIENT_HANDSHAKE_TIMEOUT + Duration::from_secs(2),
         "the connect ends at the handshake's bound, after {took:?}"
     );
 

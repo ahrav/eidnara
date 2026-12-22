@@ -8,6 +8,7 @@
  * `loadPiConfig()` uses schema defaults when neither config file exists.
  */
 
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import type {
@@ -55,6 +56,7 @@ import {
     type PiTypedRecordData,
     piCaptureMessages,
     piMessageText,
+    piTypedRecord,
     piTypedRecordData,
     TYPED_RECORD,
 } from "@eidnara/opencode/shared/memory-capture";
@@ -66,6 +68,7 @@ import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 
 import { handlePiCloneSessionStart } from "./clone-inheritance";
@@ -908,7 +911,55 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = ctx.sessionManager.getSessionId();
         const leaf = ctx.sessionManager.getLeafId();
         if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
+        if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
     });
+    /**
+     * A fork whose point stands between an expanded entry and its record keeps the entry and loses
+     * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
+     * entry a line, is read and never written: each record in it that names an entry of the fork's
+     * branch is written again, in the file's order, where the branch held no record for that entry
+     * when the read began; a line that does not parse is skipped. OMP pairs no typed input, so its
+     * forks carry nothing. A failure is logged and stops the carry; the fork keeps what it holds.
+     * Without the record the entry's transform row carries no `userTyped: false`, so the daemon
+     * would admit its body as the user's words. The adapter parses the file itself: Pi's package is
+     * an optional peer the built adapter imports no value from. A parent file past the bound of
+     * bytes is not read, and the fork stands as before the carry.
+     */
+    const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
+    function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
+        if (ompHost || typeof parentFile !== "string") return;
+        try {
+            const size = statSync(parentFile).size;
+            if (size > MAX_CARRIED_PARENT_BYTES) {
+                warn(
+                    `typed records not carried: parent of ${size} bytes, bound ${MAX_CARRIED_PARENT_BYTES}`,
+                );
+                return;
+            }
+            const branch = branchOf(sessionId);
+            branch.sync(reader);
+            const lost: { entry: string; text: string | null }[] = [];
+            const lines = readRegularFileSync(parentFile, MAX_CARRIED_PARENT_BYTES).split("\n");
+            for (const line of lines) {
+                let record: ReturnType<typeof piTypedRecord>;
+                try {
+                    record = piTypedRecord(JSON.parse(line));
+                } catch {
+                    continue;
+                }
+                if (
+                    record &&
+                    branch.indexOf(record.entry) !== undefined &&
+                    branch.recordedTexts(record.entry).length === 0
+                )
+                    lost.push(record);
+            }
+            for (const { entry, text } of lost)
+                pi.appendEntry(TYPED_RECORD, piTypedRecordData(entry, text));
+        } catch (error) {
+            warn("typed record carry to the fork stopped:", error);
+        }
+    }
     /**
      * The entries of the branch after `leaf`, read from the end through the session's branch
      * index; where `leaf` is not on the branch, the read stops at the first entry older than
