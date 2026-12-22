@@ -29,7 +29,7 @@ use tokio::{
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{
-    auth::authenticate_client,
+    auth::{AuthError, authenticate_client},
     connection_file::{ConnectionInfo, DAEMON_ID_LEN, read_for_client},
     control::{OP_HOST_SHUTDOWN, OP_HOST_STATUS, OP_ROUTE_OPEN},
     handler::{HealthStatus, RouteHandle, RouteIdentity, RouteTarget, TargetKind},
@@ -425,15 +425,19 @@ impl Client {
                 "client handshake timed out",
             ));
         }
+        // The single handshake deadline (§11.2) answers `handshake_timeout` from every substage,
+        // the authentication's own timer, which runs over the same budget, among them.
         let authenticated =
             timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
                 .await
                 .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(|_| {
-                    ClientError::new("authentication_failed", "daemon authentication failed")
+                .map_err(|error| match error {
+                    AuthError::Timeout { .. } => {
+                        ClientError::new("handshake_timeout", "client handshake timed out")
+                    }
+                    _ => ClientError::new("authentication_failed", "daemon authentication failed"),
                 })?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
-        // The single handshake deadline (§11.2) is reported as `handshake_timeout` from every substage.
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {
                 ClientError::new("handshake_timeout", "client handshake timed out")
@@ -1468,13 +1472,30 @@ impl Inner {
         // `admission` because the host's ingress watermark rejects a correlation below the last one
         // it saw: two admissions must enter the queue in allocation order. It runs after `pending`
         // and `correlations` are released so the writer's waker never fires under those locks.
-        let Ok(permit) = self.data_tx.try_reserve() else {
-            correlations.restore(corr);
-            return Err(CallError::local(
-                SendOutcome::NotSent,
-                "writer_queue_full",
-                "writer data queue is full",
-            ));
+        let permit = match self.data_tx.try_reserve() {
+            Ok(permit) => permit,
+            Err(mpsc::error::TrySendError::Full(())) => {
+                correlations.restore(corr);
+                return Err(CallError::local(
+                    SendOutcome::NotSent,
+                    "writer_queue_full",
+                    "writer data queue is full",
+                ));
+            }
+            Err(mpsc::error::TrySendError::Closed(())) => {
+                // The writer task is gone (its runtime shut down, or it panicked): the generation
+                // retires as on exhausted correlations. `retire` re-enters `admission` and
+                // `pending`, so the guards are released first.
+                drop(correlations);
+                drop(pending);
+                drop(_admission);
+                self.retire("connection_retired");
+                return Err(CallError::local(
+                    SendOutcome::NotSent,
+                    "connection_retired",
+                    "connection generation is retired",
+                ));
+            }
         };
         pending.insert(
             key,
@@ -4064,6 +4085,33 @@ mod tests {
 
         drop(data_rx);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// A closed writer channel retires the generation, so a call already pending settles at once with
+    /// `connection_retired` instead of at its deadline.
+    #[tokio::test]
+    async fn a_closed_writer_channel_retires_and_settles_the_pending_calls() {
+        let (inner, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (pending_kind, mut pending_rx) = unary_sender();
+        inner
+            .admit(route(1), Vec::new(), false, pending_kind, deadline)
+            .expect("the first call is queued");
+        drop(data_rx);
+
+        let (kind, _rx) = unary_sender();
+        let error = inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a closed channel takes no frame");
+        assert_eq!(error.outcome(), SendOutcome::NotSent);
+        assert_eq!(error.code(), "connection_retired");
+        assert!(inner.retired.load(Ordering::Acquire));
+        assert!(inner.cancel.is_cancelled());
+        let settled = pending_rx
+            .try_recv()
+            .expect("the pending call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
