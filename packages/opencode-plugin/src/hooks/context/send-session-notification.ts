@@ -1,5 +1,6 @@
 import { getErrorMessage } from "../../shared/error-message";
 import { sessionLog } from "../../shared/logger";
+import { resolvedSdkError } from "../../shared/model-suggestion-retry";
 import {
     broadcastLiveNotification,
     isTuiConnected,
@@ -464,11 +465,12 @@ export async function sendUserPrompt(
         },
     };
 
+    let result: unknown;
     if (typeof c.session?.promptAsync === "function") {
         // `promptAsync` only enqueues the turn, so a call still pending after the deadline is a stuck endpoint, not a long turn.
         const controller = new AbortController();
         try {
-            await withTimeout(
+            result = await withTimeout(
                 c.session.promptAsync({ ...input, signal: controller.signal }),
                 notificationSendTimeoutMs,
                 "user prompt delivery timed out",
@@ -479,8 +481,11 @@ export async function sendUserPrompt(
         }
     } else if (typeof c.session?.prompt === "function") {
         // `prompt` returns after the model turn completes; a deadline here would report a slow turn as an undelivered prompt.
-        await Promise.resolve(c.session.prompt(input));
+        result = await Promise.resolve(c.session.prompt(input));
     } else {
         throw new Error("session prompt API unavailable for user prompt");
     }
+    // Without `throwOnError` the SDK resolves an HTTP error as `{ error }`; a turn's own error sits under `data`.
+    const rejected = resolvedSdkError(result);
+    if (rejected) throw new Error(`session prompt rejected: ${JSON.stringify(rejected)}`);
 }

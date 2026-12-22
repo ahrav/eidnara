@@ -1009,6 +1009,36 @@ describe("createEidnaraCommandHandler", () => {
             expect(sendNotification.mock.calls.at(-1)?.[2]).toEqual({ forcePersist: true });
         });
 
+        it("tells the user when OpenCode answers the augmented prompt with an HTTP error", async () => {
+            const context_researcherClient = {
+                session: {
+                    create: mock(async () => ({ data: { id: "context_researcher-child" } })),
+                    prompt: mock(async () => undefined),
+                    promptAsync: mock(async () => ({ error: { name: "NotFoundError" } })),
+                    messages: mock(async () => ({ data: [] })),
+                    delete: mock(async () => ({ data: undefined })),
+                },
+            };
+            const { run, texts } = setup(undefined, {
+                context_researcher: {
+                    config: { timeout_ms: 5_000 },
+                    projectPath: "/repo/project",
+                    resolveSessionDirectory: () => "/repo/project",
+                    client: context_researcherClient as never,
+                },
+            });
+
+            await expectSentinel(
+                run("eidnara-aug", "ses-aug-404", "Ship the migration"),
+                "eidnara-aug",
+            );
+
+            const failure = texts().find((text) => text.startsWith("## /eidnara-aug — Failed"));
+            expect(context_researcherClient.session.promptAsync).toHaveBeenCalledTimes(1);
+            expect(failure).toContain('session prompt rejected: {"name":"NotFoundError"}');
+            expect(failure).toContain("Ship the migration");
+        });
+
         it("reports an unconfirmed delivery instead of a lost prompt when the send times out", async () => {
             const context_researcherClient = {
                 session: {

@@ -647,4 +647,27 @@ describe("sendUserPrompt", () => {
             sendUserPrompt({ session: { promptAsync } }, "ses-busy", "hello"),
         ).rejects.toThrow("session is busy");
     });
+
+    // The host's SDK client has no `throwOnError`, so an HTTP 4xx answer resolves as `{ error }`.
+    it("rejects a prompt the SDK resolves as an HTTP error on either send path", async () => {
+        const rejected = { error: { name: "BadRequest", data: { message: "bad part" } } };
+        const promptAsync = mock(async () => rejected);
+        await expect(
+            sendUserPrompt({ session: { promptAsync } }, "ses-400", "hello"),
+        ).rejects.toThrow(
+            'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
+        );
+        const prompt = mock(async () => rejected);
+        await expect(
+            sendUserPrompt({ session: { prompt } }, "ses-400-sync", "hello"),
+        ).rejects.toThrow(
+            'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
+        );
+    });
+
+    it("accepts a sync prompt whose model turn ended with an error", async () => {
+        const prompt = mock(async () => ({ data: { info: { error: { name: "APIError" } } } }));
+        await sendUserPrompt({ session: { prompt } }, "ses-turn-error", "hello");
+        expect(prompt).toHaveBeenCalledTimes(1);
+    });
 });
