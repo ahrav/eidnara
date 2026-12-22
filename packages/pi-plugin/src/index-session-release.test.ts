@@ -1677,6 +1677,42 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("spends no event on a pairing that meets an entry whose time is no string", async () => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            await handlerOf(registrations, "input")(
+                { type: "input", text: "Summarize the open issues.", source: "extension" },
+                ctx,
+            );
+            const unreadable = {
+                toString() {
+                    throw new Error("no time");
+                },
+            };
+            branch.push(userEntry("sent", "Summarize the open issues."), {
+                ...userEntry("unreadable", "An entry whose time is no string."),
+                timestamp: unreadable,
+            });
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered.filter(({ role }) => role === "user")).toEqual([
+                { id: "unreadable", role: "user", text: "An entry whose time is no string." },
+            ]);
+            expect(
+                branch.flatMap((entry) =>
+                    (entry as { type: string }).type === "custom"
+                        ? [(entry as { data: unknown }).data]
+                        : [],
+                ),
+            ).toEqual([{ entry: "sent" }]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("counts as typing the sources interactive and rpc alone", async () => {
         const { offered, call } = captureCalls();
         try {

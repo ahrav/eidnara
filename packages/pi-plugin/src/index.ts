@@ -954,7 +954,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const entries: SessionEntry[] = [];
         for (let index = branch.length - 1; index > stop; index -= 1) {
             const entry = reader.getEntry(branch.idAt(index) as string);
-            if (!entry || (stop < 0 && Date.parse(entry.timestamp) < notBefore)) break;
+            if (!entry) break;
+            const time = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
+            if (stop < 0 && time < notBefore) break;
             entries.push(entry);
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
@@ -1051,13 +1053,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 !typing.paired.has(entry.id),
         );
         const candidates = (entry: SessionMessageEntry): TypingEvent[] => {
-            const appended = Date.parse(entry.timestamp);
+            const appended =
+                typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : Number.NaN;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             const bound =
                 typeof stamp === "number" && Number.isFinite(stamp)
                     ? Math.min(stamp, appended)
                     : appended;
-            return Number.isNaN(bound) ? [] : typing.waiting.filter((input) => input.at <= bound);
+            return typing.waiting.filter((input) => input.at <= bound);
         };
         const storedText = (entry: SessionMessageEntry) =>
             piMessageText(entry.message as { content?: unknown });
