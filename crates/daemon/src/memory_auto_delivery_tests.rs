@@ -14450,6 +14450,70 @@ async fn a_contest_of_a_note_an_earlier_commit_retired_outside_its_links_is_drop
     assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
 }
 
+/// A declared contest that leaves its row where it stood moves nothing. The
+/// release day stands contested by a doubt; one batch of a question about
+/// the package manager that reaffirms the release day word for word, and a
+/// later correction of the package manager that repeats the same doubt
+/// against the release day. The question freezes after the correction,
+/// whose repeated doubt leaves the row as it was, so the reaffirmation is
+/// kept and settles the contest, and both commit in the pass.
+#[tokio::test]
+async fn a_contest_that_moved_no_row_leaves_an_earlier_reaffirmation_its_effect() {
+    let (asked, yarn) = (
+        "Do we still use pnpm for installs?",
+        "Use yarn for installs in this repository.",
+    );
+    let doubt = "Did we stop cutting release branches on Thursday?";
+    let (handler, store, _dir, _project) = delivery_handler(capture_config()).await;
+    let stored = [("m0", "user", THURSDAY), ("m1", "user", PNPM)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m9", "user", doubt)],
+        |_, existing| {
+            vec![Extracted {
+                contests: ids_of(existing, &[&stated(THURSDAY)]),
+                ..fact(doubt)
+            }]
+        },
+    )
+    .await;
+    let (first, second) = (format!("{asked} {THURSDAY}"), format!("{yarn} {doubt}"));
+    let messages = [
+        ("m2", "user", first.as_str()),
+        ("m3", "user", second.as_str()),
+    ];
+    let jobs = enqueue(&handler, SECOND, "s2", &messages).await;
+    drain(&handler, SECOND, "s2", &messages, |text, existing| {
+        let id = |s: &str| ids_of(existing, &[&stated(s)]);
+        if text == second {
+            let again = Extracted {
+                contests: id(THURSDAY),
+                duplicate_of: id(doubt).into_iter().next(),
+                ..fact(doubt)
+            };
+            return vec![replacing(yarn, &id(PNPM)[0]), again];
+        }
+        let reaffirmed = Extracted {
+            duplicate_of: id(THURSDAY).into_iter().next(),
+            ..fact(THURSDAY)
+        };
+        let asking = Extracted {
+            contests: id(PNPM),
+            ..fact(asked)
+        };
+        vec![asking, reaffirmed]
+    })
+    .await;
+    let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
+    assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+    let block = project_memory_block(&serve(&handler, THIRD, "s3").await).unwrap();
+    let line = line_of(&block, &stated(THURSDAY));
+    assert!(!line.contains("; contested "), "{block}");
+}
+
 /// A correction replaces a statement that was recorded beside an agent's
 /// note, and a second memory of the same message names that note. The note
 /// is retired with the statement after every memory has checked its

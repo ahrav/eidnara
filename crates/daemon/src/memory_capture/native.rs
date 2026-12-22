@@ -1555,8 +1555,8 @@ impl CaptureWork {
             .collect();
         let mut waiting: Vec<usize> = (0..sources.len()).collect();
         let [mut committed, mut contested, mut kept]: [Vec<String>; 3] = Default::default();
-        // Each row a completed plan replaced, retired or contested, beside
-        // the index of its source.
+        // Each row a completed plan's commit moved (replaced, retired or
+        // rewrote), beside the index of its source.
         let mut moved: Vec<(usize, String)> = Vec::new();
         while !waiting.is_empty() {
             let at = waiting.remove(next_source(&waiting, &follows, &claims, &committed));
@@ -1582,7 +1582,7 @@ impl CaptureWork {
                 memories
             };
             // A memory that only repeats a row a plan of a later message
-            // committed ahead of it replaced, retired or contested repeats
+            // committed ahead of it moved repeats
             // a value that moved, as in [`settle_links`], where the row is an
             // approved statement: a repeat writes nothing beside one, and a
             // contest moves no other row. One that also contests keeps its link;
@@ -1791,8 +1791,7 @@ impl CaptureWork {
                 let rows = held.iter().flat_map(links);
                 match published {
                     super::Published::Completed(seq) => {
-                        let contests = held.iter().flat_map(|memory| memory.contests.clone());
-                        contested.extend(contests.clone());
+                        contested.extend(held.iter().flat_map(|memory| memory.contests.clone()));
                         // The offered rows the commit moved, its links' and others'.
                         let ids: Vec<String> = (plan.existing.iter())
                             .map(|known| known.id.clone())
@@ -1806,12 +1805,7 @@ impl CaptureWork {
                             })
                         });
                         let gone: Vec<String> = gone.map(|(id, _)| id).collect();
-                        moved.extend(
-                            rows.clone()
-                                .chain(contests)
-                                .chain(gone.clone())
-                                .map(|row| (at, row)),
-                        );
+                        moved.extend(gone.iter().map(|row| (at, row.clone())));
                         committed.extend(rows.chain(gone));
                     }
                     super::Published::Held => kept.extend(rows),
