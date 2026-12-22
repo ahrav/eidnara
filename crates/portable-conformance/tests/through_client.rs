@@ -1446,17 +1446,21 @@ fn the_next_open_retires_a_client_that_its_case_left_open() {
 }
 
 /// The release set gives every case the result of the run at the interface behind far ends that send each answer
-/// line under every variation, and the client answers no step itself: a client that discards a varied line where
-/// its case expects `unavailable` fails the count alone. A failure names each variation that fails alone, with
-/// what it fails. The planted clients of the next test fail it.
+/// line under every variation, and the client leaves no route and answers no step itself: one that discards a
+/// varied line where its case expects `unavailable` fails that count alone. A failure names each variation that
+/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s, so that a client that
+/// discards every varied line fails each of the row's eight runs in three minutes.
 #[test]
 fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
     let direct = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
     assert!(direct.passed, "the run at the interface passes");
+    let wait = Some(Duration::from_secs(5));
     let failed = |vary: &[Variation]| {
-        let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new).varied(vary);
+        let mut provider =
+            ThroughClient::new(Counted { wait, ..counted() }, Client::new).varied(vary);
         let mut failed = comparison(&direct, &run(&mut provider, &cases, HOST_REVISION));
+        failed.extend(provider.routes().left.clone());
         let own = provider.routes().unavailable;
         failed.extend((own > 0).then(|| format!("{own} steps the client answered itself")));
         failed
@@ -1481,11 +1485,10 @@ enum Planted {
 }
 
 impl Planted {
-    /// `line` as this client's reader hands it to the contract crate's client: empty where the client ends at the
-    /// line, as at its gateway's end. The first ends at a member that no answer of release 1 holds, as a reader
-    /// with a closed schema. The second reads a string by the bytes between its quotes, so a name written with an
-    /// escape is another name. The third takes the refusal that `unpaired` keeps, the last under no request id, as
-    /// the answer of its pending request: the refusal goes on once more under the id of each line behind it.
+    /// `line` as this client's reader hands it to the contract crate's client, empty where the client ends at it.
+    /// The first ends at a member that no answer of release 1 holds, as a reader with a closed schema. The second
+    /// reads a string by the bytes between its quotes, so a name with an escape is another name. The third takes the
+    /// refusal `unpaired` keeps, the last with no request id, as its pending request's: it goes on under each later id.
     fn takes(self, line: &[u8], unpaired: &mut String) -> Vec<u8> {
         const DEFINED: &str = "request_id refusal versions version handle capabilities scope results sources \
             outcome revision key content provenance";
@@ -1518,9 +1521,9 @@ impl Planted {
     }
 }
 
-/// The release set catches no planted client with the lines as a build of release 1 sends them, and each behind
-/// far ends that send every variation. A varied run has a Bind wait of 100 ms in place of the provider's 120 s: a
-/// client that discards each varied line waits it out at every Bind.
+/// The release set catches no planted client with the lines as a build of release 1 sends them, and each in every
+/// case behind far ends that send every variation, which no late Bind makes. A varied run has a Bind wait of
+/// 100 ms in place of the provider's 120 s: a client that discards each varied line waits it out at every Bind.
 #[test]
 fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");
@@ -1553,6 +1556,6 @@ fn the_release_set_catches_each_planted_reading_behind_the_varied_far_ends_alone
         let (as_sent, varied) = (differ(&[]), differ(&Variation::ALL));
         println!("{planted:?}: {as_sent} cases differ as sent, {varied} varied");
         assert_eq!(as_sent, 0, "{planted:?}: cases that differ as sent");
-        assert_ne!(varied, 0, "{planted:?}: cases that differ varied");
+        assert_eq!(varied, cases.len(), "{planted:?}: cases that differ varied");
     }
 }

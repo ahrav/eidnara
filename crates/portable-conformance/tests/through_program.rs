@@ -117,10 +117,11 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_on
 }
 
 /// The release set gives every case the result of the run at the interface through the example client behind far
-/// ends that send each answer line under every variation; a failure names each variation that fails alone, with
-/// the cases it fails. The varied lines reach a program: `env` in the client's place starts the relay as it
-/// stands and reads no line, so every case has that result with the lines as sent and none has it behind such
-/// far ends. A form that drops the variations gives each case that result there too.
+/// ends that send each answer line under every variation, and the filter's log holds the as-sent row's counts, so
+/// its client answered no step itself; a failure names each variation that fails alone, beside the order of the
+/// keys. The varied lines reach a program: `env` in the client's place starts the relay as it stands and reads no
+/// line, so every case has that result as sent and none behind such far ends, where a form that drops the
+/// variations gives each.
 #[test]
 fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_that_vary_their_lines()
 {
@@ -128,13 +129,20 @@ fn the_release_cases_give_the_same_results_through_a_program_behind_far_ends_tha
     let at_interface = run(&mut ScriptedProvider::new(), &cases, HOST_REVISION);
     assert!(at_interface.passed, "the run at the interface passes");
     let scratch = scratch("through-program-varied");
+    let log = scratch.join("filter.log");
     let differ = |program: &OsString, vary: &[Variation]| {
+        let _ = std::fs::remove_file(&log);
+        let env = vec![("CLIENT_FILTER_LOG".into(), log.clone().into_os_string())];
         let (inner, program) = (ScriptedProvider::new(), vec![program.clone()]);
-        let provider = ThroughProgram::new(inner, program, Vec::new(), scratch.clone());
-        comparison(
-            &at_interface,
-            &run(&mut provider.varied(vary), &cases, HOST_REVISION),
-        )
+        let provider = ThroughProgram::new(inner, program, env, scratch.clone());
+        let through = run(&mut provider.varied(vary), &cases, HOST_REVISION);
+        let mut failed = comparison(&at_interface, &through);
+        let words = std::fs::read_to_string(&log).unwrap_or_default();
+        let count = |word| words.lines().filter(|line| *line == word).count();
+        let counted = [count("client"), count("itself"), count("unavailable")];
+        let logged = !words.is_empty() && counted != [320, 20, 0];
+        failed.extend(logged.then(|| format!("the filter's lines {counted:?}")));
+        failed
     };
     let filter = client_filter().into_os_string();
     let varied = differ(&filter, &Variation::ALL);
