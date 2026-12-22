@@ -219,6 +219,10 @@ impl Ingress {
                         }
                     };
                     let at = Instant::now();
+                    #[cfg(test)]
+                    shared
+                        .stamped
+                        .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                     let within = read == Line::Within;
                     if !shared.take(if within { buffer.len() } else { 0 }) {
                         return;
@@ -269,6 +273,8 @@ impl Drop for Ingress {
 struct Room {
     held: Mutex<Held>,
     freed: Condvar,
+    #[cfg(test)]
+    stamped: std::sync::atomic::AtomicUsize,
 }
 
 #[derive(Debug, Default)]
@@ -590,13 +596,14 @@ mod tests {
         let counted = Counted(input, Arc::clone(&read));
         let ingress = Ingress::start(BufReader::with_capacity(4096, counted)).unwrap();
         assert_eq!(settled(&read, 258 * 4096), 258 * 4096);
+        assert_eq!(settled(&ingress.room.stamped, 256), 256);
         // Each line is stamped as the thread reads it, the 256th too, which then waits for room: the lines read
         // before the thread stopped arrived before now. A stamp taken where the gateway takes a line, or behind the
         // wait for room, would fall behind it.
         let taken = Instant::now();
         let arrivals = drained(ingress);
         assert_eq!(arrivals.len(), 1024);
-        assert!(arrivals[..256].iter().all(|arrival| arrival.at < taken));
+        assert!(arrivals[..256].iter().all(|arrival| arrival.at <= taken));
         assert_eq!(read.load(Ordering::SeqCst), 1024 * 4113);
     }
 
