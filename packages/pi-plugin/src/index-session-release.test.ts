@@ -635,9 +635,9 @@ describe("Pi daemon transport across runtime teardown", () => {
     /**
      * A step of an order of Pi 1.10.0's events, at a time in milliseconds after the row's start:
      * an `input` event, a run's `agent_start`, a change of Pi's queue, a user entry (its
-     * message's stamp and the entry's own time, `NaN` for a time that does not parse), a
-     * checkpoint (a model call's `context`) or a run's settle (its `agent_end`, then
-     * `agent_settled`).
+     * message's stamp, `NaN` for a message with none, and the entry's own time, `NaN` for a time
+     * that does not parse), a checkpoint (a model call's `context`) or a run's settle (its
+     * `agent_end`, then `agent_settled`).
      */
     type PairingStep =
         | { input: string; at: number; source?: string }
@@ -731,7 +731,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                         message: {
                             role: "user",
                             content: [{ type: "text", text: step.text }],
-                            timestamp: at(step.stamp),
+                            ...(Number.isNaN(step.stamp) ? {} : { timestamp: at(step.stamp) }),
                         },
                     });
                 } else if ("checkpoint" in step) {
@@ -1745,6 +1745,69 @@ describe("Pi daemon transport across runtime teardown", () => {
                 SETTLE,
             ],
             offers: { a: null, sent: null, b: null },
+        },
+        {
+            row: "clamp",
+            order: "row 3a, then two templates prepared at once and a template steered into their run",
+            steps: [
+                typedAt(10, "/handled"),
+                typedAt(20, "/release"),
+                { start: 22 },
+                stored("t", body("/release"), 21, 23),
+                CHECKPOINT,
+                SETTLE,
+                typedAt(30, "/a"),
+                typedAt(32, "/b"),
+                { start: 35 },
+                stored("a", body("/a"), 34, 36),
+                CHECKPOINT,
+                { queued: true },
+                stored("b", body("/b"), 38, 40),
+                { queued: false },
+                CHECKPOINT,
+                typedAt(42, "/tag"),
+                { queued: true },
+                stored("tag", body("/tag"), 43, 45),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: null, a: null, b: null, tag: "/tag" },
+        },
+        // Pi 1.10.0 stamps every user message it creates; this row holds the rule for a message
+        // of another writer, which its entry's time alone bounds.
+        {
+            row: "unstamped",
+            order: "two templates whose messages carry no stamp, the second typed behind the first's entry",
+            steps: [
+                typedAt(10, "/release"),
+                { start: 12 },
+                stored("t", body("/release"), Number.NaN, 13),
+                typedAt(14, "/tag"),
+                { queued: true },
+                CHECKPOINT,
+                stored("tag", body("/tag"), Number.NaN, 20),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { t: "/release", tag: "/tag" },
+        },
+        {
+            row: "ahead",
+            order: "an entry no input preceded, stamped ahead of the earliest dropped event and read while the loss mark stands",
+            steps: [
+                ...STARTED,
+                ...steers(LINES.slice(0, 6)),
+                stored("unprompted", "Appended with no input.", 15, 25),
+                ...steers(LINES.slice(6), 26),
+                { queued: true },
+                ...lineEntries(0, 65),
+                { queued: false },
+                CHECKPOINT,
+                SETTLE,
+            ],
+            offers: { ...DROPPED_OFFERS, unprompted: null },
         },
     ];
 
