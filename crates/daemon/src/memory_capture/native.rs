@@ -1768,8 +1768,8 @@ impl CaptureWork {
                 // produced this output; the backoff counts that dispatch.
                 job.attempts += 1;
                 // The batch shares one budget: every plan is frozen, and a
-                // plan the budget does not reach is committed by the next
-                // drain's plan window, as is one behind a claim left frozen.
+                // plan the budget does not reach, or one behind a claim left
+                // frozen, stays ripe for later drains, tried in queue order.
                 let published = if waits || Instant::now() >= budget {
                     super::Published::Held
                 } else {
