@@ -270,20 +270,28 @@ export async function handlePiSessionBeforeCompact(args: {
     return { cancel: true };
 }
 
-export const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
+const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
     "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
 
 /**
- * Tells the user that a compaction Eidnara answered did not use the instructions it was given:
- * neither the eviction nor a cancel reads them. A failure is logged and never thrown, since Pi
- * drops the answer of a hook that throws and compacts by itself.
+ * Whether a manual compaction was given instructions. Pi hands on whatever a caller of its
+ * `compact()` passed, so only a string is read, and nothing here can throw.
  */
-function notifyUnusedCompactInstructions(
-    ctx: Pick<ExtensionContext, "ui" | "hasUI">,
-    event: { reason: string; customInstructions?: string },
-): void {
-    if (event.reason !== "manual" || !event.customInstructions?.trim()) return;
-    info("session_before_compact: the instructions given to /compact were not used");
+function hasCompactInstructions(event: { reason: string; customInstructions?: unknown }): boolean {
+    return (
+        event.reason === "manual" &&
+        typeof event.customInstructions === "string" &&
+        event.customInstructions.trim() !== ""
+    );
+}
+
+/**
+ * Tells the user that the instructions given to `/compact` were not used: neither an eviction nor
+ * a cancel reads them. A failure is logged and never thrown, since Pi drops the answer of a hook
+ * that throws and compacts by itself.
+ */
+function notifyUnusedCompactInstructions(ctx: Pick<ExtensionContext, "ui" | "hasUI">): void {
+    info("the instructions given to /compact were not used");
     try {
         if (ctx.hasUI) ctx.ui.notify(COMPACT_INSTRUCTIONS_UNUSED_NOTICE, "warning");
     } catch (error) {
@@ -1341,12 +1349,23 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      */
     const refusals = new Map<string, { count: number; skip: number }>();
     const MAX_REFUSAL_SKIP = 32;
+    /**
+     * Per session, the summary of an eviction that answered a `/compact` with instructions, until
+     * Pi commits a compaction or asks about the next one.
+     */
+    const unusedInstructions = new Map<string, string>();
     pi.on("session_compact", async (event, ctx) => {
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         offered.delete(sessionId);
         // An eviction Pi committed on its own path ends the scheduled call's backoff too.
         if (event.fromExtension) refusals.delete(sessionId);
+        const evicted = unusedInstructions.get(sessionId);
+        unusedInstructions.delete(sessionId);
+        // Pi's TUI redraws the chat when the compaction ends, right after this event, and drops a
+        // notice shown before that.
+        if (evicted !== undefined && event.compactionEntry.summary === evicted)
+            setTimeout(() => notifyUnusedCompactInstructions(ctx), 0);
     });
     /**
      * The eviction runs once the agent is idle: `ctx.compact()` aborts a running turn, so it
@@ -1456,7 +1475,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
-        if (answer) notifyUnusedCompactInstructions(ctx, event);
+        if (sessionId) unusedInstructions.delete(sessionId);
+        if (answer && hasCompactInstructions(event)) {
+            if ("cancel" in answer) notifyUnusedCompactInstructions(ctx);
+            else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
+        }
         return answer;
     });
 
@@ -1529,6 +1552,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         taggedSessions.delete(sessionId);
         offered.delete(sessionId);
         refusals.delete(sessionId);
+        unusedInstructions.delete(sessionId);
         clearPiSystemPromptSession(sessionId);
         moduleClient.closeSession?.(sessionId);
         for (const deps of projectDepsByDir.values()) {

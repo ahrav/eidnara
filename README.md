@@ -37,8 +37,10 @@ sessions, and a long session keeps working inside its context window.
   leaves the memory layer on; the harness's own compaction then runs as its settings stand, and
   [Turning Eidnara off](#turning-eidnara-off) lists the settings Eidnara changes.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
-  instructions typed after it are not used. A warning says so where Pi has an interface; its print and JSON
-  modes show none.
+  instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
+  modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
+  where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
+  Eidnara could not fold.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. Eidnara's model calls go through the harness's own provider and
   credentials.
