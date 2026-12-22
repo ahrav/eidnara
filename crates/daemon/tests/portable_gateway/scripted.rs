@@ -1218,6 +1218,16 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
         page_to(vec![], 9, "m-9"),
         page_to(vec![], 9, ""),
         page_to(vec![], 10, "m-9z"),
+        // A position that lies behind it and is neither the page's last row's nor a commit older than that row's: a
+        // place behind the last row, a place on a page with no row, and the last row's own commit. The first two could
+        // pass over a row that holds the term, and the last would read the row again.
+        page_to(vec![memory(8, "m-8", "gamma")], 5, "m-5"),
+        page_to(vec![], 5, "m-5"),
+        page_to(vec![memory(8, "m-8", "gamma")], 8, ""),
+        // A page that says no row follows and answers a position to read on from.
+        edited(vec![memory(8, "m-8", "gamma")], |body| {
+            body["next"] = json!({"created_commit_seq": 8, "object_id": "m-8"})
+        }),
         Some(json!({"state": {"kind": "unavailable", "reason": "store_busy"}})),
         // An `invalid` state for another reason than the root's refusal is a failed page, answered `partial` with
         // `read_interrupted`.
@@ -1246,20 +1256,28 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
             body["rows"][0].as_object_mut().unwrap().remove("decision")
         }),
     ];
-    for second in failing {
+    // At limit 1 the scan holds its limit, so a page that would settle it is refused ahead of that rule.
+    for (second, limit) in failing.iter().flat_map(|second| [(second, 1), (second, 2)]) {
         fixture.script(vec![
             read(0, page(vec![memory(9, "m-9", "alpha")], true)),
             read(0, second.clone()),
             lookup(0, &["m-9"]),
             heads(0, &["m-9"]),
         ]);
+        let request = find_request(&handle, "alpha", limit, 1000);
+        let found = fixture.find(&request).await;
+        let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
+        assert_eq!(found, interrupted, "limit {limit}: {second:?}");
+        assert_eq!(fixture.calls().len(), 4, "limit {limit}: {second:?}");
+    }
+    // A page with no row that answers the commit it was asked from does not move the scan on, and a first page
+    // answers no commit past its snapshot, 90.
+    let bare = |seq| read(0, page_to(vec![], seq, ""));
+    for (pages, calls) in [(vec![bare(40), bare(40)], 2), (vec![bare(91)], 1)] {
+        fixture.script(pages);
         let found = fixture.find(&find_request(&handle, "alpha", 2, 1000)).await;
-        assert_eq!(
-            found,
-            answer(vec![result("m-9")], partial("read_interrupted")),
-            "{second:?}"
-        );
-        assert_eq!(fixture.calls().len(), 4, "{second:?}");
+        assert_eq!(found, answer(vec![], partial("read_interrupted")));
+        assert_eq!(fixture.calls().len(), calls);
     }
     // A first page truncated with no row and no position was read: it is partial, and nothing is asked again.
     fixture.script(vec![read(0, page(vec![], true))]);
@@ -1267,23 +1285,24 @@ async fn a_later_page_that_fails_is_partial_with_read_interrupted() {
     assert_eq!(found, answer(vec![], partial("read_interrupted")));
     assert_eq!(fixture.calls().len(), 1);
     // A truncated page that holds rows and answers no position leaves the scan nothing to read on from either: its
-    // rows are ranked, and the report is `partial`, whatever its last row's commit is.
-    let mut unplaced = page(
-        vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")],
-        true,
-    );
-    unplaced.as_mut().unwrap()["next"] = Value::Null;
-    fixture.script(vec![
-        read(0, unplaced),
-        lookup(0, &["m-9"]),
-        heads(0, &["m-9"]),
-    ]);
-    let found = fixture.find(&find_request(&handle, "alpha", 1, 1000)).await;
-    assert_eq!(
-        found,
-        answer(vec![result("m-9")], partial("read_interrupted"))
-    );
-    assert_eq!(fixture.calls().len(), 3);
+    // rows are ranked, and the report is `partial` with `read_interrupted`, whatever its last row's commit is, and
+    // also where the scan bound leaves a row of the page unranked.
+    for (scan_bound, limit) in [(usize::MAX, 1), (1, 1), (1, 2)] {
+        let (fixture, handle) = Fixture::bound(scan_bound).await;
+        let rows = vec![memory(9, "m-9", "alpha"), memory(8, "m-8", "alpha")];
+        let mut unplaced = page(rows, true);
+        unplaced.as_mut().unwrap()["next"] = Value::Null;
+        fixture.script(vec![
+            read(0, unplaced),
+            lookup(0, &["m-9"]),
+            heads(0, &["m-9"]),
+        ]);
+        let request = find_request(&handle, "alpha", limit, 1000);
+        let found = fixture.find(&request).await;
+        let interrupted = answer(vec![result("m-9")], partial("read_interrupted"));
+        assert_eq!(found, interrupted, "bound {scan_bound}, limit {limit}");
+        assert_eq!(fixture.calls().len(), 4);
+    }
     // At limit 1 the first page holds the limit, but its last row is of the result's own commit, so the scan reads
     // on; a second page truncated with no row ends the scan with `read_interrupted`, which a scan that settles
     // `complete` with no row to compare fails.

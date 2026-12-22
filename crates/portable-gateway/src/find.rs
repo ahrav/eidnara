@@ -170,19 +170,21 @@ impl Page {
         })
     }
 
-    /// Where a scan that asked for the page behind `after` reads on: the position the page answers, where it stands
-    /// behind `after`, so each page moves the scan on.
+    /// Where a scan that asked for the page behind `after` reads on: the position the page answers, where it is its
+    /// last row's, or a commit of the snapshot older than that row's with no object, and stands behind `after`.
     fn read_on_from(&self, after: Option<&NextPage>) -> Option<NextPage> {
         let next = self.next.as_ref()?;
-        let moves = behind(
-            next.created_commit_seq,
-            &next.object_id,
-            after.map(NextPage::position),
-        );
-        moves.then(|| NextPage {
+        let (seq, id) = (next.created_commit_seq, next.object_id.as_str());
+        let last = self.rows.last().map(|row| &row.object);
+        let fits = if id.is_empty() {
+            seq <= self.known_as_of && last.is_none_or(|last| seq < last.created_commit_seq)
+        } else {
+            last.is_some_and(|last| (last.created_commit_seq, last.object_id.as_str()) == (seq, id))
+        };
+        (fits && behind(seq, id, after.map(NextPage::position))).then(|| NextPage {
             as_of: self.known_as_of,
-            created_commit_seq: next.created_commit_seq,
-            object_id: next.object_id.clone(),
+            created_commit_seq: seq,
+            object_id: id.to_owned(),
         })
     }
 }
@@ -399,7 +401,8 @@ impl<'a> Budget<'a> {
 /// a truncated page answers, also behind a page with no row. It stops at the first page that is not truncated, at the
 /// first row of the binding's memory past `scan_bound` such rows it was served, or behind the first page that answers a
 /// position which leaves the rows it holds [`settled`]: it then reads no further page. A truncated page that answers no
-/// position that moves the scan on ends it with `read_interrupted`. Where the bound stops the scan inside a page, the
+/// position to read on from ([`Page::read_on_from`]), or an untruncated one that answers a position, ends it with
+/// `read_interrupted`. Where the bound stops the scan inside a page, the
 /// row that is compared is the first one the bound leaves unranked, and rows that are settled against it set no
 /// `scan_bound` gap.
 ///
@@ -491,6 +494,9 @@ pub(crate) async fn search<D: Daemon>(
             }
         }
         kept = best(limit, kept);
+        if next.is_none() && page.truncated || page.next.is_some() && !page.truncated {
+            break Some(Gap::ReadInterrupted);
+        }
         // Every row of a term the scan has not ranked, on this page or behind it, is of this commit or an older one.
         let unranked_from = past_bound.or(next.as_ref().map(|next| next.created_commit_seq));
         if unranked_from.is_some_and(|commit| settled(&kept, limit, terms.len(), commit)) {
@@ -501,9 +507,6 @@ pub(crate) async fn search<D: Daemon>(
         }
         if !page.truncated {
             break None;
-        }
-        if next.is_none() {
-            break Some(Gap::ReadInterrupted);
         }
         cursor = next;
     };
