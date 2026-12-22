@@ -22,7 +22,7 @@ tip.
   evidence another live row cites.
 - Existing check:
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3519`);
+  (`crates/daemon/tests/harness_sources.rs:3799`);
   `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
   (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
   `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`

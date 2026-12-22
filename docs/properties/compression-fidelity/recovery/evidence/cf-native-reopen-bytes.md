@@ -63,7 +63,7 @@ extend. This property does not create a source ingestion or retention contract.
   reopen witness uses historical descriptor selection without an old hold.
 - [Daemon fixture, lines 52-53](../../../../../crates/daemon/tests/harness_sources.rs#L52)
   contains CRLF, leading/trailing whitespace, multibyte text, and a tab.
-  [Lines 1433-1461](../../../../../crates/daemon/tests/harness_sources.rs#L1499)
+  [Lines 1708-1736](../../../../../crates/daemon/tests/harness_sources.rs#L1708)
   publish tool units, check exact text, drop the corpus, and compare reopened
   inventory. That is a clean reopen, not abrupt termination or power loss.
 - [Inventory, lines 745-758](../../../../../crates/daemon/tests/harness_sources.rs#L745)

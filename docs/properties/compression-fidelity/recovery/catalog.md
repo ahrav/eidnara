@@ -148,7 +148,7 @@ Confidence: high - [evidence](evidence/cf-native-reopen-bytes.md). Adapter,
 descriptor/evidence succession, historical selection, epoch fencing, artifact
 read, and existing reopen assertions were inspected. This is code-derived
 constructibility, not a passing combined C6 execution.
-Existing check: `crates/daemon/tests/harness_sources.rs:1302-1473` compares
+Existing check: `crates/daemon/tests/harness_sources.rs:1572-1743` compares
 native occurrences and export inventory after reopen; unaudited. See
 [native checks](existing-checks.md#native-source-checks).
 Impact: An exact command, value, or quoted tool output can silently change
@@ -180,7 +180,7 @@ transcript, and a fuller summary; preserve a valid native positive control.
 Confidence: high - [evidence](evidence/cf-exact-source-binding.md). Native
 identity fields, artifact verification, export validation, and normalization
 were inspected; the proposed fidelity predicate is not implemented evidence.
-Existing check: `crates/daemon/tests/harness_sources.rs:1322-1354` checks
+Existing check: `crates/daemon/tests/harness_sources.rs:1592-1624` checks
 distinct occurrences and publication conflict; unaudited. No joined C6
 substitution-credit check was found.
 Impact: A valid artifact can be misattributed to the requested event, and a
@@ -219,7 +219,7 @@ Reuse delivery's pressure setup and evaluate this one disposition predicate.
 Confidence: high - [evidence](evidence/cf-unavailable-evidence-no-credit.md).
 Typed read failures, scanner refusal, and search outcome distinctions were
 inspected; no consumer-safety or fidelity campaign ran.
-Existing check: `crates/daemon/tests/harness_sources.rs:1478-1502` checks
+Existing check: `crates/daemon/tests/harness_sources.rs:1748-1772` checks
 refused bytes; search `tools.test.ts:374-449,497-532` checks unavailable and
 undelivered results; all unaudited. No complete disposition join was found.
 Impact: Safe abstention or a successful internal witness can conceal loss of

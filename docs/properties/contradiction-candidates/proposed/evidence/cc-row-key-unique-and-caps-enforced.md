@@ -24,7 +24,7 @@ one row per key and bounded counts.
   `a_replay_whose_descriptor_cites_another_units_evidence_is_refused_as_corrupt`,
   `a_replay_whose_receipt_names_another_units_descriptor_is_refused_as_corrupt`,
   and `a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites`,
-  `crates/daemon/tests/harness_sources.rs:3928`, `:3974`, `:4106`, `:4046`).
+  `crates/daemon/tests/harness_sources.rs:4208`, `:4254`, `:4421`, `:4326`).
 - `crates/daemon/src/harness_sources.rs:559` `Published.replayed`: a replayed
   unit is scored again (G3); a revision's predecessor descriptor is retired in
   the publishing commit, while its evidence stays live, so the predecessor's
