@@ -1546,6 +1546,19 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stderr
     );
 
+    let rootless = Command::new(BIN)
+        .arg("status")
+        .env_clear()
+        .env("HOME", "relative-home")
+        .output()
+        .expect("eidnara-host runs");
+    let answer: Value = serde_json::from_slice(&rootless.stdout).expect("one result line");
+    assert_result(&answer, "status", false, "unavailable", "no_data_dir");
+    assert_eq!(
+        String::from_utf8_lossy(&rootless.stderr),
+        "eidnara-host: no data directory: set XDG_DATA_HOME or HOME to an absolute path\n"
+    );
+
     let (reader, writer) = std::io::pipe().expect("a pipe");
     drop(reader);
     let unread = Command::new(BIN)
@@ -1560,6 +1573,48 @@ fn a_refused_data_root_is_named_on_stderr_beside_its_closed_words() {
         out.stdout,
         "a closed standard error cost the command its result"
     );
+}
+
+/// A standard error that is full and that nobody reads costs a command neither its result nor its exit. `stop` maps
+/// this error with the lifecycle lock held, so a command that waited for the reader would keep every other one out.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
+    use rustix::fs::{OFlags, fcntl_setfl};
+
+    let root = tempfile::tempdir().expect("root");
+    let data = root.path().join("data");
+    std::fs::create_dir(&data).expect("data root");
+    std::os::unix::fs::symlink(root.path(), data.join("eidnara")).expect("a linked managed tree");
+    let read = run(&data, &["stop"]);
+    assert_result(&read.json(), "stop", false, "wedged", "wedged");
+    assert!(read.stderr.starts_with("eidnara-host: "), "{}", read.stderr);
+    assert!(coordination_dir(&data).join("transaction.lock").exists());
+
+    let (_unread, mut writer) = std::io::pipe().expect("a pipe");
+    fcntl_setfl(&writer, OFlags::NONBLOCK).expect("a writer that does not wait");
+    while writer.write(&[b'.'; 4096]).is_ok() {}
+    fcntl_setfl(&writer, OFlags::empty()).expect("a writer that waits");
+    let mut child = Command::new(BIN)
+        .arg("stop")
+        .env_clear()
+        .env("XDG_DATA_HOME", &data)
+        .stdout(Stdio::piped())
+        .stderr(writer)
+        .spawn()
+        .expect("eidnara-host spawns");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.try_wait().expect("the command's status").is_none() {
+        if Instant::now() >= deadline {
+            child.kill().expect("the command ends");
+            child.wait().expect("the command is reaped");
+            panic!("the command waited for a reader of its standard error");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let out = child.wait_with_output().expect("standard output");
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), read.stdout);
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

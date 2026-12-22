@@ -765,8 +765,11 @@ fn parse_args(args: &[std::ffi::OsString]) -> Result<Command, String> {
 // -------------------------------------------------------------------------
 
 fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
-    // `eprintln!` would panic on a closed reader and lose the result.
-    let _ = writeln!(std::io::stderr(), "eidnara-host: {error}");
+    // Bounded: a standard error that is closed or that nobody reads must cost neither the result nor the held lock.
+    if let Ok(mut log) = QueuedLog::start() {
+        let _ = log.write_all(format!("eidnara-host: {error}\n").as_bytes());
+        log.finish();
+    }
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),

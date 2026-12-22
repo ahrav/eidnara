@@ -75,7 +75,7 @@ impl fmt::Display for InstanceError {
             ),
             Self::NoDataDir => write!(
                 f,
-                "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
+                "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
             Self::DataHomeNotAbsolute(value) => {
                 write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
