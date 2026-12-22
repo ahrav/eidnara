@@ -14906,7 +14906,9 @@ async fn a_repeat_follows_an_earlier_contest_of_the_statement() {
 /// the package manager that asks about the note, and a later correction of
 /// the package manager and the release day. The question gave way to the
 /// correction, which commits first and retires the note; the question's
-/// contest of the retired note is dropped, and both commit in the pass.
+/// contest of the retired note is dropped, and both commit in the pass: the
+/// correction ahead of the question, whose words about the note are stored
+/// with no contest.
 #[tokio::test]
 async fn a_contest_of_a_note_an_earlier_commit_retired_outside_its_links_is_dropped() {
     let (asked, yarn) = (
@@ -14946,6 +14948,17 @@ async fn a_contest_of_a_note_an_earlier_commit_retired_outside_its_links_is_drop
     .await;
     let outcomes: Vec<_> = jobs.iter().map(|job| job_outcome(&store, job)).collect();
     assert_eq!(outcomes, vec![(true, 1, 0, None); 2]);
+    assert!(
+        committed_at(&store, &jobs[1]) < committed_at(&store, &jobs[0]),
+        "the correction commits ahead of the question"
+    );
+    let rows = memory_rows(&handler, &project);
+    let question = rows.iter().find(|row| row.1 == stated(ON_THURSDAY_NOTE));
+    assert_eq!(
+        question.expect("the question about the note is stored").3["contests"],
+        Value::Null,
+        "its contest of the retired note is dropped"
+    );
 }
 
 /// A declared contest that leaves its row where it stood moves nothing. The
