@@ -425,18 +425,13 @@ impl Client {
                 "client handshake timed out",
             ));
         }
-        // The single handshake deadline (§11.2) answers `handshake_timeout` from every substage,
+        // The single handshake deadline (§11) answers `handshake_timeout` from every substage,
         // the authentication's own timer, which runs over the same budget, among them.
         let authenticated =
             timeout_at(deadline, authenticate_client(&mut stream, &info, remaining))
                 .await
                 .map_err(|_| ClientError::new("handshake_timeout", "client handshake timed out"))?
-                .map_err(|error| match error {
-                    AuthError::Timeout { .. } => {
-                        ClientError::new("handshake_timeout", "client handshake timed out")
-                    }
-                    _ => ClientError::new("authentication_failed", "daemon authentication failed"),
-                })?;
+                .map_err(authentication_error)?;
         let setup_failed = || ClientError::new("setup_failed", "shared-memory setup failed");
         let setup_error = |error: crate::setup_socket::SetupError| match error {
             crate::setup_socket::SetupError::Timeout => {
@@ -1317,6 +1312,10 @@ impl Inner {
                 "request was cancelled",
             ));
         }
+        // A stream refusal must not hide a gone writer (see `retire_closed_writer`).
+        if !self.closed.load(Ordering::Acquire) && self.data_tx.is_closed() {
+            return Err(self.retire_closed_writer());
+        }
         {
             let mut streams = lock_unpoisoned(&self.streams);
             if *streams >= CLIENT_MAX_LIVE_STREAMS {
@@ -1410,6 +1409,12 @@ impl Inner {
                 "connection generation is retired",
             ));
         }
+        // Ahead of the pending and queued-byte refusals, which a gateway reads as a live connection.
+        if self.data_tx.is_closed() {
+            drop(pending);
+            drop(_admission);
+            return Err(self.retire_closed_writer());
+        }
         if route
             != (RouteHandle {
                 channel: 0,
@@ -1486,15 +1491,11 @@ impl Inner {
                 // The writer task is gone (its runtime shut down, or it panicked): the generation
                 // retires as on exhausted correlations. `retire` re-enters `admission` and
                 // `pending`, so the guards are released first.
+                drop(frame);
                 drop(correlations);
                 drop(pending);
                 drop(_admission);
-                self.retire("connection_retired");
-                return Err(CallError::local(
-                    SendOutcome::NotSent,
-                    "connection_retired",
-                    "connection generation is retired",
-                ));
+                return Err(self.retire_closed_writer());
             }
         };
         pending.insert(
@@ -2148,6 +2149,17 @@ impl Inner {
         if let Some(wake) = self.bridge_wake.upgrade() {
             signal_eventfd(&wake);
         }
+    }
+
+    /// A call that finds the writer task gone retires the generation and answers
+    /// `connection_retired`, not sent. The caller holds no guard that `retire` takes.
+    fn retire_closed_writer(&self) -> CallError {
+        self.retire("connection_retired");
+        CallError::local(
+            SendOutcome::NotSent,
+            "connection_retired",
+            "connection generation is retired",
+        )
     }
 
     async fn join_tasks_until(&self, deadline: Instant) -> bool {
@@ -3917,6 +3929,17 @@ fn cancel_classification(state: &AtomicU8) -> SendOutcome {
     }
 }
 
+/// The authentication's own timer runs over the handshake's budget, so its timeout answers
+/// `handshake_timeout`; every other authentication error is a failed proof.
+fn authentication_error(error: AuthError) -> ClientError {
+    match error {
+        AuthError::Timeout { .. } => {
+            ClientError::new("handshake_timeout", "client handshake timed out")
+        }
+        _ => ClientError::new("authentication_failed", "daemon authentication failed"),
+    }
+}
+
 fn retired_error(outcome: SendOutcome) -> CallError {
     CallError::local(
         outcome,
@@ -4097,6 +4120,14 @@ mod tests {
         inner
             .admit(route(1), Vec::new(), false, pending_kind, deadline)
             .expect("the first call is queued");
+        let (claimed_kind, mut claimed_rx) = unary_sender();
+        let (_, claimed) = inner
+            .admit(route(1), Vec::new(), false, claimed_kind, deadline)
+            .expect("the second call is queued");
+        assert!(
+            bridge_claims(&claimed),
+            "the bridge starts the second call's write"
+        );
         drop(data_rx);
 
         let (kind, _rx) = unary_sender();
@@ -4112,6 +4143,97 @@ mod tests {
             .expect("the pending call is settled at once")
             .expect_err("with an error");
         assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::NotSent);
+        let settled = claimed_rx
+            .try_recv()
+            .expect("the claimed call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+        assert_eq!(settled.outcome(), SendOutcome::OutcomeUnknown);
+        assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// The authentication's timeout answers `handshake_timeout`; a wrong proof and every other
+    /// authentication error answer `authentication_failed`.
+    #[test]
+    fn only_the_authentications_timeout_answers_handshake_timeout() {
+        use crate::auth::AuthStage;
+        let timeout = AuthError::Timeout {
+            stage: AuthStage::ServerProof,
+            deadline: CLIENT_HANDSHAKE_TIMEOUT,
+        };
+        assert_eq!(authentication_error(timeout).code(), "handshake_timeout");
+        let others = [
+            AuthError::InvalidServerProof,
+            AuthError::DaemonIdMismatch,
+            AuthError::UnexpectedEof {
+                stage: AuthStage::ServerProof,
+                expected: 32,
+                actual: 0,
+            },
+            AuthError::Io {
+                stage: AuthStage::ClientHello,
+                source: std::io::ErrorKind::BrokenPipe.into(),
+            },
+        ];
+        for error in others {
+            assert_eq!(authentication_error(error).code(), "authentication_failed");
+        }
+    }
+
+    /// A closed writer channel answers ahead of the stream, pending and queued-byte refusals, which a
+    /// gateway reads as a standing connection, and retires the generation.
+    #[tokio::test]
+    async fn a_closed_writer_channel_answers_ahead_of_every_capacity_refusal() {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let (streams_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        *lock_unpoisoned(&streams_full.streams) = CLIENT_MAX_LIVE_STREAMS;
+        drop(data_rx);
+        let error = streams_full
+            .start_stream(route(1), Vec::new(), RequestOptions::default())
+            .expect_err("a closed channel takes no stream");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(streams_full.retired.load(Ordering::Acquire));
+
+        let (pending_full, data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let mut receivers = Vec::new();
+        for corr in 0..CLIENT_MAX_PENDING_REQUESTS as u64 {
+            let (kind, rx) = unary_sender();
+            let publish = Arc::new(AtomicU8::new(QUEUED));
+            let state = PendingState { publish, kind };
+            lock_unpoisoned(&pending_full.pending).insert(PendingKey::new(route(1), corr), state);
+            receivers.push(rx);
+        }
+        drop(data_rx);
+        let (kind, _rx) = unary_sender();
+        let error = pending_full
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a closed channel takes no frame");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(pending_full.retired.load(Ordering::Acquire));
+        let settled = receivers[0]
+            .try_recv()
+            .expect("a pending call is settled at once")
+            .expect_err("with an error");
+        assert_eq!(settled.code(), "connection_retired");
+
+        let (bytes_full, data_rx, _control_rx) = test_inner(0);
+        drop(data_rx);
+        let (kind, _rx) = unary_sender();
+        let error = bytes_full
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a closed channel takes no frame");
+        assert_eq!(
+            (error.outcome(), error.code()),
+            (SendOutcome::NotSent, "connection_retired")
+        );
+        assert!(bytes_full.retired.load(Ordering::Acquire));
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -6270,6 +6392,39 @@ mod tests {
         drop(control_rx);
         drop(receivers);
         assert_eq!(inner.queue_budget.used(), 0);
+    }
+
+    /// A full queue refuses one call and leaves the connection usable: once a slot frees, the next
+    /// call is queued under the correlation the refusal gave back.
+    #[tokio::test]
+    async fn a_full_writer_queue_leaves_the_connection_usable() {
+        let (inner, mut data_rx, _control_rx) = test_inner(CLIENT_QUEUED_BYTES);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut receivers = Vec::new();
+        for _ in 0..WRITER_QUEUE_FRAMES {
+            let (kind, rx) = unary_sender();
+            inner
+                .admit(route(1), Vec::new(), false, kind, deadline)
+                .expect("data slot");
+            receivers.push(rx);
+        }
+        let refused = lock_unpoisoned(&inner.correlations)
+            .next
+            .expect("a correlation");
+        let (kind, _rx) = unary_sender();
+        let error = inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect_err("a frame past the queue depth is refused");
+        assert_eq!(error.code(), "writer_queue_full");
+        drop(data_rx.try_recv().expect("a queued frame"));
+
+        let (kind, _rx) = unary_sender();
+        let (key, _publish) = inner
+            .admit(route(1), Vec::new(), false, kind, deadline)
+            .expect("the freed slot takes the next call");
+        assert_eq!(key.corr, refused);
+        assert!(!inner.closed.load(Ordering::Acquire));
+        assert!(!inner.retired.load(Ordering::Acquire));
     }
 
     #[tokio::test]
