@@ -1814,4 +1814,22 @@ mod tests {
         assert!(rendered.contains("holds the lock"), "{rendered}");
         assert!(!rendered.contains("key"), "{rendered}");
     }
+
+    /// The contract's Deployment section states the bound that the resolution holds, and the home directory's, which
+    /// the default root's `/.local/share` puts 13 bytes below it. A document that states another figure fails here.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_contract_states_the_bound_the_resolution_holds() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let home = MAX_DATA_DIR_LEN - "/.local/share".len();
+        for sentence in [
+            format!(
+                "the data root's path holds at most {MAX_DATA_DIR_LEN} bytes without a trailing separator"
+            ),
+            format!("serves a home directory of at most {home} bytes"),
+        ] {
+            assert!(document.contains(&sentence), "{sentence}");
+        }
+    }
 }
